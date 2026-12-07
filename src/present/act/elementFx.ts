@@ -2901,6 +2901,8 @@ export interface FloodWaveState {
   flankStream?: number;
   /** Optional White Gate Tower warm lamp reflection strength (0..1.5, ramps up dramatically when tower lights snap ON in Freeze Frame!). */
   towerLightK?: number;
+  /** Optional hero XZ anchor for strict camera-to-hero sightline wave suppression (prevents waves fogging lens on tight turns!). */
+  camSightHero?: readonly [number, number];
 }
 
 /**
@@ -3382,6 +3384,13 @@ export class FloodWaveSheet {
     const splitHalf = Math.max(0.65, st.splitHalfW);
     const flankK = wClamp01(st.flankStream ?? 0);
     const camP = worldCamera ? worldCamera.position : null;
+    const sightHero = st.camSightHero ?? null;
+    let sightDx = 0, sightDz = 0, sightLen2 = 0;
+    if (camP && sightHero) {
+      sightDx = sightHero[0] - camP.x;
+      sightDz = sightHero[1] - camP.z;
+      sightLen2 = sightDx * sightDx + sightDz * sightDz;
+    }
     const curlPush = BAIMEN_WATER_LOOK.curlPush;
     const splitCurlPush = BAIMEN_WATER_LOOK.splitCurlPush;
 
@@ -3396,13 +3405,24 @@ export class FloodWaveSheet {
         const wx = (ix0 + c) * cell;
         const idx = r * cols + c;
 
-        // Smooth radial fade right around camera lens so waves NEVER clip through near plane
+        // Smooth horizontal radial fade around camera lens + strict camera-to-hero sightline corridor guard (ZERO wave-in-lens fog!)
         let camFade = 1.0;
         if (camP) {
-          const camClr = useChase ? 1.65 : 1.45;
-          const cd = Math.hypot(wx - camP.x, 0.85 - camP.y, wz - camP.z);
+          const camClr = useChase ? 2.75 : 1.85;
+          const cd = Math.hypot(wx - camP.x, wz - camP.z);
           if (cd < camClr) {
-            camFade = wSmooth((cd - (camClr - 0.80)) / 0.80);
+            camFade = Math.min(camFade, wSmooth((cd - (camClr - 1.15)) / 1.15));
+          }
+          if (sightLen2 > 0.25) {
+            const proj = ((wx - camP.x) * sightDx + (wz - camP.z) * sightDz) / sightLen2;
+            if (proj > -0.05 && proj < 0.94) {
+              const px = camP.x + sightDx * proj;
+              const pz = camP.z + sightDz * proj;
+              const perpD = Math.hypot(wx - px, wz - pz);
+              if (perpD < 1.85) {
+                camFade = Math.min(camFade, wSmooth((perpD - 0.95) / 0.90));
+              }
+            }
           }
         }
         if (camFade <= 0.005) {
@@ -3434,64 +3454,63 @@ export class FloodWaveSheet {
             const absP = Math.abs(perp);
             if (absP > f.halfWidth + 0.6 || dRaw < -1.5 || dRaw > f.tailLen + 0.6) continue;
             const leadJit =
-              Math.sin(perp * 0.40 + this.time * 2.8 + fi * 1.7) * 0.80 +
-              Math.cos(perp * 0.86 - this.time * 3.1) * 0.34 +
-              Math.sin(perp * 1.55 + this.time * 2.0) * 0.14;
+              Math.sin(perp * 0.38 + this.time * 2.8 + fi * 1.7) * 0.72 +
+              Math.cos(perp * 0.82 - this.time * 3.1) * 0.30 +
+              Math.sin(perp * 1.45 + this.time * 2.0) * 0.12;
             const d = dRaw + leadJit;
             if (d < 0 || d > f.tailLen) continue;
-            const wMask = 1.0 - wSmooth((absP - Math.max(0.5, f.halfWidth - 2.1)) / 2.1);
-            const tMask = 1.0 - wSmooth((d - Math.max(0.5, f.tailLen - 2.4)) / 2.4);
+            const wMask = 1.0 - wSmooth((absP - Math.max(0.5, f.halfWidth - 2.4)) / 2.4);
+            const tMask = 1.0 - wSmooth((d - Math.max(0.5, f.tailLen - 2.6)) / 2.6);
             const envMask = wMask * tMask;
             if (envMask <= 0.01) continue;
 
-            // Asymmetric breaking wave profile: towering steep curling front (0..1.18m), massive rolling swells behind
-            const frontLen = 0.92 + Math.max(0, f.crestH - 1.8) * 0.22;
+            // Smooth sculpted breaking wave profile (gentle enough for zero Low-tier vertical sawtooths while retaining dramatic forward curl!)
+            const frontLen = 1.28 + Math.max(0, f.crestH - 1.8) * 0.28;
             const ce = d < frontLen
-              ? Math.pow(Math.sin((d / frontLen) * Math.PI * 0.5), 0.52)
-              : Math.exp(-Math.pow((d - frontLen) / (4.2 + Math.max(0, f.crestH - 1.8) * 0.65), 1.32));
+              ? Math.pow(Math.sin((d / frontLen) * Math.PI * 0.5), 0.68)
+              : Math.exp(-Math.pow((d - frontLen) / (4.4 + Math.max(0, f.crestH - 1.8) * 0.65), 1.32));
             const swell =
-              Math.sin(d * 1.55 - this.time * 4.8 + perp * 0.35) * 0.12 +
-              Math.cos(perp * 0.88 - this.time * 3.1 + d * 0.55) * 0.08 +
-              Math.sin((wx + wz) * 1.45 - this.time * 3.8) * 0.045;
+              Math.sin(d * 1.45 - this.time * 4.6 + perp * 0.32) * 0.10 +
+              Math.cos(perp * 0.82 - this.time * 3.0 + d * 0.50) * 0.07 +
+              Math.sin((wx + wz) * 1.35 - this.time * 3.6) * 0.04;
             const fh = Math.max(0, (f.tailH + (f.crestH - f.tailH) * ce + swell * (0.45 + 0.55 * ce)) * envMask);
 
             if (fh > 0.008) {
               hitCount++;
-              rawH = hitCount > 1 ? Math.min(4.85, Math.max(rawH, fh) + Math.min(rawH, fh) * 0.34) : fh;
+              rawH = hitCount > 1 ? Math.min(3.85, Math.max(rawH, fh) + Math.min(rawH, fh) * 0.28) : Math.min(3.85, fh);
               fxSum += f.dirX * fh;
               fzSum += f.dirZ * fh;
               fWeight += fh;
-              // Dramatic forward breaking tsunami overhang curl concentrated at the towering crest lip!
+              // Smooth forward breaking crest curl
               const curlBand = d < frontLen * 1.45
                 ? Math.sin(wClamp01(d / (frontLen * 1.45)) * Math.PI) * ce * envMask
                 : 0;
-              const curlScale = Math.min(2.35, f.crestH / 1.45);
+              const curlScale = Math.min(1.85, f.crestH / 1.65);
               cxOff += f.dirX * curlBand * curlPush * curlScale;
               czOff += f.dirZ * curlBand * curlPush * curlScale;
 
-              // Continuous soft foam envelope tightly focused on the breaking crest lip (NOT painting the whole wave face white!)
-              const headFoam = (1.0 - wSmooth((d - 0.08) / (0.76 + Math.max(0, f.crestH - 2.0) * 0.18))) * (0.46 + 0.42 * ce) * envMask;
-              const collisionFoam = hitCount > 1 ? Math.pow(ce, 2.0) * 0.68 : 0;
+              const headFoam = (1.0 - wSmooth((d - 0.10) / (0.88 + Math.max(0, f.crestH - 2.0) * 0.18))) * (0.48 + 0.42 * ce) * envMask;
+              const collisionFoam = hitCount > 1 ? Math.pow(ce, 2.0) * 0.65 : 0;
               foam = Math.max(foam, headFoam, collisionFoam);
             }
           }
 
           // Continuous rushing flanking streams past BOTH sides & north of Drum Dais during Beat 4 split & Freeze Frame
           if (flankK > 0.01 && wz >= -8.0 && wz <= 6.4) {
-            const onLeft = wx <= -3.3 && wx >= -13.4;
-            const onRight = wx >= 3.3 && wx <= 13.4;
-            const onNorth = wz <= -2.7 && wx >= -13.4 && wx <= 13.4;
+            const onLeft = wx <= -3.4 && wx >= -13.4;
+            const onRight = wx >= 3.4 && wx <= 13.4;
+            const onNorth = wz <= -2.9 && wx >= -13.4 && wx <= 13.4;
             if (onLeft || onRight || onNorth) {
               const edgeFade = onLeft
-                ? wSmooth((-3.3 - wx) / 1.6) * (1 - wSmooth((-11.8 - wx) / 1.6))
+                ? wSmooth((-3.4 - wx) / 1.8) * (1 - wSmooth((-11.8 - wx) / 1.8))
                 : onRight
-                  ? wSmooth((wx - 3.3) / 1.6) * (1 - wSmooth((wx - 11.8) / 1.6))
-                  : wSmooth((-2.7 - wz) / 1.4);
+                  ? wSmooth((wx - 3.4) / 1.8) * (1 - wSmooth((wx - 11.8) / 1.8))
+                  : wSmooth((-2.9 - wz) / 1.6);
               const flowWave =
                 0.56 +
-                0.20 * Math.sin(wz * 1.05 - this.time * 4.6 + wx * 0.28) +
-                0.11 * Math.cos(wx * 0.95 + this.time * 2.9) +
-                0.05 * Math.sin((wx - wz) * 1.8 - this.time * 5.2);
+                0.18 * Math.sin(wz * 1.00 - this.time * 4.4 + wx * 0.26) +
+                0.10 * Math.cos(wx * 0.90 + this.time * 2.8) +
+                0.045 * Math.sin((wx - wz) * 1.65 - this.time * 4.8);
               const fh = Math.max(0, flowWave * edgeFade * flankK);
               if (fh > rawH) rawH = fh;
               if (fh > 0.02) {
@@ -3500,17 +3519,17 @@ export class FloodWaveSheet {
                 fxSum += sFx * fh;
                 fzSum += sFz * fh;
                 fWeight += fh;
-                const bankEdge = Math.exp(-Math.pow((Math.abs(wx) - 4.0) / 0.85, 2.0)) * (onLeft || onRight ? 1 : 0);
-                const northBank = onNorth ? Math.exp(-Math.pow((wz + 3.2) / 0.90, 2.0)) : 0;
-                foam = Math.max(foam, Math.max(bankEdge, northBank) * 0.44 * flankK);
+                const bankEdge = Math.exp(-Math.pow((Math.abs(wx) - 4.1) / 0.90, 2.0)) * (onLeft || onRight ? 1 : 0);
+                const northBank = onNorth ? Math.exp(-Math.pow((wz + 3.4) / 0.95, 2.0)) : 0;
+                foam = Math.max(foam, Math.max(bankEdge, northBank) * 0.46 * flankK);
               }
             }
           }
 
-          // Keep south foreground low on Drum Dais climax so both duelists stay 100% unobstructed head-to-toe
-          if (wz > 2.5 && wx > -3.6 && wx < 3.6 && splitK > 0.01) {
-            const southU = wSmooth((wz - 2.5) / 1.6);
-            rawH *= (1.0 - southU * 0.85);
+          // Keep South foreground strictly low during Drum Dais Climax & Freeze Frame so BOTH duelists & plunging Boss stay 100% unveiled!
+          if (wz > 2.25 && wx > -5.5 && wx < 5.5 && (splitK > 0.01 || (st.chaseBounds && st.chaseBounds[3] <= 7.5))) {
+            const southU = wSmooth((wz - 2.25) / 1.5);
+            rawH *= (1.0 - southU * 0.90);
           }
         } else {
           const d = wx - leadX;
@@ -3565,14 +3584,13 @@ export class FloodWaveSheet {
               const edgeT = wSmooth((absDz - (splitHalf - 0.35)) / 0.35);
               rawH *= (1.0 - localSplit * (1.0 - edgeT * 0.12));
               if (localSplit > 0.35 && absDz < splitHalf - 0.25) foam *= (1.0 - localSplit);
-            } else if (dzSplit < 0 && absDz <= splitHalf + 2.60) {
-              // North flanking wave wall: rises & curls back dramatically into deep translucent teal with lacy foam strictly along top ridge!
-              const lipU = 1.0 - (absDz - splitHalf) / 2.60;
-              const curlProfile = Math.sin(lipU * Math.PI * 0.90);
-              rawH += 0.88 * curlProfile * localSplit;
-              czOff -= curlProfile * splitCurlPush * 1.35 * localSplit;
-              // Peak lacy surf strictly near the curling ridge crest (lipU in 0.45..0.85), leaving lower wave face rich dark teal!
-              const ridgeFoam = Math.exp(-Math.pow((lipU - 0.68) / 0.24, 2.0)) * 0.76 * localSplit;
+            } else if (dzSplit < 0 && absDz <= splitHalf + 3.10) {
+              // North flanking wave wall: smooth sculptural curl back with lacy ridge foam (never towering so high it slices White Gate Tower in half!)
+              const lipU = 1.0 - (absDz - splitHalf) / 3.10;
+              const curlProfile = Math.sin(lipU * Math.PI * 0.92);
+              rawH = Math.min(2.35, rawH + 0.52 * curlProfile * localSplit);
+              czOff -= curlProfile * splitCurlPush * 1.15 * localSplit;
+              const ridgeFoam = Math.exp(-Math.pow((lipU - 0.66) / 0.25, 2.0)) * 0.74 * localSplit;
               foam = Math.max(foam, ridgeFoam);
             } else if (dzSplit > 0) {
               // South foreground rim (camera side): low curling parted lip (<= 0.34m) so both duelists stay 100% clear!
@@ -4521,17 +4539,17 @@ export class ChaseStormDebris {
       const wz = heroZ + fwdZ * along + rightZ * latWave;
       const wy = Math.max(0.18, heroY + it.y0 - cyc * 0.55 + Math.cos(t * 3.4 + i) * 0.25);
 
-      if (camP && Math.hypot(wx - camP.x, wy - camP.y, wz - camP.z) < 1.55) continue;
+      if (camP && Math.hypot(wx - camP.x, wy - camP.y, wz - camP.z) < 2.20) continue;
 
       if (it.kind === 0) {
-        // Horizontal wind-whipped snow / freezing spray speed-streak!
-        this.batch.pushTilted(wx, wy, wz, 0.024, 0.022, 0.42 + intensity * 0.24, yaw, 0.08, -0.06, 0xa8d8ec, 0xeefaff, 0x6298b2);
+        // Fine crisp wind-whipped snow / freezing spray speed-streak (never thick white rods!)
+        this.batch.pushTilted(wx, wy, wz, 0.013, 0.013, 0.28 + intensity * 0.14, yaw, 0.08, -0.06, 0x8cc2da, 0xd8f2fc, 0x4e86a2);
       } else if (it.kind === 1) {
         // Tumbling shattered watchtower timber splinter / dark tile shard!
-        this.batch.pushTilted(wx, wy, wz, 0.14, 0.045, 0.28, yaw + t * it.spin, t * it.spin * 0.8, t * 3.2, 0x3b2a20, 0x6e5442, 0x1a120e);
+        this.batch.pushTilted(wx, wy, wz, 0.12, 0.038, 0.24, yaw + t * it.spin, t * it.spin * 0.8, t * 3.2, 0x3b2a20, 0x6e5442, 0x1a120e);
       } else {
         // Whipping torn crimson war-banner shred!
-        this.batch.pushTilted(wx, wy, wz, 0.16, 0.025, 0.26, yaw + Math.sin(t * 7 + i) * 0.6, Math.cos(t * 6 + i) * 0.7, 0.2, 0x98201c, 0xc6302a, 0x4a0e0c);
+        this.batch.pushTilted(wx, wy, wz, 0.14, 0.022, 0.22, yaw + Math.sin(t * 7 + i) * 0.6, Math.cos(t * 6 + i) * 0.7, 0.2, 0x98201c, 0xc6302a, 0x4a0e0c);
       }
     }
     this.batch.commit();

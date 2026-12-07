@@ -912,19 +912,20 @@ export class BaimenQteChoreo {
     this.beat4SlashFired = true;
     const p0 = V3(heroPos.x - 0.4, 1.12, heroPos.z + 0.65);
     const p1 = V3(heroPos.x + 6.4, 1.24, heroPos.z - 0.85);
-    slashArc.scaledLine({ a: p0, b: p1, palette: 'iai', cubeSize: 0.38, life: 0.66, hdrMul: 1.65 });
+    // Crisp high-impact cleave (0.42s life) -> completely clears into golden sparks WELL before Freeze Frame (18.55s)!
+    slashArc.scaledLine({ a: p0, b: p1, palette: 'iai', cubeSize: 0.28, life: 0.42, hdrMul: 1.32 });
     slashArc.scaledLine({
       a: V3(heroPos.x - 0.2, 1.18, heroPos.z + 0.35),
-      b: V3(heroPos.x + 7.2, 1.32, heroPos.z - 0.45),
+      b: V3(heroPos.x + 7.0, 1.30, heroPos.z - 0.45),
       palette: 'ice',
-      cubeSize: 0.28,
-      life: 0.58,
+      cubeSize: 0.22,
+      life: 0.36,
     });
-    if (hero) fxAfterimage(heroPos, 1.82, 0xffe070, { life: 0.40 });
+    if (hero) fxAfterimage(heroPos, 1.82, 0xffe070, { life: 0.34 });
     const mid = V3(heroPos.x + 2.4, 1.18, heroPos.z - 0.2);
-    fxFlare(mid, 0xffe890, 4.4, 0.40);
-    fxRing(V3(heroPos.x + 1.6, 0.14, heroPos.z - 0.1), 0xffe070, 4.4, { life: 0.52, width: 0.30, fill: 0.09 });
-    fxSparks(mid, 0xfff0a0, 22, 6.8, { life: 0.48 });
+    fxFlare(mid, 0xffe890, 3.6, 0.32);
+    fxRing(V3(heroPos.x + 1.6, 0.14, heroPos.z - 0.1), 0xffe070, 4.2, { life: 0.44, width: 0.26, fill: 0.08 });
+    fxSparks(mid, 0xfff0a0, 22, 6.8, { life: 0.44 });
     cue('ultSlash', 1.0);
     cue('hitIai', 1.0);
     cue('boom', 0.96);

@@ -38,6 +38,7 @@ import {
   type FloodChaseFront,
 } from './elementFx';
 import { BaimenQteChoreo } from './baimenQteChoreo';
+import { slashArc } from './slashArc';
 import { fxChips, fxFlare, fxRing, fxSparks } from '../fx/fx';
 import { shake, hitstop } from '../engine/clock';
 import { cue } from '../../audio/cues';
@@ -1022,33 +1023,40 @@ export class BaimenSetpiece {
 
     // Signature cinema beat envelopes
     const omenK = t < 0.85 ? 1 - smooth((t - 0.62) / 0.23) : 0;
-    const panicK = t >= 2.05 && t <= 3.70
-      ? Math.min(smooth((t - 2.05) / 0.40), 1 - smooth((t - 3.20) / 0.50))
+    // True Heroic Side-3/4 Panic Sweep (2.05..3.45s): camera rides inward-forward on her right flank looking BACK-DIAGONALLY across her sprinting side profile straight into the 3.7m East Tsunami towering behind her heels!
+    const panicK = t >= 2.00 && t <= 3.55
+      ? Math.min(smooth((t - 2.00) / 0.38), 1 - smooth((t - 3.05) / 0.50))
       : 0;
     const slideK = t >= 4.65 && t <= 5.75
       ? Math.min(smooth((t - 4.65) / 0.28), 1 - smooth((t - 5.38) / 0.37))
       : 0;
+    // Brief camera lift over vaulted crossbeams (southRafter 6.09s, northBeam 12.25s) so passed beam NEVER hides her boots!
+    const vault1K = t >= 5.95 && t <= 6.55
+      ? Math.min(smooth((t - 5.95) / 0.18), 1 - smooth((t - 6.32) / 0.23))
+      : 0;
+    const vault2K = t >= 12.10 && t <= 12.70
+      ? Math.min(smooth((t - 12.10) / 0.18), 1 - smooth((t - 12.48) / 0.22))
+      : 0;
+    const vaultK = Math.max(vault1K, vault2K);
     const rollK = t >= 8.95 && t <= 9.88
       ? Math.min(smooth((t - 8.95) / 0.22), 1 - smooth((t - 9.52) / 0.36))
       : 0;
     const leapK = t >= 10.05 && t <= 11.55
       ? Math.min(smooth((t - 10.05) / 0.30), 1 - smooth((t - 11.15) / 0.40))
       : 0;
-    const clashK = t >= 12.50 && t <= 13.95
-      ? Math.min(smooth((t - 12.50) / 0.32), 1 - smooth((t - 13.52) / 0.43))
+    const clashK = t >= 12.55 && t <= 13.95
+      ? Math.min(smooth((t - 12.55) / 0.30), 1 - smooth((t - 13.52) / 0.43))
       : 0;
 
-    // Low heroic waist-height chase framing (1.02m default -> 0.56m ankle slide -> 0.88m Side-3/4 panic wave -> 0.96m tight boss clash!)
+    // Low heroic waist-height chase framing (1.02m default -> 0.56m ankle slide -> +0.55m vault clear -> 0.96m tight boss clash!)
     const trailDist = 3.35
       - omenK * 0.15
-      - panicK * 1.45
       - slideK * 0.28
       - clashK * 0.50
       + leapK * 0.52
       - rollK * 0.20;
     const inwardOff = 0.78
       + omenK * 0.12
-      + panicK * 2.65
       - slideK * 0.12
       + clashK * 0.20
       + leapK * 0.45
@@ -1056,24 +1064,51 @@ export class BaimenSetpiece {
     const camY = 1.02
       + hy * 0.74
       + omenK * 0.04
-      - panicK * 0.12
       - slideK * 0.46
+      + vaultK * 0.58
       - clashK * 0.06
       + leapK * 0.14
       - rollK * 0.14;
 
-    const chaseBase: [number, number, number] = [
+    const rearBase: [number, number, number] = [
       hx - fwdX * trailDist + inX * inwardOff,
       camY,
       hz - fwdZ * trailDist + inZ * inwardOff,
     ];
-    // Look ahead & slightly UP so monumental 4.2m waves, collapsing roofs & White Gate Tower loom overhead while hero stays centered with >=20% head margin!
-    const lookDist = 7.2 - panicK * 4.4 - clashK * 0.8 + leapK * 1.6;
-    const chaseLook: [number, number, number] = [
-      hx + fwdX * lookDist - inX * (0.20 + panicK * 0.85 + clashK * 0.12),
-      1.48 + hy * 0.82 + omenK * 0.52 + panicK * 0.10 - slideK * 0.42 + leapK * 0.14 - clashK * 0.04,
-      hz + fwdZ * lookDist - inZ * (0.20 + panicK * 0.85 + clashK * 0.12),
+    const lookDist = 7.2 - clashK * 0.8 + leapK * 1.6;
+    const rearLook: [number, number, number] = [
+      hx + fwdX * lookDist - inX * (0.20 + clashK * 0.12),
+      1.48 + hy * 0.82 + omenK * 0.52 - slideK * 0.42 - vaultK * 0.18 + leapK * 0.14 - clashK * 0.04,
+      hz + fwdZ * lookDist - inZ * (0.20 + clashK * 0.12),
     ];
+
+    // Smooth polar swing into Side-3/4 Panic Wave Camera (rides inward-ahead looking back-diagonally past her sprinting body into the 3.7m curling tsunami behind her heels!)
+    let chaseBase: [number, number, number] = rearBase;
+    let chaseLook: [number, number, number] = rearLook;
+    if (panicK > 0.001) {
+      const panicBase: [number, number, number] = [
+        hx + fwdX * 1.25 + inX * 4.55,
+        0.96 + hy * 0.65,
+        hz + fwdZ * 1.25 + inZ * 4.55,
+      ];
+      const panicLook: [number, number, number] = [
+        hx - fwdX * 2.10 - inX * 0.55,
+        1.56 + hy * 0.65,
+        hz - fwdZ * 2.10 - inZ * 0.55,
+      ];
+      // Polar-angle interpolation around hero's inward flank guarantees hero NEVER leaves center or clips near-plane during swing!
+      const a0 = Math.atan2(rearBase[0] - hx, rearBase[2] - hz);
+      const a1 = Math.atan2(panicBase[0] - hx, panicBase[2] - hz);
+      let da = a1 - a0;
+      while (da > Math.PI) da -= Math.PI * 2;
+      while (da < -Math.PI) da += Math.PI * 2;
+      const ang = a0 + da * panicK;
+      const r0 = Math.hypot(rearBase[0] - hx, rearBase[2] - hz);
+      const r1 = Math.hypot(panicBase[0] - hx, panicBase[2] - hz);
+      const rad = lerp(r0, r1, panicK);
+      chaseBase = [hx + Math.sin(ang) * rad, lerp(rearBase[1], panicBase[1], panicK), hz + Math.cos(ang) * rad];
+      chaseLook = [lerp(rearLook[0], panicLook[0], panicK), lerp(rearLook[1], panicLook[1], panicK), lerp(rearLook[2], panicLook[2], panicK)];
+    }
 
     // Low heroic upward-tilted Climax & Freeze Frame two-shot: both duelists sharp in foreground, 4.2m parted tsunami walls & glowing 3-storey White Gate Tower looming huge behind!
     const pushU = t > FREEZE_T_START ? smooth((t - FREEZE_T_START) / (FREEZE_T_END - FREEZE_T_START)) : 0;
@@ -1252,22 +1287,22 @@ export class BaimenSetpiece {
         fov: 48,
         lens: { focusBox: focusStandoffBox, aperture: 0.32, bgScale: 0.22, exposure: 0.86, halation: 0.38, grain: 0.14, vignette: 0.24, speedBlur: 0.08, letterbox: 1.0 },
       },
-      // 17.52s: ★ Beat 4 Golden Wave-Split -> exposure lifts warmly to 1.04!
+      // 17.52s: ★ Beat 4 Golden Wave-Split -> warm crisp highlight lift (ZERO whiteout!)
       {
         t: 17.52,
         base: chaseBase,
         look: chaseLook,
         fov: 47.2,
-        lens: { focusBox: focusStandoffBox, aperture: 0.30, bgScale: 0.18, exposure: 1.02, halation: 0.46, grain: 0.13, vignette: 0.20, speedBlur: 0.0, letterbox: 1.0 },
+        lens: { focusBox: focusStandoffBox, aperture: 0.28, bgScale: 0.18, exposure: 0.94, halation: 0.26, grain: 0.13, vignette: 0.20, speedBlur: 0.0, letterbox: 1.0 },
       },
-      // 18.55s: Iconic Hero Freeze Frame start (1.10s hold) — White Gate Tower 3-storey golden lights snap ON!
+      // 18.55s: Iconic Hero Freeze Frame start (1.10s hold) — White Gate Tower 3-storey golden lights snap ON, rich cinema contrast!
       {
         t: FREEZE_T_START,
         base: chaseBase,
         look: chaseLook,
         fov: 46.5,
         hold: true,
-        lens: { focusBox: focusStandoffBox, aperture: 0.28, bgScale: 0.14, exposure: 1.04, halation: 0.42, grain: 0.12, vignette: 0.18, speedBlur: 0.0, letterbox: 1.0 },
+        lens: { focusBox: focusStandoffBox, aperture: 0.26, bgScale: 0.14, exposure: 0.96, halation: 0.24, grain: 0.12, vignette: 0.18, speedBlur: 0.0, letterbox: 1.0 },
       },
       // 19.65s: Freeze Frame gentle push-in end -> crisp 0.95s pull-back to live Phase-2 combat!
       {
@@ -1276,7 +1311,7 @@ export class BaimenSetpiece {
         look: chaseLook,
         fov: 45.0,
         hold: true,
-        lens: { focusBox: focusStandoffBox, aperture: 0.26, bgScale: 0.14, exposure: 1.02, halation: 0.36, grain: 0.12, vignette: 0.16, speedBlur: 0.0, letterbox: 1.0 },
+        lens: { focusBox: focusStandoffBox, aperture: 0.24, bgScale: 0.14, exposure: 0.96, halation: 0.22, grain: 0.12, vignette: 0.16, speedBlur: 0.0, letterbox: 1.0 },
       },
       // 20.60s: Smooth pull-back to live Phase-2 combat camera, zero black screen, CineLens zeroed!
       {
@@ -1301,12 +1336,12 @@ export class BaimenSetpiece {
       { kind: 'shockwave', at: 13.32, dur: 0.50, x: 0.52, y: 0.50, r0: 0.04, r1: 1.04, width: 0.085, amp: 0.052 },
       { kind: 'flare',     at: 13.32, dur: 0.44, anamorphic: 0.82, anamorphicY: 0.50, halationBoost: 0.44, chroma: 0.30 },
       { kind: 'exposure',  at: 13.32, dur: 0.24, target: 1.38, attack: 0.16 },
-      // 4) 17.52s ★ Beat 4 Golden Wave-Split Climax!
-      { kind: 'shockwave', at: 17.52, dur: 0.64, x: 0.48, y: 0.46, r0: 0.04, r1: 1.18, width: 0.095, amp: 0.068 },
-      { kind: 'flare',     at: 17.52, dur: 0.56, anamorphic: 0.90, anamorphicY: 0.46, halationBoost: 0.52, chroma: 0.32 },
-      { kind: 'exposure',  at: 17.52, dur: 0.30, target: 1.46, attack: 0.16 },
-      // 5) 18.55s White Gate Tower 3-Storey Golden Reveal!
-      { kind: 'flare',     at: 18.55, dur: 0.58, anamorphic: 0.56, anamorphicY: 0.64, halationBoost: 0.34, chroma: 0.0 },
+      // 4) 17.52s ★ Beat 4 Golden Wave-Split Climax (snappy 0.44s flare, clears well before 18.55s Freeze Frame!)
+      { kind: 'shockwave', at: 17.52, dur: 0.56, x: 0.48, y: 0.46, r0: 0.04, r1: 1.15, width: 0.09, amp: 0.062 },
+      { kind: 'flare',     at: 17.52, dur: 0.44, anamorphic: 0.72, anamorphicY: 0.46, halationBoost: 0.26, chroma: 0.24 },
+      { kind: 'exposure',  at: 17.52, dur: 0.24, target: 1.24, attack: 0.16 },
+      // 5) 18.55s White Gate Tower 3-Storey Golden Reveal (subtle warm halation shimmer, ZERO whiteout!)
+      { kind: 'flare',     at: 18.55, dur: 0.48, anamorphic: 0.36, anamorphicY: 0.64, halationBoost: 0.14, chroma: 0.0 },
     ];
 
     this.cineShot.start(knots, {
@@ -1535,6 +1570,7 @@ export class BaimenSetpiece {
     this.cineShot.stop();
     CINE_LENS.reset();
     GRADE.flash = 0;
+    slashArc.clear();
     worldCamera.up.set(0, 1, 0);
     this.host.hideBossBanner?.();
     this.host.setHeroScriptPose?.(null);
@@ -1594,7 +1630,11 @@ export class BaimenSetpiece {
         this.startShift();
       }
       this.frozenShiftT = t;
-      if (Math.abs(t - prevT) > 0.25) this.pendingCameraCut = true;
+      if (Math.abs(t - prevT) > 0.12) {
+        this.pendingCameraCut = true;
+        // Clear any lingering transient slash cubes when scrubbing between distant frozen timestamps!
+        slashArc.clear();
+      }
       this.shiftT = Math.max(0, Math.min(this.shiftDur - 0.02, t));
       this.cineShot.setTime(this.shiftT);
       this.updateShiftVisuals(this.shiftT, 0.001);
@@ -2075,188 +2115,179 @@ export class BaimenSetpiece {
     return EXTERIOR_P2_Y;
   }
 
-  /** Render ALL 13 full-width architectural collapse hazards in 1 draw call (128-box cap, 0.00 m coordinate mismatch via CHASE_HAZARDS!). */
+  /** Render ALL 13 full-width architectural collapse hazards in 1 draw call (strict camera-lens & sightline guard -> ZERO lens clip!). */
   private updateChaseHazards(t: number) {
     const b = this.chaseHazardBatch;
     b.reset();
-
-    // 1) Act I: 3-Piece Ice-Dam Glacier & Sluice-Gate Timber Avalanche (1.18..3.05s):
-    //    Blasts straight out of detonating NE Ice-Dam down her outer-left flank (+outX * 0.96) -> sharp RIGHT weave (1.62..2.28s)!
-    if (t >= 1.18 && t <= 3.05) {
-      const h = CHASE_HAZARDS.eastGlacier;
-      const passX = h.x + h.outX * 0.98;
-      const passZ = h.z + h.outZ * 0.98;
-      const bounceX = lerp(DAM_POS.x + 0.6, passX, 0.50);
-      const bounceZ = lerp(DAM_POS.z + 1.4, passZ, 0.50);
-      let bx: number, by: number, bz: number, yaw = 0, roll = 0, pitch = 0;
-      if (t < 1.60) {
-        const u = clamp01((t - 1.18) / 0.42);
-        bx = lerp(DAM_POS.x + 0.6, bounceX, u);
-        bz = lerp(DAM_POS.z + 1.4, bounceZ, u);
-        by = 0.72 + Math.sin(u * Math.PI) * 2.45;
-        yaw = u * 2.2; roll = u * 3.8; pitch = u * 3.1;
-      } else if (t < 2.02) {
-        const u = clamp01((t - 1.60) / 0.42);
-        bx = lerp(bounceX, passX, u);
-        bz = lerp(bounceZ, passZ, u);
-        by = 0.66 + Math.sin(u * Math.PI) * 0.98;
-        yaw = 2.2 + u * 2.4; roll = 3.8 + u * 3.4; pitch = 3.1 + u * 2.8;
-      } else {
-        const u = clamp01((t - 2.02) / 1.03);
-        bx = passX + h.fwdX * (u * 4.2) + h.outX * (u * 1.4);
-        bz = passZ + h.fwdZ * (u * 4.2) + h.outZ * (u * 1.4);
-        by = Math.max(-0.6, 0.62 - u * 0.95 + Math.max(0, Math.sin(u * Math.PI * 2.0) * 0.25 * (1 - u)));
-        yaw = 4.6 + u * 2.0; roll = 7.2 + u * 3.0; pitch = 5.9 + u * 2.5;
+    const camP = worldCamera ? worldCamera.position : null;
+    const hrNow = this.lastHeroSample;
+    const pushSafe = (
+      cx: number, cy: number, cz: number,
+      hx: number, hy: number, hz: number,
+      yaw: number, rollZ: number, pitchX: number,
+      hex: number, topHex: number, botHex: number,
+      skipLensCheck = false,
+    ) => {
+      if (!skipLensCheck && camP) {
+        const dCam = Math.hypot(cx - camP.x, cy - camP.y, cz - camP.z);
+        if (dCam < Math.max(1.95, Math.max(hx, hz) + 1.25)) return;
+        // Guard camera-to-hero horizontal sightline so no passed debris ever blocks Liu Bai's silhouette!
+        const sdx = hrNow.x - camP.x, sdz = hrNow.z - camP.z;
+        const sl2 = sdx * sdx + sdz * sdz;
+        if (sl2 > 0.5) {
+          const proj = ((cx - camP.x) * sdx + (cz - camP.z) * sdz) / sl2;
+          if (proj > 0.04 && proj < 0.88) {
+            const px = camP.x + sdx * proj, pz = camP.z + sdz * proj;
+            if (Math.hypot(cx - px, cz - pz) < Math.max(hx, hz) + 0.52 && cy + hy > 0.35) return;
+          }
+        }
       }
-      // Colossal sculpted glacial ice-dam monolith + splintered sluice-gate iron beams!
-      b.pushTilted(bx, by, bz, 0.66, 0.58, 0.64, yaw, roll, pitch, 0x4b89a6, 0xd8f6ff, 0x1a4258);
-      b.pushTilted(bx + 0.34, by + 0.28, bz - 0.20, 0.40, 0.32, 0.38, yaw + 0.5, roll + 0.3, pitch, 0x86cde4, 0xf4feff, 0x2a6680);
-      b.pushTilted(bx - 0.30, by + 0.42, bz + 0.22, 0.32, 0.22, 0.32, yaw - 0.6, roll, pitch + 0.4, 0xc4f0ff, 0xfaffff, 0x5ca4be);
-      // Splintered dark iron-bound sluice timber hurtling alongside glacier
-      b.pushTilted(bx + h.outX * 0.55, by + 0.16, bz + h.outZ * 0.55, 0.22, 0.22, 1.45, yaw * 0.6, roll * 0.5, pitch * 0.4, 0x3e2a1e, 0x7c5e48, 0x1c120c);
-      b.pushTilted(bx + h.outX * 0.90, by - 0.14, bz + h.outZ * 0.90, 0.44, 0.38, 0.46, yaw - 0.8, roll * 0.8, 0.3, 0x4c5a66, 0x9cb0be, 0x222c34);
+      b.pushTilted(cx, cy, cz, hx, hy, hz, yaw, rollZ, pitchX, hex, topHex, botHex);
+    };
+
+    // 1) Act I: 3-Piece Ice-Dam Glacier & Sluice-Gate Timber Avalanche (1.22..2.22s):
+    //    Tears INWARD off the outer-left East battlement AHEAD of Liu Bai (NEVER crosses behind rear camera!) -> sharp RIGHT weave (1.62..2.22s)!
+    if (t >= 1.22 && t <= 2.22) {
+      const h = CHASE_HAZARDS.eastGlacier;
+      const landU = smooth((t - 1.22) / 0.42);
+      const outU = t > 2.02 ? 1 - smooth((t - 2.02) / 0.20) : 1;
+      const bx = h.x + h.outX * lerp(4.2, 1.14, landU);
+      const bz = h.z + h.outZ * lerp(4.2, 1.14, landU) + h.fwdZ * lerp(0.8, 0.0, landU);
+      const by = lerp(2.5, 0.62, landU * landU) + Math.sin(landU * Math.PI) * 0.45 - (1 - outU) * 1.10;
+      const roll = lerp(1.5, -0.18, landU);
+      const pitch = lerp(0.8, 0.12, landU);
+      pushSafe(bx, by, bz, 0.62, 0.56, 0.62, h.yaw + 0.2, roll, pitch, 0x4b89a6, 0xd8f6ff, 0x1a4258);
+      pushSafe(bx + h.outX * 0.42, by + 0.32, bz + h.outZ * 0.42, 0.38, 0.30, 0.36, h.yaw + 0.6, roll + 0.3, pitch, 0x86cde4, 0xf4feff, 0x2a6680);
+      pushSafe(bx + h.fwdX * 0.72 + h.outX * 0.32, by - 0.10, bz + h.fwdZ * 0.72 + h.outZ * 0.32, 0.22, 0.22, 1.32, h.yaw + 0.3, roll * 0.5, 0.2, 0x3e2a1e, 0x7c5e48, 0x1c120c);
     }
 
-    // 2) Act I: Wide Collapsed East Spillway Floor Breach & Boiling Geyser (1.85..3.45s -> athletic hurdle peak at 2.71s!)
-    if (t >= 1.85 && t <= 3.45) {
+    // 2) Act I: Wide Collapsed East Spillway Floor Breach & Boiling Geyser (1.85..3.30s -> athletic hurdle peak at 2.71s!)
+    if (t >= 1.85 && t <= 3.30) {
       const h = CHASE_HAZARDS.eastBreach;
-      const k = Math.min(smooth((t - 1.85) / 0.28), t > 3.12 ? 1 - smooth((t - 3.12) / 0.33) : 1);
+      const k = Math.min(smooth((t - 1.85) / 0.28), t > 3.00 ? 1 - smooth((t - 3.00) / 0.30) : 1);
       if (k > 0.02) {
-        // 3.6m wide deep-teal churning abyss + frothy white surf + jagged upturned stone slabs on BOTH edges
-        b.pushTilted(h.x, 0.03 * k, h.z, 1.85, 0.045 * k, 1.18, h.yaw, 0, 0, 0x0e3f52, 0x165e76, 0x072430);
-        b.pushTilted(h.x, 0.08 * k, h.z, 1.45, 0.04 * k, 0.64, h.yaw, 0, 0, 0x82d8f0, 0xecfbff, 0x3684a0);
+        pushSafe(h.x, 0.03 * k, h.z, 1.85, 0.045 * k, 1.18, h.yaw, 0, 0, 0x0e3f52, 0x165e76, 0x072430, true);
+        pushSafe(h.x, 0.08 * k, h.z, 1.45, 0.04 * k, 0.64, h.yaw, 0, 0, 0x82d8f0, 0xecfbff, 0x3684a0, true);
         const sX = h.x - h.fwdX * 1.24, sZ = h.z - h.fwdZ * 1.24;
         const nX = h.x + h.fwdX * 1.24, nZ = h.z + h.fwdZ * 1.24;
-        b.pushTilted(sX, 0.18 * k, sZ, 1.72, 0.18 * k, 0.32, h.yaw, 0, -0.34 * k, 0x52606c, 0xb2c4d2, 0x242e38);
-        b.pushTilted(nX, 0.18 * k, nZ, 1.72, 0.18 * k, 0.32, h.yaw, 0,  0.34 * k, 0x52606c, 0xb2c4d2, 0x242e38);
-        // Smashed side masonry posts framing the breach across full rampart width
+        pushSafe(sX, 0.18 * k, sZ, 1.72, 0.18 * k, 0.32, h.yaw, 0, -0.34 * k, 0x52606c, 0xb2c4d2, 0x242e38, true);
+        pushSafe(nX, 0.18 * k, nZ, 1.72, 0.18 * k, 0.32, h.yaw, 0,  0.34 * k, 0x52606c, 0xb2c4d2, 0x242e38, true);
         for (const s of [-1, 1] as const) {
-          b.pushTilted(h.x + h.outX * (s * 1.85), 0.56 * k, h.z + h.outZ * (s * 1.85), 0.38, 0.56 * k, 0.52, h.yaw + s * 0.2, s * 0.15, 0, 0x4a5864, 0xa2b6c4, 0x202a32);
+          pushSafe(h.x + h.outX * (s * 1.90), 0.56 * k, h.z + h.outZ * (s * 1.90), 0.38, 0.56 * k, 0.52, h.yaw + s * 0.2, s * 0.15, 0, 0x4a5864, 0xa2b6c4, 0x202a32);
         }
       }
     }
 
-    // 3) Act I: Collapsing SE Watchtower Masonry Pillar & Battlement Chunk (3.00..4.55s -> sharp RIGHT weave at 3.75s!)
-    if (t >= 3.00 && t <= 4.55) {
+    // 3) Act I: Collapsing SE Watchtower Masonry Pillar & Battlement Chunk (3.00..4.08s -> sharp RIGHT weave at 3.75s, washed off behind boots!)
+    if (t >= 3.00 && t <= 4.08) {
       const h = CHASE_HAZARDS.sePillar;
       const landU = smooth((t - 3.00) / 0.42);
-      const outU = t > 4.18 ? 1 - smooth((t - 4.18) / 0.37) : 1;
-      const px = h.x + h.outX * lerp(3.2, 1.02, landU);
-      const pz = h.z + h.outZ * lerp(3.2, 1.02, landU);
-      const py = lerp(2.4, 0.72, landU * landU) + Math.sin(landU * Math.PI) * 0.42 - (1 - outU) * 0.95;
+      const outU = t > 3.86 ? 1 - smooth((t - 3.86) / 0.22) : 1;
+      const px = h.x + h.outX * lerp(3.2, 1.08, landU);
+      const pz = h.z + h.outZ * lerp(3.2, 1.08, landU);
+      const py = lerp(2.4, 0.72, landU * landU) + Math.sin(landU * Math.PI) * 0.42 - (1 - outU) * 1.15;
       const tilt = lerp(1.25, -0.18, landU);
-      b.pushTilted(px, py, pz, 0.58, 0.95, 0.58, h.yaw + 0.15, tilt, 0.12, 0x4c5a66, 0xccdce8, 0x222c34);
-      b.pushTilted(px + h.outX * 0.65, py - 0.22, pz + h.outZ * 0.65, 0.52, 0.55, 0.52, h.yaw - 0.2, tilt * 0.7, 0, 0x566470, 0xb0c4d2, 0x263038);
-      b.pushTilted(px, py + 0.88, pz, 0.54, 0.18, 0.54, h.yaw + 0.15, tilt, 0.12, 0x9ecce0, 0xf2fbff, 0x466c80);
+      pushSafe(px, py, pz, 0.58, 0.95, 0.58, h.yaw + 0.15, tilt, 0.12, 0x4c5a66, 0xccdce8, 0x222c34);
+      pushSafe(px + h.outX * 0.65, py - 0.22, pz + h.outZ * 0.65, 0.52, 0.55, 0.52, h.yaw - 0.2, tilt * 0.7, 0, 0x566470, 0xb0c4d2, 0x263038);
+      pushSafe(px, py + 0.88, pz, 0.54, 0.18, 0.54, h.yaw + 0.15, tilt, 0.12, 0x9ecce0, 0xf2fbff, 0x466c80);
     }
 
-    // 4) ★ Beat 1 DASH: ENTIRE 6.5-METRE COLLAPSING SOUTH GATEHOUSE ROOF & ARCHWAY (4.35..6.20s -> ankle-height slide 4.89..5.56s!)
-    //    Sheared by Feng Han's cyan slash at 4.62s -> massive charcoal-tiled roof hinges violently DOWN onto broken piers at 5.02s sealing 100% of lane width except the 1.12m slide gap!
-    if (t >= 4.35 && t <= 6.20) {
+    // 4) ★ Beat 1 DASH: ENTIRE 6.5-METRE COLLAPSING SOUTH GATEHOUSE ROOF & ARCHWAY (4.35..5.90s -> ankle-height slide 4.89..5.56s!)
+    if (t >= 4.35 && t <= 5.90) {
       const h = CHASE_HAZARDS.beat1Roof;
-      const fallU = smooth((t - 4.62) / 0.40); // Hinges violently down 4.62..5.02s!
-      const outU = t > 5.82 ? 1 - smooth((t - 5.82) / 0.38) : 1;
+      const fallU = smooth((t - 4.62) / 0.40);
+      const outU = t > 5.62 ? 1 - smooth((t - 5.62) / 0.28) : 1;
       const k = Math.min(smooth((t - 4.35) / 0.25), outU);
       if (k > 0.02) {
-        // Massive flanking stone gatehouse piers (spanning 6.4m wide — anchored solid to ground on both flanks!)
         for (const side of [-1, 1] as const) {
           const px = h.x + h.outX * (side * 2.95);
           const pz = h.z + h.outZ * (side * 2.95);
-          b.pushTilted(px, 1.05 * k, pz, 0.64, 1.05 * k, 0.88, h.yaw, side * 0.06, 0, 0x465460, 0xa4b8c6, 0x1e262e);
-          b.pushTilted(px, 2.08 * k, pz, 0.52, 0.22 * k, 0.72, h.yaw, side * 0.10, 0, 0x7cbcd2, 0xe8f9ff, 0x325868);
-          // Smashed masonry rubble collars at pier base
-          b.pushTilted(px - h.outX * (side * 0.62), 0.36 * k, pz - h.outZ * (side * 0.62), 0.48, 0.36 * k, 0.58, h.yaw + side * 0.3, 0, 0, 0x52606c, 0x90a4b2, 0x242e38);
+          pushSafe(px, 1.05 * k, pz, 0.64, 1.05 * k, 0.88, h.yaw, side * 0.06, 0, 0x465460, 0xa4b8c6, 0x1e262e, true);
+          pushSafe(px, 2.08 * k, pz, 0.52, 0.22 * k, 0.72, h.yaw, side * 0.10, 0, 0x7cbcd2, 0xe8f9ff, 0x325868, true);
+          pushSafe(px - h.outX * (side * 0.62), 0.36 * k, pz - h.outZ * (side * 0.62), 0.48, 0.36 * k, 0.58, h.yaw + side * 0.3, 0, 0, 0x52606c, 0x90a4b2, 0x242e38, true);
         }
-        // Massive 6.5m-wide collapsing pitched tiled Gatehouse Roof slab (drops from y=3.6m -> y=1.50m leaving ONLY a 1.12m floor slide gap!)
         const roofBaseY = lerp(3.45, 1.48, fallU * fallU) - (1 - outU) * 1.25;
         const roofTilt = lerp(-0.38, 0.04, fallU);
         const roofPitch = lerp(-0.22, 0.16, fallU);
-        // Heavy dark-timber bottom lintel beam (bottom face sits at roofBaseY - 0.24 => 1.24m clearance for 0.65m slide, impossible to run upright!)
-        b.pushTilted(h.x, roofBaseY, h.z, 3.25, 0.24, 0.92, h.yaw, roofTilt, roofPitch, 0x3b281c, 0x624634, 0x18100c);
-        // Forged iron tie-straps along beam
+        pushSafe(h.x, roofBaseY, h.z, 3.25, 0.24, 0.92, h.yaw, roofTilt, roofPitch, 0x3b281c, 0x624634, 0x18100c, true);
         for (const ox of [-2.0, -0.7, 0.7, 2.0]) {
-          b.pushTilted(h.x + h.outX * ox, roofBaseY - 0.02, h.z + h.outZ * ox, 0.12, 0.28, 0.98, h.yaw, roofTilt, roofPitch, 0x20262c, 0x485460, 0x101418);
+          pushSafe(h.x + h.outX * ox, roofBaseY - 0.02, h.z + h.outZ * ox, 0.12, 0.28, 0.98, h.yaw, roofTilt, roofPitch, 0x20262c, 0x485460, 0x101418, true);
         }
-        // Stepped 3-tier dark charcoal Han tiled eaves & snow-crusted roof ridge!
-        b.pushTilted(h.x, roofBaseY + 0.42, h.z, 3.35, 0.26, 1.38, h.yaw, roofTilt, roofPitch, 0x242e38, 0x5a6e7e, 0x121820);
-        b.pushTilted(h.x, roofBaseY + 0.84, h.z, 3.05, 0.24, 1.02, h.yaw, roofTilt, roofPitch, 0x2c3844, 0x8aa0b0, 0x141c24);
-        b.pushTilted(h.x, roofBaseY + 1.18, h.z, 2.85, 0.16, 0.56, h.yaw, roofTilt, roofPitch, 0xb8d4e4, 0xf2fbff, 0x4a6678);
-        // Torn crimson war banners whipping off the crashing eaves!
+        pushSafe(h.x, roofBaseY + 0.42, h.z, 3.35, 0.26, 1.38, h.yaw, roofTilt, roofPitch, 0x242e38, 0x5a6e7e, 0x121820, true);
+        pushSafe(h.x, roofBaseY + 0.84, h.z, 3.05, 0.24, 1.02, h.yaw, roofTilt, roofPitch, 0x2c3844, 0x8aa0b0, 0x141c24, true);
+        pushSafe(h.x, roofBaseY + 1.18, h.z, 2.85, 0.16, 0.56, h.yaw, roofTilt, roofPitch, 0xb8d4e4, 0xf2fbff, 0x4a6678, true);
         for (const ox of [-1.65, 1.65]) {
           const flutter = Math.sin(t * 14.0 + ox) * 0.22;
-          b.pushTilted(h.x + h.outX * ox - h.fwdX * 0.92, roofBaseY - 0.28, h.z + h.outZ * ox - h.fwdZ * 0.92, 0.22, 0.34, 0.05, h.yaw, flutter, 0.28 + flutter * 0.5, 0x8c1e1c, 0xb82c28, 0x3c0c0c);
+          pushSafe(h.x + h.outX * ox - h.fwdX * 0.92, roofBaseY - 0.28, h.z + h.outZ * ox - h.fwdZ * 0.92, 0.22, 0.34, 0.05, h.yaw, flutter, 0.28 + flutter * 0.5, 0x8c1e1c, 0xb82c28, 0x3c0c0c, true);
         }
       }
     }
 
-    // 5) Act II: Full-Width Fallen South Watchtower Rafter & Hanging Lantern Barricade (5.32..6.95s -> one-hand vault at 6.09s!)
-    if (t >= 5.32 && t <= 6.95) {
+    // 5) Act II: Full-Width Fallen South Watchtower Rafter & Hanging Lantern Barricade (5.32..6.42s -> rapid wash-drop right after 6.09s vault!)
+    if (t >= 5.32 && t <= 6.42) {
       const h = CHASE_HAZARDS.southRafter;
-      const fallU = smooth((t - 5.32) / 0.46); // Hinges down from outer South wall 5.32..5.78s!
-      const outU = t > 6.55 ? 1 - smooth((t - 6.55) / 0.40) : 1;
+      const fallU = smooth((t - 5.32) / 0.46);
+      const outU = t > 6.20 ? 1 - smooth((t - 6.20) / 0.22) : 1;
       const pLx = h.x + h.outX * 2.05, pLz = h.z + h.outZ * 2.05;
       const pRx = h.x - h.outX * 1.98, pRz = h.z - h.outZ * 1.98;
-      b.pushTilted(pLx, 1.15 * outU, pLz, 0.38, 1.15 * outU, 0.42, h.yaw, 0, 0, 0x3c2c22, 0x8aa0ae, 0x1e1610);
-      b.pushTilted(pRx, 0.32 * outU, pRz, 0.44, 0.32 * outU, 0.46, h.yaw + 0.18, 0, 0, 0x54626e, 0x90a4b2, 0x28323c);
+      pushSafe(pLx, 1.15 * outU, pLz, 0.38, 1.15 * outU, 0.42, h.yaw, 0, 0, 0x3c2c22, 0x8aa0ae, 0x1e1610, true);
+      pushSafe(pRx, 0.32 * outU, pRz, 0.44, 0.32 * outU, 0.46, h.yaw + 0.18, 0, 0, 0x54626e, 0x90a4b2, 0x28323c, true);
       const hingeAng = lerp(-1.12, 0.0, fallU);
       const halfSpan = 2.05;
       const beamCx = pLx - h.outX * (Math.cos(hingeAng) * halfSpan);
       const beamCz = pLz - h.outZ * (Math.cos(hingeAng) * halfSpan);
-      const beamCy = 0.72 + Math.sin(-hingeAng) * halfSpan - (1 - outU) * 0.75;
-      b.pushTilted(beamCx, beamCy, beamCz, 2.08, 0.22, 0.26, h.yaw, hingeAng, 0, 0x4a3426, 0xb6cad8, 0x221812);
+      const beamCy = 0.72 + Math.sin(-hingeAng) * halfSpan - (1 - outU) * 0.95;
+      pushSafe(beamCx, beamCy, beamCz, 2.08, 0.22, 0.26, h.yaw, hingeAng, 0, 0x4a3426, 0xb6cad8, 0x221812, true);
       for (const sOff of [-0.82, 0.82]) {
         const bx = beamCx + h.outX * (Math.cos(hingeAng) * sOff);
         const bz = beamCz + h.outZ * (Math.cos(hingeAng) * sOff);
         const by = beamCy + Math.sin(hingeAng) * sOff;
-        b.pushTilted(bx, by, bz, 0.12, 0.26, 0.30, h.yaw, hingeAng, 0, 0x262e36, 0x505e6a, 0x14181e);
+        pushSafe(bx, by, bz, 0.12, 0.26, 0.30, h.yaw, hingeAng, 0, 0x262e36, 0x505e6a, 0x14181e, true);
       }
-      // Swaying dark-iron lantern hanging off rafter edge!
-      b.pushTilted(beamCx + h.outX * 1.22, beamCy + Math.sin(hingeAng) * 1.22 - 0.34, beamCz + h.outZ * 1.22, 0.12, 0.18, 0.12, h.yaw, Math.sin(t * 10) * 0.25, 0, 0x7c241c, 0xc44828, 0x2c0e0c);
+      pushSafe(beamCx + h.outX * 1.22, beamCy + Math.sin(hingeAng) * 1.22 - 0.34, beamCz + h.outZ * 1.22, 0.12, 0.18, 0.12, h.yaw, Math.sin(t * 10) * 0.25, 0, 0x7c241c, 0xc44828, 0x2c0e0c, true);
     }
 
-    // 6) Act IIb: SW Flooded Breach & Overturned War-Chariot Timber Wreck (6.45..8.10s -> athletic hurdle peak at 7.30s!)
-    if (t >= 6.45 && t <= 8.10) {
+    // 6) Act IIb: SW Flooded Breach & Overturned War-Chariot Timber Wreck (6.45..7.82s -> athletic hurdle peak at 7.30s!)
+    if (t >= 6.45 && t <= 7.82) {
       const h = CHASE_HAZARDS.swBreach;
-      const k = Math.min(smooth((t - 6.45) / 0.28), t > 7.72 ? 1 - smooth((t - 7.72) / 0.38) : 1);
+      const k = Math.min(smooth((t - 6.45) / 0.28), t > 7.52 ? 1 - smooth((t - 7.52) / 0.30) : 1);
       if (k > 0.02) {
-        b.pushTilted(h.x, 0.03 * k, h.z, 1.72, 0.04 * k, 1.15, h.yaw, 0, 0, 0x104458, 0x1c6a84, 0x082632);
-        b.pushTilted(h.x, 0.07 * k, h.z, 1.32, 0.035 * k, 0.58, h.yaw, 0, 0, 0x7cd4ec, 0xe8fbff, 0x3684a0);
-        // Overturned broken wooden war-chariot axle & shattered wheel spokes across breach center (0.50m tall!)
-        b.pushTilted(h.x, 0.32 * k, h.z, 1.48, 0.18 * k, 0.26, h.yaw + 0.12, 0.08, 0.18, 0x4e3624, 0x907058, 0x22160e);
-        b.pushTilted(h.x + h.outX * 1.18, 0.42 * k, h.z + h.outZ * 1.18, 0.14, 0.42 * k, 0.42, h.yaw, 0.22, 0.3, 0x3e2a1c, 0x7a5c44, 0x1a100a);
-        b.pushTilted(h.x - h.outX * 1.18, 0.38 * k, h.z - h.outZ * 1.18, 0.14, 0.38 * k, 0.38, h.yaw, -0.26, -0.2, 0x3e2a1c, 0x7a5c44, 0x1a100a);
+        pushSafe(h.x, 0.03 * k, h.z, 1.72, 0.04 * k, 1.15, h.yaw, 0, 0, 0x104458, 0x1c6a84, 0x082632, true);
+        pushSafe(h.x, 0.07 * k, h.z, 1.32, 0.035 * k, 0.58, h.yaw, 0, 0, 0x7cd4ec, 0xe8fbff, 0x3684a0, true);
+        pushSafe(h.x, 0.32 * k, h.z, 1.48, 0.18 * k, 0.26, h.yaw + 0.12, 0.08, 0.18, 0x4e3624, 0x907058, 0x22160e, true);
+        pushSafe(h.x + h.outX * 1.18, 0.42 * k, h.z + h.outZ * 1.18, 0.14, 0.42 * k, 0.42, h.yaw, 0.22, 0.3, 0x3e2a1c, 0x7a5c44, 0x1a100a, true);
+        pushSafe(h.x - h.outX * 1.18, 0.38 * k, h.z - h.outZ * 1.18, 0.14, 0.38 * k, 0.38, h.yaw, -0.26, -0.2, 0x3e2a1c, 0x7a5c44, 0x1a100a, true);
       }
     }
 
-    // 7) Act III: 3-Piece Collapsing West Battlement Wall Section (7.58..9.25s -> sharp RIGHT weave at 8.45s!)
-    if (t >= 7.58 && t <= 9.25) {
+    // 7) Act III: 3-Piece Collapsing West Battlement Wall Section (7.58..8.82s -> sharp RIGHT weave at 8.45s, washed off behind boots!)
+    if (t >= 7.58 && t <= 8.82) {
       const h = CHASE_HAZARDS.westWall;
       const landU = smooth((t - 7.58) / 0.44);
-      const outU = t > 8.85 ? 1 - smooth((t - 8.85) / 0.40) : 1;
-      const ax = h.x + h.outX * lerp(3.10, 0.98, landU);
-      const az = h.z + h.outZ * lerp(3.10, 0.98, landU);
-      const ay = lerp(2.15, 0.60, landU * landU) + Math.sin(landU * Math.PI) * 0.42 - (1 - outU) * 0.85;
+      const outU = t > 8.58 ? 1 - smooth((t - 8.58) / 0.24) : 1;
+      const ax = h.x + h.outX * lerp(3.10, 1.06, landU);
+      const az = h.z + h.outZ * lerp(3.10, 1.06, landU);
+      const ay = lerp(2.15, 0.60, landU * landU) + Math.sin(landU * Math.PI) * 0.42 - (1 - outU) * 1.05;
       const tumble = lerp(1.38, -0.14, landU);
-      // 3 crenellated frost-capped grey masonry wall blocks + snapping banner mast!
-      b.pushTilted(ax, ay, az, 0.62, 0.64, 0.72, h.yaw + 0.12, tumble, 0.08, 0x52606c, 0xc8dce8, 0x242e38);
-      b.pushTilted(ax + h.fwdX * 0.82, ay - 0.12, az + h.fwdZ * 0.82, 0.50, 0.48, 0.56, h.yaw - 0.18, tumble * 0.8, 0.14, 0x485662, 0xa8bcc8, 0x202a32);
-      b.pushTilted(ax, ay + 0.56, az, 0.56, 0.18, 0.66, h.yaw + 0.12, tumble, 0.08, 0x9ecce0, 0xf2fbff, 0x486e82);
-      b.pushTilted(ax + h.outX * 0.42, ay + 0.78, az + h.outZ * 0.42, 0.06, 0.75, 0.06, h.yaw, tumble - 0.35, 0.2, 0x36241a, 0x624432, 0x18100c);
+      pushSafe(ax, ay, az, 0.62, 0.64, 0.72, h.yaw + 0.12, tumble, 0.08, 0x52606c, 0xc8dce8, 0x242e38);
+      pushSafe(ax + h.fwdX * 0.82, ay - 0.12, az + h.fwdZ * 0.82, 0.50, 0.48, 0.56, h.yaw - 0.18, tumble * 0.8, 0.14, 0x485662, 0xa8bcc8, 0x202a32);
+      pushSafe(ax, ay + 0.56, az, 0.56, 0.18, 0.66, h.yaw + 0.12, tumble, 0.08, 0x9ecce0, 0xf2fbff, 0x486e82);
+      pushSafe(ax + h.outX * 0.42, ay + 0.78, az + h.outZ * 0.42, 0.06, 0.75, 0.06, h.yaw, tumble - 0.35, 0.2, 0x36241a, 0x624432, 0x18100c);
     }
 
-    // 8) Act III: Full-Width Fallen West Parapet Cross-Lintel & Masonry Rubble (8.32..10.20s -> hurdle + landing roll 8.94..9.80s!)
-    if (t >= 8.32 && t <= 10.20) {
+    // 8) Act III: Full-Width Fallen West Parapet Cross-Lintel & Masonry Rubble (8.32..9.65s -> hurdle + landing roll 8.94..9.80s!)
+    if (t >= 8.32 && t <= 9.65) {
       const h = CHASE_HAZARDS.westLintel;
       const landU = smooth((t - 8.32) / 0.42);
-      const outU = t > 9.75 ? 1 - smooth((t - 9.75) / 0.45) : 1;
+      const outU = t > 9.35 ? 1 - smooth((t - 9.35) / 0.30) : 1;
       const lx = h.x + h.outX * lerp(2.85, 0.0, landU);
       const lz = h.z + h.outZ * lerp(2.85, 0.0, landU);
       const ly = lerp(1.75, 0.32, landU * landU) + Math.sin(landU * Math.PI) * 0.36 - (1 - outU) * 0.70;
       const roll = lerp(1.18, -0.04, landU);
-      b.pushTilted(lx, ly, lz, 1.75, 0.25, 0.36, h.yaw, roll, 0.06, 0x4c3a2c, 0x9eb2c0, 0x221812);
-      b.pushTilted(lx, ly + 0.23, lz, 1.58, 0.09, 0.30, h.yaw, roll, 0.06, 0x90bed4, 0xeefaff, 0x44667a);
-      b.pushTilted(lx + h.outX * 1.48, 0.24 * outU, lz + h.outZ * 1.48, 0.42, 0.24 * outU, 0.42, h.yaw + 0.3, 0, 0, 0x566470, 0x8ea0ae, 0x28323c);
-      b.pushTilted(lx - h.outX * 1.48, 0.24 * outU, lz - h.outZ * 1.48, 0.42, 0.24 * outU, 0.42, h.yaw - 0.3, 0, 0, 0x566470, 0x8ea0ae, 0x28323c);
+      pushSafe(lx, ly, lz, 1.75, 0.25, 0.36, h.yaw, roll, 0.06, 0x4c3a2c, 0x9eb2c0, 0x221812, true);
+      pushSafe(lx, ly + 0.23, lz, 1.58, 0.09, 0.30, h.yaw, roll, 0.06, 0x90bed4, 0xeefaff, 0x44667a, true);
+      pushSafe(lx + h.outX * 1.48, 0.24 * outU, lz + h.outZ * 1.48, 0.42, 0.24 * outU, 0.42, h.yaw + 0.3, 0, 0, 0x566470, 0x8ea0ae, 0x28323c, true);
+      pushSafe(lx - h.outX * 1.48, 0.24 * outU, lz - h.outZ * 1.48, 0.42, 0.24 * outU, 0.42, h.yaw - 0.3, 0, 0, 0x566470, 0x8ea0ae, 0x28323c, true);
     }
 
     // 9) ★ Beat 2 JUMP: Shattered NW Chasm Takeoff Lip + Giant Glowing Cyan NW Ice Floe (9.40..12.15s!)
@@ -2264,55 +2295,54 @@ export class BaimenSetpiece {
       const hLip = CHASE_HAZARDS.nwTakeoff;
       const lipK = Math.min(smooth((t - 9.40) / 0.28), t > 11.55 ? 1 - smooth((t - 11.55) / 0.45) : 1);
       if (lipK > 0.02) {
-        b.pushTilted(hLip.x, 0.16 * lipK, hLip.z, 1.62, 0.16 * lipK, 0.34, hLip.yaw, 0, -0.26 * lipK, 0x566470, 0xb2c4d2, 0x28323c);
+        pushSafe(hLip.x, 0.16 * lipK, hLip.z, 1.62, 0.16 * lipK, 0.34, hLip.yaw, 0, -0.26 * lipK, 0x566470, 0xb2c4d2, 0x28323c, true);
       }
       const h = CHASE_HAZARDS.nwFloe;
       const rise = smooth((t - 9.52) / 0.50);
       const dip = t >= h.tContact ? -0.28 * Math.exp(-(t - h.tContact) * 5.0) * Math.cos((t - h.tContact) * 14.0) : 0;
       const fy = lerp(-0.95, 0.08, rise) + dip;
       const bob = Math.sin(t * 4.4) * 0.032;
-      b.pushTilted(h.x, fy + bob, h.z, 1.32, 0.20, 1.32, 0.18, dip * 0.42, -dip * 0.32, 0x86cde4, 0xf2feff, 0x245870);
-      b.pushTilted(h.x + 0.14, fy + bob + 0.16, h.z - 0.10, 0.92, 0.10, 0.86, 0.18, dip * 0.42, -dip * 0.32, 0xc8f2ff, 0xfaffff, 0x5ca4be);
+      pushSafe(h.x, fy + bob, h.z, 1.32, 0.20, 1.32, 0.18, dip * 0.42, -dip * 0.32, 0x86cde4, 0xf2feff, 0x245870, true);
+      pushSafe(h.x + 0.14, fy + bob + 0.16, h.z - 0.10, 0.92, 0.10, 0.86, 0.18, dip * 0.42, -dip * 0.32, 0xc8f2ff, 0xfaffff, 0x5ca4be, true);
     }
 
-    // 10) Act IIIc: White Gate Tower Fallen Outer Gate Beam right ahead of Boss Ambush (11.45..13.05s -> one-hand vault at 12.25s!)
-    if (t >= 11.45 && t <= 13.05) {
+    // 10) Act IIIc: White Gate Tower Fallen Outer Gate Beam right ahead of Boss Ambush (11.45..12.56s -> rapid wash-drop right after 12.25s vault!)
+    if (t >= 11.45 && t <= 12.56) {
       const h = CHASE_HAZARDS.northBeam;
       const fallU = smooth((t - 11.45) / 0.45);
-      const outU = t > 12.68 ? 1 - smooth((t - 12.68) / 0.37) : 1;
+      const outU = t > 12.34 ? 1 - smooth((t - 12.34) / 0.22) : 1;
       const pLx = h.x + h.outX * 2.02, pLz = h.z + h.outZ * 2.02;
       const pRx = h.x - h.outX * 1.92, pRz = h.z - h.outZ * 1.92;
-      b.pushTilted(pLx, 1.18 * outU, pLz, 0.38, 1.18 * outU, 0.40, h.yaw, 0, 0, 0x3c2c22, 0x8aa0ae, 0x1e1610);
-      b.pushTilted(pRx, 0.30 * outU, pRz, 0.42, 0.30 * outU, 0.44, h.yaw + 0.2, 0, 0, 0x54626e, 0x90a4b2, 0x28323c);
+      pushSafe(pLx, 1.18 * outU, pLz, 0.38, 1.18 * outU, 0.40, h.yaw, 0, 0, 0x3c2c22, 0x8aa0ae, 0x1e1610, true);
+      pushSafe(pRx, 0.30 * outU, pRz, 0.42, 0.30 * outU, 0.44, h.yaw + 0.2, 0, 0, 0x54626e, 0x90a4b2, 0x28323c, true);
       const hingeAng = lerp(-1.12, 0.0, fallU);
       const halfSpan = 2.02;
       const beamCx = pLx - h.outX * (Math.cos(hingeAng) * halfSpan);
       const beamCz = pLz - h.outZ * (Math.cos(hingeAng) * halfSpan);
-      const beamCy = 0.72 + Math.sin(-hingeAng) * halfSpan - (1 - outU) * 0.75;
-      b.pushTilted(beamCx, beamCy, beamCz, 2.06, 0.22, 0.26, h.yaw, hingeAng, 0, 0x4a3426, 0xb6cad8, 0x221812);
+      const beamCy = 0.72 + Math.sin(-hingeAng) * halfSpan - (1 - outU) * 0.95;
+      pushSafe(beamCx, beamCy, beamCz, 2.06, 0.22, 0.26, h.yaw, hingeAng, 0, 0x4a3426, 0xb6cad8, 0x221812, true);
       for (const sOff of [-0.78, 0.78]) {
         const bx = beamCx + h.outX * (Math.cos(hingeAng) * sOff);
         const bz = beamCz + h.outZ * (Math.cos(hingeAng) * sOff);
         const by = beamCy + Math.sin(hingeAng) * sOff;
-        b.pushTilted(bx, by, bz, 0.12, 0.26, 0.30, h.yaw, hingeAng, 0, 0x262e36, 0x505e6a, 0x14181e);
+        pushSafe(bx, by, bz, 0.12, 0.26, 0.30, h.yaw, hingeAng, 0, 0x262e36, 0x505e6a, 0x14181e, true);
       }
     }
 
-    // 11) Act IIId: Collapsing East Battlement Ice-Pillar & Tsunami Debris (13.75..15.35s -> sharp RIGHT weave at 14.55s!)
-    if (t >= 13.75 && t <= 15.35) {
+    // 11) Act IIId: Collapsing East Battlement Ice-Pillar & Tsunami Debris (13.75..14.88s -> sharp RIGHT weave at 14.55s, washed off cleanly!)
+    if (t >= 13.75 && t <= 14.88) {
       const h = CHASE_HAZARDS.eastPillar;
       const landU = smooth((t - 13.75) / 0.40);
-      const outU = t > 14.95 ? 1 - smooth((t - 14.95) / 0.40) : 1;
-      const ex = h.x + h.outX * lerp(3.1, 0.98, landU);
-      const ez = h.z + h.outZ * lerp(3.1, 0.98, landU);
-      const ey = lerp(2.2, 0.65, landU * landU) + Math.sin(landU * Math.PI) * 0.40 - (1 - outU) * 0.85;
+      const outU = t > 14.66 ? 1 - smooth((t - 14.66) / 0.22) : 1;
+      const ex = h.x + h.outX * lerp(3.1, 1.06, landU);
+      const ez = h.z + h.outZ * lerp(3.1, 1.06, landU);
+      const ey = lerp(2.2, 0.65, landU * landU) + Math.sin(landU * Math.PI) * 0.40 - (1 - outU) * 1.05;
       const tilt = lerp(1.30, -0.15, landU);
-      b.pushTilted(ex, ey, ez, 0.60, 0.88, 0.60, h.yaw + 0.18, tilt, 0.10, 0x4e6474, 0xd4eef8, 0x20303c);
-      b.pushTilted(ex, ey + 0.78, ez, 0.52, 0.20, 0.52, h.yaw + 0.18, tilt, 0.10, 0x9cd8ee, 0xf6feff, 0x487890);
+      pushSafe(ex, ey, ez, 0.60, 0.88, 0.60, h.yaw + 0.18, tilt, 0.10, 0x4e6474, 0xd4eef8, 0x20303c);
+      pushSafe(ex, ey + 0.78, ez, 0.52, 0.20, 0.52, h.yaw + 0.18, tilt, 0.10, 0x9cd8ee, 0xf6feff, 0x487890);
     }
 
     // 12) Act IIIe: Two Massive Bobbing Stone/Ice Rafts across the Real Flooded East Channel (14.55..17.35s!)
-    //     Anchored EXACTLY to CHASE_HAZARDS.eastRaft1 (15.76s) & eastRaft2 (16.19s) — each visibly dips -0.26m on exact boot touchdown!
     if (t >= 14.55 && t <= 17.35) {
       for (const h of [CHASE_HAZARDS.eastRaft1, CHASE_HAZARDS.eastRaft2]) {
         const rise = smooth((t - 14.55) / 0.45);
@@ -2320,8 +2350,8 @@ export class BaimenSetpiece {
         const fade = t > 16.92 ? 1 - smooth((t - 16.92) / 0.43) : 1;
         if (rise * fade <= 0.03) continue;
         const ry = lerp(-0.58, 0.08, rise) + dip + Math.sin(t * 4.5 + h.x) * 0.032;
-        b.pushTilted(h.x, ry, h.z, 1.06, 0.16, 0.96, h.yaw + 0.18, dip * 0.45, -dip * 0.35, 0x5c6c78, 0xa2b6c4, 0x2c3640);
-        b.pushTilted(h.x + 0.10, ry + 0.11, h.z - 0.08, 0.74, 0.08, 0.66, h.yaw + 0.18, dip * 0.45, -dip * 0.35, 0x8cc6de, 0xf0fcff, 0x42687c);
+        pushSafe(h.x, ry, h.z, 1.06, 0.16, 0.96, h.yaw + 0.18, dip * 0.45, -dip * 0.35, 0x5c6c78, 0xa2b6c4, 0x2c3640, true);
+        pushSafe(h.x + 0.10, ry + 0.11, h.z - 0.08, 0.74, 0.08, 0.66, h.yaw + 0.18, dip * 0.45, -dip * 0.35, 0x8cc6de, 0xf0fcff, 0x42687c, true);
       }
     }
 
@@ -2329,10 +2359,10 @@ export class BaimenSetpiece {
   }
 
   /**
-   * Towering 3.8..4.4m Hollywood Tsunami Wall System!
-   *   - Act I (1.18..4.85s): 4.2m wall of dark-teal curling water blasts STRAIGHT OUT of detonating NE Ice-Dam 2.8..3.8m behind her heels (filling half the screen in our Side-3/4 Panic Sweep!)
-   *   - Act II-III (4.85..16.35s): Relentless 3.6..4.0m primary tsunami chases behind her heels around South/West/North + secondary 4.0m converging wave cuts across East/Central flood sea!
-   *   - Act IV (16.35..19.65s): 4.2m towering dark-teal tsunami surges directly at Central Drum Dais -> ★ Beat 4 splits it wide open curling UP +0.88m into twin framing walls through Freeze Frame!
+   * Sculpted 3.2..3.7m Hollywood Tsunami Wall System (ZERO lens fog, ZERO sawtooth triangles, 100% unobstructed White Gate Tower in Freeze Frame!):
+   *   - Act I (1.18..3.75s): 3.65m East Tsunami roars straight South 3.5m behind her heels -> dead-center in our Side-3/4 Panic Wave Camera!
+   *   - Act II-III (3.75..16.25s): 3.2..3.5m chasing tsunami stays 5.8..8.2m behind on turns (ZERO lens fog!) + secondary converging tsunami sweeps central flood sea!
+   *   - Act IV (16.25..19.65s): 3.55m dark-teal curling tsunami surges toward Drum Dais (kept z<=2.4 so plunging Boss stays crisp!) -> ★ Beat 4 splits it wide open into graceful 2.05m flanking walls framing 100% of White Gate Tower!
    */
   private evalFloodWaveParams(t: number, hr: RouteSample) {
     if (t < WAVE_T_START || t > WAVE_T_END + 0.25) {
@@ -2346,31 +2376,30 @@ export class BaimenSetpiece {
     let flankStream = 0;
 
     if (t < 16.25) {
-      // Pull slightly back during NW Chasm jump (9.8..11.6s) & East Channel rafts (15.0..16.25s) so bright glowing floe & rafts read crystal clear!
-      const nwOpenK = t >= 9.75 && t <= 11.65
-        ? Math.min(smooth((t - 9.75) / 0.32), 1 - smooth((t - 11.20) / 0.45))
+      const nwTurnK = t >= 9.65 && t <= 12.25
+        ? Math.min(smooth((t - 9.65) / 0.35), 1 - smooth((t - 11.75) / 0.50))
         : 0;
-      const raftOpenK = t >= 15.05 ? smooth((t - 15.05) / 0.35) : 0;
+      const eastTurnK = t >= 14.35 ? smooth((t - 14.35) / 0.40) : 0;
 
-      if (t < 3.75) {
-        // Act I: Towering 4.0..4.2m Tsunami blasts STRAIGHT SOUTH out of shattered NE Ice-Dam right behind her heels!
-        // Lag tightens quickly to 3.4m so the Low Side-3/4 Panic Sweep (2.05..3.70s) frames the massive overhanging wave wall RIGHT behind her boots!
-        const u = smooth((t - WAVE_T_START) / (3.75 - WAVE_T_START));
-        const behindS = Math.max(0, hr.dist - lerp(4.6, 3.4, u));
+      if (t < 3.65) {
+        // Act I: Towering 3.65m dark-teal East Tsunami blasts straight South out of detonated NE Ice-Dam 3.5m behind her heels!
+        // Visible HUGE in left half of our Side-3/4 Panic Wave shot (2.00..3.55s) while staying cleanly East of inward camera (x≈10.6)!
+        const u = smooth((t - WAVE_T_START) / (3.65 - WAVE_T_START));
+        const behindS = Math.max(0, hr.dist - lerp(4.2, 3.4, u));
         const spB = sampleSplineAtS(behindS);
         fronts.push({
-          x: spB.x - 0.6,
-          z: Math.max(-16.2, spB.z - 0.8),
+          x: Math.max(13.8, spB.x + 0.6),
+          z: Math.max(-16.2, spB.z - 0.5),
           dirX: Math.sin(spB.yaw),
           dirZ: Math.cos(spB.yaw),
-          halfWidth: 8.6,
-          tailLen: 12.5,
-          crestH: lerp(3.40, 4.25, u),
-          tailH: 0.95,
+          halfWidth: 5.8,
+          tailLen: 12.0,
+          crestH: lerp(3.15, 3.65, u),
+          tailH: 0.85,
         });
       } else {
-        // Relentless 3.7..4.0m primary curling tsunami pursuing behind her around South, West, NW & North!
-        const lagDist = 4.6 + nwOpenK * 2.6 + raftOpenK * 2.2;
+        // Primary chasing tsunami (stays safely 6.0..8.4m behind on sharp turns so it NEVER fogs the rear lens!)
+        const lagDist = 6.0 + nwTurnK * 2.4 + eastTurnK * 2.4;
         const behindS = Math.max(0, hr.dist - lagDist);
         const spB = sampleSplineAtS(behindS);
         fronts.push({
@@ -2378,51 +2407,53 @@ export class BaimenSetpiece {
           z: spB.z,
           dirX: Math.sin(spB.yaw),
           dirZ: Math.cos(spB.yaw),
-          halfWidth: 8.8,
-          tailLen: 12.8,
-          crestH: t < 11.5 ? 3.85 : 4.05,
-          tailH: 0.88,
+          halfWidth: 7.4,
+          tailLen: 11.5,
+          crestH: 3.35,
+          tailH: 0.78,
         });
       }
 
-      // Secondary converging 3.8..4.3m central/East tsunami head sweeping in across the arena (9.8..16.25s) to cut her off at the Drum Dais!
-      if (t >= 9.80) {
-        const u2 = smooth((t - 9.80) / (16.25 - 9.80));
+      // Secondary converging 3.4m tsunami head sweeping across East/Central flood sea (9.8..16.25s)
+      if (t >= 9.80 && t < 15.10) {
+        const u2 = smooth((t - 9.80) / (15.10 - 9.80));
         fronts.push({
-          x: lerp(17.4, 8.8, u2),
-          z: lerp(-12.0, 1.4, u2),
+          x: lerp(17.2, 10.6, u2),
+          z: lerp(-11.5, -1.2, u2),
           dirX: -0.92,
           dirZ: 0.38,
-          halfWidth: 8.4,
-          tailLen: 12.5,
-          crestH: lerp(2.85, 4.25, u2),
-          tailH: 0.82,
+          halfWidth: 6.4,
+          tailLen: 10.8,
+          crestH: lerp(2.55, 3.45, u2),
+          tailH: 0.72,
         });
       }
     } else {
-      // Act IV Climax Convergence (16.25..19.65s): Towering 4.25m Tsunami Wall surges straight West toward Central Drum Dais -> ★ Beat 4 splits it wide open!
+      // Act IV Climax Convergence (16.25..19.65s):
+      // Before Beat 4 (16.25..17.52s): 3.55m dark-teal tsunami surges West to x=2.6 (z<=2.2 so plunging Boss stays razor-sharp!)
+      // After Beat 4 (17.52..19.65s): Parts smoothly outward to x=4.6 & settles to 2.05m curling flanking walls -> 100% OF WHITE GATE TOWER UNOBSTRUCTED DEAD CENTER!
       const convU = smooth((t - 16.25) / 1.25);
-      const drainU = t > 18.10 ? smooth((t - 18.10) / 1.55) : 0;
-      const wallH = lerp(3.65, 4.28, convU) * (1 - drainU * 0.36);
+      const splitDrain = t > 17.52 ? smooth((t - 17.52) / 0.95) : 0;
+      const wallH = lerp(3.10, 3.55, convU) * (1 - splitDrain * 0.42);
       fronts.push({
-        x: lerp(6.8, 0.35, convU) - drainU * 1.1,
-        z: 1.40,
+        x: lerp(7.2, 2.20, convU) + splitDrain * 2.55,
+        z: -0.25,
         dirX: -1.0,
         dirZ: 0.0,
-        halfWidth: 10.2,
-        tailLen: 13.8,
+        halfWidth: 6.8,
+        tailLen: 12.2,
         crestH: wallH,
-        tailH: 0.92 * (1 - drainU * 0.38),
+        tailH: 0.72 * (1 - splitDrain * 0.35),
       });
       fronts.push({
-        x: lerp(-9.2, -5.2, convU),
-        z: lerp(-8.4, -3.4, convU),
-        dirX: 0.42,
-        dirZ: 0.91,
-        halfWidth: 8.6,
-        tailLen: 11.5,
-        crestH: wallH * 0.82,
-        tailH: 0.72 * (1 - drainU * 0.38),
+        x: lerp(-10.2, -5.6, convU) - splitDrain * 1.4,
+        z: lerp(-8.2, -3.8, convU),
+        dirX: 0.45,
+        dirZ: 0.89,
+        halfWidth: 6.8,
+        tailLen: 10.5,
+        crestH: wallH * 0.78,
+        tailH: 0.58 * (1 - splitDrain * 0.35),
       });
       flankStream = t >= 17.52
         ? Math.min(smooth((t - 17.52) / 0.30), t > 19.35 ? 1 - smooth((t - 19.35) / 0.35) : 1.0)
@@ -2431,7 +2462,7 @@ export class BaimenSetpiece {
 
     let bx0 = hr.x - 14.5, bx1 = hr.x + 14.5, bz0 = hr.z - 14.5, bz1 = hr.z + 14.5;
     if (t >= 16.20) {
-      bx0 = -14.2; bx1 = 14.2; bz0 = -9.0; bz1 = 7.2;
+      bx0 = -14.2; bx1 = 14.2; bz0 = -9.0; bz1 = 6.8;
     } else {
       bx0 = Math.max(-20.0, bx0); bx1 = Math.min(19.6, bx1);
       bz0 = Math.max(-18.0, bz0); bz1 = Math.min(17.6, bz1);
@@ -2454,8 +2485,8 @@ export class BaimenSetpiece {
     const fadeOut = t > 19.35 ? 1.0 - smooth((t - 19.35) / 0.35) : 1.0;
     return {
       frontX: 0.35,
-      crestH: 4.25,
-      tailH: 0.90,
+      crestH: 3.55,
+      tailH: 0.72,
       splitOpen,
       splitCloseU,
       opacity: Math.min(fadeIn, fadeOut) * 0.96,
@@ -2485,27 +2516,23 @@ export class BaimenSetpiece {
     this.bossWaveObs.z = br.z;
     this.placeBossAt(br.x, br.y, br.z, br.yaw);
 
-    // Show flanking corridor speed landmarks & peripheral storm debris during high-speed run!
+    // Show flanking corridor speed landmarks & peripheral storm sleet ONLY during high-speed run (strictly OFF during Drum Dais Climax & Freeze Frame!)
     this.flybyPosts.mesh.visible = t >= 1.15 && t <= 16.30;
-    const stormAmt = t < 1.18 || t > 19.65
+    const stormAmt = t < 1.18 || t >= 16.55
       ? 0
-      : t < 16.68
-        ? (t >= 4.70 && t <= 5.70 ? 1.0 : 0.86)
-        : t < 18.55
-          ? 0.72
-          : 0.42;
+      : (t >= 4.70 && t <= 5.70 ? 0.95 : 0.78);
     this.stormDebris.update(t, hr.x, hr.y, hr.z, hr.yaw, stormAmt);
 
-    // Deterministic brief screen impact micro-flashes (Dam Detonation 1.18s, Beat 3 Boss Clash 13.32s, Beat 4 Golden Split 17.52s)
+    // Deterministic brief screen impact micro-flashes (subtle crisp contrast, ZERO whiteout!)
     let flashVal = 0;
-    if (t >= 1.18 && t < 1.32) {
-      flashVal = (1 - (t - 1.18) / 0.14) * 0.32;
+    if (t >= 1.18 && t < 1.30) {
+      flashVal = (1 - (t - 1.18) / 0.12) * 0.22;
       GRADE.flashCol.setHex(0xc8f4ff);
-    } else if (t >= 13.32 && t < 13.45) {
-      flashVal = (1 - (t - 13.32) / 0.13) * 0.28;
+    } else if (t >= 13.32 && t < 13.44) {
+      flashVal = (1 - (t - 13.32) / 0.12) * 0.20;
       GRADE.flashCol.setHex(0xd8f8ff);
-    } else if (t >= 17.52 && t < 17.68) {
-      flashVal = (1 - (t - 17.52) / 0.16) * 0.38;
+    } else if (t >= 17.52 && t < 17.65) {
+      flashVal = (1 - (t - 17.52) / 0.13) * 0.24;
       GRADE.flashCol.setHex(0xffe898);
     }
     GRADE.flash = flashVal;
@@ -2607,12 +2634,13 @@ export class BaimenSetpiece {
       splitX: -2.05,
       splitOpen: wp.splitOpen,
       splitCloseU: wp.splitCloseU,
-      splitHalfW: 2.05,
+      splitHalfW: 2.55,
       opacity: wp.opacity,
       chaseFronts: wp.chaseFronts,
       chaseBounds: wp.chaseBounds,
       flankStream: wp.flankStream,
       towerLightK,
+      camSightHero: t < 16.40 ? [hr.x, hr.z] : [0.25, 1.45],
     });
     this.updateFlotsam(Math.max(dt, 0.016), wp.chaseFronts[0]?.x ?? wp.frontX, wp.opacity, wp.splitOpen, 1.45);
 
@@ -2957,6 +2985,7 @@ export class BaimenSetpiece {
     this.cineShot.stop();
     CINE_LENS.reset();
     GRADE.flash = 0;
+    slashArc.clear();
     worldCamera.up.set(0, 1, 0);
     this.qte?.dispose();
     this.overtopCurtain.dispose();
