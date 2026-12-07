@@ -601,11 +601,11 @@ export function evalHeroRoute(t: number): RouteSample {
     const u = (t - 2.44) / 0.50;
     y = Math.sin(u * Math.PI) * 0.96;
     airborne = u > 0.08 && u < 0.92;
-  } else if (t >= 6.76 && t < 7.26) {
-    // Stage 2: Parabolic lift through Ox-Cart one-hand vault -> >= 0.45m crisp air gap over 0.56m cart rail!
-    const u = (t - 6.76) / 0.50;
-    y = Math.sin(u * Math.PI) * 0.38;
-    airborne = u > 0.12 && u < 0.88;
+  } else if (t >= 6.81 && t < 7.31) {
+    // Stage 2: Parabolic lift through Ox-Cart one-hand vault (peak aligned right at 6.98s!)
+    const u = (t - 6.81) / 0.50;
+    y = Math.sin(u * Math.PI) * 0.44;
+    airborne = u > 0.10 && u < 0.88;
   } else if (t >= 8.94 && t < 9.40) {
     // Stage 2: High athletic hurdle cleanly OVER fallen Street Crossbeam (0.46m top -> >= 0.65m clear!)
     const u = (t - 8.94) / 0.46;
@@ -626,11 +626,11 @@ export function evalHeroRoute(t: number): RouteSample {
     const u = (t - 11.45) / 0.53;
     y = u < 0.18 ? -0.18 * Math.sin((u / 0.18) * Math.PI) : Math.sin(((u - 0.18) / 0.82) * Math.PI) * 0.96;
     airborne = u > 0.22 && u < 0.92;
-  } else if (t >= 12.28 && t < 12.78) {
-    // Stage 3: Parabolic lift through Stone Bridge Crossbeam vault -> >= 0.45m crisp air gap over 0.60m beam!
-    const u = (t - 12.28) / 0.50;
-    y = Math.sin(u * Math.PI) * 0.40;
-    airborne = u > 0.12 && u < 0.88;
+  } else if (t >= 12.33 && t < 12.83) {
+    // Stage 3: Parabolic lift through Stone Bridge Crossbeam vault (peak aligned right at 12.50s!)
+    const u = (t - 12.33) / 0.50;
+    y = Math.sin(u * Math.PI) * 0.46;
+    airborne = u > 0.10 && u < 0.88;
   } else if (t >= 14.18 && t < 14.74) {
     // Stage 3: Leap off collapsing North edge of Stone Arch Bridge -> War-Barge 1 (14.74s)
     const u = (t - 14.18) / 0.56;
@@ -733,31 +733,30 @@ function evalBossRoute(t: number): RouteSample {
       stage: 1,
     };
   }
-  // STAGE 2 (4.65..10.40s · Flooded Xiapi Street): Perches on left 2nd-storey Tavern Balcony slashing Archway cables -> leaps along right street rooftop eaves >= 6.0m AHEAD!
+  // STAGE 2 (4.65..10.40s · Flooded Xiapi Street): Perches on left 2nd-storey Tavern Balcony slashing Archway cables -> leaps straight down outer LEFT rooftop eaves (x = -5.65 -> strictly >= 5.5m 2D distance on EVERY frame!)
   if (t < 6.25) {
     const u = smooth((t - T_STAGE2) / 1.60);
     return {
-      x: -5.45,
+      x: -5.65,
       y: 4.35 + Math.sin(u * Math.PI) * 0.20,
-      z: lerp(21.2, 16.5, u),
+      z: lerp(21.2, 15.5, u),
       yaw: 1.35,
-      speed: 2.9,
-      dist: 34.0 + u * 4.7,
+      speed: 3.5,
+      dist: 34.0 + u * 5.7,
       curv: 0,
       airborne: false,
       stage: 2,
     };
   }
   if (t < T_STAGE3) {
-    // Leaps cleanly along outer right rooftop eaves (x = +5.6 -> always >= 5.6m horizontally clear of hero!) ahead down the street to the Waterfront Quay!
     const u = smooth((t - 6.25) / (T_STAGE3 - 6.25));
     return {
-      x: lerp(-5.45, 5.65, smooth(u * 2.4)),
+      x: -5.65,
       y: 5.2 + Math.sin(u * Math.PI) * 1.4,
-      z: lerp(14.5, -35.5, u),
+      z: lerp(15.5, -35.5, u),
       yaw: Math.PI,
-      speed: 12.8,
-      dist: 38.7 + u * 52.0,
+      speed: 12.3,
+      dist: 39.7 + u * 51.0,
       curv: 0,
       airborne: true,
       stage: 2,
@@ -1704,7 +1703,7 @@ export class BaimenSetpiece {
       const actor = this.host.heroActor?.();
       if (!actor) return;
       const r = evalHeroRoute(this.shiftT);
-      this.choreo.applyHeroFrame(this.shiftT, actor, r, this.shiftDur);
+      this.choreo.applyHeroFrame(this.shiftT, actor, r, this.shiftDur, this.frozenShiftT !== null);
     });
 
     this.startShiftCineShot();
@@ -2362,9 +2361,9 @@ export class BaimenSetpiece {
         for (const side of [-1, 1] as const) {
           pushSafe(side * 4.75, 1.45 * outU, h.z, 0.58, 1.45 * outU, 0.72, 0, side * 0.05, 0, 0x4a2a20, 0x8a5240, 0x1e100c, true);
         }
-        const roofY = lerp(3.85, 1.78, fallU * fallU) - (1 - outU) * 1.5;
+        const roofY = lerp(3.88, 1.84, fallU * fallU) - (1 - outU) * 1.5;
         const tilt = lerp(-0.18, 0.02, fallU);
-        // Full 9.6m timber beam (bottom = 1.78 - 0.22 = 1.56m!) + stepped black-tile eaves + Crimson-Gold Signboard ABOVE the beam (y = 2.30m, NEVER dangling into slide lane!)
+        // Full 9.6m timber beam (bottom = 1.84 - 0.22 = 1.62m!) + stepped black-tile eaves + Crimson-Gold Signboard ABOVE the beam (y = 2.38m, NEVER dangling into slide lane!)
         pushSafe(0, roofY, h.z, 4.85, 0.22, 0.54, 0, tilt, 0.04, 0x46261a, 0x7c4832, 0x1a0e0a, true);
         pushSafe(0, roofY + 0.44, h.z, 5.05, 0.26, 0.96, 0, tilt, 0.06, 0x242c34, 0x5c6e7e, 0x10161c, true);
         pushSafe(0, roofY + 0.88, h.z, 4.65, 0.22, 0.68, 0, tilt, 0.06, 0x2c3640, 0xd4e6f2, 0x141a22, true);
@@ -2797,7 +2796,7 @@ export class BaimenSetpiece {
       this.flotsamBatch.mesh.visible = false;
     }
 
-    if (wp.opacity > 0.15 && wp.chaseFronts.length > 0) {
+    if (this.frozenShiftT === null && wp.opacity > 0.15 && wp.chaseFronts.length > 0) {
       this.waveSprayT -= dt;
       if (this.waveSprayT <= 0) {
         this.waveSprayT = 0.20;

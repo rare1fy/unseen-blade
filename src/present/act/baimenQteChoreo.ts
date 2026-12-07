@@ -85,14 +85,14 @@ const HERO_OMEN_TRACK: CineTrack = {
   ],
 };
 
-// Deep low-profile baseball slide (bamboo hat crown stays <= 0.92m across u = 0.14..0.78 -> >= 0.62m visible air gap under 1.56m Tavern Archway!)
+// Stylish athletic 3/4 side-angled baseball slide (shows blade, red sash, shoulder & legs cleanly while bamboo hat crown stays <= 1.12m -> >= 0.50m visible air gap under 1.62m Tavern Archway!)
 const HERO_DEEP_SLIDE_TRACK: CineTrack = {
   stagger: { legs: 0, root: 0, torso: 0.015, head: 0.01, armL: 0.03, armR: 0.035, foreL: 0.05, foreR: 0.055 },
   keys: [
     {
       t: 0.0, // Fast low crouch entry
       pose: {
-        ground: { hipDrop: 0.44, hipZ: 0.12, footLZ: 0.36, footRZ: -0.34, toeR: 0.45 },
+        ground: { hipDrop: 0.42, hipZ: 0.12, footLZ: 0.36, footRZ: -0.34, toeR: 0.45 },
         rot: {
           hips: [0.18, -0.14, 0], spine: [0.16, 0.08, 0], chest: [0.12, 0.10, 0], head: [-0.14, 0, 0],
           armL: [-0.24, 0.22, 0.40], foreL: [-0.85, 0, 0],
@@ -102,35 +102,35 @@ const HERO_DEEP_SLIDE_TRACK: CineTrack = {
       },
     },
     {
-      t: 0.14, // Full deep recline slide — hips skim wet stone (y≈0.20m), spine laid flat back (~66°), hat crown <= 0.88m!
+      t: 0.15, // Athletic 3/4 side-angled baseball slide — left hand skims wet stone, blade sweeps gleaming low on right flank, hat crown <= 1.10m!
       pose: {
-        bodyPos: [0, -0.56, 0.08],
-        bodyRot: [-0.90, -0.22, -0.10],
+        bodyPos: [0, -0.45, 0.08],
+        bodyRot: [-0.58, -0.36, -0.14],
         hipOff: [0, -0.05, 0],
         rot: {
-          hips: [-0.16, -0.20, -0.06], spine: [-0.20, 0.14, 0.06], chest: [-0.16, 0.16, 0.04], head: [0.58, 0.14, 0.06],
-          legL: [-0.72, 0, 0.12], shinL: [0.18, 0, 0], footL: [0.46, 0, 0],
-          legR: [-0.12, 0, -0.30], shinR: [1.68, 0, 0], footR: [0.38, 0, 0],
-          armL: [0.68, 0.36, 0.72], foreL: [-0.28, 0, 0],
-          armR: [0.88, -0.44, -0.62], foreR: [-0.24, 0, 0],
+          hips: [-0.14, -0.24, -0.06], spine: [-0.18, 0.18, 0.08], chest: [-0.14, 0.22, 0.06], head: [0.44, 0.18, 0.08],
+          legL: [-0.94, 0, 0.12], shinL: [0.22, 0, 0], footL: [0.44, 0, 0],
+          legR: [-0.22, 0, -0.30], shinR: [1.72, 0, 0], footR: [0.36, 0, 0],
+          armL: [0.54, 0.36, 0.72], foreL: [-0.32, 0, 0],
+          armR: [0.78, -0.48, -0.62], foreR: [-0.28, 0, 0],
         },
-        bladeAim: [-0.35, -1.35, 0.32],
+        bladeAim: [-0.42, -1.28, 0.30],
       },
     },
     {
-      t: 0.76, // Hold deep low recline cleanly ALL THE WAY PAST the 1.56m tavern beam before rising!
+      t: 0.76, // Hold athletic 3/4 slide cleanly ALL THE WAY PAST the 1.62m tavern beam before rising!
       pose: {
-        bodyPos: [0, -0.54, 0.10],
-        bodyRot: [-0.84, -0.18, -0.08],
+        bodyPos: [0, -0.43, 0.10],
+        bodyRot: [-0.52, -0.30, -0.10],
         hipOff: [0, -0.04, 0.02],
         rot: {
-          hips: [-0.14, -0.18, -0.04], spine: [-0.16, 0.12, 0.04], chest: [-0.12, 0.14, 0.04], head: [0.52, 0.10, 0.04],
-          legL: [-0.82, 0, 0.10], shinL: [0.34, 0, 0], footL: [0.34, 0, 0],
-          legR: [0.02, 0, -0.24], shinR: [1.56, 0, 0], footR: [0.42, 0, 0],
-          armL: [0.42, 0.28, 0.62], foreL: [-0.46, 0, 0],
-          armR: [0.92, -0.38, -0.54], foreR: [-0.24, 0, 0],
+          hips: [-0.12, -0.20, -0.04], spine: [-0.14, 0.14, 0.06], chest: [-0.10, 0.18, 0.04], head: [0.38, 0.14, 0.06],
+          legL: [-1.04, 0, 0.10], shinL: [0.46, 0, 0], footL: [0.30, 0, 0],
+          legR: [-0.04, 0, -0.24], shinR: [1.56, 0, 0], footR: [0.42, 0, 0],
+          armL: [0.32, 0.28, 0.62], foreL: [-0.48, 0, 0],
+          armR: [0.86, -0.38, -0.52], foreR: [-0.26, 0, 0],
         },
-        bladeAim: [-0.52, -1.12, 0.24],
+        bladeAim: [-0.56, -1.04, 0.22],
       },
     },
     {
@@ -896,10 +896,10 @@ export class BaimenQteChoreo {
     this.needleBatch.commit();
   }
 
-  /** Snap cloth/ribbon physics cleanly across stage-switch hard camera cuts so blindfold & hair NEVER stretch across scenes! */
+  /** Snap ONLY cloth/ribbon physics across stage-switch cuts (NEVER wipes activeClip into idle entry blend!). */
   snapClothOnCut() {
-    this.heroCtrl.reset();
-    this.bossCtrl.reset();
+    this.heroCtrl.cloth.reset();
+    this.bossCtrl.cloth.reset();
   }
 
   onBeatResolve(beatIdx: number, hit: boolean, hero: BattleActor | null, heroPos: THREE.Vector3) {
@@ -1191,7 +1191,7 @@ export class BaimenQteChoreo {
       cue('boom', 0.96);
       shake(0.42 * TUNE.shake);
     });
-    if (t >= 5.22 && t <= 5.88 && this.outcomes.beat1Hit !== false) {
+    if (!opts.frozen && t >= 5.22 && t <= 5.88 && this.outcomes.beat1Hit !== false) {
       this.slideSprayT -= dt;
       if (this.slideSprayT <= 0) {
         this.slideSprayT = 0.08;
@@ -1302,10 +1302,10 @@ export class BaimenQteChoreo {
     const exitWeight = t < exitStart ? 1.0 : 1.0 - smooth((t - exitStart) / 0.35);
 
     if (hero && opts.frozen) {
-      this.applyHeroPose(t, hero, heroRoute, exitWeight);
+      this.applyHeroPose(t, hero, heroRoute, exitWeight, true);
     }
     if (boss) {
-      this.applyBossPose(t, boss, bossRoute, exitWeight);
+      this.applyBossPose(t, boss, bossRoute, exitWeight, !!opts.frozen);
     }
   }
 
@@ -1315,10 +1315,11 @@ export class BaimenQteChoreo {
     hero: BattleActor,
     heroRoute: { x: number; y: number; z: number; yaw: number; speed?: number; dist?: number; curv?: number; airborne?: boolean },
     shiftDur = 20.60,
+    frozen = false,
   ) {
     const exitStart = shiftDur - 0.35;
     const exitWeight = t < exitStart ? 1.0 : 1.0 - smooth((t - exitStart) / 0.35);
-    this.applyHeroPose(t, hero, heroRoute, exitWeight);
+    this.applyHeroPose(t, hero, heroRoute, exitWeight, frozen);
   }
 
   private applyHeroPose(
@@ -1326,6 +1327,7 @@ export class BaimenQteChoreo {
     hero: BattleActor,
     r: { x: number; y: number; z: number; yaw: number; speed?: number; dist?: number; curv?: number; airborne?: boolean },
     exitWeight: number,
+    instant = false,
   ) {
     if (hero.act) { hero.act.cancel(); hero.act = null; }
     hero.body.scale.set(1, 1, 1);
@@ -1357,12 +1359,12 @@ export class BaimenQteChoreo {
       clipId = 'beat1_slide';
       blendDur = 0.04;
       sampleCineTrack(hero, HERO_DEEP_SLIDE_TRACK, clamp01((t - 5.06) / 0.90), this.workHeroPose);
-    } else if (t >= 6.76 && t < 7.26) {
-      // Stage 2: One-hand parkour vault cleanly over skidding Ox-Cart (peak 6.98s, >= 0.45m boot clearance!)
+    } else if (t >= 6.81 && t < 7.31) {
+      // Stage 2: One-hand parkour vault cleanly over skidding Ox-Cart (u=0.34 apex lands EXACTLY at 6.98s -> >= 0.45m boot clearance!)
       clipId = 's2_cart_vault';
-      blendDur = 0.05;
-      airborne = t >= 6.82 && t <= 7.20;
-      sampleCineTrack(hero, CHASE_VAULT_TRACK, clamp01((t - 6.76) / 0.50), this.workHeroPose);
+      blendDur = 0.04;
+      airborne = t >= 6.86 && t <= 7.24;
+      sampleCineTrack(hero, CHASE_VAULT_TRACK, clamp01((t - 6.81) / 0.50), this.workHeroPose);
     } else if (t >= 8.94 && t < 9.40) {
       // Stage 2: High athletic hurdle over fallen street crossbeam (peak 9.18s, >= 0.65m boot clearance!)
       clipId = 's2_lintel_hurdle';
@@ -1392,12 +1394,12 @@ export class BaimenQteChoreo {
       blendDur = 0.05;
       airborne = t >= 11.58 && t <= 11.92;
       sampleCineTrack(hero, CHASE_FLOE_STEP_TRACK, clamp01((t - 11.45) / 0.53), this.workHeroPose);
-    } else if (t >= 12.28 && t < 12.78) {
-      // Stage 3: One-hand parkour vault over fallen bridge stone crossbeam (peak 12.50s)
+    } else if (t >= 12.33 && t < 12.83) {
+      // Stage 3: One-hand parkour vault over fallen bridge stone crossbeam (u=0.34 apex lands EXACTLY at 12.50s -> >= 0.45m boot clearance!)
       clipId = 's3_bridge_vault';
-      blendDur = 0.05;
-      airborne = t >= 12.36 && t <= 12.70;
-      sampleCineTrack(hero, CHASE_VAULT_TRACK, clamp01((t - 12.28) / 0.50), this.workHeroPose);
+      blendDur = 0.04;
+      airborne = t >= 12.38 && t <= 12.75;
+      sampleCineTrack(hero, CHASE_VAULT_TRACK, clamp01((t - 12.33) / 0.50), this.workHeroPose);
     } else if (t >= 14.18 && t < 14.74) {
       // Stage 3: Leap off collapsing North end of stone bridge -> War-Barge 1 (14.74s)
       clipId = 's3_bridge_off_leap';
@@ -1491,6 +1493,7 @@ export class BaimenQteChoreo {
     this.heroCtrl.apply(hero, clipId, this.workHeroPose, t, {
       blendDur,
       exitWeight,
+      instant,
       clothEnv: {
         wind: V3(windX, 0.24 + Math.min(0.48, spd * 0.055), windZ),
         updraft: airborne ? 1.8 : (t >= 17.55 && t <= 18.45 ? 2.6 : 0.25),
@@ -1505,6 +1508,7 @@ export class BaimenQteChoreo {
     boss: BattleActor,
     r: { x: number; y: number; z: number; yaw: number },
     exitWeight: number,
+    instant = false,
   ) {
     if (boss.act) { boss.act.cancel(); boss.act = null; }
     boss.body.scale.set(1, 1, 1);
@@ -1547,6 +1551,7 @@ export class BaimenQteChoreo {
     this.bossCtrl.apply(boss, clipId, this.workBossPose, t, {
       blendDur,
       exitWeight,
+      instant,
       clothEnv: {
         wind: V3(-5.2 * gust, 0.25, 1.4 * gust),
         updraft: (t >= 13.35 && t <= 17.55) ? 2.2 : 0.35,

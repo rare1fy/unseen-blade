@@ -1381,12 +1381,20 @@ export class CineActorController {
       blendDur?: number;
       clothEnv?: CineClothEnv;
       exitWeight?: number;
+      instant?: boolean;
     } = {},
   ) {
-    const blendDur = opts.blendDur ?? 0.08;
+    const blendDur = opts.instant ? 0 : (opts.blendDur ?? 0.08);
     const exitWeight = opts.exitWeight ?? 1;
 
-    if (!this.initialized) {
+    if (opts.instant) {
+      this.initialized = true;
+      this.lastSimT = simT;
+      this.activeClip = clipId;
+      this.blendFrom = null;
+      this.blendElapsed = 0;
+      this.blendDur = 0;
+    } else if (!this.initialized) {
       this.initialized = true;
       this.lastSimT = simT;
       this.activeClip = clipId;
