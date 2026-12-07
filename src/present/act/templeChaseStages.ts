@@ -625,23 +625,28 @@ function buildBianzhongSingleBell(zOff: number, idx: number, scaleH: number): TH
   return g;
 }
 
-/** Build a charred timber hall roof beam (殿梁) that sweeps horizontally across the rising platform at Beat 1! */
+/** Build a burning charred wooden hall roof beam (烧着的木梁) that sweeps horizontally across the rising platform at Beat 1! */
 function buildSweepingHallBeam(): THREE.Group {
-  const w = new VoxWorld(0.12, true);
+  const w = new VoxWorld(0.11, true);
   const B = makeBox(w);
-  // 5.8m wide horizontal charred main roof timber (X: -24..+24 cells, slender 0.36m cross-section!)
-  B(-24, -1, -1, 24, 1, 1, HC.woodD);
-  B(-24, -1, -1, 24, -1, 1, HC.char);
-  B(-24,  1,  0, 24,  1, 0, HC.charL);
-  // Iron tie-straps & broken bracket stubs along the beam
-  for (const bx of [-18, -6, 6, 18]) {
+  // 6.2m wide weathered dark-wood timber crossbeam (X: -28..+28 cells, 0.44m x 0.38m cross-section with wood grain + charred bark + flames!)
+  B(-28, -1, -2, 28, 2, 1, HC.wood);
+  B(-28, -2, -2, 28, -1, 1, HC.woodD);
+  // Charred black underside & burned patches along beam
+  for (const bx of [-24, -14, -4, 6, 16, 22]) {
+    B(bx - 3, -2, -2, bx + 2, 0, 2, HC.char);
+    B(bx - 2,  1,  0, bx + 1, 2, 2, HC.charL);
+  }
+  // Forged iron tie-straps & broken bracket mortises along the timber
+  for (const bx of [-20, -7, 7, 20]) {
     B(bx - 1, -2, -2, bx + 1, 2, 2, HC.iron);
   }
-  // Subtle ember cracks along the leading edge (+Z)
-  for (const bx of [-12, 0, 12]) {
-    B(bx - 2, 0, 1, bx + 2, 0, 1, HC.ember, 1);
+  // Glowing charred-orange ember seams hugging the burning timber (no tall spike pillars!)
+  for (const bx of [-20, -11, -3, 5, 13, 21]) {
+    B(bx - 2, 0, 1, bx + 1, 1, 2, HC.ember, 1);
+    B(bx - 1, 2, -1, bx + 1, 2, 1, HC.flame, 1);
   }
-  const g = finishStageVox(w, 1.30, true);
+  const g = finishStageVox(w, 1.28, true);
   g.visible = false;
   g.name = 'templeSweepingHallBeam';
   return g;

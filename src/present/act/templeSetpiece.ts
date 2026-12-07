@@ -1150,6 +1150,10 @@ class AscentRushFX {
         const flick = 0.78 + 0.22 * Math.sin(Math.floor(it.age * 12) * 2.1 + it.seed);
         scale = (1.0 - u * 0.55) * flick;
       }
+      if (it.kind !== 'rain') {
+        const dxC = it.x - camPos.x, dyC = it.y - camPos.y, dzC = it.z - camPos.z;
+        if (dxC * dxC + dyC * dyC + dzC * dzC < 6.25) continue;
+      }
       if (it.kind === 'puff') {
         const sx = it.hx * scale, sy = it.hy * scale, sz = it.hz * scale;
         const ox = Math.sin(it.seed) * sx * 0.42;
@@ -2867,6 +2871,9 @@ export class TempleSetpiece {
   private fireLight: SteppedFireLight;
 
   private hallBase: THREE.Group;
+  private hallFireGlows: Array<{ mesh: THREE.Mesh; baseX: number; baseY: number; baseZ: number; baseS: number; phase: number }> = [];
+  private hallFireTex: THREE.CanvasTexture | null = null;
+  private hallSmoke: SmokePlumeField;
   private p1Static: THREE.Group | null = null;
   private roofL: THREE.Group | null = null;
   private roofR: THREE.Group | null = null;
@@ -3160,7 +3167,54 @@ export class TempleSetpiece {
     this.hallBase = buildPermanentHallBase();
     this.hallBase.traverse(o => { if (o instanceof THREE.Mesh) o.castShadow = false; });
     this.p1Static = buildPhase1StaticHall();
-    this.nearDynamicGroup.add(this.hallBase, this.p1Static, this.burnWood.mesh);
+    // Soft feathered organic fire glow puffs (NO blocky red cubes!) riding along the burning Main Hall roof & doorway
+    {
+      const fc = document.createElement('canvas');
+      fc.width = 64; fc.height = 64;
+      const fg = fc.getContext('2d');
+      if (fg) {
+        const gr = fg.createRadialGradient(32, 42, 2, 32, 34, 28);
+        gr.addColorStop(0.0, 'rgba(255, 232, 130, 0.92)');
+        gr.addColorStop(0.32, 'rgba(255, 132, 28, 0.72)');
+        gr.addColorStop(0.68, 'rgba(210, 56, 12, 0.28)');
+        gr.addColorStop(1.0, 'rgba(120, 20, 4, 0.0)');
+        fg.fillStyle = gr;
+        fg.fillRect(0, 0, 64, 64);
+      }
+      this.hallFireTex = new THREE.CanvasTexture(fc);
+      const fireSpots: ReadonlyArray<readonly [number, number, number, number]> = [
+        [-9.8, 3.2, -14.2, 2.8], [-5.2, 4.4, -14.0, 3.4], [-1.0, 3.6, -13.6, 3.8],
+        [ 2.6, 4.2, -13.9, 3.4], [ 7.2, 3.8, -14.2, 3.0], [10.4, 2.8, -14.4, 2.6],
+      ];
+      for (let i = 0; i < fireSpots.length; i++) {
+        const [fx, fy, fz, sc] = fireSpots[i];
+        const fm = new THREE.Mesh(
+          new THREE.PlaneGeometry(sc, sc * 1.15),
+          new THREE.MeshBasicMaterial({
+            map: this.hallFireTex,
+            transparent: true,
+            opacity: 0.78,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+            side: THREE.DoubleSide,
+            fog: false,
+            toneMapped: true,
+          }),
+        );
+        fm.position.set(fx, fy, fz);
+        fm.frustumCulled = false;
+        fm.renderOrder = 6;
+        this.nearDynamicGroup.add(fm);
+        this.hallFireGlows.push({ mesh: fm, baseX: fx, baseY: fy, baseZ: fz, baseS: sc, phase: i * 1.9 });
+      }
+    }
+    this.hallSmoke = new SmokePlumeField([
+      { x: -7.5, y: 4.5, z: -14.8, baseW: 1.4, ceilingH: 14.0, windX: 2.2, windZ: -0.6, puffs: 9 },
+      { x: -1.5, y: 5.0, z: -14.4, baseW: 1.7, ceilingH: 17.5, windX: 2.5, windZ: -0.5, puffs: 11 },
+      { x:  4.5, y: 4.6, z: -14.6, baseW: 1.5, ceilingH: 15.5, windX: 2.4, windZ: -0.6, puffs: 10 },
+      { x: 10.2, y: 3.8, z: -14.8, baseW: 1.2, ceilingH: 12.0, windX: 2.0, windZ: -0.5, puffs: 8 },
+    ], { name: 'templeHallSmokePlumes', natural: true });
+    this.nearDynamicGroup.add(this.hallBase, this.p1Static, this.burnWood.mesh, this.hallSmoke.mesh);
 
     // Arena-bound objects (stay on the rising stone terrace at y = 0!)
     this.bellGroup = buildGreatBronzeBell();
@@ -3689,10 +3743,7 @@ export class TempleSetpiece {
     if (s.hallSplit && !this.cloistersDropped && s.shiftT >= 1.72) {
       this.dropCloisters();
     }
-    if (s.hallSplit && !this.clingSpawned && s.shiftT >= 2.00) {
-      this.spawnClingingDebris();
-    }
-    if (s.shiftT >= 8.50 && this.clingSlabs.length) {
+    if (this.clingSlabs.length) {
       this.clearClingingDebris();
     }
     this.fractureRim.visible = s.fractureRimOn;
@@ -3752,6 +3803,20 @@ export class TempleSetpiece {
     this.blazeT += s.dt;
     this.fireSea.update(s.dt, worldCamera.position, this.smokeSpecs);
     this.fieldSmoke.update(s.dt);
+    this.hallSmoke.update(s.dt);
+    const showHallFire = s.riseDist < 78.0;
+    for (const hf of this.hallFireGlows) {
+      hf.mesh.visible = showHallFire;
+      if (showHallFire) {
+        const ph = this.blazeT * 6.5 + hf.phase;
+        const flick = 0.86 + 0.20 * Math.sin(ph) + 0.10 * Math.cos(ph * 1.7);
+        const boost = s.hallSplit ? 1.18 : 0.85;
+        hf.mesh.position.set(hf.baseX + Math.sin(ph * 0.7) * 0.25, hf.baseY + Math.cos(ph * 0.9) * 0.22, hf.baseZ);
+        hf.mesh.scale.set(flick * boost, (0.92 + 0.22 * flick) * boost, 1);
+        hf.mesh.quaternion.copy(worldCamera.quaternion);
+        (hf.mesh.material as THREE.MeshBasicMaterial).opacity = (s.hallSplit ? 0.80 : 0.56) * (0.85 + 0.15 * Math.sin(ph * 1.3));
+      }
+    }
     this.burnWood.update(s.dt);
     this.fireLight.update(s.dt);
     this.sparkAcc += s.dt;
@@ -3782,22 +3847,22 @@ export class TempleSetpiece {
         0.014 * p1W + 0.036 * clW + 0.072 * topW,
       ],
       valleyY: valleyWorldY,
-      hazeDensity: 0.0036 * p1W + 0.0140 * clW + 0.0048 * topW,
-      footMistAmt: 0.42 * p1W + 0.45 * clW + 0.50 * topW,
+      hazeDensity: 0.0018 * p1W + 0.0140 * clW + 0.0048 * topW,
+      footMistAmt: 0.28 * p1W + 0.45 * clW + 0.50 * topW,
       keyCol: [
-        0.78 * p1W + 0.24 * clW + 0.48 * topW,
-        0.56 * p1W + 0.30 * clW + 0.56 * topW,
-        0.34 * p1W + 0.40 * clW + 0.68 * topW,
+        0.94 * p1W + 0.24 * clW + 0.48 * topW,
+        0.68 * p1W + 0.30 * clW + 0.56 * topW,
+        0.42 * p1W + 0.40 * clW + 0.68 * topW,
       ],
       ambSky: [
-        0.11 * p1W + 0.09 * clW + 0.18 * topW,
-        0.11 * p1W + 0.12 * clW + 0.24 * topW,
-        0.14 * p1W + 0.18 * clW + 0.36 * topW,
+        0.16 * p1W + 0.09 * clW + 0.18 * topW,
+        0.15 * p1W + 0.12 * clW + 0.24 * topW,
+        0.18 * p1W + 0.18 * clW + 0.36 * topW,
       ],
       ambGround: [
-        0.34 * p1W + 0.05 * clW + 0.10 * topW,
-        0.15 * p1W + 0.07 * clW + 0.10 * topW,
-        0.04 * p1W + 0.09 * clW + 0.12 * topW,
+        0.44 * p1W + 0.05 * clW + 0.10 * topW,
+        0.22 * p1W + 0.07 * clW + 0.10 * topW,
+        0.07 * p1W + 0.09 * clW + 0.12 * topW,
       ],
     });
     // Soft feathered stage-edge mist dissolving the Clifftop Altar edge cleanly into the moonlit cloud sea!
@@ -4665,11 +4730,13 @@ export class TempleSetpiece {
     shake(0.46 * TUNE.shake);
 
     if (this.roofL && this.roofR && this.wingW && this.wingE) {
+      // Split & crack the double-eave roof outward onto the blazing hall timber frame (floorY = 3.1m) so the burning
+      // hall silhouette stays tall & sinks frame-by-frame during the 2.0..4.5s liftoff instead of vanishing in 1 frame!
       this.fallChunks.push(
-        { obj: this.roofL, vel: V3(-2.1, 0.9, 2.2), rotVel: V3(1.15, -0.25, 0.72), floorY: 0.35, done: false, scars: [-5.2, -10.6] },
-        { obj: this.roofR, vel: V3( 2.2, 0.9, 2.1), rotVel: V3(1.20,  0.25, -0.75), floorY: 0.35, done: false, scars: [ 5.4, -10.4] },
-        { obj: this.wingW, vel: V3(-1.6, 0.3, 1.4), rotVel: V3(0.95,  0.15, 0.55), floorY: 0.10, done: false },
-        { obj: this.wingE, vel: V3( 1.6, 0.3, 1.4), rotVel: V3(0.95, -0.15, -0.55), floorY: 0.10, done: false },
+        { obj: this.roofL, vel: V3(-1.35, 0.55, 0.35), rotVel: V3(0.32, -0.14,  0.42), floorY: 3.10, done: false, scars: [-5.2, -10.6] },
+        { obj: this.roofR, vel: V3( 1.40, 0.55, 0.35), rotVel: V3(0.34,  0.14, -0.44), floorY: 3.10, done: false, scars: [ 5.4, -10.4] },
+        { obj: this.wingW, vel: V3(-0.45, 0.15, 0.15), rotVel: V3(0.14,  0.06,  0.18), floorY: 0.65, done: false },
+        { obj: this.wingE, vel: V3( 0.45, 0.15, 0.15), rotVel: V3(0.14, -0.06, -0.18), floorY: 0.65, done: false },
       );
     }
     for (let i = 0; i < this.hallPieces.length; i++) {
@@ -6075,6 +6142,9 @@ export class TempleSetpiece {
     this.rushFx.dispose();
     this.fireSea.dispose();
     this.fieldSmoke.dispose();
+    this.hallSmoke.dispose();
+    this.hallFireTex?.dispose();
+    this.hallFireTex = null;
     this.fieldSparks.dispose();
     this.burnWood.dispose();
     this.bellSolid.on = false;

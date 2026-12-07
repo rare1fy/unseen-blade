@@ -412,65 +412,61 @@ vec4 evalP1Macro(vec3 p, float tRay, float viewUp) {
     }
   }
 
-  // B) Asymmetric Wind-Sheared Pyrocumulus Smoke Plumes behind the temple (fire_smoke_column_night.jpg):
-  //    1 dominant main column leaning right in the wind whose top shears flat & merges into the storm underside,
-  //    flanked by 2 smaller, shorter, unequally spaced secondary plumes with lumpy cauliflower edges!
+  // B) Asymmetric Wind-Sheared Volumetric Smoke Plumes behind the temple (ref_sky/fire_smoke_column_night.jpg):
+  //    Bounded physical height (22..32m — NEVER stretches to 90m cardboard ribbons when uCloudY=70m!),
+  //    fire-lit ONLY at the bottom 5..7m, cooling rapidly into dark billowing cauliflower smoke dispersing upward!
   if (uFireGlow > 0.12 && uPunchAmt < 0.35 && p.z < -22.0 && p.z > -155.0) {
-    float hSpanMain = max(26.0, (uCloudY + 13.0) - uFireSeaY);
+    float hSpanMain = clamp((uCloudY + 8.0) - uFireSeaY, 20.0, 30.0);
     float hRaw = p.y - uFireSeaY;
-    if (hRaw > -2.0 && hRaw < hSpanMain + 10.0) {
+    if (hRaw > -2.0 && hRaw < hSpanMain + 8.0) {
       float smkEnv = 0.0;
       float smkH = 0.5;
-      float windSway = sin(hRaw * 0.11 - uTime * 0.32) * 1.4;
+      float windSway = sin(hRaw * 0.14 - uTime * 0.34) * 1.6;
 
-      // Plume 1 (Hero dominant pyrocumulus): root (-8, -64), leans right in wind, plump cauliflower crown whose top shears flat into cloud deck!
+      // Plume 1 (Main volumetric smoke column): root (-10, -68), billows wide and disperses softly upward
       float h1 = clamp(hRaw / hSpanMain, 0.0, 1.0);
-      float v1 = smoothstep(-1.5, 2.2, hRaw) * (1.0 - smoothstep(0.84, 1.04, hRaw / hSpanMain));
-      vec2 c1 = vec2(-8.0 + hRaw * 0.34 + h1 * h1 * 11.5 + windSway, -64.0 - hRaw * 0.07);
-      // Narrow fiery throat -> plump billowing cauliflower body -> wide wind-sheared flat cap merging into cloud underside
-      float capSpread = smoothstep(0.50, 0.90, h1);
-      vec2 r1 = vec2(mix(7.5, 17.5, pow(h1, 0.62)) + capSpread * 11.0, mix(7.0, 15.0, pow(h1, 0.65)) + capSpread * 4.5);
+      float v1 = smoothstep(-1.5, 2.2, hRaw) * (1.0 - smoothstep(0.62, 1.02, hRaw / hSpanMain));
+      vec2 c1 = vec2(-10.0 + hRaw * 0.22 + h1 * h1 * 8.0 + windSway, -68.0 - hRaw * 0.08);
+      float capSpread = smoothstep(0.42, 0.92, h1);
+      vec2 r1 = vec2(mix(5.5, 16.0, pow(h1, 0.65)) + capSpread * 10.0, mix(5.2, 13.5, pow(h1, 0.68)) + capSpread * 5.0);
       vec2 rel1 = (p.xz - c1) / r1;
-      rel1.x -= capSpread * 0.18;
       float d1 = length(rel1);
-      // Smooth multi-scale cauliflower bulges (zero harsh folds, crisp bumpy silhouette!)
-      float n1a = vnoise3(vec3(p.x * 0.062, p.y * 0.074 - uTime * 0.30, p.z * 0.062));
-      float n1b = vnoise3(vec3(p.x * 0.135, p.y * 0.155 - uTime * 0.45, p.z * 0.135) + vec3(7.3, 2.1, 11.4));
-      float bump1 = ((billowDome(n1a) * 0.55 + n1a * 0.45) * 0.65 + (billowDome(n1b) * 0.55 + n1b * 0.45) * 0.35 - 0.50) * 0.56;
-      float e1 = (1.0 - smoothstep(0.32, 1.16, d1 + bump1)) * v1 * 1.46;
+      float n1a = vnoise3(vec3(p.x * 0.075, p.y * 0.088 - uTime * 0.32, p.z * 0.075));
+      float n1b = vnoise3(vec3(p.x * 0.165, p.y * 0.185 - uTime * 0.48, p.z * 0.165) + vec3(7.3, 2.1, 11.4));
+      float bump1 = ((billowDome(n1a) * 0.55 + n1a * 0.45) * 0.62 + (billowDome(n1b) * 0.55 + n1b * 0.45) * 0.38 - 0.50) * 0.72;
+      float e1 = (1.0 - smoothstep(0.28, 1.18, d1 + bump1)) * v1 * mix(1.05, 0.52, capSpread);
       if (e1 > smkEnv) { smkEnv = e1; smkH = h1; }
 
-      // Plume 2 (Smaller, shorter secondary plume right & deeper): root (40, -78), 0.60x height
-      float hSpan2 = hSpanMain * 0.60;
-      if (hRaw < hSpan2 + 6.0) {
+      // Plume 2 (Secondary shorter smoke column right & deeper): root (36, -82), 0.68x height
+      float hSpan2 = hSpanMain * 0.68;
+      if (hRaw < hSpan2 + 5.0) {
         float h2 = clamp(hRaw / hSpan2, 0.0, 1.0);
-        float v2 = smoothstep(-1.5, 2.0, hRaw) * (1.0 - smoothstep(0.74, 1.00, hRaw / hSpan2));
-        vec2 c2 = vec2(40.0 + hRaw * 0.30 + h2 * h2 * 6.5 + windSway * 0.7, -78.0 - hRaw * 0.05);
-        vec2 r2 = vec2(mix(4.8, 11.2, pow(h2, 0.65)), mix(4.6, 9.5, pow(h2, 0.68)));
+        float v2 = smoothstep(-1.5, 2.0, hRaw) * (1.0 - smoothstep(0.58, 1.00, hRaw / hSpan2));
+        vec2 c2 = vec2(36.0 + hRaw * 0.18 + h2 * h2 * 5.5 + windSway * 0.7, -82.0 - hRaw * 0.06);
+        vec2 r2 = vec2(mix(4.2, 11.5, pow(h2, 0.65)), mix(4.0, 9.8, pow(h2, 0.68)));
         float d2 = length((p.xz - c2) / r2);
-        float n2 = vnoise3(vec3(p.x * 0.085, p.y * 0.095 - uTime * 0.36, p.z * 0.085) + vec3(19.1, 4.7, 3.2));
-        float bump2 = (billowDome(n2) * 0.55 + n2 * 0.45 - 0.50) * 0.52;
-        float e2 = (1.0 - smoothstep(0.30, 1.12, d2 + bump2)) * v2 * 1.32;
-        if (e2 > smkEnv) { smkEnv = e2; smkH = h2 * 0.76; }
+        float n2 = vnoise3(vec3(p.x * 0.095, p.y * 0.110 - uTime * 0.38, p.z * 0.095) + vec3(19.1, 4.7, 3.2));
+        float bump2 = (billowDome(n2) * 0.55 + n2 * 0.45 - 0.50) * 0.68;
+        float e2 = (1.0 - smoothstep(0.28, 1.14, d2 + bump2)) * v2 * mix(0.95, 0.48, h2);
+        if (e2 > smkEnv) { smkEnv = e2; smkH = h2 * 0.80; }
       }
 
-      // Plume 3 (Compact low smoldering plume far left): root (-38, -64), 0.44x height
-      float hSpan3 = hSpanMain * 0.44;
-      if (hRaw < hSpan3 + 5.0) {
+      // Plume 3 (Compact low smoldering plume far left): root (-42, -68), 0.52x height
+      float hSpan3 = hSpanMain * 0.52;
+      if (hRaw < hSpan3 + 4.0) {
         float h3 = clamp(hRaw / hSpan3, 0.0, 1.0);
-        float v3 = smoothstep(-1.5, 2.0, hRaw) * (1.0 - smoothstep(0.70, 1.00, hRaw / hSpan3));
-        vec2 c3 = vec2(-38.0 + hRaw * 0.24 + h3 * h3 * 4.5 - windSway * 0.5, -64.0 - hRaw * 0.04);
-        vec2 r3 = vec2(mix(3.8, 8.0, pow(h3, 0.68)), mix(3.6, 7.0, pow(h3, 0.68)));
+        float v3 = smoothstep(-1.5, 2.0, hRaw) * (1.0 - smoothstep(0.55, 1.00, hRaw / hSpan3));
+        vec2 c3 = vec2(-42.0 + hRaw * 0.16 + h3 * h3 * 4.0 - windSway * 0.5, -68.0 - hRaw * 0.05);
+        vec2 r3 = vec2(mix(3.6, 8.8, pow(h3, 0.68)), mix(3.4, 7.6, pow(h3, 0.68)));
         float d3 = length((p.xz - c3) / r3);
-        float n3 = vnoise3(vec3(p.x * 0.095, p.y * 0.105 - uTime * 0.40, p.z * 0.095) + vec3(31.4, 9.2, 15.8));
-        float bump3 = (billowDome(n3) * 0.55 + n3 * 0.45 - 0.50) * 0.50;
-        float e3 = (1.0 - smoothstep(0.28, 1.10, d3 + bump3)) * v3 * 1.24;
-        if (e3 > smkEnv) { smkEnv = e3; smkH = h3 * 0.62; }
+        float n3 = vnoise3(vec3(p.x * 0.105, p.y * 0.120 - uTime * 0.42, p.z * 0.105) + vec3(31.4, 9.2, 15.8));
+        float bump3 = (billowDome(n3) * 0.55 + n3 * 0.45 - 0.50) * 0.64;
+        float e3 = (1.0 - smoothstep(0.26, 1.12, d3 + bump3)) * v3 * mix(0.90, 0.44, h3);
+        if (e3 > smkEnv) { smkEnv = e3; smkH = h3 * 0.68; }
       }
 
       smkEnv *= smoothstep(0.35, 0.04, uPunchAmt) * smoothstep(0.12, 0.42, uFireGlow);
       if (smkEnv > 0.01) {
-        // Smooth blend with overhead storm deck (ZERO hard seam where the sheared plume cap merges into the cloud underside!)
         float smkBlend = smoothstep(macro * 0.50, macro * 1.18 + 0.08, smkEnv);
         macro = max(macro, smkEnv);
         hOut = mix(hOut, smkH, smkBlend);
@@ -657,18 +653,18 @@ void main() {
 
       vec3 localLight = cloudLit;
       if (smkW > 0.01) {
-        // Monumental rising pyrocumulus smoke (fire_smoke_column_night.jpg):
-        // Blazing fire orange at root (bottom ~25%) -> warm ember-lit cauliflower undersides mid-body -> dark brooding smoky charcoal crown merging smoothly upward!
-        float rootGlow = pow(clamp(1.0 - hN * 2.75, 0.0, 1.0), 1.60);
-        float midAmber = pow(clamp(1.0 - hN * 1.42, 0.0, 1.0), 1.55);
-        float topCool  = smoothstep(0.55, 0.96, hN);
-        float rimFire  = pow(clamp(1.0 - d * 0.72, 0.0, 1.0), 1.55) * (0.10 + 0.90 * midAmber);
-        vec3 smokeDark = mix(vec3(0.012, 0.010, 0.009), vec3(0.044, 0.039, 0.034), crev * (0.30 + 0.70 * hN));
-        // Faint cool night-sky light kissing the uppermost lumpy cauliflower crown (like fire_smoke_column_night.jpg top!)
-        smokeDark += vec3(0.022, 0.026, 0.034) * topCool * pow(crev, 1.4) * (0.35 + 0.65 * (1.0 - d * 0.5));
-        vec3 fireRoot  = vec3(1.52, 0.60, 0.040) * rootGlow * (0.42 + 0.85 * directVis);
-        vec3 fireBody  = vec3(0.52, 0.21, 0.018) * midAmber * pow(crev, 1.40) * (0.24 + 0.82 * directVis);
-        vec3 fireRim   = vec3(0.88, 0.36, 0.024) * rimFire * (0.28 + 0.72 * directVis);
+        // Volumetric night wildfire smoke (ref_sky/fire_smoke_column_night.jpg):
+        // Illuminated by fire ONLY at the physical base (bottom 5..8m), cooling rapidly upward into dark voluminous charcoal-soot smoke!
+        float hPhys = max(0.0, p.y - uFireSeaY);
+        float rootGlow = exp(-hPhys * 0.24) * pow(clamp(1.0 - hN * 2.2, 0.0, 1.0), 1.4);
+        float midAmber = exp(-hPhys * 0.105) * pow(clamp(1.0 - hN * 1.25, 0.0, 1.0), 1.4);
+        float topCool  = smoothstep(0.45, 0.94, hN);
+        float rimFire  = pow(clamp(1.0 - d * 0.72, 0.0, 1.0), 1.65) * midAmber;
+        vec3 smokeDark = mix(vec3(0.014, 0.013, 0.013), vec3(0.058, 0.052, 0.048), crev * (0.28 + 0.72 * hN));
+        smokeDark += vec3(0.026, 0.032, 0.044) * topCool * pow(crev, 1.35) * (0.35 + 0.65 * (1.0 - d * 0.5));
+        vec3 fireRoot  = vec3(0.95, 0.34, 0.030) * rootGlow * (0.32 + 0.85 * directVis);
+        vec3 fireBody  = vec3(0.36, 0.13, 0.016) * midAmber * pow(crev, 1.45) * (0.22 + 0.78 * directVis);
+        vec3 fireRim   = vec3(0.55, 0.20, 0.022) * rimFire * (0.25 + 0.75 * directVis);
         vec3 smokeLit = smokeDark + (fireRoot + fireBody + fireRim) * uFireGlow * uFirePulse;
         localLight = mix(cloudLit, smokeLit, smkW);
       }

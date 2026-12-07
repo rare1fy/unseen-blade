@@ -186,42 +186,44 @@ void main() {
   vec2 smkUv = vWorld.xz * 0.028 + vec2(-uStepTime * 0.14, uStepTime * 0.04);
   float smkN = vnoise2(smkUv) * 0.62 + vnoise2(smkUv * 2.3 + vec2(5.1, -3.7)) * 0.38;
 
-  // ── 1. RIVER & IRRIGATION CANALS (kind == 0): Deep dark water + smooth shimmering firelight reflections ──
+  // ── 1. RIVER & IRRIGATION CANALS (kind == 0): Dark indigo water clearly reflecting firelight & shimmering ripples ──
   if (kind < 0.5) {
     float rip = vnoise2(vec2(vWorld.x * 0.35 + uStepTime * 0.45, vWorld.z * 0.85 - uStepTime * 0.22));
-    vec3 wDeep = vec3(0.014, 0.022, 0.052);
-    vec3 wHi   = vec3(0.032, 0.046, 0.095);
+    vec3 wDeep = vec3(0.038, 0.062, 0.125);
+    vec3 wHi   = vec3(0.072, 0.112, 0.205);
     vec3 col = mix(wDeep, wHi, rip);
 
-    float refStr = smoothstep(0.06, 0.65, fireHalo);
-    float shimmer = smoothstep(0.28, 0.84, vnoise2(vec2(vWorld.x * 0.45, vWorld.z * 1.1 + uStepTime * 1.6)));
-    vec3 refCol = mix(vec3(0.85, 0.26, 0.05), vec3(1.85, 0.92, 0.28), shimmer * refStr);
-    col += refCol * refStr * (0.28 + 0.72 * shimmer) * 0.82;
-    col = mix(col, uHazeCol, farHaze * 0.72);
+    float refStr = max(0.32, smoothstep(0.04, 0.62, fireHalo));
+    float shimmer = smoothstep(0.24, 0.82, vnoise2(vec2(vWorld.x * 0.42, vWorld.z * 1.05 + uStepTime * 1.5)));
+    vec3 refCol = mix(vec3(0.88, 0.32, 0.07), vec3(2.05, 1.05, 0.34), shimmer * refStr);
+    col += refCol * refStr * (0.36 + 0.64 * shimmer) * 0.92;
+    col = mix(col, uHazeCol, farHaze * 0.58);
     gl_FragColor = vec4(col, 1.0);
     return;
   }
 
-  // ── 2. LAND BASE COLOR (Velvety dark earth & autumn wheat, softened smoothly at altitude) ──
+  // ── 2. LAND BASE COLOR (Golden rectangular wheatfield parcels, stubble, dark field bunds & lit villages clearly readable from 15..65m!) ──
   float grain = vnoise2(vWorld.xz * 0.48);
   vec3 baseCol;
   if (kind < 1.5) {
-    baseCol = mix(vec3(0.210, 0.128, 0.036), vec3(0.295, 0.182, 0.050), varN * 0.65 + grain * 0.35);
+    // Mature golden wheat parcels: distinct golden-ochre rectangles catching ambient fire-sky light!
+    baseCol = mix(vec3(0.46, 0.30, 0.085), vec3(0.66, 0.44, 0.125), varN * 0.68 + grain * 0.32);
   } else if (kind < 2.5) {
-    baseCol = mix(vec3(0.115, 0.074, 0.030), vec3(0.160, 0.102, 0.040), varN * 0.65 + grain * 0.35);
+    baseCol = mix(vec3(0.24, 0.16, 0.062), vec3(0.34, 0.23, 0.088), varN * 0.65 + grain * 0.35);
   } else if (kind < 3.5) {
-    baseCol = vec3(0.064, 0.042, 0.026) * (0.88 + 0.22 * grain);
+    // Dark field bunds framing the rectangular golden wheat parcels
+    baseCol = vec3(0.055, 0.040, 0.028) * (0.88 + 0.22 * grain);
   } else if (kind < 4.5) {
-    baseCol = vec3(0.102, 0.070, 0.046) * (0.90 + 0.18 * grain);
+    baseCol = vec3(0.165, 0.120, 0.078) * (0.90 + 0.18 * grain);
   } else {
-    baseCol = vec3(0.050, 0.036, 0.028);
+    baseCol = vec3(0.115, 0.088, 0.064);
   }
 
-  // Warm dark-umber scorched earth (deep velvety night soil so luminous fire ribbons pop naturally!)
-  vec3 charCol = mix(vec3(0.018, 0.012, 0.010), vec3(0.036, 0.020, 0.015), 0.35 + 0.65 * grain);
+  // Warm dark-umber scorched earth (deep velvety night soil so luminous fire ribbons & golden wheat pop naturally!)
+  vec3 charCol = mix(vec3(0.026, 0.018, 0.014), vec3(0.048, 0.028, 0.020), 0.35 + 0.65 * grain);
   vec3 col = mix(baseCol, charCol, smoothstep(0.05, 0.85, charAmt));
-  // At high altitude, gently darken unlit farmland so aerial wildfire reads as glowing light ribbons over dark earth!
-  col *= mix(1.0, 0.48, aerialK);
+  // Keep farmland & wheat parcels clearly readable during 15..65m climb (do not crush to dark!)
+  col *= mix(1.0, 0.78, aerialK);
 
   // Soft warm radial ground bounce & softly illuminated smoke haze around fire lines
   float glowEnv = smoothstep(0.04, 0.82, fireHalo);
@@ -247,10 +249,10 @@ void main() {
     // Soft pinpoint village lantern warmth & smoldering ember glow
     vec2 subFrac = fract(vUv * uGridRes) - 0.5;
     float r2 = dot(subFrac, subFrac);
-    if (kind > 4.5 && charAmt < 0.35) {
+    if (kind > 4.5 && charAmt < 0.42) {
       float vRnd = hash21(cellCoord + vec2(3.7, 9.1));
-      if (vRnd > 0.72) {
-        col += vec3(2.40, 1.50, 0.42) * exp(-r2 * 18.0);
+      if (vRnd > 0.54) {
+        col += vec3(3.10, 2.05, 0.62) * exp(-r2 * 14.0);
       }
     } else if (charAmt > 0.50) {
       float cellRnd = hash21(cellCoord);
