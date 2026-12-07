@@ -3936,11 +3936,11 @@ export class TempleSetpiece {
       if (Math.random() < 0.72 * s.rushAmt) {
         this.rushFx.spawn('pebble', V3(hp.x + (Math.random() - 0.5) * 7.5, 0.1 + Math.random() * 0.3, hp.z + (Math.random() - 0.5) * 6.5), 1.9 + Math.random() * 2.3, 0.85 + Math.random() * 0.45);
       }
-      // Tumbling cliff boulders along outer terrace rim during early liftoff & cloud-top hard brake!
-      if ((s.shiftT >= 1.90 && s.shiftT < 5.50) || (s.shiftT >= 11.80 && s.shiftT < 12.65)) {
-        if (Math.random() < 0.58) {
+      // Tumbling cliff boulders along outer terrace rim during early liftoff & cloud-top hard brake ONLY (never spawn big rock cubes along camera sightline during 4.2..8.6s height shots!)
+      if ((s.shiftT >= 1.90 && s.shiftT < 3.60) || (s.shiftT >= 11.80 && s.shiftT < 12.65)) {
+        if (Math.random() < 0.48) {
           const rx = (Math.random() - 0.5) * 24;
-          const rz = s.shiftT < 5.50 ? PLAY.z0 - 1.0 : PLAY.z1 + 1.0;
+          const rz = s.shiftT < 3.60 ? PLAY.z0 - 1.0 : PLAY.z1 + 1.0;
           this.rushFx.spawn('rock', V3(rx, -0.2 - Math.random() * 4.0, rz), -(14.0 + s.rushAmt * 18.0));
         }
       }
@@ -3970,8 +3970,11 @@ export class TempleSetpiece {
       this.rushCloudGroup.visible = false;
     }
 
-    // 6) Restrained storm lighting (Rule 8: NEVER alter character local colors — Shi Lei stays yellow, hero stays white hair + red blindfold!)
-    if (s.stormRim > 0.02) {
+    // 6) Restrained storm lighting & Freeze Frame moonlight contour rim (Rule 8: edge-only rim highlight, NEVER alters character local colors!)
+    if (s.holdGlow > 0.25) {
+      const moonDirView = V3(-0.22, 0.24, -0.94).normalize().transformDirection(worldCamera.matrixWorldInverse).normalize();
+      setStormRim(0xe2eeff, 0.55, moonDirView, 0.06);
+    } else if (s.stormRim > 0.02) {
       const dirView = V3(0.18, 0.92, -0.32).normalize().transformDirection(worldCamera.matrixWorldInverse).normalize();
       setStormRim(0xa8ccf0, Math.min(0.45, s.stormRim * 0.35), dirView, Math.min(0.28, s.stormRim * 0.20));
     } else {
@@ -3994,11 +3997,12 @@ export class TempleSetpiece {
     if (s.holdGlow > 0.02) {
       const mx = (hp.x + bp.x) * 0.5;
       const mz = (hp.z + bp.z) * 0.5;
-      this.actorRimLight.color.setHex(0xd0dced);
+      this.actorRimLight.color.setHex(0xdceaff);
       this.actorRimLight.distance = 26;
-      this.actorRimLight.position.set(mx - 1.4, 5.2, mz - 6.0);
-      this.actorRimLight.intensity = 1.0;
-      this.p2RimLightN.intensity = 1.2;
+      this.actorRimLight.position.set(hp.x - 1.3, 3.0, hp.z - 3.2);
+      this.actorRimLight.intensity = 1.45;
+      this.p2RimLightN.intensity = 1.1;
+      void mx; void mz;
     } else {
       this.actorRimLight.color.setHex(0xd0d8e8);
       this.actorRimLight.distance = 22;
@@ -4316,6 +4320,7 @@ export class TempleSetpiece {
     this.shiftActive = false;
     this.shifted = true;
     this.elevated = true;
+    this.p2BoltTimer = 4.2;
     this.pendingCameraCut = true;
   }
 
@@ -4911,10 +4916,14 @@ export class TempleSetpiece {
       const prevT = this.t2Runner.shiftT;
       this.t2Runner.step(realDt, qteInput);
       const dtEff = Math.max(0.001, this.t2Runner.shiftT - prevT);
+      const wasShifted = this.shifted;
       this.shiftT = this.t2Runner.shiftT;
       this.shiftActive = this.t2Runner.active;
       this.shifted = this.t2Runner.shifted;
       this.elevated = this.t2Runner.shifted;
+      if (!wasShifted && this.shifted) {
+        this.p2BoltTimer = 4.2;
+      }
       if (this.t2Runner.pendingCameraCut) {
         this.pendingCameraCut = true;
         this.t2Runner.pendingCameraCut = false;
@@ -5980,7 +5989,7 @@ export class TempleSetpiece {
   triggerP2CloudBolt(tx = -10.5, tz = -22.0) {
     const ty = CLOUD_TOP_SETTLE_Y - 1.2;
     this.clouds.pulseAt(tx, tz);
-    this.volClouds.flashAt(tx, CLOUD_TOP_SETTLE_Y + 0.6, tz, 4.2, 22.0, 0.34);
+    this.volClouds.flashAt(tx, CLOUD_TOP_SETTLE_Y + 0.6, tz, 1.45, 14.0, 0.24);
     this.fireSea.igniteAt(tx * 2.8, tz * 4.2, 16.0);
     if (this.p2FlashT <= 0) this.p2BaseExp = GRADE.exposure;
     GRADE.exposure = this.p2BaseExp * 1.18;

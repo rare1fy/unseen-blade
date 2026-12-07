@@ -534,6 +534,7 @@ export class LivingFireSea {
   private seedInitialFires() {
     // Six long, sweeping wildfire front lines across the valley (golden wheat ahead, bright yellow-white line, ordered orange->red trail, dark-umber wake!)
     this.igniteArcLine(-96,  -30,  -12,  -38,  8.0, -0.3, -0.95); // Line 1: Near-West (visible straight from temple & Liftoff!)
+    this.igniteArcLine(-84,   -6,  -34,  -18,  6.5, -0.4, -0.90); // Line 1b: West valley flank beside compact temple bluff
     this.igniteArcLine( 16,  -32,   98,  -46, -9.0,  0.2, -0.98); // Line 2: Near-East riverside (vivid river reflections!)
     this.igniteArcLine(-136, -68,  -28,  -62, 11.0, -0.4, -0.92); // Line 3: Mid-West hitting irrigation canal 1!
     this.igniteArcLine(  8,  -76,  124,  -86, -10.0, 0.3, -0.95); // Line 4: Mid-East sweeping across golden wheat parcels!
@@ -553,6 +554,7 @@ export class LivingFireSea {
   /** Called right when the stone platform starts rising: ensures 6 roaring active fire lines fill the valley below during Liftoff & Accel! */
   escalateForRise() {
     this.igniteArcLine(-92,  -34,  -14,  -44,  9.0, -0.3, -0.95);
+    this.igniteArcLine(-82,   -4,  -34,  -16,  6.5, -0.4, -0.90);
     this.igniteArcLine( 18,  -36,  102,  -52, -8.5,  0.2, -0.98);
     this.igniteArcLine(-132, -74,  -22,  -66, 10.5, -0.35, -0.93);
     this.igniteArcLine( 12,  -82,  128,  -92, -10.0, 0.25, -0.96);

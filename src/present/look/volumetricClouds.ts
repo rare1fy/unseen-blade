@@ -60,8 +60,8 @@ export function setVolumetricSky(hook: VolumetricSkyHook | null) {
   VOLUMETRIC_SKY.active = hook;
 }
 
-/** Canonical Moon direction above the clouds (upper-left / NNW so it frames Hero Hold, Segment 7-8, and Phase-2 low-angle cleanly). */
-export const TEMPLE_MOON_DIR = new THREE.Vector3(-0.32, 0.27, -0.91).normalize();
+/** Canonical Moon direction above the clouds (upper-left / NNW so it frames Hero Hold, Freeze Frame with >=4% edge margin, and Phase-2 cleanly). */
+export const TEMPLE_MOON_DIR = new THREE.Vector3(-0.22, 0.215, -0.951).normalize();
 
 const FULL_VS = `
 varying vec2 vUv;
@@ -1744,6 +1744,10 @@ export class VolumetricCloudSystem implements VolumetricSkyHook {
       if (!cap.isWebGL2 && !renderer.extensions.has('WEBGL_depth_texture')) return false;
     }
     return true;
+  }
+
+  clearBolts() {
+    this.bolts.length = 0;
   }
 
   flashAt(x: number, y: number, z: number, power = 1.9, radius = 48.0, life = 0.28) {

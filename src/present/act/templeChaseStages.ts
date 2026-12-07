@@ -131,7 +131,20 @@ type CellBx = ReturnType<typeof makeBox>;
 function finishStageVox(w: VoxWorld, glow = 1.45, castShadow = false): THREE.Group {
   const g = new THREE.Group();
   for (const m of w.build({ glow })) {
-    m.castShadow = castShadow;
+    if (m.name === 'shadowTile') {
+      if (!castShadow) {
+        m.geometry.dispose();
+        continue;
+      }
+      m.visible = false;
+      m.castShadow = true;
+      m.receiveShadow = false;
+      m.frustumCulled = false;
+      m.userData.noBatch = true;
+      g.add(m);
+      continue;
+    }
+    m.castShadow = castShadow && !m.userData.shadowTiled;
     m.receiveShadow = true;
     m.frustumCulled = false;
     m.userData.noBatch = true;
@@ -410,62 +423,134 @@ function addOrnateBronzeBell(B: CellBx, cx: number, yBot: number, cz: number, rC
   }
 }
 
-/** Uprooted earth-and-bedrock underside for the rising stone altar (~2.0..3.6m tapered jagged slab with soil strata, rock chunks & bold dangling broken tree roots so the floating BOTTOM reads unmistakably in mid-air!). */
+/** Uprooted earth-and-bedrock underside for the rising stone altar: massive irregular clumped mass of soil & embedded boulders with varied tapering crooked broken roots (NEVER uniform dock pilings!). */
 function addUprootedAltarUnderside(B: CellBx, x0: number, z0: number, x1: number, z1: number, yTop: number) {
   const SOIL_A = 0x4b3626;
-  const SOIL_B = 0x39271b;
-  const ROOT_A = 0x5c3e26;
-  const ROOT_B = 0x3d2616;
-  // Layer 1 (0..0.85m below deck): coursed weathered Han stone foundation
+  const SOIL_B = 0x38261a;
+  const SOIL_C = 0x5c4330;
+  const ROOT_A = 0x62432a;
+  const ROOT_B = 0x432b1a;
+  const spanX = x1 - x0;
+  const spanZ = z1 - z0;
+  // Layer 1 (0..0.85m below deck): coursed weathered Han stone foundation slab
   B(x0, yTop - 3, z0, x1, yTop - 1, z1, HC.stoneD);
   B(x0 + 1, yTop - 6, z0 + 1, x1 - 1, yTop - 4, z1 - 1, HC.stoneDD);
-  // Layer 2 (0.85..1.95m below deck): sheared dark-brown subsoil stepping inward unevenly
-  const inset2 = Math.min(5, Math.floor((x1 - x0) * 0.14));
-  const inset2z = Math.min(5, Math.floor((z1 - z0) * 0.14));
-  B(x0 + inset2, yTop - 11, z0 + inset2z, x1 - inset2, yTop - 7, z1 - inset2z, SOIL_A);
-  const inset3 = Math.min(11, Math.floor((x1 - x0) * 0.25));
-  const inset3z = Math.min(11, Math.floor((z1 - z0) * 0.25));
-  if (x0 + inset3 + 3 < x1 - inset3 && z0 + inset3z + 3 < z1 - inset3z) {
-    B(x0 + inset3, yTop - 17, z0 + inset3z, x1 - inset3, yTop - 12, z1 - inset3z, SOIL_B);
+
+  // Layer 2: Thick irregular clumped mass of ripped earth & bedrock hanging underneath (deep uneven earthen belly!)
+  const in2x = Math.min(4, Math.floor(spanX * 0.10));
+  const in2z = Math.min(4, Math.floor(spanZ * 0.10));
+  B(x0 + in2x, yTop - 12, z0 + in2z, x1 - in2x, yTop - 7, z1 - in2z, SOIL_A);
+  const in3x = Math.min(9, Math.floor(spanX * 0.20));
+  const in3z = Math.min(9, Math.floor(spanZ * 0.20));
+  if (x0 + in3x + 3 < x1 - in3x && z0 + in3z + 3 < z1 - in3z) {
+    B(x0 + in3x, yTop - 19, z0 + in3z, x1 - in3x, yTop - 12, z1 - in3z, SOIL_B);
   }
-  // Layer 3 (1.95..3.2m below deck): rugged tapered central bedrock keel
-  const inset4 = Math.min(18, Math.floor((x1 - x0) * 0.36));
-  const inset4z = Math.min(18, Math.floor((z1 - z0) * 0.36));
-  if (x0 + inset4 + 3 < x1 - inset4 && z0 + inset4z + 3 < z1 - inset4z) {
-    B(x0 + inset4, yTop - 23, z0 + inset4z, x1 - inset4, yTop - 18, z1 - inset4z, HC.stoneDD);
+  // Asymmetric jagged bedrock keel & deep hanging dirt lobes beneath the center
+  const in4x = Math.min(15, Math.floor(spanX * 0.30));
+  const in4z = Math.min(15, Math.floor(spanZ * 0.30));
+  if (x0 + in4x + 3 < x1 - in4x && z0 + in4z + 3 < z1 - in4z) {
+    B(x0 + in4x, yTop - 25, z0 + in4z, x1 - in4x - 2, yTop - 18, z1 - in4z, HC.stoneDD);
+    const cx = Math.floor((x0 + x1) * 0.5);
+    const cz = Math.floor((z0 + z1) * 0.5);
+    B(cx - 8, yTop - 30, cz - 7, cx + 6, yTop - 23, cz + 5, SOIL_B);
+    B(cx - 4, yTop - 34, cz - 4, cx + 3, yTop - 28, cz + 3, HC.stoneDD);
   }
-  // Irregular protruding rock chunks, hanging soil clods & bold dangling broken tree roots beneath the sheared underside!
-  const stepX = 7;
-  for (let rx = x0 + 3; rx <= x1 - 3; rx += stepX) {
-    const h = Math.abs((rx * 17 + z0 * 31) % 13);
-    const dropN = 9 + (h % 8);
-    const dropS = 9 + ((h * 3 + 2) % 7);
-    // North edge hanging clods & protruding boulders
-    B(rx - 2, yTop - dropN, z0 + 1, rx + 1, yTop - 5, z0 + 5, (h & 1) ? SOIL_B : HC.stoneDD);
-    if (h % 3 !== 0) {
-      // Bold dangling broken tree root tendrils hanging 1.4..2.8m into empty air below the underside!
-      const rootLen = 10 + (h % 12);
-      B(rx, yTop - dropN - rootLen, z0 + 2, rx + 1, yTop - dropN, z0 + 3, (h & 2) ? ROOT_A : ROOT_B);
-      if (rootLen > 14) {
-        B(rx + 1, yTop - dropN - rootLen + 4, z0 + 1, rx + 2, yTop - dropN - 3, z0 + 2, ROOT_B);
-        B(rx - 1, yTop - dropN - Math.floor(rootLen * 0.65), z0 + 3, rx, yTop - dropN - 2, z0 + 4, ROOT_A);
+
+  // Helper: draw one organic tapered crooked broken root (thick at dirt mass -> thinner -> slanted/angled tip + occasional fork!)
+  const addCrookedRoot = (sx: number, sy: number, sz: number, totalLen: number, thick: number, leanX: number, leanZ: number, colA: number, colB: number) => {
+    const segs = Math.max(3, Math.min(6, Math.round(totalLen / 4)));
+    let cx = sx, cy = sy, cz = sz;
+    for (let k = 0; k < segs; k++) {
+      const segH = Math.max(2, Math.round(totalLen / segs));
+      const u = k / Math.max(1, segs - 1);
+      // Taper down from thick (e.g. 2 or 1 half-width) at top to thin 1x1 tip at bottom!
+      const hw = u < 0.32 ? thick : (u < 0.72 ? Math.max(0, thick - 1) : 0);
+      const col = (k & 1) ? colB : colA;
+      B(cx - hw, cy - segH, cz - hw, cx + (hw > 0 ? hw : 0), cy, cz + (hw > 0 ? hw : 0), col);
+      // Forked offshoot rootlet on mid segments
+      if (k === 1 && totalLen >= 12) {
+        const fx = cx + (leanX >= 0 ? 1 : -1) * (hw + 1);
+        const fz = cz + (leanZ >= 0 ? 1 : -1);
+        B(fx, cy - segH - 2, fz, fx, cy - 1, fz, colB);
+        B(fx + (leanX >= 0 ? 1 : -1), cy - segH - 5, fz, fx + (leanX >= 0 ? 1 : -1), cy - segH - 2, fz, colA);
+      }
+      cy -= segH;
+      // Crooked/slanted step sideways as root hangs down (visibly angled & organic, never straight dock pilings!)
+      if (leanX !== 0) cx += Math.sign(leanX) * (Math.abs(leanX) >= 2 ? 2 : 1);
+      if (leanZ !== 0 && (k % 2 === 0 || Math.abs(leanZ) > 1)) cz += Math.sign(leanZ);
+    }
+  };
+
+  // Irregular overhanging earthen/rock clods & clustered varied crooked roots along North & South rims (NO regular dock-piling spacing!)
+  const rngHash = (n: number) => Math.abs(Math.imul(n * 374761393 + 668265263, 1274126177) >>> 0);
+  // North rim massive lumpy dirt/rock clumps + embedded boulders + irregular crooked tapering roots
+  let rx = x0 + 4;
+  let idxN = 0;
+  while (rx <= x1 - 4) {
+    const h = rngHash(rx * 13 + z0 * 29 + idxN * 7);
+    const clumpW = 4 + (h % 6);
+    const clumpD = 4 + ((h >> 3) % 5);
+    const clumpDrop = 12 + ((h >> 6) % 12);
+    const clumpCol = (h % 3 === 0) ? HC.stoneDD : (h % 3 === 1 ? SOIL_B : SOIL_C);
+    // Big irregular dirt/rock mass clinging to underside rim
+    B(rx - clumpW, yTop - clumpDrop, z0 + 1, rx + clumpW, yTop - 5, z0 + 2 + clumpD, clumpCol);
+    // Lower tapered earth-clod step beneath the main lump
+    B(rx - Math.max(2, clumpW - 2), yTop - clumpDrop - 4, z0 + 2, rx + Math.max(2, clumpW - 3), yTop - clumpDrop, z0 + 1 + clumpD, SOIL_B);
+    // Secondary offset boulder lump embedded inside the dirt
+    if ((h & 3) === 0) {
+      B(rx - 2, yTop - clumpDrop - 5, z0 + 2, rx + 3, yTop - clumpDrop + 1, z0 + 6, HC.stoneD);
+    }
+    // Clustered irregular crooked roots (varied thickness, length, and slant angles!)
+    const mode = (h >> 9) % 5;
+    if (mode !== 0) {
+      const rLen = mode === 1 ? 5 + (h % 5) : mode === 2 ? 11 + (h % 7) : mode === 3 ? 16 + (h % 8) : 8 + (h % 6);
+      const thick = rLen >= 14 ? 1 : 0;
+      const leanChoices = [-2, -1, 1, 2, -2, 1];
+      const leanX = leanChoices[(h >> 12) % leanChoices.length];
+      const leanZ = ((h >> 15) % 3) - 1;
+      addCrookedRoot(rx + ((h & 1) ? 1 : -1), yTop - clumpDrop - 3, z0 + 2 + (h % 3), rLen, thick, leanX, leanZ, ROOT_A, ROOT_B);
+      if (mode === 3 || mode === 4) {
+        addCrookedRoot(rx + 2, yTop - clumpDrop - 1, z0 + 3, Math.max(4, Math.floor(rLen * 0.50)), 0, -Math.sign(leanX), 1, ROOT_B, ROOT_A);
       }
     }
-    // South edge clods & roots
-    B(rx - 2, yTop - dropS, z1 - 5, rx + 1, yTop - 5, z1 - 1, (h & 1) ? SOIL_A : HC.stoneDD);
-    if (h % 2 === 0) {
-      B(rx, yTop - dropS - 8 - (h % 8), z1 - 3, rx + 1, yTop - dropS, z1 - 2, ROOT_A);
-    }
+    rx += 6 + ((h >> 18) % 10);
+    idxN++;
   }
-  for (let rz = z0 + 5; rz <= z1 - 5; rz += 9) {
-    const h = Math.abs((rz * 23 + x0 * 13) % 11);
-    const drop = 10 + (h % 7);
-    B(x0 + 1, yTop - drop, rz - 2, x0 + 5, yTop - 5, rz + 2, (h & 1) ? SOIL_B : HC.stoneDD);
-    B(x1 - 5, yTop - drop, rz - 2, x1 - 1, yTop - 5, rz + 2, (h & 1) ? SOIL_A : HC.stoneDD);
-    if (h % 3 === 1) {
-      B(x0 + 2, yTop - drop - 9 - (h % 7), rz, x0 + 3, yTop - drop, rz + 1, ROOT_A);
-      B(x1 - 3, yTop - drop - 8 - (h % 7), rz, x1 - 2, yTop - drop, rz + 1, ROOT_B);
+
+  // South rim clumps + irregular crooked roots
+  let sx = x0 + 5;
+  let idxS = 0;
+  while (sx <= x1 - 5) {
+    const h = rngHash(sx * 19 + z1 * 37 + idxS * 11);
+    const clumpW = 3 + (h % 5);
+    const clumpDrop = 9 + ((h >> 4) % 9);
+    B(sx - clumpW, yTop - clumpDrop, z1 - 5, sx + clumpW, yTop - 5, z1 - 1, (h & 1) ? SOIL_A : HC.stoneDD);
+    if (((h >> 8) % 4) !== 0) {
+      const rLen = 6 + ((h >> 10) % 14);
+      const leanX = ((h >> 14) % 5) - 2;
+      addCrookedRoot(sx, yTop - clumpDrop, z1 - 3, rLen, rLen > 14 ? 1 : 0, leanX, 1, ROOT_A, ROOT_B);
     }
+    sx += 6 + ((h >> 17) % 10);
+    idxS++;
+  }
+
+  // West & East rim uneven soil/rock clumps + sparse crooked roots
+  let rz = z0 + 6;
+  let idxE = 0;
+  while (rz <= z1 - 6) {
+    const h = rngHash(rz * 23 + x0 * 17 + idxE * 13);
+    const dropW = 10 + (h % 8);
+    const dropE = 9 + ((h >> 4) % 8);
+    B(x0 + 1, yTop - dropW, rz - 3, x0 + 6, yTop - 5, rz + 3, (h & 1) ? SOIL_B : HC.stoneDD);
+    B(x1 - 6, yTop - dropE, rz - 3, x1 - 1, yTop - 5, rz + 3, (h & 2) ? SOIL_A : HC.stoneDD);
+    if ((h % 3) === 1) {
+      addCrookedRoot(x0 + 3, yTop - dropW, rz, 7 + (h % 10), 0, -1, ((h >> 9) % 3) - 1, ROOT_A, ROOT_B);
+    }
+    if ((h % 3) === 2) {
+      addCrookedRoot(x1 - 3, yTop - dropE, rz, 7 + ((h >> 5) % 10), 0, 1, ((h >> 11) % 3) - 1, ROOT_B, ROOT_A);
+    }
+    rz += 7 + ((h >> 14) % 9);
+    idxE++;
   }
 }
 

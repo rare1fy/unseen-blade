@@ -288,10 +288,18 @@ export function buildTempleVista(c: Ctx, seed: number) {
   // 1a. Outer earth apron surrounding W, E, S sides of the stone terrace (clean rectangular socket for the rising pillar!)
   const px0 = PLAY.x0 - 0.72, px1 = PLAY.x1 + 0.72;
   const pz1 = PLAY.z1 + 0.86;
-  // West, East, and South hill aprons around the temple terrace (warm dark umber-ochre earth, never pure black!)
-  addNS(-138, valleyY, zEdge - 0.2, px0, -0.08, 72, 0x5c4c3c, 0x705e4b);
-  addNS(px1, valleyY, zEdge - 0.2, 138, -0.08, 72, 0x5c4c3c, 0x705e4b);
-  addNS(px0, valleyY, pz1,         px1, -0.08, 72, 0x5c4c3c, 0x705e4b);
+  // West, East, and South compact stepped hilltop bluff around the temple terrace (replaces giant flat brown slab so golden wheatfields & wildfire lines wrap organically around the hill!)
+  const hillW = px0 - 9.2, hillE = px1 + 9.2, hillS = pz1 + 7.2;
+  addNS(hillW, valleyY, zEdge - 0.2, px0, -0.08, hillS, 0x564738, 0x675645);
+  addNS(px1,   valleyY, zEdge - 0.2, hillE, -0.08, hillS, 0x564738, 0x675645);
+  addNS(px0,   valleyY, pz1,         px1, -0.08, hillS, 0x564738, 0x675645);
+  // Natural stepped earthen/rocky hillside terraces tapering down into the wheatfield valley on West, East & South flanks
+  addNS(hillW - 4.2, valleyY, zEdge + 0.8, hillW, -2.5, hillS + 2.4, 0x4b3d30, 0x5b4a3a);
+  addNS(hillW - 8.4, valleyY, zEdge + 2.2, hillW - 4.2, -4.8, hillS + 4.8, 0x3e3227, 0x4d3e30);
+  addNS(hillE, valleyY, zEdge + 0.8, hillE + 4.2, -2.5, hillS + 2.4, 0x4b3d30, 0x5b4a3a);
+  addNS(hillE + 4.2, valleyY, zEdge + 2.2, hillE + 8.4, -4.8, hillS + 4.8, 0x3e3227, 0x4d3e30);
+  addNS(hillW - 2.0, valleyY, hillS, hillE + 2.0, -2.6, hillS + 4.4, 0x4b3d30, 0x5b4a3a);
+  addNS(hillW - 5.5, valleyY, hillS + 4.4, hillE + 5.5, -4.9, hillS + 8.8, 0x3e3227, 0x4d3e30);
   // Broken cliff socket collar right around the stone terrace perimeter (visible sheared earth crater as terrace rises!)
   addNS(px0 - 1.8, -4.5, zEdge - 0.4, px0, 0.14, pz1 + 1.8, 0x4c3d32, 0x624e3f);
   addNS(px1, -4.5, zEdge - 0.4, px1 + 1.8, 0.14, pz1 + 1.8, 0x4c3d32, 0x624e3f);
@@ -321,10 +329,10 @@ export function buildTempleVista(c: Ctx, seed: number) {
   addNG(px1 - 0.2, -0.12, zEdge - 0.2, px1 + 0.8, 0.16, pz1 + 0.8, 0xc2452e, 0xf08a3c);
   addNG(px0 - 0.2, -0.12, pz1 - 0.2, px1 + 0.2, 0.16, pz1 + 0.8, 0xc2452e, 0xf08a3c);
 
-  // 1b. Heavy weathered Han stone & rammed-earth bluff cliff wall dropping 6.8m down to the wheatfield valley!
-  addNS(-62, valleyY, zEdge - 1.6, 62, -0.10, zEdge + 0.35, 0x5c5346, 0x766c5c);
-  addNS(-62, valleyY, zEdge - 3.1, 62, -3.3,  zEdge - 1.6,  0x4b4338, 0x615749);
-  for (let bx = -48; bx <= 48; bx += 6.0) {
+  // 1b. Heavy weathered Han stone & rammed-earth bluff cliff wall dropping 6.8m down to the wheatfield valley (compact hilltop span, zero 120m flat ruler-wall!)
+  addNS(hillW, valleyY, zEdge - 1.6, hillE, -0.10, zEdge + 0.35, 0x5c5346, 0x766c5c);
+  addNS(hillW - 3.6, valleyY, zEdge - 3.1, hillE + 3.6, -3.3, zEdge - 1.6, 0x4b4338, 0x615749);
+  for (let bx = -20; bx <= 20; bx += 6.0) {
     addNS(bx - 0.85, valleyY, zEdge - 3.5, bx + 0.85, -0.35, zEdge - 1.5, 0x685f52, 0x7e7464);
     addNS(bx - 1.15, valleyY, zEdge - 4.2, bx + 1.15, -3.7,  zEdge - 3.2, 0x4e463a, 0x62594b);
   }
@@ -391,12 +399,20 @@ export function buildTempleVista(c: Ctx, seed: number) {
   addSmallCottage(addNS, addNG, -28.0, valleyY + 0.15, -24.5, 1.9, 1.3, 1.5, 'burning', 0);
   addSmallCottage(addNS, addNG,  29.0, valleyY + 0.15, -25.2, 2.0, 1.3, 1.5, 'collapsed', 0);
   addSmallCottage(addNS, addNG, -36.5, valleyY + 0.15, -27.5, 1.8, 1.2, 1.4, 'lit', 0.04);
+  // West valley flank cottages & trees revealed below the compact hilltop bluff in height shots
+  addSmallCottage(addNS, addNG, -38.5, valleyY + 0.15, -10.5, 1.8, 1.2, 1.4, 'lit', 0.02);
+  addSmallCottage(addNS, addNG, -48.0, valleyY + 0.15,  -4.0, 1.9, 1.3, 1.5, 'burning', 0.04);
+  addSmallCottage(addNS, addNG, -56.0, valleyY + 0.15, -14.5, 1.8, 1.2, 1.4, 'lit', 0.06);
   // Temple bluff & courtyard perimeter cypress/pine trees (crisp real-scale trees visible during liftoff & height shots!)
   const nearTrees: ReadonlyArray<readonly [number, number, number, number]> = [
-    [-19.5, -0.08, -11.5, 4.4], [-22.8, -0.08, -8.2, 3.8], [-17.4, -0.08, -15.2, 4.1],
-    [ 19.2, -0.08, -11.2, 4.3], [ 22.5, -0.08, -7.8, 3.9], [-24.5, valleyY + 0.15, -20.5, 3.8],
+    [-19.5, -0.08, -11.5, 4.4], [-22.4, -0.08, -8.2, 3.8], [-17.4, -0.08, -12.0, 4.1],
+    [-16.2, -0.08,  -6.0, 3.7], [-21.0, -0.08, -3.5, 4.2], [-18.5, -0.08,  1.2, 3.9],
+    [-25.8, -2.50, -10.0, 4.0], [-26.4, -2.50, -4.2, 3.8], [-30.2, -4.80, -7.8, 3.9],
+    [ 19.2, -0.08, -11.2, 4.3], [ 22.2, -0.08, -7.8, 3.9], [-24.5, valleyY + 0.15, -20.5, 3.8],
     [-18.8, valleyY + 0.15, -23.0, 4.2], [-14.2, valleyY + 0.15, -26.5, 3.6], [ -9.5, valleyY + 0.15, -24.0, 4.0],
     [ 16.5, valleyY + 0.15, -23.5, 3.9], [ 21.8, valleyY + 0.15, -21.0, 4.2],
+    [-34.5, valleyY + 0.15, -13.0, 3.9], [-42.5, valleyY + 0.15,  -6.5, 4.1], [-51.0, valleyY + 0.15, -11.0, 3.7],
+    [-35.0, valleyY + 0.15,   2.5, 3.8], [-46.5, valleyY + 0.15,   5.0, 4.0],
   ];
   for (let ti = 0; ti < nearTrees.length; ti++) {
     const [tx, ty, tz, th] = nearTrees[ti];
