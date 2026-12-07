@@ -57,6 +57,8 @@ export interface RoomMap {
   establish?: EstablishKnot[];
   /** 室内图开关与屋顶/气窗/布景配置（无此字段则按室外图处理，行为不变） */
   indoor?: IndoorDef;
+  /** 水面样板按图开关（未填 = 老水，行为不变） */
+  waterLook?: 'natural';
   /** the room's own decoration seed, time of day and weather */
   seed: number; time?: TimeId; weather?: WeatherId;
 }
@@ -364,6 +366,7 @@ export const ROOM_MAPS: RoomMap[] = [
   {
     // hj_broken_bridge（残村断桥）| 17×18 | 1段 | 坑:water | !×1 P×1 $×1 G×2 | 出口:北×2
     id: 'hj_broken_bridge', name: '残村断桥', locale: 'hj_village', kind: 'fight', stages: 1, seed: 4491, time: 'dusk', weather: 'clear', pit: 'water',
+    waterLook: 'natural',
     brokenBridge: true, gapCell: [8, 13],
     coverKinds: ['well', 'cart'],
     rows: [
@@ -1901,6 +1904,7 @@ export function mapShape(m: RoomMap): ShapePlan {
     };
   }
   if (m.establish?.length) fixed.establish = m.establish;
+  if (m.waterLook) fixed.waterLook = m.waterLook;
   if (m.indoor) {
     const lampMarks = fixed.marks.filter(mk => mk.kind === 'lamp');
     fixed.indoor = buildIndoorPlan(m.indoor, box, MAP_CELL, enter, fixed.exits, lampMarks, m.pit);

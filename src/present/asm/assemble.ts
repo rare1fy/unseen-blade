@@ -14,6 +14,7 @@ import { moodFor, lampFor, weatherAmbient } from './sky';
 import { attachFarHorizon, themeForLocale } from '../scenes/farHorizon';
 import { ridgeHorizonInner } from './hanmo/hj_ridge_set';
 import { millHorizonInner } from './hanmo/hj_mill_set';
+import { naturalRiverClearRect, naturalRiverHorizonInner } from './riverBankLogic';
 import { buildGranaryFloorAndYard, buildGranaryInfill, indoorMoodFor } from './hanmo/hj_granary_set';
 import { snowPass } from './season';
 import { withExits } from './exits';
@@ -190,8 +191,9 @@ export function assemble(spec: Spec, reg: Registry): { def: SceneDef; report: Re
         if (theme) {
           const ridgeInner = roomId === 'hj_ridge' && spec.arena?.shape ? ridgeHorizonInner(spec.arena.shape) : undefined;
           const millInner = roomId === 'hj_mill' && spec.arena?.shape ? millHorizonInner(spec.arena.shape) : undefined;
-          const customInner = ridgeInner ?? millInner;
-          attachFarHorizon(c, { theme, mood: def.mood, seed: spec.seed, ...(customInner ? { inner: customInner, radiusScale: ridgeInner ? 1.55 : 1.4 } : {}) });
+          const riverInner = naturalRiverHorizonInner(spec.arena?.shape);
+          const customInner = ridgeInner ?? millInner ?? riverInner;
+          attachFarHorizon(c, { theme, mood: def.mood, seed: spec.seed, ...(customInner ? { inner: customInner, radiusScale: ridgeInner || riverInner ? 1.55 : 1.4 } : {}) });
         }
       }
     },
@@ -233,9 +235,12 @@ export function assemble(spec: Spec, reg: Registry): { def: SceneDef; report: Re
       // 2) the slots, big ones first so they get the pick of the groups; each slot tries candidates in a seeded weighted order
       const pool = indoor ? [] : [...loc.groups, ...(loc.borrow ?? []).flatMap(t => reg.groupsByTag(t))];
       const slots = indoor ? [] : [...layout.slots].sort((a, b) => SIZE_RANK[b.size] - SIZE_RANK[a.size] || a.id.localeCompare(b.id));
+      const riverClear = naturalRiverClearRect(spec.arena?.shape, 2.2);
+      const hitsRiver = (x: number, z: number, hw = 0, hd = 0) => !!riverClear && x + hw > riverClear.x0 && x - hw < riverClear.x1 && z + hd > riverClear.z0 && z - hd < riverClear.z1;
       for (const [si, sl] of slots.entries()) {
         yield;
         if (openNorthBoss && sl.z - sl.d * 0.5 < PLAY.z0 + 0.5) continue;
+        if (hitsRiver(sl.x, sl.z, sl.w * 0.5, sl.d * 0.5)) continue;
         const fitK = (g: Group) => { const d = SIZE_RANK[sl.size] - SIZE_RANK[g.size]; return d === 0 ? 3 : d === 1 ? 1 : 0.25; };
         const cand = weightedOrder(pool.map(g => ({ ...g, weight: (g.weight ?? 1) * fitK(g) })), r, 100 + si * 37).filter(g => fits(g, sl, !g.seasons || g.seasons.includes(spec.season)));
         let ok = false;
@@ -262,6 +267,7 @@ export function assemble(spec: Spec, reg: Registry): { def: SceneDef; report: Re
           const g = fill[t % fill.length], s: -1 | 1 = r(950 + t) < 0.5 ? -1 : 1;
           const x = s * (PLAY.x1 + (STAGE_BIG.on ? 1.2 : 0.6) + g.foot.w / 2 + r(960 + t) * 4.2), z = SZ(-9.5) + r(970 + t) * (SZ(4.5) - SZ(-9.5));
           if (openNorthBoss && z < PLAY.z0 + 1.5) continue;
+          if (hitsRiver(x, z, g.foot.w * 0.5, g.foot.d * 0.5)) continue;
           if ((count.get(g.id) ?? 0) >= (g.max ?? 3)) continue;
           if (tryPlace(g, x, z, s, 300 + t, 'filler', { strict: true })) n++;
           else if (ASM_QA.reports) report.rejected.pop();   // filler misses are expected (it probes for room), keep them out of the report
@@ -294,6 +300,7 @@ export function assemble(spec: Spec, reg: Registry): { def: SceneDef; report: Re
             arenaClear.push({ x0: rc.x0 - t, x1: rc.x1 + t, z0: rc.z0 - t, z1: rc.z1 + t });
           }
           for (const q of [...sh.pits, ...sh.bridges]) arenaClear.push({ x0: q.x0 - 0.2, x1: q.x1 + 0.2, z0: q.z0 - 0.2, z1: q.z1 + 0.2 });
+          if (riverClear) arenaClear.push(riverClear);
         }
       }
       yield;
