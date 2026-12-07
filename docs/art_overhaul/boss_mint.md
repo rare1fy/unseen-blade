@@ -332,5 +332,17 @@ mintSky.setDramaStage(stage: MintDramaStage, progress: number, extra?: MintStage
 - **三档同景（`tiers.jpg`，10.5s / 12.6s / 15.0s）**：高档 `91–109 dc / 66k–68k tris`、中档 `59–64 dc / 62.8k–65.9k tris`、低档 `49–53 dc / 57.0k–60.1k tris`；三档坑壁、铁箍、炉口、熔铜湖、巨像头与坑口天完全一致。
 - **桌面交付**：`不见刀_铸钱场斩链坠炉_试看.html` 及 `不见刀_美术验收\43_铸钱场斩链坠炉_*`（整段、四分之一速、每 0.2 秒一帧、三档对比、十二格分镜、`43_说明.txt`）与 `不见刀_铸钱场桥段_声音试听.html`。
 
+---
+
+## 十五、任务二十三乙·收尾三处（Run 3，2026-12-08）
+
+> 分支：`feat/art-sp-mint`（提交 `714c284`）· 仅动铸钱场四文件与 `setpieceQte.ts`（仅公开 `hideOverlays()`，零行为改动），不动 `roomMaps.ts`、阎虎招式数值、坑底二阶段格子碰撞、裂缝铜与自由段。
+
+1. **坑口接入任务 B 火烟天（`mintSky.ts`、`mintChaseStages.ts`、`mintSetpiece.ts`）**：移除 `MINT_SKY_FS` 里平涂 `y ∈ [0.18, 0.88]` 的橙黄色块带；在 `MINT_SMOKE_FS_BODY` 中把任务 B 的 3D 体积火积云烟柱接入坑口上方仰角段并加入从北/西北/东北坑口沿向内微漫的体积烟，低档全景同步使用本地偏移机位烘焙，高/中/低三档一致，11.2–12.0 s 与 12.4–16.0 s 无平橙黄块。
+2. **定格构图与界面隐藏（`mintQteChoreo.ts`、`mintSetpiece.ts`、`setpieceQte.ts`）**：刘白位于前景左三分之一、正面四分之三朝向（脸部与红蒙眼布清晰可见）、刀尖斜指且完整在画内；阎虎位于 5.26 m 外单膝跪起；巨像头落于两人后方中间空当、半沉在熔铜湖内，不遮挡任何一人；`t >= 14.50 s` 隐藏提示按钮、底部操作栏与顶部菱形进度条。
+3. **下坠首两秒（`mintChaseStages.ts`、`mintSetpiece.ts`）**：9.0 s 断链起启用 `pitShaftPlungeUpper`（8 面砖墙、铁箍、挑梁、管道与炉口无缝延至 68 m）并隐藏台顶巨像，加快初段下坠曲线（`9.0s: 35.0m → 9.5s: 31.54m → 10.0s: 27.02m → 10.5s: 21.49m → 11.0s: 15.10m → 11.5s: 7.89m → 12.0s: 0.0m`），从 9.2 s 首帧起坑壁占满背景逐帧上冲，110 组细火星与余烬从下往上涌。
+4. **实拍与回归（`%TEMP%\ub_art\v3\mint\run3\`）**：`npm run typecheck` 0 错，10 套 Vitest **373/373** 通过；全中 `hp=100, brokenT=2, freeLocksBroken=2`、全漏 `hp=76`、跳过 `hp=100` 且落位一致；破庙 `hp=100, brokenT=2, 4×hit`、白门楼 `hp=100, brokenT=2, 10×hit`；全部 `0` 报错 / `0` 着色器失败；`allInView=true`、`minHeadEdge=24.2%`、`promptHeroPct={1.5s:50.4%, 10.5s:26.8%, 13.5s:42.4%, 15.0s:59.0%}`；`hold.jpg` 高/中/低三档分别为 `91dc 60,124tris` / `41dc 55,092tris` / `31dc 49,258tris`。已刷新桌面 `不见刀_铸钱场斩链坠炉_试看.html` 与 `不见刀_美术验收\43_*`。
+
+
 
 
