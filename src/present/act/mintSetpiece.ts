@@ -784,7 +784,7 @@ export class MintSetpiece {
     // Cull Zone-3 foundry tunnel cleanly once Liu Bai enters the open Annular Crucible (t >= 18.6s) so Task B's burning Luoyang sky & volumetric pyrocumulus smoke plumes tower unobstructed in Freeze Frame!
     cw.zone3Foundry.visible = t >= 4.2 && t < 18.6;
     cw.zone4Crucible.visible = t >= 11.5;
-    cw.northDistantCity.visible = t >= 15.5;
+    cw.northDistantCity.visible = t >= 18.6;
     cw.crucibleLight.intensity = t >= 16.5 ? 4.2 : 0;
 
     this.activeZone = t < T_FREE_START ? 1 : t < T_ACT3_START ? 2 : t < T_ACT4_START ? 3 : 4;

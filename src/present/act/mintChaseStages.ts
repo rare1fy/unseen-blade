@@ -873,35 +873,47 @@ function buildZone4CrucibleArena(): THREE.Group {
   addQianfanRack(B, G(-6.8), 1, G(Z + 13.6));
   addQianfanRack(B, G( 6.8), 1, G(Z + 13.6));
 
-  // 8) Distant Architectural Foundry Horizon Silhouette behind North/East/West caldera (real brick blast furnaces,
-  //    gutted Luoyang palace gate towers & charred cranes — LOWERED crest <= +9.2m so Task B's blazing Luoyang volumetric smoke fills upper sky!)
-  const horizonFurnaces: ReadonlyArray<readonly [number, number, number, 's' | 'e' | 'w']> = [
-    [-25.0, -29.0, 44, 's'],
-    [-11.5, -33.0, 50, 's'],
-    [  0.0, -35.0, 54, 's'],
-    [ 11.5, -33.0, 50, 's'],
-    [ 25.0, -29.0, 44, 's'],
-    [-29.0,  -9.5, 40, 'e'],
-    [-29.0,   9.5, 38, 'e'],
-    [ 29.0,  -9.5, 40, 'w'],
-    [ 29.0,   9.5, 38, 'w'],
+  // 8) East/West outer caldera horizon kilns (far clear at ±29m — never near the North Zone-3 bridge!)
+  const ewHorizon: ReadonlyArray<readonly [number, number, number, 'e' | 'w']> = [
+    [-29.0, -9.5, 40, 'e'],
+    [-29.0,  9.5, 38, 'e'],
+    [ 29.0, -9.5, 40, 'w'],
+    [ 29.0,  9.5, 38, 'w'],
   ];
-  for (let i = 0; i < horizonFurnaces.length; i++) {
-    const [cx, cz, h, face] = horizonFurnaces[i];
-    if (i % 2 === 0) {
-      addBlastFurnaceTower(B, G(cx), G(-2.0), G(Z + cz), 9, h, face, true);
-    } else {
-      addLuoyangQueTower(B, G(cx), G(-2.0), G(Z + cz), h, cx < 0 ? -1 : 1);
-    }
-  }
-  // Distant burnt palace rampart walls connecting the horizon kilns (low silhouette so orange volumetric smoke billows right above!)
-  for (const [x0, x1] of [[-32, -16], [-7, 7], [16, 32]] as const) {
-    B(G(x0), G(-2.0), G(Z - 35.0), G(x1), G(2.6), G(Z - 33.4), LY.earthD);
-    B(G(x0), G(2.6), G(Z - 35.2), G(x1), G(3.1), G(Z - 33.2), LY.tileD);
+  for (let i = 0; i < ewHorizon.length; i++) {
+    const [cx, cz, h, face] = ewHorizon[i];
+    if (i % 2 === 0) addBlastFurnaceTower(B, G(cx), G(-2.0), G(Z + cz), 9, h, face, true);
+    else addLuoyangQueTower(B, G(cx), G(-2.0), G(Z + cz), h, cx < 0 ? -1 : 1);
   }
 
   const g = finishStageVox(w, 1.55, false);
   g.name = 'mintZone4CrucibleArena';
+  return g;
+}
+
+/** North Distant Foundry Horizon behind Zone-4 Crucible (at z = Z - 29..-35 = +103..+109; shown ONLY at t >= 18.6s after Zone-3 bridge clears, so it NEVER blocks the Zone-3 truss slide at z = 100.8!). */
+function buildNorthDistantCity(): THREE.Group {
+  const w = new VoxWorld(C, true);
+  const B = makeBox(w);
+  const Z = P2_MINT_OFFSET_Z;
+  const northFurnaces: ReadonlyArray<readonly [number, number, number]> = [
+    [-25.0, -29.0, 44],
+    [-11.5, -33.0, 50],
+    [  0.0, -35.0, 54],
+    [ 11.5, -33.0, 50],
+    [ 25.0, -29.0, 44],
+  ];
+  for (let i = 0; i < northFurnaces.length; i++) {
+    const [cx, cz, h] = northFurnaces[i];
+    if (i % 2 === 0) addBlastFurnaceTower(B, G(cx), G(-2.0), G(Z + cz), 9, h, 's', true);
+    else addLuoyangQueTower(B, G(cx), G(-2.0), G(Z + cz), h, cx < 0 ? -1 : 1);
+  }
+  for (const [x0, x1] of [[-32, -16], [-7, 7], [16, 32]] as const) {
+    B(G(x0), G(-2.0), G(Z - 35.0), G(x1), G(2.6), G(Z - 33.4), LY.earthD);
+    B(G(x0), G(2.6), G(Z - 35.2), G(x1), G(3.1), G(Z - 33.2), LY.tileD);
+  }
+  const g = finishStageVox(w, 1.50, false);
+  g.name = 'mintNorthDistantCity';
   return g;
 }
 
@@ -914,8 +926,7 @@ export function buildContinuousMintChaseWorld(): ContinuousMintWorld {
   const { group: zone2Catwalk, locks } = buildZone2CatwalkAndLocks();
   const zone3Foundry = buildZone3FoundryAndChasm();
   const zone4Crucible = buildZone4CrucibleArena();
-  const northDistantCity = new THREE.Group();
-  northDistantCity.name = 'mintNorthDistantCity';
+  const northDistantCity = buildNorthDistantCity();
   const { mesh: moltenLakeMesh, mat: moltenLakeMat } = buildMoltenLake();
 
   const crucibleLight = new THREE.PointLight(0xff9438, 0, 34, 1.4);
