@@ -544,9 +544,8 @@ function buildZone1ColossusRamp(): THREE.Group {
   addBlastFurnaceTower(B, G(-11.2), G(0.4), G(21.4), 7, 38, 'e', true);
   addBlastFurnaceTower(B, G( 11.2), G(0.4), G(21.4), 7, 38, 'w', true);
 
-  // Overhead hoisting gantry framing the colossus ascent + side braziers & ingot stacks on lower ledges
+  // Overhead hoisting gantry framing lower colossus ascent (z = 14.5 ONLY; z = 21.8 kept OPEN overhead so Zone 2 tactical Free-Control camera has 100% clear sightline!)
   addCraneGantry(B, G(-6.4), G(6.4), G(14.5), G(0.5), G(7.6), false);
-  addCraneGantry(B, G(-6.8), G(6.8), G(21.8), G(2.4), G(9.2), true);
   addIronBrazier(B, G(-5.4), G(0.6), G(10.5), 5);
   addIronBrazier(B, G( 5.4), G(0.6), G(10.5), 5);
   addIngotStack(B, G(-5.6), G(1.4), G(16.8), 3);
@@ -709,44 +708,46 @@ function buildZone3FoundryAndChasm(): THREE.Group {
     }
   }
 
-  // 2) Molten Cascade Chasm (z = +72..+86) with roaring bronze pouring viaducts on East & West!
+  // 2) Molten Cascade Chasm (z = +72..+86) with roaring bronze pouring viaducts well clear at ±8.0m on East & West!
   for (const s of [-1, 1] as const) {
-    addBlastFurnaceTower(B, G(s * 10.6), G(-1.8), G(79.0), 8, 46, s < 0 ? 'e' : 'w', true);
-    // Massive masonry aqueduct spouts pouring dual glowing molten copper cascades down into the abyss!
-    const ax0 = Math.min(G(s * 9.5), G(s * 5.2)), ax1 = Math.max(G(s * 9.5), G(s * 5.2));
-    B(ax0, G(6.2), G(77.2), ax1, G(7.6), G(80.8), LY.stoneD);
-    B(ax0, G(7.6), G(77.0), ax1, G(7.9), G(81.0), LY.stone);
-    B(G(s * 5.0), G(-1.8), G(77.8), G(s * 5.6), G(7.2), G(80.2), BZ.cut2, 1);
-    B(G(s * 5.2), G(-1.8), G(78.4), G(s * 5.4), G(7.2), G(7.6 + 72.0), BZ.cut3, 1);
+    addBlastFurnaceTower(B, G(s * 12.2), G(-1.8), G(79.0), 8, 46, s < 0 ? 'e' : 'w', true);
+    // Massive masonry aqueduct spouts pouring dual glowing molten copper cascades down into the abyss (wide clear sightline!)
+    const ax0 = Math.min(G(s * 11.0), G(s * 8.0)), ax1 = Math.max(G(s * 11.0), G(s * 8.0));
+    B(ax0, G(4.8), G(77.6), ax1, G(6.0), G(80.4), LY.stoneD);
+    B(ax0, G(6.0), G(77.4), ax1, G(6.3), G(80.6), LY.stone);
+    B(G(s * 7.8), G(-1.8), G(78.2), G(s * 8.3), G(5.6), G(79.8), BZ.cut2, 1);
+    B(G(s * 8.0), G(-1.8), G(78.6), G(s * 8.1), G(5.6), G(79.4), BZ.cut3, 1);
   }
 
   // 3) Lower Foundry Ashlar-Paved Truss Bridge (z = +86..+122, y = 0m) leading straight into the Annular Crucible!
   B(G(-3.6), G(-1.8), G(86.0), G(3.6), -1, G(123.5), LY.stoneD);
   paveSlateSlabs(w, G(-3.4), G(3.4), G(86.2), G(123.2), 0, 8, 7, 0x454c56, 0x3b424c, 0x292f37);
-  // Firebrick-lined side walls + riveted iron kerbs + periodic crane trusses & brick kilns!
+  // Firebrick-lined side walls + riveted iron kerbs + tall overhead crane trusses (y = 5.8m -> zero cam clip!) & brick kilns!
   B(G(-3.8), G(-1.5), G(86.0), G(-3.4), 2, G(123.5), LY.iron);
   B(G( 3.4), G(-1.5), G(86.0), G( 3.8), 2, G(123.5), LY.iron);
-  for (let z = 90.0; z <= 104.0; z += 7.0) {
-    addCraneGantry(B, G(-4.6), G(4.6), G(z), 0, G(4.6), z === 90.0);
+  for (let z = 90.0; z <= 97.0; z += 7.0) {
+    addCraneGantry(B, G(-5.2), G(5.2), G(z), 0, G(5.8), z === 90.0);
     addIronBrazier(B, G(-3.0), 1, G(z + 3.0), 4);
     addIronBrazier(B, G( 3.0), 1, G(z + 3.0), 4);
   }
+  addIronBrazier(B, G(-3.0), 1, G(106.5), 4);
+  addIronBrazier(B, G( 3.0), 1, G(106.5), 4);
   addBurntPalaceWallZ(B, G(-8.4), 1, G(88.0), G(108.0), G(-1.5), G(6.8), 41);
   addBurntPalaceWallZ(B, G( 8.4), -1, G(88.0), G(108.0), G(-1.5), G(6.8), 53);
 
-  // 4) Monumental Shattered Brick-and-Iron Furnace Arch Gatehouse @ z = +110.0 (broken iron portcullis teeth + low rubble sill <= 0.56m!)
+  // 4) Monumental Cleaved Brick-and-Iron Furnace Gatehouse @ z = +110.0 (twin shattered arch halves framing open sky + low rubble sill <= 0.56m!)
   const gz = G(110.0);
   addLuoyangQueTower(B, G(-5.4), 0, gz, 38, -1);
   addLuoyangQueTower(B, G( 5.4), 0, gz, 38,  1);
-  // Broken lintel arch spanning above (y = +4.2..+5.6m) with jagged iron portcullis spikes hanging down (clear >= 3.2m!)
-  B(G(-5.4), G(4.2), gz - 4, G(5.4), G(5.4), gz + 4, LY.brickD);
-  B(G(-5.6), G(5.4), gz - 5, G(5.6), G(5.8), gz + 5, LY.tileD);
-  for (let px = G(-2.8); px <= G(2.8); px += 5) {
-    B(px, G(3.4), gz - 1, px + 1, G(4.2), gz + 1, LY.ironL);
+  // Twin cleaved jagged arch stubs cantilevered from left & right towers (center -2.4..+2.4m blown open to burning sky -> ZERO camera clip!)
+  for (const s of [-1, 1] as const) {
+    const lx0 = Math.min(G(s * 5.4), G(s * 2.5)), lx1 = Math.max(G(s * 5.4), G(s * 2.5));
+    B(lx0, G(4.4), gz - 3, lx1, G(5.4), gz + 3, LY.brickD);
+    B(lx0, G(5.4), gz - 4, lx1, G(5.8), gz + 4, LY.tileD);
+    B(G(s * 3.2), G(3.5), gz - 1, G(s * 3.0), G(4.4), gz + 1, LY.ironL);
   }
-  // Low shattered stone & charred beam gate sill (strictly <= 0.56m = 4 cells -> clean vault leap!)
-  B(G(-3.0), 0, gz - 2, G(3.0), 3, gz + 2, LY.brick);
-  B(G(-2.6), 4, gz - 1, G(2.6), 4, gz + 1, LY.charL);
+  // Flush scorched gate threshold stones (hero leaps the raised glowing 0.56m hearth sill ahead at z = 121.8 -> zero foot clip at z = 110.0!)
+  B(G(-3.0), 0, gz - 2, G(3.0), 0, gz + 2, LY.brickD);
 
   const g = finishStageVox(w, 1.50, false);
   g.name = 'mintZone3Foundry';

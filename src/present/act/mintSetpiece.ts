@@ -1378,8 +1378,8 @@ export class MintSetpiece {
 
     // (C) Act 3 ★ Plummeting Cast-Iron Foundry Truss Beam (z = 100.8):
     //     Two-phase hair's-breadth gravity-slam! Telegraphs at y = 5.4m (15.40s) -> slams down to beamBottom = 1.98m (center y = 2.48m, hy = 0.50m) at t = 16.42s!
-    //     Hero slides underneath at 16.00..16.92s with hatTopY <= 1.62m -> >= +0.36m clean open air gap!
-    if (t >= 15.35 && t <= 17.60) {
+    //     Hero slides underneath at 16.00..16.78s with hatTopY <= 1.62m -> >= +0.36m clean open air gap; beam shatters behind her at t = 16.82s before cam passes z=100.8!
+    if (t >= 15.35 && t <= 16.76) {
       const f = clamp01((t - 15.72) / 0.70);
       const drop = f * f;
       const beamCenterY = lerp(5.40, 2.48, drop);
