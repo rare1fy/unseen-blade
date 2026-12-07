@@ -6980,6 +6980,43 @@ export class ActShow {
             cue('exitChime', 0.55);
           }
         },
+        onShiftStart: () => {
+          this.banner.hide();
+          this.duel.abort();
+          for (const ar of this.arrows.slice()) ar.kill();
+          this.arrows.length = 0;
+          for (const f of this.foes) {
+            if (f.st === 'dead') continue;
+            dropTeles(f);
+            f.attacking = false;
+            f.lunge = null;
+            f.combo = 0;
+            f.vel.set(0, 0, 0);
+            if (f.st === 'windup' || f.st === 'strike' || f.st === 'recover') setFoeState(f, 'move', 0);
+            f.cd = Math.max(f.cd, 2.2);
+            if (!isBoss(f)) f.a.root.visible = false;
+          }
+        },
+        onShiftEnd: () => {
+          for (const ar of this.arrows.slice()) ar.kill();
+          this.arrows.length = 0;
+          for (const f of this.foes) {
+            if (f.st === 'dead') continue;
+            dropTeles(f);
+            f.attacking = false;
+            f.lunge = null;
+            f.combo = 0;
+            f.vel.set(0, 0, 0);
+            if (f.st === 'windup' || f.st === 'strike' || f.st === 'recover') setFoeState(f, 'move', 0);
+            f.cd = Math.max(f.cd, isBoss(f) ? 2.4 : 2.7);
+            if (!isBoss(f)) f.a.root.visible = true;
+          }
+          if (this.hero) {
+            this.hero.inv = Math.max(this.hero.inv, 1.0);
+            this.hud.flask.set({ hp: this.hero.hp, maxHp: this.hero.maxHp });
+            this.cam.set(this.hero.pos.x, 0, Math.max(PLAY.z0 + 2.0, Math.min(PLAY.z1 - 3.2, this.hero.pos.z - 0.8)));
+          }
+        },
       }, !isYard && !this.skipRoomIntro && !this.viewSpec && !res);
       this.mintSetpiece.setQteMode(this.mintQteMode);
     }

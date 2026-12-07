@@ -846,6 +846,9 @@ export class MintSkySystem implements VolumetricSkyHook {
   private camUp = new THREE.Vector3();
   private camFwd = new THREE.Vector3();
 
+  /** Optional world-space origin offset during 1-world Mint traversal (0,0,0 in steady P1/P2 -> bit-identical to Task B!). */
+  readonly worldOffset = new THREE.Vector3(0, 0, 0);
+
   private smokePhase = 0;
   private lastW = 0;
   private lastH = 0;
@@ -1144,7 +1147,7 @@ export class MintSkySystem implements VolumetricSkyHook {
     steps: number,
   ) {
     (u.uSmokeRes.value as THREE.Vector2).set(cw, ch);
-    (u.uCamPos.value as THREE.Vector3).copy(camPos);
+    (u.uCamPos.value as THREE.Vector3).copy(camPos).sub(this.worldOffset);
     (u.uCamRight.value as THREE.Vector3).copy(this.camRight);
     (u.uCamUp.value as THREE.Vector3).copy(this.camUp);
     (u.uCamFwd.value as THREE.Vector3).copy(this.camFwd);
