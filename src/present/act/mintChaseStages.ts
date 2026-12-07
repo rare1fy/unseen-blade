@@ -104,8 +104,10 @@ export interface MintLockVisual {
 export interface ContinuousMintWorld {
   root: THREE.Group;
   pitShaft: THREE.Group;
+  pitShaftSouth: THREE.Group;
   castingPlatform: THREE.Group;
   deckCracks: THREE.Mesh;
+  deckCoolingGlobs: THREE.Group;
   colossusTorso: THREE.Group;
   colossusHead: THREE.Group;
   thrownHalberd: THREE.Group;
@@ -660,118 +662,207 @@ function createBoxBatch() {
   };
 }
 
-/** Real 3D Furnace Pit Shaft Walls surrounding (0, y, Z): 42m tall octagonal coursed brick shaft + 7 projecting iron hoops + vertical flanged smelting pipes + 28 glowing arched furnace mouths! */
-function buildFurnacePitShaft(): THREE.Group {
+export const PIT_MOUTH_YS: ReadonlyArray<number> = [2.6, 6.6, 10.6, 14.6, 18.6, 22.6, 26.6, 30.6];
+
+/** Linearly blend two RGB hex colors by factor t in [0, 1]. */
+function lerpHex(hexA: number, hexB: number, t: number): number {
+  const k = t < 0 ? 0 : t > 1 ? 1 : t;
+  const rA = (hexA >> 16) & 0xff, gA = (hexA >> 8) & 0xff, bA = hexA & 0xff;
+  const rB = (hexB >> 16) & 0xff, gB = (hexB >> 8) & 0xff, bB = hexB & 0xff;
+  const r = Math.round(rA + (rB - rA) * k);
+  const g = Math.round(gA + (gB - gA) * k);
+  const b = Math.round(bA + (bB - bA) * k);
+  return (r << 16) | (g << 8) | b;
+}
+
+/** Real 3D Furnace Pit Shaft Walls surrounding (0, y, Z): bottom-up molten-lake underlit octagonal brick shaft + bright-rimmed iron hoops + flanged pipes + 8 tiers of glowing furnace vents!
+ *  Split into `pitShaft` (W/NW/N/NE/E + lower SW/SE — ALWAYS visible including Pit Bottom & Phase 2 combat!)
+ *  and `pitShaftSouth` (S + upper SW/SE — visible during setpiece, hidden in Phase 2 combat so the South combat camera is never blocked). */
+function buildFurnacePitShaft(): { pitShaft: THREE.Group; pitShaftSouth: THREE.Group } {
   const Z = P2_MINT_OFFSET_Z;
-  const matte = createBoxBatch();
-  const glow = createBoxBatch();
+  const mainMatte = createBoxBatch();
+  const mainGlow = createBoxBatch();
+  const southMatte = createBoxBatch();
+  const southGlow = createBoxBatch();
 
   const sides = 8;
-  const wallR = 17.8; // Outside 16x16 platform (±8m) and clear of Phase-2 crucible (±16.8m)
-  const segHalfW = wallR * Math.tan(Math.PI / sides) + 0.55;
+  const wallR = 21.6; // Comfortably outside Phase-2 crucible (±16.8m) with a 4.5m boiling copper moat!
+  const segHalfW = wallR * Math.tan(Math.PI / sides) + 0.65;
 
-  // 1) Coursed brick pit walls (y = -3m .. 37m; North wall opens lower above 31m so the colossus silhouettes against burning Luoyang sky!)
-  const brickBandH = 2.4;
+  const isSouthSide = (s: number, y: number) => s === 0 || ((s === 1 || s === 7) && y > 3.2);
+  const mBatch = (s: number, y: number) => (isSouthSide(s, y) ? southMatte : mainMatte);
+  const gBatch = (s: number, y: number) => (isSouthSide(s, y) ? southGlow : mainGlow);
+
+  // Height-graded bottom-up molten illumination: glowing orange-lit brick near lake (y=-2..8m) -> warm brick (8..20m) -> dark soot charcoal (20..36m)!
+  const wallBrickColor = (y: number, bandIdx: number, s: number): number => {
+    const hN = Math.max(0, Math.min(1, (y + 2.0) / 34.0));
+    // Strong molten glow bounce near bottom, darker soot higher up
+    const litBase = hN < 0.35
+      ? lerpHex(0xb84618, 0x6b2f1c, hN / 0.35)
+      : lerpHex(0x6b2f1c, 0x1e181b, (hN - 0.35) / 0.65);
+    const darkBase = hN < 0.35
+      ? lerpHex(0x883212, 0x4b2216, hN / 0.35)
+      : lerpHex(0x4b2216, 0x151317, (hN - 0.35) / 0.65);
+    if (bandIdx % 3 === 0) return darkBase;
+    return ((bandIdx + s) & 1) ? litBase : lerpHex(darkBase, litBase, 0.55);
+  };
+
+  // Molten bottom-up rim glow color: bright fiery amber near molten lake (y=-2..8m), quickly fading to subtle warm-rust bounce mid-shaft and dark soot above (NO neon red stripes near top!)
+  const underlitRimColor = (y: number): number => {
+    const hN = Math.max(0, Math.min(1, (y + 1.0) / 28.0));
+    if (hN < 0.25) return lerpHex(0xef741c, 0xa83a10, hN / 0.25);
+    if (hN < 0.55) return lerpHex(0xa83a10, 0x4e1e0e, (hN - 0.25) / 0.30);
+    return lerpHex(0x4e1e0e, 0x1e1312, (hN - 0.55) / 0.45);
+  };
+
+  // 1) Coursed brick pit walls: North rim dips to 22.0m (breached pit mouth opening where giant colossus collapsed), NW/NE step to 29.5m, W/E/S rise to 36.5m!
+  const brickBandH = 2.2;
   for (let s = 0; s < sides; s++) {
     const ang = (s / sides) * Math.PI * 2;
-    const nx = Math.sin(ang), nz = Math.cos(ang); // outward unit dir
-    // Side s=4 is exact North (nz = -1); keep North wall open above y=30.5m for open sky + colossus!
-    const isNorthOpen = (s === 4 || s === 3 || s === 5);
-    const maxY = s === 4 ? 30.5 : (isNorthOpen ? 34.0 : 38.5);
-    for (let y = -3.0; y < maxY; y += brickBandH) {
-      const bandIdx = Math.round((y + 3.0) / brickBandH);
-      const col = (bandIdx % 3 === 0) ? LY.brickD : ((bandIdx + s) & 1 ? LY.brick : 0x52362a);
-      matte.boxRotY(nx * (wallR + 0.9), y + brickBandH * 0.5, Z + nz * (wallR + 0.9), segHalfW, brickBandH * 0.48, 0.95, ang, col);
-      // Recessed dark mortar seam & projecting brick ledge every 2 courses
-      if ((bandIdx & 1) === 0) {
-        matte.boxRotY(nx * (wallR - 0.18), y + 0.14, Z + nz * (wallR - 0.18), segHalfW, 0.16, 0.35, ang, LY.stoneD);
+    const nx = Math.sin(ang), nz = Math.cos(ang);
+    const maxY = s === 4 ? 22.0 : (s === 3 || s === 5) ? 29.5 : 36.5;
+
+    // Blazing molten waterline base rim along lake contact (y = -1.8..+0.4m)
+    gBatch(s, 0).boxRotY(nx * (wallR - 0.20), -0.85, Z + nz * (wallR - 0.20), segHalfW, 0.95, 0.35, ang, 0xe8580e);
+    gBatch(s, 0).boxRotY(nx * (wallR - 0.32), -1.35, Z + nz * (wallR - 0.32), segHalfW, 0.38, 0.22, ang, 0xffaa2c);
+
+    for (let y = -2.2; y < maxY; y += brickBandH) {
+      const bandIdx = Math.round((y + 2.2) / brickBandH);
+      const col = wallBrickColor(y, bandIdx, s);
+      const mb = mBatch(s, y);
+      const gb = gBatch(s, y);
+      mb.boxRotY(nx * (wallR + 0.95), y + brickBandH * 0.5, Z + nz * (wallR + 0.95), segHalfW, brickBandH * 0.48, 0.95, ang, col);
+      // Projecting brick corbel ledge every 2 courses + natural bottom-up firelight lip (only brightly lit in lower 20m!)
+      if ((bandIdx & 1) === 0 && y > 0.5) {
+        const ledgeCol = lerpHex(0x5c2e1c, 0x1e1a1e, Math.min(1, y / 28.0));
+        mb.boxRotY(nx * (wallR - 0.28), y + 0.18, Z + nz * (wallR - 0.28), segHalfW, 0.20, 0.46, ang, ledgeCol);
+        if (y < 21.0) {
+          gb.boxRotY(nx * (wallR - 0.38), y - 0.04, Z + nz * (wallR - 0.38), segHalfW * 0.95, 0.06, 0.20, ang, underlitRimColor(y));
+        }
       }
     }
-    // Vertical stone/brick pilasters at octagon corners
+    // Stepped broken pit-mouth parapet stones crowning the top rim
+    const topCol = s === 4 ? 0x2a1d1c : 0x1a171c;
+    const tx = Math.cos(ang), tz = -Math.sin(ang);
+    for (let k = -2; k <= 2; k++) {
+      if (s === 4 && Math.abs(k) === 0) continue; // Center breach on North rim opens pit mouth sky cleanly!
+      const stepH = (k & 1) ? 1.1 : 1.9;
+      mBatch(s, maxY).boxRotY(
+        nx * (wallR + 0.5) + tx * (k * 3.4), maxY + stepH * 0.5, Z + nz * (wallR + 0.5) + tz * (k * 3.4),
+        1.5, stepH * 0.5, 1.0, ang, topCol,
+      );
+    }
+
+    // Vertical corner pilasters with lower orange bounce
     const cAng = ang + Math.PI / sides;
     const cR = wallR / Math.cos(Math.PI / sides) - 0.45;
-    matte.boxRotY(Math.sin(cAng) * cR, (maxY - 3) * 0.5, Z + Math.cos(cAng) * cR, 1.1, (maxY + 3) * 0.5, 1.1, cAng, LY.stoneD);
+    const pSouth = s === 0 || s === 7;
+    const pMatte = pSouth ? southMatte : mainMatte;
+    pMatte.boxRotY(Math.sin(cAng) * cR, 4.5, Z + Math.cos(cAng) * cR, 1.25, 7.5, 1.25, cAng, 0x6e2f1a);
+    pMatte.boxRotY(Math.sin(cAng) * cR, 18.0, Z + Math.cos(cAng) * cR, 1.20, 6.5, 1.20, cAng, 0x34211d);
+    if (!pSouth && s !== 3 && s !== 4) {
+      pMatte.boxRotY(Math.sin(cAng) * cR, 30.0, Z + Math.cos(cAng) * cR, 1.15, 6.0, 1.15, cAng, 0x1b171b);
+    }
   }
 
-  // 2) Seven bold projecting riveted cast-iron hoop rings (铁箍) + cantilevered iron ribs rushing past camera during 9.0..12.0s plunge!
-  const hoopYs = [5.2, 10.2, 15.2, 20.2, 25.2, 30.2, 34.4];
+  // 2) Nine bold projecting riveted cast-iron hoop rings (铁箍) with natural bottom-up molten bounce & cantilevered girder ribs!
+  const hoopYs = [3.4, 7.4, 11.4, 15.4, 19.4, 23.4, 27.4, 31.4, 35.0];
   for (let hi = 0; hi < hoopYs.length; hi++) {
     const hy = hoopYs[hi];
+    const rimHex = underlitRimColor(hy);
     for (let s = 0; s < sides; s++) {
-      if (hi === hoopYs.length - 1 && s === 4) continue; // Keep North top rim clear for Colossus
+      if (s === 4 && hy > 21.5) continue;
+      if ((s === 3 || s === 5) && hy > 29.6) continue;
       const ang = (s / sides) * Math.PI * 2;
       const nx = Math.sin(ang), nz = Math.cos(ang);
       const hoopR = wallR - 1.15;
+      const mb = mBatch(s, hy);
+      const gb = gBatch(s, hy);
       // Heavy iron hoop band projecting inward from brick wall
-      matte.boxRotY(nx * hoopR, hy, Z + nz * hoopR, segHalfW * 0.98, 0.48, 1.25, ang, LY.iron);
-      matte.boxRotY(nx * (hoopR - 0.72), hy + 0.36, Z + nz * (hoopR - 0.72), segHalfW * 0.95, 0.14, 0.28, ang, LY.ironL);
-      // Cantilevered iron girder ribs jutting inward to r = 13.6m between y=9m and y=31m (intense parallax during plunge, >= 4m outside platform & camera!)
-      if (hy >= 9.0 && hy <= 31.0) {
-        const ribR = 14.4;
-        matte.boxRotY(nx * ribR, hy - 0.25, Z + nz * ribR, 0.52, 0.44, 2.6, ang, LY.iron);
-        matte.boxRotY(nx * (ribR - 1.1), hy + 0.18, Z + nz * (ribR - 1.1), 0.72, 0.18, 0.55, ang, LY.ironL);
+      mb.boxRotY(nx * hoopR, hy, Z + nz * hoopR, segHalfW * 0.98, 0.50, 1.35, ang, LY.iron);
+      mb.boxRotY(nx * (hoopR - 0.72), hy + 0.36, Z + nz * (hoopR - 0.72), segHalfW * 0.95, 0.14, 0.32, ang, LY.ironL);
+      // Molten-orange bottom-up firelight bounce on iron hoop underside (strong near bottom, subtle dark iron above 22m!)
+      gb.boxRotY(nx * (hoopR - 0.74), hy - 0.40, Z + nz * (hoopR - 0.74), segHalfW * 0.95, 0.09, 0.30, ang, rimHex);
+      // Cantilevered iron girder ribs jutting inward (y=7.4..31.4m, r=18.2m -> clears Phase-2 crucible & platform while delivering intense plunge parallax!)
+      if (hy >= 7.0 && hy <= 31.5) {
+        const ribR = 18.4;
+        mb.boxRotY(nx * ribR, hy - 0.18, Z + nz * ribR, 0.56, 0.46, 2.5, ang, LY.iron);
+        gb.boxRotY(nx * (ribR - 1.05), hy - 0.54, Z + nz * (ribR - 1.05), 0.58, 0.10, 1.6, ang, rimHex);
       }
     }
   }
 
-  // 3) Eight vertical flanged cast-iron smelting pipes (管道) + horizontal cross-pipes around the shaft!
+  // 3) Eight vertical flanged cast-iron smelting pipes (管道) with lit bottom rims on every flange collar!
   for (let s = 0; s < sides; s++) {
     const pAng = (s + 0.5) * (Math.PI * 2 / sides);
-    const px = Math.sin(pAng) * 15.2;
-    const pz = Z + Math.cos(pAng) * 15.2;
-    const topY = (s === 3 || s === 4) ? 31.5 : 37.5;
-    matte.boxRotY(px, topY * 0.5, pz, 0.52, topY * 0.5, 0.52, pAng, 0x2a2f38);
-    // Horizontal pipe flange collars every 2.8m (strong vertical speed reference!)
-    for (let fy = 3.5; fy < topY; fy += 2.8) {
-      matte.boxRotY(px, fy, pz, 0.82, 0.24, 0.82, pAng, LY.ironL);
+    const px = Math.sin(pAng) * 19.2;
+    const pz = Z + Math.cos(pAng) * 19.2;
+    const topY = (s === 3 || s === 4) ? 26.5 : 36.0;
+    const mb = (s === 0 || s === 7) ? southMatte : mainMatte;
+    const gb = (s === 0 || s === 7) ? southGlow : mainGlow;
+    mb.boxRotY(px, topY * 0.5, pz, 0.54, topY * 0.5, 0.54, pAng, 0x2a2f38);
+    for (let fy = 2.4; fy < topY; fy += 2.6) {
+      mb.boxRotY(px, fy, pz, 0.88, 0.24, 0.88, pAng, LY.ironL);
+      gb.boxRotY(px, fy - 0.24, pz, 0.90, 0.08, 0.90, pAng, underlitRimColor(fy));
     }
-    // Horizontal elbow pipe spurring out from wall into vertical pipe at alternating tiers
-    for (let fy = 7.5 + (s & 1) * 2.5; fy < topY - 2.0; fy += 5.0) {
-      const mx = Math.sin(pAng) * 16.5;
-      const mz = Z + Math.cos(pAng) * 16.5;
-      matte.boxRotY(mx, fy, mz, 0.42, 0.42, 1.5, pAng, 0x353b46);
+    for (let fy = 5.5 + (s & 1) * 2.2; fy < topY - 2.0; fy += 4.6) {
+      const mx = Math.sin(pAng) * 20.4;
+      const mz = Z + Math.cos(pAng) * 20.4;
+      mb.boxRotY(mx, fy, mz, 0.44, 0.44, 1.5, pAng, 0x353b46);
     }
   }
 
-  // 4) Twenty-eight glowing arched furnace mouths (喷火的炉口) staggered across 7 vertical tiers!
-  const mouthYs = [3.6, 8.2, 12.8, 17.4, 22.0, 26.6, 31.2];
-  for (let ti = 0; ti < mouthYs.length; ti++) {
-    const my = mouthYs[ti];
+  // 4) Eight vertical tiers of glowing arched furnace vents (喷火的炉口) staggered across N/NW/NE/W/E/S walls!
+  for (let ti = 0; ti < PIT_MOUTH_YS.length; ti++) {
+    const my = PIT_MOUTH_YS[ti];
     for (let k = 0; k < 4; k++) {
-      // Stagger across all 8 walls; ensure North/NW/W/NE walls always have bright mouths in the plunge camera's view!
       const s = (k * 2 + (ti & 1)) % sides;
+      if (s === 4 && my > 19.5) continue;
+      if ((s === 3 || s === 5) && my > 27.5) continue;
       const ang = (s / sides) * Math.PI * 2;
       const nx = Math.sin(ang), nz = Math.cos(ang);
       const mr = wallR - 0.55;
-      // Heavy iron arch frame + brick lintel + protruding hearth sill
-      matte.boxRotY(nx * mr, my + 1.55, Z + nz * mr, 2.35, 0.45, 0.95, ang, LY.iron);
-      matte.boxRotY(nx * mr, my - 1.35, Z + nz * mr, 2.55, 0.35, 1.35, ang, LY.stone);
-      const tx = Math.cos(ang), tz = -Math.sin(ang); // tangent vector along wall
-      matte.boxRotY(nx * mr - tx * 1.95, my + 0.1, Z + nz * mr - tz * 1.95, 0.45, 1.45, 0.95, ang, LY.iron);
-      matte.boxRotY(nx * mr + tx * 1.95, my + 0.1, Z + nz * mr + tz * 1.95, 0.45, 1.45, 0.95, ang, LY.iron);
-      // Glowing molten furnace throat (outer orange + inner hot gold core)
-      glow.boxRotY(nx * (mr + 0.15), my + 0.1, Z + nz * (mr + 0.15), 1.50, 1.18, 0.35, ang, 0xf25c0c);
-      glow.boxRotY(nx * (mr + 0.05), my + 0.0, Z + nz * (mr + 0.05), 0.95, 0.78, 0.25, ang, 0xffcc38);
+      const mb = mBatch(s, my);
+      const gb = gBatch(s, my);
+      mb.boxRotY(nx * mr, my + 1.55, Z + nz * mr, 2.45, 0.45, 1.0, ang, LY.iron);
+      mb.boxRotY(nx * mr, my - 1.35, Z + nz * mr, 2.65, 0.36, 1.45, ang, LY.stone);
+      const tx = Math.cos(ang), tz = -Math.sin(ang);
+      mb.boxRotY(nx * mr - tx * 2.05, my + 0.1, Z + nz * mr - tz * 2.05, 0.46, 1.48, 1.0, ang, LY.iron);
+      mb.boxRotY(nx * mr + tx * 2.05, my + 0.1, Z + nz * mr + tz * 2.05, 0.46, 1.48, 1.0, ang, LY.iron);
+      // Blazing furnace throat + glowing molten sill lip
+      gb.boxRotY(nx * (mr + 0.10), my + 0.1, Z + nz * (mr + 0.10), 1.62, 1.22, 0.38, ang, 0xf2580a);
+      gb.boxRotY(nx * (mr - 0.04), my + 0.0, Z + nz * (mr - 0.04), 1.05, 0.82, 0.28, ang, 0xffd040);
+      gb.boxRotY(nx * (mr - 0.55), my - 1.08, Z + nz * (mr - 0.55), 1.85, 0.18, 0.65, ang, 0xff8218);
     }
   }
 
-  // 5) Heavy East & West pit wall anchor brackets where the two anchor chains bolt into the shaft walls (y = 37.8m)
-  for (const [sx, sz] of [[-15.6, -0.4], [15.6, 0.4]] as const) {
-    matte.box(sx - 1.4, 36.2, Z + sz - 1.4, sx + 1.4, 39.2, Z + sz + 1.4, LY.iron);
-    matte.box(sx - 1.6, 37.2, Z + sz - 0.8, sx + 1.6, 38.4, Z + sz + 0.8, LY.ironL);
-    glow.box(sx - 0.6, 37.4, Z + sz - 0.6, sx + 0.6, 38.2, Z + sz + 0.6, 0xff8c18);
+  // 5) Heavy East & West pit wall anchor brackets where the two anchor chains bolt into the shaft walls (y = 36.8m)
+  for (const [sx, sz] of [[-19.8, -0.4], [19.8, 0.4]] as const) {
+    mainMatte.box(sx - 1.5, 35.4, Z + sz - 1.5, sx + 1.5, 38.6, Z + sz + 1.5, LY.iron);
+    mainMatte.box(sx - 1.7, 36.4, Z + sz - 0.9, sx + 1.7, 37.6, Z + sz + 0.9, LY.ironL);
+    mainGlow.box(sx - 0.7, 36.6, Z + sz - 0.7, sx + 0.7, 37.4, Z + sz + 0.7, 0xff8c18);
   }
 
-  const g = new THREE.Group();
-  g.name = 'mintFurnacePitShaft';
-  g.add(matte.buildMatte(), glow.buildEmissive());
-  return g;
+  const pitShaft = new THREE.Group();
+  pitShaft.name = 'mintFurnacePitShaft';
+  const mainGlowMesh = mainGlow.buildEmissive();
+  (mainGlowMesh.material as THREE.MeshBasicMaterial).toneMapped = true;
+  pitShaft.add(mainMatte.buildMatte(), mainGlowMesh);
+
+  const pitShaftSouth = new THREE.Group();
+  pitShaftSouth.name = 'mintFurnacePitShaftSouth';
+  const southGlowMesh = southGlow.buildEmissive();
+  (southGlowMesh.material as THREE.MeshBasicMaterial).toneMapped = true;
+  pitShaftSouth.add(southMatte.buildMatte(), southGlowMesh);
+
+  return { pitShaft, pitShaftSouth };
 }
 
-/** 16x16m Suspended Casting Platform (铸台, local y=0 top deck) + glowing molten fracture seams + 2 Anchor Chain Locks with square voxel markers & wall chains! */
+/** 16x16m Suspended Casting Platform (铸台, local y=0 top deck) + continuous orthogonal molten fracture cracks + heavy cooling copper globs + 2 Anchor Chain Locks! */
 function buildCastingPlatformAndLocks(): {
   group: THREE.Group;
   deckCracks: THREE.Mesh;
+  deckCoolingGlobs: THREE.Group;
   locks: MintLockVisual[];
 } {
   const w = new VoxWorld(0.22, true); // 0.22m crisp voxel craft for 16x16m platform -> fast build & lean tris!
@@ -812,29 +903,54 @@ function buildCastingPlatformAndLocks(): {
   const group = finishStageVox(w, 1.50, false);
   group.name = 'mintCastingPlatform';
 
-  // 2) Glowing molten fracture fissures across deck center (visible starting t = 2.55s when Act 1B cracks the deck!)
+  // 2) Continuous orthogonal glowing molten fracture lines along flagstone brick joints (ZERO scattered coin squares!)
   const cb = createBoxBatch();
-  const crackSegs: ReadonlyArray<[number, number, number, number]> = [
-    [-2.8, -1.6, 2.2, 0.8],
-    [-1.2, 0.2, 3.0, -1.8],
-    [-3.6, 1.2, 0.8, 2.6],
-    [0.2, -2.4, 2.8, 2.0],
-    [-0.5, -0.4, 0.5, 0.4],
+  const addCrackOrtho = (ax: number, az: number, bx: number, bz: number, hw = 0.055) => {
+    const x0 = Math.min(ax, bx) - hw, x1 = Math.max(ax, bx) + hw;
+    const z0 = Math.min(az, bz) - hw, z1 = Math.max(az, bz) + hw;
+    cb.box(x0, 0.008, z0, x1, 0.026, z1, 0xe8540c);
+    const ci = hw * 0.45;
+    cb.box(Math.min(ax, bx) - ci, 0.026, Math.min(az, bz) - ci, Math.max(ax, bx) + ci, 0.036, Math.max(az, bz) + ci, 0xffd044);
+  };
+  const crackPaths: ReadonlyArray<ReadonlyArray<[number, number]>> = [
+    [[-0.2, -0.2], [0.8, -0.2], [0.8, -1.4], [2.2, -1.4], [2.2, -2.6]],
+    [[-0.2, -0.2], [-1.4, -0.2], [-1.4, -1.6], [-2.8, -1.6]],
+    [[-0.2, -0.2], [-0.2, 1.1], [-1.8, 1.1], [-1.8, 2.2], [-3.2, 2.2]],
+    [[0.4, 0.2], [1.6, 0.2], [1.6, 1.5], [2.8, 1.5]],
+    [[-0.6, 0.4], [-0.6, -1.2], [0.2, -1.2], [0.2, -2.4]],
   ];
-  for (const [x0, z0, x1, z1] of crackSegs) {
-    const steps = 10;
-    for (let i = 0; i <= steps; i++) {
-      const u = i / steps;
-      const x = x0 + (x1 - x0) * u + Math.sin(i * 1.9) * 0.16;
-      const z = z0 + (z1 - z0) * u + Math.cos(i * 2.3) * 0.14;
-      cb.box(x - 0.16, 0.01, z - 0.16, x + 0.16, 0.045, z + 0.16, 0xff7814);
-      cb.box(x - 0.08, 0.045, z - 0.08, x + 0.08, 0.065, z + 0.08, 0xffdc48);
+  for (const path of crackPaths) {
+    for (let i = 0; i < path.length - 1; i++) {
+      const [x0, z0] = path[i];
+      const [x1, z1] = path[i + 1];
+      addCrackOrtho(x0, z0, x1, z1, i === 0 ? 0.065 : 0.048);
     }
   }
   const deckCracks = cb.buildEmissive();
   deckCracks.name = 'mintDeckCracks';
   deckCracks.visible = false;
   group.add(deckCracks);
+
+  // Heavy viscous molten copper globs that splashed out of the fracture and cooled with dark slag crusts
+  const gMatte = createBoxBatch();
+  const gGlow = createBoxBatch();
+  const cooledSpots: ReadonlyArray<[number, number, number, number]> = [
+    [ 1.35, -0.75, 0.36, 0.28],
+    [-1.95,  0.55, 0.40, 0.30],
+    [ 0.55,  1.25, 0.32, 0.26],
+    [-0.95, -1.35, 0.34, 0.28],
+  ];
+  for (const [gx, gz, rx, rz] of cooledSpots) {
+    // Glowing molten underside rim + heavy dark cooled crust dome on top
+    gGlow.box(gx - rx, 0.008, gz - rz, gx + rx, 0.045, gz + rz, 0xb83c0c);
+    gMatte.box(gx - rx * 0.82, 0.045, gz - rz * 0.82, gx + rx * 0.82, 0.13, gz + rz * 0.82, 0x261612);
+    gMatte.box(gx - rx * 0.50, 0.13, gz - rz * 0.50, gx + rx * 0.50, 0.18, gz + rz * 0.50, 0x1a100e);
+  }
+  const deckCoolingGlobs = new THREE.Group();
+  deckCoolingGlobs.name = 'mintDeckCoolingGlobs';
+  deckCoolingGlobs.visible = false;
+  deckCoolingGlobs.add(gMatte.buildMatte(), gGlow.buildEmissive());
+  group.add(deckCoolingGlobs);
 
   // 3) Two Anchor Chain Locks (West @ -6.0, East @ +6.0) with crisp SQUARE voxel ground frames & thick wall anchor chains!
   const locks: MintLockVisual[] = [];
@@ -857,19 +973,19 @@ function buildCastingPlatformAndLocks(): {
     const coreMesh = finishStageVox(lw, 1.90, false);
     root.add(coreMesh);
 
-    // Thick forged-iron anchor chain running from lock shackle (0, 1.5, 0) out & up to pit wall anchor (±9.4, +2.8, 0)
+    // Thick forged-iron anchor chain running from lock shackle (0, 1.5, 0) out & up to pit wall anchor (±13.6, +1.8, 0 -> world x = ±19.6!)
     const chB = createBoxBatch();
     const chG = createBoxBatch();
     const sx = lk.lx < 0 ? -1 : 1;
-    const links = 20;
+    const links = 26;
     for (let k = 0; k < links; k++) {
       const u = k / (links - 1);
-      const cx = sx * (0.4 + u * 9.2);
-      const cy = 1.45 + u * 1.45 - Math.sin(u * Math.PI) * 0.45;
+      const cx = sx * (0.4 + u * 13.4);
+      const cy = 1.45 + u * 0.55 - Math.sin(u * Math.PI) * 0.52;
       const horiz = (k & 1) === 0;
-      const hxL = 0.34, hyL = horiz ? 0.16 : 0.28, hzL = horiz ? 0.28 : 0.16;
+      const hxL = 0.36, hyL = horiz ? 0.16 : 0.28, hzL = horiz ? 0.28 : 0.16;
       chB.box(cx - hxL, cy - hyL, -hzL, cx + hxL, cy + hyL, hzL, horiz ? LY.ironL : LY.iron);
-      if (k < 5) {
+      if (k < 6) {
         chG.box(cx - 0.14, cy - 0.10, -0.10, cx + 0.14, cy + 0.10, 0.10, 0xff9a24);
       }
     }
@@ -911,7 +1027,7 @@ function buildCastingPlatformAndLocks(): {
     locks.push({ root, coreMesh, chainMesh, frameMesh, pipsGroup, pips, lx: lk.lx, lz: lk.lz, x: lk.x, y: lk.y, z: lk.z });
   }
 
-  return { group, deckCracks, locks };
+  return { group, deckCracks, deckCoolingGlobs, locks };
 }
 
 /** Giant Leaning Half-Molten Bronze Colossus Torso & Shoulders perched on the North Pit Rim (rising ~9m above deck; head crowns to ~14.5m!). */
@@ -920,8 +1036,8 @@ function buildGiantColossusTorsoAndHead(): { torso: THREE.Group; head: THREE.Gro
   const tb = createBoxBatch();
   const tg = createBoxBatch();
 
-  // Lower sunken waist/chest emerging from North pit rim (local y = -5..+9.5m)
-  tb.box(-4.8, -5.0, -2.6, 4.8, 3.0, 2.6, BZ.dark);
+  // Lower sunken waist/chest emerging from North pit rim (extends down to local y = -11.5m so it anchors solidly on the 22m North rim!)
+  tb.box(-4.8, -11.5, -2.6, 4.8, 3.0, 2.6, BZ.dark);
   tb.box(-5.6,  2.8, -2.8, 5.6, 7.6, 2.8, BZ.body);
   // Broad bronze pauldrons (East & West giant shoulders spanning 13.6m wide!)
   tb.box(-6.8, 4.2, -3.0, -3.8, 8.8, 3.0, BZ.dark);
@@ -1124,19 +1240,6 @@ function buildZone4CrucibleArena(): THREE.Group {
   addQianfanRack(B, G(-6.8), 1, G(Z + 13.6));
   addQianfanRack(B, G( 6.8), 1, G(Z + 13.6));
 
-  // 8) East/West outer caldera horizon kilns (far clear at ±29m — never near the North Zone-3 bridge!)
-  const ewHorizon: ReadonlyArray<readonly [number, number, number, 'e' | 'w']> = [
-    [-29.0, -9.5, 40, 'e'],
-    [-29.0,  9.5, 38, 'e'],
-    [ 29.0, -9.5, 40, 'w'],
-    [ 29.0,  9.5, 38, 'w'],
-  ];
-  for (let i = 0; i < ewHorizon.length; i++) {
-    const [cx, cz, h, face] = ewHorizon[i];
-    if (i % 2 === 0) addBlastFurnaceTower(B, G(cx), G(-2.0), G(Z + cz), 9, h, face, true);
-    else addLuoyangQueTower(B, G(cx), G(-2.0), G(Z + cz), h, cx < 0 ? -1 : 1);
-  }
-
   const g = finishStageVox(w, 1.55, false);
   g.name = 'mintZone4CrucibleArena';
   return g;
@@ -1173,8 +1276,8 @@ export function buildContinuousMintChaseWorld(): ContinuousMintWorld {
   root.name = 'mintContinuousChaseWorld';
   root.visible = false;
 
-  const pitShaft = buildFurnacePitShaft();
-  const { group: castingPlatform, deckCracks, locks } = buildCastingPlatformAndLocks();
+  const { pitShaft, pitShaftSouth } = buildFurnacePitShaft();
+  const { group: castingPlatform, deckCracks, deckCoolingGlobs, locks } = buildCastingPlatformAndLocks();
   castingPlatform.position.set(0, PLAT_START_Y, P2_MINT_OFFSET_Z);
   const { torso: colossusTorso, head: colossusHead } = buildGiantColossusTorsoAndHead();
   colossusTorso.position.set(0.0, PLAT_START_Y - 1.5, P2_MINT_OFFSET_Z - 12.2);
@@ -1185,13 +1288,14 @@ export function buildContinuousMintChaseWorld(): ContinuousMintWorld {
   const thrownHalberd = buildThrownHalberd();
   const zone4Crucible = buildZone4CrucibleArena();
   const northDistantCity = buildNorthDistantCity();
+  northDistantCity.visible = false; // Pit bottom is 35m deep inside the encircling pit shaft — NEVER show open city horizon!
   const { mesh: moltenLakeMesh, mat: moltenLakeMat, crustGroup: moltenCrustGroup, impactWaveMesh, headSplashMesh } = buildMoltenLake();
 
-  const crucibleLight = new THREE.PointLight(0xff9438, 0, 42, 1.35);
+  const crucibleLight = new THREE.PointLight(0xff9438, 0, 46, 1.35);
   crucibleLight.position.set(0, 6.2, P2_MINT_OFFSET_Z);
 
   root.add(
-    pitShaft, castingPlatform, colossusTorso, colossusHead, thrownHalberd,
+    pitShaft, pitShaftSouth, castingPlatform, colossusTorso, colossusHead, thrownHalberd,
     zone4Crucible, northDistantCity,
     moltenLakeMesh, moltenCrustGroup, impactWaveMesh, headSplashMesh,
     crucibleLight,
@@ -1200,8 +1304,10 @@ export function buildContinuousMintChaseWorld(): ContinuousMintWorld {
   return {
     root,
     pitShaft,
+    pitShaftSouth,
     castingPlatform,
     deckCracks,
+    deckCoolingGlobs,
     colossusTorso,
     colossusHead,
     thrownHalberd,

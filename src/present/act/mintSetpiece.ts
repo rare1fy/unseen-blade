@@ -35,6 +35,7 @@ import {
   PLAT_START_Y,
   LAKE_BASE_Y,
   CATWALK_LOCKS,
+  PIT_MOUTH_YS,
   P2_MINT_CRUCIBLE_LAYOUT,
   type ContinuousMintWorld,
 } from './mintChaseStages';
@@ -669,7 +670,7 @@ export class MintSetpiece {
 
     this.chaseHazardBatch = new DriftingBrickBatch(48, 'mintChaseHazards');
     this.chaseHazardBatch.mesh.visible = false;
-    this.fieryChainBatch = new VoxelBoxBatch(96, {
+    this.fieryChainBatch = new VoxelBoxBatch(440, {
       name: 'mintFieryChainBarriers',
       emissive: true,
       shade: false,
@@ -865,15 +866,17 @@ export class MintSetpiece {
     cw.root.visible = true;
     cw.root.position.set(0, 0, 0);
 
-    // 1) Real 3D Furnace Pit Shaft walls: ALWAYS visible during 0..12.0s (visible around edges in Act 1/2, rushing upward in Act 3!);
-    //    hidden at 12.0s+ so open burning Luoyang sky & north distant kilns frame the Phase-2 Crucible cleanly!
-    cw.pitShaft.visible = t < T_IMPACT_START;
+    // 1) Real 3D Furnace Pit Shaft walls: ALWAYS visible from 0..15.80s (including Pit Bottom 12.0s+!)
+    //    At pit bottom, encircling pit walls surround the molten lake while burning sky & smoke show ONLY through the pit mouth overhead!
+    cw.pitShaft.visible = true;
+    cw.pitShaftSouth.visible = true;
 
     // 2) 16x16m Suspended Casting Platform: visible 0..12.0s, tilts 20° SE & drops 35m -> 0m during 9.0..12.0s!
     cw.castingPlatform.visible = t < T_IMPACT_START;
     cw.castingPlatform.position.set(0, plat.y, Z);
     cw.castingPlatform.rotation.set(plat.pitch, 0, plat.roll, 'XYZ');
     cw.deckCracks.visible = t >= 2.55 && t < T_IMPACT_START;
+    cw.deckCoolingGlobs.visible = t >= 2.75 && t < T_IMPACT_START;
 
     // Show lock target markers & diamond pips cleanly during Act 2 free control (3.8..9.0s); keep lock housings & wall chains visible during 0..9.0s!
     const inFree = t >= T_FREE_START && t < T_PLUNGE_START;
@@ -888,8 +891,8 @@ export class MintSetpiece {
     }
 
     // 3) Giant Leaning Half-Molten Bronze Colossus Torso & Detachable Head!
-    //    - 0.00..12.00s: Torso & Head perched on North rim above the 35m platform (head + shoulders clearly fill upper ~40% of Shot 0!)
-    //    - 12.00..12.82s: Head detaches & plummets straight down into molten lake behind the warriors (x=0.8, z=Z-13.5)!
+    //    - 0.00..12.00s: Torso & Head perched on North pit rim above the 35m platform (head + shoulders fill upper ~40% of Shot 0!)
+    //    - 12.00..12.82s: Head detaches & plummets DOWN FROM THE PIT OPENING OVERHEAD into molten lake behind the warriors!
     //    - 12.82..15.80s: Head rests half-sunken in the molten lake behind them (framed cleanly in clash & freeze)!
     cw.colossusTorso.visible = t < T_IMPACT_START;
     if (t < T_IMPACT_START) {
@@ -901,25 +904,25 @@ export class MintSetpiece {
       cw.colossusHead.rotation.set(0.16 + headWobble, 0.05, -0.10 - headWobble);
       cw.colossusHead.scale.setScalar(1.0);
     } else if (t < 12.82) {
-      // Head falls dramatically from above into the molten lake right behind the warriors!
-      const hu = clamp01((t - 12.08) / 0.74);
-      const hy = lerp(24.0, 2.25, hu * hu);
+      // Head plunges straight down from the pit opening above (y=26.5m -> 2.25m) into the molten lake behind the clash!
+      const hu = clamp01((t - 12.06) / 0.76);
+      const hy = lerp(26.5, 2.25, hu * hu);
       cw.colossusHead.visible = true;
-      cw.colossusHead.position.set(lerp(0.4, 0.65, hu), hy, Z - 13.2);
-      cw.colossusHead.rotation.set(lerp(0.25, -0.18, hu), lerp(0.05, -0.14, hu), lerp(-0.14, 0.22, hu));
-      cw.colossusHead.scale.setScalar(1.08);
+      cw.colossusHead.position.set(lerp(0.3, 0.65, hu), hy, Z - 13.4);
+      cw.colossusHead.rotation.set(lerp(0.32, -0.18, hu), lerp(0.05, -0.14, hu), lerp(-0.18, 0.22, hu));
+      cw.colossusHead.scale.setScalar(1.12);
     } else {
       // Half-sunken giant bronze head bobbing gently in the molten copper lake behind the clash & freeze!
       const sinkBob = Math.exp(-(t - 12.82) * 3.5) * Math.sin((t - 12.82) * 14.0) * 0.42;
       cw.colossusHead.visible = true;
-      cw.colossusHead.position.set(0.65, 2.25 + sinkBob, Z - 13.2);
+      cw.colossusHead.position.set(0.65, 2.25 + sinkBob, Z - 13.4);
       cw.colossusHead.rotation.set(-0.18, -0.14, 0.22);
-      cw.colossusHead.scale.setScalar(1.08);
+      cw.colossusHead.scale.setScalar(1.12);
     }
 
-    // 4) Phase-2 Annular Molten Crucible & Distant Luoyang Horizon: visible starting at 12.00s impact (and visible far below during 9.0..12.0s!)
+    // 4) Phase-2 Annular Molten Crucible visible from plunge onward; distant open-horizon city stays OFF (we are 35m deep inside the pit!)
     cw.zone4Crucible.visible = t >= T_PLUNGE_START;
-    cw.northDistantCity.visible = t >= T_IMPACT_START;
+    cw.northDistantCity.visible = false;
 
     // 5) Molten Copper Lake elevation surge & 3D crust slabs + expanding wave rings!
     const surgeRise = t >= 11.4 && t < 13.2
@@ -1018,7 +1021,9 @@ export class MintSetpiece {
 
     cw.root.visible = true;
     cw.root.position.set(0, 0, -P2_MINT_OFFSET_Z);
-    cw.pitShaft.visible = false;
+    // Keep encircling pit walls visible in Phase-2 combat (hide only South wall so the South combat camera is never blocked!)
+    cw.pitShaft.visible = true;
+    cw.pitShaftSouth.visible = false;
     cw.castingPlatform.visible = false;
     cw.colossusTorso.visible = false;
     cw.colossusHead.visible = false;
@@ -1030,7 +1035,7 @@ export class MintSetpiece {
     cw.moltenLakeMat.uniforms.uCenterZ.value = 0;
     cw.moltenLakeMat.uniforms.uWaveAmp.value = 0;
     cw.zone4Crucible.visible = true;
-    cw.northDistantCity.visible = true;
+    cw.northDistantCity.visible = false;
     cw.crucibleLight.position.set(0, 4.2, P2_MINT_OFFSET_Z);
     cw.crucibleLight.intensity = 4.4;
 
@@ -1107,23 +1112,26 @@ export class MintSetpiece {
       };
     }
 
-    // Shot 4 (12.00..14.50s): Low 0.92m upward two-shot on floating anvil! Colossus head drops & splashes behind them while Yan Hu charges & locks blades!
+    // Shot 4 (12.00..14.50s): Low 0.90m upward-tilted two-shot at pit bottom!
+    //   Warriors stand cleanly in the lower-middle third (feet well above QTE bar, full body framed);
+    //   encircling bottom-lit pit walls fill the horizon; burning sky & fire-smoke show through the pit mouth overhead
+    //   where the giant bronze colossus head plunges down into the molten lake!
     if (t < T_FREEZE_START) {
       const u = smooth((t - T_IMPACT_START) / (T_FREEZE_START - T_IMPACT_START));
       return {
-        base: [lerp(-0.45, -0.35, u) - sk * 0.15, lerp(0.96, 0.92, u), Z + lerp(6.9, 6.1, u) - sk * 0.55],
-        look: [lerp(0.05, 0.0, u), lerp(2.15, 1.95, u), Z - lerp(3.4, 4.2, u)],
-        fov: lerp(49, 45, u) - sk * 4,
+        base: [lerp(-0.42, -0.32, u) - sk * 0.14, lerp(0.94, 0.90, u), Z + lerp(6.55, 5.95, u) - sk * 0.42],
+        look: [lerp(0.05, 0.0, u), lerp(2.95, 2.75, u), Z - lerp(2.4, 2.8, u)],
+        fov: lerp(60, 56, u) - sk * 4,
       };
     }
 
-    // Shot 5 (14.50..15.40s): Iconic 0.90s Freeze Frame — Liu Bai foreground left in 2/3 profile (full body, blade angled down),
-    //   Yan Hu 5.26m away empty-handed rising from one knee, half-sunken giant bronze colossus & blazing sky behind! Slow subtle push-in!
+    // Shot 5 (14.50..15.40s): 0.90s Freeze Frame — Liu Bai foreground left in 2/3 profile (full body, blade angled down),
+    //   Yan Hu 5.26m away empty-handed rising from one knee, half-sunken bronze head & encircling bottom-lit pit walls with pit-mouth sky overhead!
     const fu = clamp01((t - T_FREEZE_START) / (T_FREEZE_END - T_FREEZE_START));
     return {
-      base: [lerp(-4.55, -4.15, fu), lerp(0.96, 0.94, fu), Z + lerp(5.25, 4.75, fu)],
-      look: [lerp(0.35, 0.45, fu), lerp(1.52, 1.56, fu), Z - 3.2],
-      fov: lerp(45, 42, fu),
+      base: [lerp(-4.55, -4.15, fu), lerp(0.92, 0.90, fu), Z + lerp(5.45, 4.95, fu)],
+      look: [lerp(0.35, 0.45, fu), lerp(2.65, 2.75, fu), Z - 3.2],
+      fov: lerp(56, 52, fu),
     };
   }
 
@@ -1345,9 +1353,8 @@ export class MintSetpiece {
         for (let k = 1; k <= 4; k++) {
           fxSparks(V3(lk.lx + sx * k * 1.1, PLAT_START_Y + 1.4 + k * 0.45, P2_MINT_OFFSET_Z + lk.lz), 0xffd24a, 10, 5.8, { life: 0.42 });
         }
-        fxFlare(pt, 0xffd24a, 4.2, 0.40);
-        fxRing(V3(lk.lx, PLAT_START_Y + 0.14, P2_MINT_OFFSET_Z + lk.lz), 0xffa828, 3.8, { life: 0.44, width: 0.26, fill: 0.08 });
-        fxSparks(pt, 0xffe068, 28, 7.2, { life: 0.48 });
+        fxFlare(pt, 0xffd24a, 0.20, 0.12);
+        fxSparks(pt, 0xffe068, 22, 6.8, { life: 0.36 });
         cue('ropeSnap', 1.0);
         cue('boom', 0.92);
         shake(0.42 * TUNE.shake);
@@ -1566,8 +1573,8 @@ export class MintSetpiece {
           this.freeSlagMask |= (1 << i);
           tl.flash();
           const pt = V3(ev.lx, PLAT_START_Y + 0.35, Z + ev.lz);
-          fxSparks(pt, 0xff9a20, 18, 5.6, { life: 0.38 });
-          fxRing(V3(ev.lx, PLAT_START_Y + 0.08, Z + ev.lz), 0xff7818, 2.2, { life: 0.34, width: 0.20, fill: 0.07 });
+          fxSparks(pt, 0xff9a20, 14, 4.8, { life: 0.30 });
+          this.copperFx?.spawnGlobSplash(V3(ev.lx, PLAT_START_Y + 0.06, Z + ev.lz), { count: 4, speed: 1.9, up: 2.2, scale: 0.65, surfaceY: PLAT_START_Y + 0.02 });
           cue('boom', 0.78);
           shake(0.26 * TUNE.shake);
         }
@@ -1618,9 +1625,9 @@ export class MintSetpiece {
     if (t >= 2.55 && t < T_FREE_START && !(this.hazardSlamMask & 2)) {
       this.hazardSlamMask |= 2;
       const mid = V3(0.0, PLAT_START_Y + 1.25, Z - 0.2);
-      fxFlare(mid, 0xffe068, 3.8, 0.32);
-      fxSparks(mid, 0xffd24a, 34, 7.8, { life: 0.45 });
-      fxRing(V3(0.0, PLAT_START_Y + 0.10, Z - 0.2), 0xff8c18, 5.2, { life: 0.44, width: 0.24, fill: 0.08 });
+      fxFlare(mid, 0xffe068, 0.20, 0.12);
+      fxSparks(mid, 0xffd24a, 28, 7.2, { life: 0.38 });
+      this.copperFx?.spawnGlobSplash(V3(0.0, PLAT_START_Y + 0.08, Z - 0.2), { count: 5, speed: 2.2, up: 2.8, scale: 0.72, surfaceY: PLAT_START_Y + 0.02 });
       cue('parry', 0.98);
       cue('boom', 0.88);
       shake(0.42 * TUNE.shake);
@@ -1654,12 +1661,18 @@ export class MintSetpiece {
       shake(0.45 * TUNE.shake);
     }
 
-    // Continuous buoyant molten embers
+    // Continuous buoyant molten embers (surge rapidly upward during 9..12s plunge!)
     this.emberAcc += dt;
-    if (this.emberAcc >= 0.09 && dt > 0.0005) {
+    const inPlunge = t >= T_PLUNGE_START && t < T_IMPACT_START;
+    if (this.emberAcc >= (inPlunge ? 0.045 : 0.09) && dt > 0.0005) {
       this.emberAcc = 0;
       const h = this.camHeroAnchor;
-      fxEmbers(V3(h.x + (Math.random() - 0.5) * 10.0, h.y + 0.4 + Math.random() * 2.2, h.z + (Math.random() - 0.5) * 9.0), 0xff9a20, 3, { r: 1.4, up: t >= T_PLUNGE_START && t < T_IMPACT_START ? 7.5 : 2.2, life: 0.9 });
+      fxEmbers(
+        V3(h.x + (Math.random() - 0.5) * 11.0, h.y + (inPlunge ? -1.4 : 0.4) + Math.random() * 2.4, h.z + (Math.random() - 0.5) * 10.0),
+        0xffa024,
+        inPlunge ? 6 : 3,
+        { r: inPlunge ? 2.2 : 1.4, up: inPlunge ? 11.5 : 2.2, life: inPlunge ? 0.75 : 0.9 },
+      );
     }
 
     // Dynamic batches: falling molten slag chunks (Act 2) & whipping red-hot snapped chain + upward pit streaks (Act 3)
@@ -1683,49 +1696,105 @@ export class MintSetpiece {
 
     if (t >= T_PLUNGE_START && t < T_IMPACT_START) {
       buildPlatformMatrix(plat, _tmpMPlat, _tmpQPlat);
-      // 1) Forged-iron red-hot whipping snapped anchor chain sweeping cleanly across mid-deck (9.75..11.10s, stays well back from SE camera -> ZERO screen blocking!)
-      if (t >= 9.75 && t < 11.10) {
+      // 1) THICK FORGED-IRON RED-HOT WHIPPING CHAIN (9.75..11.20s):
+      //    Each link is a real hollow square forged-iron chain ring (4 thick bars), interlocking cleanly along a sweeping arc,
+      //    and shattering link-by-link flying outward when slashed by Liu Bai!
+      if (t >= 9.75 && t < 11.20) {
         hasChains = true;
         const wu = clamp01((t - 9.75) / 1.25);
         const broken = this.chainMashCleaved >= 3;
-        const segs = 20;
+        const cutAge = broken ? Math.max(0, t - 10.58) : 0;
+        const segs = 18;
+        const pushSquareLink = (
+          cx: number, cy: number, cz: number,
+          tx: number, ty: number, tz: number,
+          horiz: boolean, ironCol: number, hotCol: number,
+        ) => {
+          const tl = Math.hypot(tx, ty, tz) || 1;
+          const ax = tx / tl, ay = ty / tl, az = tz / tl;
+          // Perpendicular ring width vector (alternating horizontal vs vertical links!)
+          let bx = horiz ? -az : 0;
+          let by = horiz ? 0 : 1;
+          let bz = horiz ? ax : 0;
+          const bl = Math.hypot(bx, by, bz) || 1;
+          bx /= bl; by /= bl; bz /= bl;
+          const halfLen = 0.27;
+          const halfWid = 0.21;
+          const barR = 0.044;
+          // Two parallel dark-forged iron side rails along chain tangent (clear hollow center!)
+          for (const sgn of [-1, 1]) {
+            this.fieryChainBatch.push(
+              cx + bx * halfWid * sgn, cy + by * halfWid * sgn, cz + bz * halfWid * sgn,
+              Math.abs(ax) * halfLen + barR, Math.abs(ay) * halfLen + barR, Math.abs(az) * halfLen + barR,
+              ironCol,
+            );
+          }
+          // Two glowing red-hot forged end bars closing the square ring!
+          for (const sgn of [-1, 1]) {
+            this.fieryChainBatch.push(
+              cx + ax * halfLen * sgn, cy + ay * halfLen * sgn, cz + az * halfLen * sgn,
+              Math.abs(bx) * halfWid + barR, Math.abs(by) * halfWid + barR, Math.abs(bz) * halfWid + barR,
+              hotCol,
+            );
+          }
+        };
+        const pts: THREE.Vector3[] = [];
         for (let k = 0; k < segs; k++) {
           const s = k / (segs - 1);
-          const splitOff = broken ? (s < 0.5 ? -1 : 1) * clamp01((t - 10.65) * 4.5) * 2.8 : 0;
-          const lx = lerp(-5.6, 0.9, s) + splitOff;
-          const ly = 0.72 + Math.pow(1 - s, 1.9) * 2.8 + Math.sin(s * Math.PI * 2.5 - wu * 8.5) * 0.28 + Math.abs(splitOff) * 0.35;
-          const lz = lerp(-3.2, -0.35, s) + Math.sin(wu * Math.PI) * (0.45 - Math.abs(s - 0.55) * 0.8);
+          const whipWave = Math.sin(s * Math.PI * 1.65 - wu * 7.2) * 0.42;
+          const lx = lerp(-5.8, 1.4, s);
+          const ly = 0.85 + Math.pow(1 - s, 1.75) * 3.1 + whipWave;
+          const lz = lerp(-3.6, -0.15, s) + Math.sin(wu * Math.PI) * (0.68 - Math.abs(s - 0.52) * 1.1);
           const wp = V3(lx, ly, lz).applyMatrix4(_tmpMPlat);
-          // Realistic forged-iron chain links: alternating dark cast iron & glowing red-hot forged links (NOT a giant yellow neon snake!)
+          if (broken && cutAge > 0.001) {
+            // Individual square links fly apart explosively from the cut center (k ≈ 9)!
+            const distFromCut = Math.abs(k - 9);
+            const sideSign = k < 9 ? -1 : 1;
+            const spread = Math.max(0.25, 1.0 - distFromCut * 0.08);
+            const seed = (k * 37) % 11 - 5;
+            wp.x += sideSign * cutAge * (4.2 + distFromCut * 0.35) * spread;
+            wp.y += cutAge * (3.8 + seed * 0.45) * spread + cutAge * cutAge * 2.6;
+            wp.z += (seed * 0.55) * cutAge * spread;
+          }
+          pts.push(wp);
+        }
+        for (let k = 0; k < segs; k++) {
+          const p0 = pts[Math.max(0, k - 1)];
+          const p1 = pts[Math.min(segs - 1, k + 1)];
           const horiz = (k & 1) === 0;
-          const col = (k % 3 === 0) ? 0xd85212 : (horiz ? 0x3b414c : 0x8c3410);
-          this.fieryChainBatch.push(wp.x, wp.y, wp.z, horiz ? 0.14 : 0.09, horiz ? 0.08 : 0.14, horiz ? 0.11 : 0.09, col);
+          const isHot = k >= 5 && k <= 14;
+          const ironCol = isHot ? 0x5c2212 : 0x2c2426;
+          const hotCol = isHot ? 0xf26414 : 0x9c3210;
+          pushSquareLink(pts[k].x, pts[k].y, pts[k].z, p1.x - p0.x, p1.y - p0.y, p1.z - p0.z, horiz, ironCol, hotCol);
         }
       }
-      // 2) Upward-rushing hot ember streaks around outer pit shaft perimeter (strict >= 4.2m camera clearance -> ZERO clipping!)
+      // 2) Upward-rushing hot ember streaks & rising thermal sparks around the plunging platform (strict >= 3.6m camera clearance!)
       hasChains = true;
       const cp = worldCamera.position;
-      for (let k = 0; k < 24; k++) {
+      for (let k = 0; k < 36; k++) {
         const ang = k * 2.399;
-        const rad = 7.8 + (k % 4) * 1.85;
-        const frac = ((t * 5.2 + k * 0.17) % 1.0);
+        const rad = 7.4 + (k % 5) * 2.1;
+        const spd = 4.6 + (k % 3) * 1.6;
+        const frac = ((t * spd + k * 0.137) % 1.0);
         const sx = Math.cos(ang) * rad;
-        const sy = plat.y - 6.0 + frac * 16.0;
+        const sy = plat.y - 7.0 + frac * 19.0;
         const sz = Z + Math.sin(ang) * rad;
-        if (Math.hypot(sx - cp.x, sy - cp.y, sz - cp.z) < 4.2) continue;
-        this.fieryChainBatch.push(sx, sy, sz, 0.045, 1.65, 0.045, (k & 1) ? 0xffcc44 : 0xff6e18);
+        if (Math.hypot(sx - cp.x, sy - cp.y, sz - cp.z) < 3.6) continue;
+        const streakH = (k % 3 === 0) ? 2.15 : 1.35;
+        const col = (k % 4 === 0) ? 0xffe068 : (k & 1) ? 0xff9a24 : 0xf2580e;
+        this.fieryChainBatch.push(sx, sy, sz, 0.055, streakH, 0.055, col);
       }
       // 3) Small broken stone & chain debris shooting UPWARD past the plunging platform (outside ±7.5m -> NEVER blocks hero or camera!)
       hasHazards = true;
-      for (let k = 0; k < 10; k++) {
-        const ang = k * 0.64 + 0.3;
-        const rad = 8.4 + (k % 3) * 1.6;
-        const frac = ((t * 2.8 + k * 0.23) % 1.0);
+      for (let k = 0; k < 12; k++) {
+        const ang = k * 0.56 + 0.25;
+        const rad = 8.4 + (k % 3) * 1.8;
+        const frac = ((t * 3.1 + k * 0.21) % 1.0);
         const rx = Math.cos(ang) * rad;
-        const ry = plat.y - 5.0 + frac * 17.0;
+        const ry = plat.y - 5.5 + frac * 18.0;
         const rz = Z + Math.sin(ang) * rad;
-        if (Math.hypot(rx - cp.x, ry - cp.y, rz - cp.z) < 4.5) continue;
-        this.chaseHazardBatch.pushTilted(rx, ry, rz, 0.46, 0.36, 0.46, t * 4 + k, t * 3, k, 0x382820, 0xff7e20, 0x1a1412);
+        if (Math.hypot(rx - cp.x, ry - cp.y, rz - cp.z) < 4.2) continue;
+        this.chaseHazardBatch.pushTilted(rx, ry, rz, 0.44, 0.34, 0.44, t * 4.5 + k, t * 3.2, k, 0x382820, 0xff7e20, 0x1a1412);
       }
     }
 
@@ -1734,9 +1803,21 @@ export class MintSetpiece {
     this.fieryChainBatch.commit();
     this.fieryChainBatch.mesh.visible = hasChains;
 
-    // Dynamic warm clash key light
-    if (this.clashLightFlash > 0.02 || (t >= T_CLASH_START && t < T_FREEZE_END)) {
+    // Dynamic warm clash key light + Plunge furnace-vent pass illumination (lights up Liu Bai & Yan Hu each time a vent rushes past!)
+    if (inPlunge) {
+      let ventPulse = 0;
+      for (let i = 0; i < PIT_MOUTH_YS.length; i++) {
+        const d = plat.y - PIT_MOUTH_YS[i];
+        const p = Math.exp(-(d * d) / 1.45);
+        if (p > ventPulse) ventPulse = p;
+      }
       const h = this.camHeroAnchor;
+      this.clashLight.color.setHex(0xff8c22);
+      this.clashLight.position.set(h.x - 1.8, h.y + 1.8, h.z - 2.4);
+      this.clashLight.intensity = 1.6 + ventPulse * 11.5;
+    } else if (this.clashLightFlash > 0.02 || (t >= T_CLASH_START && t < T_FREEZE_END)) {
+      const h = this.camHeroAnchor;
+      this.clashLight.color.setHex(0xffd268);
       this.clashLight.position.set(h.x + 1.0, h.y + 1.5, h.z + 0.3);
       const baseHold = t >= T_CLASH_START && t < T_FREEZE_END ? 3.5 : 0.0;
       this.clashLight.intensity = baseHold + this.clashLightFlash * 9.5;
@@ -1949,8 +2030,10 @@ export class MintSetpiece {
     this.updateDynamicHazards(t, dt, plat);
 
     // Sync burning Luoyang sky & atmosphere (preserve true character colors!)
+    // At pit bottom (12.0s+), lift overhead sky glow & fire-smoke canopy so looking up through the pit mouth reveals blazing sky & smoke!
     const st = this.resolveShiftStage(t);
     setMintVistaCollapse(clamp01((t - 4.0) / 4.0));
+    this.mintSky.cfg.pitMouthGlow = t >= T_IMPACT_START ? 1.0 : (t >= T_PLUNGE_START ? clamp01((t - 10.5) / 1.5) : 0.0);
     this.syncAtmosphereStage(st.stage, st.progress, this.frozenShiftT != null ? 0 : Math.max(0.001, dt), {
       copperRise: clamp01(t / 13.0),
       nanggongSurge: clamp01((t - 5.0) / 5.0),

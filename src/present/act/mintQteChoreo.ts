@@ -707,7 +707,7 @@ export class MintQteChoreo {
     cue(this.freeSlashCombo === 2 ? 'cutHeavy' : 'swingHeavy', 0.92);
     if (hitTarget) {
       cue('bladeRing', 0.95);
-      fxRing(hitTarget.clone().setY(hitTarget.y + 0.3), 0xffb838, 1.85, { life: 0.28, width: 0.18, fill: 0.06 });
+      fxFlare(hitTarget.clone().setY(hitTarget.y + 0.2), 0xffd24a, 0.18, 0.11);
       shake(0.20 * TUNE.shake);
     }
   }
@@ -724,10 +724,10 @@ export class MintQteChoreo {
       life: 0.28,
       hdrMul: 1.45,
     });
-    fxSparks(hitPt, 0xffc844, step >= 3 ? 22 : 12, 6.2, { life: 0.34 });
+    fxSparks(hitPt, 0xffc844, step >= 3 ? 22 : 12, 6.2, { life: 0.32 });
     fxChips(hitPt, [0x4c525e, 0xff8c18, 0xffd24a], step >= 3 ? 10 : 6);
-    fxRing(hitPt, 0xffa828, step >= 3 ? 2.4 : 1.6, { life: 0.30, width: 0.20, fill: 0.06 });
-    fxAfterimage(heroPos, 1.68, 0xffb838, { life: 0.22 });
+    fxFlare(hitPt, 0xffd24a, 0.20, 0.12);
+    fxAfterimage(heroPos, 1.68, 0xffb838, { life: 0.20 });
     cue(step >= 3 ? 'parry' : 'bladeRing', 0.95);
     shake((step >= 3 ? 0.34 : 0.18) * TUNE.shake);
   }
@@ -744,10 +744,9 @@ export class MintQteChoreo {
       life: isCounter ? 0.34 : 0.26,
       hdrMul: 1.55,
     });
-    fxFlare(mid, isCounter ? 0xffe478 : 0xffb840, isCounter ? 3.8 : 2.8, 0.34);
-    fxSparks(mid, isCounter ? 0xfff0a0 : 0xffc844, isCounter ? 28 : 18, isCounter ? 7.6 : 6.0, { life: 0.42 });
-    fxRing(mid, isCounter ? 0xffe068 : 0xff9a28, isCounter ? 3.4 : 2.2, { life: 0.36, width: 0.24, fill: 0.08 });
-    fxAfterimage(heroPos, 1.68, 0xffc844, { life: 0.24 });
+    fxFlare(mid, isCounter ? 0xffe478 : 0xffb840, 0.20, 0.12);
+    fxSparks(mid, isCounter ? 0xfff0a0 : 0xffc844, isCounter ? 24 : 16, isCounter ? 7.2 : 5.8, { life: 0.36 });
+    fxAfterimage(heroPos, 1.68, 0xffc844, { life: 0.22 });
     dustBlocks(heroPos.clone().setY(heroPos.y + 0.06), 8);
     cue(isCounter ? 'ultSlash' : 'parry', 0.98);
     cue('bladeRing', 0.95);
@@ -758,19 +757,21 @@ export class MintQteChoreo {
     // True close-quarters steel intersection RIGHT between locked katana & war halberd (ZERO stretched horizontal bar across an empty gap!)
     const mid = heroPos.clone().lerp(bossPos, 0.48).setY(1.26);
     const isFinal = step >= total;
-    fxSparks(mid, isFinal ? 0xfff4b0 : 0xffc840, isFinal ? 38 : 20, isFinal ? 8.6 : 6.2, { life: isFinal ? 0.54 : 0.32 });
-    fxFlare(mid, isFinal ? 0xfff0a0 : 0xffb838, isFinal ? 4.8 : 2.4 + step * 0.35, isFinal ? 0.40 : 0.24);
-    fxRing(mid, isFinal ? 0xffe478 : 0xff9a20, isFinal ? 4.8 : 1.6 + step * 0.42, { life: isFinal ? 0.50 : 0.28, width: 0.24, fill: 0.09 });
-    dustBlocks(bossPos.clone().setY(0.06), isFinal ? 14 : 6);
-    // Localized crossed steel-clash glint tightly around the locked weapon intersection!
+    fxSparks(mid, isFinal ? 0xfff4b0 : 0xffc840, isFinal ? 34 : 18, isFinal ? 8.2 : 5.8, { life: isFinal ? 0.42 : 0.28 });
+    fxFlare(mid, isFinal ? 0xfff0a0 : 0xffb838, isFinal ? 0.22 : 0.16, 0.12);
+    if (isFinal) {
+      fxRing(mid, 0xffe478, 2.2, { life: 0.24, width: 0.14, fill: 0.04 });
+    }
+    dustBlocks(bossPos.clone().setY(0.06), isFinal ? 12 : 5);
+    // Localized crisp steel-clash glint tightly around the locked weapon intersection (never covers characters!)
     const sign = (step & 1) ? 1 : -1;
     slashArc.scaledLine({
-      a: mid.clone().add(V3(-0.62 * sign, -0.58,  0.32)),
-      b: mid.clone().add(V3( 0.72 * sign,  0.74, -0.32)),
+      a: mid.clone().add(V3(-0.46 * sign, -0.42,  0.22)),
+      b: mid.clone().add(V3( 0.52 * sign,  0.54, -0.22)),
       palette: isFinal ? 'iai' : 'iron',
-      cubeSize: isFinal ? 0.22 : 0.14,
-      life: isFinal ? 0.36 : 0.18,
-      hdrMul: isFinal ? 1.60 : 1.35,
+      cubeSize: isFinal ? 0.16 : 0.11,
+      life: isFinal ? 0.22 : 0.14,
+      hdrMul: isFinal ? 1.40 : 1.25,
     });
     if (isFinal) {
       fxAfterimage(heroPos, 1.82, 0xffe070, { life: 0.34 });
@@ -918,15 +919,16 @@ export class MintQteChoreo {
     const exitWeight = t < exitStart ? 1.0 : 1.0 - smooth((t - exitStart) / 0.35);
     const vx = Math.sin(st.yaw) * st.speed;
     const vz = Math.cos(st.yaw) * st.speed;
+    const isPlunging = st.mode === 'plunge' || st.mode === 'deck_brace';
     this.heroCtrl.apply(hero, clipId, this.heroWork, t, {
       blendDur,
       exitWeight,
       instant,
       clothEnv: {
-        wind: V3(-vx * 1.15 - 1.6, st.mode === 'plunge' ? 7.2 : (0.45 + Math.min(0.6, st.speed * 0.06)), -vz * 1.15 + 0.8),
-        updraft: st.mode === 'plunge' ? 8.5 : (airborne ? 2.4 : (st.mode === 'clash' ? 3.8 : 1.6)),
+        wind: V3(-vx * 1.15 - 1.6, isPlunging ? 8.5 : (0.45 + Math.min(0.6, st.speed * 0.06)), -vz * 1.15 + 0.8),
+        updraft: isPlunging ? 9.5 : (airborne ? 2.4 : (st.mode === 'clash' ? 3.8 : 1.6)),
         airborne,
-        gustAmp: st.mode === 'plunge' ? 3.2 : (1.3 + st.speed * 0.12),
+        gustAmp: isPlunging ? 3.6 : (1.3 + st.speed * 0.12),
       },
     });
   }
