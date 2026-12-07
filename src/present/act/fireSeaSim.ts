@@ -214,7 +214,7 @@ void main() {
     return;
   }
 
-  // ── 2. LAND BASE COLOR: Fine rows of golden wheat (一排排麦子) + charred black wake behind fire lines (NEVER lava grid squares!) ──
+  // ── 2. LAND BASE COLOR: Fine rows of golden wheat + charred black wake behind fire lines (NEVER lava grid squares!) ──
   float grain = vnoise2(vWorld.xz * 0.55);
   float rowDir = step(0.5, fract(varN * 3.7));
   float rowCoord = mix(vWorld.x * 2.8 + vWorld.z * 0.25, vWorld.z * 2.8 - vWorld.x * 0.25, rowDir);
@@ -245,7 +245,7 @@ void main() {
   col += vec3(0.32, 0.095, 0.018) * glowEnv * (0.34 + 0.28 * aerialK);
   col += vec3(0.16, 0.068, 0.026) * glowEnv * smoothstep(0.34, 0.82, smkN) * (0.30 + 0.40 * aerialK);
 
-  // ── 3. RAZOR-THIN LUMINOUS WILDFIRE FRONTS (一条条烧过麦田的火线 — NO giant blocky lava squares!) ──
+  // ── 3. RAZOR-THIN LUMINOUS WILDFIRE FRONTS (thin curved fire lines across wheat — NO giant blocky lava squares!) ──
   float flicker = 0.90 + 0.10 * sin(uStepTime * 6.0 + vWorld.x * 0.27 + vWorld.z * 0.23);
   float fVal = clamp(mix(fire, fSmooth, 0.72 + 0.22 * aerialK) * flicker, 0.0, 1.0);
   if (fVal > 0.16) {
