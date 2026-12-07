@@ -33,6 +33,9 @@ import {
   P2_TEMPLE_CLIFF_LAYOUT,
   LEFT_CHIME_POS,
   RIGHT_PILLAR_POS,
+  templeZone1FloorY,
+  templeZone2FloorY,
+  templeZone3FloorY,
   type ContinuousTempleWorld,
 } from './templeChaseStages';
 import {
@@ -100,11 +103,11 @@ const TEMPLE_DEEP_SLIDE_TRACK: CineTrack = {
     {
       t: 0.16,
       pose: {
-        bodyPos: [0, -0.22, 0.08],
-        bodyRot: [-0.48, -0.30, -0.12],
+        bodyPos: [0, -0.10, 0.08],
+        bodyRot: [-0.46, -0.30, -0.10],
         hipOff: [0, 0.02, 0],
         rot: {
-          hips: [-0.08, -0.22, -0.06], spine: [-0.10, 0.16, 0.08], chest: [-0.08, 0.18, 0.06], head: [0.30, 0.16, 0.08],
+          hips: [-0.08, -0.22, -0.06], spine: [-0.10, 0.16, 0.08], chest: [-0.08, 0.18, 0.06], head: [0.28, 0.16, 0.08],
           legL: [-0.96, 0, 0.12], shinL: [0.22, 0, 0], footL: [0.44, 0, 0],
           legR: [-0.24, 0, -0.28], shinR: [1.68, 0, 0], footR: [0.36, 0, 0],
           armL: [0.54, 0.36, 0.70], foreL: [-0.32, 0, 0],
@@ -116,11 +119,11 @@ const TEMPLE_DEEP_SLIDE_TRACK: CineTrack = {
     {
       t: 0.78,
       pose: {
-        bodyPos: [0, -0.20, 0.10],
-        bodyRot: [-0.44, -0.26, -0.10],
+        bodyPos: [0, -0.08, 0.10],
+        bodyRot: [-0.42, -0.26, -0.08],
         hipOff: [0, 0.02, 0.02],
         rot: {
-          hips: [-0.06, -0.18, -0.04], spine: [-0.08, 0.14, 0.06], chest: [-0.06, 0.16, 0.04], head: [0.26, 0.14, 0.06],
+          hips: [-0.06, -0.18, -0.04], spine: [-0.08, 0.14, 0.06], chest: [-0.06, 0.16, 0.04], head: [0.24, 0.14, 0.06],
           legL: [-1.04, 0, 0.10], shinL: [0.44, 0, 0], footL: [0.32, 0, 0],
           legR: [-0.06, 0, -0.24], shinR: [1.56, 0, 0], footR: [0.42, 0, 0],
           armL: [0.34, 0.28, 0.62], foreL: [-0.46, 0, 0],
@@ -190,15 +193,16 @@ const TEMPLE_REVERSAL_TRACK: CineTrack = {
   ],
 };
 
-// Shi Lei Boss CineActing Tracks (summoning lightning while ascending skyward -> blasted back into Freeze Frame standoff!)
+// Shi Lei Boss CineActing Tracks (upright heroic stance — ZERO knee/boot sinking into altar floor!)
 const SHILEI_ASCEND_TRACK: CineTrack = {
   keys: [
     {
       t: 0.0,
       pose: {
-        ground: { hipDrop: 0.16, footLZ: 0.22, footRZ: -0.22, splayL: 0.12, splayR: -0.12 },
+        bodyPos: [0, 0.0, 0],
         rot: {
-          hips: [0, -0.12, 0], spine: [-0.14, -0.10, 0], chest: [-0.10, -0.06, 0], head: [-0.12, 0.08, 0],
+          hips: [0, -0.12, 0], spine: [-0.10, -0.10, 0], chest: [-0.08, -0.06, 0], head: [-0.10, 0.08, 0],
+          legL: [-0.14, 0, 0.08], shinL: [0.22, 0, 0], legR: [0.14, 0, -0.08], shinR: [0.16, 0, 0],
           armR: [-2.10, 0.14, -0.24], foreR: [-0.30, 0, 0],
           armL: [-0.65, 0.24, 0.34], foreL: [-0.56, 0, 0],
         },
@@ -207,9 +211,10 @@ const SHILEI_ASCEND_TRACK: CineTrack = {
     {
       t: 0.5,
       pose: {
-        ground: { hipDrop: 0.20, footLZ: 0.24, footRZ: -0.24, splayL: 0.12, splayR: -0.12 },
+        bodyPos: [0, 0.0, 0],
         rot: {
-          hips: [0, 0.14, 0], spine: [-0.10, 0.12, 0], chest: [-0.08, 0.10, 0], head: [-0.18, -0.08, 0],
+          hips: [0, 0.14, 0], spine: [-0.08, 0.12, 0], chest: [-0.06, 0.10, 0], head: [-0.14, -0.08, 0],
+          legL: [-0.12, 0, 0.08], shinL: [0.18, 0, 0], legR: [0.12, 0, -0.08], shinR: [0.18, 0, 0],
           armR: [-2.32, -0.12, -0.28], foreR: [-0.24, 0, 0],
           armL: [-1.15, 0.18, 0.42], foreL: [-0.42, 0, 0],
         },
@@ -218,9 +223,10 @@ const SHILEI_ASCEND_TRACK: CineTrack = {
     {
       t: 1.0,
       pose: {
-        ground: { hipDrop: 0.16, footLZ: 0.22, footRZ: -0.22, splayL: 0.12, splayR: -0.12 },
+        bodyPos: [0, 0.0, 0],
         rot: {
-          hips: [0, -0.12, 0], spine: [-0.14, -0.10, 0], chest: [-0.10, -0.06, 0], head: [-0.12, 0.08, 0],
+          hips: [0, -0.12, 0], spine: [-0.10, -0.10, 0], chest: [-0.08, -0.06, 0], head: [-0.10, 0.08, 0],
+          legL: [-0.14, 0, 0.08], shinL: [0.22, 0, 0], legR: [0.14, 0, -0.08], shinR: [0.16, 0, 0],
           armR: [-2.10, 0.14, -0.24], foreR: [-0.30, 0, 0],
           armL: [-0.65, 0.24, 0.34], foreL: [-0.56, 0, 0],
         },
@@ -234,9 +240,10 @@ const SHILEI_STANDOFF_TRACK: CineTrack = {
     {
       t: 0.0,
       pose: {
-        ground: { hipDrop: 0.26, footLZ: 0.28, footRZ: -0.28, splayL: 0.14, splayR: -0.14 },
+        bodyPos: [0, 0.0, 0],
         rot: {
-          hips: [0.06, -0.16, 0], spine: [0.18, -0.10, 0], chest: [0.10, -0.06, 0], head: [-0.14, 0.10, 0],
+          hips: [0.04, -0.16, 0], spine: [0.12, -0.10, 0], chest: [0.08, -0.06, 0], head: [-0.10, 0.10, 0],
+          legL: [-0.16, 0, 0.10], shinL: [0.20, 0, 0], legR: [0.18, 0, -0.10], shinR: [0.14, 0, 0],
           armR: [-1.85, 0.10, -0.22], foreR: [-0.32, 0, 0],
           armL: [-0.38, 0.22, 0.32], foreL: [-0.58, 0, 0],
         },
@@ -272,8 +279,7 @@ function evalHeroT2Route(t: number, branch: TempleBranchChoice): TempleT2RouteSa
   if (t < T_FORK_START) {
     const u = clamp01((t - 0.85) / (T_FORK_START - 0.85)); // 4.35s for 38.5m -> ~8.9 m/s!
     const z = lerp(2.0, -36.5, u);
-    const rampU = clamp01((-6.0 - z) / 29.0);
-    const baseY = rampU * 8.5;
+    const baseY = templeZone1FloorY(z);
     let jumpY = 0;
     let airborne = false;
     let mode: TempleT2RouteSample['mode'] = 'sprint';
@@ -301,7 +307,7 @@ function evalHeroT2Route(t: number, branch: TempleBranchChoice): TempleT2RouteSa
   if (t < T_REJOIN) {
     const u = clamp01((t - T_FORK_START) / (T_REJOIN - T_FORK_START)); // 7.40s for ~54m -> ~7.5..9.5 m/s!
     const z = lerp(-36.5, -83.5, u);
-    const baseY = lerp(8.5, 19.2, u);
+    const baseY = templeZone2FloorY(z);
     const sideSign = branch === 'left' ? -1 : 1;
     // Stay centered on the Fork Sanctuary during live A/D choice (5.20..6.05s), then smoothly diverge to ±7.5m (6.05..7.10s), hold ±7.5m (7.10..11.10s), and converge back to 0 (11.10..12.60s)!
     let x = 0;
@@ -354,7 +360,7 @@ function evalHeroT2Route(t: number, branch: TempleBranchChoice): TempleT2RouteSa
     const u = clamp01((t - T_REJOIN) / (T_ALTAR_ARRIVE - T_REJOIN)); // 3.80s for 34.5m -> ~9.1 m/s!
     const z = lerp(-83.5, Z4 + hzEnd, u);
     const x = lerp(0.0, hxEnd, smooth(Math.max(0, (u - 0.65) / 0.35)));
-    const baseY = lerp(19.2, Y4, u);
+    const baseY = templeZone3FloorY(z);
     let jumpY = 0;
     let airborne = false;
     let mode: TempleT2RouteSample['mode'] = 'sprint';
@@ -525,12 +531,12 @@ export class TempleT2Runner {
     cw.root.visible = true;
     cw.root.position.set(0, 0, 0);
 
-    const hideBase = t >= 4.20;
+    const hideBase = t >= 2.60;
     for (const rec of this.baseSceneryRoots) rec.obj.visible = !hideBase && rec.vis;
     this.hideP1TempleExtras(hideBase);
 
     cw.zone1Ascent.visible = t < 11.5;
-    cw.zone2Branches.visible = t >= 2.5 && t < 15.8;
+    cw.zone2Branches.visible = t >= 3.60 && t < 15.8;
     cw.zone3CloudSteps.visible = t >= 9.0 && t < 17.5;
     cw.zone4CliffAltar.visible = t >= 12.0;
     cw.altarLight.intensity = t >= 15.2 ? 3.8 : 0;
@@ -706,7 +712,7 @@ export class TempleT2Runner {
       at: 7.05,
       btn: this.chosenBranch === 'left' ? 'jump' : 'dash',
       kind: 'tap',
-      slowScale: 0.54,
+      slowScale: 0.68,
       window: 0.68,
       color: this.chosenBranch === 'left' ? 0xffe068 : 0xff9a38,
       onHit: () => {
@@ -728,7 +734,7 @@ export class TempleT2Runner {
       btn: this.chosenBranch === 'left' ? 'special' : 'attack',
       kind: 'mash',
       mashTarget: 3,
-      slowScale: 0.48,
+      slowScale: 0.66,
       window: 1.15,
       color: this.chosenBranch === 'left' ? 0xffe478 : 0xc8b4ff,
       onMashStep: (step) => this.onBranchMashStep(step),
@@ -745,7 +751,7 @@ export class TempleT2Runner {
             at: 1.90,
             btn: 'jump',
             kind: 'tap',
-            slowScale: 0.54,
+            slowScale: 0.66,
             window: 0.68,
             color: 0x9cf8d8,
             onHit: () => this.quickHitFx('jump'),
@@ -756,7 +762,7 @@ export class TempleT2Runner {
             at: 2.98,
             btn: 'dash',
             kind: 'tap',
-            slowScale: 0.52,
+            slowScale: 0.66,
             window: 0.68,
             color: 0x74d8ff,
             onHit: () => this.quickHitFx('dash'),
@@ -767,7 +773,7 @@ export class TempleT2Runner {
             at: 4.38,
             btn: 'jump',
             kind: 'tap',
-            slowScale: 0.54,
+            slowScale: 0.66,
             window: 0.68,
             color: 0x9cf8d8,
             onHit: () => this.quickHitFx('jump'),
@@ -781,7 +787,7 @@ export class TempleT2Runner {
             at: 11.08,
             btn: 'jump',
             kind: 'tap',
-            slowScale: 0.52,
+            slowScale: 0.66,
             window: 0.68,
             color: 0x9cf8d8,
             onHit: () => this.quickHitFx('jump'),
@@ -793,7 +799,7 @@ export class TempleT2Runner {
             at: 13.42,
             btn: 'jump',
             kind: 'tap',
-            slowScale: 0.52,
+            slowScale: 0.66,
             window: 0.68,
             color: 0xb8dcff,
             onHit: () => this.quickHitFx('jump'),
@@ -804,7 +810,7 @@ export class TempleT2Runner {
             at: 15.05,
             btn: 'dash',
             kind: 'tap',
-            slowScale: 0.52,
+            slowScale: 0.66,
             window: 0.68,
             color: 0xc8b4ff,
             onHit: () => this.quickHitFx('dash'),
@@ -970,20 +976,19 @@ export class TempleT2Runner {
     this.hazardBatch.reset();
     // (A) Zone 1 Cracked Burning Temple Censer @ z = -11.5 (top = 0.56m -> hero vaults cleanly at 1.92..2.48s with >= +0.85m clearance!)
     if (t >= 0.60 && t <= 3.20) {
-      const baseY = clamp01((-6.0 - (-11.5)) / 29.0) * 8.5;
+      const baseY = templeZone1FloorY(-11.5);
       this.hazardBatch.pushTilted(0.0, baseY + 0.28, -11.5, 1.35, 0.28, 0.58, 0, 0, 0, 0x4a5244, 0xff9a38, 0x222620);
     }
-    // (B) Zone 1 ★ Plummeting Charred Temple Crossbeam @ z = -20.5 (baseY = 4.25m -> slams down to beamBottom = baseY + 1.98m = 6.23m at t = 3.38s!)
-    //     Hero slides underneath at 2.98..3.86s with hatTopY <= baseY + 1.56m -> >= +0.42m open air gap!
+    // (B) Zone 1 ★ Plummeting Charred Temple Crossbeam @ z = -20.5 on LEVEL terrace (baseY = 4.25m -> slams down to beamBottom = baseY + 2.02m = 6.27m at t = 3.38s!)
     if (t >= 2.35 && t <= 4.60) {
-      const baseY = clamp01((-6.0 - (-20.5)) / 29.0) * 8.5;
+      const baseY = templeZone1FloorY(-20.5);
       const f = clamp01((t - 2.68) / 0.70);
       const drop = f * f;
-      const beamCenterY = lerp(baseY + 5.6, baseY + 2.46, drop);
-      this.hazardBatch.pushTilted(0.0, beamCenterY, -20.5, 4.2, 0.48, 0.58, 0, lerp(-0.18, 0, drop), 0, 0x362a24, 0x6e442c, 0x1a1412);
-      // Dark stone eaves posts framing the beam cleanly at 1.98m clearance
-      this.hazardBatch.pushTilted(-3.8, baseY + 1.0, -20.5, 0.45, 1.0, 0.55, 0, 0, 0, 0x6a2b21, 0x8e3b2c, 0x321410);
-      this.hazardBatch.pushTilted( 3.8, baseY + 1.0, -20.5, 0.45, 1.0, 0.55, 0, 0, 0, 0x6a2b21, 0x8e3b2c, 0x321410);
+      const beamCenterY = lerp(baseY + 5.8, baseY + 2.50, drop);
+      this.hazardBatch.pushTilted(0.0, beamCenterY, -20.5, 4.1, 0.48, 0.56, 0, lerp(-0.16, 0, drop), 0, 0x362a24, 0x6e442c, 0x1a1412);
+      // Dark stone eaves posts cleanly framing the outer terrace edge at ±3.9m
+      this.hazardBatch.pushTilted(-3.9, baseY + 1.0, -20.5, 0.42, 1.0, 0.52, 0, 0, 0, 0x6a2b21, 0x8e3b2c, 0x321410);
+      this.hazardBatch.pushTilted( 3.9, baseY + 1.0, -20.5, 0.42, 1.0, 0.52, 0, 0, 0, 0x6a2b21, 0x8e3b2c, 0x321410);
       if (t >= 3.38 && !(this.fxMask & 1)) {
         this.fxMask |= 1;
         fxSparks(V3(0, baseY + 0.5, -20.5), 0xffb848, 16, 5.2, { life: 0.36 });
@@ -991,11 +996,14 @@ export class TempleT2Runner {
         shake(0.32 * TUNE.shake);
       }
     }
-    // (C) Right Branch Plummeting Blazing Pagoda Rafter @ x = +8.5, z = -51.5, t = 7.45s!
+    // (C) Right Branch Sculpted 3-Part Blazing Charred Pagoda Rafter @ x = +8.6, z = -51.5, t = 7.45s!
     if (this.chosenBranch === 'right' && t >= 6.45 && t <= 8.40) {
       const f = clamp01((t - 6.75) / 0.70);
       const y = lerp(18.5, 12.6, f * f);
-      this.hazardBatch.pushTilted(8.6, y, -51.5, 0.85, 0.55, 1.85, 0.14, 0, 0.18, 0x362620, 0xff9228, 0x181210);
+      // Charred main timber beam + tilted Han dark tile eaves cap + glowing ember belly (NO plain yellow box!)
+      this.hazardBatch.pushTilted(8.6, y,        -51.5, 0.65, 0.34, 1.90, 0.14, 0, 0.18, 0x2c201a, 0x543628, 0x16100e);
+      this.hazardBatch.pushTilted(8.6, y + 0.38, -51.5, 0.92, 0.14, 2.02, 0.14, 0, 0.18, 0x383c42, 0x525862, 0x1e2228);
+      this.hazardBatch.pushTilted(8.6, y - 0.12, -51.5, 0.38, 0.14, 1.45, 0.14, 0, 0.18, 0xd86018, 0xffa838, 0x8a3208);
     }
     this.hazardBatch.commit();
     this.hazardBatch.mesh.visible = t >= 0.60 && t <= 8.50;

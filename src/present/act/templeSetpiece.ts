@@ -3195,6 +3195,12 @@ export class TempleSetpiece {
         this.stageEdgeMist.visible = false;
         this.distantRainVeil.visible = !hide;
         this.fireLight.light.visible = !hide;
+        this.qteChoreo.group.visible = !hide;
+        this.rushFx.mesh.visible = !hide;
+        this.rushCloudGroup.visible = !hide;
+        this.groundReflectGroup.visible = !hide;
+        this.clingGroup.visible = !hide;
+        this.holdFgClouds.visible = !hide;
         for (const s of this.p1ColSolids) s.on = !hide;
         this.bellSolid.on = !hide;
       },
