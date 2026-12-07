@@ -2888,6 +2888,9 @@ export class TempleSetpiece {
   private vistaMid: THREE.Object3D | null = null;
   private vistaFar: THREE.Object3D | null = null;
   private farHorizonObjs: THREE.Object3D[] = [];
+  private p2AltarFireLight: THREE.PointLight | null = null;
+  private moodWork: Mood | null = null;
+  private lastMoodT = -99;
   private baseMood: Mood | null = null;
   private stormDarkMood: Mood | null = null;
   private cloudInteriorMood: Mood | null = null;
@@ -3042,40 +3045,41 @@ export class TempleSetpiece {
       const baseStyle = m0.skyStyle && typeof m0.skyStyle === 'object' ? m0.skyStyle : undefined;
       this.baseMood = {
         ...m0,
-        bg: 0x0b1018, fog: 0x1a130e, fogD: 0.0018,
-        hemiSky: 0x525a68, hemiGround: 0x7c4620, hemiI: m0.hemiI * 0.94,
-        key: 0xdcb486, keyI: m0.keyI * 0.94,
-        skyTop: 0x080c16, skyMid: 0x101622, skyHor: 0x221a14,
+        bg: 0x0c1018, fog: 0x1e130c, fogD: 0.0018,
+        hemiSky: 0x565c68, hemiGround: 0x904e22, hemiI: m0.hemiI * 0.96,
+        key: 0xebd0a8, keyI: m0.keyI * 0.96,
+        skyTop: 0x090c14, skyMid: 0x131620, skyHor: 0x2c1b12,
         skyStyle: baseStyle ? { ...baseStyle, voxClouds: 0 } : undefined,
       };
       applyMood(this.baseMood);
       this.stormDarkMood = {
         ...m0,
-        bg: 0x0a0e16, fog: 0x18120e, fogD: 0.0022,
-        hemiSky: 0x4a5262, hemiGround: 0x6a3a1c, hemiI: m0.hemiI * 0.84,
-        key: 0xc8a47c, keyI: m0.keyI * 0.84,
-        skyTop: 0x070a14, skyMid: 0x0e131e, skyHor: 0x1e1612,
-        skyStyle: { ...(baseStyle ?? {}), discKind: 'none', discSize: 0, horGlow: 0x643418, groundCol: 0x1c1410, cloudCol: 0x1e1a18, cloudTop: 0x34302c, cloudLit: 0xa45020, cloudCover: 0.34, voxClouds: 0 },
+        bg: 0x0a0f18, fog: 0x14161e, fogD: 0.0024,
+        hemiSky: 0x526078, hemiGround: 0x48362a, hemiI: m0.hemiI * 0.86,
+        key: 0xd0ccca, keyI: m0.keyI * 0.86,
+        skyTop: 0x070b15, skyMid: 0x0e1422, skyHor: 0x1c202c,
+        skyStyle: { ...(baseStyle ?? {}), discKind: 'none', discSize: 0, horGlow: 0x44342c, groundCol: 0x16161c, cloudCol: 0x1a1e28, cloudTop: 0x303848, cloudLit: 0x7c5032, cloudCover: 0.36, voxClouds: 0 },
       };
       this.cloudInteriorMood = {
         ...m0,
-        bg: 0x0c121c, fog: 0x111a26, fogD: 0.044,
-        hemiSky: 0x62748c, hemiGround: 0x2a3442, hemiI: m0.hemiI * 0.72,
-        key: 0xd4dce8, keyI: m0.keyI * 0.78,
-        moon: 0xaabed8, moonI: 0.42,
-        skyTop: 0x0a101a, skyMid: 0x101826, skyHor: 0x182436,
-        skyStyle: { ...(baseStyle ?? {}), discKind: 'none', discSize: 0, horGlow: 0x243448, groundCol: 0x0e1420, cloudCol: 0x162030, cloudTop: 0x28384e, cloudLit: 0x546e90, cloudCover: 0.85, voxClouds: 0 },
+        bg: 0x09101a, fog: 0x0e1828, fogD: 0.042,
+        hemiSky: 0x627898, hemiGround: 0x263244, hemiI: m0.hemiI * 0.74,
+        key: 0xd8e2f0, keyI: m0.keyI * 0.80,
+        moon: 0xb0c8e8, moonI: 0.45,
+        skyTop: 0x080f1a, skyMid: 0x0e1828, skyHor: 0x16243a,
+        skyStyle: { ...(baseStyle ?? {}), discKind: 'none', discSize: 0, horGlow: 0x20324a, groundCol: 0x0c1422, cloudCol: 0x142032, cloudTop: 0x283a54, cloudLit: 0x58769e, cloudCover: 0.86, voxClouds: 0 },
       };
-      // Phase 2 & Hero Hold atop the rock pillar: clean moonlit cool slate-blue air (true night skyLum so StyleRig never injects daytime yellow sun; ZERO green copper-patina or purple cast!)
+      // Phase 2 & Freeze atop cloud sea: cool moonlit silver-blue air + subtle warm brazier point light on altar rim only (character local colors 100% pure!)
       this.phase2CoolMood = {
         ...m0,
-        bg: 0x0b1322, fog: 0x121e32, fogD: 0.0014,
-        hemiSky: 0x647896, hemiGround: 0x3b4454, hemiI: m0.hemiI * 1.02,
-        key: 0xd8dee6, keyI: m0.keyI * 0.96,
-        moon: 0xb4c6e0, moonI: Math.max(0.50, m0.moonI * 1.08),
-        skyTop: 0x091222, skyMid: 0x122036, skyHor: 0x223650,
-        skyStyle: { ...(baseStyle ?? {}), discKind: 'none', discSize: 0, stars: 0.58, horGlow: 0x2c4260, groundCol: 0x101a2a, cloudCol: 0x1a263c, cloudTop: 0x486082, cloudLit: 0x7c543e, cloudCover: 0.14, voxClouds: 0 },
+        bg: 0x0a1324, fog: 0x111f36, fogD: 0.0014,
+        hemiSky: 0x6e84a6, hemiGround: 0x3a4658, hemiI: m0.hemiI * 1.02,
+        key: 0xe2e8f2, keyI: m0.keyI * 0.96,
+        moon: 0xc6d8f2, moonI: Math.max(0.56, m0.moonI * 1.12),
+        skyTop: 0x091224, skyMid: 0x12223a, skyHor: 0x243b58,
+        skyStyle: { ...(baseStyle ?? {}), discKind: 'none', discSize: 0, stars: 0.62, horGlow: 0x304868, groundCol: 0x101c2e, cloudCol: 0x1a2840, cloudTop: 0x526c90, cloudLit: 0x866248, cloudCover: 0.14, voxClouds: 0 },
       };
+      this.moodWork = { ...this.baseMood };
     }
 
     // Grab external parallax vista groups built by temple_vista.ts & farHorizon.ts (actual names: farHorizon_hj, farHorizonGlow_hj, farVoxelSmoke!)
@@ -3221,6 +3225,10 @@ export class TempleSetpiece {
     this.rubbleGroup = buildPhase2RubbleCovers();
     this.rubbleGroup.traverse(o => { if (o instanceof THREE.Mesh) o.castShadow = false; });
     this.fireLight = new SteppedFireLight(V3(-0.6, 3.2, -16.2), 3.4, 22, 1.35);
+    // Localized warm altar brazier firelight visible atop the moonlit cloud sea (only kisses altar stone/braziers, never washes characters!)
+    this.p2AltarFireLight = new THREE.PointLight(0xff9438, 0, 11.5, 1.6);
+    this.p2AltarFireLight.position.set(8.6, 2.2, -8.8);
+    this.group.add(this.p2AltarFireLight);
 
     this.clingGroup.name = 'templePillarClingDebris';
     this.group.add(
@@ -3989,10 +3997,57 @@ export class TempleSetpiece {
       this.p2RimLightN.intensity = s.shiftT >= 12.0 ? 1.0 : 0.0;
     }
 
+    // 6b) Continuous 4-stage color script progression:
+    //     warm orange hall (0..2.4s) -> smoothly cooling climb (2.4..8.5s) -> cold blue-black storm (8.5..12.0s) -> moonlit cold silver + localized altar brazier warmth (12.0..16.0s)!
+    this.applyColorScript(s.shiftT);
+    if (this.p2AltarFireLight) {
+      this.p2AltarFireLight.intensity = s.shiftT >= 12.0 ? 1.65 * smooth((s.shiftT - 12.0) / 0.6) : 0;
+    }
+
     // Hide Phase-1 background minions cleanly during the cinematic setpiece so zero static grunts photobomb close-ups!
     const mins = this.host.minions?.();
     if (mins && mins.length && this.t2Runner.active) {
       for (const m of mins) m.a.root.visible = false;
+    }
+  }
+
+  private applyColorScript(t: number) {
+    if (!this.baseMood || !this.stormDarkMood || !this.cloudInteriorMood || !this.phase2CoolMood || !this.moodWork) return;
+    if (Math.abs(t - this.lastMoodT) < 0.04) return;
+    this.lastMoodT = t;
+    const cA = new THREE.Color(), cB = new THREE.Color();
+    const lerpHex = (a: number, b: number, k: number) => cA.setHex(a).lerp(cB.setHex(b), k).getHex();
+    const lerpNum = (a: number, b: number, k: number) => a + (b - a) * k;
+    const blendMood = (mA: Mood, mB: Mood, k: number) => {
+      const w = this.moodWork!;
+      w.bg = lerpHex(mA.bg, mB.bg, k);
+      w.fog = lerpHex(mA.fog, mB.fog, k);
+      w.fogD = lerpNum(mA.fogD, mB.fogD, k);
+      w.hemiSky = lerpHex(mA.hemiSky, mB.hemiSky, k);
+      w.hemiGround = lerpHex(mA.hemiGround, mB.hemiGround, k);
+      w.hemiI = lerpNum(mA.hemiI, mB.hemiI, k);
+      w.key = lerpHex(mA.key, mB.key, k);
+      w.keyI = lerpNum(mA.keyI, mB.keyI, k);
+      w.moon = lerpHex(mA.moon, mB.moon, k);
+      w.moonI = lerpNum(mA.moonI, mB.moonI, k);
+      w.skyTop = lerpHex(mA.skyTop ?? 0x090c14, mB.skyTop ?? 0x090c14, k);
+      w.skyMid = lerpHex(mA.skyMid ?? 0x101622, mB.skyMid ?? 0x101622, k);
+      w.skyHor = lerpHex(mA.skyHor ?? 0x221a14, mB.skyHor ?? 0x221a14, k);
+      w.skyStyle = k < 0.5 ? mA.skyStyle : mB.skyStyle;
+      applyMood(w);
+    };
+    if (t < 2.2) {
+      blendMood(this.baseMood, this.baseMood, 0);
+    } else if (t < 8.5) {
+      blendMood(this.baseMood, this.stormDarkMood, smooth((t - 2.2) / 6.3));
+    } else if (t < 9.1) {
+      blendMood(this.stormDarkMood, this.cloudInteriorMood, smooth((t - 8.5) / 0.6));
+    } else if (t < 11.7) {
+      blendMood(this.cloudInteriorMood, this.cloudInteriorMood, 0);
+    } else if (t < 12.4) {
+      blendMood(this.cloudInteriorMood, this.phase2CoolMood, smooth((t - 11.7) / 0.7));
+    } else {
+      blendMood(this.phase2CoolMood, this.phase2CoolMood, 0);
     }
   }
 

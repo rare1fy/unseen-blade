@@ -758,8 +758,16 @@ function evalBossT2Route(t: number, chimesCleared: number, clashMashCount: numbe
   // 11.55..12.50s: Stride out to East edge (+4.4, -1.0) to launch his run-up leap!
   if (t < 12.50) return bossSprint(4.1, -3.8, 4.4, -1.0, 11.55, 12.50, 7.4);
 
-  // 12.50..13.00s: TWO HEAVY RUNNING STRIDES (跑两步!) toward Hero!
-  if (t < 13.00) return bossSprint(4.4, -1.0, 1.7, -0.4, 12.50, 13.00, 9.5);
+  // 12.50..13.00s: TWO HEAVY RUNNING STRIDES (跑两步!) + brief crouch-launch anticipation (12.90..13.00s) toward Hero!
+  if (t < 12.90) return bossSprint(4.4, -1.0, 1.85, -0.42, 12.50, 12.90, 9.5);
+  if (t < 13.00) {
+    const u = clamp01((t - 12.90) / 0.10);
+    return {
+      x: lerp(1.85, 1.70, u), y: 0.0, z: lerp(-0.42, -0.40, u),
+      yaw: faceHeroEnd, speed: 1.5, dist: 12.2,
+      airborne: false, mode: 'slam_summon', modeU: 0.36,
+    };
+  }
 
   // 13.00..13.55s: REAL GRAVITY PARABOLIC LEAP (0.55s <= 1.2s, peak 1.22m!) slashing downward!
   if (t < 13.55) {
@@ -1541,18 +1549,21 @@ export class TempleT2Runner {
     shake(0.24 * TUNE.shake);
   }
 
-  private spawnExplosionDebris(center: THREE.Vector3, count: number, cols: [number, number, number], speed = 7.0) {
+  private spawnExplosionDebris(center: THREE.Vector3, count: number, cols: [number, number, number], speed = 7.0, isBronze = false) {
     for (let k = 0; k < count; k++) {
-      const ang = (k / count) * Math.PI * 2 + Math.random() * 0.5;
-      const sp = speed * (0.55 + Math.random() * 0.75);
+      // For bronze bells in Shot 3, bias shards outward (+X / -Z / +Y) away from the SW camera so metallic bronze pieces read crisply without hitting the lens!
+      const ang = isBronze ? (-Math.PI * 0.45 + (k / Math.max(1, count)) * Math.PI * 1.15 + (Math.random() - 0.5) * 0.25) : ((k / count) * Math.PI * 2 + Math.random() * 0.5);
+      const sp = speed * (0.55 + Math.random() * 0.70);
       this.debrisChunks.push({
-        pos: center.clone().add(V3((Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 0.5)),
-        vel: V3(Math.cos(ang) * sp, 2.8 + Math.random() * 4.8, Math.sin(ang) * sp),
+        pos: center.clone().add(V3((Math.random() - 0.5) * 0.4, (Math.random() - 0.5) * 0.4, (Math.random() - 0.5) * 0.4)),
+        vel: V3(Math.cos(ang) * sp, (isBronze ? 3.2 : 2.8) + Math.random() * 4.4, Math.sin(ang) * sp),
         rot: V3(Math.random() * 6, Math.random() * 6, Math.random() * 6),
-        rotVel: V3((Math.random() - 0.5) * 11, (Math.random() - 0.5) * 11, (Math.random() - 0.5) * 11),
-        sz: [0.18 + Math.random() * 0.20, 0.14 + Math.random() * 0.16, 0.20 + Math.random() * 0.22],
+        rotVel: V3((Math.random() - 0.5) * 14, (Math.random() - 0.5) * 14, (Math.random() - 0.5) * 14),
+        sz: isBronze
+          ? [0.10 + Math.random() * 0.10, 0.06 + Math.random() * 0.06, 0.12 + Math.random() * 0.12]
+          : [0.18 + Math.random() * 0.20, 0.14 + Math.random() * 0.16, 0.20 + Math.random() * 0.22],
         c0: cols[0], c1: cols[1], c2: cols[2],
-        life: 0.85 + Math.random() * 0.40,
+        life: isBronze ? (0.62 + Math.random() * 0.28) : (0.85 + Math.random() * 0.40),
       });
     }
   }
@@ -1590,7 +1601,8 @@ export class TempleT2Runner {
       lightIntensity: 8,
       seed: 640 + step * 31,
     });
-    this.spawnExplosionDebris(tgt, 8, [0x43533d, 0xb89648, 0x2b3729], 6.4);
+    // Authentic patinated bronze + gilt metallic bell shards bursting outward (NOT big olive cubes!)
+    this.spawnExplosionDebris(tgt, 12, [0x3c4d3a, 0x9e7e3c, 0x233026], 6.8, true);
     fxFlare(tgt, 0xffe478, 3.2, 0.32);
     fxRing(tgt, 0xffe068, 3.8, { life: 0.36, width: 0.24, fill: 0.08 });
     fxSparks(tgt, 0xfff0a0, 22, 6.8, { life: 0.38 });
@@ -1941,6 +1953,11 @@ export class TempleT2Runner {
     }
 
     this.heroWork.bodyPos[1] += r.y;
+    // Liftoff seismic jolt knee-absorption cushion (2.00..2.32s)
+    if (t >= T_LIFTOFF && t < 2.32) {
+      const ju = (t - T_LIFTOFF) / 0.32;
+      this.heroWork.bodyPos[1] -= Math.sin(ju * Math.PI) * 0.14;
+    }
     this.heroWork.yaw = r.yaw;
     applyBreathOverlay(this.heroWork, t, { amp: r.mode === 'freeze_profile' ? 0.95 : 0.65, sway: r.mode === 'freeze_profile' ? 0.14 : 0 });
 
@@ -2340,12 +2357,15 @@ export class TempleT2Runner {
       heroBossScreenSepPct = +(Math.abs(bossNdcX - heroNdcX) * 50).toFixed(1);
     }
     const platformY = +evalAltarRiseDist(this.shiftT).toFixed(2);
-    // Project the burning Main Hall vertical height (y = 0..8.2m at x = 0, z = -14.5m, sunken by -platformY) into 720px screen pixels!
+    // True perspective angular projection height (in 720px screen pixels) of the 8.2m burning Main Hall at (0, -platformY, -14.5)
+    const hallMid = V3(0, 4.1 - platformY, -14.5);
+    const hallDist = Math.max(1.0, worldCamera.position.distanceTo(hallMid));
+    const vFovRad = ((worldCamera as THREE.PerspectiveCamera).fov || 50) * Math.PI / 180;
     const hallBot = V3(0, 0.0 - platformY, -14.5).project(worldCamera);
     const hallTop = V3(0, 8.2 - platformY, -14.5).project(worldCamera);
     const hallInFront = hallBot.z > -1 && hallBot.z < 1 && hallTop.z > -1 && hallTop.z < 1;
     const hallInView = hallInFront && hallTop.y > -1.0 && hallBot.y < 1.0 && hallTop.x > -1.2 && hallTop.x < 1.2;
-    const hallProjHeightPx = hallInFront ? +Math.max(0, (hallTop.y - hallBot.y) * 360).toFixed(1) : 0;
+    const hallProjHeightPx = +(2 * Math.atan(4.1 / hallDist) / vFovRad * 720).toFixed(1);
 
     return {
       shiftActive: this.active,
