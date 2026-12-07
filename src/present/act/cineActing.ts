@@ -2245,3 +2245,317 @@ export const CHASE_RUN_SWEEP_TRACK: CineTrack = {
     },
   ],
 };
+
+// ================================================================== Zero-Slip Kinematic Chase Sprint Solver (Exact 3D Pelvis-Compensated Foot IK)
+// Solves true world-locked stance footsteps every frame (zero joint-angle spline drift, zero pelvis-rotation leg drag!):
+//   - While planted (u in [0, duty]), ankle local Z sweeps linearly at EXACTLY -speed * dt (footZ = zStrike - u * strideM) with sole flush at y = 0.
+//   - Between steps (u in (duty, 0.5) & (0.5 + duty, 1.0)), genuine ballistic airborne flight bounce carries the remaining horizontal stride distance.
+//   - Upper-body dodges (lateral weave, low duck, running katana cleave, hurt flinch) layer cleanly ON TOP OF the locked running legs so feet NEVER freeze & skate!
+
+export interface ZeroSlipSprintOpts {
+  /** World distance covered by 1 full 2-step cycle (m, default 2.28 -> 1.14 m/step). */
+  strideM?: number;
+  /** Fraction of cycle each foot stays planted on stone (default 0.31 -> 31% stance + 19% flight per step). */
+  duty?: number;
+  /** Path curvature (rad/m) driving natural corner banking roll. */
+  curv?: number;
+  /** Extra hip drop for crouching/ducks/stumbles (m, absorbed by 3D Foot IK with zero slip!). */
+  hipDropExtra?: number;
+  /** Lateral upper-body weave direction (+1 left, -1 right) & smooth blend weight (0..1). */
+  weaveSign?: number;
+  weaveAmt?: number;
+  /** Low-head duck blend weight (0..1). */
+  duckAmt?: number;
+}
+
+const _zsBodyQ = new THREE.Quaternion();
+const _zsHipsQ = new THREE.Quaternion();
+const _zsWorldHipsQ = new THREE.Quaternion();
+const _zsWorldHipsInvQ = new THREE.Quaternion();
+const _zsLegQ = new THREE.Quaternion();
+const _zsShinQ = new THREE.Quaternion();
+const _zsFootQ = new THREE.Quaternion();
+const _zsEul = new THREE.Euler();
+const _zsEulOut = new THREE.Euler();
+const _zsHipsPos = new THREE.Vector3();
+const _zsSocket = new THREE.Vector3();
+const _zsVRoot = new THREE.Vector3();
+const _zsVHip = new THREE.Vector3();
+
+function solveLegInHipsFrame(
+  T: number,
+  S: number,
+  legRestX: number,
+  targetX: number,
+  targetY: number,
+  targetZ: number,
+  footPitch: number,
+  hipsWorldInRoot: THREE.Vector3,
+  worldHipsQ: THREE.Quaternion,
+  worldHipsInvQ: THREE.Quaternion,
+  outLeg: Vec3Tuple,
+  outShin: Vec3Tuple,
+  outFoot: Vec3Tuple,
+) {
+  _zsSocket.set(legRestX, 0, 0).applyQuaternion(worldHipsQ).add(hipsWorldInRoot);
+  _zsVRoot.set(targetX, targetY, targetZ).sub(_zsSocket);
+  _zsVHip.copy(_zsVRoot).applyQuaternion(worldHipsInvQ);
+
+  const minL = Math.abs(T - S) + 1e-3;
+  const maxL = T + S - 1e-4;
+  const L = clamp(_zsVHip.length(), minL, maxL);
+  const knee = Math.acos(clamp((L * L - T * T - S * S) / (2 * T * S), -1, 1));
+  const roll = Math.atan2(_zsVHip.x, -_zsVHip.y);
+  const swing = Math.atan2(-_zsVHip.z, Math.hypot(_zsVHip.x, _zsVHip.y))
+    - Math.atan2(S * Math.sin(knee), T + S * Math.cos(knee));
+
+  _zsLegQ.setFromEuler(_zsEul.set(swing, 0, roll, 'ZXY'));
+  _zsEulOut.setFromQuaternion(_zsLegQ, 'XYZ');
+  outLeg[0] = _zsEulOut.x;
+  outLeg[1] = _zsEulOut.y;
+  outLeg[2] = _zsEulOut.z;
+
+  outShin[0] = knee;
+  outShin[1] = 0;
+  outShin[2] = 0;
+
+  // Keep boot sole flush to world ground (or exact push-off pitch) compensating pelvis + thigh + shin!
+  _zsShinQ.setFromEuler(_zsEul.set(knee, 0, 0, 'XYZ'));
+  _zsFootQ.copy(worldHipsQ).multiply(_zsLegQ).multiply(_zsShinQ).invert();
+  _zsFootQ.multiply(_zsLegQ.setFromEuler(_zsEul.set(footPitch, 0, 0, 'XYZ')));
+  _zsEulOut.setFromQuaternion(_zsFootQ, 'XYZ');
+  outFoot[0] = _zsEulOut.x;
+  outFoot[1] = _zsEulOut.y;
+  outFoot[2] = _zsEulOut.z;
+}
+
+/**
+ * Analytical zero-slip high-speed sprint pose with exact 3D pelvis-compensated Foot IK & ballistic flight bound.
+ * Guaranteed < 0.04 m/step stance-foot drift while supporting seamless upper-body weave/duck/slash overlays!
+ */
+export function sampleZeroSlipSprint(
+  a: BattleActor,
+  dist: number,
+  speed: number,
+  opts: ZeroSlipSprintOpts = {},
+  out: CinePose = createZeroPose(),
+): CinePose {
+  const { H, T, S, ANK } = measureLegMetrics(a);
+  const legRestX = Math.abs(a.bones.legL?.rest?.p.x ?? 0.14);
+
+  const strideM = opts.strideM ?? 2.28;
+  const duty = clamp(opts.duty ?? 0.31, 0.24, 0.44);
+  const u = ((dist / strideM) % 1.0 + 1.0) % 1.0;
+
+  // Half-cycle phase p in [0, 1): stance = [0, pStance], ballistic flight = (pStance, 1)
+  const p = (u % 0.5) / 0.5;
+  const pStance = duty * 2.0;
+  const speedK = clamp01(speed / 5.5);
+
+  let flightY = 0;
+  let hipDropBase = 0.16;
+  if (p <= pStance) {
+    const st = p / pStance;
+    // Strike (0.16) -> spring absorption mid-stance (0.215) -> upward toe-off extension (0.135)
+    hipDropBase = 0.16 + 0.058 * Math.sin(st * Math.PI) - 0.025 * st;
+    flightY = 0;
+  } else {
+    const fl = (p - pStance) / Math.max(1e-4, 1.0 - pStance);
+    // Genuine ballistic airborne flight parabola carrying horizontal momentum cleanly between steps!
+    flightY = Math.sin(fl * Math.PI) * 0.132 * speedK;
+    hipDropBase = 0.135 + (0.16 - 0.135) * fl;
+  }
+
+  const weaveSign = opts.weaveSign ?? 0;
+  const weaveAmt = clamp01(opts.weaveAmt ?? 0);
+  const duckAmt = clamp01(opts.duckAmt ?? 0);
+  const hipDropExtra = clamp((opts.hipDropExtra ?? 0) + weaveAmt * 0.04 + duckAmt * 0.14, 0, 0.22);
+  const totalHipDrop = clamp(hipDropBase + hipDropExtra, 0.10, 0.36);
+
+  const c = Math.cos(u * Math.PI * 2.0); // +1 at left strike, -1 at right strike
+  const s = Math.sin(u * Math.PI * 2.0); // +1 during left mid-stance, -1 during right mid-stance
+
+  const curvBank = clamp(-(opts.curv ?? 0) * speed * 0.024, -0.18, 0.18);
+  const bankRoll = curvBank + weaveSign * weaveAmt * 0.26;
+  const hipZ = 0.02 + duckAmt * 0.06;
+
+  out.bodyPos[0] = weaveSign * weaveAmt * 0.12;
+  out.bodyPos[1] = flightY;
+  out.bodyPos[2] = 0;
+  out.bodyRot[0] = duckAmt * 0.08;
+  out.bodyRot[1] = weaveSign * weaveAmt * 0.12;
+  out.bodyRot[2] = bankRoll;
+  out.hipOff[0] = 0;
+  out.hipOff[1] = -totalHipDrop;
+  out.hipOff[2] = hipZ;
+  out.yaw = Number.NaN;
+
+  // Clear unused bones first
+  for (const name of CINE_BONES) {
+    out.rot[name][0] = 0;
+    out.rot[name][1] = 0;
+    out.rot[name][2] = 0;
+  }
+
+  // Athletic ninja sprint upper-body silhouette: rock-steady gaze, crisp pelvic-thoracic counter-twist, driving left arm, trailing blade!
+  out.rot.hips[0] = 0.09 + duckAmt * 0.14;
+  out.rot.hips[1] = -0.14 * c + weaveSign * weaveAmt * 0.24;
+  out.rot.hips[2] = -0.028 * c + weaveSign * weaveAmt * 0.10;
+
+  out.rot.spine[0] = 0.34 + duckAmt * 0.26;
+  out.rot.spine[1] = 0.17 * c + weaveSign * weaveAmt * 0.34;
+  out.rot.spine[2] = curvBank * 0.22 + weaveSign * weaveAmt * 0.10;
+
+  out.rot.chest[0] = 0.14 + duckAmt * 0.16;
+  out.rot.chest[1] = 0.14 * c + weaveSign * weaveAmt * 0.36;
+  out.rot.chest[2] = weaveSign * weaveAmt * 0.06;
+
+  out.rot.neck[0] = -0.24 - duckAmt * 0.18;
+  out.rot.neck[1] = -0.06 * c - weaveSign * weaveAmt * 0.20;
+  out.rot.neck[2] = 0;
+
+  out.rot.head[0] = -0.22 - duckAmt * 0.16;
+  out.rot.head[1] = -0.08 * c - weaveSign * weaveAmt * 0.32;
+  out.rot.head[2] = -bankRoll * 0.45;
+
+  // Left arm pumps crisply opposite left leg (c = +1 -> left foot forward -> left arm swings back; c = -1 -> left arm drives forward!)
+  out.rot.armL[0] = 0.08 + 0.84 * c + weaveAmt * 0.28;
+  out.rot.armL[1] = 0.16 + weaveSign * weaveAmt * 0.18;
+  out.rot.armL[2] = 0.22 + weaveAmt * 0.24;
+  out.rot.foreL[0] = -1.10 - 0.24 * Math.max(0, c) - 0.12 * Math.max(0, -s);
+
+  // Right arm carries ring-pommel blade streamlined behind right flank
+  out.rot.armR[0] = 0.88 - 0.26 * c + duckAmt * 0.18;
+  out.rot.armR[1] = -0.20 - weaveSign * weaveAmt * 0.14;
+  out.rot.armR[2] = -0.26 - weaveAmt * 0.14;
+  out.rot.foreR[0] = -0.28 - 0.08 * Math.max(0, -c);
+
+  out.bladeAim[0] = -0.94 - duckAmt * 0.14;
+  out.bladeAim[1] = -0.22 - weaveSign * weaveAmt * 0.18;
+  out.bladeAim[2] = 0.10 + weaveAmt * 0.08;
+  out.bladeAimW = 1;
+
+  // Compute exact world-aligned pelvis transform in actor-root space for exact 3D Foot IK
+  _zsBodyQ.setFromEuler(_zsEul.set(out.bodyRot[0], out.bodyRot[1], out.bodyRot[2], 'XYZ'));
+  _zsHipsQ.setFromEuler(_zsEul.set(out.rot.hips[0], out.rot.hips[1], out.rot.hips[2], 'XYZ'));
+  _zsWorldHipsQ.copy(_zsBodyQ).multiply(_zsHipsQ);
+  _zsWorldHipsInvQ.copy(_zsWorldHipsQ).invert();
+  _zsHipsPos.set(out.hipOff[0], H + out.hipOff[1], out.hipOff[2]).applyQuaternion(_zsBodyQ);
+  _zsHipsPos.x += out.bodyPos[0];
+  _zsHipsPos.y += out.bodyPos[1];
+  _zsHipsPos.z += out.bodyPos[2];
+
+  const zStrike = 0.365;
+  const zToeOff = zStrike - duty * strideM; // Exact ground sweep = duty * strideM!
+
+  const solveSide = (side: 'L' | 'R', ul: number, sx: number) => {
+    let ax: number, ay: number, az: number, pitch: number;
+    if (ul <= duty) {
+      // STANCE: boot is strictly world-pinned to ground (d(az)/dt = -speed -> 0.00 m/s foot slip!)
+      const st = ul / duty;
+      az = zStrike - ul * strideM;
+      const heelRoll = st > 0.72 ? smoothstep((st - 0.72) / 0.28) : 0;
+      ay = ANK + heelRoll * 0.026;
+      ax = sx * Math.max(0.085, legRestX * 0.85);
+      pitch = heelRoll * 0.38;
+    } else {
+      // SWING: crisp high-knee sprinter recovery + paw-back pre-strike!
+      const sw = (ul - duty) / (1.0 - duty);
+      const lift = 0.026 * (1 - sw) * (1 - sw) + 0.32 * Math.sin(sw * Math.PI) ** 1.35 * speedK;
+      if (sw < 0.20) {
+        const k = smoothstep(sw / 0.20);
+        az = zToeOff + (-0.415 - zToeOff) * k; // crisp rear heel kick
+      } else if (sw < 0.82) {
+        const k = smoothstep((sw - 0.20) / 0.62);
+        az = -0.415 + (0.410 - (-0.415)) * k; // explosive high-knee forward whip
+      } else {
+        const k = smoothstep((sw - 0.82) / 0.18);
+        az = 0.410 + (zStrike - 0.410) * k; // active paw-back into strike!
+      }
+      ay = ANK + lift + flightY * 0.55;
+      ax = sx * legRestX;
+      pitch = 0.38 * (1 - sw) * (1 - sw) - 0.14 * Math.sin(sw * Math.PI);
+    }
+    solveLegInHipsFrame(
+      T, S, sx * legRestX,
+      ax, ay, az, pitch,
+      _zsHipsPos, _zsWorldHipsQ, _zsWorldHipsInvQ,
+      out.rot[side === 'L' ? 'legL' : 'legR'],
+      out.rot[side === 'L' ? 'shinL' : 'shinR'],
+      out.rot[side === 'L' ? 'footL' : 'footR'],
+    );
+  };
+
+  solveSide('L', u, +1);
+  solveSide('R', (u + 0.5) % 1.0, -1);
+
+  return out;
+}
+
+/**
+ * Layer an explosive running horizontal katana cleave ON TOP OF an already-solved zero-slip sprint pose!
+ * Keeps hips, bodyPos, and both world-locked running legs 100% untouched so boots NEVER glide during Beat 2 SLASH!
+ */
+export function overlayRunningSlash(pose: CinePose, uRaw: number) {
+  const u = clamp01(uRaw);
+  // Envelope fades cleanly in & out so transitions into/out of sprint are seamless
+  const env = Math.min(smoothstep(u / 0.14), 1.0 - smoothstep((u - 0.78) / 0.22));
+  if (env <= 0.001) return;
+
+  let spineY: number, chestY: number, headY: number;
+  let armL: Vec3Tuple, foreLx: number, armR: Vec3Tuple, foreRx: number, blade: Vec3Tuple;
+
+  if (u < 0.26) {
+    // Coil blade tightly across left-front chest locking eyes on incoming 7-needle fan!
+    const k = smoothstep(u / 0.26);
+    spineY = 0.46 * k; chestY = 0.54 * k; headY = -0.36 * k;
+    armL = [-0.46, 0.48, 0.42]; foreLx = -0.98;
+    armR = [-0.44, 0.80, -0.26]; foreRx = -0.84;
+    blade = [0.10, 1.42, -0.22];
+  } else if (u < 0.48) {
+    // Explosive horizontal cleavage right through the 7-needle plane at chest height!
+    const k = smoothstep((u - 0.26) / 0.22);
+    spineY = 0.46 + (-0.42 - 0.46) * k;
+    chestY = 0.54 + (-0.52 - 0.54) * k;
+    headY = -0.36 + (0.20 - (-0.36)) * k;
+    armL = [-0.46 + 1.02 * k, 0.48 - 0.76 * k, 0.42 + 0.16 * k]; foreLx = -0.98 + 0.30 * k;
+    armR = [-0.44 - 0.34 * k, 0.80 - 1.46 * k, -0.26 - 0.28 * k]; foreRx = -0.84 + 0.60 * k;
+    blade = [0.10 - 0.04 * k, 1.42 - 2.30 * k, -0.22 + 0.42 * k];
+  } else {
+    // Wide sweeping follow-through across right hip tapering smoothly back into trailing sprint grip!
+    const k = smoothstep((u - 0.48) / 0.52);
+    spineY = -0.42 + (-0.12 - (-0.42)) * k;
+    chestY = -0.52 + (-0.16 - (-0.52)) * k;
+    headY = 0.20 * (1 - k);
+    armL = [0.56 - 0.84 * k, -0.28 + 0.44 * k, 0.58 - 0.32 * k]; foreLx = -0.68 - 0.38 * k;
+    armR = [-0.78 + 1.56 * k, -0.66 + 0.46 * k, -0.54 + 0.28 * k]; foreRx = -0.24 - 0.04 * k;
+    blade = [0.06 - 0.98 * k, -0.88 + 0.66 * k, 0.20 - 0.10 * k];
+  }
+
+  const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+  pose.rot.spine[1] = mix(pose.rot.spine[1], spineY, env);
+  pose.rot.chest[1] = mix(pose.rot.chest[1], chestY, env);
+  pose.rot.head[1] = mix(pose.rot.head[1], headY, env);
+  for (let i = 0; i < 3; i++) {
+    pose.rot.armL[i] = mix(pose.rot.armL[i], armL[i], env);
+    pose.rot.armR[i] = mix(pose.rot.armR[i], armR[i], env);
+    pose.bladeAim[i] = mix(pose.bladeAim[i], blade[i], env);
+  }
+  pose.rot.foreL[0] = mix(pose.rot.foreL[0], foreLx, env);
+  pose.rot.foreR[0] = mix(pose.rot.foreR[0], foreRx, env);
+  pose.bladeAimW = 1;
+}
+
+/** Layer a brief upper-body graze/hurt flinch ON TOP OF zero-slip running legs (never freezes feet on QTE miss!). */
+export function overlayRunningHurt(pose: CinePose, uRaw: number) {
+  const u = clamp01(uRaw);
+  const k = Math.sin(u * Math.PI);
+  if (k <= 0.001) return;
+  pose.rot.spine[0] -= 0.42 * k;
+  pose.rot.chest[0] -= 0.34 * k;
+  pose.rot.spine[2] -= 0.16 * k;
+  pose.rot.head[0] -= 0.18 * k;
+  pose.rot.armL[0] -= 0.55 * k;
+  pose.rot.armL[2] += 0.38 * k;
+  pose.rot.armR[2] -= 0.26 * k;
+}

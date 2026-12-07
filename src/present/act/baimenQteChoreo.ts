@@ -18,19 +18,16 @@ import {
   applyBreathOverlay,
   createZeroPose,
   sampleCineTrack,
+  sampleZeroSlipSprint,
+  overlayRunningSlash,
+  overlayRunningHurt,
   CHASE_PUSHOFF_TRACK,
-  CHASE_SPRINT_TRACK,
   CHASE_SKID_TURN_TRACK,
-  CHASE_SIDESTEP_L_TRACK,
-  CHASE_SIDESTEP_R_TRACK,
-  CHASE_DUCK_TRACK,
   CHASE_SLIDE_TRACK,
-  CHASE_SLAB_HOP_TRACK,
   CHASE_VAULT_TRACK,
   CHASE_PARAPET_LEAP_TRACK,
   CHASE_FLOE_STEP_TRACK,
   CHASE_ROLL_SPRINT_TRACK,
-  CHASE_RUN_SWEEP_TRACK,
   type CinePose,
   type CineTrack,
 } from './cineActing';
@@ -724,6 +721,32 @@ export interface BaimenBeatTelemetry {
   beat4Hit: boolean | null;
 }
 
+export interface BaimenHazardAnchor {
+  id: string;
+  tContact: number;
+  x: number;
+  z: number;
+  yaw: number;
+  fwdX: number;
+  fwdZ: number;
+  rightX: number;
+  rightZ: number;
+}
+
+export interface BaimenHazardMap {
+  eastBoulder: BaimenHazardAnchor;
+  eastBreach: BaimenHazardAnchor;
+  neWaterArch: BaimenHazardAnchor;
+  northBeam: BaimenHazardAnchor;
+  northFan: BaimenHazardAnchor;
+  nwTakeoff: BaimenHazardAnchor;
+  nwFloe: BaimenHazardAnchor;
+  westMerlonA: BaimenHazardAnchor;
+  westLintelB: BaimenHazardAnchor;
+  southRaft1: BaimenHazardAnchor;
+  southRaft2: BaimenHazardAnchor;
+}
+
 export class BaimenQteChoreo {
   readonly group = new THREE.Group();
   private heroCtrl = new CineActorController();
@@ -731,7 +754,7 @@ export class BaimenQteChoreo {
   private workHeroPose: CinePose = createZeroPose();
   private workBossPose: CinePose = createZeroPose();
 
-  // Single-draw-call batch for shimmering silver/ice needle projectiles (Omen dam needles + Beat 3 7-needle fan!)
+  // Single-draw-call batch for shimmering silver/ice needle projectiles (Omen dam needles + Beat-2 7-needle fan!)
   private needleBatch: VoxelBoxBatch;
   private beat1AfterimageT = 0;
   private beat3SlashFired = false;
@@ -742,6 +765,8 @@ export class BaimenQteChoreo {
   private hurtDur = 0.36;
   private dodgeFxMask = 0;
   private slideSprayT = 0;
+  private breachGeyserT = 0;
+  private lastStepIdx = -1;
 
   readonly outcomes: BaimenBeatTelemetry = {
     beat1Hit: null,
@@ -779,6 +804,8 @@ export class BaimenQteChoreo {
     this.hurtTimer = 0;
     this.dodgeFxMask = 0;
     this.slideSprayT = 0;
+    this.breachGeyserT = 0;
+    this.lastStepIdx = -1;
     this.outcomes.beat1Hit = null;
     this.outcomes.beat2Hit = null;
     this.outcomes.beat3Hit = null;
@@ -883,84 +910,58 @@ export class BaimenQteChoreo {
     shake(0.46 * TUNE.shake);
   }
 
-  /** Update 3D shimmering needle projectiles (Omen dam needles + North/West pinned barrages + Beat-2 7-needle cyan-silver fan!). */
-  private updateProjectiles(t: number, dt: number, heroPos: THREE.Vector3, bossPos: THREE.Vector3) {
+  /** Update 3D shimmering needle projectiles — ONLY the 2 crystal-clear causal volleys (Omen Ice-Dam sabotage + Beat-2 7-needle glowing fan)! */
+  private updateProjectiles(
+    t: number,
+    dt: number,
+    heroPos: THREE.Vector3,
+    bossPos: THREE.Vector3,
+    hazards?: BaimenHazardMap,
+  ) {
     this.needleBatch.reset();
 
-    // Helper: draw one flying/pinned cyan-silver needle row
-    const pushPinnedRow = (
-      tFly0: number, tImpact: number, tEnd: number,
-      srcX: number, srcZ: number,
-      pts: ReadonlyArray<readonly [number, number]>,
-    ) => {
-      if (t < tFly0 || t > tEnd) return;
-      for (let i = 0; i < pts.length; i++) {
-        const [tx, tz] = pts[i];
-        const delay = i * 0.04;
-        if (t < tImpact + delay) {
-          const u = clamp01((t - (tFly0 + delay)) / Math.max(0.08, tImpact - tFly0));
-          const x = lerp(srcX, tx, u);
-          const y = lerp(1.55, 0.25, u) + Math.sin(u * Math.PI) * 0.28;
-          const z = lerp(srcZ, tz, u);
-          this.needleBatch.push(x, y, z, 0.045, 0.045, 0.44, 0xf0fdff);
-          this.needleBatch.push(x, y + 0.04, z - 0.36, 0.028, 0.028, 0.28, 0x6cd8f8);
-        } else {
-          // Sticking upright in the wet stone bricks with faint ice-cyan gleam!
-          this.needleBatch.push(tx, 0.34, tz, 0.036, 0.34, 0.036, 0xe8fbff);
-          this.needleBatch.push(tx, 0.66, tz, 0.055, 0.08, 0.055, 0x76e0ff);
-        }
-      }
-    };
-
-    // 1) Omen (0.32..0.84s): 3 silver needles flicked by Feng Han straight into NE Ice-Dam!
-    if (t >= 0.32 && t <= 0.84) {
-      const u = clamp01((t - 0.32) / 0.46);
-      const sx = bossPos.x, sy = 1.45, sz = bossPos.z;
+    // 1) Omen (0.32..0.82s): 3 bold glowing silver needles flicked by Feng Han straight into NE Ice-Dam!
+    if (t >= 0.32 && t <= 0.82) {
+      const u = clamp01((t - 0.32) / 0.45);
+      const sx = bossPos.x, sy = 1.48, sz = bossPos.z;
       const ex = 14.4, ey = 1.35, ez = -15.9;
       for (let k = -1; k <= 1; k++) {
-        const uk = clamp01(u - Math.abs(k) * 0.06);
+        const uk = clamp01(u - Math.abs(k) * 0.05);
         const x = lerp(sx, ex + k * 0.48, uk);
         const y = lerp(sy, ey + k * 0.28, uk);
         const z = lerp(sz, ez, uk);
-        this.needleBatch.push(x, y, z, 0.048, 0.048, 0.46, 0xecfbff);
-        this.needleBatch.push(x, y, z + 0.52, 0.028, 0.028, 0.32, 0x7ce4ff);
+        this.needleBatch.push(x, y, z, 0.062, 0.062, 0.56, 0xf2feff);
+        this.needleBatch.push(x, y, z + 0.56, 0.036, 0.036, 0.40, 0x7ce4ff);
       }
     }
 
-    // 2) North Needle Barrage #1 (5.80..7.15s): pins right beside her left flank ahead as she jukes RIGHT (6.05..6.65s)!
-    pushPinnedRow(5.80, 6.08, 7.25, bossPos.x, bossPos.z, [
-      [5.5, -5.0], [4.5, -4.8], [3.6, -4.6], [2.8, -4.5],
-    ]);
-
-    // 3) North Needle Barrage #2 (6.65..7.95s): pins right beside her right flank ahead as she jukes LEFT (6.90..7.45s)!
-    pushPinnedRow(6.65, 6.92, 8.05, bossPos.x, bossPos.z, [
-      [2.0, -6.7], [1.2, -6.6], [0.4, -6.6], [-0.4, -6.5],
-    ]);
-
-    // 4) Mid-North ★ Beat 2 SLASH (7.80..8.85s): Feng Han's 7-needle cyan-silver fan sealing the corridor ahead!
-    if (t >= 7.80 && t <= 8.85 && !this.beat3Shattered) {
-      const u = clamp01((t - 7.80) / 0.65);
-      const sx = bossPos.x, sy = 1.55, sz = bossPos.z;
-      const tx = heroPos.x - 0.65, ty = 1.18, tz = heroPos.z - 0.10;
+    // 2) Mid-North ★ Beat 2 SLASH (7.75..8.90s): Feng Han hurls a bold luminous 7-needle cyan-white fan straight into her lane!
+    //    Visibly curves from Feng Han's outstretched sleeve on Tower Podium straight at CHASE_HAZARDS.northFan at exact chest height (y = 1.15m)!
+    if (t >= 7.75 && t <= 8.90 && !this.beat3Shattered) {
+      const u = clamp01((t - 7.75) / 0.72); // Arrives at exact chest plane right at t = 8.47s!
+      const sx = bossPos.x, sy = 1.56, sz = bossPos.z;
+      const fan = hazards?.northFan;
+      const tx = fan ? fan.x : heroPos.x - 0.55;
+      const tz = fan ? fan.z : heroPos.z;
+      const rX = fan ? fan.rightX : 0;
+      const rZ = fan ? fan.rightZ : -1;
+      const fX = fan ? fan.fwdX : -1;
+      const fZ = fan ? fan.fwdZ : 0;
+      const ty = 1.15;
       for (let k = -3; k <= 3; k++) {
         const spread = k * 0.38;
-        const x = lerp(sx, tx + spread * 0.72, u) + spread * Math.sin(u * Math.PI) * 0.42;
-        const y = lerp(sy, ty + Math.abs(k) * 0.07, u) + Math.sin(u * Math.PI) * 0.16;
-        const z = lerp(sz, tz + spread * 0.22, u);
-        this.needleBatch.push(x, y, z, 0.058, 0.058, 0.58, 0xf4feff);
-        this.needleBatch.push(x - 0.08, y + 0.02, z - 0.48, 0.036, 0.036, 0.38, 0x6cd8f8);
+        const arcOut = Math.sin(u * Math.PI) * 0.45;
+        const x = lerp(sx, tx + rX * spread, u) + fX * (Math.abs(k) * 0.10 - arcOut * 0.2);
+        const y = lerp(sy, ty + (k & 1 ? 0.08 : -0.05), u) + Math.sin(u * Math.PI) * 0.22;
+        const z = lerp(sz, tz + rZ * spread, u) + fZ * (Math.abs(k) * 0.10 - arcOut * 0.2);
+        const dx = (tx + rX * spread) - sx;
+        const dz = (tz + rZ * spread) - sz;
+        const dl = Math.hypot(dx, dz) || 1;
+        const ux = dx / dl, uz = dz / dl;
+        this.needleBatch.push(x, y, z, 0.08 + Math.abs(ux) * 0.28, 0.075, 0.08 + Math.abs(uz) * 0.28, 0xf6feff);
+        this.needleBatch.push(x - ux * 0.42, y + 0.02, z - uz * 0.42, 0.048 + Math.abs(ux) * 0.22, 0.048, 0.048 + Math.abs(uz) * 0.22, 0x6cd8f8);
       }
     }
-
-    // 5) West Rampart Needle Barrage #3 (12.30..13.70s): pins into West bricks ahead as she jukes RIGHT (12.55..13.15s)!
-    pushPinnedRow(12.30, 12.60, 13.80, bossPos.x, bossPos.z, [
-      [-16.4, -6.2], [-16.5, -5.1], [-16.4, -4.0], [-16.5, -2.9],
-    ]);
-
-    // 6) South Apron Needle Barrage #4 (15.95..17.35s): streaks across South Apron ahead as she ducks low (16.20..16.85s)!
-    pushPinnedRow(15.95, 16.25, 17.35, bossPos.x, bossPos.z, [
-      [-4.2, 13.4], [-2.8, 13.6], [-1.4, 13.7], [0.0, 13.5],
-    ]);
 
     this.needleBatch.commit();
 
@@ -988,70 +989,159 @@ export class BaimenQteChoreo {
     boss: BattleActor | null,
     heroRoute: { x: number; y: number; z: number; yaw: number; speed?: number; dist?: number; curv?: number; airborne?: boolean },
     bossRoute: { x: number; y: number; z: number; yaw: number },
-    opts: { frozen?: boolean; qteActive?: boolean; shiftDur?: number } = {},
+    opts: { frozen?: boolean; qteActive?: boolean; shiftDur?: number; hazards?: BaimenHazardMap } = {},
   ) {
     if (this.hurtTimer > 0) this.hurtTimer = Math.max(0, this.hurtTimer - dt);
 
     const shiftDur = opts.shiftDur ?? 22.85;
+    const hz = opts.hazards;
     const heroWorldPos = V3(heroRoute.x, heroRoute.y, heroRoute.z);
     const bossWorldPos = V3(bossRoute.x, bossRoute.y, bossRoute.z);
-    this.updateProjectiles(t, dt, heroWorldPos, bossWorldPos);
+    this.updateProjectiles(t, dt, heroWorldPos, bossWorldPos, hz);
 
-    // Tactile ground/splash/spark feedback synced to each automatic dodge & stunt!
-    if (t >= 2.55) this.fireOnce(0, () => {
-      this.iceFx.burstShards(V3(16.6, 0.65, -1.8), { count: 10, speed: 3.6, up: 2.8, spread: 0.65, size: 0.08, floorY: 0.04 });
-      fxRing(V3(16.6, 0.08, -1.8), 0x9ceeff, 1.9, { life: 0.36, width: 0.18, fill: 0.06 });
-      cue('iceShatter', 0.72);
+    // Subtle tactile wet-stone boot splash on every real grounded foot-strike during zero-slip sprint!
+    const dist = heroRoute.dist ?? 0;
+    const inGroundedSprint = t >= 1.38 && t < 18.65
+      && !(t >= 3.64 && t < 4.16)
+      && !(t >= 4.86 && t < 5.62)
+      && !(t >= 6.48 && t < 7.06)
+      && !(t >= 10.70 && t < 11.75)
+      && !(t >= 14.50 && t < 15.20)
+      && !(t >= 17.30 && t < 18.65);
+    if (inGroundedSprint && !opts.frozen) {
+      const stepIdx = Math.floor(dist / 1.14); // 1 step = half of strideM = 2.28m
+      if (stepIdx > this.lastStepIdx && this.lastStepIdx >= 0) {
+        this.waterSplash.emitSplash(V3(heroRoute.x, 0.05, heroRoute.z), {
+          count: 2, speed: 1.6, up: 1.4, spread: 0.16, waterY: 0.01,
+        });
+      }
+      this.lastStepIdx = stepIdx;
+    }
+
+    // Causal hazard telegraphs & exact-coordinate impact feedback synced to CHASE_HAZARDS!
+    // 1a) East Glacial Boulder first bounce telegraph on walkway ahead (2.15s)
+    if (t >= 2.15 && hz) this.fireOnce(0, () => {
+      const b = hz.eastBoulder;
+      const bx = lerp(15.5, b.x + b.rightX * 0.96, 0.56);
+      const bz = lerp(-15.0, b.z + b.rightZ * 0.96, 0.56);
+      this.iceFx.burstShards(V3(bx, 0.45, bz), { count: 8, speed: 3.0, up: 2.5, spread: 0.55, size: 0.075, floorY: 0.04 });
+      fxRing(V3(bx, 0.08, bz), 0x9ceeff, 1.7, { life: 0.34, width: 0.16, fill: 0.06 });
+      cue('iceShatter', 0.65);
     });
-    if (t >= 3.55) this.fireOnce(1, () => {
-      dustBlocks(V3(heroRoute.x, 0.06, heroRoute.z), 5);
-      this.waterSplash.emitSplash(V3(heroRoute.x, 0.08, heroRoute.z), { count: 6, speed: 2.2, up: 2.4, waterY: 0.02 });
+    // 1b) East Glacial Boulder slams behind her right heel after left-weave (2.90s)
+    if (t >= 2.90 && hz) this.fireOnce(1, () => {
+      const b = hz.eastBoulder;
+      const bx = b.x + b.rightX * 0.96, bz = b.z + b.rightZ * 0.96;
+      this.iceFx.burstShards(V3(bx, 0.65, bz), { count: 12, speed: 3.8, up: 2.8, spread: 0.65, size: 0.085, floorY: 0.04 });
+      fxRing(V3(bx, 0.08, bz), 0x9ceeff, 2.0, { life: 0.36, width: 0.18, fill: 0.06 });
+      cue('iceShatter', 0.78);
     });
-    if (t >= 3.95) this.fireOnce(2, () => {
-      this.waterSplash.emitSplash(V3(heroRoute.x, 0.08, heroRoute.z), { count: 6, speed: 2.4, up: 2.6, waterY: 0.02 });
-    });
-    // NE corner slide spray wake (4.80..5.48s)
-    if (t >= 4.80 && t <= 5.48 && this.outcomes.beat1Hit !== false) {
+    // 2) East Flooded Floor Breach active vertical water geyser telegraph (2.85..4.35s)
+    if (t >= 2.85 && t <= 4.35 && hz) {
+      this.breachGeyserT -= dt;
+      if (this.breachGeyserT <= 0) {
+        this.breachGeyserT = 0.15;
+        const eb = hz.eastBreach;
+        this.waterSplash.emitSplash(V3(eb.x, 0.12, eb.z), { count: 5, speed: 2.0, up: 3.8, spread: 0.75, waterY: 0.02 });
+      }
+      this.fireOnce(2, () => {
+        const eb = hz.eastBreach;
+        fxRing(V3(eb.x, 0.08, eb.z), 0x9ceeff, 2.2, { life: 0.45, width: 0.22, fill: 0.08 });
+        cue('splash', 0.75);
+      });
+    }
+    // 3) ★ Beat 1 NE Water Arch power-slide spray wake (4.90..5.55s)
+    if (t >= 4.90 && t <= 5.55 && this.outcomes.beat1Hit !== false) {
       this.slideSprayT -= dt;
       if (this.slideSprayT <= 0) {
-        this.slideSprayT = 0.11;
-        this.waterSplash.emitSplash(heroWorldPos.clone().setY(0.10), { count: 5, speed: 2.8, up: 2.4, spread: 0.35, waterY: 0.02 });
+        this.slideSprayT = 0.10;
+        this.waterSplash.emitSplash(heroWorldPos.clone().setY(0.10), { count: 6, speed: 2.9, up: 2.5, spread: 0.35, waterY: 0.02 });
       }
     }
-    if (t >= 6.10) this.fireOnce(3, () => {
-      fxSparks(V3(4.5, 0.25, -4.8), 0x9ceeff, 8, 3.6, { life: 0.28 });
+    // 4a) North Watchtower Gate Beam SLAMS onto stone bolster (6.12s -> 0.56s telegraph before vault!)
+    if (t >= 6.12 && hz) this.fireOnce(3, () => {
+      const nb = hz.northBeam;
+      dustBlocks(V3(nb.x, 0.10, nb.z), 9);
+      this.iceFx.burstShards(V3(nb.x, 0.75, nb.z), { count: 8, speed: 2.8, up: 2.2, spread: 0.8, size: 0.07, floorY: 0.04 });
+      cue('boom', 0.62);
+      shake(0.24 * TUNE.shake);
     });
-    if (t >= 6.94) this.fireOnce(4, () => {
-      fxSparks(V3(0.6, 0.25, -6.6), 0x9ceeff, 8, 3.6, { life: 0.28 });
+    // 4b) One-hand vault palm contact puff right on top of North Gate Beam (6.68s)
+    if (t >= 6.68 && hz) this.fireOnce(4, () => {
+      const nb = hz.northBeam;
+      fxSparks(V3(nb.x, 0.92, nb.z), 0xc8f4ff, 6, 2.8, { life: 0.26 });
+      dustBlocks(V3(nb.x, 0.76, nb.z), 4);
     });
-    if (t >= 8.05) this.fireOnce(5, () => {
-      dustBlocks(V3(heroRoute.x, 0.05, heroRoute.z), 6);
-      this.waterSplash.emitSplash(V3(heroRoute.x, 0.08, heroRoute.z), { count: 7, speed: 2.5, up: 2.4, waterY: 0.02 });
+    // 5a) Feng Han hand-glint telegraph launching 7-needle fan (7.75s)
+    if (t >= 7.75) this.fireOnce(5, () => {
+      fxFlare(V3(bossRoute.x, 1.56, bossRoute.z), 0xa8f2ff, 2.4, 0.32);
+      cue('iceShatter', 0.58);
     });
-    if (!opts.qteActive && t >= 8.40 && !this.beat3Shattered) {
+    // 5b) ★ Beat 2 fallback shatter when frozen/no-QTE
+    if (!opts.qteActive && t >= 8.46 && !this.beat3Shattered) {
       this.fireBeat3NeedleShatter(hero, heroWorldPos);
     }
-    if (t >= 11.25) this.fireOnce(6, () => {
-      this.waterSplash.emitSplash(V3(-14.8, 0.08, -16.0), { count: 14, speed: 3.6, up: 4.0, spread: 0.9, waterY: -0.15 });
-      fxRing(V3(-14.8, 0.04, -16.0), 0xc4f4ff, 1.8, { life: 0.44, width: 0.22, fill: 0.07 });
-      cue('splash', 0.85);
+    // 6a) ★ Beat 3 NW Corner breach washout + rising ice floe water ring telegraph (9.75s)
+    if (t >= 9.75 && hz) this.fireOnce(6, () => {
+      const fl = hz.nwFloe;
+      fxRing(V3(fl.x, 0.02, fl.z), 0xc4f4ff, 2.4, { life: 0.55, width: 0.26, fill: 0.08 });
+      this.waterSplash.emitSplash(V3(fl.x, 0.06, fl.z), { count: 10, speed: 2.8, up: 3.4, spread: 0.9, waterY: -0.15 });
+      cue('splash', 0.78);
     });
-    if (t >= 12.62) this.fireOnce(7, () => {
-      fxSparks(V3(-16.4, 0.25, -4.8), 0x9ceeff, 8, 3.6, { life: 0.28 });
+    // 6b) ★ Beat 3 exact boot touchdown on NW Ice Floe (11.22s!)
+    if (t >= 11.22 && hz) this.fireOnce(7, () => {
+      const fl = hz.nwFloe;
+      this.waterSplash.emitSplash(V3(fl.x, 0.08, fl.z), { count: 14, speed: 3.6, up: 4.0, spread: 0.9, waterY: -0.15 });
+      fxRing(V3(fl.x, 0.04, fl.z), 0xc4f4ff, 1.9, { life: 0.44, width: 0.22, fill: 0.07 });
+      cue('splash', 0.88);
     });
-    if (t >= 14.95) this.fireOnce(8, () => {
+    // 7a) West Battlement Merlon Block A pushed off outer West wall (11.98s splash -> 12.35s slam dust!)
+    if (t >= 11.98 && hz) this.fireOnce(8, () => {
+      const m = hz.westMerlonA;
+      this.waterSplash.emitSplash(V3(m.x + m.rightX * 2.5, 1.2, m.z + m.rightZ * 2.5), { count: 10, speed: 3.2, up: 3.0, spread: 0.7, waterY: 0.02 });
+    });
+    if (t >= 12.35 && hz) this.fireOnce(9, () => {
+      const m = hz.westMerlonA;
+      const mx = m.x + m.rightX * 0.96, mz = m.z + m.rightZ * 0.96;
+      dustBlocks(V3(mx, 0.12, mz), 8);
+      this.iceFx.burstShards(V3(mx, 0.55, mz), { count: 7, speed: 2.8, up: 2.2, spread: 0.55, size: 0.07, floorY: 0.04 });
+      cue('boom', 0.58);
+      shake(0.22 * TUNE.shake);
+    });
+    // 7b) West Battlement Lintel B pushed off outer West wall (13.58s splash -> 13.95s dead-center slam!)
+    if (t >= 13.58 && hz) this.fireOnce(10, () => {
+      const lb = hz.westLintelB;
+      this.waterSplash.emitSplash(V3(lb.x + lb.rightX * 2.4, 1.2, lb.z + lb.rightZ * 2.4), { count: 10, speed: 3.2, up: 3.0, spread: 0.7, waterY: 0.02 });
+    });
+    if (t >= 13.95 && hz) this.fireOnce(11, () => {
+      const lb = hz.westLintelB;
+      dustBlocks(V3(lb.x, 0.12, lb.z), 9);
+      fxRing(V3(lb.x, 0.08, lb.z), 0x9ceeff, 1.8, { life: 0.36, width: 0.18, fill: 0.06 });
+      cue('boom', 0.62);
+      shake(0.24 * TUNE.shake);
+    });
+    if (t >= 14.88) this.fireOnce(12, () => {
       dustBlocks(V3(heroRoute.x, 0.05, heroRoute.z), 7);
-      this.waterSplash.emitSplash(V3(heroRoute.x, 0.08, heroRoute.z), { count: 8, speed: 2.8, up: 2.6, waterY: 0.02 });
+      this.waterSplash.emitSplash(V3(heroRoute.x, 0.08, heroRoute.z), { count: 7, speed: 2.6, up: 2.4, waterY: 0.02 });
     });
-    if (t >= 17.85) this.fireOnce(9, () => {
-      this.waterSplash.emitSplash(V3(2.2, 0.06, 6.0), { count: 10, speed: 3.0, up: 3.4, spread: 0.65, waterY: -0.1 });
-      fxRing(V3(2.2, 0.02, 6.0), 0xb8eeff, 1.4, { life: 0.38, width: 0.18, fill: 0.06 });
+    // 8) South Channel Rafts 1 & 2 rise telegraph (16.30s) + exact boot touchdown splashes (17.72s & 18.22s!)
+    if (t >= 16.30 && hz) this.fireOnce(13, () => {
+      for (const rf of [hz.southRaft1, hz.southRaft2]) {
+        fxRing(V3(rf.x, 0.02, rf.z), 0xb8eeff, 1.8, { life: 0.48, width: 0.22, fill: 0.07 });
+      }
       cue('splash', 0.72);
     });
-    if (t >= 18.35) this.fireOnce(10, () => {
-      this.waterSplash.emitSplash(V3(0.0, 0.06, 3.6), { count: 10, speed: 3.0, up: 3.4, spread: 0.65, waterY: -0.1 });
-      fxRing(V3(0.0, 0.02, 3.6), 0xb8eeff, 1.4, { life: 0.38, width: 0.18, fill: 0.06 });
-      cue('splash', 0.72);
+    if (t >= 17.72 && hz) this.fireOnce(14, () => {
+      const rf = hz.southRaft1;
+      this.waterSplash.emitSplash(V3(rf.x, 0.06, rf.z), { count: 11, speed: 3.0, up: 3.4, spread: 0.65, waterY: -0.1 });
+      fxRing(V3(rf.x, 0.02, rf.z), 0xb8eeff, 1.5, { life: 0.38, width: 0.18, fill: 0.06 });
+      cue('splash', 0.78);
+    });
+    if (t >= 18.22 && hz) this.fireOnce(15, () => {
+      const rf = hz.southRaft2;
+      this.waterSplash.emitSplash(V3(rf.x, 0.06, rf.z), { count: 11, speed: 3.0, up: 3.4, spread: 0.65, waterY: -0.1 });
+      fxRing(V3(rf.x, 0.02, rf.z), 0xb8eeff, 1.5, { life: 0.38, width: 0.18, fill: 0.06 });
+      cue('splash', 0.78);
     });
     if (!opts.qteActive && t >= 19.50 && !this.beat4SlashFired) {
       this.fireBeat4WaveSplitSlash(hero, heroWorldPos);
@@ -1101,103 +1191,96 @@ export class BaimenQteChoreo {
     let clipId = 'chase_sprint';
     let blendDur = 0.06;
 
-    if (this.hurtTimer > 0) {
-      clipId = 'hurt';
-      blendDur = 0.05;
-      const u = 1.0 - this.hurtTimer / this.hurtDur;
-      sampleCineTrack(hero, HERO_HURT_TRACK, u, this.workHeroPose);
-    } else if (t < 1.38) {
+    if (t < 1.38) {
       clipId = 'chase_pushoff';
       blendDur = 0.08;
       const u = t < 0.78 ? (t / 0.78) * 0.25 : 0.25 + ((t - 0.78) / 0.60) * 0.75;
       sampleCineTrack(hero, CHASE_PUSHOFF_TRACK, clamp01(u), this.workHeroPose);
-    } else if (t >= 2.35 && t < 3.00) {
-      // Dodge 1: Sidestep LEFT past crashing glacial ice boulder!
-      clipId = 'dodge_boulder_L';
-      sampleCineTrack(hero, CHASE_SIDESTEP_L_TRACK, clamp01((t - 2.35) / 0.65), this.workHeroPose);
-    } else if (t >= 3.45 && t < 4.30) {
-      // Dodge 2: 3-step high-knee tap-hop across 3 buckling tilted brick slabs!
-      clipId = 'dodge_slabs_hop';
-      airborne = (t >= 3.56 && t <= 3.72) || (t >= 3.88 && t <= 4.08);
-      sampleCineTrack(hero, CHASE_SLAB_HOP_TRACK, clamp01((t - 3.45) / 0.85), this.workHeroPose);
-    } else if (t >= 4.78 && t < 5.56) {
-      // Beat 1: Low power slide underneath NE battlement cascading water arch -> pop-up!
+    } else if (t >= 3.64 && t < 4.16) {
+      // Event 2: Crisp athletic hurdle cleanly over the East Flooded Floor Breach geyser!
+      clipId = 'east_breach_hurdle';
+      blendDur = 0.05;
+      airborne = true;
+      sampleCineTrack(hero, CHASE_PARAPET_LEAP_TRACK, clamp01((t - 3.64) / 0.52), this.workHeroPose);
+    } else if (t >= 4.86 && t < 5.62) {
+      // ★ Beat 1 DASH: Low ground-skimming power slide straight underneath NE Water Arch -> explosive pop-up!
       clipId = 'beat1_slide';
       blendDur = 0.05;
-      sampleCineTrack(hero, CHASE_SLIDE_TRACK, clamp01((t - 4.78) / 0.78), this.workHeroPose);
-    } else if (t >= 6.05 && t < 6.62) {
-      // Dodge 3: Sidestep RIGHT past Feng Han's needle barrage #1!
-      clipId = 'dodge_needles_R';
-      sampleCineTrack(hero, CHASE_SIDESTEP_R_TRACK, clamp01((t - 6.05) / 0.57), this.workHeroPose);
-    } else if (t >= 6.90 && t < 7.45) {
-      // Dodge 4: Sidestep LEFT past Feng Han's needle barrage #2!
-      clipId = 'dodge_needles_L';
-      sampleCineTrack(hero, CHASE_SIDESTEP_L_TRACK, clamp01((t - 6.90) / 0.55), this.workHeroPose);
-    } else if (t >= 7.62 && t < 8.22) {
-      // Dodge 5: Athletic one-hand vault over fallen watchtower timber crossbeam!
-      clipId = 'dodge_vault_beam';
+      sampleCineTrack(hero, CHASE_SLIDE_TRACK, clamp01((t - 4.86) / 0.76), this.workHeroPose);
+    } else if (t >= 6.48 && t < 7.06) {
+      // Event 4: Athletic one-hand vault with left palm planted squarely on the fallen Watchtower Gate Beam (peak at 6.68s)!
+      clipId = 'north_beam_vault';
       blendDur = 0.05;
-      airborne = t >= 7.75 && t <= 8.05;
-      sampleCineTrack(hero, CHASE_VAULT_TRACK, clamp01((t - 7.62) / 0.60), this.workHeroPose);
-    } else if (t >= 8.32 && t < 9.05) {
-      // Beat 2: Full-speed running horizontal katana sweep shattering 7-needle fan!
-      clipId = 'beat2_run_sweep';
-      blendDur = 0.05;
-      sampleCineTrack(hero, CHASE_RUN_SWEEP_TRACK, clamp01((t - 8.32) / 0.73), this.workHeroPose);
-    } else if (t >= 9.55 && t < 10.15) {
-      // Dodge 6: Streamlined low-head duck underneath swinging splintered eave spar!
-      clipId = 'dodge_duck_spar';
-      sampleCineTrack(hero, CHASE_DUCK_TRACK, clamp01((t - 9.55) / 0.60), this.workHeroPose);
-    } else if (t >= 10.75 && t < 11.25) {
-      // Beat 3a: Kick off NW breach parapet lip into long athletic leap!
+      airborne = t >= 6.58 && t <= 6.92;
+      sampleCineTrack(hero, CHASE_VAULT_TRACK, clamp01((t - 6.48) / 0.58), this.workHeroPose);
+    } else if (t >= 10.70 && t < 11.22) {
+      // ★ Beat 3a JUMP: Kick off NW broken stone lip -> soar across open NW water chasm!
       clipId = 'beat3_parapet_leap';
       blendDur = 0.05;
       airborne = true;
-      sampleCineTrack(hero, CHASE_PARAPET_LEAP_TRACK, clamp01((t - 10.75) / 0.50), this.workHeroPose);
-    } else if (t >= 11.25 && t < 11.75) {
-      // Beat 3b: Touch down on rising NW ice floe -> absorb dip -> instant rebound onto West Rampart!
+      sampleCineTrack(hero, CHASE_PARAPET_LEAP_TRACK, clamp01((t - 10.70) / 0.52), this.workHeroPose);
+    } else if (t >= 11.22 && t < 11.75) {
+      // ★ Beat 3b: Exact boot touchdown dead-center on NW Ice Floe (dips -0.26m) -> explosive rebound onto West Rampart!
       clipId = 'beat3_floe_step';
       blendDur = 0.05;
-      airborne = t >= 11.38 && t <= 11.68;
-      sampleCineTrack(hero, CHASE_FLOE_STEP_TRACK, clamp01((t - 11.25) / 0.50), this.workHeroPose);
-    } else if (t >= 12.55 && t < 13.15) {
-      // Dodge 7: Sidestep RIGHT past West Rampart needle volley #3!
-      clipId = 'dodge_west_needles_R';
-      sampleCineTrack(hero, CHASE_SIDESTEP_R_TRACK, clamp01((t - 12.55) / 0.60), this.workHeroPose);
-    } else if (t >= 13.68 && t < 14.38) {
-      // Dodge 8: Slim shoulder-turn thread right between twin upheaved West stone slabs!
-      clipId = 'dodge_west_slabs_thread';
-      sampleCineTrack(hero, CHASE_SIDESTEP_L_TRACK, clamp01((t - 13.68) / 0.70), this.workHeroPose);
-    } else if (t >= 14.78 && t < 15.58) {
-      // Dodge 9: Vault & shoulder half-roll over SW flood lip straight back into sprint!
-      clipId = 'dodge_west_roll';
+      airborne = t >= 11.34 && t <= 11.68;
+      sampleCineTrack(hero, CHASE_FLOE_STEP_TRACK, clamp01((t - 11.22) / 0.53), this.workHeroPose);
+    } else if (t >= 14.50 && t < 15.20) {
+      // Event 7B: Dive-hurdle & shoulder half-roll directly OVER fallen West Battlement Lintel B -> spring back into sprint!
+      clipId = 'west_lintel_roll';
       blendDur = 0.05;
-      sampleCineTrack(hero, CHASE_ROLL_SPRINT_TRACK, clamp01((t - 14.78) / 0.80), this.workHeroPose);
-    } else if (t >= 16.20 && t < 16.82) {
-      // Dodge 10: Low-head duck sprint under South Apron ice spray & needle pins!
-      clipId = 'dodge_south_duck';
-      sampleCineTrack(hero, CHASE_DUCK_TRACK, clamp01((t - 16.20) / 0.62), this.workHeroPose);
-    } else if (t >= 17.60 && t < 18.12) {
-      // Dodge 11a: Bound off bobbing drifting brick #1!
-      clipId = 'dais_brick1_step';
+      airborne = t < 14.84;
+      sampleCineTrack(hero, CHASE_ROLL_SPRINT_TRACK, clamp01((t - 14.50) / 0.70), this.workHeroPose);
+    } else if (t >= 17.30 && t < 17.72) {
+      // Event 8a: Takeoff leap off South Apron edge -> exact touchdown on Raft 1 (17.72s)!
+      clipId = 'south_raft_leap';
       blendDur = 0.05;
-      airborne = t >= 17.72 && t <= 18.06;
-      sampleCineTrack(hero, CHASE_FLOE_STEP_TRACK, clamp01((t - 17.60) / 0.52), this.workHeroPose);
-    } else if (t >= 18.12 && t < 18.65) {
-      // Dodge 11b: Bound off bobbing drifting brick #2 onto Central Drum Dais!
-      clipId = 'dais_brick2_step';
+      airborne = true;
+      sampleCineTrack(hero, CHASE_PARAPET_LEAP_TRACK, clamp01((t - 17.30) / 0.42), this.workHeroPose);
+    } else if (t >= 17.72 && t < 18.22) {
+      // Event 8b: Absorb Raft 1 buoyant dip -> rebound leap -> exact touchdown on Raft 2 (18.22s)!
+      clipId = 'dais_raft1_step';
       blendDur = 0.05;
-      airborne = t >= 18.24 && t <= 18.60;
-      sampleCineTrack(hero, CHASE_FLOE_STEP_TRACK, clamp01((t - 18.12) / 0.53), this.workHeroPose);
+      airborne = t >= 17.84 && t <= 18.18;
+      sampleCineTrack(hero, CHASE_FLOE_STEP_TRACK, clamp01((t - 17.72) / 0.50), this.workHeroPose);
+    } else if (t >= 18.22 && t < 18.65) {
+      // Event 8c: Absorb Raft 2 buoyant dip -> rebound leap onto dry Central Drum Dais (18.65s)!
+      clipId = 'dais_raft2_step';
+      blendDur = 0.05;
+      airborne = t >= 18.33 && t <= 18.60;
+      sampleCineTrack(hero, CHASE_FLOE_STEP_TRACK, clamp01((t - 18.22) / 0.43), this.workHeroPose);
     } else if (t < 18.65) {
-      // Pure full-speed zero-slip distance-coupled sprint!
+      // PURE ZERO-SLIP KINEMATIC SPRINT + UPPER-BODY DODGE LAYERING!
+      // Legs remain 100% world-locked to the stone floor (< 0.04m slip) even during boulder weave, merlon weave, Beat 2 cleave, and graze flinch!
       clipId = 'chase_sprint';
-      blendDur = 0.06;
-      const strideU = ((dist / 2.30) % 1.0 + 1.0) % 1.0;
-      sampleCineTrack(hero, CHASE_SPRINT_TRACK, strideU, this.workHeroPose);
-      const bankRoll = Math.max(-0.24, Math.min(0.24, -curv * spd * 0.028));
-      this.workHeroPose.bodyRot[2] += bankRoll;
-      this.workHeroPose.rot.spine[2] += bankRoll * 0.45;
+      blendDur = 0.05;
+      let weaveSign = 0;
+      let weaveAmt = 0;
+      if (t >= 2.48 && t < 3.18) {
+        // Event 1: Sharp athletic LEFT weave past crashing East Glacial Boulder on her right!
+        weaveSign = +1;
+        weaveAmt = Math.sin(clamp01((t - 2.48) / 0.70) * Math.PI);
+      } else if (t >= 12.76 && t < 13.44) {
+        // Event 7A: Sharp athletic LEFT weave past fallen West Battlement Merlon Block A on her right!
+        weaveSign = +1;
+        weaveAmt = Math.sin(clamp01((t - 12.76) / 0.68) * Math.PI);
+      }
+      const hurtK = this.hurtTimer > 0 ? Math.sin(clamp01(1.0 - this.hurtTimer / this.hurtDur) * Math.PI) : 0;
+      sampleZeroSlipSprint(hero, dist, spd, {
+        strideM: 2.28,
+        duty: 0.31,
+        curv,
+        weaveSign,
+        weaveAmt,
+        hipDropExtra: hurtK * 0.05,
+      }, this.workHeroPose);
+      if (t >= 8.34 && t < 9.02 && this.hurtTimer <= 0) {
+        // ★ Beat 2 SLASH: Full-speed running horizontal katana cleave layered ON TOP of zero-slip running legs!
+        overlayRunningSlash(this.workHeroPose, (t - 8.34) / 0.68);
+      }
+      if (this.hurtTimer > 0) {
+        overlayRunningHurt(this.workHeroPose, 1.0 - this.hurtTimer / this.hurtDur);
+      }
     } else if (t < 19.45) {
       clipId = 'chase_skid_turn';
       blendDur = 0.06;

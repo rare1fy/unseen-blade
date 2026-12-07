@@ -3843,9 +3843,13 @@ export class WaterArchCurtain {
   private mat: THREE.ShaderMaterial;
   private time = 0;
 
-  constructor(opts: { x: number; z: number; spanW?: number; archH?: number; depth?: number; name?: string }) {
+  constructor(opts: { x: number; z: number; yaw?: number; spanW?: number; archH?: number; depth?: number; name?: string }) {
     this.group.name = opts.name ?? 'waterArchCurtain';
     const cx = opts.x, cz = opts.z;
+    const yaw = opts.yaw ?? 0;
+    // Local +Z faces along runner travel (sin(yaw), cos(yaw)); local +X spans perpendicular across lane!
+    const fwdX = Math.sin(yaw), fwdZ = Math.cos(yaw);
+    const rightX = Math.cos(yaw), rightZ = -Math.sin(yaw);
     const halfW = (opts.spanW ?? 4.6) * 0.5;
     const archH = opts.archH ?? 2.38;
     const depth = opts.depth ?? 1.45;
@@ -3858,24 +3862,28 @@ export class WaterArchCurtain {
     const idx: number[] = [];
 
     for (let j = 0; j <= segV; j++) {
-      const v = j / segV; // 0 = north parapet crest, 1 = south plunging lip
-      const dz = (v - 0.42) * depth;
-      const lipDrop = Math.pow(v, 1.8) * 0.34;
+      const v = j / segV; // 0 = front entry edge, 1 = rear cascading lip
+      const dz = (v - 0.5) * depth;
+      const lipDrop = Math.pow(v, 1.8) * 0.28;
       for (let i = 0; i <= segU; i++) {
         const u = i / segU; // 0..1 across arch width
         const s = u * 2.0 - 1.0; // -1..+1
-        const px = cx + s * halfW;
-        // High clean clearance in center (y ≈ 1.95..2.38m for low power-slide!), curving down to deck on both flanks!
+        const lx = s * halfW;
+        // Clean arch opening in center so standing runner would hit water while low power-slide slips cleanly underneath!
         const archCurve = Math.max(0, 1.0 - Math.pow(Math.abs(s), 2.8));
-        const py = Math.max(0.02, archH * archCurve - lipDrop * (0.4 + 0.6 * archCurve) + 0.06 * Math.sin(s * 6.0));
-        const pz = cz + dz + (1.0 - archCurve) * 0.25;
-        // Approximate smooth outward normal
-        const nx = s * 0.45;
-        const ny = Math.max(0.25, archCurve);
-        const nz = 0.55;
-        const nl = Math.hypot(nx, ny, nz) || 1;
+        const py = Math.max(0.02, archH * archCurve - lipDrop * (0.4 + 0.6 * archCurve) + 0.05 * Math.sin(s * 6.0));
+        const lz = dz + (1.0 - archCurve) * 0.20;
+        const px = cx + rightX * lx + fwdX * lz;
+        const pz = cz + rightZ * lx + fwdZ * lz;
+        // Approximate smooth outward normal rotated to world space
+        const lnx = s * 0.45;
+        const lny = Math.max(0.25, archCurve);
+        const lnz = -0.55;
+        const wnx = rightX * lnx + fwdX * lnz;
+        const wnz = rightZ * lnx + fwdZ * lnz;
+        const nl = Math.hypot(wnx, lny, wnz) || 1;
         pos.push(px, py, pz);
-        nrm.push(nx / nl, ny / nl, nz / nl);
+        nrm.push(wnx / nl, lny / nl, wnz / nl);
         curt.push(u * 4.5, Math.min(1.0, Math.max(v, 1.0 - archCurve * 0.85)), 99.0);
       }
     }
