@@ -698,7 +698,7 @@ export class SetpieceQteChain {
     p.mesh.visible = true;
   }
 
-  private hideOverlays() {
+  hideOverlays() {
     if (this.diamondPlane) this.diamondPlane.mesh.visible = false;
     if (this.timerPlane) this.timerPlane.mesh.visible = false;
     if (this.skipMesh) this.skipMesh.visible = false;

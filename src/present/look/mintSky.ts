@@ -145,22 +145,12 @@ void main() {
   float airWisp = 0.92 + 0.08 * vnoise2(vec2(az * 3.6 - uTime * 0.02, y * 5.0));
   col += vec3(0.26, 0.072, 0.006) * domeAz * domeEl * airWisp * fPulse;
 
-  // Pit-bottom overhead burning sky & rolling ember-lit pyrocumulus smoke canopy visible through the pit opening (only when uPitMouthGlow > 0!)
+  // Pit-bottom overhead night sky atmosphere (only when uPitMouthGlow > 0!):
+  // Keeps Task B's deep nocturnal indigo sky & stars intact while adding soft upward firelight scatter from burning Luoyang — ZERO flat orange/yellow slabs!
   if (uPitMouthGlow > 0.01) {
-    float overheadBand = smoothstep(0.18, 0.42, y) * (1.0 - smoothstep(0.88, 0.995, y));
-    vec2 sUv = vec2(az * 2.4 - uTime * 0.045, y * 5.2 - uTime * 0.065);
-    float s0 = vnoise2(sUv);
-    float s1 = vnoise2(sUv * 2.25 + vec2(4.7, -2.9));
-    float s2 = vnoise2(sUv * 4.65 + vec2(-3.1, 6.4));
-    float billows = clamp(s0 * 0.50 + s1 * 0.34 + s2 * 0.16, 0.0, 1.0);
-    float smokeRidge = smoothstep(0.32, 0.80, billows);
-    float fireBreak = smoothstep(0.14, 0.62, 1.0 - billows);
-    // Rich fiery orange sky peeking between volumetric smoke billows (darker near zenith rim, blazing orange along fire breaks!)
-    vec3 skyFire = mix(vec3(0.34, 0.085, 0.014), vec3(0.92, 0.34, 0.042), fireBreak);
-    vec3 smokeDark = vec3(0.045, 0.024, 0.022);
-    vec3 smokeRim = vec3(0.36, 0.11, 0.018) * smoothstep(0.25, 0.55, billows) * (1.0 - smoothstep(0.55, 0.85, billows));
-    vec3 overheadCol = mix(skyFire, smokeDark, smokeRidge * 0.66) + smokeRim * fPulse;
-    col = mix(col, overheadCol, overheadBand * uPitMouthGlow * 0.94);
+    float pitHorizonHaze = exp(-pow(max(0.0, y - 0.14) / 0.34, 1.75)) * smoothstep(0.02, 0.22, y);
+    float azGlow = 0.55 + 0.45 * northW + 0.22 * exp(-pow((az - 0.10) / 0.58, 2.0));
+    col += vec3(0.18, 0.048, 0.007) * pitHorizonHaze * azGlow * fPulse * uPitMouthGlow;
   }
 
   // Sparse natural pinpoint stars ONLY in the upper indigo sky gaps (zero blocks!)
@@ -200,7 +190,7 @@ uniform sampler2D tDepth;
 uniform vec2 uSmokeRes;
 uniform vec3 uCamPos, uCamRight, uCamUp, uCamFwd;
 uniform float uTanHalfFov, uAspect, uShiftY, uNear, uFar;
-uniform float uTime, uSmokePhase, uCopperGlow, uNanggongSurge, uLakeHaze, uOpacity, uEncodeSqrt;
+uniform float uTime, uSmokePhase, uCopperGlow, uNanggongSurge, uLakeHaze, uPitMouthGlow, uOpacity, uEncodeSqrt;
 uniform int uSteps;
 varying vec2 vUv;
 
@@ -507,6 +497,79 @@ vec4 evalMintSmokeMacro(vec3 p, float tRay) {
     }
   }
 
+  // ── D) Pit-Bottom Overhead Burning-Luoyang Volumetric Pyrocumulus Sky + Rim-Spill Smoke (ONLY when uPitMouthGlow > 0.01!) ──
+  // Brings Task B's sculpted fire-underlit 3D cauliflower smoke plumes into the overhead pit opening (el ~24°..60°)
+  // so looking up through the pit mouth at any camera tilt shows real 3D volumetric fire-smoke & starry night sky rifts,
+  // with soft volumetric smoke curling slightly inward over the pit rim!
+  if (uPitMouthGlow > 0.01) {
+    // D1) Monumental overhead pyrocumulus plumes rising over burning Luoyang beyond the pit opening
+    //     Framed so BOTH blazing fiery orange undersides AND dark sculpted ash cauliflower crowns + starry indigo sky rifts show through the pit mouth!
+    if (p.z < -22.0 && p.z > -126.0 && p.y > 4.0 && p.y < 104.0) {
+      // North-Center-East hero cauliflower massif (clearly shows sculpted ash dome crowns & fiery undersides in Shot 4 & Shot 5!)
+      vec3 o0 = evalPyroPlume(
+        p, vec2(8.0, -58.0), 4.0,
+        44.0 + sBoost * 4.0,
+        9.0, 19.5,
+        0.10, 11.5, 43.7, 1.0
+      );
+      float oe0 = o0.x * 1.24 * uPitMouthGlow;
+      if (oe0 > macro) {
+        macro = oe0;
+        hOut = o0.y;
+        fireW = 0.88 + cBoost * 0.20 + sBoost * 0.24;
+        kind = 0.0;
+      }
+
+      // North-West flanking cauliflower plume (leaves deep indigo starry sky rift between N-NW & N-NE!)
+      vec3 o1 = evalPyroPlume(
+        p, vec2(-28.0, -54.0), 6.0,
+        40.0 + cBoost * 3.0,
+        7.5, 16.5,
+        0.14, 10.0, 51.3, 0.0
+      );
+      float oe1 = o1.x * 1.18 * uPitMouthGlow;
+      if (oe1 > macro) {
+        macro = oe1;
+        hOut = o1.y;
+        fireW = 0.80 + cBoost * 0.18;
+        kind = 0.0;
+      }
+
+      // North-East outer blaze plume (frames right sky opening in Shot 5 NNE freeze frame!)
+      vec3 o2 = evalPyroPlume(
+        p, vec2(36.0, -48.0), 5.0,
+        40.0 + cBoost * 3.5,
+        7.8, 17.0,
+        0.08, 9.5, 63.1, 0.0
+      );
+      float oe2 = o2.x * 1.18 * uPitMouthGlow;
+      if (oe2 > macro) {
+        macro = oe2;
+        hOut = o2.y;
+        fireW = 0.82 + cBoost * 0.20;
+        kind = 0.0;
+      }
+    }
+
+    // D2) Soft volumetric fire-lit smoke curling gently inward over the North/NW/NE pit mouth lip
+    if (p.y > 9.8 && p.y < 21.5 && p.z > -27.5 && p.z < -13.2 && abs(p.x) < 26.0) {
+      float ySpill = smoothstep(10.0, 12.8, p.y) * (1.0 - smoothstep(16.2, 21.2, p.y));
+      float zSpill = smoothstep(-27.0, -21.6, p.z) * (1.0 - smoothstep(-17.8, -13.5, p.z));
+      float xSpill = 1.0 - smoothstep(15.5, 25.5, abs(p.x));
+      vec3 sp = vec3(p.x * 0.14 - uSmokePhase * 0.18, p.y * 0.18 - uSmokePhase * 0.22, p.z * 0.16 - uSmokePhase * 0.20);
+      float sn0 = billowDome(vnoise3(sp));
+      float sn1 = billowDome(vnoise3(sp * 2.15 + vec3(9.4, -3.7, 5.1)));
+      float sField = sn0 * 0.62 + sn1 * 0.38;
+      float spillEnv = smoothstep(0.32, 0.78, sField) * ySpill * zSpill * xSpill * 0.68 * uPitMouthGlow;
+      if (spillEnv > macro) {
+        macro = spillEnv;
+        hOut = clamp((p.y - 9.8) / 11.0, 0.0, 1.0);
+        fireW = 0.78 + cBoost * 0.20;
+        kind = 0.35;
+      }
+    }
+  }
+
   // ── C) Thin Translucent Hot Heat-Smoke over the Molten Copper Lake (subtle arena atmosphere!) ──
 #ifndef BAKE_PANO
   if (uLakeHaze > 0.02 && tRay > 5.0 && tRay < 40.0 && p.y > -0.6 && p.y < 4.2 && abs(p.x) < 17.0 && p.z > -14.5 && p.z < 13.5) {
@@ -549,9 +612,9 @@ void main() {
 #endif
 
   float yMin = -12.0;
-  float yMax = 72.0;
+  float yMax = uPitMouthGlow > 0.01 ? 114.0 : 72.0;
 #ifdef BAKE_PANO
-  float tStart = 24.0;
+  float tStart = uPitMouthGlow > 0.01 ? 18.0 : 24.0;
 #else
   float tStart = uLakeHaze > 0.02 ? 5.0 : 28.0;
 #endif
@@ -896,6 +959,7 @@ export class MintSkySystem implements VolumetricSkyHook {
       uCopperGlow: { value: 0 },
       uNanggongSurge: { value: 0 },
       uLakeHaze: { value: 0.14 },
+      uPitMouthGlow: { value: 0 },
       uOpacity: { value: 1.0 },
       uEncodeSqrt: { value: 0 },
       uSteps: { value: 50 },
@@ -1183,6 +1247,7 @@ export class MintSkySystem implements VolumetricSkyHook {
     u.uCopperGlow.value = this.cfg.copperGlow;
     u.uNanggongSurge.value = this.cfg.nanggongSurge;
     u.uLakeHaze.value = this.cfg.lakeHaze;
+    u.uPitMouthGlow.value = this.cfg.pitMouthGlow;
     u.uOpacity.value = this.cfg.opacity;
     u.uSteps.value = steps;
   }
@@ -1211,10 +1276,14 @@ export class MintSkySystem implements VolumetricSkyHook {
 
     const cgB = Math.round(this.cfg.copperGlow * 4);
     const ngB = Math.round(this.cfg.nanggongSurge * 4);
-    const camXB = Math.round(Math.max(-12, Math.min(12, camPos.x)) / 6);
-    const camYB = Math.round(Math.max(1, Math.min(18, camPos.y)) / 4);
-    const camZB = Math.round(Math.max(-10, Math.min(18, camPos.z)) / 6);
-    const key = `${cgB}_${ngB}_${camXB}_${camYB}_${camZB}`;
+    const pmB = Math.round(this.cfg.pitMouthGlow * 2);
+    const lx = camPos.x - this.worldOffset.x;
+    const ly = camPos.y - this.worldOffset.y;
+    const lz = camPos.z - this.worldOffset.z;
+    const camXB = Math.round(Math.max(-12, Math.min(12, lx)) / 6);
+    const camYB = Math.round(Math.max(1, Math.min(18, ly)) / 4);
+    const camZB = Math.round(Math.max(-10, Math.min(18, lz)) / 6);
+    const key = `${cgB}_${ngB}_${pmB}_${camXB}_${camYB}_${camZB}`;
     if (this.bakedPanoKey !== key) {
       this.bakedPanoKey = key;
       this.bakedPanoPhase = this.smokePhase;
@@ -1230,9 +1299,9 @@ export class MintSkySystem implements VolumetricSkyHook {
         });
       }
       const bakePos = new THREE.Vector3(
-        Math.max(-10, Math.min(10, camPos.x)),
-        Math.max(1.2, Math.min(14.0, camPos.y)),
-        Math.max(-8, Math.min(14, camPos.z)),
+        Math.max(-10, Math.min(10, lx)) + this.worldOffset.x,
+        Math.max(1.2, Math.min(14.0, ly)) + this.worldOffset.y,
+        Math.max(-8, Math.min(14, lz)) + this.worldOffset.z,
       );
       this.bakeMesh.material = this.bakePanoMat;
       this.syncSmokeUniforms(

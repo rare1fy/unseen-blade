@@ -203,32 +203,32 @@ const MINT_CLASH_LOCK_TRACK: CineTrack = {
   ],
 };
 
-// Iconic Freeze Frame 3/4 Standoff Guard inside the Annular Molten Crucible (with kinematic wave stagger!)
+// Freeze Frame Front 3/4 Standoff Guard (face & red blindfold clearly visible, blade tip angled diagonally across frame!)
 const MINT_STANDOFF_TRACK: CineTrack = {
   stagger: { legs: 0, root: 0, torso: 0.02, head: -0.015, armL: 0.03, armR: 0.035, foreL: 0.05, foreR: 0.06 },
   keys: [
     {
       t: 0.0,
       pose: {
-        ground: { hipDrop: 0.22, hipZ: 0.06, footLZ: 0.28, footRZ: -0.28, splayL: 0.16, splayR: -0.16 },
+        ground: { hipDrop: 0.20, hipZ: 0.05, footLZ: 0.30, footRZ: -0.28, splayL: 0.18, splayR: -0.18 },
         rot: {
-          hips: [0.06, 0.48, 0], spine: [0.16, 0.28, 0.04], chest: [0.06, 0.18, 0.03], head: [-0.12, -0.38, 0],
-          armL: [0.20, -0.16, 0.38], foreL: [-0.48, 0, 0],
-          armR: [0.24, 0.42, -0.40], foreR: [-0.28, 0, 0],
+          hips: [0.05, 0.24, 0], spine: [0.10, 0.10, 0.02], chest: [0.04, 0.08, 0.01], head: [-0.26, -0.44, 0],
+          armL: [-0.22, 0.18, 0.42], foreL: [-0.76, 0, 0],
+          armR: [-0.52, 0.48, -0.58], foreR: [-0.36, 0, 0],
         },
-        bladeAim: [-0.36, -1.74, 0.10],
+        bladeAim: [-0.22, 0.92, 0.12],
       },
     },
     {
       t: 1.0,
       pose: {
-        ground: { hipDrop: 0.19, hipZ: 0.04, footLZ: 0.26, footRZ: -0.26, splayL: 0.15, splayR: -0.15 },
+        ground: { hipDrop: 0.18, hipZ: 0.04, footLZ: 0.28, footRZ: -0.26, splayL: 0.17, splayR: -0.17 },
         rot: {
-          hips: [0.05, 0.42, 0], spine: [0.14, 0.24, 0.03], chest: [0.05, 0.16, 0.02], head: [-0.10, -0.34, 0],
-          armL: [0.18, -0.14, 0.34], foreL: [-0.50, 0, 0],
-          armR: [0.22, 0.38, -0.36], foreR: [-0.30, 0, 0],
+          hips: [0.04, 0.20, 0], spine: [0.08, 0.08, 0.01], chest: [0.04, 0.06, 0.01], head: [-0.24, -0.40, 0],
+          armL: [-0.20, 0.16, 0.38], foreL: [-0.72, 0, 0],
+          armR: [-0.48, 0.46, -0.54], foreR: [-0.38, 0, 0],
         },
-        bladeAim: [-0.36, -1.66, 0.08],
+        bladeAim: [-0.20, 0.88, 0.10],
       },
     },
   ],

@@ -370,10 +370,11 @@ function evalPlatformPose(t: number, joltDip = 0): PlatformPose {
   }
   if (t < T_IMPACT_START) {
     const u = clamp01((t - T_PLUNGE_START) / (T_IMPACT_START - T_PLUNGE_START));
-    const y = PLAT_START_Y * (1.0 - Math.pow(u, 1.72));
-    // Snap into 20° SE tilt on chain snap (0..0.14), hold with subtle plunge shudder (0.14..0.85), level out into lake splash (0.85..1.0)
+    // Strong immediate drop speed from frame 1 (9.0s) accelerating into the molten copper lake at 12.0s!
+    const y = PLAT_START_Y * (1.0 - (0.48 * u + 0.52 * Math.pow(u, 1.85)));
+    // Snap into 20° SE tilt on chain snap (0..0.10), hold with subtle plunge shudder (0.10..0.85), level out into lake splash (0.85..1.0)
     let env: number;
-    if (u < 0.14) env = smooth(u / 0.14);
+    if (u < 0.10) env = smooth(u / 0.10);
     else if (u < 0.85) env = 1.0 + 0.04 * Math.sin(u * 26.0);
     else env = 1.0 - smooth((u - 0.85) / 0.15);
     const pitch =  0.250 * env; // ~14.3° lowering +Z (South)
@@ -487,10 +488,10 @@ function evalAct4And5Hero(t: number, clashPush: number): MintHeroPoseState {
       mode: stepBack > 0.75 ? 'standoff' : 'clash', modeU: u, weaveSign: 0, weaveAmt: 0, clashPush,
     };
   }
-  // 14.50..15.80s: 0.90s Hero Freeze (2/3 profile foreground left, blade angled diagonally down) -> smooth return to battle cam!
+  // 14.50..15.80s: 0.90s Freeze Frame (front 3/4 near foreground left, face & blindfold clear, blade angled diagonally) -> smooth return to battle cam!
   const fu = clamp01((t - T_FREEZE_START) / (SHIFT_DUR - T_FREEZE_START));
   return {
-    x: heroEndX, y: 0, z: heroEndZ, yaw: lerpAngle(1.38, faceBossYaw, smooth(clamp01((t - T_FREEZE_END) / (SHIFT_DUR - T_FREEZE_END)))),
+    x: heroEndX, y: 0, z: heroEndZ, yaw: lerpAngle(0.24, faceBossYaw, smooth(clamp01((t - T_FREEZE_END) / (SHIFT_DUR - T_FREEZE_END)))),
     speed: 0, dist: 18.0, curv: 0, airborne: false,
     mode: 'standoff', modeU: fu, weaveSign: 0, weaveAmt: 0, clashPush: 1,
   };
@@ -676,7 +677,7 @@ export class MintSetpiece {
 
     this.chaseHazardBatch = new DriftingBrickBatch(48, 'mintChaseHazards');
     this.chaseHazardBatch.mesh.visible = false;
-    this.fieryChainBatch = new VoxelBoxBatch(440, {
+    this.fieryChainBatch = new VoxelBoxBatch(600, {
       name: 'mintFieryChainBarriers',
       emissive: true,
       shade: false,
@@ -717,7 +718,7 @@ export class MintSetpiece {
   }
 
   qteHudState(): SetpieceQteHudState | null {
-    if (!this.shiftActive) return null;
+    if (!this.shiftActive || this.shiftT >= T_FREEZE_START) return null;
     if (this.freePhaseActive) {
       const rem = clamp01(1 - (this.shiftT - T_FREE_START) / (T_PLUNGE_START - T_FREE_START));
       return {
@@ -744,7 +745,10 @@ export class MintSetpiece {
 
   renderQteOverlay(anchors: Record<BtnName, { x: number; y: number; size: number }>) {
     if (!this.shiftActive || !this.qte?.active) return;
-    if (this.freePhaseActive) return;
+    if (this.freePhaseActive || this.shiftT >= T_FREEZE_START) {
+      this.qte.hideOverlays();
+      return;
+    }
     this.qte.renderOverlay(anchors);
   }
 
@@ -876,9 +880,11 @@ export class MintSetpiece {
     cw.root.position.set(0, 0, 0);
 
     // 1) Real 3D Furnace Pit Shaft walls: ALWAYS visible from 0..15.80s (including Pit Bottom 12.0s+!)
-    //    At pit bottom, encircling pit walls surround the molten lake while burning sky & smoke show ONLY through the pit mouth overhead!
+    //    During 9.0..12.0s plunge, pitShaftPlungeUpper extends all 8 walls to y=68m so brick courses, hoops & furnace vents fill 100% of background from frame 1!
+    const inPlunge = t >= T_PLUNGE_START && t < T_IMPACT_START;
     cw.pitShaft.visible = true;
     cw.pitShaftSouth.visible = true;
+    cw.pitShaftPlungeUpper.visible = inPlunge;
 
     // 2) 16x16m Suspended Casting Platform: visible 0..12.0s, tilts 20° SE & drops 35m -> 0m during 9.0..12.0s!
     cw.castingPlatform.visible = t < T_IMPACT_START;
@@ -900,33 +906,35 @@ export class MintSetpiece {
     }
 
     // 3) Giant Leaning Half-Molten Bronze Colossus Torso & Detachable Head!
-    //    - 0.00..12.00s: Torso & Head perched on North pit rim above the 35m platform (head + shoulders fill upper ~40% of Shot 0!)
-    //    - 12.00..12.82s: Head detaches & plummets DOWN FROM THE PIT OPENING OVERHEAD into molten lake behind the warriors!
-    //    - 12.82..15.80s: Head rests half-sunken in the molten lake behind them (framed cleanly in clash & freeze)!
-    cw.colossusTorso.visible = t < T_IMPACT_START;
-    if (t < T_IMPACT_START) {
+    //    - 0.00..9.00s: Torso & Head perched on North pit rim above the 35m platform (head + shoulders fill upper ~40% of Shot 0!)
+    //    - 9.00..12.00s: Hidden as the casting deck drops deep into the enclosed furnace shaft (pit walls fill 100% of background from frame 1!)
+    //    - 12.06..12.82s: Head detaches & plummets DOWN FROM THE PIT OPENING OVERHEAD into the molten lake behind BOTH warriors (x=5.2, z=Z-14.2)!
+    //    - 12.82..15.80s: Head rests half-sunken in the molten lake behind both warriors (clean gap between hero & boss, ZERO overlap with either!)
+    cw.colossusTorso.visible = t < T_PLUNGE_START;
+    if (t < T_PLUNGE_START) {
       cw.colossusTorso.position.set(0.0, PLAT_START_Y - 2.6, Z - 13.6);
       cw.colossusTorso.rotation.set(0.12, 0.05, -0.10);
       cw.colossusHead.visible = true;
-      const headWobble = t >= T_PLUNGE_START ? Math.sin((t - T_PLUNGE_START) * 10) * 0.06 : 0;
       cw.colossusHead.position.set(0.4, PLAT_START_Y + 8.6, Z - 12.6);
-      cw.colossusHead.rotation.set(0.16 + headWobble, 0.05, -0.10 - headWobble);
+      cw.colossusHead.rotation.set(0.16, 0.05, -0.10);
       cw.colossusHead.scale.setScalar(1.0);
+    } else if (t < 12.06) {
+      cw.colossusHead.visible = false;
     } else if (t < 12.82) {
-      // Head plunges straight down from the pit opening above (y=26.5m -> 2.25m) into the molten lake behind the clash!
+      // Head plunges straight down from the pit opening above (y=26.5m -> 0.68m) directly into the NE molten copper lake behind both warriors!
       const hu = clamp01((t - 12.06) / 0.76);
-      const hy = lerp(26.5, 2.25, hu * hu);
+      const hy = lerp(26.5, 0.68, hu * hu);
       cw.colossusHead.visible = true;
-      cw.colossusHead.position.set(lerp(0.3, 0.65, hu), hy, Z - 13.4);
-      cw.colossusHead.rotation.set(lerp(0.32, -0.18, hu), lerp(0.05, -0.14, hu), lerp(-0.18, 0.22, hu));
-      cw.colossusHead.scale.setScalar(1.12);
+      cw.colossusHead.position.set(lerp(3.6, 4.2, hu), hy, lerp(Z - 10.6, Z - 9.8, hu));
+      cw.colossusHead.rotation.set(lerp(0.28, -0.14, hu), lerp(-0.12, -0.34, hu), lerp(-0.14, 0.16, hu));
+      cw.colossusHead.scale.setScalar(0.84);
     } else {
-      // Half-sunken giant bronze head bobbing gently in the molten copper lake behind the clash & freeze!
-      const sinkBob = Math.exp(-(t - 12.82) * 3.5) * Math.sin((t - 12.82) * 14.0) * 0.42;
+      // Half-sunken giant bronze head bobbing gently directly in the glowing molten copper lake behind both warriors (clean gap between hero & boss!)
+      const sinkBob = Math.exp(-(t - 12.82) * 3.5) * Math.sin((t - 12.82) * 14.0) * 0.38;
       cw.colossusHead.visible = true;
-      cw.colossusHead.position.set(0.65, 2.25 + sinkBob, Z - 13.4);
-      cw.colossusHead.rotation.set(-0.18, -0.14, 0.22);
-      cw.colossusHead.scale.setScalar(1.12);
+      cw.colossusHead.position.set(4.2, 0.68 + sinkBob, Z - 9.8);
+      cw.colossusHead.rotation.set(-0.14, -0.34, 0.16);
+      cw.colossusHead.scale.setScalar(0.84);
     }
 
     // 4) Phase-2 Annular Molten Crucible visible from plunge onward; distant open-horizon city stays OFF (we are 35m deep inside the pit!)
@@ -960,7 +968,7 @@ export class MintSetpiece {
     if (t >= 12.80 && t < 13.95) {
       const su = clamp01((t - 12.80) / 1.15);
       cw.headSplashMesh.visible = true;
-      cw.headSplashMesh.position.set(0.65, lakeY + 0.14 + Math.sin(su * Math.PI) * 1.05, Z - 13.4);
+      cw.headSplashMesh.position.set(4.2, lakeY + 0.14 + Math.sin(su * Math.PI) * 1.05, Z - 9.8);
       const sc = 0.78 + su * 1.45;
       cw.headSplashMesh.scale.set(sc, Math.max(0.05, 1.20 * (1 - su * 0.85)), sc);
       cw.moltenLakeMat.uniforms.uHeadWaveR.value = 2.8 + su * 8.5;
@@ -1036,6 +1044,7 @@ export class MintSetpiece {
     // Keep encircling pit walls visible in Phase-2 combat (hide only South wall so the South combat camera is never blocked!)
     cw.pitShaft.visible = true;
     cw.pitShaftSouth.visible = false;
+    cw.pitShaftPlungeUpper.visible = false;
     cw.castingPlatform.visible = false;
     cw.colossusTorso.visible = false;
     cw.colossusHead.visible = false;
@@ -1110,26 +1119,25 @@ export class MintSetpiece {
       };
     }
 
-    // Shot 3 (9.00..12.00s): Wide-angle plunge camera mounted LOW on the low SE rim of the 20°-tilted deck looking NW-UPWARD at both braced warriors!
-    //   Closer framing so hero >= 25% height while real 3D pit shaft brick courses, iron hoops, pipes, and glowing furnace mouths rush violently UPWARD!
+    // Shot 3 (9.00..12.00s): Wide-angle plunge camera mounted on the SE rim of the 20°-tilted deck looking NW into the rushing brick shaft!
+    //   From frame 1 (9.0s), 3D pit shaft brick courses, iron hoops, pipes, girders & glowing furnace mouths fill 100% of background and rush violently UPWARD!
     if (t < T_IMPACT_START) {
       const u = clamp01((t - T_PLUNGE_START) / (T_IMPACT_START - T_PLUNGE_START));
       buildPlatformMatrix(plat, _tmpMPlat, _tmpQPlat);
-      const bL = V3(lerp(3.45, 3.15, u) - sk * 0.25, lerp(0.98, 0.90, u), lerp(4.35, 3.95, u) - sk * 0.30);
-      const lL = V3(lerp(-0.30, -0.45, u), lerp(1.55, 1.75, u), lerp(-1.55, -1.85, u));
+      const bL = V3(lerp(3.55, 3.20, u) - sk * 0.25, lerp(1.52, 1.18, u), lerp(4.45, 4.00, u) - sk * 0.30);
+      const lL = V3(lerp(-0.25, -0.40, u), lerp(1.22, 1.48, u), lerp(-1.45, -1.75, u));
       bL.applyMatrix4(_tmpMPlat);
       lL.applyMatrix4(_tmpMPlat);
       return {
         base: [bL.x, bL.y, bL.z],
         look: [lL.x, lL.y, lL.z],
-        fov: lerp(62, 66, Math.sin(u * Math.PI)) - sk * 5,
+        fov: lerp(60, 64, Math.sin(u * Math.PI)) - sk * 5,
       };
     }
 
     // Shot 4 (12.00..14.50s): Low 0.90m upward-tilted two-shot at pit bottom!
-    //   Warriors stand cleanly in the lower-middle third (feet well above QTE bar, full body framed);
-    //   encircling bottom-lit pit walls fill the horizon; burning sky & fire-smoke show through the pit mouth overhead
-    //   where the giant bronze colossus head plunges down into the molten lake!
+    //   Warriors stand cleanly in the lower-middle third; encircling bottom-lit pit walls fill the horizon;
+    //   Task B burning-Luoyang fire-smoke sky shows through the pit mouth overhead where the bronze head drops into the copper lake!
     if (t < T_FREEZE_START) {
       const u = smooth((t - T_IMPACT_START) / (T_FREEZE_START - T_IMPACT_START));
       return {
@@ -1139,13 +1147,14 @@ export class MintSetpiece {
       };
     }
 
-    // Shot 5 (14.50..15.40s): 0.90s Freeze Frame — Liu Bai foreground left in 2/3 profile (full body, blade angled down),
-    //   Yan Hu 5.26m away empty-handed rising from one knee, half-sunken bronze head & encircling bottom-lit pit walls with pit-mouth sky overhead!
+    // Shot 5 (14.50..15.40s): 0.90s Freeze Frame — Liu Bai foreground left in FRONT 3/4 (face, blindfold & diagonal blade tip all clear!),
+    //   Yan Hu 5.26m away right rising on one knee, giant bronze head half-sunken in the molten lake cleanly BEHIND BOTH,
+    //   encircling bottom-lit pit walls with Task B burning-Luoyang fire-smoke sky visible through pit mouth overhead!
     const fu = clamp01((t - T_FREEZE_START) / (T_FREEZE_END - T_FREEZE_START));
     return {
-      base: [lerp(-4.55, -4.15, fu), lerp(0.92, 0.90, fu), Z + lerp(5.45, 4.95, fu)],
-      look: [lerp(0.35, 0.45, fu), lerp(2.65, 2.75, fu), Z - 3.2],
-      fov: lerp(56, 52, fu),
+      base: [lerp(-3.00, -2.82, fu), lerp(1.18, 1.15, fu), Z + lerp(5.25, 4.92, fu)],
+      look: [lerp(0.22, 0.26, fu), lerp(2.26, 2.28, fu), Z - 2.8],
+      fov: lerp(54, 51, fu),
     };
   }
 
@@ -1686,9 +1695,9 @@ export class MintSetpiece {
       this.hazardSlamMask |= 16;
       // Giant bronze colossus head crashes into molten lake behind the warriors -> twin flanking copper plumes framing the sunken head cleanly!
       audio.playSetpiece('ub_sp_mint_head_splash_', { gain: 1.02, note: 'colossus_head_lake_crash' });
-      fxSparks(V3(0.65, 2.2, Z - 13.2), 0xffb838, 42, 10.5, { life: 0.65 });
-      this.copperFx?.spawnColumn(-5.4, Z - 13.2, { baseY: -1.5, maxH: 3.2, radius: 0.72, riseDur: 0.40, holdDur: 0.35, slumpDur: 0.75 });
-      this.copperFx?.spawnColumn( 6.6, Z - 13.2, { baseY: -1.5, maxH: 3.2, radius: 0.72, riseDur: 0.40, holdDur: 0.35, slumpDur: 0.75 });
+      fxSparks(V3(4.2, 1.4, Z - 9.8), 0xffb838, 42, 10.5, { life: 0.65 });
+      this.copperFx?.spawnColumn(1.4, Z - 9.8, { baseY: -1.5, maxH: 2.8, radius: 0.64, riseDur: 0.40, holdDur: 0.35, slumpDur: 0.75 });
+      this.copperFx?.spawnColumn(7.0, Z - 9.8, { baseY: -1.5, maxH: 2.8, radius: 0.64, riseDur: 0.40, holdDur: 0.35, slumpDur: 0.75 });
       shake(0.45 * TUNE.shake);
     }
     if (t >= T_FREEZE_START && !(this.hazardSlamMask & 32)) {
@@ -1696,17 +1705,17 @@ export class MintSetpiece {
       audio.modLoop('mint_fire', { gain: 0.22, rate: 0.92, ramp: 0.25 });
     }
 
-    // Continuous buoyant molten embers (surge rapidly upward during 9..12s plunge!)
+    // Continuous buoyant molten embers (surge rapidly upward from below right from frame 1 of the 9..12s plunge!)
     this.emberAcc += dt;
     const inPlunge = t >= T_PLUNGE_START && t < T_IMPACT_START;
-    if (this.emberAcc >= (inPlunge ? 0.045 : 0.09) && dt > 0.0005) {
+    if (this.emberAcc >= (inPlunge ? 0.028 : 0.09) && dt > 0.0005) {
       this.emberAcc = 0;
       const h = this.camHeroAnchor;
       fxEmbers(
-        V3(h.x + (Math.random() - 0.5) * 11.0, h.y + (inPlunge ? -1.4 : 0.4) + Math.random() * 2.4, h.z + (Math.random() - 0.5) * 10.0),
-        0xffa024,
-        inPlunge ? 6 : 3,
-        { r: inPlunge ? 2.2 : 1.4, up: inPlunge ? 11.5 : 2.2, life: inPlunge ? 0.75 : 0.9 },
+        V3(h.x + (Math.random() - 0.5) * 13.0, h.y + (inPlunge ? -2.2 : 0.4) + Math.random() * 2.2, h.z + (Math.random() - 0.5) * 12.0),
+        0xffb42c,
+        inPlunge ? 10 : 3,
+        { r: inPlunge ? 3.2 : 1.4, up: inPlunge ? 16.5 : 2.2, life: inPlunge ? 0.80 : 0.9 },
       );
     }
 
@@ -1809,21 +1818,24 @@ export class MintSetpiece {
           pushSquareLink(pts[k].x, pts[k].y, pts[k].z, p1.x - p0.x, p1.y - p0.y, p1.z - p0.z, horiz, ironCol, hotCol);
         }
       }
-      // 2) Upward-rushing hot ember streaks & rising thermal sparks around the plunging platform (strict >= 3.6m camera clearance!)
+      // 2) Dense upward-surging fiery sparks & fine glowing ember trails from below right from t=9.0s (crisp embers, NO thick neon rods!)
       hasChains = true;
       const cp = worldCamera.position;
-      for (let k = 0; k < 36; k++) {
-        const ang = k * 2.399;
-        const rad = 7.4 + (k % 5) * 2.1;
-        const spd = 4.6 + (k % 3) * 1.6;
+      for (let k = 0; k < 110; k++) {
+        const ang = k * 2.39996;
+        const rad = 4.8 + (k % 7) * 2.0;
+        const spd = 4.8 + (k % 5) * 1.4;
         const frac = ((t * spd + k * 0.137) % 1.0);
-        const sx = Math.cos(ang) * rad;
-        const sy = plat.y - 7.0 + frac * 19.0;
+        const wobbleX = Math.sin(t * 7.5 + k * 1.9) * 0.24;
+        const sx = Math.cos(ang) * rad + wobbleX;
+        const sy = plat.y - 8.5 + frac * 22.0;
         const sz = Z + Math.sin(ang) * rad;
-        if (Math.hypot(sx - cp.x, sy - cp.y, sz - cp.z) < 3.6) continue;
-        const streakH = (k % 3 === 0) ? 2.15 : 1.35;
-        const col = (k % 4 === 0) ? 0xffe068 : (k & 1) ? 0xff9a24 : 0xf2580e;
-        this.fieryChainBatch.push(sx, sy, sz, 0.055, streakH, 0.055, col);
+        if (Math.hypot(sx - cp.x, sy - cp.y, sz - cp.z) < 3.4) continue;
+        const isFleck = (k % 3) !== 0;
+        const halfW = isFleck ? (0.042 + (k % 2) * 0.024) : 0.030;
+        const halfH = isFleck ? (0.12 + (k % 4) * 0.07) : (0.48 + (k % 3) * 0.24);
+        const col = (k % 5 === 0) ? 0xfff0a0 : (k % 3 === 0) ? 0xffb832 : (k & 1) ? 0xff7e18 : 0xe4460a;
+        this.fieryChainBatch.push(sx, sy, sz, halfW, halfH, halfW, col);
       }
       // 3) Small broken stone & chain debris shooting UPWARD past the plunging platform (outside ±7.5m -> NEVER blocks hero or camera!)
       hasHazards = true;
@@ -2073,10 +2085,10 @@ export class MintSetpiece {
     this.updateDynamicHazards(t, dt, plat);
 
     // Sync burning Luoyang sky & atmosphere (preserve true character colors!)
-    // At pit bottom (12.0s+), lift overhead sky glow & fire-smoke canopy so looking up through the pit mouth reveals blazing sky & smoke!
+    // At pit bottom (12.0s+), enable overhead Task-B volumetric fire-smoke sky & rim-spill smoke inside the pit mouth!
     const st = this.resolveShiftStage(t);
     setMintVistaCollapse(clamp01((t - 4.0) / 4.0));
-    this.mintSky.cfg.pitMouthGlow = t >= T_IMPACT_START ? 1.0 : (t >= T_PLUNGE_START ? clamp01((t - 10.5) / 1.5) : 0.0);
+    this.mintSky.cfg.pitMouthGlow = t >= T_IMPACT_START ? 1.0 : 0.0;
     this.syncAtmosphereStage(st.stage, st.progress, this.frozenShiftT != null ? 0 : Math.max(0.001, dt), {
       copperRise: clamp01(t / 13.0),
       nanggongSurge: clamp01((t - 5.0) / 5.0),
@@ -2146,6 +2158,7 @@ export class MintSetpiece {
         this.act2CamZ = P2_MINT_OFFSET_Z + lz;
       }
       this.cineShot.setTime(this.shiftT);
+      if (this.shiftT >= T_FREEZE_START) this.qte?.hideOverlays();
       this.updateShiftVisuals(this.shiftT, 0.001);
       this.cineShot.syncLensNow();
     } else {
