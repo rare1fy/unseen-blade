@@ -551,11 +551,11 @@ export function evalHeroRoute(t: number): RouteSample {
     const u = (t - 11.22) / 0.53;
     y = u < 0.16 ? -0.15 * Math.sin((u / 0.16) * Math.PI) : Math.sin(((u - 0.16) / 0.84) * Math.PI) * 0.92;
     airborne = u > 0.22 && u < 0.92;
-  } else if (t >= 14.50 && t < 14.88) {
-    // Event 7B: Crisp dive-hurdle over the fallen West Battlement Lintel B (peak at t = 14.69s, lands into shoulder roll!)
-    const u = (t - 14.50) / 0.38;
-    y = Math.sin(u * Math.PI) * 0.56;
-    airborne = u > 0.10 && u < 0.88;
+  } else if (t >= 14.34 && t < 14.78) {
+    // Event 7B: Clean high hurdle leap OVER the fallen West Battlement Lintel B (peaks +0.84m directly above lintel at 14.56s, zero clip!), landing onto flat stone for shoulder-roll!
+    const u = (t - 14.34) / 0.44;
+    y = Math.sin(u * Math.PI) * 0.84;
+    airborne = u > 0.08 && u < 0.90;
   } else if (t >= 17.30 && t < 17.72) {
     // Event 8a: Leap off South Apron edge -> exact boot touchdown on Raft 1 at t = 17.72s!
     const u = (t - 17.30) / 0.42;
@@ -616,7 +616,7 @@ export const CHASE_HAZARDS = {
   nwTakeoff:   makeAnchor('nw_takeoff',  10.68),
   nwFloe:      makeAnchor('nw_floe',     11.22),
   westMerlonA: makeAnchor('west_merlon', 13.10),
-  westLintelB: makeAnchor('west_lintel', 14.74),
+  westLintelB: makeAnchor('west_lintel', 14.56),
   southRaft1:  makeAnchor('south_raft1', 17.72),
   southRaft2:  makeAnchor('south_raft2', 18.22),
 } as const;
@@ -936,9 +936,9 @@ export class BaimenSetpiece {
       : 0;
 
     // Corner anticipation: slightly elevated rear-chase height (2.08m) so BOTH grounded boots on wet stone AND oncoming hazards 8m ahead read crystal-clear!
-    const trailDist = 4.30 - slideK * 0.45 - slashK * 0.35 + leapK * 0.55 - rollK * 0.55;
-    const inwardOff = 1.05 + slideK * 0.42 + slashK * 0.55 + leapK * 0.35 - rollK * 0.20 - Math.max(-0.35, Math.min(0.35, hr.curv * 1.1));
-    const camY = 2.06 + hy * 0.60 - slideK * 0.78 + leapK * 0.42 - rollK * 0.35;
+    const trailDist = 4.30 - slideK * 0.45 - slashK * 0.35 + leapK * 0.55 - rollK * 0.30;
+    const inwardOff = 1.05 + slideK * 0.42 + slashK * 0.55 + leapK * 0.35 - rollK * 0.12 - Math.max(-0.35, Math.min(0.35, hr.curv * 1.1));
+    const camY = 2.06 + hy * 0.60 - slideK * 0.78 + leapK * 0.42 - rollK * 0.16;
 
     const chaseBase: [number, number, number] = [
       hx - fwdX * trailDist - rightX * inwardOff,
@@ -2072,7 +2072,13 @@ export class BaimenSetpiece {
 
     if (t < 18.45) {
       // 1) Primary chasing flood wave: tracks our spline behind/beside Liu Bai so it surges past battlements & threatens her flanks!
-      const lagDist = t < 4.85 ? lerp(11.5, 5.4, smooth((t - WAVE_T_START) / (4.85 - WAVE_T_START))) : 5.2;
+      // Keep slightly extra lag through the NW corner floe breach (10.2..12.1s) so the bright cyan ice floe & splash ring stay 100% clear under her boots!
+      const nwOpenK = t >= 10.10 && t <= 12.20
+        ? Math.min(smooth((t - 10.10) / 0.35), 1 - smooth((t - 11.75) / 0.45))
+        : 0;
+      const lagDist = t < 4.85
+        ? lerp(11.5, 5.4, smooth((t - WAVE_T_START) / (4.85 - WAVE_T_START)))
+        : 5.3 + nwOpenK * 2.1;
       if (t < 4.85) {
         // East leg: water blasts out of shattered NE Ice-Dam surging south-west INSIDE the inner East moat (x <= 12.2, staying clear of her East brick lane x=16.2!)
         const u = smooth((t - WAVE_T_START) / (4.85 - WAVE_T_START));

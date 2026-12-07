@@ -1006,7 +1006,7 @@ export class BaimenQteChoreo {
       && !(t >= 4.86 && t < 5.62)
       && !(t >= 6.48 && t < 7.06)
       && !(t >= 10.70 && t < 11.75)
-      && !(t >= 14.50 && t < 15.20)
+      && !(t >= 14.34 && t < 15.24)
       && !(t >= 17.30 && t < 18.65);
     if (inGroundedSprint && !opts.frozen) {
       const stepIdx = Math.floor(dist / 1.14); // 1 step = half of strideM = 2.28m
@@ -1120,7 +1120,7 @@ export class BaimenQteChoreo {
       cue('boom', 0.62);
       shake(0.24 * TUNE.shake);
     });
-    if (t >= 14.88) this.fireOnce(12, () => {
+    if (t >= 14.78) this.fireOnce(12, () => {
       dustBlocks(V3(heroRoute.x, 0.05, heroRoute.z), 7);
       this.waterSplash.emitSplash(V3(heroRoute.x, 0.08, heroRoute.z), { count: 7, speed: 2.6, up: 2.4, waterY: 0.02 });
     });
@@ -1225,12 +1225,17 @@ export class BaimenQteChoreo {
       blendDur = 0.05;
       airborne = t >= 11.34 && t <= 11.68;
       sampleCineTrack(hero, CHASE_FLOE_STEP_TRACK, clamp01((t - 11.22) / 0.53), this.workHeroPose);
-    } else if (t >= 14.50 && t < 15.20) {
-      // Event 7B: Dive-hurdle & shoulder half-roll directly OVER fallen West Battlement Lintel B -> spring back into sprint!
+    } else if (t >= 14.34 && t < 14.78) {
+      // Event 7Ba: Clean athletic hurdle leap cleanly OVER fallen West Battlement Lintel B (peaks +0.84m at 14.56s, zero clip!)
+      clipId = 'west_lintel_hurdle';
+      blendDur = 0.04;
+      airborne = true;
+      sampleCineTrack(hero, CHASE_PARAPET_LEAP_TRACK, clamp01((t - 14.34) / 0.44), this.workHeroPose);
+    } else if (t >= 14.78 && t < 15.24) {
+      // Event 7Bb: Landing shoulder half-roll on open wet stone immediately past West Lintel B -> spring back into sprint!
       clipId = 'west_lintel_roll';
-      blendDur = 0.05;
-      airborne = t < 14.84;
-      sampleCineTrack(hero, CHASE_ROLL_SPRINT_TRACK, clamp01((t - 14.50) / 0.70), this.workHeroPose);
+      blendDur = 0.04;
+      sampleCineTrack(hero, CHASE_ROLL_SPRINT_TRACK, clamp01((t - 14.78) / 0.46), this.workHeroPose);
     } else if (t >= 17.30 && t < 17.72) {
       // Event 8a: Takeoff leap off South Apron edge -> exact touchdown on Raft 1 (17.72s)!
       clipId = 'south_raft_leap';
@@ -1253,7 +1258,7 @@ export class BaimenQteChoreo {
       // PURE ZERO-SLIP KINEMATIC SPRINT + UPPER-BODY DODGE LAYERING!
       // Legs remain 100% world-locked to the stone floor (< 0.04m slip) even during boulder weave, merlon weave, Beat 2 cleave, and graze flinch!
       clipId = 'chase_sprint';
-      blendDur = 0.05;
+      blendDur = 0.03;
       let weaveSign = 0;
       let weaveAmt = 0;
       if (t >= 2.48 && t < 3.18) {

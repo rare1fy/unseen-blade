@@ -2459,18 +2459,19 @@ export function sampleZeroSlipSprint(
       ax = sx * Math.max(0.085, legRestX * 0.85);
       pitch = heelRoll * 0.38;
     } else {
-      // SWING: crisp high-knee sprinter recovery + paw-back pre-strike!
+      // SWING: crisp high-knee sprinter recovery + ground-speed-matched paw-back pre-strike!
       const sw = (ul - duty) / (1.0 - duty);
-      const lift = 0.026 * (1 - sw) * (1 - sw) + 0.32 * Math.sin(sw * Math.PI) ** 1.35 * speedK;
+      const lift = 0.026 * (1 - sw) * (1 - sw) + 0.32 * Math.sin(sw * Math.PI) ** 1.25 * speedK;
       if (sw < 0.20) {
         const k = smoothstep(sw / 0.20);
         az = zToeOff + (-0.415 - zToeOff) * k; // crisp rear heel kick
-      } else if (sw < 0.82) {
-        const k = smoothstep((sw - 0.20) / 0.62);
-        az = -0.415 + (0.410 - (-0.415)) * k; // explosive high-knee forward whip
+      } else if (sw < 0.76) {
+        const k = smoothstep((sw - 0.20) / 0.56);
+        az = -0.415 + (0.455 - (-0.415)) * k; // explosive high-knee forward whip
       } else {
-        const k = smoothstep((sw - 0.82) / 0.18);
-        az = 0.410 + (zStrike - 0.410) * k; // active paw-back into strike!
+        // Active paw-back accelerating backward to match ground speed right as boot touches stone!
+        const k = (sw - 0.76) / 0.24;
+        az = 0.455 + (zStrike - 0.455) * (k * k);
       }
       ay = ANK + lift + flightY * 0.55;
       ax = sx * legRestX;
