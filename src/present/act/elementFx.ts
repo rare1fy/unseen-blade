@@ -3399,10 +3399,10 @@ export class FloodWaveSheet {
         // Smooth radial fade right around camera lens so waves NEVER clip through near plane
         let camFade = 1.0;
         if (camP) {
-          const camClr = useChase ? 2.65 : 1.50;
-          const cd = Math.hypot(wx - camP.x, 0.8 - camP.y, wz - camP.z);
+          const camClr = useChase ? 1.65 : 1.45;
+          const cd = Math.hypot(wx - camP.x, 0.85 - camP.y, wz - camP.z);
           if (cd < camClr) {
-            camFade = wSmooth((cd - (camClr - 1.15)) / 1.15);
+            camFade = wSmooth((cd - (camClr - 0.80)) / 0.80);
           }
         }
         if (camFade <= 0.005) {
@@ -3444,33 +3444,34 @@ export class FloodWaveSheet {
             const envMask = wMask * tMask;
             if (envMask <= 0.01) continue;
 
-            // Asymmetric breaking wave profile: steep curling front (0..0.92m), rolling multi-frequency swells behind
-            const frontLen = 0.92;
+            // Asymmetric breaking wave profile: towering steep curling front (0..1.18m), massive rolling swells behind
+            const frontLen = 0.92 + Math.max(0, f.crestH - 1.8) * 0.22;
             const ce = d < frontLen
-              ? Math.pow(Math.sin((d / frontLen) * Math.PI * 0.5), 0.56)
-              : Math.exp(-Math.pow((d - frontLen) / 3.9, 1.38));
+              ? Math.pow(Math.sin((d / frontLen) * Math.PI * 0.5), 0.52)
+              : Math.exp(-Math.pow((d - frontLen) / (4.2 + Math.max(0, f.crestH - 1.8) * 0.65), 1.32));
             const swell =
-              Math.sin(d * 1.65 - this.time * 4.4 + perp * 0.35) * 0.085 +
-              Math.cos(perp * 0.92 - this.time * 2.9 + d * 0.6) * 0.055 +
-              Math.sin((wx + wz) * 1.45 - this.time * 3.6) * 0.032;
+              Math.sin(d * 1.55 - this.time * 4.8 + perp * 0.35) * 0.12 +
+              Math.cos(perp * 0.88 - this.time * 3.1 + d * 0.55) * 0.08 +
+              Math.sin((wx + wz) * 1.45 - this.time * 3.8) * 0.045;
             const fh = Math.max(0, (f.tailH + (f.crestH - f.tailH) * ce + swell * (0.45 + 0.55 * ce)) * envMask);
 
             if (fh > 0.008) {
               hitCount++;
-              rawH = hitCount > 1 ? Math.min(2.25, Math.max(rawH, fh) + Math.min(rawH, fh) * 0.34) : fh;
+              rawH = hitCount > 1 ? Math.min(4.85, Math.max(rawH, fh) + Math.min(rawH, fh) * 0.34) : fh;
               fxSum += f.dirX * fh;
               fzSum += f.dirZ * fh;
               fWeight += fh;
-              // Forward breaking wave curl concentrated right at the steep crest lip!
+              // Dramatic forward breaking tsunami overhang curl concentrated at the towering crest lip!
               const curlBand = d < frontLen * 1.45
                 ? Math.sin(wClamp01(d / (frontLen * 1.45)) * Math.PI) * ce * envMask
                 : 0;
-              cxOff += f.dirX * curlBand * curlPush * Math.min(1.25, f.crestH / 1.4);
-              czOff += f.dirZ * curlBand * curlPush * Math.min(1.25, f.crestH / 1.4);
+              const curlScale = Math.min(2.35, f.crestH / 1.45);
+              cxOff += f.dirX * curlBand * curlPush * curlScale;
+              czOff += f.dirZ * curlBand * curlPush * curlScale;
 
               // Continuous soft foam envelope tightly focused on the breaking crest lip (NOT painting the whole wave face white!)
-              const headFoam = (1.0 - wSmooth((d - 0.08) / 0.72)) * (0.42 + 0.38 * ce) * envMask;
-              const collisionFoam = hitCount > 1 ? Math.pow(ce, 2.2) * 0.62 : 0;
+              const headFoam = (1.0 - wSmooth((d - 0.08) / (0.76 + Math.max(0, f.crestH - 2.0) * 0.18))) * (0.46 + 0.42 * ce) * envMask;
+              const collisionFoam = hitCount > 1 ? Math.pow(ce, 2.0) * 0.68 : 0;
               foam = Math.max(foam, headFoam, collisionFoam);
             }
           }
@@ -3564,14 +3565,14 @@ export class FloodWaveSheet {
               const edgeT = wSmooth((absDz - (splitHalf - 0.35)) / 0.35);
               rawH *= (1.0 - localSplit * (1.0 - edgeT * 0.12));
               if (localSplit > 0.35 && absDz < splitHalf - 0.25) foam *= (1.0 - localSplit);
-            } else if (dzSplit < 0 && absDz <= splitHalf + 2.25) {
+            } else if (dzSplit < 0 && absDz <= splitHalf + 2.60) {
               // North flanking wave wall: rises & curls back dramatically into deep translucent teal with lacy foam strictly along top ridge!
-              const lipU = 1.0 - (absDz - splitHalf) / 2.25;
+              const lipU = 1.0 - (absDz - splitHalf) / 2.60;
               const curlProfile = Math.sin(lipU * Math.PI * 0.90);
-              rawH += 0.56 * curlProfile * localSplit;
-              czOff -= curlProfile * splitCurlPush * localSplit;
+              rawH += 0.88 * curlProfile * localSplit;
+              czOff -= curlProfile * splitCurlPush * 1.35 * localSplit;
               // Peak lacy surf strictly near the curling ridge crest (lipU in 0.45..0.85), leaving lower wave face rich dark teal!
-              const ridgeFoam = Math.exp(-Math.pow((lipU - 0.68) / 0.24, 2.0)) * 0.72 * localSplit;
+              const ridgeFoam = Math.exp(-Math.pow((lipU - 0.68) / 0.24, 2.0)) * 0.76 * localSplit;
               foam = Math.max(foam, ridgeFoam);
             } else if (dzSplit > 0) {
               // South foreground rim (camera side): low curling parted lip (<= 0.34m) so both duelists stay 100% clear!
@@ -4445,5 +4446,98 @@ export class IceCrackAndShardSystem {
     this.crackCells.length = 0;
     this.shards.length = 0;
     this.group.parent?.remove(this.group);
+  }
+}
+
+/**
+ * Single-draw-call Hollywood Chase Storm & Debris Field (高速追逐风雪、水雾、断木碎屑与残旗掠镜 — 1 DC, WebGL1 safe!).
+ * Streams kinetic wind-whipped snow streaks, water spray droplets & tumbling wooden splinters past the peripheral
+ * camera frame (strictly clearing the central hero sightline!) so low-angle chase shots radiate visceral storm speed!
+ */
+export class ChaseStormDebris {
+  readonly batch: DriftingBrickBatch;
+  private readonly items: Array<{
+    phase: number;
+    side: number;
+    lat: number;
+    y0: number;
+    speedMul: number;
+    kind: 0 | 1 | 2; // 0 = bright ice/snow speed streak, 1 = dark timber splinter, 2 = crimson banner shred
+    spin: number;
+  }> = [];
+
+  constructor(maxItems = 84, name = 'chaseStormDebris') {
+    const cap = QUALITY.tier === 'low' ? Math.min(36, maxItems) : QUALITY.tier === 'mid' ? Math.min(58, maxItems) : maxItems;
+    this.batch = new DriftingBrickBatch(cap, name);
+    this.batch.mesh.visible = false;
+    this.batch.mesh.renderOrder = 9;
+    for (let i = 0; i < cap; i++) {
+      const h1 = Math.sin(i * 12.9898 + 1.3) * 43758.5453;
+      const r1 = h1 - Math.floor(h1);
+      const h2 = Math.sin(i * 78.233 + 2.7) * 43758.5453;
+      const r2 = h2 - Math.floor(h2);
+      const h3 = Math.sin(i * 39.425 + 4.1) * 43758.5453;
+      const r3 = h3 - Math.floor(h3);
+      const kind: 0 | 1 | 2 = i % 9 === 0 ? 2 : (i % 4 === 0 ? 1 : 0);
+      this.items.push({
+        phase: r1,
+        side: (i & 1) ? 1 : -1,
+        // Keep strictly in outer left/right peripheral corridors (1.25..4.8m off centerline) so center hero is NEVER obscured!
+        lat: 1.25 + r2 * 3.65,
+        y0: 0.35 + r3 * 3.45,
+        speedMul: 0.78 + r1 * 0.55,
+        kind,
+        spin: (r2 - 0.5) * 9.0,
+      });
+    }
+  }
+
+  update(
+    t: number,
+    heroX: number,
+    heroY: number,
+    heroZ: number,
+    yaw: number,
+    intensity: number,
+  ) {
+    if (intensity <= 0.02) {
+      this.batch.mesh.visible = false;
+      return;
+    }
+    this.batch.mesh.visible = true;
+    const fwdX = Math.sin(yaw), fwdZ = Math.cos(yaw);
+    const rightX = -Math.cos(yaw), rightZ = Math.sin(yaw);
+    const camP = worldCamera ? worldCamera.position : null;
+    const activeCount = Math.max(8, Math.round(this.items.length * Math.min(1, intensity)));
+
+    this.batch.reset();
+    for (let i = 0; i < activeCount; i++) {
+      const it = this.items[i];
+      // Continuously stream from +14m ahead past hero & camera to -6m behind at blistering storm speed!
+      const cyc = ((it.phase + t * (1.25 * it.speedMul)) % 1.0 + 1.0) % 1.0;
+      const along = 14.0 - cyc * 20.0;
+      const latWave = it.side * (it.lat + Math.sin(t * 2.8 + i) * 0.35);
+      const wx = heroX + fwdX * along + rightX * latWave;
+      const wz = heroZ + fwdZ * along + rightZ * latWave;
+      const wy = Math.max(0.18, heroY + it.y0 - cyc * 0.55 + Math.cos(t * 3.4 + i) * 0.25);
+
+      if (camP && Math.hypot(wx - camP.x, wy - camP.y, wz - camP.z) < 1.55) continue;
+
+      if (it.kind === 0) {
+        // Horizontal wind-whipped snow / freezing spray speed-streak!
+        this.batch.pushTilted(wx, wy, wz, 0.024, 0.022, 0.42 + intensity * 0.24, yaw, 0.08, -0.06, 0xa8d8ec, 0xeefaff, 0x6298b2);
+      } else if (it.kind === 1) {
+        // Tumbling shattered watchtower timber splinter / dark tile shard!
+        this.batch.pushTilted(wx, wy, wz, 0.14, 0.045, 0.28, yaw + t * it.spin, t * it.spin * 0.8, t * 3.2, 0x3b2a20, 0x6e5442, 0x1a120e);
+      } else {
+        // Whipping torn crimson war-banner shred!
+        this.batch.pushTilted(wx, wy, wz, 0.16, 0.025, 0.26, yaw + Math.sin(t * 7 + i) * 0.6, Math.cos(t * 6 + i) * 0.7, 0.2, 0x98201c, 0xc6302a, 0x4a0e0c);
+      }
+    }
+    this.batch.commit();
+  }
+
+  dispose() {
+    this.batch.dispose();
   }
 }
