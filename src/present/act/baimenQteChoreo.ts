@@ -1204,7 +1204,7 @@ export class BaimenQteChoreo {
       });
       cue('iceShatter', 0.72);
     });
-    if (!opts.qteActive && t >= 13.32 && !this.beat3Shattered) {
+    if (!opts.qteActive && t >= 13.32 && t <= 13.75 && !this.beat3Shattered) {
       this.fireBeat3NeedleShatter(hero, heroWorldPos);
     }
     // 12) East Battlement Tsunami Pillar slams inward (14.15s)
@@ -1235,7 +1235,7 @@ export class BaimenQteChoreo {
       fxRing(V3(rf.x, 0.02, rf.z), 0xb8eeff, 1.6, { life: 0.40, width: 0.20, fill: 0.06 });
       cue('splash', 0.82);
     });
-    if (!opts.qteActive && t >= 17.54 && !this.beat4SlashFired) {
+    if (!opts.qteActive && t >= 17.54 && t <= 18.00 && !this.beat4SlashFired) {
       this.fireBeat4WaveSplitSlash(hero, heroWorldPos);
     }
 

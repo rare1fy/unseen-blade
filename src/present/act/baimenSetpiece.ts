@@ -2260,13 +2260,13 @@ export class BaimenSetpiece {
       }
     }
 
-    // 7) Act III: 3-Piece Collapsing West Battlement Wall Section (7.58..8.82s -> sharp RIGHT weave at 8.45s, washed off behind boots!)
-    if (t >= 7.58 && t <= 8.82) {
+    // 7) Act III: 3-Piece Collapsing West Battlement Wall Section (7.72..8.82s -> sharp RIGHT weave at 8.45s, zero 8.0s corner edge clip!)
+    if (t >= 7.72 && t <= 8.82) {
       const h = CHASE_HAZARDS.westWall;
-      const landU = smooth((t - 7.58) / 0.44);
+      const landU = smooth((t - 7.72) / 0.36);
       const outU = t > 8.58 ? 1 - smooth((t - 8.58) / 0.24) : 1;
-      const ax = h.x + h.outX * lerp(3.10, 1.06, landU);
-      const az = h.z + h.outZ * lerp(3.10, 1.06, landU);
+      const ax = h.x + h.outX * lerp(2.65, 1.08, landU);
+      const az = h.z + h.outZ * lerp(2.65, 1.08, landU);
       const ay = lerp(2.15, 0.60, landU * landU) + Math.sin(landU * Math.PI) * 0.42 - (1 - outU) * 1.05;
       const tumble = lerp(1.38, -0.14, landU);
       pushSafe(ax, ay, az, 0.62, 0.64, 0.72, h.yaw + 0.12, tumble, 0.08, 0x52606c, 0xc8dce8, 0x242e38);
@@ -2607,7 +2607,11 @@ export class BaimenSetpiece {
         : -21.0;
       const inK = smooth((t - 3.40) / 0.30);
       const outK = t > 18.75 ? 1.0 - smooth((t - 18.75) / 0.60) : 1.0;
-      const op = Math.min(inK, outK) * 0.96;
+      // Smoothly clear North overtop curtain while rear camera swings right along NW wall edge (10.95..11.95s -> ZERO 11.6s curtain-in-lens fog!)
+      const nwCamGuard = t >= 10.90 && t <= 12.10
+        ? 1.0 - Math.min(smooth((t - 10.90) / 0.18), 1.0 - smooth((t - 11.82) / 0.28))
+        : 1.0;
+      const op = Math.min(inK, outK) * nwCamGuard * 0.96;
       this.overtopCurtain.update(Math.max(dt, 0.016), activeWestX, op, towerLightK);
       if (!this.overtopShown) {
         this.overtopShown = true;
