@@ -85,14 +85,14 @@ const HERO_OMEN_TRACK: CineTrack = {
   ],
 };
 
-// Stylish athletic 3/4 side-angled baseball slide (shows blade, red sash, shoulder & legs cleanly while bamboo hat crown stays <= 1.12m -> >= 0.50m visible air gap under 1.62m Tavern Archway!)
+// Stylish athletic 3/4 side-angled baseball slide (shows blade, red sash, shoulder & legs cleanly while bamboo hat crown stays <= 1.15m -> >= 0.55m unmistakable open air gap under 1.74m Tavern Archway!)
 const HERO_DEEP_SLIDE_TRACK: CineTrack = {
-  stagger: { legs: 0, root: 0, torso: 0.015, head: 0.01, armL: 0.03, armR: 0.035, foreL: 0.05, foreR: 0.055 },
+  stagger: { legs: 0, root: 0, torso: 0.012, head: 0.008, armL: 0.025, armR: 0.03, foreL: 0.045, foreR: 0.05 },
   keys: [
     {
       t: 0.0, // Fast low crouch entry
       pose: {
-        ground: { hipDrop: 0.42, hipZ: 0.12, footLZ: 0.36, footRZ: -0.34, toeR: 0.45 },
+        ground: { hipDrop: 0.44, hipZ: 0.12, footLZ: 0.36, footRZ: -0.34, toeR: 0.45 },
         rot: {
           hips: [0.18, -0.14, 0], spine: [0.16, 0.08, 0], chest: [0.12, 0.10, 0], head: [-0.14, 0, 0],
           armL: [-0.24, 0.22, 0.40], foreL: [-0.85, 0, 0],
@@ -102,35 +102,35 @@ const HERO_DEEP_SLIDE_TRACK: CineTrack = {
       },
     },
     {
-      t: 0.15, // Athletic 3/4 side-angled baseball slide — left hand skims wet stone, blade sweeps gleaming low on right flank, hat crown <= 1.10m!
+      t: 0.13, // Deep athletic 3/4 side-angled baseball slide — torso reclined low, blade gleaming on right flank, hat crown <= 1.12m!
       pose: {
-        bodyPos: [0, -0.45, 0.08],
-        bodyRot: [-0.58, -0.36, -0.14],
-        hipOff: [0, -0.05, 0],
+        bodyPos: [0, -0.54, 0.09],
+        bodyRot: [-0.86, -0.32, -0.14],
+        hipOff: [0, -0.06, 0],
         rot: {
-          hips: [-0.14, -0.24, -0.06], spine: [-0.18, 0.18, 0.08], chest: [-0.14, 0.22, 0.06], head: [0.44, 0.18, 0.08],
-          legL: [-0.94, 0, 0.12], shinL: [0.22, 0, 0], footL: [0.44, 0, 0],
-          legR: [-0.22, 0, -0.30], shinR: [1.72, 0, 0], footR: [0.36, 0, 0],
-          armL: [0.54, 0.36, 0.72], foreL: [-0.32, 0, 0],
-          armR: [0.78, -0.48, -0.62], foreR: [-0.28, 0, 0],
+          hips: [-0.18, -0.22, -0.06], spine: [-0.24, 0.16, 0.08], chest: [-0.20, 0.20, 0.06], head: [0.56, 0.16, 0.08],
+          legL: [-0.72, 0, 0.12], shinL: [0.18, 0, 0], footL: [0.44, 0, 0],
+          legR: [-0.08, 0, -0.28], shinR: [1.74, 0, 0], footR: [0.36, 0, 0],
+          armL: [0.68, 0.36, 0.72], foreL: [-0.30, 0, 0],
+          armR: [0.84, -0.48, -0.62], foreR: [-0.26, 0, 0],
         },
-        bladeAim: [-0.42, -1.28, 0.30],
+        bladeAim: [-0.34, -1.32, 0.32],
       },
     },
     {
-      t: 0.76, // Hold athletic 3/4 slide cleanly ALL THE WAY PAST the 1.62m tavern beam before rising!
+      t: 0.78, // Hold deep athletic 3/4 slide cleanly ALL THE WAY PAST the 1.74m tavern beam before rising!
       pose: {
-        bodyPos: [0, -0.43, 0.10],
-        bodyRot: [-0.52, -0.30, -0.10],
-        hipOff: [0, -0.04, 0.02],
+        bodyPos: [0, -0.52, 0.11],
+        bodyRot: [-0.82, -0.28, -0.10],
+        hipOff: [0, -0.05, 0.02],
         rot: {
-          hips: [-0.12, -0.20, -0.04], spine: [-0.14, 0.14, 0.06], chest: [-0.10, 0.18, 0.04], head: [0.38, 0.14, 0.06],
-          legL: [-1.04, 0, 0.10], shinL: [0.46, 0, 0], footL: [0.30, 0, 0],
-          legR: [-0.04, 0, -0.24], shinR: [1.56, 0, 0], footR: [0.42, 0, 0],
-          armL: [0.32, 0.28, 0.62], foreL: [-0.48, 0, 0],
-          armR: [0.86, -0.38, -0.52], foreR: [-0.26, 0, 0],
+          hips: [-0.16, -0.18, -0.04], spine: [-0.22, 0.14, 0.06], chest: [-0.18, 0.16, 0.04], head: [0.52, 0.14, 0.06],
+          legL: [-0.82, 0, 0.10], shinL: [0.38, 0, 0], footL: [0.32, 0, 0],
+          legR: [0.06, 0, -0.24], shinR: [1.60, 0, 0], footR: [0.42, 0, 0],
+          armL: [0.44, 0.28, 0.62], foreL: [-0.44, 0, 0],
+          armR: [0.90, -0.38, -0.52], foreR: [-0.24, 0, 0],
         },
-        bladeAim: [-0.56, -1.04, 0.22],
+        bladeAim: [-0.46, -1.08, 0.24],
       },
     },
     {
@@ -1212,8 +1212,8 @@ export class BaimenQteChoreo {
       cue('boom', 0.80);
       shake(0.32 * TUNE.shake);
     });
-    // Fallen Street Crossbeam slam (8.65s) + landing roll splash (9.40s)
-    if (t >= 8.65 && t < 10.40 && hz) this.fireOnce(8, () => {
+    // Fallen Street Crossbeam slam (8.32s) + landing roll splash (9.40s)
+    if (t >= 8.32 && t < 10.40 && hz) this.fireOnce(8, () => {
       const lt = hz.s2Lintel;
       dustBlocks(V3(lt.x, 0.14, lt.z), 10);
       cue('boom', 0.68);

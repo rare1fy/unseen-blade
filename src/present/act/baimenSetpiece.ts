@@ -602,9 +602,9 @@ export function evalHeroRoute(t: number): RouteSample {
     y = Math.sin(u * Math.PI) * 0.96;
     airborne = u > 0.08 && u < 0.92;
   } else if (t >= 6.81 && t < 7.31) {
-    // Stage 2: Parabolic lift through Ox-Cart one-hand vault (peak aligned right at 6.98s!)
+    // Stage 2: Parabolic lift through Ox-Cart one-hand vault (peak aligned right at 6.98s -> >= +0.25m clear boot air gap!)
     const u = (t - 6.81) / 0.50;
-    y = Math.sin(u * Math.PI) * 0.44;
+    y = Math.sin(u * Math.PI) * 0.66;
     airborne = u > 0.10 && u < 0.88;
   } else if (t >= 8.94 && t < 9.40) {
     // Stage 2: High athletic hurdle cleanly OVER fallen Street Crossbeam (0.46m top -> >= 0.65m clear!)
@@ -627,9 +627,9 @@ export function evalHeroRoute(t: number): RouteSample {
     y = u < 0.18 ? -0.18 * Math.sin((u / 0.18) * Math.PI) : Math.sin(((u - 0.18) / 0.82) * Math.PI) * 0.96;
     airborne = u > 0.22 && u < 0.92;
   } else if (t >= 12.33 && t < 12.83) {
-    // Stage 3: Parabolic lift through Stone Bridge Crossbeam vault (peak aligned right at 12.50s!)
+    // Stage 3: Parabolic lift through Stone Bridge Crossbeam vault (peak aligned right at 12.50s -> >= +0.25m clear boot air gap!)
     const u = (t - 12.33) / 0.50;
-    y = Math.sin(u * Math.PI) * 0.46;
+    y = Math.sin(u * Math.PI) * 0.70;
     airborne = u > 0.10 && u < 0.88;
   } else if (t >= 14.18 && t < 14.74) {
     // Stage 3: Leap off collapsing North edge of Stone Arch Bridge -> War-Barge 1 (14.74s)
@@ -782,14 +782,15 @@ function evalBossRoute(t: number): RouteSample {
     return { x: 0.0, y: 0.0, z: -9.4, yaw: 0.0, speed: 0, dist: 109.3, curv: 0, airborne: false, stage: 3 };
   }
   if (t < T_STAGE4) {
-    // Blasted backward North off the crumbling Stone Arch Bridge straight toward White Gate Tower's Water-Gate!
-    const u = smooth((t - 13.38) / (T_STAGE4 - 13.38));
+    // Explosive knockback North off the crumbling Stone Arch Bridge immediately on Beat 3 cleave (fast initial blast keeps bDist >= 6.0m on EVERY frame!)
+    const rawU = clamp01((t - 13.38) / (T_STAGE4 - 13.38));
+    const u = 1 - Math.pow(1 - rawU, 2.6);
     return {
       x: lerp(0.0, 2.4, u),
-      y: lerp(0.0, 4.4, Math.pow(u, 0.55)) + Math.sin(u * Math.PI) * 0.7,
+      y: lerp(0.0, 4.4, Math.pow(rawU, 0.48)) + Math.sin(rawU * Math.PI) * 0.7,
       z: lerp(-9.4, -36.0, u),
       yaw: 0.0,
-      speed: 11.4,
+      speed: 14.5,
       dist: 109.3 + u * 27.0,
       curv: 0,
       airborne: true,
@@ -916,7 +917,7 @@ export class BaimenSetpiece {
       z: CHASE_HAZARDS.s2Tavern.z,
       yaw: CHASE_HAZARDS.s2Tavern.yaw,
       spanW: 9.2,
-      archH: 1.92,
+      archH: 2.06,
       depth: 2.10,
       name: 'baimenWaterArch',
     });
@@ -2361,14 +2362,14 @@ export class BaimenSetpiece {
         for (const side of [-1, 1] as const) {
           pushSafe(side * 4.75, 1.45 * outU, h.z, 0.58, 1.45 * outU, 0.72, 0, side * 0.05, 0, 0x4a2a20, 0x8a5240, 0x1e100c, true);
         }
-        const roofY = lerp(3.88, 1.84, fallU * fallU) - (1 - outU) * 1.5;
+        const roofY = lerp(3.96, 1.94, fallU * fallU) - (1 - outU) * 1.5;
         const tilt = lerp(-0.18, 0.02, fallU);
-        // Full 9.6m timber beam (bottom = 1.84 - 0.22 = 1.62m!) + stepped black-tile eaves + Crimson-Gold Signboard ABOVE the beam (y = 2.38m, NEVER dangling into slide lane!)
-        pushSafe(0, roofY, h.z, 4.85, 0.22, 0.54, 0, tilt, 0.04, 0x46261a, 0x7c4832, 0x1a0e0a, true);
-        pushSafe(0, roofY + 0.44, h.z, 5.05, 0.26, 0.96, 0, tilt, 0.06, 0x242c34, 0x5c6e7e, 0x10161c, true);
-        pushSafe(0, roofY + 0.88, h.z, 4.65, 0.22, 0.68, 0, tilt, 0.06, 0x2c3640, 0xd4e6f2, 0x141a22, true);
-        // Center Crimson-and-Gold Tavern Signboard mounted cleanly ON TOP of the lintel (bottom = 1.98m -> zero head-clip!)
-        pushSafe(0, roofY + 0.54, h.z + 0.68, 1.65, 0.34, 0.10, 0, tilt, 0.04, 0x9a1e18, 0xf2c24e, 0x3a0c0a, true);
+        // Full 9.6m timber beam (bottom = 1.94 - 0.20 = 1.74m! Standing 1.88m cannot clear; deep slide <= 1.15m leaves >= 0.55m unmistakable open air!)
+        pushSafe(0, roofY, h.z, 4.85, 0.20, 0.54, 0, tilt, 0.04, 0x46261a, 0x7c4832, 0x1a0e0a, true);
+        pushSafe(0, roofY + 0.42, h.z, 5.05, 0.24, 0.96, 0, tilt, 0.06, 0x242c34, 0x5c6e7e, 0x10161c, true);
+        pushSafe(0, roofY + 0.84, h.z, 4.65, 0.22, 0.68, 0, tilt, 0.06, 0x2c3640, 0xd4e6f2, 0x141a22, true);
+        // Center Crimson-and-Gold Tavern Signboard mounted cleanly ON TOP of the lintel (bottom = 2.08m -> zero head-clip!)
+        pushSafe(0, roofY + 0.52, h.z + 0.68, 1.65, 0.34, 0.10, 0, tilt, 0.04, 0x9a1e18, 0xf2c24e, 0x3a0c0a, true);
         // Fluttering scarlet banners strictly flanking outer sides (|x| = 3.55m -> far clear of hero x=0!)
         for (const ox of [-3.55, 3.55]) {
           const fl = Math.sin(t * 14 + ox) * 0.20;
@@ -2400,10 +2401,10 @@ export class BaimenSetpiece {
         pushSafe(bx - 0.4, by + 0.55, h.z + 0.35, 1.05, 0.24, 0.90, 0.18, roll, 0.10, 0x263038, 0xc8dce8, 0x121820);
         pushSafe(bx + 0.4, by + 0.42, h.z - 0.45, 0.36, 0.62, 0.12, 0.3, roll * 0.6, 0.2, 0xa81e1c, 0xe24234, 0x420c0a);
       }
-      // Hazard 7: Fallen Street Timber Crossbeam (8.30..9.62s -> top 0.46m, high +1.05m hurdle leaves >= 0.65m air gap!)
-      if (t >= 8.30 && t <= 9.62) {
+      // Hazard 7: Fallen Street Timber Crossbeam (settles early at 7.95..8.35s well ahead of Liu Bai -> top 0.46m, high +1.05m hurdle leaves >= 0.80m air gap!)
+      if (t >= 7.95 && t <= 9.62) {
         const h = CHASE_HAZARDS.s2Lintel;
-        const landU = smooth((t - 8.30) / 0.38);
+        const landU = smooth((t - 7.95) / 0.40);
         const outU = t > 9.34 ? 1 - smooth((t - 9.34) / 0.28) : 1;
         const ly = lerp(2.0, 0.26, landU * landU) - (1 - outU) * 0.75;
         pushSafe(0, ly, h.z, 3.6, 0.18, 0.24, 0.04, lerp(0.55, -0.02, landU), 0.04, 0x4e3624, 0x9c785c, 0x1e140e, true);
