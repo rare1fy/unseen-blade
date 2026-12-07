@@ -887,7 +887,7 @@ export class MintSetpiece {
     }
     if (t < T_ACT4_START) {
       // Act 3: High-velocity behind-the-shoulder chase down Iron Chain -> Rolling Bronze Head Vault -> Low Beam Slide -> Gate Leap!
-      const slideK = t >= 15.95 && t <= 16.95 ? Math.sin(clamp01((t - 15.95) / 1.00) * Math.PI) : 0;
+      const slideK = t >= 15.95 && t <= 17.15 ? Math.sin(clamp01((t - 15.95) / 1.20) * Math.PI) : 0;
       const headVaultK = t >= 13.70 && t <= 15.35 ? Math.sin(clamp01((t - 13.70) / 1.65) * Math.PI) : 0;
       return {
         base: [h.x - 1.25 - headVaultK * 1.45, Math.max(0.85, h.y + 2.25 - slideK * 0.92), h.z - 5.45 - headVaultK * 0.8],
@@ -1378,8 +1378,8 @@ export class MintSetpiece {
 
     // (C) Act 3 ★ Plummeting Cast-Iron Foundry Truss Beam (z = 100.8):
     //     Two-phase hair's-breadth gravity-slam! Telegraphs at y = 5.4m (15.40s) -> slams down to beamBottom = 1.98m (center y = 2.48m, hy = 0.50m) at t = 16.42s!
-    //     Hero slides underneath at 16.00..16.78s with hatTopY <= 1.62m -> >= +0.36m clean open air gap; beam shatters behind her at t = 16.82s before cam passes z=100.8!
-    if (t >= 15.35 && t <= 16.76) {
+    //     Hero slides underneath at 16.00..16.52s with hatTopY <= 1.62m -> >= +0.36m clean open air gap; beam shatters behind her at t = 16.52s (cam still 4.4m back -> ZERO clip!)
+    if (t >= 15.35 && t <= 16.52) {
       const f = clamp01((t - 15.72) / 0.70);
       const drop = f * f;
       const beamCenterY = lerp(5.40, 2.48, drop);
