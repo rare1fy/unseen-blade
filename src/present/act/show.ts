@@ -15320,7 +15320,7 @@ export class ActShow {
       const skipIntro = !bladeBusy() && this.mintSetpiece.introActive && (this.inp.b.attack.pressed || this.inp.b.dash.pressed || this.inp.b.jump.pressed || this.inp.b.special.pressed);
       // Do not consume intro reveal time behind the loading blade / bamboo curtain transition!
       if (!bladeBusy() || this.mintSetpiece.shiftActive) this.mintSetpiece.update(rdt, skipIntro, mintQteSnap);
-      if (this.mintSetpiece.consumeCameraCut()) shot('act', () => this.camPose(), { cut: true, speed: 8 });
+      if (this.mintSetpiece.consumeCameraCut()) shot('act', () => this.camPose(), { cut: true, speed: this.mintSetpiece.shiftActive ? 45 : 8 });
       if (this.mintSetpiece.introActive) {
         this.hud.on = false;
       } else if (wasIntro) {

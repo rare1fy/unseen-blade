@@ -15,7 +15,7 @@ import { LY } from '../asm/luoyang/ly_kit';
 import type { Rect } from '../asm/types';
 
 export const P2_MINT_OFFSET_Z = 138.0;
-export const CATWALK_Y = 3.80;
+export const CATWALK_Y = 12.60;
 
 export interface MintP2SolidSpec {
   x: number;
@@ -81,8 +81,8 @@ export const P2_MINT_CRUCIBLE_LAYOUT: MintP2Layout = {
 };
 
 export const CATWALK_LOCKS: ReadonlyArray<{ id: 'left' | 'right'; x: number; y: number; z: number }> = [
-  { id: 'left',  x: -4.2, y: CATWALK_Y, z: 28.4 },
-  { id: 'right', x:  4.2, y: CATWALK_Y, z: 31.6 },
+  { id: 'left',  x: -4.2, y: CATWALK_Y, z: P2_MINT_OFFSET_Z - 1.2 },
+  { id: 'right', x:  4.2, y: CATWALK_Y, z: P2_MINT_OFFSET_Z + 1.2 },
 ];
 
 export interface MintLockVisual {
@@ -558,57 +558,47 @@ function buildZone1ColossusRamp(): THREE.Group {
   return g;
 }
 
-/** Zone 2: Riveted Cast-Iron Upper Smelting Catwalk + Bellows Sheds + Crane Winches + 2 Bronze Anchor-Chain Locks (z = +23.5..+38.5, y = +3.8m) */
+/** Zone 2: Suspended Riveted Cast-Iron Smelting Gantry hanging at y = +12.6m DIRECTLY ABOVE the Phase-2 Annular Molten Crucible (z = P2_MINT_OFFSET_Z)! */
 function buildZone2CatwalkAndLocks(): { group: THREE.Group; locks: MintLockVisual[]; slagWarnRings: THREE.Mesh[] } {
   const w = new VoxWorld(C, true);
   const B = makeBox(w);
 
+  const Z = P2_MINT_OFFSET_Z;
   const yTop = G(CATWALK_Y);
-  // 1) Heavy riveted cast-iron deck with bolted plate grid & supporting brick piers plunging into molten lake!
-  B(G(-7.5), yTop - 6, G(23.5), G(7.5), yTop - 1, G(38.5), LY.iron);
-  paveIronCatwalk(w, G(-7.2), G(7.2), G(23.8), G(38.2), yTop);
-  // Dark coping rail & molten-heated side girders along West & East edges
-  B(G(-7.6), yTop - 3, G(23.5), G(-7.2), yTop + 3, G(38.5), LY.ironL);
-  B(G( 7.2), yTop - 3, G(23.5), G( 7.6), yTop + 3, G(38.5), LY.ironL);
-  B(G(-7.4), yTop - 1, G(23.8), G(-7.3), yTop, G(38.2), LY.molten, 1);
-  B(G( 7.3), yTop - 1, G(23.8), G( 7.4), yTop, G(38.2), LY.molten, 1);
-  // Massive coursed brick viaduct piers holding up the high catwalk
-  for (const px of [-6.2, 6.2]) {
-    for (const pz of [25.5, 31.0, 36.8]) {
-      B(G(px) - 5, G(-2.0), G(pz) - 5, G(px) + 5, yTop - 6, G(pz) + 5, LY.brick);
-      for (let y = G(-1.5); y < yTop - 6; y += 3) {
-        B(G(px) - 5, y, G(pz) - 5, G(px) + 5, y, G(pz) + 5, LY.brickD);
-      }
-      B(G(px) - 6, yTop - 7, G(pz) - 6, G(px) + 6, yTop - 6, G(pz) + 6, LY.iron);
-    }
+  // 1) Suspended open-edge riveted cast-iron smelting gantry hanging directly above the glowing Annular Crucible (ZERO piers hiding the Crucible below!)
+  B(G(-6.6), yTop - 4, G(Z - 5.4), G(6.6), yTop - 1, G(Z + 5.4), LY.iron);
+  paveIronCatwalk(w, G(-6.4), G(6.4), G(Z - 5.2), G(Z + 5.2), yTop);
+  // Low heavy iron curb & glowing molten-heated expansion seams along all 4 rims (keeps clear downward sightline onto the real Crucible 12.6m below!)
+  B(G(-6.8), yTop - 2, G(Z - 5.4), G(-6.4), yTop + 2, G(Z + 5.4), LY.ironL);
+  B(G( 6.4), yTop - 2, G(Z - 5.4), G( 6.8), yTop + 2, G(Z + 5.4), LY.ironL);
+  B(G(-6.6), yTop - 2, G(Z - 5.6), G( 6.6), yTop + 2, G(Z - 5.2), LY.ironL);
+  B(G(-6.6), yTop - 2, G(Z + 5.2), G( 6.6), yTop + 2, G(Z + 5.6), LY.ironL);
+  B(G(-6.5), yTop,     G(Z - 5.0), G(-6.4), yTop,     G(Z + 5.0), LY.molten, 1);
+  B(G( 6.4), yTop,     G(Z - 5.0), G( 6.5), yTop,     G(Z + 5.0), LY.molten, 1);
+  // Underneath dark cross-truss ribs so when the gantry breaks free & drops, its iron skeleton reads cleanly against the blazing crucible below!
+  for (const gx of [-4.4, 0.0, 4.4]) {
+    B(G(gx) - 2, yTop - 7, G(Z - 5.2), G(gx) + 2, yTop - 4, G(Z + 5.2), LY.iron);
   }
-
-  // 2) Flanking Brick Smelting Furnaces, Timber Bellows Sheds & Winch Gantries along ±10.5m (zero sightline block!)
+  for (const gz of [-3.4, 3.4]) {
+    B(G(-6.4), yTop - 7, G(Z + gz) - 2, G(6.4), yTop - 4, G(Z + gz) + 2, LY.iron);
+  }
+  // Corner forged-iron foundry braziers & ingot stacks on safe outer rim corners (zero sightline block!)
   for (const s of [-1, 1] as const) {
-    addBlastFurnaceTower(B, G(s * 11.4), yTop - 8, G(29.8), 7, 36, s < 0 ? 'e' : 'w', true);
-    // Stepped cantilevered molten spout pouring glowing copper into the lake beside the catwalk
-    const sp0 = Math.min(G(s * 10.2), G(s * 8.2)), sp1 = Math.max(G(s * 10.2), G(s * 8.2));
-    B(sp0, yTop + 3, G(29.2), sp1, yTop + 5, G(30.4), LY.stoneD);
-    B(G(s * 8.2), G(-1.6), G(29.5), G(s * 8.4), yTop + 4, G(30.1), LY.moltenL, 1);
-    // Foundry props along safe outer catwalk corners (well clear of lock combat!)
-    addIngotStack(B, G(s * 6.0), yTop + 1, G(25.2), 2);
-    addIronBrazier(B, G(s * 6.2), yTop + 1, G(36.4), 5);
-    addQianfanRack(B, G(s * 5.8), yTop + 1, G(34.2));
+    addIronBrazier(B, G(s * 5.6), yTop + 1, G(Z - 4.4), 5);
+    addIronBrazier(B, G(s * 5.6), yTop + 1, G(Z + 4.4), 5);
+    addIngotStack(B, G(s * 5.4), yTop + 1, G(Z - 2.8), 2);
   }
-
-  // Overhead heavy crane winch beam spanning South catwalk exit (z = 37.6) framing Zone 3 chain slide ahead!
-  addCraneGantry(B, G(-7.4), G(7.4), G(37.6), yTop, yTop + G(5.4), false);
 
   const group = finishStageVox(w, 1.55, false);
   group.name = 'mintZone2Catwalk';
 
-  // 3) Sculpted Bronze Dragon-Clamp Anchor Locks (destructible in free-control Act 2!) + Destructible Tensioned Anchor Chains!
+  // 2) Sculpted Bronze Dragon-Clamp Anchor Locks (destructible in free-control Act 2!) + Towering Red-Hot Diagonal Tension Chains holding the gantry up!
   const locks: MintLockVisual[] = [];
   for (const lk of CATWALK_LOCKS) {
     const root = new THREE.Group();
     root.position.set(lk.x, lk.y, lk.z);
 
-    // Ornate forged-iron & gilded bronze shackle housing (NOT a plain grey box!)
+    // Ornate forged-iron & gilded bronze shackle housing
     const lw = new VoxWorld(0.11, true);
     const lb = makeBox(lw);
     lb(-8, 0, -8, 8, 3, 8, LY.stoneD);
@@ -627,12 +617,12 @@ function buildZone2CatwalkAndLocks(): { group: THREE.Group; locks: MintLockVisua
     const coreMesh = finishStageVox(lw, 1.90, false);
     root.add(coreMesh);
 
-    // Towering red-hot forged-iron tensioned anchor chain rising diagonally up from the lock into the smoky foundry booms (physically snaps when lock breaks!)
+    // Towering red-hot forged-iron tensioned anchor chain rising diagonally up from the lock into the outer smelting cranes (physically snaps when lock breaks!)
     const cw = new VoxWorld(0.13, true);
     const cb = makeBox(cw);
     const sx = lk.x < 0 ? -1 : 1;
-    for (let k = 0; k < 14; k++) {
-      const cx = Math.round(sx * k * 2.6);
+    for (let k = 0; k < 16; k++) {
+      const cx = Math.round(sx * k * 2.8);
       const cy = 12 + k * 3;
       cb(cx - 1, cy, -1, cx + 1, cy + 2, 1, (k & 1) ? LY.ironL : BZ.cut2, (k & 1) ? 0 : 1);
       if ((k & 1) === 0) cb(cx, cy + 1, -2, cx, cy + 2, 2, BZ.cut3, 1);
@@ -673,9 +663,9 @@ function buildZone2CatwalkAndLocks(): { group: THREE.Group; locks: MintLockVisua
     locks.push({ root, coreMesh, chainMesh, ringMesh, pipsGroup, pips, x: lk.x, y: lk.y, z: lk.z });
   }
 
-  // 4) Diegetic Glowing Molten Slag Telegraph Warning Rings cleanly ABOVE the 3.92m riveted iron catwalk top surface!
+  // 3) Diegetic Glowing Molten Slag Telegraph Warning Rings cleanly ABOVE the riveted iron gantry top surface!
   const slagWarnRings: THREE.Mesh[] = [];
-  for (const [sx, sz] of [[-1.2, 28.8], [1.6, 31.2]] as const) {
+  for (const [sx, sz] of [[-1.2, Z - 0.8], [1.5, Z + 0.9]] as const) {
     const wg = new THREE.RingGeometry(0.95, 1.56, 24);
     wg.rotateX(-Math.PI / 2);
     const wm = new THREE.Mesh(

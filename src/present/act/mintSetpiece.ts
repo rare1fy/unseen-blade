@@ -336,140 +336,134 @@ function buildStaticSlabsMesh(rects: Rect[]): THREE.Mesh | null {
   return mesh;
 }
 
-// ================================================================== Deterministic 1-World M2 Spline Segments (Act 1 + Act 3 + Act 4)
-// Non-Parkour Grounded Heavy-Weapon Setpiece ("贴身拆重钺 → 自由砍双锚链 → 垂直塌穿炉顶坠落地心 → J×5 拼刀角力")
-// ZERO corridor running! ZERO floating "parkour coach" boss! ZERO arbitrary slide/jump hurdles!
+// ================================================================== Deterministic Vertically-Stacked Foundry Routes (ZERO Foot-Sliding, ZERO Mystery Teleports!)
+//   Act 1 (0.00..4.20s): Grounded close-quarters halberd duel in Phase-1 courtyard (0.00m root slide!) -> Beat 3 shatters courtyard floor -> BOTH plunge straight down into molten shaft!
+//   Act 2 (4.20..10.45s): Suspended Iron Smelting Gantry at y = +12.6m DIRECTLY OVER the visible Phase-2 Annular Crucible (z = P2_MINT_OFFSET_Z)! True zero-slip free-control cutting 2 anchor chains -> gantry shears free!
+//   Act 3 (10.45..12.20s): Continuous vertical plunge straight down 10.2m -> 0.0m onto the EXACT Central Crucible Anvil below (ZERO teleport!)
+//   Act 4 (12.20..17.80s): Grounded steel-locked J×5 Blade-Lock Clash (0.00m slide!) -> Hit 5 explosive 0.43s knockback skid -> Iconic Hero Freeze -> Seamless Phase-2 handoff!
 function evalAct1Route(t: number): { x: number; y: number; z: number; yaw: number; speed: number; dist: number; airborne: boolean; mode: MintHeroPoseState['mode']; modeU: number; weaveSign: number; weaveAmt: number } {
   const faceEast = Math.PI * 0.5;
-  // Grounded close-quarters 3-beat duel RIGHT IN the burning Phase-1 Luoyang Mint courtyard (y === 0) before the colossal Bronze Colossus!
-  if (t < 0.85) {
-    return { x: -1.8, y: 0.0, z: -4.2, yaw: faceEast, speed: 0, dist: 0, airborne: false, mode: 'pushoff', modeU: clamp01(t / 0.85), weaveSign: 0, weaveAmt: 0 };
+  // 0.00..0.78s: Planted coiled martial ready stance (0.00m root slide!)
+  if (t < 0.78) {
+    return { x: -1.25, y: 0.0, z: -4.2, yaw: faceEast, speed: 0, dist: 0, airborne: false, mode: 'pushoff', modeU: clamp01(t / 0.78), weaveSign: 0, weaveAmt: 0 };
   }
-  // Beat 1 (0.85..1.95s): Dedicated low wuxia duck-weave underneath Yan Hu's sweeping war halberd!
+  // 0.78..1.95s: Beat 1 — Deep skeletal low wuxia duck-weave right underneath Yan Hu's sweeping halberd (0.00m foot slip!)
   if (t < 1.95) {
-    const u = smooth((t - 0.85) / 1.10);
-    const dodge = Math.sin(u * Math.PI);
+    const u = smooth((t - 0.78) / 1.17);
     return {
-      x: lerp(-1.8, -2.95, dodge),
-      y: 0.0,
-      z: -4.2 + dodge * 0.50,
-      yaw: faceEast - dodge * 0.22,
-      speed: dodge > 0.15 ? 5.8 : 0,
-      dist: u * 2.2,
-      airborne: false,
-      mode: 'duel_duck',
-      modeU: u,
-      weaveSign: -1,
-      weaveAmt: dodge,
+      x: -1.25, y: 0.0, z: -4.2,
+      yaw: faceEast, speed: 0, dist: 0, airborne: false,
+      mode: 'duel_duck', modeU: u, weaveSign: -1, weaveAmt: Math.sin(u * Math.PI),
     };
   }
-  // Beats 2 & 3 (1.95..4.20s): Dedicated two-handed overhead steel parry -> explosive diagonal counter-slash rupturing the foundry floor!
-  const u = smooth((t - 1.95) / (T_FREE_START - 1.95));
-  const x = u < 0.45 ? lerp(-1.8, -0.95, smooth(u / 0.45)) : lerp(-0.95, -1.35, smooth((u - 0.45) / 0.55));
-  const z = lerp(-4.2, -4.5, u);
+  // 1.95..3.65s: Beats 2 & 3 — Planted two-handed overhead steel parry -> explosive diagonal counter-cleave shattering the courtyard floor (0.00m foot slip!)
+  if (t < 3.65) {
+    const u = smooth((t - 1.95) / 1.70);
+    return {
+      x: -1.15, y: 0.0, z: -4.2,
+      yaw: faceEast, speed: 0, dist: 0, airborne: false,
+      mode: 'duel_parry', modeU: u, weaveSign: 0, weaveAmt: 0,
+    };
+  }
+  // 3.65..4.20s: Causal Floor Collapse — courtyard slabs drop out from under BOTH warriors as they plunge straight into the molten furnace shaft below!
+  const fu = clamp01((t - 3.65) / (T_FREE_START - 3.65));
   return {
-    x, y: 0.0, z,
-    yaw: faceEast,
-    speed: 0,
-    dist: 2.2 + u * 2.4,
-    airborne: false,
-    mode: 'duel_parry',
-    modeU: u,
-    weaveSign: 0,
-    weaveAmt: 0,
+    x: -1.15, y: -5.2 * (fu * fu), z: -4.2,
+    yaw: faceEast, speed: 0, dist: 0, airborne: true,
+    mode: 'plunge', modeU: fu * 0.45, weaveSign: 0, weaveAmt: 0,
   };
 }
 
-function evalAct3And4Route(t: number): { x: number; y: number; z: number; yaw: number; speed: number; dist: number; airborne: boolean; mode: MintHeroPoseState['mode']; modeU: number } {
+function evalAct3And4Route(t: number, startX: number, startZ: number): { x: number; y: number; z: number; yaw: number; speed: number; dist: number; airborne: boolean; mode: MintHeroPoseState['mode']; modeU: number } {
   const Z4 = P2_MINT_OFFSET_Z;
   const heroEndX = P2_MINT_CRUCIBLE_LAYOUT.heroStand[0]; // -2.6
-  const heroEndZ = Z4 + P2_MINT_CRUCIBLE_LAYOUT.heroStand[1]; // 138.4
+  const heroEndZ = Z4 + P2_MINT_CRUCIBLE_LAYOUT.heroStand[1]; // Z4 + 0.4
   const faceBossYaw = Math.atan2(P2_MINT_CRUCIBLE_LAYOUT.bossStand[0] - heroEndX, P2_MINT_CRUCIBLE_LAYOUT.bossStand[1] - P2_MINT_CRUCIBLE_LAYOUT.heroStand[1]);
 
-  // Act 3 (10.45..12.20s): Vertical Plunge straight down through the shattering furnace roof into the Annular Molten Crucible!
+  // Act 3 (10.45..12.20s): Continuous vertical plunge straight down from the collapsing gantry (y = 10.2m -> 0.0m) onto the EXACT Crucible Anvil directly underneath!
   if (t < T_ACT4_START) {
     const u = clamp01((t - T_ACT3_START) / (T_ACT4_START - T_ACT3_START));
-    // Real gravity acceleration fall (y: 15.5m -> 0.0m) with dedicated acrobatic mid-air breakfall twist!
-    const y = 15.5 * (1 - u * u);
-    const x = lerp(-1.4, heroEndX, smooth(u));
-    const z = lerp(Z4 - 1.2, heroEndZ, smooth(u));
+    const y = (CATWALK_Y - 2.4) * (1 - u * u);
+    const x = lerp(startX, heroEndX, smooth(u));
+    const z = lerp(startZ, heroEndZ, smooth(u));
     return { x, y, z, yaw: faceBossYaw, speed: 0, dist: 18.0, airborne: u < 0.94, mode: 'plunge', modeU: u };
   }
-  // Act 4A (12.20..12.80s): Heavy grounded landing recoil crouch on the Central Crucible Anvil Hub as Yan Hu slams in!
+  // Act 4A (12.20..12.80s): Heavy grounded landing recoil crouch on the Central Crucible Anvil Hub (0.00m foot slip!)
   if (t < T_CLASH_START) {
     const u = clamp01((t - T_ACT4_START) / (T_CLASH_START - T_ACT4_START));
     return { x: heroEndX, y: 0, z: heroEndZ, yaw: faceBossYaw, speed: 0, dist: 18.0, airborne: false, mode: 'pushoff', modeU: clamp01(0.2 + u * 0.8) };
   }
-  // Act 4B (12.80..15.10s): Iconic 5-Tap Halberd Blade-Lock Mash Clash!
+  // Act 4B (12.80..15.10s): Iconic 5-Tap Halberd Blade-Lock Mash Clash (planted deep stance, 0.00m foot slip!)
   if (t < T_FREEZE_START) {
     return { x: heroEndX, y: 0, z: heroEndZ, yaw: faceBossYaw, speed: 0, dist: 18.0, airborne: false, mode: 'clash', modeU: clamp01((t - T_CLASH_START) / (T_FREEZE_START - T_CLASH_START)) };
   }
-  // Act 4C (15.10..17.80s): Grounded Freeze Frame Standoff under Task B's blazing Luoyang fire-smoke sky!
+  // Act 4C (15.10..17.80s): Grounded Freeze Frame Standoff under blazing Luoyang fire-smoke sky (0.00m foot slip!)
   return { x: heroEndX, y: 0, z: heroEndZ, yaw: faceBossYaw, speed: 0, dist: 18.0, airborne: false, mode: 'standoff', modeU: clamp01((t - T_FREEZE_START) / (SHIFT_DUR - T_FREEZE_START)) };
 }
 
-/** 100% GROUNDED Yan Hu Boss Route — boots firmly on floor / iron deck / real gravity meteor plunge / true 1.6m steel-locked clash! ZERO floating coach! */
+/** 100% ZERO-SLIP Yan Hu Boss Route — planted during strikes, airborne during plunges, single explosive 0.43s dust-skid on final clash blowback! */
 function evalBossRoute(t: number, clashPush: number): { x: number; y: number; z: number; yaw: number; mode: 'smash' | 'pursuit' | 'plunge' | 'clash' | 'standoff'; u: number; airborne: boolean } {
   const Z4 = P2_MINT_OFFSET_Z;
   const bxEnd = P2_MINT_CRUCIBLE_LAYOUT.bossStand[0]; // +2.6
-  const bzEnd = Z4 + P2_MINT_CRUCIBLE_LAYOUT.bossStand[1]; // 137.6
+  const bzEnd = Z4 + P2_MINT_CRUCIBLE_LAYOUT.bossStand[1]; // Z4 - 0.4
   const hxEnd = P2_MINT_CRUCIBLE_LAYOUT.heroStand[0];
   const hzEnd = Z4 + P2_MINT_CRUCIBLE_LAYOUT.heroStand[1];
   const faceHeroEnd = Math.atan2(hxEnd - bxEnd, hzEnd - bzEnd);
   const faceWest = -Math.PI * 0.5;
 
-  // Act 1 (0.00..4.20s): 100% GROUNDED close-quarters halberd duel in Phase-1 burning Mint courtyard (y === 0) before the Bronze Colossus!
+  // Act 1 (0.00..3.65s): Planted in close-quarters halberd duel right across from Liu Bai (0.00m foot slip!) -> Beat 3 explosive 0.30s recoil skid -> plunges into shattered shaft!
   if (t < 1.95) {
-    const u = smooth(t / 1.95);
-    return { x: lerp(2.2, 0.75, u), y: 0.0, z: -4.2, yaw: faceWest, mode: 'smash', u: (t * 0.95) % 1.0, airborne: false };
+    return { x: 1.05, y: 0.0, z: -4.2, yaw: faceWest, mode: 'smash', u: (t * 0.92) % 1.0, airborne: false };
+  }
+  if (t < 3.35) {
+    const u = smooth((t - 1.95) / 1.40);
+    return { x: 0.95, y: 0.0, z: -4.2, yaw: faceWest, mode: 'smash', u: clamp01(0.15 + u * 0.85), airborne: false };
+  }
+  if (t < 3.65) {
+    // Crisp 0.30s explosive recoil skid as Beat 3 counter-cleave blasts him back & cracks the courtyard floor!
+    const ku = smooth((t - 3.35) / 0.30);
+    return { x: lerp(0.95, 2.25, ku), y: 0.0, z: -4.2, yaw: faceWest, mode: 'clash', u: ku, airborne: false };
   }
   if (t < T_FREE_START) {
-    const u = smooth((t - 1.95) / (T_FREE_START - 1.95));
-    return { x: lerp(0.75, 1.95, u), y: 0.0, z: lerp(-4.2, -4.5, u), yaw: faceWest, mode: 'smash', u: clamp01(u * 1.65) % 1.0, airborne: false };
+    const fu = clamp01((t - 3.65) / (T_FREE_START - 3.65));
+    return { x: 2.25, y: -5.4 * (fu * fu), z: -4.2, yaw: faceWest, mode: 'plunge', u: fu * 0.5, airborne: true };
   }
-  // Act 2 (4.20..9.80s): Stands 100% GROUNDED on the South-East corner of the riveted iron deck (+5.6, CATWALK_Y, 35.2) slamming slag bombs!
+  // Act 2 (4.20..9.80s): Planted SOLIDLY on the far East corner of the Suspended Iron Gantry (+5.0, CATWALK_Y, Z4 + 3.8) slamming slag telegraphs (0.00m slide!)
   if (t < T_FREE_EXIT_START) {
     const u = clamp01((t - T_FREE_START) / (T_FREE_EXIT_START - T_FREE_START));
-    return { x: 5.6, y: CATWALK_Y, z: lerp(34.8, 35.4, Math.sin(u * Math.PI)), yaw: -2.10, mode: 'smash', u: (u * 3.0) % 1.0, airborne: false };
+    return { x: 5.0, y: CATWALK_Y, z: Z4 + 3.8, yaw: -2.25, mode: 'smash', u: (u * 3.0) % 1.0, airborne: false };
   }
-  // Act 2 -> 3 Deck Collapse (9.80..10.45s): Drops with the collapsing iron platform!
+  // Act 2 -> 3 Gantry Drop (9.80..10.45s): Plummets with the shearing iron gantry directly above the Crucible!
   if (t < T_ACT3_START) {
-    const u = smooth((t - T_FREE_EXIT_START) / (T_ACT3_START - T_FREE_EXIT_START));
-    return { x: lerp(5.6, 4.4, u), y: CATWALK_Y - u * 1.8, z: 35.0, yaw: -2.0, mode: 'smash', u, airborne: false };
+    const u = clamp01((t - T_FREE_EXIT_START) / (T_ACT3_START - T_FREE_EXIT_START));
+    return { x: lerp(5.0, 3.2, smooth(u)), y: CATWALK_Y - 2.4 * (u * u), z: lerp(Z4 + 3.8, Z4 + 1.2, smooth(u)), yaw: faceHeroEnd, mode: 'plunge', u: u * 0.35, airborne: true };
   }
-  // Act 3 Vertical Plunge (10.45..12.20s): Meteor overhead halberd plunge with real gravity into the Annular Molten Crucible!
+  // Act 3 Vertical Plunge (10.45..12.20s): Meteor overhead halberd plunge landing DIRECTLY onto (-0.50, 0, Z4 + 0.28) = crisp 2.10m steel-to-steel blade-lock (ZERO hat clip, ZERO skating charge!)
   if (t < T_ACT4_START) {
     const u = clamp01((t - T_ACT3_START) / (T_ACT4_START - T_ACT3_START));
     return {
-      x: lerp(2.8, 1.8, smooth(u)),
-      y: 16.0 * (1 - u * u),
-      z: lerp(Z4 - 1.6, Z4 - 0.2, smooth(u)),
+      x: lerp(2.8, -0.50, smooth(u)),
+      y: (CATWALK_Y - 2.2) * (1 - u * u),
+      z: lerp(Z4 + 1.0, hzEnd - 0.12, smooth(u)),
       yaw: faceHeroEnd,
       mode: 'plunge',
       u,
-      airborne: u < 0.92,
+      airborne: u < 0.94,
     };
   }
-  // Act 4A Grounded Charge Slam (12.20..12.80s): Thunderous grounded lunge from (+1.8, 0) -> (-0.95, 0) locking halberd RIGHT ONTO Liu Bai's katana (1.65m!)
+  // Act 4A (12.20..12.80s): Planted heavy landing slam right in front of Liu Bai (0.00m foot slip!)
   if (t < T_CLASH_START) {
     const u = smooth((t - T_ACT4_START) / (T_CLASH_START - T_ACT4_START));
-    return {
-      x: lerp(1.8, -0.95, u),
-      y: 0.0,
-      z: lerp(Z4 - 0.2, hzEnd - 0.12, u),
-      yaw: faceHeroEnd,
-      mode: 'smash',
-      u: clamp01(0.5 + u * 0.5),
-      airborne: false,
-    };
+    return { x: -0.50, y: 0.0, z: hzEnd - 0.12, yaw: faceHeroEnd, mode: 'smash', u: clamp01(0.45 + u * 0.55), airborne: false };
   }
-  // Act 4B TRUE Blade-Lock Clash (12.80..15.10s): Starts locked blade-to-blade (-0.95) and progressively skids back to (+2.6) across the anvil on J×5 mash!
+  // Act 4B TRUE Steel-Locked Blade Clash (12.80..15.10s): Planted steel-to-steel during hits 1..4 (clean 2.10m blade intersection!), then ONE explosive 0.42s dust-cloud knockback skid on Hit 5!
   if (t < T_FREEZE_START) {
     const u = clamp01((t - T_CLASH_START) / (T_FREEZE_START - T_CLASH_START));
-    const push = Math.max(clashPush, smooth(Math.max(0, (u - 0.72) / 0.28)));
-    const x = lerp(-0.95, bxEnd, push);
-    const z = lerp(hzEnd - 0.12, bzEnd, push);
-    return { x, y: 0.0, z, yaw: faceHeroEnd, mode: 'clash', u: push, airborne: false };
+    const finalBlow = Math.max(clashPush >= 0.95 ? smooth(clamp01((u - 0.52) / 0.28)) : 0, smooth(clamp01((u - 0.78) / 0.20)));
+    const microBrace = clashPush * 0.14 * (1 - finalBlow);
+    const x = lerp(-0.50 + microBrace, bxEnd, finalBlow);
+    const z = lerp(hzEnd - 0.12, bzEnd, finalBlow);
+    return { x, y: 0.0, z, yaw: faceHeroEnd, mode: 'clash', u: Math.max(clashPush * 0.55, finalBlow), airborne: false };
   }
   return { x: bxEnd, y: 0.0, z: bzEnd, yaw: faceHeroEnd, mode: 'standoff', u: 0, airborne: false };
 }
@@ -508,12 +502,16 @@ export class MintSetpiece {
   private activeZone: 1 | 2 | 3 | 4 = 1;
   private cineShot = new CineShotPlayer();
   private pendingCameraCut = false;
+  private lastShotId = -1;
+  private slowCamK = 0;
+  private act2CamX = 0;
+  private act2CamZ = P2_MINT_OFFSET_Z;
   private frozenShiftT: number | null = null;
 
-  // Free-control Catwalk Micro-Objective state (5.20..10.20s)
-  private freePos = new THREE.Vector3(0, CATWALK_Y, 25.0);
+  // Free-control Suspended Smelting Gantry Micro-Objective state (4.20..9.80s)
+  private freePos = new THREE.Vector3(-0.8, CATWALK_Y, P2_MINT_OFFSET_Z - 2.4);
   private freeYaw = 0;
-  private freeDist = 28.8;
+  private freeDist = 0;
   private freeSpeed = 0;
   private freeSlashCd = 0;
   private freeDashT = 0;
@@ -523,7 +521,7 @@ export class MintSetpiece {
   private freeLocksBroken = 0;
   private freeLockHits = 0;
   private freePenaltyApplied = false;
-  private freeExitSnap = new THREE.Vector3(0, CATWALK_Y, 32.0);
+  private freeExitSnap = new THREE.Vector3(-0.8, CATWALK_Y, P2_MINT_OFFSET_Z);
   private freeExitCaptured = false;
   private freeSlagMask = 0;
 
@@ -732,7 +730,10 @@ export class MintSetpiece {
     this.headGroup.rotation.set(-0.44, -0.28, 0.22);
     this.headChains.visible = true;
     this.torsoChain.visible = true;
-    if (this.staticSlabs) this.staticSlabs.visible = true;
+    if (this.staticSlabs) {
+      this.staticSlabs.visible = true;
+      this.staticSlabs.position.set(0, 0, 0);
+    }
     this.activeZone = 1;
   }
 
@@ -740,7 +741,7 @@ export class MintSetpiece {
     this.ensureChaseWorldBuilt();
     const cw = this.chaseWorld!;
 
-    // Act 1 (0.00..4.20s): Fight RIGHT INSIDE the blazing Phase-1 Luoyang Mint Courtyard in front of the colossal Bronze Colossus & burning sky!
+    // Act 1 (0.00..4.20s): Fight RIGHT INSIDE the blazing Phase-1 Luoyang Mint Courtyard in front of the colossal Bronze Colossus; at 3.65..4.20s courtyard floor physically shatters downward!
     if (t < T_FREE_START) {
       for (const rec of this.baseSceneryRoots) rec.obj.visible = rec.vis;
       this.torsoGroup.visible = true;
@@ -748,7 +749,11 @@ export class MintSetpiece {
       this.headGroup.visible = true;
       this.headChains.visible = true;
       this.torsoChain.visible = true;
-      if (this.staticSlabs) this.staticSlabs.visible = true;
+      if (this.staticSlabs) {
+        this.staticSlabs.visible = true;
+        const dropU = t >= 3.65 ? smooth((t - 3.65) / (T_FREE_START - 3.65)) : 0;
+        this.staticSlabs.position.set(0, -dropU * 6.5, 0);
+      }
       cw.root.visible = false;
       cw.crucibleLight.intensity = 0;
       this.activeZone = 1;
@@ -764,25 +769,28 @@ export class MintSetpiece {
     this.headGroup.visible = false;
     this.headChains.visible = false;
     this.torsoChain.visible = false;
-    if (this.staticSlabs) this.staticSlabs.visible = false;
+    if (this.staticSlabs) {
+      this.staticSlabs.visible = false;
+      this.staticSlabs.position.set(0, 0, 0);
+    }
 
+    // Vertically Stacked Single Foundry Shaft at z = P2_MINT_OFFSET_Z: Suspended Iron Gantry (y = 12.6m) directly ABOVE the visible Annular Molten Crucible (y = 0m)!
     const inCatwalk = t < T_ACT3_START;
     cw.zone1Ramp.visible = false;
     cw.zone2Catwalk.visible = inCatwalk;
     const joltDip = this.catwalkJoltT > 0 ? -Math.sin((this.catwalkJoltT / 0.45) * Math.PI * 2.0) * (this.catwalkJoltT / 0.45) * 0.42 : 0;
     if (inCatwalk && t >= T_FREE_EXIT_START) {
-      const cu = smooth((t - T_FREE_EXIT_START) / (T_ACT3_START - T_FREE_EXIT_START));
-      cw.zone2Catwalk.position.set(0, -cu * 1.8 + joltDip, 0);
-      cw.zone2Catwalk.rotation.set(0, 0, 0);
+      const cu = clamp01((t - T_FREE_EXIT_START) / (T_ACT3_START - T_FREE_EXIT_START));
+      cw.zone2Catwalk.position.set(0, -2.6 * (cu * cu) + joltDip, 0);
+      cw.zone2Catwalk.rotation.set(cu * 0.14, 0, -cu * 0.10);
     } else {
       cw.zone2Catwalk.position.set(0, joltDip, 0);
       cw.zone2Catwalk.rotation.set(0, 0, 0);
     }
-    // Keep the blazing golden molten copper foundry sea, Crucible & burning distant Luoyang city VISIBLE beyond the suspended smelting deck!
-    cw.zone3Foundry.visible = inCatwalk;
+    cw.zone3Foundry.visible = false;
     cw.zone4Crucible.visible = true;
     cw.northDistantCity.visible = true;
-    cw.crucibleLight.intensity = !inCatwalk ? 4.6 : 2.2;
+    cw.crucibleLight.intensity = !inCatwalk ? 4.6 : 3.4;
 
     this.activeZone = t < T_ACT3_START ? 2 : t < T_ACT4_START ? 3 : 4;
   }
@@ -839,87 +847,78 @@ export class MintSetpiece {
     this.activeZone = 4;
   }
 
-  /** High-Impact Hard-Cut Cinema Grammar: Ultra-Low Colossus Duel -> Blazing Molten Foundry Deck -> Extreme 76° Vertical Plunge -> Ultra-Low J×5 Clash! */
+  /** Disciplined 5-Shot Vertical Foundry Cinema Grammar (0ms crisp hard cuts via lastShotId, smooth slowCamK, ZERO whip-pan teleports!) */
+  private resolveShotId(t: number): number {
+    if (t < 1.95) return 0;
+    if (t < T_FREE_START) return 1;
+    if (t < T_ACT3_START) return 2;
+    if (t < T_ACT4_START) return 3;
+    return 4;
+  }
+
   private evalChaseCamFrame(t: number): { base: [number, number, number]; look: [number, number, number]; fov: number } {
     const h = this.camHeroAnchor;
     const Z4 = P2_MINT_OFFSET_Z;
-    const qteHot = this.qte?.hudState()?.targetBtn != null ? 1 : 0;
+    const sk = this.slowCamK;
 
-    // Shot 1A (0.00..1.95s): Ultra-low SW ground-hugging upward lens looking NORTH past BOTH grounded warriors (100% in frame!) straight up at the colossal Bronze Colossus & burning Luoyang sky!
+    // Shot 0 (0.00..1.95s): Ultra-low SW upward lens framing planted Liu Bai (left) & Yan Hu (right) + Bronze Colossus & burning Luoyang sky!
     if (t < 1.95) {
       const u = smooth(t / 1.95);
-      const b1 = t >= 0.85 && t <= 1.75 ? Math.sin(clamp01((t - 0.85) / 0.90) * Math.PI) : 0;
-      const slowK = Math.max(qteHot * 0.88, b1);
       return {
-        base: [lerp(-3.6, -2.9, u) + slowK * 0.35, lerp(1.06, 0.96, u) - slowK * 0.08, lerp(2.8, 1.8, u) - slowK * 0.75],
-        look: [lerp(-0.2, 0.0, u), lerp(1.75, 2.08, u), lerp(-8.2, -10.5, u)],
-        fov: lerp(49, 46, u) - slowK * 8,
+        base: [lerp(-3.5, -2.9, u) + sk * 0.25, lerp(1.08, 0.98, u) - sk * 0.05, lerp(2.6, 1.8, u) - sk * 0.45],
+        look: [lerp(-0.1, 0.0, u), lerp(1.62, 1.88, u), lerp(-6.5, -8.5, u)],
+        fov: lerp(48, 45, u) - sk * 5,
       };
     }
 
-    // Shot 1B (1.95..4.20s — HARD CUT!): Reverse ultra-low SE upward close-up framing BOTH warriors toe-to-head as sparks explode against the Bronze Head & blazing Luoyang smoke!
+    // Shot 1 (1.95..4.20s — 0ms CRISP HARD CUT!): Reverse SE upward close-up (180°-rule compliant: Liu Bai still LEFT, Yan Hu still RIGHT!) -> tilts down into shattering floor shaft at 3.65..4.20s!
     if (t < T_FREE_START) {
       const u = smooth((t - 1.95) / (T_FREE_START - 1.95));
-      const b2 = t >= 2.00 && t <= 3.75 ? Math.sin(clamp01((t - 2.00) / 1.75) * Math.PI) : 0;
-      const slowK = Math.max(qteHot * 0.88, b2);
+      const dropU = t >= 3.65 ? smooth((t - 3.65) / (T_FREE_START - 3.65)) : 0;
       return {
-        base: [lerp(3.6, 2.8, u) - slowK * 0.40, lerp(1.02, 0.94, u) - slowK * 0.06, lerp(2.6, 1.6, u) - slowK * 0.80],
-        look: [lerp(0.1, -0.1, u), lerp(1.82, 2.15, u), lerp(-8.8, -11.0, u)],
-        fov: lerp(48, 45, u) - slowK * 7,
+        base: [lerp(3.4, 2.7, u) - sk * 0.28, lerp(1.04, 0.98, u) + dropU * 1.4, lerp(2.4, 1.5, u) - sk * 0.45],
+        look: [lerp(0.0, 0.1, u), lerp(1.68, 1.95, u) - dropU * 4.4, lerp(-6.8, -8.0, u) + dropU * 3.8],
+        fov: lerp(47, 44, u) - sk * 5 + dropU * 14,
       };
     }
 
-    // Shot 2 (4.20..9.80s — HARD CUT!): Elevated 3/4 tactical combat camera framing BOTH glowing bronze anchor locks, grounded Yan Hu & the blazing golden molten foundry sea!
-    if (t < T_FREE_EXIT_START) {
-      const cx = h.x * 0.38;
-      const cz = lerp(29.8, h.z, 0.32);
-      return {
-        base: [cx, CATWALK_Y + 5.1, cz - 8.8],
-        look: [cx * 0.55, CATWALK_Y + 0.85, cz + 2.6],
-        fov: 50,
-      };
-    }
-
-    // Shot 2B Catwalk Shear & Collapse (9.80..10.45s): Dramatic shake widening as the iron deck drops out from under their boots!
+    // Shot 2 (4.20..10.45s — 0ms CRISP HARD CUT into the furnace shaft!): Elevated 3/4 downward-angled camera on the Suspended Iron Gantry (y = 12.6m) showing BOTH anchor chains AND the REAL Annular Molten Crucible 12.6m below!
     if (t < T_ACT3_START) {
-      const u = smooth((t - T_FREE_EXIT_START) / (T_ACT3_START - T_FREE_EXIT_START));
+      const cx = this.act2CamX * 0.36;
+      const cz = lerp(Z4, this.act2CamZ, 0.28);
+      const dropU = t >= T_FREE_EXIT_START ? smooth((t - T_FREE_EXIT_START) / (T_ACT3_START - T_FREE_EXIT_START)) : 0;
       return {
-        base: [lerp(0.0, -1.4, u), CATWALK_Y + lerp(5.1, 3.6, u), lerp(21.0, 22.8, u)],
-        look: [0.0, CATWALK_Y - u * 3.4, 32.0],
-        fov: lerp(50, 68, u),
+        base: [cx, CATWALK_Y + lerp(6.8, 5.2, dropU), cz - lerp(10.2, 8.8, dropU)],
+        look: [cx * 0.45, CATWALK_Y - lerp(1.0, 4.8, dropU), cz + lerp(1.4, 0.4, dropU)],
+        fov: lerp(52, 66, dropU),
       };
     }
 
-    // Shot 3 EXTREME 76° WIDE-ANGLE VERTICAL PLUNGE (10.45..12.20s — HARD CUT!): Hugging right behind falling Liu Bai looking STEEPLY DOWN into the blazing Annular Crucible!
+    // Shot 3 (10.45..12.20s — 0ms CRISP HARD CUT, SAME (0, Z4) AXIS!): Wide-angle vertical plunge framing BOTH full-body plunging warriors (bamboo hat to boots!) AND the blazing Crucible Anvil rising below!
     if (t < T_ACT4_START) {
       const u = clamp01((t - T_ACT3_START) / (T_ACT4_START - T_ACT3_START));
-      const twistK = t >= 11.15 && t <= 11.95 ? Math.sin(clamp01((t - 11.15) / 0.80) * Math.PI) : 0;
-      const slowK = Math.max(qteHot * 0.80, twistK);
       return {
-        base: [lerp(h.x - 1.4, -0.9, smooth(u)), Math.max(2.0, h.y + lerp(3.6, 1.8, smooth(u))), h.z + lerp(3.5, 5.2, smooth(u))],
-        look: [lerp(0.4, 0.0, u), Math.max(0.25, h.y - 4.8 * (1 - u * 0.65)), Z4 - 1.2],
-        fov: lerp(76, 58, u) - slowK * 15,
+        base: [lerp(h.x - 0.8, -0.6, smooth(u)), Math.max(2.6, h.y + lerp(4.4, 2.3, smooth(u))), h.z + lerp(6.0, 6.6, smooth(u))],
+        look: [lerp(0.2, -0.3, u), Math.max(0.45, h.y - 1.9 * (1 - u * 0.50)), Z4 - 0.4],
+        fov: lerp(68, 54, u) - sk * 5,
       };
     }
 
-    // Shot 4 ULTRA-LOW GROUND-HUGGING J×5 BLADE-LOCK CLASH (12.20..15.10s — HARD CUT!): Cam at 0.94m framing BOTH fighters cleanly on left/right thirds while sparks erupt under blazing Luoyang smoke!
+    // Shot 4 (12.20..16.45s — ONE 0ms CRISP HARD CUT AT 12.20s -> CONTINUOUS SMOOTH FLOW THROUGH CLASH + FREEZE!): Ground-hugging 0.96m two-shot under blazing Luoyang smoke!
     if (t < T_FREEZE_START) {
       const u = smooth((t - T_ACT4_START) / (T_FREEZE_START - T_ACT4_START));
-      const clashK = t >= T_CLASH_START && t <= 14.80 ? Math.sin(clamp01((t - T_CLASH_START) / 2.00) * Math.PI) : 0;
-      const slowK = Math.max(qteHot * 0.90, clashK);
       return {
-        base: [lerp(-0.6, -0.25, u) - slowK * 0.25, lerp(0.98, 0.92, u) - slowK * 0.06, lerp(Z4 + 7.2, Z4 + 7.6, u) - slowK * 1.15],
-        look: [lerp(-0.15, 0.0, u), lerp(1.58, 2.08, u), lerp(Z4 - 1.6, Z4 - 3.6, u)],
-        fov: lerp(48, 46, u) - slowK * 8,
+        base: [lerp(-0.45, -0.30, u) - sk * 0.18, lerp(0.98, 0.96, u), lerp(Z4 + 7.2, Z4 + 7.0, u) - sk * 0.65],
+        look: [lerp(-0.15, 0.0, u), lerp(1.65, 2.02, u), lerp(Z4 - 1.8, Z4 - 3.6, u)],
+        fov: lerp(47, 45, u) - sk * 5,
       };
     }
 
-    // Shot 5 ICONIC ULTRA-LOW FREEZE FRAME (15.10..16.45s): Ground-hugging upward poster framing BOTH warriors + Bronze Colossus Head + raging Luoyang fire-smoke sky!
     const fu = clamp01((t - T_FREEZE_START) / (T_FREEZE_END - T_FREEZE_START));
     return {
-      base: [lerp(-0.35, -0.15, fu), lerp(1.02, 0.96, fu), lerp(Z4 + 7.2, Z4 + 6.6, fu)],
-      look: [0.0, 2.18, Z4 - 3.8],
-      fov: lerp(44, 42, fu),
+      base: [lerp(-0.30, -0.15, fu), lerp(0.96, 0.94, fu), lerp(Z4 + 7.0, Z4 + 6.5, fu)],
+      look: [0.0, lerp(2.02, 2.15, fu), Z4 - 3.6],
+      fov: lerp(45, 42, fu),
     };
   }
 
@@ -969,10 +968,10 @@ export class MintSetpiece {
     this.ensureChaseWorldBuilt();
     this.restorePhase1Visibility();
 
-    // Reset free-control & dynamic state
-    this.freePos.set(-1.2, CATWALK_Y, 29.4);
-    this.freeYaw = Math.PI * 0.5;
-    this.freeDist = 5.0;
+    // Reset free-control & dynamic state (stacked directly above Phase-2 Crucible at P2_MINT_OFFSET_Z!)
+    this.freePos.set(-0.8, CATWALK_Y, P2_MINT_OFFSET_Z - 2.6);
+    this.freeYaw = 0;
+    this.freeDist = 0;
     this.freeSpeed = 0;
     this.freeSlashCd = 0;
     this.freeDashT = 0;
@@ -990,6 +989,10 @@ export class MintSetpiece {
     this.catwalkJoltT = 0;
     this.clashLightFlash = 0;
     this.emberAcc = 0;
+    this.lastShotId = -1;
+    this.slowCamK = 0;
+    this.act2CamX = -0.8;
+    this.act2CamZ = P2_MINT_OFFSET_Z - 1.2;
     this.clashLight.intensity = 0;
     this.choreo.reset();
     this.resetLockVisuals();
@@ -1172,32 +1175,30 @@ export class MintSetpiece {
     }
   }
 
-  /** Step TRUE FREE-CONTROL micro-objective on Zone 2 Upper Smelting Catwalk (5.20..10.20s)! */
+  /** Step TRUE FREE-CONTROL micro-objective on the Suspended Iron Smelting Gantry directly over the Phase-2 Crucible (4.20..9.80s)! */
   private stepFreeControlCatwalk(dt: number, t: number, qteInput?: SetpieceQteInputSnap) {
     if (this.freeSlashCd > 0) this.freeSlashCd = Math.max(0, this.freeSlashCd - dt);
     if (this.freeDashT > 0) this.freeDashT = Math.max(0, this.freeDashT - dt);
+    const Z = P2_MINT_OFFSET_Z;
 
     let mx = 0, mz = 0;
     let wantSlash = false;
     let wantDash = false;
 
     if (this.qteMode === 'auto') {
-      // Well-paced zero-slip autopilot across the entire 5.0s catwalk window:
-      //   5.20..6.95s: sprint to Lock L & slash 3 times (breaks ~6.7s) -> dodge Slag 1 ->
-      //   7.15..9.35s: sprint across catwalk to Lock R & slash 3 times (breaks ~9.2s) -> sprint straight to South launch lip (ZERO idle waiting!)
+      // Smooth zero-idle autopilot pacing across 4.20..9.80s: break Lock L (~6.4s) -> dodge Slag 1 -> break Lock R (~9.1s) -> step to center launch mark right as gantry shears!
       const tgtIdx = this.lockHp[0] > 0 ? 0 : (this.lockHp[1] > 0 ? 1 : -1);
       if (tgtIdx >= 0) {
         const lk = CATWALK_LOCKS[tgtIdx];
-        const gx = lk.x + (tgtIdx === 0 ? 1.45 : -1.45);
-        const gz = lk.z - 0.55;
-        // Brief dodge detour around center slag drop between Lock L and Lock R
-        const detour = tgtIdx === 1 && t < 6.45;
-        const tx = detour ? 0.8 : gx;
-        const tz = detour ? 26.2 : gz;
+        const gx = lk.x + (tgtIdx === 0 ? 1.50 : -1.50);
+        const gz = lk.z - 0.35;
+        const detour = tgtIdx === 1 && t < 6.65;
+        const tx = detour ? 0.6 : gx;
+        const tz = detour ? Z - 2.4 : gz;
         const dx = tx - this.freePos.x;
         const dz = tz - this.freePos.z;
         const d = Math.hypot(dx, dz);
-        if (d > 0.45) {
+        if (d > 0.40) {
           mx = dx / d;
           mz = dz / d;
         } else if (!detour) {
@@ -1205,15 +1206,14 @@ export class MintSetpiece {
           if (this.freeSlashCd <= 0) wantSlash = true;
         }
       } else {
-        const dx = 0.0 - this.freePos.x;
-        const dz = 34.8 - this.freePos.z;
+        const dx = -0.8 - this.freePos.x;
+        const dz = (Z + 0.4) - this.freePos.z;
         const d = Math.hypot(dx, dz);
-        if (d > 0.35) { mx = dx / d; mz = dz / d; }
+        if (d > 0.30) { mx = dx / d; mz = dz / d; }
       }
     } else if (this.qteMode === 'miss') {
-      // Debug miss mode: hero dodges gently in place without breaking locks -> verifies non-lethal expiry!
       const dx = 0.0 - this.freePos.x;
-      const dz = 27.2 - this.freePos.z;
+      const dz = (Z - 2.0) - this.freePos.z;
       const d = Math.hypot(dx, dz);
       if (d > 0.4) { mx = dx / d * 0.5; mz = dz / d * 0.5; }
     } else if (qteInput) {
@@ -1234,24 +1234,27 @@ export class MintSetpiece {
       cue('dash', 0.88);
     }
 
-    const moveSpd = this.freeDashT > 0 ? 12.8 : 8.4;
+    const moveSpd = this.freeDashT > 0 ? 11.5 : 7.6;
     const vx = this.freeDashT > 0 ? this.freeDashDir.x * moveSpd : mx * moveSpd;
     const vz = this.freeDashT > 0 ? this.freeDashDir.y * moveSpd : mz * moveSpd;
-    const curSpd = Math.hypot(vx, vz);
 
-    this.freePos.x = Math.max(-5.8, Math.min(5.8, this.freePos.x + vx * dt));
-    this.freePos.z = Math.max(23.6, Math.min(34.8, this.freePos.z + vz * dt));
-    this.freePos.y = CATWALK_Y;
-    this.freeSpeed = curSpd;
-    this.freeDist += curSpd * dt;
-    if (curSpd > 0.35) {
-      const targetYaw = Math.atan2(vx, vz);
-      this.freeYaw = lerpAngle(this.freeYaw, targetYaw, Math.min(1, dt * 14));
+    // Exact post-clamp world displacement -> MATHEMATICAL 0.00m foot slip even against gantry rim curbs!
+    const ox = this.freePos.x;
+    const oz = this.freePos.z;
+    const nx = Math.max(-5.5, Math.min(5.5, ox + vx * dt));
+    const nz = Math.max(Z - 4.4, Math.min(Z + 4.4, oz + vz * dt));
+    const step = Math.hypot(nx - ox, nz - oz);
+    this.freePos.set(nx, CATWALK_Y, nz);
+    this.freeDist += step;
+    this.freeSpeed = dt > 1e-4 ? step / dt : 0;
+    if (this.freeSpeed > 0.35) {
+      const targetYaw = Math.atan2(nx - ox, nz - oz);
+      this.freeYaw = lerpAngle(this.freeYaw, targetYaw, Math.min(1, dt * 16));
     }
 
     if (wantSlash) {
-      this.freeSlashCd = this.qteMode === 'auto' ? 0.42 : 0.26;
-      // Check nearest unbroken lock within generous 3.0m katana reach!
+      this.freeSlashCd = this.qteMode === 'auto' ? 0.56 : 0.26;
+      // Check nearest unbroken lock within generous 3.1m katana reach!
       let hitIdx: 0 | 1 | -1 = -1;
       let bestD = 3.1;
       for (let i = 0; i < 2; i++) {
@@ -1270,7 +1273,7 @@ export class MintSetpiece {
       }
     }
 
-    // Two telegraphed falling molten slag blocks on the catwalk (hair's-breadth warning -> gravity slam!)
+    // Two telegraphed falling molten slag blocks onto the suspended gantry
     const fireSlag = (bit: number, sx: number, sz: number) => {
       if (this.freeSlagMask & (1 << bit)) return;
       this.freeSlagMask |= (1 << bit);
@@ -1279,8 +1282,8 @@ export class MintSetpiece {
       cue('boom', 0.78);
       shake(0.28 * TUNE.shake);
     };
-    if (t >= 5.95) fireSlag(0, -1.2, 28.8);
-    if (t >= 7.95) fireSlag(1,  1.6, 31.2);
+    if (t >= 5.95) fireSlag(0, -1.2, Z - 0.8);
+    if (t >= 7.95) fireSlag(1,  1.5, Z + 0.9);
   }
 
   /** Update Act-1 molten sweeps & eruption, Act-2 telegraphed multi-block slag clusters + chain snaps, Act-3 plunging debris/geysers/speed streaks & Act-4 clash lighting! */
@@ -1327,10 +1330,10 @@ export class MintSetpiece {
         // Act 1 burning courtyard & Colossus embers + furnace smoke!
         fxEmbers(V3((Math.random() - 0.5) * 9.0, 0.35 + Math.random() * 1.4, -7.0 - Math.random() * 7.0), 0xff9820, 4, { r: 1.4, up: 2.2, life: 0.85 });
       } else if (t < T_ACT3_START) {
-        // Act 2 rising golden embers & steam along smelting catwalk flanks!
+        // Act 2 rising golden embers & steam from the blazing Crucible directly beneath the suspended gantry!
         const side = Math.random() < 0.5 ? -1 : 1;
-        fxEmbers(V3(side * (6.8 + Math.random() * 2.5), CATWALK_Y - 1.2, 26.0 + Math.random() * 10.0), 0xffa828, 4, { r: 1.2, up: 3.4, life: 0.95 });
-        if (Math.random() < 0.45) fxSmoke(V3(side * 8.2, CATWALK_Y - 1.6, 27.5 + Math.random() * 8.5), 0x4a2414, 2, { r: 1.0, spd: 1.4, up: 2.8, s: 0.85, life: 0.90 });
+        fxEmbers(V3(side * (6.2 + Math.random() * 2.5), CATWALK_Y - 2.4, P2_MINT_OFFSET_Z + (Math.random() - 0.5) * 10.0), 0xffa828, 4, { r: 1.4, up: 4.2, life: 1.05 });
+        if (Math.random() < 0.45) fxSmoke(V3(side * 7.8, CATWALK_Y - 2.8, P2_MINT_OFFSET_Z + (Math.random() - 0.5) * 9.0), 0x4a2414, 2, { r: 1.2, spd: 1.4, up: 3.2, s: 0.85, life: 0.90 });
       } else if (t >= T_ACT4_START) {
         // Act 4 blazing Luoyang Crucible embers drifting across the foreground!
         fxEmbers(V3(h.x + (Math.random() - 0.5) * 11.0, 0.4 + Math.random() * 2.4, P2_MINT_OFFSET_Z - 3.5 + (Math.random() - 0.5) * 8.0), 0xffa828, 4, { r: 1.6, up: 2.4, life: 1.05 });
@@ -1373,19 +1376,19 @@ export class MintSetpiece {
       this.chaseHazardBatch.pushTilted(sx + 0.36, y + 0.32, sz - 0.24, 0.34, 0.28, 0.38, -f * 3.1, f * 2.0, 0.5, 0x562210, 0xffd248, 0x2a1008);
       this.chaseHazardBatch.pushTilted(sx - 0.32, y + 0.26, sz + 0.28, 0.30, 0.26, 0.32, f * 2.8, -f * 2.4, -0.4, 0x2e160e, 0xffa828, 0x180a06);
     };
-    if (t >= 5.25 && t <= 6.40) pushSlagCluster(-1.2, 28.8, 5.25);
-    if (t >= 7.25 && t <= 8.40) pushSlagCluster( 1.6, 31.2, 7.25);
+    if (t >= 5.25 && t <= 6.40) pushSlagCluster(-1.2, P2_MINT_OFFSET_Z - 0.8, 5.25);
+    if (t >= 7.25 && t <= 8.40) pushSlagCluster( 1.5, P2_MINT_OFFSET_Z + 0.9, 7.25);
 
-    // Act 3 Extreme 76° Vertical Plunge: 16 flaming furnace beams/stone chunks + sleek outer moat molten jets + upward-rushing velocity ember streaks!
+    // Act 3 Extreme 70° Vertical Plunge: 16 falling iron gantry beams/chunks + far-corner outer moat molten jets (never clipping lens!) + upward-rushing ember streaks!
     this.fieryChainBatch.reset();
     if (t >= T_ACT3_START && t <= T_ACT4_START + 0.35) {
       const pu = clamp01((t - T_ACT3_START) / (T_ACT4_START - T_ACT3_START));
       const Z4 = P2_MINT_OFFSET_Z;
       if (!(this.hazardSlamMask & 8)) {
         this.hazardSlamMask |= 8;
-        // Sleek compact molten geysers out in the outer caldera corners (keep central Crucible anvil & caldera geometry 100% crisp!)
-        for (const [gx, gz] of [[-9.8, Z4 - 9.2], [9.8, Z4 - 9.2], [-9.8, Z4 + 9.2], [9.8, Z4 + 9.2]] as const) {
-          this.copperFx?.spawnColumn(gx, gz, { baseY: -1.5, maxH: 3.1, radius: 0.68, riseDur: 0.60, holdDur: 0.65, slumpDur: 0.85 });
+        // Compact molten geysers strictly in the far outer caldera corners (±12.6, Z4 ± 11.6) so NOTHING clips the camera corners!
+        for (const [gx, gz] of [[-12.6, Z4 - 11.4], [12.6, Z4 - 11.4], [-12.6, Z4 + 11.4], [12.6, Z4 + 11.4]] as const) {
+          this.copperFx?.spawnColumn(gx, gz, { baseY: -1.5, maxH: 2.5, radius: 0.54, riseDur: 0.60, holdDur: 0.65, slumpDur: 0.85 });
         }
       }
       for (let k = 0; k < 16; k++) {
@@ -1396,14 +1399,18 @@ export class MintSetpiece {
         const isBeam = (k % 3) === 0;
         this.chaseHazardBatch.pushTilted(rx, ry, rz, isBeam ? 1.15 : 0.68, 0.36, isBeam ? 0.38 : 0.78, pu * 5.6 + k, pu * 3.8, k * 0.4, 0x3e2a20, 0xff7e20, 0x1a1412);
       }
-      // Vertical high-speed ember streaks screaming UPWARD past both plummeting warriors!
+      // Sleek vertical high-speed ember streaks screaming UPWARD around the outer perimeter (strict >= 3.6m camera clearance -> ZERO blurry foreground bars!)
       const h = this.camHeroAnchor;
+      const cp = worldCamera.position;
       for (let k = 0; k < 22; k++) {
         const ang = k * 2.399;
-        const rad = 1.9 + (k % 5) * 1.1;
+        const rad = 3.8 + (k % 5) * 1.45;
         const frac = ((t * 4.8 + k * 0.17) % 1.0);
+        const sx = h.x + Math.cos(ang) * rad;
         const sy = h.y - 5.5 + frac * 12.5;
-        this.fieryChainBatch.push(h.x + Math.cos(ang) * rad, sy, h.z + Math.sin(ang) * rad, 0.06, 1.35, 0.06, (k & 1) ? 0xffc844 : 0xff7218);
+        const sz = h.z + Math.sin(ang) * rad;
+        if (Math.hypot(sx - cp.x, sy - cp.y, sz - cp.z) < 3.6) continue;
+        this.fieryChainBatch.push(sx, sy, sz, 0.036, 1.15, 0.036, (k & 1) ? 0xffc844 : 0xff7218);
       }
       if (t >= T_ACT4_START && !(this.hazardSlamMask & 1)) {
         this.hazardSlamMask |= 1;
@@ -1472,6 +1479,15 @@ export class MintSetpiece {
   }
 
   private updateShiftVisuals(t: number, dt: number, qteInput?: SetpieceQteInputSnap) {
+    // 0) Detect hard-cut shot transitions -> trigger 0ms instant director cut (eliminates ALL cross-map swoop/whip-pan bugs!)
+    const shotId = this.resolveShotId(t);
+    if (shotId !== this.lastShotId) {
+      this.lastShotId = shotId;
+      this.pendingCameraCut = true;
+    }
+    const rawSlow = this.qte?.hudState()?.targetBtn != null && !this.freePhaseActive ? 1 : 0;
+    this.slowCamK += (rawSlow - this.slowCamK) * Math.min(1, Math.max(0.016, dt) * 6.0);
+
     this.applyContinuousWorldVisibility(t);
     this.choreo.stepTimers(dt);
     // Hide Phase-1 background grunts during the setpiece so zero static minions photobomb Act 1 close-ups!
@@ -1480,18 +1496,23 @@ export class MintSetpiece {
       for (const m of ms) m.a.root.visible = false;
     }
 
-    // 1) Compute Hero state across all 4 zones (including TRUE FREE-CONTROL in Zone 2!)
+    // 1) Compute Hero state across all 4 vertically-stacked acts (including TRUE ZERO-SLIP FREE-CONTROL in Act 2!)
     let hs: MintHeroPoseState;
     if (t < T_FREE_START) {
       const r = evalAct1Route(t);
       hs = { ...r, curv: 0, clashPush: 0 };
-      // Pre-stage Act 2 starting position on the elevated smelting deck!
-      this.freePos.set(-1.4, CATWALK_Y, 29.4);
-      this.freeDist = r.dist;
+      // Pre-stage Act 2 starting position on the Suspended Iron Gantry directly above the Crucible!
+      this.freePos.set(-0.8, CATWALK_Y, P2_MINT_OFFSET_Z - 2.6);
+      this.freeDist = 0;
+      this.act2CamX = -0.8;
+      this.act2CamZ = P2_MINT_OFFSET_Z - 1.2;
     } else if (t < T_FREE_EXIT_START) {
       if (this.frozenShiftT == null) {
         this.stepFreeControlCatwalk(dt, t, qteInput);
       }
+      const kCam = Math.min(1, Math.max(0.016, dt) * 6.5);
+      this.act2CamX += (this.freePos.x - this.act2CamX) * kCam;
+      this.act2CamZ += (this.freePos.z - this.act2CamZ) * kCam;
       hs = {
         x: this.freePos.x,
         y: CATWALK_Y,
@@ -1518,10 +1539,10 @@ export class MintSetpiece {
           this.host.onQteMissDamage?.(unbroken * 4);
           this.choreo.triggerMissHurt(this.freePos);
         }
-        // Collapse remaining locks visually so giant bronze head rolls free
         if (this.chaseWorld) {
           for (const lk of this.chaseWorld.locks) {
             lk.coreMesh.visible = false;
+            lk.chainMesh.visible = false;
             lk.ringMesh.visible = false;
             lk.pipsGroup.visible = false;
           }
@@ -1532,7 +1553,7 @@ export class MintSetpiece {
         this.freeExitSnap.copy(this.freePos);
       }
       const u = clamp01((t - T_FREE_EXIT_START) / (T_ACT3_START - T_FREE_EXIT_START));
-      const dropY = CATWALK_Y - smooth(u) * 1.6;
+      const dropY = CATWALK_Y - 2.4 * (u * u);
       hs = {
         x: this.freeExitSnap.x,
         y: dropY,
@@ -1541,15 +1562,15 @@ export class MintSetpiece {
         speed: 0,
         dist: this.freeDist,
         curv: 0,
-        airborne: u > 0.35,
-        mode: 'leap',
-        modeU: u * 0.35,
+        airborne: true,
+        mode: 'plunge',
+        modeU: u * 0.30,
         weaveSign: 0,
         weaveAmt: 0,
         clashPush: 0,
       };
     } else {
-      const r = evalAct3And4Route(t);
+      const r = evalAct3And4Route(t, this.freeExitSnap.x, this.freeExitSnap.z);
       const targetPush = this.clashMashCount / 5;
       this.clashPushSmooth += (targetPush - this.clashPushSmooth) * Math.min(1, dt * 10);
       hs = { ...r, curv: 0, weaveSign: 0, weaveAmt: 0, clashPush: Math.max(this.clashPushSmooth, r.mode === 'clash' ? smooth(Math.max(0, (r.modeU - 0.72) / 0.28)) : 0) };
@@ -1646,8 +1667,10 @@ export class MintSetpiece {
       // Deterministic free-control snapshot position when scrubbing directly into Zone 2!
       if (this.shiftT >= T_FREE_START && this.shiftT < T_FREE_EXIT_START) {
         const fu = clamp01((this.shiftT - T_FREE_START) / (T_FREE_EXIT_START - T_FREE_START));
-        this.freePos.set(fu < 0.5 ? lerp(0, -2.8, fu * 2) : lerp(-2.8, 2.8, (fu - 0.5) * 2), CATWALK_Y, lerp(25.2, 31.2, fu));
+        this.freePos.set(fu < 0.5 ? lerp(-0.8, -2.8, fu * 2) : lerp(-2.8, 2.8, (fu - 0.5) * 2), CATWALK_Y, P2_MINT_OFFSET_Z + lerp(-2.2, 1.2, fu));
         this.freeYaw = fu < 0.5 ? -0.9 : 0.9;
+        this.act2CamX = this.freePos.x;
+        this.act2CamZ = this.freePos.z;
       }
       this.cineShot.setTime(this.shiftT);
       this.updateShiftVisuals(this.shiftT, 0.001);
