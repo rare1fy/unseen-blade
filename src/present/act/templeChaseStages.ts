@@ -34,18 +34,18 @@ export function templeZone3FloorY(z: number): number {
   return 19.2 + u * (P2_TEMPLE_OFFSET_Y - 19.2);
 }
 
-/** Local altar-space positions (around (0,0,0) when Zone 4 sits at origin) for West-Flank L×3 Willow-Leaf Dart Bianzhong Chimes */
+/** Local altar-space positions (around (0,0,0) when Zone 4 sits at origin) for West-Flank L×3 Willow-Leaf Dart Bianzhong Chimes (continuous North progression!) */
 export const LEFT_CHIME_POS: ReadonlyArray<readonly [number, number, number]> = [
-  [-7.6, 2.25,  1.4],
-  [-8.2, 2.45, -1.8],
-  [-7.4, 2.35, -5.0],
+  [-7.0, 2.25,  2.0],
+  [-7.2, 2.45, -0.4],
+  [-7.0, 2.35, -2.8],
 ];
 
-/** Local altar-space positions for East-Flank J×3 Lightning-Deflect Carved Stone Thunder-Stele Pillars */
+/** Local altar-space positions for East-Flank J×3 Lightning-Deflect Carved Stone Thunder-Stele Pillars (continuous North progression!) */
 export const RIGHT_PILLAR_POS: ReadonlyArray<readonly [number, number, number]> = [
-  [ 7.2, 1.15,  1.2],
-  [ 7.8, 1.15, -2.0],
-  [ 7.0, 1.15, -5.2],
+  [ 6.8, 1.15, -1.8],
+  [ 7.0, 1.15, -4.8],
+  [ 6.6, 1.15, -7.8],
 ];
 
 export interface TempleP2SolidSpec {

@@ -157,85 +157,47 @@ const TEMPLE_REVERSAL_TRACK: CineTrack = {
   ],
 };
 
-// Beat 1 (K): Sharp low martial diagonal side-dash evading Shi Lei's roaring ground lightning bolt!
-const HERO_DASH_EVADE_TRACK: CineTrack = {
+// Beat 1 (K): Crisp Acrobatic Wuxia Side-Evade LEAP (airborne with tucked knees -> ZERO ground foot-sliding!)
+const HERO_EVADE_LEAP_TRACK: CineTrack = {
   keys: [
     {
       t: 0.0,
       pose: {
-        ground: { hipDrop: 0.38, hipZ: 0.10, footLZ: 0.32, footRZ: -0.30, splayL: 0.16, splayR: -0.16 },
+        bodyPos: [0, 0, 0],
+        bodyRot: [0.16, -0.34, -0.18],
         rot: {
-          hips: [0.22, -0.36, 0], spine: [0.30, -0.22, -0.12], chest: [0.16, -0.18, -0.08], head: [-0.26, 0.32, 0],
-          armL: [-0.88, 0.38, 0.48], foreL: [-0.52, 0, 0],
-          armR: [0.42, 0.30, -0.44], foreR: [-0.30, 0, 0],
+          hips: [0.16, -0.26, -0.12], spine: [0.24, -0.20, -0.14], chest: [0.14, -0.14, -0.10], head: [-0.22, 0.34, 0.10],
+          legL: [-0.72, 0, 0.16], shinL: [1.08, 0, 0], legR: [0.36, 0, -0.16], shinR: [0.68, 0, 0],
+          armL: [-1.18, 0.48, 0.64], foreL: [-0.36, 0, 0],
+          armR: [0.76, 0.34, -0.58], foreR: [-0.26, 0, 0],
         },
-        bladeAim: [-0.30, -1.55, 0.22],
+        bladeAim: [-0.32, -1.68, 0.30],
       },
     },
     {
-      t: 0.48,
+      t: 0.5,
       pose: {
-        ground: { hipDrop: 0.44, hipZ: 0.22, footLZ: 0.46, footRZ: -0.42, toeR: 0.36, splayL: 0.20, splayR: -0.18 },
+        bodyPos: [0, 0, 0],
+        bodyRot: [0.22, -0.44, -0.26],
         rot: {
-          hips: [0.28, -0.52, -0.16], spine: [0.42, -0.28, -0.20], chest: [0.24, -0.20, -0.14], head: [-0.32, 0.46, 0.12],
-          armL: [-1.18, 0.48, 0.68], foreL: [-0.28, 0, 0],
-          armR: [0.72, 0.36, -0.60], foreR: [-0.22, 0, 0],
+          hips: [0.12, -0.32, -0.16], spine: [0.28, -0.24, -0.18], chest: [0.18, -0.18, -0.12], head: [-0.28, 0.42, 0.14],
+          legL: [-0.92, 0, 0.18], shinL: [1.34, 0, 0], legR: [0.42, 0, -0.18], shinR: [0.84, 0, 0],
+          armL: [-1.28, 0.54, 0.72], foreL: [-0.24, 0, 0],
+          armR: [0.88, 0.38, -0.66], foreR: [-0.20, 0, 0],
         },
-        bladeAim: [-0.28, -1.72, 0.34],
+        bladeAim: [-0.34, -1.78, 0.36],
       },
     },
     {
       t: 1.0,
       pose: {
-        ground: { hipDrop: 0.30, hipZ: 0.10, footLZ: 0.36, footRZ: -0.32, splayL: 0.16, splayR: -0.16 },
+        ground: { hipDrop: 0.34, hipZ: 0.10, footLZ: 0.38, footRZ: -0.34, splayL: 0.16, splayR: -0.16 },
         rot: {
-          hips: [0.14, -0.18, 0], spine: [0.22, -0.12, 0], chest: [0.12, -0.10, 0], head: [-0.18, 0.18, 0],
-          armL: [-0.94, 0.34, 0.36], foreL: [-0.46, 0, 0],
-          armR: [0.28, 0.24, -0.38], foreR: [-0.32, 0, 0],
+          hips: [0.16, -0.20, 0], spine: [0.24, -0.14, 0], chest: [0.14, -0.10, 0], head: [-0.20, 0.22, 0],
+          armL: [-0.94, 0.34, 0.38], foreL: [-0.48, 0, 0],
+          armR: [0.34, 0.26, -0.40], foreR: [-0.32, 0, 0],
         },
-        bladeAim: [-0.22, -1.35, 0.18],
-      },
-    },
-  ],
-};
-
-// Act 3 (J×3): Aggressive dashing cross-cleaves splitting the 3 giant East stone Thunder-Steles inside pitch-black storm clouds!
-const HERO_STELE_CLEAVE_TRACK: CineTrack = {
-  keys: [
-    {
-      t: 0.0, // Deep coiled draw-back hoisting katana high over right shoulder
-      pose: {
-        ground: { hipDrop: 0.38, hipZ: 0.10, footLZ: 0.38, footRZ: -0.36, splayL: 0.18, splayR: -0.18 },
-        rot: {
-          hips: [0.16, -0.54, 0], spine: [0.24, -0.34, -0.06], chest: [0.14, -0.26, -0.06], head: [-0.20, 0.48, 0],
-          armR: [-2.28, -0.25, -0.38], foreR: [-0.42, 0, 0],
-          armL: [-1.15, 0.35, 0.32], foreL: [-0.52, 0, 0],
-        },
-        bladeAim: [1.18, -0.42, -0.18],
-      },
-    },
-    {
-      t: 0.46, // Explosive lunging diagonal cross-cleave slicing straight through the rune stele!
-      pose: {
-        ground: { hipDrop: 0.42, hipZ: 0.24, footLZ: 0.46, footRZ: -0.44, toeR: 0.36, splayL: 0.20, splayR: -0.18 },
-        rot: {
-          hips: [0.20, 0.52, 0.08], spine: [0.30, 0.44, 0.08], chest: [0.18, 0.36, 0.06], head: [-0.22, -0.38, 0],
-          armR: [-0.62, 0.72, -0.46], foreR: [-0.14, 0, 0],
-          armL: [0.52, -0.32, 0.56], foreL: [-0.36, 0, 0],
-        },
-        bladeAim: [-0.24, 1.05, -0.82],
-      },
-    },
-    {
-      t: 1.0, // Crisp follow-through pivoting toward the next Thunder-Stele
-      pose: {
-        ground: { hipDrop: 0.32, hipZ: 0.14, footLZ: 0.40, footRZ: -0.36, splayL: 0.16, splayR: -0.16 },
-        rot: {
-          hips: [0.14, 0.24, 0], spine: [0.22, 0.18, 0.04], chest: [0.12, 0.14, 0.04], head: [-0.16, -0.18, 0],
-          armR: [-1.42, 0.18, -0.38], foreR: [-0.34, 0, 0],
-          armL: [-0.74, 0.26, 0.42], foreL: [-0.48, 0, 0],
-        },
-        bladeAim: [0.68, 0.18, -0.36],
+        bladeAim: [-0.24, -1.40, 0.18],
       },
     },
   ],
@@ -379,7 +341,7 @@ export interface TempleT2RouteSample {
   dist: number;
   airborne: boolean;
   zone: 1 | 2 | 3 | 4;
-  mode: 'pushoff' | 'dash_evade' | 'sprint' | 'dart_stance' | 'stele_cleave' | 'reversal' | 'standoff';
+  mode: 'pushoff' | 'evade_leap' | 'sprint' | 'dart_stance' | 'reversal' | 'standoff';
   modeU: number;
 }
 
@@ -409,76 +371,104 @@ function evalAltarRiseDist(t: number): number {
   return 225.0;
 }
 
-/** Unified non-fork grounded martial route ON the vertically rocketing stone altar (y = 0 except the single 1.45m Sekiro-style leap!). */
+/** MATHEMATICALLY ZERO-SLIP Grounded Martial Route ON the vertically rocketing stone altar:
+ *  - Planted poses (`pushoff`, `dart_stance`, `standoff`) ALWAYS have dx === dz === 0.00m!
+ *  - Every moving ground leg (`sprint`) integrates EXACT world arc-length `dist` & velocity-aligned `yaw`!
+ *  - Beat 1 (`evade_leap`) & Beat 4 (`reversal`) are genuine airborne wuxia leaps (`y > 0, airborne: true`)!
+ */
 function evalHeroT2Route(t: number): TempleT2RouteSample {
   const [hxEnd, hzEnd] = P2_TEMPLE_CLIFF_LAYOUT.heroStand; // [-2.6, 0.6]
   const [bxEnd, bzEnd] = P2_TEMPLE_CLIFF_LAYOUT.bossStand; // [+2.6, -1.0]
   const faceBossYaw = Math.atan2(bxEnd - hxEnd, bzEnd - hzEnd);
+  const faceWest = -Math.PI * 0.5;
+  const faceNorth = Math.PI;
 
-  // Act 1 (0.00..3.60s): Grounded stance -> Beat 1 sharp side-dash dodging Shi Lei's roaring ground lightning bolt as the altar rips into the sky!
-  if (t < 2.25) {
-    return { x: -1.8, y: 0.0, z: 3.0, yaw: Math.PI + 0.14, speed: 0, dist: 0, airborne: false, zone: 1, mode: 'pushoff', modeU: clamp01(t / 2.25) };
-  }
-  if (t < T_ACT2_DARTS) {
-    const u = clamp01((t - 2.25) / (T_ACT2_DARTS - 2.25));
-    const dash = Math.sin(u * Math.PI);
+  const sprintSeg = (
+    x0: number, z0: number, x1: number, z1: number,
+    t0: number, t1: number, distBase: number, zone: 1 | 2 | 3 | 4,
+  ): TempleT2RouteSample => {
+    const u = clamp01((t - t0) / Math.max(1e-4, t1 - t0));
+    const s = smooth(u);
+    const dx = x1 - x0, dz = z1 - z0;
+    const len = Math.hypot(dx, dz);
+    const spd = Math.max(1.8, (6 * u * (1 - u)) * len / Math.max(1e-4, t1 - t0));
     return {
-      x: lerp(-1.8, -3.7, dash),
+      x: lerp(x0, x1, s),
       y: 0.0,
-      z: lerp(3.0, 2.0, u),
-      yaw: Math.PI - dash * 0.42,
-      speed: dash > 0.1 ? 8.4 : 0,
-      dist: u * 4.2,
+      z: lerp(z0, z1, s),
+      yaw: Math.atan2(dx, dz),
+      speed: spd,
+      dist: distBase + s * len,
       airborne: false,
+      zone,
+      mode: 'sprint',
+      modeU: u,
+    };
+  };
+
+  // Act 1A (0.00..2.42s): Planted martial coil facing Shi Lei & burning main hall (0.00m foot slip!)
+  if (t < 2.42) {
+    return { x: -1.8, y: 0.0, z: 3.0, yaw: Math.PI + 0.14, speed: 0, dist: 0, airborne: false, zone: 1, mode: 'pushoff', modeU: clamp01(t / 2.42) };
+  }
+  // Act 1B (2.42..2.96s): Beat 1 — Crisp Acrobatic Wuxia Side-Evade LEAP (0.88m airborne arc, tucked knees -> ZERO ground foot-sliding!)
+  if (t < 2.96) {
+    const u = clamp01((t - 2.42) / 0.54);
+    const s = smooth(u);
+    return {
+      x: lerp(-1.8, -3.4, s),
+      y: Math.sin(u * Math.PI) * 0.88,
+      z: lerp(3.0, 2.0, s),
+      yaw: Math.PI - 0.35,
+      speed: 0,
+      dist: 0,
+      airborne: u > 0.04 && u < 0.96,
       zone: 1,
-      mode: 'dash_evade',
+      mode: 'evade_leap',
+      modeU: u,
+    };
+  }
+  // Act 1C (2.96..3.60s): Planted low landing stance absorbing liftoff quake (0.00m foot slip!)
+  if (t < T_ACT2_DARTS) {
+    return { x: -3.4, y: 0.0, z: 2.0, yaw: Math.PI - 0.16, speed: 0, dist: 0, airborne: false, zone: 1, mode: 'pushoff', modeU: clamp01((t - 2.96) / 0.64) };
+  }
+
+  // Act 2 (3.60..7.55s): MECHANIC #1 — TRUE SPRINT -> PLANT -> THROW CADENCE along West Bianzhong Chimes (0.00m foot slip!)
+  // Mark 1: (-2.4, +2.0) | Mark 2: (-2.4, -0.4) | Mark 3: (-2.4, -2.8)
+  if (t < 4.15) return sprintSeg(-3.4, 2.0, -2.4, 2.0, 3.60, 4.15, 0.0, 2); // len = 1.00m
+  if (t < 4.90) return { x: -2.4, y: 0.0, z: 2.0, yaw: faceWest, speed: 0, dist: 1.00, airborne: false, zone: 2, mode: 'dart_stance', modeU: clamp01((t - 4.15) / 0.75) };
+  if (t < 5.45) return sprintSeg(-2.4, 2.0, -2.4, -0.4, 4.90, 5.45, 1.00, 2); // len = 2.40m -> cum 3.40m
+  if (t < 6.20) return { x: -2.4, y: 0.0, z: -0.4, yaw: faceWest, speed: 0, dist: 3.40, airborne: false, zone: 2, mode: 'dart_stance', modeU: clamp01((t - 5.45) / 0.75) };
+  if (t < 6.75) return sprintSeg(-2.4, -0.4, -2.4, -2.8, 6.20, 6.75, 3.40, 2); // len = 2.40m -> cum 5.80m
+  if (t < 7.55) return { x: -2.4, y: 0.0, z: -2.8, yaw: faceWest, speed: 0, dist: 5.80, airborne: false, zone: 2, mode: 'dart_stance', modeU: clamp01((t - 6.75) / 0.80) };
+
+  // Act 3 (7.55..11.80s): MECHANIC #2 (INSIDE LUMINOUS STORM CLOUDS!) — TRUE ZERO-SLIP RUNNING CLEAVES!
+  // 7.55..8.45s: Diagonal sprint across the altar (-2.4, -2.8) -> (+4.6, -0.4) (len = 7.40m -> cum 13.20m)
+  if (t < 8.45) return sprintSeg(-2.4, -2.8, 4.6, -0.4, 7.55, 8.45, 5.80, 3);
+  // 8.45..11.80s: Continuous straight-North zero-slip combat sprint (+4.6, -0.4) -> (+4.6, -8.8) carving straight through all 3 East Thunder-Steles with overlayRunningSlash!
+  if (t < T_CLOUD_BREAK) {
+    const u = clamp01((t - 8.45) / (T_CLOUD_BREAK - 8.45));
+    const len = 8.40;
+    const z = lerp(-0.4, -8.8, u);
+    return {
+      x: 4.6,
+      y: 0.0,
+      z,
+      yaw: faceNorth,
+      speed: len / (T_CLOUD_BREAK - 8.45),
+      dist: 13.20 + u * len,
+      airborne: false,
+      zone: 3,
+      mode: 'sprint',
       modeU: u,
     };
   }
 
-  // Act 2 (3.60..7.60s): MECHANIC #1 — Move to West firing flank & unleash L×3 Willow-Leaf Darts shattering 3 hanging Bianzhong chimes!
-  if (t < T_ACT3_PILLARS) {
-    if (t < 4.35) {
-      const u = smooth((t - T_ACT2_DARTS) / 0.75);
-      const x = lerp(-1.8, -2.0, u);
-      const z = lerp(2.0, 0.8, u);
-      return { x, y: 0.0, z, yaw: Math.atan2(-7.8 - x, -1.2 - z), speed: 5.2, dist: 4.2 + u * 2.2, airborne: false, zone: 2, mode: 'sprint', modeU: u };
-    }
-    const u = clamp01((t - 4.35) / (T_ACT3_PILLARS - 4.35));
-    const z = lerp(0.8, -2.6, smooth(u));
-    const x = -2.0 - Math.sin(u * Math.PI) * 0.45;
-    const aimYaw = Math.atan2(-7.8 - x, -1.8 - z);
-    return { x, y: 0.0, z, yaw: aimYaw, speed: 1.6, dist: 6.4 + u * 3.6, airborne: false, zone: 2, mode: 'dart_stance', modeU: u };
-  }
-
-  // Act 3 (7.60..11.80s): MECHANIC #2 (INSIDE PITCH-BLACK CLOUDS!) — Sprint across altar to East flank & J×3 close-range dash-slashes splitting 3 stone Thunder-Steles!
-  if (t < T_CLOUD_BREAK) {
-    if (t < 8.45) {
-      const u = smooth((t - T_ACT3_PILLARS) / 0.85);
-      const x = lerp(-2.0, 4.9, u);
-      const z = lerp(-2.6, 1.4, u);
-      return { x, y: 0.0, z, yaw: Math.atan2(4.9 - (-2.0), 1.4 - (-2.6)), speed: 9.2, dist: 10.0 + u * 8.0, airborne: false, zone: 3, mode: 'sprint', modeU: u };
-    }
-    const u = clamp01((t - 8.45) / (T_CLOUD_BREAK - 8.45));
-    const x = 4.9 + Math.sin(u * Math.PI * 3) * 0.65;
-    const z = lerp(1.4, -5.0, smooth(u));
-    const facePillarYaw = Math.atan2(7.5 - x, -0.6);
-    return { x, y: 0.0, z, yaw: lerpAngle(Math.PI, facePillarYaw, 0.72), speed: 6.8, dist: 18.0 + u * 7.2, airborne: false, zone: 3, mode: 'stele_cleave', modeU: u };
-  }
-
-  // Act 4A (11.80..12.20s): Hard cloud-top brake sprint back to center-west showdown mark (-2.6, 0, +0.6)!
+  // Act 4A (11.80..12.25s): Across the 0ms Cloud Breakout hard cut — planted coiled crouch on heroStand (-2.6, +0.6) (0.00m foot slip!)
   if (t < T_REVERSAL_START) {
-    const u = smooth((t - T_CLOUD_BREAK) / (T_REVERSAL_START - T_CLOUD_BREAK));
-    const x = lerp(4.9, hxEnd, u);
-    const z = lerp(-5.0, hzEnd, u);
-    return {
-      x, y: 0.0, z,
-      yaw: u < 0.65 ? Math.atan2(hxEnd - 4.9, hzEnd - (-5.0)) : lerpAngle(Math.atan2(hxEnd - 4.9, hzEnd - (-5.0)), faceBossYaw, (u - 0.65) / 0.35),
-      speed: 8.6, dist: 25.2 + u * 5.2, airborne: false, zone: 4, mode: 'sprint', modeU: u,
-    };
+    return { x: hxEnd, y: 0.0, z: hzEnd, yaw: faceBossYaw, speed: 0, dist: 21.6, airborne: false, zone: 4, mode: 'pushoff', modeU: clamp01((t - T_CLOUD_BREAK) / (T_REVERSAL_START - T_CLOUD_BREAK)) };
   }
 
-  // Act 4B (12.20..14.70s): MECHANIC #3 — Grounded Wuxia Leap Lightning Reversal (Sekiro-style 1.95m parabolic leap apex right over 12.60..13.90s, landing crisply on boots!)
+  // Act 4B (12.20..14.70s): MECHANIC #3 — Grounded Wuxia Leap Lightning Reversal (purely vertical 1.95m parabola at hxEnd, hzEnd -> 0.00m horizontal foot slip!)
   if (t < T_FREEZE_START) {
     const ru = clamp01((t - T_REVERSAL_START) / (T_FREEZE_START - T_REVERSAL_START));
     let leapY = 0;
@@ -488,48 +478,36 @@ function evalHeroT2Route(t: number): TempleT2RouteSample {
       leapY = Math.sin(lu * Math.PI) * 1.95;
       airborne = lu > 0.05 && lu < 0.95;
     }
-    return { x: hxEnd, y: leapY, z: hzEnd, yaw: faceBossYaw, speed: 0, dist: 30.4, airborne, zone: 4, mode: 'reversal', modeU: ru };
+    return { x: hxEnd, y: leapY, z: hzEnd, yaw: faceBossYaw, speed: 0, dist: 21.6, airborne, zone: 4, mode: 'reversal', modeU: ru };
   }
 
-  // Act 4C (14.70..17.20s): Iconic Ultra-Low Moonlit Cloud-Sea Hero Standoff -> Phase-2!
-  return { x: hxEnd, y: 0.0, z: hzEnd, yaw: faceBossYaw, speed: 0, dist: 27.8, airborne: false, zone: 4, mode: 'standoff', modeU: clamp01((t - T_FREEZE_START) / (T2_SHIFT_DUR - T_FREEZE_START)) };
+  // Act 4C (14.70..17.20s): Iconic Ultra-Low Moonlit Cloud-Sea Hero Standoff -> Phase-2 (0.00m foot slip!)
+  return { x: hxEnd, y: 0.0, z: hzEnd, yaw: faceBossYaw, speed: 0, dist: 21.6, airborne: false, zone: 4, mode: 'standoff', modeU: clamp01((t - T_FREEZE_START) / (T2_SHIFT_DUR - T_FREEZE_START)) };
 }
 
-/** 100% GROUNDED Shi Lei Boss Route (y === 0.0 on EVERY SINGLE FRAME — ZERO floating deity!) */
+/** 100% GROUNDED & ZERO-SLIP Shi Lei Boss Route — strictly planted on each shot, single explosive 0.40s knockback dust-skid on final Reversal hit! */
 function evalBossT2Route(t: number, reversalCount: number): { x: number; y: number; z: number; yaw: number; standoff: boolean } {
   const [hxEnd, hzEnd] = P2_TEMPLE_CLIFF_LAYOUT.heroStand;
   const [bxEnd, bzEnd] = P2_TEMPLE_CLIFF_LAYOUT.bossStand;
   const faceHeroEnd = Math.atan2(hxEnd - bxEnd, hzEnd - bzEnd);
 
+  // Shots 0..2 (0.00..3.60s): Planted solidly before the burning main hall calling down sky-bolts (0.00m foot slip!)
   if (t < T_ACT2_DARTS) {
-    // Stands planted solidly before the burning main hall calling down the sky-bolt that rips the stone altar out of the mountain!
-    const u = smooth(clamp01((t - 1.50) / 1.50));
-    return { x: lerp(0.8, 0.2, u), y: 0.0, z: lerp(-8.2, -6.6, u), yaw: 0.0, standoff: false };
+    return { x: 0.4, y: 0.0, z: -7.6, yaw: 0.0, standoff: false };
   }
-  if (t < T_ACT3_PILLARS) {
-    // Grounded on North altar flagstones channeling storm arcs while Liu Bai shatters West Bianzhong chimes!
-    const u = smooth(clamp01((t - T_ACT2_DARTS) / 1.0));
-    return { x: lerp(0.2, -1.2, u), y: 0.0, z: -6.4, yaw: -0.22, standoff: false };
-  }
+  // Shot 3 (3.60..11.80s): Planted solidly at North altar crown channeling ritual storm tethers to West chimes & East steles (0.00m foot slip!)
   if (t < T_CLOUD_BREAK) {
-    // Shifts solidly across North flagstones facing East as Liu Bai cleaves the 3 Stone Thunder-Steles inside the storm clouds!
-    const u = smooth(clamp01((t - T_ACT3_PILLARS) / 1.0));
-    return { x: lerp(-1.2, 1.4, u), y: 0.0, z: -6.2, yaw: 0.38, standoff: false };
+    const faceHero = t < 7.55 ? -0.35 : 0.42;
+    return { x: 0.0, y: 0.0, z: -9.0, yaw: faceHero, standoff: false };
   }
-  if (t < T_REVERSAL_START) {
-    const u = smooth((t - T_CLOUD_BREAK) / (T_REVERSAL_START - T_CLOUD_BREAK));
-    const x = lerp(1.4, 1.2, u);
-    const z = lerp(-6.2, -2.8, u);
-    return { x, y: 0.0, z, yaw: Math.atan2(hxEnd - x, hzEnd - z), standoff: false };
-  }
+  // Shot 4 (11.80..14.70s): Planted solidly on (+1.2, -2.2) -> ONE crisp 0.40s heavy knockback skid on final golden Reversal impact!
   if (t < T_FREEZE_START) {
-    // 100% GROUNDED! Blasted & skidded backward across the flagstones to bossStand (+2.6, 0, -1.0) as Reversal lands!
     const u = clamp01((t - T_REVERSAL_START) / (T_FREEZE_START - T_REVERSAL_START));
-    const blast = Math.max(reversalCount / 3, smooth(Math.max(0, (u - 0.62) / 0.38)));
+    const blast = Math.max(reversalCount >= 3 ? smooth(clamp01((u - 0.56) / 0.22)) : 0, smooth(clamp01((u - 0.70) / 0.20)));
     return {
       x: lerp(1.2, bxEnd, blast),
       y: 0.0,
-      z: lerp(-2.8, bzEnd, blast),
+      z: lerp(-2.2, bzEnd, blast),
       yaw: faceHeroEnd,
       standoff: false,
     };
@@ -575,6 +553,7 @@ export class TempleT2Runner {
   shifted = false;
   shiftT = 0;
   pendingCameraCut = false;
+  private lastShotId = -1;
   private frozenShiftT: number | null = null;
 
   // Kept for API compatibility (unified flow runs BOTH mechanics sequentially!)
@@ -760,86 +739,87 @@ export class TempleT2Runner {
     this.host.refreshNav();
   }
 
-  /** High-Impact Hard-Cut Movie Camera Grammar matching last night's iconic vertical-ascent angles + sharp slow-mo FOV compression! */
+  /** Single-Axis South-Looking-North Cinema Grammar (ZERO 180° flips, 0ms crisp hard cuts via lastShotId, smooth continuous altar tracking!) */
+  private resolveShotId(t: number): number {
+    if (t < T_HALL_SPLIT) return 0;
+    if (t < 2.25) return 1;
+    if (t < T_ACT2_DARTS) return 2;
+    if (t < T_CLOUD_BREAK) return 3;
+    return 4;
+  }
+
   private evalChaseCamFrame(t: number): { base: [number, number, number]; look: [number, number, number]; fov: number } {
     const h = this.camHeroAnchor;
     const sk = this.slowCamK;
 
-    // Shot 1 (0.00..1.50s): Last night's iconic right-rear over-shoulder low angle framing Hero + Shi Lei + burning double-eave main hall!
+    // Shot 0 (0.00..1.50s): Low over-shoulder looking North at planted Liu Bai + Shi Lei + burning double-eave main hall!
     if (t < T_HALL_SPLIT) {
       const u = smooth(t / T_HALL_SPLIT);
       return {
-        base: [lerp(0.6, 0.2, u), lerp(1.48, 1.32, u), lerp(5.8, 5.1, u)],
-        look: [lerp(-0.2, 0.3, u), lerp(1.75, 2.35, u), lerp(-5.0, -9.2, u)],
-        fov: lerp(42, 38, u),
+        base: [lerp(0.6, 0.2, u), lerp(1.48, 1.34, u), lerp(5.8, 5.2, u)],
+        look: [lerp(-0.2, 0.2, u), lerp(1.75, 2.25, u), lerp(-5.0, -8.8, u)],
+        fov: lerp(43, 39, u),
       };
     }
 
-    // Shot 2 (1.50..2.25s): Dramatic SE corner low wide framing ENTIRE double-eave hall splitting apart under lightning & altar ripping upward!
+    // Shot 1 (1.50..2.25s — 0ms CRISP HARD CUT!): SE low-wide STILL looking NW at the double-eave hall splitting apart & altar ripping skyward!
     if (t < 2.25) {
       const u = smooth((t - T_HALL_SPLIT) / 0.75);
       return {
-        base: [lerp(10.2, 8.8, u), lerp(2.05, 2.35, u), lerp(9.2, 7.8, u)],
-        look: [-0.4, lerp(3.4, 2.8, u), -9.6],
+        base: [lerp(9.6, 8.4, u), lerp(2.05, 2.30, u), lerp(8.8, 7.6, u)],
+        look: [-0.3, lerp(3.2, 2.7, u), -9.2],
         fov: lerp(50, 46, u),
       };
     }
 
-    // Shot 3 (2.25..3.60s): Ultra-low hero front-3/4 close-up as temple & fire-sea plunge below + slow-mo FOV punch on Beat 1 lightning dash!
+    // Shot 2 (2.25..3.60s — 0ms CRISP HARD CUT!): Low South-East follow looking North framing Beat 1 Acrobatic Side-Evade Leap + plunging hall & fire-sea behind altar!
     if (t < T_ACT2_DARTS) {
       const u = smooth((t - 2.25) / (T_ACT2_DARTS - 2.25));
-      const dashPulse = t >= 2.25 && t <= 3.30 ? Math.sin(clamp01((t - 2.25) / 1.05) * Math.PI) : 0;
-      const zK = Math.max(sk, dashPulse * 0.85);
       return {
-        base: [h.x + lerp(2.6, 1.8, u), lerp(1.75, 1.25, u) - zK * 0.20, h.z + lerp(4.8, 5.2, u) - zK * 0.85],
-        look: [h.x - 0.5, lerp(1.25, 1.75, u), h.z - 2.5],
-        fov: 46 - zK * 11,
+        base: [h.x + lerp(2.4, 2.0, u), lerp(1.62, 1.42, u) + h.y * 0.25, h.z + lerp(4.8, 5.0, u) - sk * 0.45],
+        look: [lerp(-0.6, -1.2, u), lerp(1.45, 1.65, u) + h.y * 0.35, lerp(-4.5, -6.0, u)],
+        fov: lerp(47, 45, u) - sk * 5,
       };
     }
 
-    // Shot 4 (3.60..7.60s): MECHANIC #1 — Dramatic opening valley-plunge shot looking OVER the NW rim down at the shrinking 560m burning wheatfield fire-sea, then whipping into low over-shoulder L×3 sniper shot!
-    if (t < T_ACT3_PILLARS) {
-      const u = smooth((t - T_ACT2_DARTS) / (T_ACT3_PILLARS - T_ACT2_DARTS));
-      const glanceDip = t < T_ACT2_DARTS + 0.85 ? Math.sin(clamp01((t - T_ACT2_DARTS) / 0.85) * Math.PI) : 0;
-      const dartPulse = t >= 4.25 && t <= 7.20 ? Math.sin(clamp01((t - 4.25) / 2.95) * Math.PI) : 0;
-      const zK = Math.max(sk, dartPulse * 0.84);
-      return {
-        base: [lerp(2.4, 1.45, u) + glanceDip * 1.4 - zK * 0.45, lerp(2.25, 1.12, u) + glanceDip * 1.55 - zK * 0.14, lerp(4.8, 0.8, u) + glanceDip * 1.6 - zK * 0.40],
-        look: [lerp(-6.0, -7.8, u) + glanceDip * 1.2, lerp(1.75, 2.30, u) - glanceDip * 4.8, lerp(0.5, -2.8, u) - glanceDip * 11.5],
-        fov: 49 - zK * 12 + glanceDip * 6,
-      };
-    }
-
-    // Shot 5 (7.60..11.80s): MECHANIC #2 (INSIDE PITCH-BLACK CLOUDS!) — Ultra-low kinetic East-tracking close-up with storm-rim glow & rushing rain/cloud wisps during J×3 pillar cleave!
+    // Shot 3 (3.60..11.80s — ONE 0ms HARD CUT AT 3.60s, THEN CONTINUOUS SINGLE-AXIS SOUTH-LOOKING-NORTH FOLLOW ACROSS BOTH ACT 2 & ACT 3! ZERO 180° FLIP!):
+    //   - 3.60..7.55s: Behind-right looking NW-North framing Liu Bai + ALL 3 West Bianzhong Chimes + shrinking burning wildfire valley + Shi Lei ahead!
+    //   - 7.55..8.45s: Smoothly arcs behind her as she sprints diagonally across the stone altar from West to East!
+    //   - 8.45..11.80s: Behind-left looking NE-North framing Liu Bai sprinting straight North + ALL 3 glowing cyan-rune East Thunder-Steles + Shi Lei ahead!
     if (t < T_CLOUD_BREAK) {
-      const u = smooth((t - T_ACT3_PILLARS) / (T_CLOUD_BREAK - T_ACT3_PILLARS));
-      const slashPulse = t >= 8.40 && t <= 11.40 ? Math.sin(clamp01((t - 8.40) / 3.00) * Math.PI) : 0;
-      const zK = Math.max(sk, slashPulse * 0.85);
+      const crossU = t < 7.55 ? 0 : (t < 8.45 ? smooth((t - 7.55) / 0.90) : 1);
+      const sideOff = lerp(3.2, -3.0, crossU);
+      const glanceDip = t < T_ACT2_DARTS + 0.70 ? Math.sin(clamp01((t - T_ACT2_DARTS) / 0.70) * Math.PI) : 0;
       return {
-        base: [lerp(-0.6, 1.15, u) + zK * 0.40, lerp(1.38, 1.04, u) - zK * 0.14, lerp(4.4, -1.6, u)],
-        look: [lerp(5.8, 7.2, u), lerp(1.45, 2.05, u), lerp(0.6, -3.4, u)],
-        fov: 48 - zK * 13,
+        base: [
+          h.x + sideOff,
+          lerp(2.05, 1.62, crossU) + glanceDip * 0.75,
+          h.z + lerp(5.0, 5.2, crossU) - sk * 0.35,
+        ],
+        look: [
+          h.x - sideOff * 0.72,
+          lerp(1.62, 1.72, crossU) - glanceDip * 1.4,
+          h.z - 4.4,
+        ],
+        fov: lerp(48, 47, crossU) - sk * 5 + glanceDip * 3,
       };
     }
 
-    // Shot 6 (11.80..14.70s): Cloud Breakout + Ultra-Low Diagonal Hero Shot framing BOTH leaping Liu Bai (left-third, tracking her 1.95m soaring apex!) & skidding grounded Shi Lei (right-third) against starry moonlit cloud sea!
+    // Shot 4 (11.80..16.05s — ONE 0ms CRISP HARD CUT AT CLOUD BREAKOUT -> CONTINUOUS CLIMAX SHOT THROUGH LEAP REVERSAL & MOONLIT HERO HOLD!):
     if (t < T_FREEZE_START) {
       const u = smooth((t - T_CLOUD_BREAK) / (T_FREEZE_START - T_CLOUD_BREAK));
-      const revPulse = t >= T_REVERSAL_START && t <= 14.35 ? Math.sin(clamp01((t - T_REVERSAL_START) / 2.15) * Math.PI) : 0;
-      const zK = Math.max(sk, revPulse * 0.86);
       return {
-        base: [lerp(0.8, -0.45, u) - zK * 0.35, lerp(1.35, 0.96, u) - zK * 0.06, lerp(8.6, 8.2, u) - zK * 0.95],
-        look: [lerp(0.1, -0.25, u), lerp(1.55, 2.25, zK) + h.y * 0.42, lerp(-2.2, -1.5, u)],
-        fov: lerp(49, 46, u) - zK * 6,
+        base: [lerp(0.25, -0.45, u) - sk * 0.18, lerp(1.18, 1.00, u), lerp(8.4, 8.2, u) - sk * 0.55],
+        look: [lerp(0.0, -0.15, u), lerp(1.65, 2.05, u) + h.y * 0.42, lerp(-2.2, -2.0, u)],
+        fov: lerp(48, 45, u) - sk * 4,
       };
     }
 
-    // Shot 7 (14.70..16.05s): Iconic Ultra-Low Upward Moonlit Cloud-Sea Hero Hold (matching last night's Shot 8 dramatic silhouette!)
     const fu = clamp01((t - T_FREEZE_START) / (T_FREEZE_END - T_FREEZE_START));
     return {
-      base: [lerp(-0.65, -0.25, fu), lerp(0.98, 1.08, fu), lerp(8.4, 7.8, fu)],
-      look: [0.0, 2.15, -2.6],
-      fov: lerp(44, 41.5, fu),
+      base: [lerp(-0.45, -0.20, fu), lerp(1.00, 1.06, fu), lerp(8.2, 7.7, fu)],
+      look: [lerp(-0.15, 0.0, fu), lerp(2.05, 2.15, fu), lerp(-2.0, -2.5, fu)],
+      fov: lerp(45, 42, fu),
     };
   }
 
@@ -857,17 +837,17 @@ export class TempleT2Runner {
     const cb = () => this.evalChaseCamFrame(this.shiftT).base;
     const cl = () => this.evalChaseCamFrame(this.shiftT).look;
 
-    // Hard-cut high-impact movie shot list (shallow DoF, speed blur during ascent, crisp anamorphic flares!)
+    // Disciplined 5-Shot single-axis movie lens list matching resolveShotId(t) 1:1 (bright crisp storm readability, zero muddy black!)
     const knots: CineShotKnot[] = [
-      { t: 0.00, cut: true, base: cb, look: cl, fov: 42, lens: { focusBox: focusHeroBox, aperture: 0.52, bgScale: 0.44, exposure: 0.96, halation: 0.38, grain: 0.16, vignette: 0.22, speedBlur: 0, letterbox: 0.4 } },
-      { t: 0.35, base: cb, look: cl, fov: 40, lens: { focusBox: focusHeroBox, aperture: 0.56, bgScale: 0.48, exposure: 0.94, halation: 0.44, grain: 0.16, vignette: 0.24, speedBlur: 0.06, letterbox: 1.0 } },
-      { t: T_HALL_SPLIT, cut: true, base: cb, look: cl, fov: 50, lens: { focusBox: focusAltarBox, aperture: 0.42, bgScale: 0.38, exposure: 0.96, halation: 0.48, grain: 0.18, vignette: 0.22, speedBlur: 0.12, letterbox: 1.0 } },
-      { t: 2.25, cut: true, base: cb, look: cl, fov: 46, lens: { focusBox: focusHeroBox, aperture: 0.58, bgScale: 0.52, exposure: 0.94, halation: 0.46, grain: 0.18, vignette: 0.24, speedBlur: 0.20, letterbox: 1.0 } },
-      { t: T_ACT2_DARTS, cut: true, base: cb, look: cl, fov: 48, lens: { focusBox: focusHeroBox, aperture: 0.56, bgScale: 0.50, exposure: 0.92, halation: 0.46, grain: 0.18, vignette: 0.24, speedBlur: 0.26, letterbox: 1.0 } },
-      { t: T_ACT3_PILLARS, cut: true, base: cb, look: cl, fov: 48, lens: { focusBox: focusHeroBox, aperture: 0.58, bgScale: 0.52, exposure: 0.86, halation: 0.50, grain: 0.20, vignette: 0.28, speedBlur: 0.34, letterbox: 1.0 } },
-      { t: T_CLOUD_BREAK, cut: true, base: cb, look: cl, fov: 46, lens: { focusBox: focusAltarBox, aperture: 0.44, bgScale: 0.34, exposure: 0.96, halation: 0.42, grain: 0.15, vignette: 0.22, speedBlur: 0.10, letterbox: 1.0 } },
-      { t: T_FREEZE_START, cut: true, base: cb, look: cl, fov: 44, hold: true, lens: { focusBox: focusAltarBox, aperture: 0.30, bgScale: 0.18, exposure: 1.00, halation: 0.28, grain: 0.13, vignette: 0.18, speedBlur: 0.0, letterbox: 1.0 } },
-      { t: T_FREEZE_END, base: cb, look: cl, fov: 42, hold: true, lens: { focusBox: focusAltarBox, aperture: 0.26, bgScale: 0.16, exposure: 1.00, halation: 0.26, grain: 0.12, vignette: 0.16, speedBlur: 0.0, letterbox: 1.0 } },
+      { t: 0.00, cut: true, base: cb, look: cl, fov: 43, lens: { focusBox: focusHeroBox, aperture: 0.44, bgScale: 0.38, exposure: 0.96, halation: 0.36, grain: 0.15, vignette: 0.20, speedBlur: 0, letterbox: 0.4 } },
+      { t: 0.35, base: cb, look: cl, fov: 41, lens: { focusBox: focusHeroBox, aperture: 0.48, bgScale: 0.42, exposure: 0.96, halation: 0.42, grain: 0.15, vignette: 0.22, speedBlur: 0.06, letterbox: 1.0 } },
+      { t: T_HALL_SPLIT, cut: true, base: cb, look: cl, fov: 50, lens: { focusBox: focusAltarBox, aperture: 0.36, bgScale: 0.32, exposure: 0.98, halation: 0.46, grain: 0.16, vignette: 0.20, speedBlur: 0.12, letterbox: 1.0 } },
+      { t: 2.25, cut: true, base: cb, look: cl, fov: 47, lens: { focusBox: focusHeroBox, aperture: 0.46, bgScale: 0.40, exposure: 0.96, halation: 0.44, grain: 0.16, vignette: 0.22, speedBlur: 0.18, letterbox: 1.0 } },
+      { t: T_ACT2_DARTS, cut: true, base: cb, look: cl, fov: 48, lens: { focusBox: focusHeroBox, aperture: 0.42, bgScale: 0.36, exposure: 0.96, halation: 0.42, grain: 0.16, vignette: 0.20, speedBlur: 0.22, letterbox: 1.0 } },
+      { t: T_ACT3_PILLARS, base: cb, look: cl, fov: 47, lens: { focusBox: focusHeroBox, aperture: 0.44, bgScale: 0.38, exposure: 0.95, halation: 0.46, grain: 0.18, vignette: 0.22, speedBlur: 0.28, letterbox: 1.0 } },
+      { t: T_CLOUD_BREAK, cut: true, base: cb, look: cl, fov: 48, lens: { focusBox: focusAltarBox, aperture: 0.36, bgScale: 0.26, exposure: 0.98, halation: 0.38, grain: 0.14, vignette: 0.20, speedBlur: 0.08, letterbox: 1.0 } },
+      { t: T_FREEZE_START, base: cb, look: cl, fov: 45, hold: true, lens: { focusBox: focusAltarBox, aperture: 0.28, bgScale: 0.16, exposure: 1.00, halation: 0.26, grain: 0.13, vignette: 0.18, speedBlur: 0.0, letterbox: 1.0 } },
+      { t: T_FREEZE_END, base: cb, look: cl, fov: 42, hold: true, lens: { focusBox: focusAltarBox, aperture: 0.24, bgScale: 0.14, exposure: 1.00, halation: 0.24, grain: 0.12, vignette: 0.16, speedBlur: 0.0, letterbox: 1.0 } },
       { t: T2_SHIFT_DUR, base: 'normal', look: 'normal', fov: 'normal', hold: true, lens: { aperture: 0, bgScale: 0, exposure: 1.0, halation: 0, grain: 0, vignette: 0, speedBlur: 0, letterbox: 0 } },
     ];
 
@@ -887,6 +867,7 @@ export class TempleT2Runner {
     this.shiftT = 0;
     this.frozenShiftT = null;
     this.slowCamK = 0;
+    this.lastShotId = -1;
     this.chimesCleared = 0;
     this.pillarsCleared = 0;
     this.reversalMashCount = 0;
@@ -910,52 +891,94 @@ export class TempleT2Runner {
     this.host.onShiftStart?.();
     this.host.setHeroInv(35);
 
-    // Unified 4-Cluster Escalating Combat (10 tactile presses — NO fork choice, BOTH L×3 darts AND J×3 pillars AND J×3 reversal!)
+    // Unified 8-Beat / 10-Press Synchronized Combat (EVERY chime dart & EVERY stele slash triggers AT THE EXACT MOMENT Liu Bai plants/passes that target — ZERO throwing at empty sky!)
     if (this.qte) {
       this.qte.start(
         [
           {
-            id: 'temple_liftoff_dash',
+            id: 'temple_liftoff_leap',
             at: 2.38,
             btn: 'dash',
             kind: 'tap',
-            slowScale: 0.36,
-            window: 0.85,
+            slowScale: 0.38,
+            window: 0.80,
             color: 0x74d8ff,
             onHit: () => this.quickHitFx('dash'),
             onMiss: () => this.triggerMissHurt(),
           },
           {
-            id: 'temple_darts_chimes',
-            at: 4.30,
+            id: 'temple_dart_chime1',
+            at: 4.25,
             btn: 'special',
-            kind: 'mash',
-            mashTarget: 3,
-            slowScale: 0.36,
-            window: 2.35,
+            kind: 'tap',
+            slowScale: 0.40,
+            window: 0.72,
             color: 0xffe478,
-            onMashStep: (step) => this.onChimeDartStep(step),
+            onHit: () => this.onChimeDartStep(1),
             onMiss: () => this.triggerMissHurt(),
           },
           {
-            id: 'temple_slash_pillars',
-            at: 8.15,
+            id: 'temple_dart_chime2',
+            at: 5.55,
+            btn: 'special',
+            kind: 'tap',
+            slowScale: 0.40,
+            window: 0.72,
+            color: 0xffe478,
+            onHit: () => this.onChimeDartStep(2),
+            onMiss: () => this.triggerMissHurt(),
+          },
+          {
+            id: 'temple_dart_chime3',
+            at: 6.85,
+            btn: 'special',
+            kind: 'tap',
+            slowScale: 0.40,
+            window: 0.72,
+            color: 0xffe478,
+            onHit: () => this.onChimeDartStep(3),
+            onMiss: () => this.triggerMissHurt(),
+          },
+          {
+            id: 'temple_slash_pillar1',
+            at: 8.65,
             btn: 'attack',
-            kind: 'mash',
-            mashTarget: 3,
-            slowScale: 0.34,
-            window: 2.45,
+            kind: 'tap',
+            slowScale: 0.38,
+            window: 0.72,
             color: 0xc8b4ff,
-            onMashStep: (step) => this.onPillarSlashStep(step),
+            onHit: () => this.onPillarSlashStep(1),
+            onMiss: () => this.triggerMissHurt(),
+          },
+          {
+            id: 'temple_slash_pillar2',
+            at: 9.75,
+            btn: 'attack',
+            kind: 'tap',
+            slowScale: 0.38,
+            window: 0.72,
+            color: 0xc8b4ff,
+            onHit: () => this.onPillarSlashStep(2),
+            onMiss: () => this.triggerMissHurt(),
+          },
+          {
+            id: 'temple_slash_pillar3',
+            at: 10.85,
+            btn: 'attack',
+            kind: 'tap',
+            slowScale: 0.38,
+            window: 0.72,
+            color: 0xc8b4ff,
+            onHit: () => this.onPillarSlashStep(3),
             onMiss: () => this.triggerMissHurt(),
           },
           {
             id: 'temple_lightning_reversal',
-            at: 12.50,
+            at: 12.55,
             btn: 'attack',
             kind: 'mash',
             mashTarget: 3,
-            slowScale: 0.30,
+            slowScale: 0.32,
             window: 1.55,
             color: 0xffe478,
             onMashStep: (step) => this.onReversalMashStep(step),
@@ -964,12 +987,12 @@ export class TempleT2Runner {
         ],
         {
           seenKey: 'temple_t2_unified_rise',
-          slowScale: 0.36,
+          slowScale: 0.38,
           hitstopDur: 0,
-          defaultWindow: 0.85,
-          firstWindow: 1.05,
+          defaultWindow: 0.75,
+          firstWindow: 0.95,
           skipAfter: 0.45,
-          missDamage: 4,
+          missDamage: 3,
           onVibrate: this.host.onVibrate,
           onMissDamage: this.host.onQteMissDamage,
           onComplete: this.host.onQteComplete,
@@ -1397,17 +1420,13 @@ export class TempleT2Runner {
     if (r.mode === 'pushoff') {
       clipId = 't2_pushoff'; blendDur = 0.07;
       sampleCineTrack(hero, CHASE_PUSHOFF_TRACK, clamp01(r.modeU), this.heroWork);
-    } else if (r.mode === 'dash_evade') {
-      clipId = 't2_dash'; blendDur = 0.05;
-      sampleCineTrack(hero, HERO_DASH_EVADE_TRACK, clamp01(r.modeU), this.heroWork);
+    } else if (r.mode === 'evade_leap') {
+      clipId = 't2_leap'; blendDur = 0.04;
+      sampleCineTrack(hero, HERO_EVADE_LEAP_TRACK, clamp01(r.modeU), this.heroWork);
     } else if (r.mode === 'dart_stance') {
       clipId = 't2_dart'; blendDur = 0.05;
-      const throwU = this.dartThrowTimer > 0 ? clamp01(1.0 - this.dartThrowTimer / 0.34) : ((r.modeU * 3.0) % 1.0);
+      const throwU = this.dartThrowTimer > 0 ? clamp01(1.0 - this.dartThrowTimer / 0.34) : clamp01(r.modeU);
       sampleCineTrack(hero, HERO_DART_STANCE_TRACK, throwU, this.heroWork);
-    } else if (r.mode === 'stele_cleave') {
-      clipId = 't2_cleave'; blendDur = 0.04;
-      const cleaveU = this.actionSlashTimer > 0 ? clamp01(1.0 - this.actionSlashTimer / 0.30) : ((r.modeU * 3.0) % 1.0);
-      sampleCineTrack(hero, HERO_STELE_CLEAVE_TRACK, cleaveU, this.heroWork);
     } else if (r.mode === 'reversal') {
       clipId = 't2_reversal'; blendDur = 0.05;
       sampleCineTrack(hero, TEMPLE_REVERSAL_TRACK, clamp01(r.modeU), this.heroWork);
@@ -1415,7 +1434,7 @@ export class TempleT2Runner {
       clipId = 't2_standoff'; blendDur = 0.07;
       sampleCineTrack(hero, TEMPLE_REVERSAL_TRACK, 1.0, this.heroWork);
     } else {
-      sampleZeroSlipSprint(hero, r.dist, r.speed, { strideM: 2.10, duty: 0.34, curv: 0 }, this.heroWork);
+      sampleZeroSlipSprint(hero, r.dist, r.speed, { strideM: 1.72, duty: 0.34, curv: 0 }, this.heroWork);
     }
 
     if (this.actionSlashTimer > 0) {
@@ -1470,8 +1489,14 @@ export class TempleT2Runner {
   }
 
   private updateVisuals(t: number, dt: number) {
+    // 0) Detect hard-cut shot transitions -> trigger 0ms instant director cut (eliminates ALL whip-pan swoops!)
+    const shotId = this.resolveShotId(t);
+    if (shotId !== this.lastShotId) {
+      this.lastShotId = shotId;
+      this.pendingCameraCut = true;
+    }
     const rawSlow = this.qte?.slowAmount ?? 0;
-    this.slowCamK += (rawSlow - this.slowCamK) * Math.min(1, dt * 8.0);
+    this.slowCamK += (rawSlow - this.slowCamK) * Math.min(1, Math.max(0.016, dt) * 6.5);
 
     this.applyContinuousVisibility(t);
     if (this.hurtTimer > 0) this.hurtTimer = Math.max(0, this.hurtTimer - dt);
@@ -1509,24 +1534,24 @@ export class TempleT2Runner {
       fireGlow = Math.max(0.08, 0.72 * Math.pow(1.0 - u, 1.25));
       duskRim = 0.24 * (1.0 - u * 0.7);
       rushAmt = lerp(0.62, 0.92, u);
-      stormRim = lerp(0.22, 0.88, u);
+      stormRim = lerp(0.35, 1.15, u);
       groundReflectAmt = smooth((u - 0.35) / 0.65) * 0.45;
-      this.setMoodState(u > 0.55 ? 'cloud' : 'omen');
+      this.setMoodState('omen');
     } else if (t < T_CLOUD_BREAK) {
-      // Pitch-black Thundercloud Punch-Through with internal lightning strobes, saturated cold electric-cyan rim, wet flagstone reflections & rushing feathered cloud wisps!
+      // Luminous Indigo-Cyan Thundercloud Punch-Through with internal lightning strobes, saturated cold electric-cyan rim, wet flagstone reflections & rushing feathered cloud wisps!
       const u = clamp01((t - T_ACT3_PILLARS) / (T_CLOUD_BREAK - T_ACT3_PILLARS));
       cloudY = u < 0.28 ? lerp(6.2, -4.8, u / 0.28) : lerp(-4.8, -22.5, (u - 0.28) / 0.72);
-      punchAmt = u < 0.16 ? lerp(0.62, 1.0, u / 0.16) : u < 0.78 ? 1.0 : lerp(1.0, 0.38, (u - 0.78) / 0.22);
+      punchAmt = u < 0.16 ? lerp(0.55, 0.92, u / 0.16) : u < 0.78 ? 0.92 : lerp(0.92, 0.36, (u - 0.78) / 0.22);
       breakout = u > 0.74 ? smooth((u - 0.74) / 0.26) : 0;
       skyMood = u < 0.74 ? 1.0 : lerp(1.0, 1.85, (u - 0.74) / 0.26);
       stars = u > 0.78 ? smooth((u - 0.78) / 0.22) * 0.45 : 0.0;
-      fireGlow = u > 0.78 ? lerp(0.04, 0.65, (u - 0.78) / 0.22) : 0.03;
-      duskRim = u > 0.76 ? smooth((u - 0.76) / 0.24) * 0.72 : 0.0;
+      fireGlow = u > 0.78 ? lerp(0.14, 0.65, (u - 0.78) / 0.22) : 0.14;
+      duskRim = u > 0.76 ? smooth((u - 0.76) / 0.24) * 0.72 : 0.16;
       rushAmt = 1.0;
-      stormRim = 1.40 + punchAmt * 0.55;
+      stormRim = 1.85 + punchAmt * 0.65;
       groundReflectAmt = 0.85 * (1 - breakout * 0.7);
-      coldRimOn = u > 0.15 && u < 0.82;
-      this.setMoodState(u < 0.80 ? 'cloud' : 'p2');
+      coldRimOn = u > 0.12 && u < 0.85;
+      this.setMoodState(u < 0.75 ? 'cloud' : 'p2');
     } else {
       // Cloud Breakout into Last Night's Iconic Moonlit Cloud-Sea Collar (NEAR_HOLD_CLOUD_Y = -24.5 -> ZERO bright white dome behind Shi Lei!)
       const inPushBack = t >= T_FREEZE_END;
