@@ -427,24 +427,43 @@ function addLayeredCliffSkirt(B: CellBx, x0: number, z0: number, x1: number, z1:
   }
 }
 
-/** Organic multi-strata jagged cloud-sea mountain peak rising beyond the cliff drop-off! */
+/** Organic multi-strata jagged cloud-sea mountain ridge & peak piercing the moonlit cloud sea (asymmetric cliff ridges — reads jagged from BOTH eye-level & top-down!). */
 function addJaggedMountainCrag(B: CellBx, cx: number, yTop: number, cz: number, hw: number, depth: number, seed: number) {
+  const strata = [HC.stoneD, HC.stoneDD, HC.earthD, HC.stoneD, HC.stoneDD, HC.char];
+  const dirX = (seed & 1) ? 1 : -1;
+  const dirZ = (seed & 2) ? 1 : -1;
+  // Main elongated asymmetric mountain ridge (NOT concentric squares!)
   let y = yTop;
-  let w = hw;
-  const strata = [HC.stone, HC.stoneD, HC.stoneDD, HC.earthD, HC.stoneDD];
+  let rx = hw, rz = Math.round(hw * 0.72);
   for (let i = 0; i < 6; i++) {
-    const th = Math.max(4, Math.round(depth / 6));
-    const ox = ((seed + i * 7) % 5) - 2;
-    const oz = ((seed + i * 11) % 5) - 2;
-    B(cx + ox - w, y - th, cz + oz - w, cx + ox + w, y, cz + oz + w, strata[i % strata.length]);
-    if (i === 0) {
-      // Narrow stepped spire peak + snow/moonlit top edge!
-      B(cx + ox - Math.max(2, Math.floor(w * 0.55)), y + 1, cz + oz - Math.max(2, Math.floor(w * 0.55)), cx + ox + Math.max(2, Math.floor(w * 0.55)), y + 5, cz + oz + Math.max(2, Math.floor(w * 0.55)), HC.stoneD);
-      B(cx + ox - Math.max(1, Math.floor(w * 0.3)), y + 6, cz + oz - Math.max(1, Math.floor(w * 0.3)), cx + ox + Math.max(1, Math.floor(w * 0.3)), y + 9, cz + oz + Math.max(1, Math.floor(w * 0.3)), HC.stoneL);
-    }
-    w = Math.round(w * 1.24) + 2;
+    const th = Math.max(5, Math.round(depth / 6));
+    const ox = dirX * (i * 2 + ((seed + i * 5) % 4) - 2);
+    const oz = dirZ * (Math.floor(i * 1.4) + ((seed + i * 7) % 4) - 2);
+    B(cx + ox - rx, y - th, cz + oz - rz, cx + ox + rx, y, cz + oz + rz, strata[i % strata.length]);
+    // Asymmetric jagged rock buttresses jutting from flanks
+    const bx = cx + ox + dirX * (rx - 2);
+    const bz = cz + oz - dirZ * (rz - 1);
+    B(bx - 4, y - th, bz - 5, bx + 5, y - 1, bz + 4, strata[(i + 2) % strata.length]);
+    rx = Math.round(rx * 1.18) + 2;
+    rz = Math.round(rz * 1.22) + 2;
     y -= th;
   }
+  // Dual rugged asymmetric jagged peaks atop the ridge + moonlit cliff-crest edge!
+  const p1x = cx - dirX * Math.max(2, Math.floor(hw * 0.35));
+  const p1z = cz - dirZ * Math.max(2, Math.floor(hw * 0.25));
+  B(p1x - 5, yTop + 1, p1z - 4, p1x + 4, yTop + 6, p1z + 3, HC.stoneD);
+  B(p1x - 3, yTop + 7, p1z - 2, p1x + 2, yTop + 11, p1z + 1, HC.stone);
+  B(p1x - 2, yTop + 12, p1z - 1, p1x + 1, yTop + 14, p1z, HC.stoneL);
+  // Secondary offset jagged spire spur
+  const p2x = cx + dirX * Math.max(4, Math.floor(hw * 0.55));
+  const p2z = cz + dirZ * Math.max(3, Math.floor(hw * 0.45));
+  B(p2x - 4, yTop - 3, p2z - 3, p2x + 3, yTop + 4, p2z + 3, HC.stoneDD);
+  B(p2x - 2, yTop + 5, p2z - 2, p2x + 1, yTop + 8, p2z + 1, HC.stone);
+  // Third low weathered cliff shoulder crag
+  const p3x = cx - dirX * Math.max(6, Math.floor(hw * 0.72));
+  const p3z = cz + dirZ * Math.max(4, Math.floor(hw * 0.55));
+  B(p3x - 5, yTop - 9, p3z - 4, p3x + 4, yTop - 1, p3z + 3, HC.earthD);
+  B(p3x - 3, yTop, p3z - 2, p3x + 2, yTop + 2, p3z + 1, HC.stoneD);
 }
 
 /** Build Zone 1: Burning Cleaved Main Hall Roof Ridge + Level Slide Terrace + Twin Carved Han Que Fork Sanctuary (z = -6..-42, y = 0..8.5m)! */
@@ -529,25 +548,15 @@ function buildZone1Ascent(): THREE.Group {
   return g;
 }
 
-/** Build the airborne Ornate Swinging Great Bronze Temple Bell & Han Timber Bell-Pavilion Arch on the Left Branch (-7.5, +11.65, -50.5)! */
+/** Build the airborne Ornate Swinging Great Bronze Temple Bell suspended from the static Han Bell-Pavilion Arch at (-7.5, +11.65, -50.5)! */
 function buildSwingingBronzeBell(): THREE.Group {
   const w = new VoxWorld(0.11, true);
   const B = makeBox(w);
-  // True ornate 8-sided flared Great Bronze Bell (crown flat at y = 0!)
+  // True ornate 8-sided flared Great Bronze Bell (crown flat at y = 0 -> hero lands cleanly at y = 11.65!)
   addOrnateBronzeBell(B, 0, -18, 0, 12, 18, false);
-  // Authentic Han crimson-timber Bell Pavilion (钟亭) arch framing well clear of sightline (columns at ±22, 斗拱 brackets, multi-tier 筒瓦垄 Han tiled roof at y = +28!)
-  for (const sx of [-22, 22]) {
-    B(sx - 2, -12, -2, sx + 2, 24, 2, HC.red);
-    B(sx - 2, -12, -2, sx + 2, -8, 2, HC.redD);
-    // 斗拱 timber bracket crowning each pavilion column
-    B(sx - 4, 24, -4, sx + 4, 26, 4, HC.woodD);
-    B(sx - 7, 27, -2, sx + 7, 28, 2, HC.wood);
-  }
-  B(-24, 28, -3, 24, 30, 3, HC.woodD);
-  addHanRoof(B, -28, 28, -9, 9, 31, [[0, 2], [3, 2], [3, 2]], { ridgeAlongX: true });
-  // Twin gilded bronze chains hanging from pavilion beam down to bell shoulders
-  B(-10, 0, -1, -9, 28, 1, BELL_C.gilt, 1);
-  B(  9, 0, -1, 10, 28, 1, BELL_C.gilt, 1);
+  // Twin gilded bronze suspension chains rising smoothly up to the tall static Han Bell-Pavilion arch beam (y = +45 = +4.95m!)
+  B(-9, 1, -1, -8, 45, 1, BELL_C.gilt, 1);
+  B( 8, 1, -1,  9, 45, 1, BELL_C.gilt, 1);
   const g = finishStageVox(w, 1.45, false);
   g.position.set(-7.5, 11.65, -50.5);
   g.name = 'templeSwingingBell';
@@ -597,6 +606,18 @@ function buildRitualThunderPillar(pos: readonly [number, number, number], idx: n
 function buildZone2Branches(): THREE.Group {
   const w = new VoxWorld(C, true);
   const B = makeBox(w);
+
+  // LEFT BRANCH (-X = -7.5m): Static Tall Han Timber Bell-Pavilion Arch (钟亭) spanning the Swinging Great Bronze Bell @ (-7.5, 11.65, -50.5)!
+  // Tall wide clearance: columns at x = -7.5 ± 3.35m (-10.85m / -4.15m) & lintel bottom at y = +16.65m -> camera sails 1.7m cleanly beneath with ZERO clip!
+  {
+    const bx = G(-7.5), bz = G(-50.5), yDeck = G(11.65);
+    const colOff = G(3.35);
+    addCrimsonColumn(B, bx - colOff, yDeck - 6, bz, 42, { bracket: true });
+    addCrimsonColumn(B, bx + colOff, yDeck - 6, bz, 42, { bracket: true });
+    // High carved timber crossbeam & stepped multi-tier 筒瓦垄 Han tiled pavilion roof (y = 16.65..17.9m!)
+    B(bx - colOff - 3, yDeck + 36, bz - 3, bx + colOff + 3, yDeck + 38, bz + 3, HC.woodD);
+    addHanRoof(B, bx - colOff - 6, bx + colOff + 6, bz - 8, bz + 8, yDeck + 39, [[0, 2], [3, 2], [3, 2]], { ridgeAlongX: true });
+  }
 
   // LEFT BRANCH (-X = -7.5m): Weathered Han Flagstone Temple Causeway on Shattered Stone Arch Corbels + Iron Fire Bowls + Yellow Banners!
   const leftSegs = 16;
