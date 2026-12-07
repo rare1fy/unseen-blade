@@ -1113,11 +1113,9 @@ export class MintSetpiece {
       if (this.qteMode !== null) this.qte.setDebugMode(this.qteMode);
     }
 
-    this.host.setHeroScriptPose?.(() => {
-      const ha = this.host.heroActor?.();
-      if (!ha) return;
-      this.choreo.applyHeroPose(ha, this.lastHeroState, this.shiftT, this.shiftDur, this.frozenShiftT !== null);
-    });
+    // NOTE: applyHeroPose runs directly inside updateShiftVisuals() every frame AFTER show.ts's hero.a.update(dt)
+    // so nothing external (skipStory / duel.abort / talk cleanup) can ever reset Liu Bai back to default idle!
+    this.host.setHeroScriptPose?.(null);
 
     this.startShiftCineShot();
     cue('boom', 0.90);
@@ -1565,19 +1563,21 @@ export class MintSetpiece {
     lightFocus.set(hs.x, hs.y, hs.z);
     this.mintSky.worldOffset.set(hs.x * 0.2, hs.y, hs.z);
 
-    // Apply hero world position + CineActing pose
+    // Apply hero world position + CineActing pose EVERY FRAME directly (zero lag, immune to external scriptPose wipes!)
     this.host.resetHeroMotion?.();
     const hp = this.host.heroPos();
     hp.set(hs.x, 0, hs.z);
     const ha = this.host.heroActor?.();
     if (ha) {
+      if (ha.act) { ha.act.cancel(); ha.act = null; }
+      ha.body.scale.set(1, 1, 1);
+      ha.off.set(0, 0, 0);
+      ha.root.visible = true;
       ha.home.set(hs.x, hs.y, hs.z);
       ha.root.position.set(hs.x, hs.y, hs.z);
       ha.yaw = hs.yaw;
       ha.root.rotation.y = hs.yaw;
-      if (this.frozenShiftT !== null) {
-        this.choreo.applyHeroPose(ha, hs, t, this.shiftDur, true);
-      }
+      this.choreo.applyHeroPose(ha, hs, t, this.shiftDur, this.frozenShiftT !== null);
     }
 
     // Apply Yan Hu boss position + CineActing pose

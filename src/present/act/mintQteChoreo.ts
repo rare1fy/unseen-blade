@@ -159,44 +159,44 @@ const MINT_FREE_IDLE_TRACK: CineTrack = {
   ],
 };
 
-// Finale 5-Tap Halberd Blade-Lock Clash (u = 0..1 drives her pushing Yan Hu's giant yue upward and back!)
+// Finale 5-Tap Halberd Blade-Lock Clash (u = 0..1 drives Liu Bai HOISTING her katana high crosswise against Yan Hu's descending war halberd, then blowing him back!)
 const MINT_CLASH_LOCK_TRACK: CineTrack = {
   stagger: { legs: 0, root: 0, torso: 0.015, head: 0.01, armL: 0.02, armR: 0.02, foreL: 0.03, foreR: 0.03 },
   keys: [
     {
-      t: 0.0, // Deep braced low guard absorbing the massive downward halberd slam!
+      t: 0.0, // Deep braced horse-stance hoisting katana HIGH crosswise with BOTH hands right into Yan Hu's giant halberd blade!
       pose: {
-        ground: { hipDrop: 0.36, hipZ: -0.06, footLZ: 0.34, footRZ: -0.34, splayL: 0.18, splayR: -0.18 },
+        ground: { hipDrop: 0.44, hipZ: -0.04, footLZ: 0.40, footRZ: -0.38, splayL: 0.22, splayR: -0.22 },
         rot: {
-          hips: [0.14, -0.24, 0], spine: [0.28, 0.14, -0.04], chest: [0.18, 0.12, -0.04], head: [-0.28, 0.04, 0],
-          armL: [-0.96, 0.34, 0.26], foreL: [-0.72, 0, 0],
-          armR: [-1.18, -0.28, -0.22], foreR: [-0.66, 0, 0],
+          hips: [0.18, -0.28, 0], spine: [0.30, 0.16, -0.06], chest: [0.18, 0.14, -0.04], head: [-0.34, 0.06, 0],
+          armL: [-1.52, -0.28, 0.22], foreL: [-0.56, 0, 0],
+          armR: [-1.78, 0.28, -0.22], foreR: [-0.46, 0, 0],
         },
-        bladeAim: [-0.20, 0.42, -0.68],
+        bladeAim: [0.76, 1.05, -0.46],
       },
     },
     {
-      t: 0.55, // Straining forward surging upward as mash taps build!
+      t: 0.55, // Surging forward & driving her blade sharply UPWARD as J×5 mash overpowers Yan Hu!
       pose: {
-        ground: { hipDrop: 0.28, hipZ: 0.08, footLZ: 0.38, footRZ: -0.36, toeR: 0.24, splayL: 0.18, splayR: -0.18 },
+        ground: { hipDrop: 0.34, hipZ: 0.12, footLZ: 0.44, footRZ: -0.40, toeR: 0.32, splayL: 0.20, splayR: -0.20 },
         rot: {
-          hips: [0.18, -0.14, 0], spine: [0.22, 0.08, 0], chest: [0.12, 0.06, 0], head: [-0.20, 0.02, 0],
-          armL: [-1.24, 0.26, 0.22], foreL: [-0.52, 0, 0],
-          armR: [-1.42, -0.20, -0.18], foreR: [-0.42, 0, 0],
+          hips: [0.22, -0.14, 0], spine: [0.24, 0.10, 0], chest: [0.14, 0.08, 0], head: [-0.24, 0.02, 0],
+          armL: [-1.72, -0.18, 0.18], foreL: [-0.38, 0, 0],
+          armR: [-2.02, 0.20, -0.18], foreR: [-0.30, 0, 0],
         },
-        bladeAim: [-0.14, 0.65, -0.52],
+        bladeAim: [1.02, 0.78, -0.36],
       },
     },
     {
-      t: 1.0, // Explosive upward-forward blade burst blowing Yan Hu's halberd skyward!
+      t: 1.0, // Explosive upward-forward katana blowback follow-through sending Yan Hu skidding across the anvil!
       pose: {
-        ground: { hipDrop: 0.22, hipZ: 0.16, footLZ: 0.40, footRZ: -0.36, toeR: 0.34, splayL: 0.16, splayR: -0.16 },
+        ground: { hipDrop: 0.26, hipZ: 0.20, footLZ: 0.46, footRZ: -0.40, toeR: 0.42, splayL: 0.18, splayR: -0.18 },
         rot: {
-          hips: [0.12, 0.36, 0], spine: [0.16, 0.28, 0.04], chest: [0.10, 0.22, 0.04], head: [-0.16, -0.34, 0],
-          armL: [0.24, -0.22, 0.42], foreL: [-0.52, 0, 0],
-          armR: [0.18, 0.48, -0.46], foreR: [-0.26, 0, 0],
+          hips: [0.16, 0.44, 0], spine: [0.20, 0.36, 0.06], chest: [0.12, 0.26, 0.04], head: [-0.20, -0.38, 0],
+          armL: [0.34, -0.26, 0.56], foreL: [-0.46, 0, 0],
+          armR: [-0.42, 0.68, -0.54], foreR: [-0.20, 0, 0],
         },
-        bladeAim: [-0.36, -1.78, 0.12],
+        bladeAim: [-0.16, 1.48, -0.28],
       },
     },
   ],
@@ -410,51 +410,51 @@ const MINT_DUEL_DUCK_TRACK: CineTrack = {
 const MINT_DUEL_PARRY_TRACK: CineTrack = {
   keys: [
     {
-      t: 0.0, // Deep braced overhead steel block catching Yan Hu's war halberd!
+      t: 0.0, // Deep braced overhead steel block hoisting katana HIGH crosswise to catch Yan Hu's war halberd!
       pose: {
-        ground: { hipDrop: 0.42, hipZ: -0.06, footLZ: 0.38, footRZ: -0.36, splayL: 0.20, splayR: -0.20 },
+        ground: { hipDrop: 0.44, hipZ: -0.04, footLZ: 0.40, footRZ: -0.38, splayL: 0.20, splayR: -0.20 },
         rot: {
-          hips: [0.16, -0.26, 0], spine: [0.28, 0.14, -0.06], chest: [0.18, 0.12, -0.04], head: [-0.32, 0.04, 0],
-          armL: [-1.24, 0.36, 0.24], foreL: [-0.60, 0, 0],
-          armR: [-1.46, -0.28, -0.20], foreR: [-0.48, 0, 0],
+          hips: [0.18, -0.28, 0], spine: [0.30, 0.16, -0.06], chest: [0.18, 0.14, -0.04], head: [-0.34, 0.06, 0],
+          armL: [-1.56, -0.26, 0.22], foreL: [-0.52, 0, 0],
+          armR: [-1.84, 0.28, -0.22], foreR: [-0.42, 0, 0],
         },
-        bladeAim: [-0.16, 0.60, -0.72],
+        bladeAim: [0.84, 1.08, -0.48],
       },
     },
     {
-      t: 0.42, // Holding steel lock leaning hard into the halberd impact!
+      t: 0.44, // Holding steel lock leaning hard into the halberd impact!
       pose: {
-        ground: { hipDrop: 0.38, hipZ: 0.04, footLZ: 0.40, footRZ: -0.36, toeR: 0.22, splayL: 0.20, splayR: -0.20 },
+        ground: { hipDrop: 0.40, hipZ: 0.06, footLZ: 0.42, footRZ: -0.38, toeR: 0.26, splayL: 0.20, splayR: -0.20 },
         rot: {
-          hips: [0.18, -0.20, 0], spine: [0.26, 0.12, -0.04], chest: [0.16, 0.10, -0.04], head: [-0.28, 0.04, 0],
-          armL: [-1.34, 0.30, 0.22], foreL: [-0.54, 0, 0],
-          armR: [-1.56, -0.22, -0.18], foreR: [-0.42, 0, 0],
+          hips: [0.20, -0.20, 0], spine: [0.28, 0.12, -0.04], chest: [0.16, 0.10, -0.04], head: [-0.30, 0.04, 0],
+          armL: [-1.66, -0.20, 0.20], foreL: [-0.46, 0, 0],
+          armR: [-1.96, 0.22, -0.18], foreR: [-0.36, 0, 0],
         },
-        bladeAim: [-0.12, 0.68, -0.64],
+        bladeAim: [0.96, 0.92, -0.42],
       },
     },
     {
       t: 0.65, // Coiling into explosive counter-cleave!
       pose: {
-        ground: { hipDrop: 0.30, hipZ: 0.12, footLZ: 0.40, footRZ: -0.36, toeR: 0.28, splayL: 0.18, splayR: -0.18 },
+        ground: { hipDrop: 0.32, hipZ: 0.12, footLZ: 0.42, footRZ: -0.38, toeR: 0.30, splayL: 0.18, splayR: -0.18 },
         rot: {
-          hips: [0.16, -0.46, 0], spine: [0.26, -0.24, 0], chest: [0.18, -0.18, 0], head: [-0.22, 0.34, 0],
-          armL: [-0.48, 0.28, 0.46], foreL: [-0.52, 0, 0],
-          armR: [-1.72, 0.36, -0.48], foreR: [-0.32, 0, 0],
+          hips: [0.18, -0.48, 0], spine: [0.28, -0.26, 0], chest: [0.18, -0.20, 0], head: [-0.24, 0.36, 0],
+          armL: [-0.58, 0.28, 0.50], foreL: [-0.50, 0, 0],
+          armR: [-2.12, 0.36, -0.48], foreR: [-0.28, 0, 0],
         },
-        bladeAim: [0.35, 1.15, -0.24],
+        bladeAim: [1.18, 0.42, -0.24],
       },
     },
     {
       t: 1.0, // Follow-through full-power diagonal counter-slash!
       pose: {
-        ground: { hipDrop: 0.24, hipZ: 0.18, footLZ: 0.42, footRZ: -0.36, toeR: 0.38, splayL: 0.16, splayR: -0.16 },
+        ground: { hipDrop: 0.28, hipZ: 0.20, footLZ: 0.46, footRZ: -0.40, toeR: 0.42, splayL: 0.18, splayR: -0.18 },
         rot: {
-          hips: [0.14, 0.44, 0], spine: [0.22, 0.36, 0.06], chest: [0.14, 0.28, 0.04], head: [-0.18, -0.38, 0],
-          armL: [0.26, -0.24, 0.48], foreL: [-0.46, 0, 0],
-          armR: [0.28, 0.52, -0.52], foreR: [-0.22, 0, 0],
+          hips: [0.18, 0.48, 0], spine: [0.26, 0.42, 0.08], chest: [0.16, 0.32, 0.06], head: [-0.22, -0.42, 0],
+          armL: [0.34, -0.26, 0.54], foreL: [-0.44, 0, 0],
+          armR: [-0.40, 0.66, -0.54], foreR: [-0.20, 0, 0],
         },
-        bladeAim: [-0.44, -1.78, 0.16],
+        bladeAim: [-0.18, 1.48, -0.30],
       },
     },
   ],
