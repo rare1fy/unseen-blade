@@ -417,6 +417,7 @@ function buildMoltenLake(): { mesh: THREE.Mesh; mat: THREE.ShaderMaterial } {
   const mat = new THREE.ShaderMaterial({
     uniforms: {
       uTime: { value: 0 },
+      uSurge: { value: 0.35 },
     },
     vertexShader: `
       varying vec2 vWorldXZ;
@@ -429,6 +430,7 @@ function buildMoltenLake(): { mesh: THREE.Mesh; mat: THREE.ShaderMaterial } {
     fragmentShader: `
       precision mediump float;
       uniform float uTime;
+      uniform float uSurge;
       varying vec2 vWorldXZ;
 
       float h21(vec2 p) {
@@ -469,7 +471,7 @@ function buildMoltenLake(): { mesh: THREE.Mesh; mat: THREE.ShaderMaterial } {
         vec3 brightFlow = vec3(1.00, 0.52, 0.06);
         vec3 hotGold = vec3(1.00, 0.84, 0.26);
 
-        float heat = smoothstep(0.36, 0.68, crust) * 0.72 + (1.0 - smoothstep(0.0, 0.22, vein)) * 0.68;
+        float heat = smoothstep(0.36, 0.68, crust) * 0.72 + (1.0 - smoothstep(0.0, 0.22, vein)) * 0.68 + uSurge * 0.12;
         heat = clamp(heat, 0.0, 1.0);
         // Quantized 5-band stepped thermal palette (reads sharp & artisanal, never blurry plastic soup!)
         float qHeat = floor(heat * 5.0 + 0.35) / 5.0;
