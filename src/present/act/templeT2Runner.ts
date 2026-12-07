@@ -975,21 +975,32 @@ export class TempleT2Runner {
 
     // 2) Hair's-breadth gravity-slam hazards (1-DC DriftingBrickBatch)
     this.hazardBatch.reset();
-    // (A) Zone 1 Cracked Burning Temple Censer @ z = -11.5 (top = 0.56m -> hero vaults cleanly at 1.92..2.48s with >= +0.85m clearance!)
+    // (A) Zone 1 Cracked Burning Temple Bronze Censer @ z = -11.5 (top = 0.56m -> hero vaults cleanly at 1.92..2.48s with >= +0.85m clearance!)
     if (t >= 0.60 && t <= 3.20) {
       const baseY = templeZone1FloorY(-11.5);
-      this.hazardBatch.pushTilted(0.0, baseY + 0.28, -11.5, 1.35, 0.28, 0.58, 0, 0, 0, 0x4a5244, 0xff9a38, 0x222620);
+      this.hazardBatch.pushTilted(0.0, baseY + 0.24, -11.5, 1.28, 0.22, 0.56, 0, 0, 0, 0x3e4e3a, 0x5a6c50, 0x1e261c);
+      this.hazardBatch.pushTilted(0.0, baseY + 0.48, -11.5, 1.08, 0.08, 0.42, 0, 0, 0, 0xd86018, 0xffaa38, 0x702808);
     }
-    // (B) Zone 1 ★ Plummeting Charred Temple Crossbeam @ z = -20.5 on LEVEL terrace (shatters behind Liu Bai at t=3.92s so trailing camera NEVER clips through it!)
+    // (B) Zone 1 ★ Plummeting Sculpted Charred Han Roof Ridge Beam @ z = -20.5 on LEVEL terrace (shatters behind Liu Bai at t=3.92s!)
     if (t >= 2.35 && t <= 3.92) {
       const baseY = templeZone1FloorY(-20.5);
       const f = clamp01((t - 2.68) / 0.70);
       const drop = f * f;
       const beamCenterY = lerp(baseY + 5.8, baseY + 2.50, drop);
-      this.hazardBatch.pushTilted(0.0, beamCenterY, -20.5, 4.1, 0.48, 0.56, 0, lerp(-0.16, 0, drop), 0, 0x362a24, 0x6e442c, 0x1a1412);
-      // Dark stone eaves posts cleanly framing the outer terrace edge at ±3.9m
-      this.hazardBatch.pushTilted(-3.9, baseY + 1.0, -20.5, 0.42, 1.0, 0.52, 0, 0, 0, 0x6a2b21, 0x8e3b2c, 0x321410);
-      this.hazardBatch.pushTilted( 3.9, baseY + 1.0, -20.5, 0.42, 1.0, 0.52, 0, 0, 0, 0x6a2b21, 0x8e3b2c, 0x321410);
+      const tilt = lerp(-0.16, 0, drop);
+      // Multi-part charred Han temple timber architrave + stepped grey tile eaves cap + 斗拱 wood brackets (exact 2.02m bottom!)
+      this.hazardBatch.pushTilted(0.0, beamCenterY - 0.16, -20.5, 4.1, 0.32, 0.48, 0, tilt, 0, 0x382820, 0x5c3e2c, 0x1c1410);
+      this.hazardBatch.pushTilted(0.0, beamCenterY + 0.24, -20.5, 4.3, 0.20, 0.76, 0, tilt, 0, 0x42444c, 0x626670, 0x22242a);
+      this.hazardBatch.pushTilted(0.0, beamCenterY + 0.46, -20.5, 3.8, 0.14, 0.50, 0, tilt, 0, 0x32343a, 0x525660, 0x1a1c22);
+      for (const bx of [-2.4, 0.0, 2.4]) {
+        this.hazardBatch.pushTilted(bx, beamCenterY - 0.18, -20.5, 0.34, 0.22, 0.62, 0, tilt, 0, 0x6a2b21, 0x94402e, 0x321410);
+      }
+      // Carved crimson lacquer columns on stepped stone plinths framing ±3.9m terrace edge!
+      for (const sx of [-3.9, 3.9]) {
+        this.hazardBatch.pushTilted(sx, baseY + 0.24, -20.5, 0.56, 0.24, 0.60, 0, 0, 0, 0x6c6a64, 0x8e8b84, 0x3e3c38);
+        this.hazardBatch.pushTilted(sx, baseY + 1.16, -20.5, 0.34, 0.72, 0.38, 0, 0, 0, 0x7c3224, 0x9c4632, 0x3e1812);
+        this.hazardBatch.pushTilted(sx, baseY + 1.92, -20.5, 0.54, 0.14, 0.56, 0, 0, 0, 0x4a3828, 0x6a5039, 0x261c14);
+      }
       if (t >= 3.38 && !(this.fxMask & 1)) {
         this.fxMask |= 1;
         fxSparks(V3(0, baseY + 0.5, -20.5), 0xffb848, 16, 5.2, { life: 0.36 });
