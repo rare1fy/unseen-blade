@@ -1384,10 +1384,20 @@ export class MintSetpiece {
       const drop = f * f;
       const beamCenterY = lerp(5.40, 2.48, drop);
       const rollZ = lerp(0.16, 0.0, drop);
-      this.chaseHazardBatch.pushTilted(0.0, beamCenterY, 100.8, 4.4, 0.50, 0.62, 0, rollZ, 0, 0x383a44, 0x6a6e7c, 0x1a1c22);
-      // Two dark brick side corbels holding the beam cleanly at 1.98m bottom clearance!
-      this.chaseHazardBatch.pushTilted(-4.0, 1.0, 100.8, 0.55, 1.0, 0.68, 0, 0, 0, 0x4a423e, 0x625a54, 0x241e1c);
-      this.chaseHazardBatch.pushTilted( 4.0, 1.0, 100.8, 0.55, 1.0, 0.68, 0, 0, 0, 0x4a423e, 0x625a54, 0x241e1c);
+      // Multi-part riveted cast-iron smelting gantry beam (top iron flange + dark core + ember-heated lip, preserving exact 1.98m bottom!)
+      this.chaseHazardBatch.pushTilted(0.0, beamCenterY,        100.8, 4.4, 0.34, 0.54, 0, rollZ, 0, 0x2d3038, 0x4e5462, 0x16181e);
+      this.chaseHazardBatch.pushTilted(0.0, beamCenterY + 0.36, 100.8, 4.5, 0.14, 0.66, 0, rollZ, 0, 0x484d58, 0x767c8a, 0x22252c);
+      this.chaseHazardBatch.pushTilted(0.0, beamCenterY - 0.36, 100.8, 4.3, 0.14, 0.62, 0, rollZ, 0, 0x623018, 0x9c481c, 0x2a1812);
+      // Riveted iron bands across the beam face
+      for (const bx of [-2.4, 0.0, 2.4]) {
+        this.chaseHazardBatch.pushTilted(bx, beamCenterY, 100.8, 0.24, 0.50, 0.68, 0, rollZ, 0, 0x565a66, 0x868c9a, 0x242830);
+      }
+      // Coursed brick & stone corbel piers with iron capitals framing the 1.98m clearance
+      for (const sx of [-4.0, 4.0]) {
+        this.chaseHazardBatch.pushTilted(sx, 0.30, 100.8, 0.68, 0.30, 0.74, 0, 0, 0, 0x5c5854, 0x78746e, 0x2e2c2a);
+        this.chaseHazardBatch.pushTilted(sx, 1.15, 100.8, 0.54, 0.65, 0.62, 0, 0, 0, 0x524844, 0x6c625c, 0x2a2422);
+        this.chaseHazardBatch.pushTilted(sx, 1.88, 100.8, 0.64, 0.14, 0.72, 0, 0, 0, 0x363a44, 0x5a606e, 0x1a1c22);
+      }
       if (t >= 16.42) fireSlam(1, 0.0, 0.1, 100.8);
     }
 
