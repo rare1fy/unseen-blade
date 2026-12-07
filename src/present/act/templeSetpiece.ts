@@ -45,6 +45,7 @@ import {
   type SetpieceQteResult,
 } from './setpieceQte';
 import { TempleQteChoreo } from './templeQteChoreo';
+import { TempleT2Runner, type TempleBranchChoice } from './templeT2Runner';
 import {
   applyBreathOverlay,
   createZeroPose,
@@ -121,6 +122,8 @@ export interface TempleHost {
   onQteComplete?: (res: SetpieceQteResult) => void;
   onBossShout?: (which: 'cangtian' | 'huangtian', dur: number) => void;
   hideBossBanner?: () => void;
+  onShiftStart?: () => void;
+  onShiftEnd?: () => void;
 }
 
 export type TempleCam = CineShotPose;
@@ -2961,6 +2964,7 @@ export class TempleSetpiece {
   /** Reusable high-speed QTE prompt chain & temple-specific 4-beat hazard/action choreography. */
   readonly qte: SetpieceQteChain | null = null;
   private qteChoreo: TempleQteChoreo;
+  private t2Runner: TempleT2Runner;
   private qteMode: SetpieceQteMode = null;
   /** Soft rushing storm cloud wisps (near large blurred + far small dense) streaming top-to-bottom during 5.20..7.90s ascent! */
   private rushCloudGroup = new THREE.Group();
@@ -3173,6 +3177,29 @@ export class TempleSetpiece {
       this.distantRainVeil,
       this.qteChoreo.group,
     );
+    this.t2Runner = new TempleT2Runner(
+      this.host,
+      this.qte,
+      this.lightning,
+      this.volClouds,
+      m => this.setMoodState(m),
+      hide => {
+        this.nearDynamicGroup.visible = !hide;
+        this.midDynamicGroup.visible = !hide;
+        this.bellGroup.visible = !hide;
+        this.rubbleGroup.visible = false;
+        this.pillarSkirt.visible = false;
+        this.fractureRim.visible = false;
+        this.p2WarmRim.visible = false;
+        this.cloudColdRim.visible = false;
+        this.stageEdgeMist.visible = false;
+        this.distantRainVeil.visible = !hide;
+        this.fireLight.light.visible = !hide;
+        for (const s of this.p1ColSolids) s.on = !hide;
+        this.bellSolid.on = !hide;
+      },
+    );
+    this.group.add(this.t2Runner.group);
     // Stage-edge cloud-sea mist dissolve: soft feathered translucent mist wisps hugging the terrace edge & lower rock pillar
     // during Hold & Phase 2 so the brick stage merges organically into the moonlit cloud sea!
     this.stageEdgeMist.name = 'templeStageEdgeMist';
@@ -3842,219 +3869,27 @@ export class TempleSetpiece {
     for (const m of this.holdFgCloudMeshes) m.visible = false;
   }
 
+  setBranchOverride(b: TempleBranchChoice | null) {
+    this.t2Runner.setBranchOverride(b);
+  }
+
   startShift() {
     if (this.shifted || this.shiftActive) return;
     this.introActive = false;
     this.shiftActive = true;
     this.shiftT = 0;
-    this.omenBoltFired = [false, false, false];
-    this.perimeterTraced = false;
-    this.cleaveFired = false;
-    this.hallDropped = false;
-    this.bellStruck = false;
-    this.bellSettled = false;
-    this.bellBounceDone = 0;
-    this.cloistersDropped = false;
-    this.rubbleSettled = false;
-    this.cloudStrobe1 = false;
-    this.cloudStrobe2 = false;
-    this.cloudStrobe3 = false;
-    this.craterStoked = false;
-    this.brakeThud = false;
-    this.holdBoltFired = false;
-    this.holdBolt2Fired = false;
-    this.holdBolt3Fired = false;
-    this.holdBolt4Fired = false;
-    this.liftoffBoltFired = false;
-    this.qteFired = [false, false, false, false];
-    this.audioOmenDone = [false, false, false];
-    this.audioCangtianDone = false;
-    this.audioSilenceDone = false;
-    this.audioArcsDone = [false, false, false];
-    this.audioLiftoffDone = false;
-    this.audioWindRiseDone = false;
-    this.audioTearFadeDone = false;
-    this.audioCloudInDone = false;
-    this.audioCloudOutDone = false;
-    this.audioHuangtianDone = false;
-    this.audioBrakeCutDone = false;
-    this.audioHoldAmbDone = false;
-    this.audioMusicBackDone = false;
-    this.audioAccelModT = 0;
-    this.activeCamShot = 0;
     this.pendingCameraCut = true;
-    this.brakeOvershootY = 0;
-    this.camHeroAnchor.set(-2.2, 0, 2.8);
-    this.camJumpY = 0;
-    this.beat4SideCutDone = false;
-    this.bossSteppedForBeat4 = false;
-    this.clearClingingDebris();
-    this.qteChoreo.reset();
-    this.hideHoldFgClouds();
-    this.hideHoldBoltGlow();
-    this.hideMidAscentVisuals();
-    this.resetFlungGrunts();
-    this.rushFx.setEnvTint(1, 1, 1);
-    this.startShiftCineShot();
-    if (this.qte) {
-      this.qte.setDebugMode(this.qteMode);
-      this.qte.start(
-        [
-          {
-            id: 'liftoff_roof',
-            at: 2.75,
-            btn: 'dash',
-            kind: 'tap',
-            color: 0x74d8ff,
-            onEnter: () => this.qteChoreo.onBeat1Enter(),
-            onHit: mv => this.qteChoreo.onBeat1Hit(mv),
-            onMiss: () => this.qteChoreo.onBeat1Miss(),
-          },
-          {
-            id: 'accel_beam',
-            at: 5.35,
-            btn: 'jump',
-            kind: 'tap',
-            color: 0x8cf4c8,
-            onEnter: () => this.qteChoreo.onBeat2Enter(),
-            onHit: () => this.qteChoreo.onBeat2Hit(),
-            onMiss: () => this.qteChoreo.onBeat2Miss(),
-          },
-          {
-            id: 'cloud_bolt',
-            at: 7.05,
-            btn: 'attack',
-            kind: 'tap',
-            color: 0xffb848,
-            onEnter: () => this.qteChoreo.onBeat3Enter(),
-            onHit: () => this.qteChoreo.onBeat3Hit(),
-            onMiss: () => this.qteChoreo.onBeat3Miss(),
-          },
-          {
-            id: 'brake_iai',
-            prepAt: 8.00,
-            at: 8.40,
-            btn: 'attack',
-            kind: 'hold_release',
-            color: 0xffe070,
-            onPrep: () => this.qteChoreo.onBeat4Prep(),
-            onHoldProgress: (c, r) => this.qteChoreo.onBeat4HoldProgress(c, r),
-            onEnter: () => this.qteChoreo.onBeat4Enter(),
-            onHit: () => this.qteChoreo.onBeat4Hit(),
-            onMiss: () => this.qteChoreo.onBeat4Miss(),
-          },
-        ],
-        {
-          seenKey: 'temple_ascent',
-          slowScale: 0.15,
-          hitstopDur: 0.06,
-          defaultWindow: 1.1,
-          firstWindow: 1.6,
-          missDamage: 6,
-          skipAfter: 0.45,
-          onVibrate: this.host.onVibrate,
-          onMissDamage: this.host.onQteMissDamage,
-          onComplete: this.host.onQteComplete,
-        },
-      );
-    }
-
-    this.host.setHeroInv(30);
-    // Position Hero cleanly in open south courtyard & Shi Lei far north before the ruined hall steps (~12.0m apart, >= 5m rule across all shots!).
-    this.host.placeHeroSafe(-2.2, 2.8);
-    this.camHeroAnchor.set(-2.2, 0, 2.8);
-    const ba = this.host.bossActor();
-    if (ba) {
-      ba.home.set(0.8, 0, -8.8);
-      ba.root.position.set(0.8, 0, -8.8);
-    }
-    this.host.setHeroScriptPose(() => {
-      const ha = this.host.heroActor();
-      if (ha && !this.qteChoreo.applyHeroPose(ha, this.shiftT)) {
-        applyHeroAscentPose(ha, this.shiftT, this.qteChoreo.heroCtrl);
-      }
-    });
-
-    this.setMoodState('omen');
-    // Ensure 6 roaring active fire lines are already sweeping across the valley when the platform begins rising!
-    this.fireSea.escalateForRise();
-    // 0.00s: quiet first — duck BGM very low over 0.6s (not cut) and fade out room weather ambience
-    bindSetpieceAudioClock(() => this.shiftT, true);
-    audio.stopAllSetpiece(0.15);
-    audio.setSetpieceMusicGain(0.08, 0.60);
-    audio.setWeatherSound('none', 0.35);
-    shake(0.20 * TUNE.shake);
+    this.t2Runner.start(this.qteMode);
   }
 
-  /** Skip straight to the finished post-brake Phase-2 cloud-top rock pillar state! */
+  /** Skip straight to the finished post-brake Phase-2 cloud-top Clifftop Sky-Altar state! */
   skipShift() {
     if (!this.shiftActive) return;
-    if (this.qte?.active) this.qte.finish(true);
-    this.qteChoreo.reset();
-    this.clearWarns();
-    this.rushFx.clear();
-    this.lightning.clear();
-    this.host.hideBossBanner?.();
-    audio.hum(0);
-    audio.stopVoice();
-    // Cleanly stop all loops & unfinished long SFX within 0.2s, bring BGM back, then settle light Phase-2 summit ambience
-    audio.stopAllSetpiece(0.20);
-    audio.setSetpieceMusicGain(1.0, 0.50);
-    bindSetpieceAudioClock(null);
-    audio.startLoop('high_wind', 'ub_sp_high_wind_loop_', { gain: 0.15, rate: 1.0, fadeIn: 0.85, followSlow: false });
-    audio.startLoop('firesea', 'ub_sp_firesea_loop_', { gain: 0.07, rate: 1.0, fadeIn: 1.0, followSlow: false });
-
-    if (this.p1Static) {
-      this.disposeObj(this.p1Static);
-      this.p1Static = null;
-    }
-    for (const s of this.p1ColSolids) s.on = false;
-    this.p1ColSolids = [];
-    this.cleanupFallenDynamics();
-    for (const p of [...this.hallPieces, ...this.cloisterPiecesW, ...this.cloisterPiecesE]) {
-      if (p.state !== 'gone') this.host.blocks.removePiece(p);
-    }
-    if (!this.bellSettled) this.settleBell();
-    if (!this.rubbleSettled) this.settlePhase2Rubble();
-
-    this.applyRiseOffset(RISE_TARGET, 0, 'p2', CLOUD_TOP_SETTLE_Y, -44.0);
-    // Ignite vivid wildfire lines directly beneath all Phase-2 cloud-sea rifts (both mid & steep projection bands!)
-    this.fireSea.igniteArcLine(-58, -46,  58, -50,  8.0, -0.2, -0.98);
-    this.fireSea.igniteArcLine(-62, -74,  62, -78, -9.0,  0.2, -0.98);
-    this.fireSea.igniteArcLine(-74, -18, -32, -38,  6.0, -0.8, -0.60);
-    this.fireSea.igniteArcLine( 32, -38,  74, -18, -6.0,  0.8, -0.60);
-    this.volClouds.cfg.punchAmt = 0;
-    this.volClouds.cfg.breakout = 0;
-    this.volClouds.cfg.fireGlow = 0.96;
-    this.volClouds.cfg.duskRim = 0.55;
-    this.volClouds.cfg.skyMood = 2;
-    this.volClouds.cfg.stars = 0.65;
-    this.volClouds.cfg.opacity = 1.0;
-    this.elevated = true;
-    this.fractureRim.visible = false;
-    this.p2WarmRim.visible = false;
-    this.cloudColdRim.visible = false;
-    this.pillarTintMat?.color.setHex(0xffffff);
-    this.rushFx.setEnvTint(1, 1, 1);
-    this.qteChoreo.setEnvTint(1, 1, 1);
-    this.hideHoldBoltGlow();
-    this.hideMidAscentVisuals();
-    this.resetFlungGrunts();
-    this.resetMinionPoses();
-    this.actorRimLight.intensity = 0;
-    this.p2RimLightN.intensity = 3.2;
-    this.fireLight.setBaseIntensity(0.4);
-    this.setMoodState('p2');
-    this.host.setHeroScriptPose(null);
-    this.ensureHeroSafe();
+    this.t2Runner.skip();
     this.shiftActive = false;
     this.shifted = true;
-    this.activeCamShot = -1;
+    this.elevated = true;
     this.pendingCameraCut = true;
-    this.hideHoldFgClouds();
-    this.cineShot.stop();
-    CINE_LENS.reset();
-    this.host.setHeroInv(0.75);
   }
 
   /**
@@ -4419,6 +4254,11 @@ export class TempleSetpiece {
 
   /** Instant guaranteed ground return (called as safeguard before boss execution / Han Yue wall vault!). */
   snapToGround() {
+    this.t2Runner.restoreGroundForDescent();
+    this.nearDynamicGroup.visible = true;
+    this.midDynamicGroup.visible = true;
+    this.bellGroup.visible = true;
+    this.fireLight.light.visible = true;
     this.descentActive = false;
     this.descended = true;
     this.elevated = false;
@@ -4629,6 +4469,7 @@ export class TempleSetpiece {
   }
 
   qteHudState(): SetpieceQteHudState | null {
+    if (this.t2Runner.active) return this.t2Runner.qteHudState();
     return this.shiftActive && this.qte?.active ? this.qte.hudState() : null;
   }
 
@@ -4637,6 +4478,28 @@ export class TempleSetpiece {
   }
 
   update(realDt: number, skipPressed: boolean, qteInput?: SetpieceQteInputSnap) {
+    if (this.t2Runner.active) {
+      const prevT = this.t2Runner.shiftT;
+      this.t2Runner.step(realDt, qteInput);
+      const dtEff = Math.max(0.001, this.t2Runner.shiftT - prevT);
+      this.shiftT = this.t2Runner.shiftT;
+      this.shiftActive = this.t2Runner.active;
+      this.shifted = this.t2Runner.shifted;
+      this.elevated = this.t2Runner.shifted;
+      if (this.t2Runner.pendingCameraCut) {
+        this.pendingCameraCut = true;
+        this.t2Runner.pendingCameraCut = false;
+      }
+      this.lightning.update(dtEff);
+      this.volClouds.update(dtEff);
+      const useVolNow = this.volClouds.isVolumetricActive();
+      this.clouds.group.visible = false;
+      this.skyCards.group.visible = !this.cloudsForcedOff && !this.descended;
+      this.skyCards.setLowFallback(!useVolNow && !this.cloudsForcedOff && !this.descended, this.volClouds.cfg.mode > 0.5, this.volClouds.cfg.mode > 1.5);
+      this.skyCards.setSkyMood(this.volClouds.cfg.skyMood);
+      this.skyCards.update(dtEff, this.volClouds.cfg.cloudY - 6.0, this.volClouds.cfg.punchAmt, worldCamera.position);
+      return;
+    }
     // Shared single clock: when QTE chain is active during the ascent, EVERYTHING (camera spline, CineLens,
     // clouds, wildfire sea, smoke, sparks, lightning, debris & hero actions) slows to 0.15x / freezes 0.06s in unison!
     let dt = realDt;
@@ -4698,8 +4561,8 @@ export class TempleSetpiece {
           0.020 * p1W + 0.09 * clW + 0.13 * topW,
         ],
       });
-      // Stage-edge mist dissolve appears smoothly once above the clouds (Hold & Phase 2)
-      const mistAmt = this.descended ? 0 : (this.elevated ? 1.0 : smooth((sm - 1.35) / 0.65));
+      // Stage-edge mist dissolve appears smoothly once above the clouds (disabled when T2 Clifftop Sky-Altar is active!)
+      const mistAmt = (this.descended || this.t2Runner.shifted) ? 0 : (this.elevated ? 1.0 : smooth((sm - 1.35) / 0.65));
       this.stageEdgeMist.visible = mistAmt > 0.02;
       if (this.stageEdgeMist.visible) {
         for (const sp of this.stageEdgeMistPanels) {
@@ -5630,6 +5493,7 @@ export class TempleSetpiece {
     }
 
     if (this.shiftActive) {
+      if (this.t2Runner.active) return this.t2Runner.camPose(normal);
       const t = this.shiftT;
       this.cineShot.setTime(t);
       return this.cineShot.camPose(normal, (cam, ct) => {
@@ -5720,19 +5584,23 @@ export class TempleSetpiece {
 
   /** QA helper: pause/hold shift timeline at a specific timestamp (or resume with null) for clean multi-tier comparison. */
   freezeShiftAt(t: number | null) {
-    const prevT = this.shiftT;
     this.frozenShiftT = t;
-    if (t != null) {
-      if (!this.shiftActive) {
-        this.shifted = false;
-        this.descended = false;
-        this.elevated = false;
-        this.startShift();
-      }
-      if (Math.abs(t - prevT) > 0.20) this.pendingCameraCut = true;
-      this.shiftT = t;
-      this.update(0.001, false);
+    this.t2Runner.freezeAt(t, this.qteMode);
+    this.shiftActive = this.t2Runner.active;
+    this.shiftT = this.t2Runner.shiftT;
+    this.shifted = this.t2Runner.shifted;
+    this.elevated = this.t2Runner.shifted;
+    if (this.t2Runner.pendingCameraCut) {
+      this.pendingCameraCut = true;
+      this.t2Runner.pendingCameraCut = false;
     }
+    this.volClouds.update(0.001);
+    const useVolNow = this.volClouds.isVolumetricActive();
+    this.clouds.group.visible = false;
+    this.skyCards.group.visible = !this.cloudsForcedOff && !this.descended;
+    this.skyCards.setLowFallback(!useVolNow && !this.cloudsForcedOff && !this.descended, this.volClouds.cfg.mode > 0.5, this.volClouds.cfg.mode > 1.5);
+    this.skyCards.setSkyMood(this.volClouds.cfg.skyMood);
+    this.skyCards.update(0.001, this.volClouds.cfg.cloudY - 6.0, this.volClouds.cfg.punchAmt, worldCamera.position);
   }
 
   private frozenShiftT: number | null = null;
@@ -5832,7 +5700,7 @@ export class TempleSetpiece {
     const valleyEl = Math.atan2(farY - worldCamera.position.y, 160.0);
     const valHorNdc = Math.tan(valleyEl - camPitch) / Math.max(1e-4, tanHalf);
     const valleyHorPct = +(((valHorNdc + 1) * 0.5) * 100).toFixed(1);
-    return {
+    const base = {
       introActive: this.introActive,
       introT: +this.introT.toFixed(2),
       shiftActive: this.shiftActive,
@@ -5866,9 +5734,13 @@ export class TempleSetpiece {
         +this.bellGroup.position.z.toFixed(2),
       ],
     };
+    return this.t2Runner.active || this.t2Runner.shifted
+      ? { ...base, ...this.t2Runner.measureState() }
+      : { ...base, branch: this.t2Runner.chosenBranch, activeZone: 1 };
   }
 
   dispose() {
+    this.t2Runner.dispose();
     this.cineShot.stop();
     this.hideMidAscentVisuals();
     this.qte?.dispose();

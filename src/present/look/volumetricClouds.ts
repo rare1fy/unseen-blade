@@ -1456,6 +1456,9 @@ export class VolumetricCloudSystem implements VolumetricSkyHook {
     tierOverride: 'auto',
   };
 
+  /** Optional world-space origin offset during 1-world T2 skyward ascent (0,0,0 in steady P1/P2 -> bit-identical!). */
+  readonly worldOffset = new THREE.Vector3(0, 0, 0);
+
   private cloudRt: THREE.WebGLRenderTarget;
   private cloudBlurRt: THREE.WebGLRenderTarget;
   private panoRt: THREE.WebGLRenderTarget;
@@ -1847,7 +1850,7 @@ export class VolumetricCloudSystem implements VolumetricSkyHook {
     firePulse: number,
   ) {
     (cu.uCloudRes.value as THREE.Vector2).set(cw, ch);
-    (cu.uCamPos.value as THREE.Vector3).copy(camPos);
+    (cu.uCamPos.value as THREE.Vector3).copy(camPos).sub(this.worldOffset);
     (cu.uCamRight.value as THREE.Vector3).copy(this.camRight);
     (cu.uCamUp.value as THREE.Vector3).copy(this.camUp);
     (cu.uCamFwd.value as THREE.Vector3).copy(this.camFwd);

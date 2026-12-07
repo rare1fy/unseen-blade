@@ -5656,6 +5656,11 @@ export class ActShow {
       mintElement: (stage: number) => { this.mintSetpiece?.demoElementStage(stage); return this.mintSetpiece?.state() ?? null; },
       templeState: () => this.templeSetpiece?.state() ?? null,
       templeShift: () => { this.templeSetpiece?.startShift(); return this.templeSetpiece?.state() ?? null; },
+      templeSkip: () => { this.templeSetpiece?.skipShift(); return this.templeSetpiece?.state() ?? null; },
+      templeBranch: (b?: 'left' | 'right' | null) => {
+        if (b !== undefined) this.templeSetpiece?.setBranchOverride(b);
+        return this.templeSetpiece?.state().branch ?? null;
+      },
       templeQte: (m?: SetpieceQteMode) => {
         if (m !== undefined) {
           this.templeQteMode = m;
@@ -7038,6 +7043,42 @@ export class ActShow {
           if (line) this.banner.show(line, EDEFS.hj_boss.name, dur, '#ffe078');
         },
         hideBossBanner: () => this.banner.hide(),
+        onShiftStart: () => {
+          this.duel.abort();
+          for (const ar of this.arrows.slice()) ar.kill();
+          this.arrows.length = 0;
+          for (const f of this.foes) {
+            if (f.st === 'dead') continue;
+            dropTeles(f);
+            f.attacking = false;
+            f.lunge = null;
+            f.combo = 0;
+            f.vel.set(0, 0, 0);
+            if (f.st === 'windup' || f.st === 'strike' || f.st === 'recover') setFoeState(f, 'move', 0);
+            f.cd = Math.max(f.cd, 2.2);
+            if (!isBoss(f)) f.a.root.visible = false;
+          }
+        },
+        onShiftEnd: () => {
+          for (const ar of this.arrows.slice()) ar.kill();
+          this.arrows.length = 0;
+          for (const f of this.foes) {
+            if (f.st === 'dead') continue;
+            dropTeles(f);
+            f.attacking = false;
+            f.lunge = null;
+            f.combo = 0;
+            f.vel.set(0, 0, 0);
+            if (f.st === 'windup' || f.st === 'strike' || f.st === 'recover') setFoeState(f, 'move', 0);
+            f.cd = Math.max(f.cd, isBoss(f) ? 3.2 : 3.6);
+            if (!isBoss(f)) f.a.root.visible = true;
+          }
+          if (this.hero) {
+            this.hero.inv = Math.max(this.hero.inv, 2.8);
+            this.hud.flask.set({ hp: this.hero.hp, maxHp: this.hero.maxHp });
+            this.cam.set(this.hero.pos.x, 0, Math.max(PLAY.z0 + 2.0, Math.min(PLAY.z1 - 3.2, this.hero.pos.z - 0.8)));
+          }
+        },
       }, !isYard && !this.skipRoomIntro && !this.viewSpec && !res);
       this.templeSetpiece.setQteMode(this.templeQteMode);
     }
