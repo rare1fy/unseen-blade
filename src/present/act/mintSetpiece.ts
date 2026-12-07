@@ -1013,7 +1013,7 @@ export class MintSetpiece {
             at: 2.18,
             btn: 'jump',
             kind: 'tap',
-            slowScale: 0.56,
+            slowScale: 0.68,
             window: 0.68,
             color: 0xffd268,
             onHit: () => this.choreo.onQuickResolve('jump', true, this.camHeroAnchor),
@@ -1024,7 +1024,7 @@ export class MintSetpiece {
             at: 3.42,
             btn: 'dash',
             kind: 'tap',
-            slowScale: 0.56,
+            slowScale: 0.68,
             window: 0.68,
             color: 0xff9a38,
             onHit: () => this.choreo.onQuickResolve('dash', true, this.camHeroAnchor),
@@ -1035,7 +1035,7 @@ export class MintSetpiece {
             at: 4.50,
             btn: 'jump',
             kind: 'tap',
-            slowScale: 0.56,
+            slowScale: 0.68,
             window: 0.66,
             color: 0xffd268,
             onHit: () => this.choreo.onQuickResolve('jump', true, this.camHeroAnchor),
@@ -1049,7 +1049,7 @@ export class MintSetpiece {
             btn: 'attack',
             kind: 'mash',
             mashTarget: 3,
-            slowScale: 0.46,
+            slowScale: 0.58,
             window: 1.05,
             color: 0xffb838,
             onMashStep: (step) => {
@@ -1609,7 +1609,7 @@ export class MintSetpiece {
     this.frozenShiftT = null;
     this.pendingCameraCut = true;
     this.host.onShiftEnd?.();
-    this.host.setHeroInv(1.0);
+    this.host.setHeroInv(2.8);
   }
 
   freezeShiftAt(t: number | null) {
@@ -1712,7 +1712,7 @@ export class MintSetpiece {
         this.shifted = true;
         this.pendingCameraCut = true;
         this.host.onShiftEnd?.();
-        this.host.setHeroInv(1.0);
+        this.host.setHeroInv(2.8);
       }
     } else {
       if (this.chaseWorld && this.shifted) {
