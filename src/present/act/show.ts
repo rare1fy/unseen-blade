@@ -7204,6 +7204,8 @@ export class ActShow {
           if (this.hero) {
             this.hero.inv = Math.max(this.hero.inv, 1.0);
             this.hud.flask.set({ hp: this.hero.hp, maxHp: this.hero.maxHp });
+            // Align live Phase-2 combat camera anchor directly to Liu Bai's re-origined Si River island landing (0px seam!)
+            this.cam.set(this.hero.pos.x, 0, Math.max(PLAY.z0 + 2.0, Math.min(PLAY.z1 - 3.2, this.hero.pos.z - 0.9)));
           }
         },
       }, !isYard && !this.skipRoomIntro && !this.viewSpec && !res);

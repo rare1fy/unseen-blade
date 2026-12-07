@@ -85,14 +85,15 @@ const HERO_OMEN_TRACK: CineTrack = {
   ],
 };
 
-// Stylish athletic 3/4 side-angled baseball slide (shows blade, red sash, shoulder & legs cleanly while bamboo hat crown stays <= 1.15m -> >= 0.55m unmistakable open air gap under 1.74m Tavern Archway!)
+// Stylish athletic 3/4 side-angled baseball slide: hips & chest stay strictly ABOVE y >= +0.30m (ZERO cobblestone ground-clip!)
+// while bamboo hat crown stays <= 1.32m -> >= +0.46m unmistakable open air below 1.78m Tavern Archway beam!
 const HERO_DEEP_SLIDE_TRACK: CineTrack = {
   stagger: { legs: 0, root: 0, torso: 0.012, head: 0.008, armL: 0.025, armR: 0.03, foreL: 0.045, foreR: 0.05 },
   keys: [
     {
       t: 0.0, // Fast low crouch entry
       pose: {
-        ground: { hipDrop: 0.44, hipZ: 0.12, footLZ: 0.36, footRZ: -0.34, toeR: 0.45 },
+        ground: { hipDrop: 0.40, hipZ: 0.12, footLZ: 0.36, footRZ: -0.34, toeR: 0.45 },
         rot: {
           hips: [0.18, -0.14, 0], spine: [0.16, 0.08, 0], chest: [0.12, 0.10, 0], head: [-0.14, 0, 0],
           armL: [-0.24, 0.22, 0.40], foreL: [-0.85, 0, 0],
@@ -102,35 +103,35 @@ const HERO_DEEP_SLIDE_TRACK: CineTrack = {
       },
     },
     {
-      t: 0.13, // Deep athletic 3/4 side-angled baseball slide — torso reclined low, blade gleaming on right flank, hat crown <= 1.12m!
+      t: 0.13, // Athletic 3/4 baseball slide — full silhouette (back, red sash, blade, legs) cleanly ABOVE cobblestones, hat <= 1.32m!
       pose: {
-        bodyPos: [0, -0.54, 0.09],
-        bodyRot: [-0.86, -0.32, -0.14],
-        hipOff: [0, -0.06, 0],
+        bodyPos: [0, -0.36, 0.08],
+        bodyRot: [-0.56, -0.34, -0.14],
+        hipOff: [0, -0.02, 0],
         rot: {
-          hips: [-0.18, -0.22, -0.06], spine: [-0.24, 0.16, 0.08], chest: [-0.20, 0.20, 0.06], head: [0.56, 0.16, 0.08],
-          legL: [-0.72, 0, 0.12], shinL: [0.18, 0, 0], footL: [0.44, 0, 0],
-          legR: [-0.08, 0, -0.28], shinR: [1.74, 0, 0], footR: [0.36, 0, 0],
-          armL: [0.68, 0.36, 0.72], foreL: [-0.30, 0, 0],
-          armR: [0.84, -0.48, -0.62], foreR: [-0.26, 0, 0],
+          hips: [-0.10, -0.22, -0.06], spine: [-0.12, 0.16, 0.08], chest: [-0.10, 0.18, 0.06], head: [0.36, 0.16, 0.08],
+          legL: [-0.96, 0, 0.12], shinL: [0.22, 0, 0], footL: [0.44, 0, 0],
+          legR: [-0.24, 0, -0.28], shinR: [1.68, 0, 0], footR: [0.36, 0, 0],
+          armL: [0.54, 0.36, 0.70], foreL: [-0.32, 0, 0],
+          armR: [0.78, -0.46, -0.60], foreR: [-0.28, 0, 0],
         },
-        bladeAim: [-0.34, -1.32, 0.32],
+        bladeAim: [-0.42, -1.26, 0.30],
       },
     },
     {
-      t: 0.78, // Hold deep athletic 3/4 slide cleanly ALL THE WAY PAST the 1.74m tavern beam before rising!
+      t: 0.78, // Hold athletic 3/4 slide cleanly ALL THE WAY PAST the 1.78m tavern beam before rising!
       pose: {
-        bodyPos: [0, -0.52, 0.11],
-        bodyRot: [-0.82, -0.28, -0.10],
-        hipOff: [0, -0.05, 0.02],
+        bodyPos: [0, -0.34, 0.10],
+        bodyRot: [-0.50, -0.28, -0.10],
+        hipOff: [0, -0.02, 0.02],
         rot: {
-          hips: [-0.16, -0.18, -0.04], spine: [-0.22, 0.14, 0.06], chest: [-0.18, 0.16, 0.04], head: [0.52, 0.14, 0.06],
-          legL: [-0.82, 0, 0.10], shinL: [0.38, 0, 0], footL: [0.32, 0, 0],
-          legR: [0.06, 0, -0.24], shinR: [1.60, 0, 0], footR: [0.42, 0, 0],
-          armL: [0.44, 0.28, 0.62], foreL: [-0.44, 0, 0],
-          armR: [0.90, -0.38, -0.52], foreR: [-0.24, 0, 0],
+          hips: [-0.08, -0.18, -0.04], spine: [-0.10, 0.14, 0.06], chest: [-0.08, 0.16, 0.04], head: [0.32, 0.14, 0.06],
+          legL: [-1.04, 0, 0.10], shinL: [0.44, 0, 0], footL: [0.32, 0, 0],
+          legR: [-0.06, 0, -0.24], shinR: [1.56, 0, 0], footR: [0.42, 0, 0],
+          armL: [0.34, 0.28, 0.62], foreL: [-0.46, 0, 0],
+          armR: [0.86, -0.38, -0.52], foreR: [-0.26, 0, 0],
         },
-        bladeAim: [-0.46, -1.08, 0.24],
+        bladeAim: [-0.54, -1.04, 0.22],
       },
     },
     {
@@ -956,11 +957,11 @@ export class BaimenQteChoreo {
   private fireBeat3NeedleShatter(hero: BattleActor | null, heroPos: THREE.Vector3) {
     if (this.beat3Shattered) return;
     this.beat3Shattered = true;
-    // Stage 3 Han Stone Arch Bridge: Liu Bai sprints straight North (-Z) toward Feng Han (0, 0, -9.4) -> shatter erupts directly ahead-North!
-    const hitPt = V3(heroPos.x, 1.18, heroPos.z - 1.35);
+    // Stage 3 Han Stone Arch Bridge: Liu Bai sprints straight South (+Z) toward Feng Han (0, 0, +114.6) -> shatter erupts directly ahead-South!
+    const hitPt = V3(heroPos.x, 1.18, heroPos.z + 1.35);
     this.iceFx.burstShards(hitPt, {
       count: 20, speed: 4.8, up: 2.6, spread: 0.78, size: 0.085, floorY: 0.04,
-      dir: V3(0.0, 0.55, -3.0),
+      dir: V3(0.0, 0.55, 3.0),
     });
     fxChips(hitPt, ICE_SHARD_COLS, 9);
     fxFlare(hitPt, 0xd8f8ff, 3.2, 0.30);
@@ -968,16 +969,16 @@ export class BaimenQteChoreo {
     fxSparks(hitPt, 0xe8fbff, 16, 5.8, { life: 0.38 });
     if (hero) {
       slashArc.scaledLine({
-        a: heroPos.clone().add(V3(-1.35, 1.12, -0.45)),
-        b: heroPos.clone().add(V3( 1.35, 1.28, -2.35)),
+        a: heroPos.clone().add(V3(-1.35, 1.12, 0.45)),
+        b: heroPos.clone().add(V3( 1.35, 1.28, 2.35)),
         palette: 'iai',
         cubeSize: 0.28,
         life: 0.44,
         hdrMul: 1.4,
       });
       slashArc.scaledLine({
-        a: heroPos.clone().add(V3(-1.05, 1.20, -0.75)),
-        b: heroPos.clone().add(V3( 1.05, 1.24, -2.85)),
+        a: heroPos.clone().add(V3(-1.05, 1.20, 0.75)),
+        b: heroPos.clone().add(V3( 1.05, 1.24, 2.85)),
         palette: 'ice',
         cubeSize: 0.24,
         life: 0.40,
@@ -1045,11 +1046,11 @@ export class BaimenQteChoreo {
       const sx = bossPos.x, sy = bossPos.y + 1.42, sz = bossPos.z;
       const clash = hazards?.s3BossClash;
       const tx = clash ? clash.x : heroPos.x;
-      const tz = clash ? clash.z : heroPos.z - 0.6;
-      const rX = clash ? clash.rightX : 1;
+      const tz = clash ? clash.z : heroPos.z + 0.6;
+      const rX = clash ? clash.rightX : -1;
       const rZ = clash ? clash.rightZ : 0;
       const fX = clash ? clash.fwdX : 0;
-      const fZ = clash ? clash.fwdZ : -1;
+      const fZ = clash ? clash.fwdZ : 1;
       const ty = 1.15;
       for (let k = -3; k <= 3; k++) {
         const spread = k * 0.42;
@@ -1168,13 +1169,13 @@ export class BaimenQteChoreo {
       shake(0.28 * TUNE.shake);
     });
 
-    // STAGE 2: Flooded Xiapi Market Street Canyon (4.65..10.40s)
-    // ★ Beat 1 Setup: Feng Han perches on left inn balcony & slashes the 2-storey Crimson Tavern Archway cables (4.92s -> slams 5.26s!)
+    // STAGE 2: Flooded Xiapi Market Street Canyon (4.65..10.40s, continuous +Z!)
+    // ★ Beat 1 Setup: Feng Han perches on left (+X) inn balcony & slashes the 2-storey Xiapi Timber Tavern Archway cables (4.92s -> slams 5.26s!)
     if (t >= 4.92 && t < 10.40 && hz) this.fireOnce(4, () => {
       const tv = hz.s2Tavern;
       slashArc.scaledLine({
-        a: V3(tv.x - 4.2, 4.1, tv.z - 0.8),
-        b: V3(tv.x + 3.6, 1.8, tv.z + 0.8),
+        a: V3(tv.x + 4.2, 4.1, tv.z - 0.8),
+        b: V3(tv.x - 3.6, 1.8, tv.z + 0.8),
         palette: 'ice',
         cubeSize: 0.34,
         life: 0.46,
@@ -1204,11 +1205,11 @@ export class BaimenQteChoreo {
       fxSparks(V3(ct.x, 0.96, ct.z), 0xffd078, 9, 3.4, { life: 0.28 });
       cue('boom', 0.68);
     });
-    // Collapsing Left Inn Balcony slam (7.75s)
+    // Collapsing Left (+X) Inn Balcony slam (7.75s)
     if (t >= 7.75 && t < 10.40 && hz) this.fireOnce(7, () => {
       const bl = hz.s2Balcony;
-      dustBlocks(V3(bl.x - 1.4, 0.18, bl.z), 12);
-      this.waterSplash.emitSplash(V3(bl.x - 1.4, 0.9, bl.z), { count: 14, speed: 3.6, up: 3.4, spread: 1.0, waterY: 0.02 });
+      dustBlocks(V3(bl.x + 1.4, 0.18, bl.z), 12);
+      this.waterSplash.emitSplash(V3(bl.x + 1.4, 0.9, bl.z), { count: 14, speed: 3.6, up: 3.4, spread: 1.0, waterY: 0.02 });
       cue('boom', 0.80);
       shake(0.32 * TUNE.shake);
     });
@@ -1250,12 +1251,12 @@ export class BaimenQteChoreo {
       const bb = hz.s3BridgeBeam;
       fxSparks(V3(bb.x, 0.94, bb.z), 0xc8f4ff, 8, 3.2, { life: 0.26 });
     });
-    // ★ Beat 3 SLASH: Feng Han lands dead-center on bridge & unleashes 7-blade frost storm (12.66s!)
+    // ★ Beat 3 SLASH: Feng Han lands dead-center on bridge & unleashes 7-blade frost storm North toward Liu Bai (12.66s!)
     if (t >= 12.66 && t < 15.80) this.fireOnce(14, () => {
       fxFlare(V3(bossRoute.x, bossRoute.y + 1.48, bossRoute.z), 0xb2f4ff, 3.2, 0.36);
       slashArc.scaledLine({
-        a: V3(bossRoute.x - 1.6, 1.35, bossRoute.z + 0.5),
-        b: V3(bossRoute.x + 1.6, 1.15, bossRoute.z + 1.2),
+        a: V3(bossRoute.x - 1.6, 1.35, bossRoute.z - 0.5),
+        b: V3(bossRoute.x + 1.6, 1.15, bossRoute.z - 1.2),
         palette: 'ice',
         cubeSize: 0.28,
         life: 0.42,
@@ -1412,21 +1413,21 @@ export class BaimenQteChoreo {
       blendDur = 0.05;
       airborne = t >= 14.86 && t <= 15.22;
       sampleCineTrack(hero, CHASE_FLOE_STEP_TRACK, clamp01((t - 14.74) / 0.54), this.workHeroPose);
-    } else if (t >= 15.28 && t < 15.80) {
-      // Stage 3 -> Stage 4: Pitching War-Barge 2 explosive vault UP through White Gate Tower Water-Gate breach!
+    } else if (t >= 15.28 && t < 15.96) {
+      // Zone 3 -> Zone 4: Pitching War-Barge 2 explosive vault CLEANLY OVER Ruined North Water-Gate Arch Sill onto dry North Bridgehead Pier!
       clipId = 's3_barge2_launch';
       blendDur = 0.05;
-      airborne = t >= 15.40;
-      sampleCineTrack(hero, CHASE_FLOE_STEP_TRACK, clamp01((t - 15.28) / 0.52), this.workHeroPose);
-    } else if (t >= 16.02 && t < 16.56) {
-      // Stage 4: Flooded East Channel Raft 1 -> Raft 2
-      clipId = 's4_raft1_step';
+      airborne = t >= 15.40 && t <= 15.90;
+      sampleCineTrack(hero, CHASE_PARAPET_LEAP_TRACK, clamp01((t - 15.28) / 0.68), this.workHeroPose);
+    } else if (t >= 16.16 && t < 16.56) {
+      // Zone 4: Leap off dry North Bridgehead Pier onto real floating North Ice Floe #0!
+      clipId = 's4_floe0_leap';
       blendDur = 0.05;
-      airborne = t >= 16.16 && t <= 16.50;
-      sampleCineTrack(hero, CHASE_FLOE_STEP_TRACK, clamp01((t - 16.02) / 0.54), this.workHeroPose);
+      airborne = t >= 16.22 && t <= 16.50;
+      sampleCineTrack(hero, CHASE_PARAPET_LEAP_TRACK, clamp01((t - 16.16) / 0.40), this.workHeroPose);
     } else if (t >= 16.56 && t < 16.92) {
-      // Stage 4: Flooded East Channel Raft 2 -> Dry Central Drum Dais touchdown!
-      clipId = 's4_raft2_step';
+      // Zone 4: Rebound off North Ice Floe #0 -> Central Si River Shrine Island touchdown!
+      clipId = 's4_floe0_step';
       blendDur = 0.05;
       airborne = t >= 16.66 && t <= 16.88;
       sampleCineTrack(hero, CHASE_FLOE_STEP_TRACK, clamp01((t - 16.56) / 0.36), this.workHeroPose);
@@ -1443,8 +1444,8 @@ export class BaimenQteChoreo {
         weaveSign = -1;
         weaveAmt = Math.sin(clamp01((t - 3.28) / 0.64) * Math.PI);
       } else if (t >= 7.78 && t < 8.48) {
-        // Stage 2: Lean RIGHT past collapsing left 2nd-storey inn balcony!
-        weaveSign = 1;
+        // Stage 2 (running +Z): Lean RIGHT (-X) away from collapsing left (+X) 2nd-storey inn balcony!
+        weaveSign = -1;
         weaveAmt = Math.sin(clamp01((t - 7.78) / 0.70) * Math.PI);
       }
       const hurtK = this.hurtTimer > 0 ? Math.sin(clamp01(1.0 - this.hurtTimer / this.hurtDur) * Math.PI) : 0;

@@ -1,17 +1,56 @@
-// White Gate Tower (白门楼) Multi-Stage Linear Chase Environments (Stage 2: Flooded Xiapi Market Street, Stage 3: Frozen Si River Gorge).
-// Pure voxel-block architecture (VoxWorld greedy-meshed -> 2 DCs per stage) strictly matching Xiapi XP palette,
-// with zero slanted non-voxel planes and deterministic disposal / 3-tier parity.
+// White Gate Tower (白门楼) Continuous One-Way 1-World Chase Corridor & New Phase-2 Battlefield (泗水断桥残台).
+// Built directly in Xiapi's authentic architectural craft language (matching xp_kit.ts / xp_infill.ts / xp_gate.ts):
+//   - Fine 0.14m greedy-meshed voxel grid (2 DCs per zone, zero slanted non-voxel planes, WebGL1-safe!)
+//   - Zone 1 -> Zone 2 seamless physical link at z = +18.62 (South City-Wall Gatehouse -> Lower Xiapi Ancient Street)
+//   - Zone 2 (z = +18.6 .. +78.5): 60m Flooded Xiapi Market Street with stepped charcoal-black tile roofs, ridge finials,
+//     whitewashed plaster walls with 2-band flood tide lines, timber bay posts, recessed warm lattice windows, sloped shop
+//     awnings, horse-head firewalls, iron-bracket lanterns, sandbags, crates, braziers & dead willows -> Outer Water-Gate!
+//   - Zone 3 (z = +78.5 .. +135.5): Frozen Si River Gorge & authentic Han Stone Arch Viaduct with submerged masonry piers,
+//     carved stone balustrades & lotus finials, snow-capped winter cliffs & broken watchtowers -> direct bridgehead approach!
+//   - Zone 4 (centered at P2_OFFSET_Z = +146.0 during chase, seamlessly re-origined to z = 0.0 on Phase-2 handoff):
+//     Brand-new Si River Bridgehead Ruins Battlefield (泗水断桥孤台) matching exact ShapePlan walkable stone islands,
+//     water channels, # solids & 5 ice floes — zero flashback to Phase-1 starting courtyard!
 import * as THREE from 'three';
 import { VoxWorld } from '../look/voxkit';
+import { createWaterMesh } from '../look/water';
 import { XP } from '../asm/xiapi/xp_kit';
-import { BAIMEN_WATER_LOOK } from './elementFx';
+import type { ShapePlan } from '../asm/roomShape';
+import type { Rect } from '../asm/types';
 
-export interface ChaseStageBundle {
-  group: THREE.Group;
+export const P2_OFFSET_Z = 152.0;
+
+export interface ContinuousBaimenWorld {
+  root: THREE.Group;
+  zone2Street: THREE.Group;
+  zone3Viaduct: THREE.Group;
+  zone4P2Arena: THREE.Group;
+  riverBasin: THREE.Group;
+  /** Distant flooded Xiapi + White Gate Tower silhouette seen across Si River when looking North from Zone 4 / Phase 2! */
+  northDistantCity: THREE.Group;
+  /** Toggle warm brazier / lantern emphasis during Freeze Frame & Phase 2. */
+  p2BrazierLight: THREE.PointLight;
   dispose: () => void;
 }
 
-function finishStageVox(w: VoxWorld, name: string, glowStrength = 1.45, castShadow = false): THREE.Group {
+const C = 0.14; // 14cm fine architectural voxels (2x finer than greybox, matches Xiapi visual density in ~2 DCs/zone!)
+const G = (m: number) => Math.round(m / C);
+
+function makeBoxHelper(w: VoxWorld) {
+  return (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, col: number | null, glow = 0) => {
+    const ax = Math.min(x0, x1), bx = Math.max(x0, x1);
+    const ay = Math.min(y0, y1), by = Math.max(y0, y1);
+    const az = Math.min(z0, z1), bz = Math.max(z0, z1);
+    if (col === null) {
+      w.box(ax, ay, az, bx, by, bz, null);
+    } else {
+      w.box(ax, ay, az, bx, by, bz, col, glow);
+    }
+  };
+}
+
+type CellBx = ReturnType<typeof makeBoxHelper>;
+
+function finishVoxGroup(w: VoxWorld, name: string, glowStrength = 1.4, castShadow = false): THREE.Group {
   const g = new THREE.Group();
   g.name = name;
   for (const m of w.build({ glow: glowStrength })) {
@@ -25,7 +64,7 @@ function finishStageVox(w: VoxWorld, name: string, glowStrength = 1.45, castShad
   return g;
 }
 
-function disposeGroupMeshes(root: THREE.Group) {
+function disposeObjTree(root: THREE.Object3D) {
   root.traverse(o => {
     const m = o as THREE.Mesh;
     if (m.geometry) m.geometry.dispose();
@@ -36,356 +75,908 @@ function disposeGroupMeshes(root: THREE.Group) {
   });
 }
 
-// ==================================================================
-// STAGE 2: 下邳淹城 · 崩塌长街 (76m Straight Flooded Ancient Han Market Avenue)
-// ==================================================================
-// Hero runs straight North from z = +29.5 -> -28.5 inside |x| <= 1.45m;
-// Clear roadway width: 10.4m (x in [-5.2, +5.2]), guaranteeing >= 2.9m camera clearance from all shopfronts!
-export function buildXiapiStreetStage(): ChaseStageBundle {
-  const group = new THREE.Group();
-  group.name = 'baimenStage2Street';
-  group.visible = false;
+// ================================================================== Authentic Xiapi Architectural Kit (0.14m cell units)
 
-  const C = 0.28; // 28cm architectural macro-voxels -> greedy-meshes 76m street in ~10ms, ~2 DCs!
-  const w = new VoxWorld(C, true);
-  const bx = (
-    x0: number, y0: number, z0: number,
-    x1: number, y1: number, z1: number,
-    col: number, glow = 0,
-  ) => {
-    const ax = Math.round(Math.min(x0, x1) / C);
-    const bx1 = Math.round(Math.max(x0, x1) / C);
-    const ay = Math.round(Math.min(y0, y1) / C);
-    const by1 = Math.round(Math.max(y0, y1) / C);
-    const az = Math.round(Math.min(z0, z1) / C);
-    const bz1 = Math.round(Math.max(z0, z1) / C);
-    w.box(ax, ay, az, bx1, by1, bz1, col, glow);
-  };
-
-  // 1) Wet slate cobblestone avenue (z = +36 -> -25.8, abrupt broken waterfront cliff edge at z = -25.8!)
-  bx(-5.6, -0.56, -25.8,  5.6, -0.28, 36.4, XP.slabW);
-  bx(-4.6, -0.28, -25.8,  4.6, -0.28, 36.4, XP.slab);
-  // Subtle wet drainage curbs, flush dark flooded puddle bands & transverse stone paving ribs every 4.2m (ZERO z-fighting!)
-  bx(-5.3, -0.28, -25.8, -4.7,  0.00, 36.4, XP.kerb);
-  bx( 4.7, -0.28, -25.8,  5.3,  0.00, 36.4, XP.kerb);
-  for (let z = 34; z >= -24; z -= 4.2) {
-    bx(-4.6, -0.28, z - 0.14, 4.6, -0.28, z + 0.14, XP.joint);
-    const px = ((Math.abs(Math.round(z)) % 3) - 1) * 1.6;
-    bx(px - 1.5, -0.28, z - 1.7, px + 1.5, -0.28, z - 0.4, XP.water);
-  }
-  // Shattered timber quay pilings & cracked stone edge at z = -25.8..-27.6 dropping into the Si River abyss
-  bx(-5.4, -2.50, -26.2, 5.4, -0.56, -25.4, XP.stoneDD);
-  for (const px of [-4.4, -2.2, 0.2, 2.5, 4.4]) {
-    bx(px - 0.25, -2.8, -26.8, px + 0.25, -0.15, -26.1, XP.woodD);
-  }
-  bx(-2.8, -0.28, -26.7, -1.0, -0.04, -25.8, XP.plank);
-  bx( 0.8, -0.28, -26.9,  2.8, -0.04, -25.8, XP.plankD);
-
-  // 2) Breached South City Wall & Gate Archway behind entry (z = +34..+39)
-  bx(-12.0, -0.3, 35.0, -4.8, 9.8, 38.6, XP.brickD);
-  bx(  4.8, -0.3, 35.0, 12.0, 9.8, 38.6, XP.brickD);
-  bx(-12.0,  6.4, 35.0, 12.0, 10.6, 38.6, XP.brick);
-  bx(-12.0, 10.6, 35.0, 12.0, 11.1, 38.6, XP.snow);
-
-  // 3) Flanking 2-Storey Ancient Han Market Street Houses (8 varied bays per side, z = +33 -> -25)
-  const bayStarts = [26.0, 18.6, 11.2, 3.8, -3.6, -11.0, -18.4, -25.2];
-  const bayHeightsL = [7.6, 9.5, 8.2, 10.4, 7.8, 9.6, 8.4, 9.2];
-  const bayHeightsR = [8.6, 7.8, 10.0, 8.4, 9.6, 8.0, 9.8, 8.2];
-
-  for (let i = 0; i < bayStarts.length; i++) {
-    const z1 = bayStarts[i] + 6.9;
-    const z0 = bayStarts[i] + 0.2;
-    const zMid = (z0 + z1) * 0.5;
-    for (const side of [-1, 1] as const) {
-      const topH = side < 0 ? bayHeightsL[i] : bayHeightsR[i];
-      const wxInner = side * 5.45;
-      const wxOuter = side * 9.8;
-      const xA = Math.min(wxInner, wxOuter);
-      const xB = Math.max(wxInner, wxOuter);
-      const faceX = side < 0 ? -5.45 : 5.45;
-      const stepIn = -side; // points toward street center
-
-      // Ground-floor dark flood-stained stone base & recessed timber shopfront (hollow front facade shell!)
-      bx(faceX, -0.3, z0, faceX + side * 0.85, 1.35, z1, XP.dampD);
-      bx(faceX, 1.35, z0, faceX + side * 0.85, 1.62, z1, XP.line);
-      bx(faceX + side * 0.45, 1.62, z0 + 0.4, faceX + side * 1.10, 3.65, z1 - 0.4, XP.woodD);
-      // Warm interior shop window glow slits (subtle amber depth)
-      if ((i + (side > 0 ? 1 : 0)) % 2 === 0) {
-        bx(faceX + side * 0.35, 1.95, zMid - 1.2, faceX + side * 0.55, 3.05, zMid + 1.2, 0xe88a34, 1);
-      }
-
-      // Ground-floor arcade timber columns along street curb (|x| = 5.3)
-      for (const cz of [z0 + 0.35, zMid, z1 - 0.35]) {
-        bx(faceX + stepIn * 0.14, 0.0, cz - 0.22, faceX + side * 0.32, 3.85, cz + 0.22, XP.woodD);
-      }
-      // Low stacked barrels/crates strictly hugging the curb (|x| = 4.65..5.25, clear of street center!)
-      if (i % 2 === 1) {
-        bx(faceX + stepIn * 0.72, 0.0, zMid - 0.85, faceX + stepIn * 0.12, 0.92, zMid + 0.65, XP.plankD);
-      }
-
-      // Second-floor cantilevered timber balcony deck & railing (y = 3.7..4.6, high above chase cam!)
-      bx(faceX + stepIn * 0.65, 3.65, z0, faceX + side * 0.85, 4.02, z1, XP.wood);
-      bx(faceX + stepIn * 0.65, 4.02, z0, faceX + stepIn * 0.38, 4.68, z1, XP.woodD);
-      // Crisp white-plaster upper story wall (y = 4.0..topH - 1.4) with dark timber corner framing
-      const wallTop = topH - 1.5;
-      bx(faceX, 4.0, z0, faceX + side * 0.9, wallTop, z1, XP.plaster);
-      bx(faceX + stepIn * 0.08, 4.0, z0, faceX + side * 0.4, wallTop, z0 + 0.36, XP.woodD);
-      bx(faceX + stepIn * 0.08, 4.0, z1 - 0.36, faceX + side * 0.4, wallTop, z1, XP.woodD);
-      // Warm glowing upper story lattice window
-      if (wallTop > 5.8) {
-        bx(faceX + stepIn * 0.05, 4.85, zMid - 1.05, faceX + side * 0.25, 6.05, zMid + 1.05, 0xffa846, 1);
-        bx(faceX + stepIn * 0.12, 5.38, zMid - 1.05, faceX + stepIn * 0.02, 5.56, zMid + 1.05, XP.woodD);
-      }
-
-      // Stepped black-tile Han roof jutting slightly over the street with snow-capped ridge (strictly axis-aligned slabs!)
-      const eaveX = faceX + stepIn * 0.95;
-      const roofX0 = Math.min(eaveX, wxOuter);
-      const roofX1 = Math.max(eaveX, wxOuter);
-      bx(roofX0, wallTop, z0 - 0.2, roofX1, wallTop + 0.56, z1 + 0.2, XP.tileD);
-      bx(Math.min(faceX + stepIn * 0.35, wxOuter - side * 0.4), wallTop + 0.56, z0, Math.max(faceX + stepIn * 0.35, wxOuter - side * 0.4), wallTop + 1.12, z1, XP.tile);
-      bx(xA + 0.4, wallTop + 1.12, z0 + 0.2, xB - 0.4, wallTop + 1.56, z1 - 0.2, XP.tileL);
-      // Pale winter snow crown along roof ridge
-      bx(xA + 0.6, wallTop + 1.56, z0 + 0.2, xB - 0.6, wallTop + 1.84, z1 - 0.2, XP.snow);
-
-      // Stepped Horse-Head Firewall Gable (马头墙) between every second bay for unmistakable Chinese city skyline!
-      if (i % 2 === 0) {
-        bx(xA, wallTop - 0.4, z0 - 0.25, xB, wallTop + 2.45, z0 + 0.25, XP.plasterD);
-        bx(xA, wallTop + 2.45, z0 - 0.30, xB, wallTop + 2.75, z0 + 0.30, XP.tileD);
-      }
-
-      // Glowing Crimson-Gold Hanging Street Lantern + Wind-Whipped Scarlet Shop Banner (high speed-parallax markers!)
-      const lX = faceX + stepIn * 0.95;
-      bx(Math.min(faceX, lX), 4.85, zMid - 0.14, Math.max(faceX, lX), 5.05, zMid + 0.14, XP.woodD);
-      // Warm crimson-amber glowing lantern (y = 3.95..4.75, clearly visible in upper frame thirds, never clips camera!)
-      bx(lX - 0.28, 4.02, zMid - 0.28, lX + 0.28, 4.68, zMid + 0.28, 0xff5422, 1);
-      bx(lX - 0.16, 4.18, zMid - 0.16, lX + 0.16, 4.52, zMid + 0.16, 0xffc454, 1);
-      bx(lX - 0.30, 4.68, zMid - 0.30, lX + 0.30, 4.84, zMid + 0.30, XP.iron);
-      // Tall crimson shop banner fluttering beside the lantern
-      if (i % 2 === 0) {
-        const bZ = zMid + 2.1;
-        bx(Math.min(faceX, lX - stepIn * 0.1), 6.20, bZ - 0.12, Math.max(faceX, lX - stepIn * 0.1), 6.38, bZ + 0.12, XP.woodD);
-        bx(lX - 0.12, 4.45, bZ - 0.42, lX + 0.12, 6.20, bZ + 0.42, 0xa81e1c);
-        bx(lX - 0.14, 4.95, bZ - 0.24, lX + 0.14, 5.65, bZ + 0.24, 0xd8a84e);
-      }
+/** Staggered ashlar wet-stone paving helper matching xp_common.ts slabs() idiom (zero flat grey slabs!). */
+function paveSlabs(w: VoxWorld, x0: number, x1: number, z0: number, z1: number, yTop: number, sw: number, sd: number, body: number, alt: number, joint: number) {
+  for (let z = z0; z <= z1; z++) {
+    const row = Math.floor(z / sd);
+    const off = (row & 1) ? Math.floor(sw / 2) : 0;
+    const isJointZ = ((z % sd) + sd) % sd === 0;
+    for (let x = x0; x <= x1; x++) {
+      const isJointX = (((x + off) % sw) + sw) % sw === 0;
+      const col = (isJointZ || isJointX) ? joint : (((Math.floor((x + off) / sw) + row) & 1) ? alt : body);
+      w.set(x, yTop, z, col);
     }
   }
-
-  // 4) High overhead timber street arch-braces & hanging red lanterns framing canyon depth (y >= 6.8m -> zero cam clip!)
-  for (const bz of [14.5, -0.5, -14.5]) {
-    bx(-5.6, 6.85, bz - 0.35, 5.6, 7.45, bz + 0.35, XP.woodD);
-    bx(-5.8, 7.45, bz - 0.55, 5.8, 7.85, bz + 0.55, XP.tileD);
-    for (const lx of [-2.4, 0.0, 2.4]) {
-      bx(lx - 0.28, 5.95, bz - 0.28, lx + 0.28, 6.65, bz + 0.28, 0xff5a24, 1);
-      bx(lx - 0.14, 6.12, bz - 0.14, lx + 0.14, 6.48, bz + 0.14, 0xffd068, 1);
-    }
-  }
-
-  // 5) Distant Waterfront Quay Stone Gate Pylons & Blazing Harbor Braziers at z = -26.2 (clear exit goal!)
-  for (const side of [-1, 1] as const) {
-    const px = side * 5.6;
-    bx(px - 1.1, -2.5, -27.2, px + 1.1, 7.2, -24.8, XP.stoneD);
-    bx(px - 1.3,  7.2, -27.4, px + 1.3, 7.8, -24.6, XP.tileD);
-    bx(px - 0.65, 7.8, -26.6, px + 0.65, 8.9, -25.4, XP.ember, 1);
-    bx(px - 0.38, 8.2, -26.3, px + 0.38, 9.4, -25.7, XP.flameL, 1);
-  }
-
-  // 6) Far River Mist Horizon Bluffs visible beyond the shattered quay (z = -56..-62)
-  bx(-38, -2.5, -60, -10, 12.0, -54, 0x253240);
-  bx(-38, 12.0, -60, -10, 13.0, -54, 0x7c90a0);
-  bx(  8, -2.5, -62,  38, 14.5, -55, 0x222f3d);
-  bx(  8, 14.5, -62,  38, 15.5, -55, 0x8094a4);
-
-  const voxGrp = finishStageVox(w, 'baimenStreetVox', 1.45, false);
-  group.add(voxGrp);
-
-  // Dark river chasm water plane visible straight ahead below the shattered waterfront quay (1 DC)
-  const abyssGeo = new THREE.PlaneGeometry(140, 80);
-  abyssGeo.rotateX(-Math.PI / 2);
-  const abyssMat = new THREE.MeshBasicMaterial({
-    color: new THREE.Color().setRGB(...BAIMEN_WATER_LOOK.deepColor),
-    fog: true,
-  });
-  const abyssMesh = new THREE.Mesh(abyssGeo, abyssMat);
-  abyssMesh.position.set(0, -2.4, -64);
-  abyssMesh.frustumCulled = false;
-  abyssMesh.userData.noBatch = true;
-  group.add(abyssMesh);
-
-  return {
-    group,
-    dispose: () => {
-      disposeGroupMeshes(group);
-      group.parent?.remove(group);
-    },
-  };
 }
 
-// ==================================================================
-// STAGE 3: 泗水冰河 · 断桥浮船激流 (76m Wide-Open Frozen River Gorge & Shattered Viaduct)
-// ==================================================================
-// Hero sprints straight North from z = +29 -> -28 across:
-//   - Broken Quay Launch Deck (z = +32..+25.5)
-//   - Roaring Rapids Chasm with pitching barge + Giant Glowing Ice Floe (z = +25.5..+11.2)
-//   - Main Han Stone Arch Bridge Deck (z = +11.2..-11.4, clear width 7.8m — ★ QTE 3 Boss Ambush!)
-//   - Final Shattered River Span with 2 pitching war-barges racing toward White Gate Tower Water-Gate (z = -46)!
-export function buildSiRiverGorgeStage(): ChaseStageBundle {
-  const group = new THREE.Group();
-  group.name = 'baimenStage3River';
-  group.visible = false;
+/** Authentic Xiapi plaster wall with dark timber bay posts, sill/plate beams, and 2-band dark floodwater tide line! */
+function addPlasterWallX(
+  B: CellBx, x0: number, x1: number, z: number, y0: number, y1: number,
+  o: { bay?: number; wl?: number; thick?: number } = {},
+) {
+  const th = o.thick ?? 1;
+  const zA = z, zB = z + th - 1;
+  B(x0, y0, zA, x1, y1, zB, XP.plaster);
+  const wl = o.wl ?? 0;
+  if (wl > 2) {
+    B(x0, y0, zA, x1, y0 + wl - 1, zB, XP.damp);
+    B(x0, y0, zA, x1, y0 + Math.floor(wl * 0.5) - 1, zB, XP.dampD);
+    B(x0, y0 + wl, zA, x1, y0 + wl, zB, XP.line);
+  }
+  const bay = o.bay ?? 10;
+  if (bay > 0) {
+    for (let x = x0; x <= x1; x += bay) B(x, y0, zA, Math.min(x1, x + 1), y1, zB, XP.woodD);
+    B(x1 - 1, y0, zA, x1, y1, zB, XP.woodD);
+  }
+  B(x0, y0, zA, x1, y0, zB, XP.woodD);
+  B(x0, y1 - 1, zA, x1, y1, zB, XP.wood);
+}
 
-  const C = 0.36; // 36cm river-gorge macro-voxels -> greedy-meshes vast gorge + viaduct + White Gate Tower silhouette in 2 DCs!
+function addPlasterWallZ(
+  B: CellBx, x: number, z0: number, z1: number, y0: number, y1: number,
+  o: { bay?: number; wl?: number; thick?: number } = {},
+) {
+  const th = o.thick ?? 1;
+  const xA = x, xB = x + th - 1;
+  B(xA, y0, z0, xB, y1, z1, XP.plaster);
+  const wl = o.wl ?? 0;
+  if (wl > 2) {
+    B(xA, y0, z0, xB, y0 + wl - 1, z1, XP.damp);
+    B(xA, y0, z0, xB, y0 + Math.floor(wl * 0.5) - 1, z1, XP.dampD);
+    B(xA, y0 + wl, z0, xB, y0 + wl, z1, XP.line);
+  }
+  const bay = o.bay ?? 10;
+  if (bay > 0) {
+    for (let z = z0; z <= z1; z += bay) B(xA, y0, z, xB, y1, Math.min(z1, z + 1), XP.woodD);
+    B(xA, y0, z1 - 1, xB, y1, z1, XP.woodD);
+  }
+  B(xA, y0, z0, xB, y0, z1, XP.woodD);
+  B(xA, y1 - 1, z0, xB, y1, z1, XP.wood);
+}
+
+/** Recessed timber-mullioned lattice window flush on an X-facing wall (subtle Xiapi warm lantern paper, NOT garish neon!). */
+function addLatticeWinZ(B: CellBx, xFace: number, inwardDir: number, z0: number, z1: number, y0: number, y1: number, lit: boolean) {
+  const xIn = xFace - inwardDir;
+  B(xFace, y0, z0, xFace, y1, z1, XP.dark);
+  B(xIn, y0, z0, xIn, y1, z1, XP.dark);
+  if (lit && z1 - z0 >= 3 && y1 - y0 >= 3) {
+    B(xFace, y0 + 1, z0 + 1, xFace, y1 - 1, z1 - 1, 0xd89844, 1);
+  }
+  // Dark timber frame & vertical muntins flush on street-facing side
+  B(xFace, y0 - 1, z0 - 1, xFace, y0 - 1, z1 + 1, XP.woodD);
+  B(xFace, y1 + 1, z0 - 1, xFace, y1 + 1, z1 + 1, XP.woodD);
+  B(xFace, y0, z0 - 1, xFace, y1, z0 - 1, XP.woodD);
+  B(xFace, y0, z1 + 1, xFace, y1, z1 + 1, XP.woodD);
+  for (let z = z0 + 2; z < z1; z += 3) {
+    B(xFace, y0 + 1, z, xFace, y1 - 1, z, lit ? XP.woodD : XP.woodL);
+  }
+  const ym = Math.round((y0 + y1) * 0.5);
+  if (y1 - y0 >= 6) B(xFace, ym, z0 + 1, xFace, ym, z1 - 1, XP.woodD);
+}
+
+/** Recessed timber-mullioned lattice window flush on a Z-facing wall. */
+function addLatticeWinX(B: CellBx, x0: number, x1: number, zFace: number, y0: number, y1: number, lit: boolean) {
+  B(x0, y0, zFace, x1, y1, zFace, XP.dark);
+  if (lit && x1 - x0 >= 3 && y1 - y0 >= 3) {
+    B(x0 + 1, y0 + 1, zFace, x1 - 1, y1 - 1, zFace, 0xd89844, 1);
+  }
+  B(x0 - 1, y0 - 1, zFace, x1 + 1, y0 - 1, zFace, XP.woodD);
+  B(x0 - 1, y1 + 1, zFace, x1 + 1, y1 + 1, zFace, XP.woodD);
+  for (let x = x0 + 2; x < x1; x += 3) {
+    B(x, y0 + 1, zFace, x, y1 - 1, zFace, lit ? XP.woodD : XP.woodL);
+  }
+}
+
+/** Stepped multi-tier charcoal-black Han tile roof (ridge along Z, matching xp_kit.ts blackRoof craft!). */
+function addHanRoofAlongZ(
+  B: CellBx, x0: number, x1: number, z0: number, z1: number, y0: number,
+  tiers: number, cap: number, icicleFaceX?: number,
+) {
+  let a = x0, b = x1, c = z0, e = z1, ya = y0;
+  for (let i = 0; i < tiers; i++) {
+    if (i > 0) { a += 3; b -= 3; c += 2; e -= 2; }
+    if (a + 2 >= b || c + 2 >= e) break;
+    const th = 2;
+    B(a, ya, c, b, ya + th - 1, e, XP.tile);
+    // Crisp tile ribs every 3 cells along Z
+    for (let z = c + 1; z <= e - 1; z += 3) B(a, ya + th - 1, z, b, ya + th - 1, z, XP.tileL);
+    if (i === 0) {
+      B(a, ya, c, a, ya, e, XP.tileD);
+      B(b, ya, c, b, ya, e, XP.tileD);
+      B(a, ya, c, b, ya, c, XP.tileD);
+      B(a, ya, e, b, ya, e, XP.tileD);
+    }
+    // Snow/frost trim strictly along exposed front/back eaves + top tier crown
+    B(a, ya + th - 1, c, a, ya + th - 1, e, cap);
+    B(b, ya + th - 1, c, b, ya + th - 1, e, cap);
+    ya += th;
+  }
+  const mx = Math.round((a + b) * 0.5);
+  B(mx - 1, ya, c + 1, mx + 1, ya + 1, e - 1, XP.tileD);
+  B(mx - 1, ya + 2, c + 2, mx + 1, ya + 2, e - 2, cap);
+  // Upturned ridge finials (吻兽) at North & South gable ends
+  B(mx - 1, ya, c, mx + 1, ya + 3, c + 2, XP.tileD);
+  B(mx - 1, ya, e - 2, mx + 1, ya + 3, e, XP.tileD);
+  // Hanging eave icicles along street-facing eave
+  if (icicleFaceX !== undefined) {
+    const lens = [2, 1, 3, 1, 2, 1];
+    for (let z = z0 + 2, idx = 0; z <= z1 - 2; z += 4, idx++) {
+      const n = lens[idx % lens.length];
+      B(icicleFaceX, y0 - n, z, icicleFaceX, y0 - 1, z, XP.ice);
+      B(icicleFaceX, y0 - 1, z, icicleFaceX, y0 - 1, z, XP.iceL);
+    }
+  }
+  return ya + 4;
+}
+
+/** Stepped multi-tier charcoal-black Han tile roof (ridge along X, used for Gatehouses & Archways!). */
+function addHanRoofAlongX(
+  B: CellBx, x0: number, x1: number, z0: number, z1: number, y0: number,
+  tiers: number, cap: number,
+) {
+  let a = x0, b = x1, c = z0, e = z1, ya = y0;
+  for (let i = 0; i < tiers; i++) {
+    if (i > 0) { a += 2; b -= 2; c += 3; e -= 3; }
+    if (a + 2 >= b || c + 2 >= e) break;
+    const th = 2;
+    B(a, ya, c, b, ya + th - 1, e, XP.tile);
+    for (let x = a + 1; x <= b - 1; x += 3) B(x, ya + th - 1, c, x, ya + th - 1, e, XP.tileL);
+    if (i === 0) {
+      B(a, ya, c, b, ya, c, XP.tileD);
+      B(a, ya, e, b, ya, e, XP.tileD);
+    }
+    B(a, ya + th - 1, c, b, ya + th - 1, c, cap);
+    B(a, ya + th - 1, e, b, ya + th - 1, e, cap);
+    ya += th;
+  }
+  const mz = Math.round((c + e) * 0.5);
+  B(a + 1, ya, mz - 1, b - 1, ya + 1, mz + 1, XP.tileD);
+  B(a + 2, ya + 2, mz - 1, b - 2, ya + 2, mz + 1, cap);
+  // Upturned ridge finials
+  B(a, ya, mz - 1, a + 2, ya + 3, mz + 1, XP.tileD);
+  B(b - 2, ya, mz - 1, b, ya + 3, mz + 1, XP.tileD);
+  return ya + 4;
+}
+
+/** Delicate wrought-iron bracketed lantern (realistic Xiapi scale, NOT a floating giant cube!). */
+function addBracketLantern(B: CellBx, wallX: number, inwardDir: number, y: number, z: number) {
+  const tipX = wallX + inwardDir * 4;
+  B(wallX, y + 3, z, tipX, y + 3, z, XP.iron);
+  B(wallX, y + 1, z, wallX + inwardDir * 2, y + 2, z, XP.iron);
+  B(tipX, y + 2, z, tipX, y + 2, z, XP.iron);
+  // Compact dark crimson wooden frame + warm ember core
+  B(tipX - 1, y - 1, z - 1, tipX + 1, y + 1, z + 1, XP.redD);
+  B(tipX, y - 1, z, tipX, y + 1, z, 0xf2a444, 1);
+  B(tipX, y - 1, z - 1, tipX, y + 1, z - 1, 0xe88a34, 1);
+  B(tipX, y - 1, z + 1, tipX, y + 1, z + 1, 0xe88a34, 1);
+  B(tipX - 1, y, z, tipX + 1, y, z, 0xf2a444, 1);
+  B(tipX, y - 2, z, tipX, y - 2, z, XP.red);
+}
+
+/** Iron tripod fire brazier with ember bed & snow-dusted stone plinth. */
+function addBrazier(B: CellBx, cx: number, yBase: number, cz: number, lit = true) {
+  B(cx - 2, yBase, cz - 2, cx + 2, yBase + 1, cz + 2, XP.stoneD);
+  B(cx - 1, yBase + 2, cz - 1, cx + 1, yBase + 3, cz + 1, XP.iron);
+  B(cx - 2, yBase + 4, cz - 2, cx + 2, yBase + 5, cz + 2, XP.iron);
+  B(cx - 1, yBase + 5, cz - 1, cx + 1, yBase + 5, cz + 1, XP.dark);
+  if (lit) {
+    B(cx - 1, yBase + 6, cz - 1, cx + 1, yBase + 6, cz + 1, XP.ember, 1);
+    B(cx, yBase + 6, cz, cx, yBase + 8, cz, XP.flame, 1);
+    B(cx, yBase + 8, cz, cx, yBase + 9, cz, XP.flameL, 1);
+  }
+}
+
+/** Gnarled snow-dusted Xiapi winter dead willow (pure voxel trunk + stepped arching limbs!). */
+function addDeadWillow(B: CellBx, cx: number, yBase: number, cz: number, h: number, leanX: number, leanZ: number) {
+  B(cx - 2, yBase - 4, cz - 2, cx + 2, yBase, cz + 2, XP.stoneDD);
+  let x = cx, z = cz;
+  for (let y = 0; y < h; y++) {
+    const r = y < 4 ? 2 : y < h - 6 ? 1 : 0;
+    if (y > 4 && y % 4 === 0) { x += leanX; z += leanZ; }
+    B(x - r, yBase + y, z - r, x + r, yBase + y, z + r, (y & 1) ? XP.bark : XP.barkD);
+  }
+  const topY = yBase + h;
+  const limbs: ReadonlyArray<readonly [number, number, number]> = [
+    [5, 3, 2], [-5, 4, -2], [2, 5, -5], [-3, 3, 5],
+  ];
+  for (const [dx, dy, dz] of limbs) {
+    const steps = 5;
+    for (let s = 1; s <= steps; s++) {
+      const bx = x + Math.round((dx * s) / steps);
+      const by = topY - 4 + Math.round((dy * s) / steps);
+      const bz = z + Math.round((dz * s) / steps);
+      B(bx, by, bz, bx, by, bz, XP.barkD);
+      if (s >= 3) B(bx, by + 1, bz, bx, by + 1, bz, XP.snow);
+      // Drooping frozen willow twigs
+      if (s === steps) {
+        for (let d = 1; d <= 5; d++) B(bx, by - d, bz, bx, by - d, bz, XP.bark);
+      }
+    }
+  }
+}
+
+/** Stepped brick city wall segment spanning X with crenellated parapet & submerged stone foundation. */
+function addCityWallX(B: CellBx, x0: number, x1: number, z0: number, z1: number, H: number, cap: number) {
+  B(x0, -10, z0, x1, -1, z1, XP.stoneDD);
+  B(x0, 0, z0 - 1, x1, 3, z1 + 1, XP.stoneD);
+  B(x0, 4, z0 - 1, x1, 4, z1 + 1, XP.stone);
+  B(x0, 5, z0, x1, 14, z1, XP.brickW);
+  B(x0, 15, z0, x1, 15, z1, XP.line);
+  B(x0, 16, z0, x1, H, z1, XP.brick);
+  for (let y = 18; y <= H; y += 4) {
+    B(x0, y, z0, x1, y, z0, XP.brickD);
+    B(x0, y, z1, x1, y, z1, XP.brickD);
+  }
+  B(x0, H + 1, z0 - 1, x1, H + 1, z1 + 1, XP.stoneL);
+  B(x0, H + 2, z0, x1, H + 2, z1, cap);
+  // Crenellated merlons on both faces
+  for (let x = x0 + 2; x + 4 <= x1 - 2; x += 8) {
+    B(x, H + 2, z0, x + 4, H + 6, z0 + 1, XP.brick);
+    B(x, H + 7, z0, x + 4, H + 7, z0 + 1, cap);
+    B(x, H + 2, z1 - 1, x + 4, H + 6, z1, XP.brick);
+    B(x, H + 7, z1 - 1, x + 4, H + 7, z1, cap);
+  }
+}
+
+/** Half-submerged broken Xiapi wooden skiff / war-barge hull for shoreline realism. */
+function addSunkSkiff(B: CellBx, cx: number, cz: number, yWater: number, alongZ = true) {
+  if (alongZ) {
+    B(cx - 5, yWater - 2, cz - 14, cx + 5, yWater, cz + 14, XP.plankD);
+    B(cx - 4, yWater, cz - 12, cx + 4, yWater + 1, cz + 12, XP.water);
+    B(cx - 5, yWater + 1, cz - 14, cx - 5, yWater + 3, cz + 14, XP.wood);
+    B(cx + 5, yWater + 1, cz - 14, cx + 5, yWater + 3, cz + 14, XP.wood);
+    B(cx - 4, yWater + 1, cz - 15, cx + 4, yWater + 4, cz - 13, XP.woodD);
+    B(cx - 4, yWater + 1, cz + 13, cx + 4, yWater + 3, cz + 15, XP.woodD);
+    B(cx - 5, yWater + 4, cz - 14, cx - 5, yWater + 4, cz + 10, XP.snow);
+  } else {
+    B(cx - 14, yWater - 2, cz - 5, cx + 14, yWater, cz + 5, XP.plankD);
+    B(cx - 12, yWater, cz - 4, cx + 12, yWater + 1, cz + 4, XP.water);
+    B(cx - 14, yWater + 1, cz - 5, cx + 14, yWater + 3, cz - 5, XP.wood);
+    B(cx - 14, yWater + 1, cz + 5, cx + 14, yWater + 3, cz + 5, XP.wood);
+    B(cx - 15, yWater + 1, cz - 4, cx - 13, yWater + 4, cz + 4, XP.woodD);
+    B(cx + 13, yWater + 1, cz - 4, cx + 15, yWater + 3, cz + 4, XP.woodD);
+    B(cx - 14, yWater + 4, cz - 5, cx + 10, yWater + 4, cz - 5, XP.snow);
+  }
+}
+
+// ================================================================== ZONE 2: Seamless South Gate + 60m Flooded Xiapi Ancient Street (z = +18.6 .. +78.5)
+
+function buildZone2Street(): THREE.Group {
   const w = new VoxWorld(C, true);
-  const bx = (
-    x0: number, y0: number, z0: number,
-    x1: number, y1: number, z1: number,
-    col: number, glow = 0,
-  ) => {
-    const ax = Math.round(Math.min(x0, x1) / C);
-    const bx1 = Math.round(Math.max(x0, x1) / C);
-    const ay = Math.round(Math.min(y0, y1) / C);
-    const by1 = Math.round(Math.max(y0, y1) / C);
-    const az = Math.round(Math.min(z0, z1) / C);
-    const bz1 = Math.round(Math.max(z0, z1) / C);
-    w.box(ax, ay, az, bx1, by1, bz1, col, glow);
+  const B = makeBoxHelper(w);
+  const cap = XP.snow;
+
+  // 1) Wet ashlar cobblestone avenue flush from Phase-1 South Exit (z = +18.2) straight through Outer Water-Gate (z = +78.6)
+  const zStart = G(18.2), zEnd = G(78.6);
+  B(G(-6.4), -6, zStart, G(6.4), -2, zEnd, XP.stoneDD);
+  paveSlabs(w, G(-4.6), G(4.6), zStart, zEnd, -1, 7, 9, XP.slab, XP.slabB, XP.joint);
+  // Dark wet floodwater gutters & pale raised stone kerbs framing both curbs (ZERO giant flat puddle boxes!)
+  B(G(-5.4), -1, zStart, G(-4.7), -1, zEnd, XP.shore);
+  B(G( 4.7), -1, zStart, G( 5.4), -1, zEnd, XP.shore);
+  B(G(-5.6), -1, zStart, G(-5.3),  0, zEnd, XP.kerb);
+  B(G( 5.3), -1, zStart, G( 5.6),  0, zEnd, XP.kerb);
+  // Subtle frost rim hugging building plinths
+  B(G(-5.9), 0, zStart, G(-5.6), 0, zEnd, XP.frost);
+  B(G( 5.6), 0, zStart, G( 5.9), 0, zEnd, XP.frost);
+
+  // 2) SEAMLESS CONNECTION #1: South City-Wall Gatehouse (白门楼南登城门) at z = +18.4 .. +21.8!
+  // Connects flush to Phase-1 South rampart walls & frames the entry straight into Lower Xiapi Street!
+  const sgZ0 = G(18.4), sgZ1 = G(21.6);
+  addCityWallX(B, G(-22.0), G(-5.5), sgZ0, sgZ1, G(6.8), cap);
+  addCityWallX(B, G(  5.5), G(22.0), sgZ0, sgZ1, G(6.8), cap);
+  // Stepped stone archway span over roadway (clear height y = 5.4m, clear width 10.6m!)
+  B(G(-5.5), G(5.4), sgZ0, G(5.5), G(7.2), sgZ1, XP.brick);
+  B(G(-5.5), G(5.2), sgZ0 - 1, G(5.5), G(5.5), sgZ1 + 1, XP.stoneL);
+  // Stepped corbelled arch corners
+  for (const s of [-1, 1] as const) {
+    const ix = G(s * 5.4);
+    B(Math.min(ix, ix - s * 4), G(4.6), sgZ0, Math.max(ix, ix - s * 4), G(5.2), sgZ1, XP.stone);
+    B(Math.min(ix, ix - s * 2), G(3.9), sgZ0, Math.max(ix, ix - s * 2), G(4.6), sgZ1, XP.stoneD);
+    // Heavy open wooden gate leaves pinned back against the inner piers
+    B(ix - s * 1, 0, sgZ1 + 1, ix - s * 2, G(4.1), sgZ1 + 10, XP.woodD);
+    B(ix - s * 1, G(1.4), sgZ1 + 2, ix - s * 2, G(1.6), sgZ1 + 9, XP.iron);
+    B(ix - s * 1, G(2.9), sgZ1 + 2, ix - s * 2, G(3.1), sgZ1 + 9, XP.iron);
+  }
+  // 1-storey timber gate pavilion perched cleanly atop the South Gate wall (y = 7.2..11.2m)
+  addPlasterWallX(B, G(-7.2), G(7.2), sgZ0 + 2, G(7.2), G(9.6), { bay: 10 });
+  addPlasterWallX(B, G(-7.2), G(7.2), sgZ1 - 2, G(7.2), G(9.6), { bay: 10 });
+  addLatticeWinX(B, G(-4.5), G(-1.5), sgZ1 - 1, G(7.9), G(9.0), true);
+  addLatticeWinX(B, G( 1.5), G( 4.5), sgZ1 - 1, G(7.9), G(9.0), true);
+  addHanRoofAlongX(B, G(-8.4), G(8.4), sgZ0 - 2, sgZ1 + 2, G(9.6), 3, cap);
+
+  // 3) 6 Handcrafted Varied Xiapi Architectural Compounds Per Side (z = +22.2 .. +74.2)
+  // Mix: Two-storey Tavern w/ Balcony, Merchant Shop w/ Sloped Plank Awning, Stepped Horse-Head Firewall Compound,
+  // Half-Collapsed Flooded House w/ Exposed Rafters, Covered Upper Corridor Bridge (at z = +50.5, y = 5.8m!), Alleyway + Dead Willow!
+  const baySpecs: ReadonlyArray<{ z0: number; z1: number; kindL: string; kindR: string; hL: number; hR: number }> = [
+    { z0: 22.2, z1: 30.6, kindL: 'tavern',   kindR: 'shop',      hL: 7.4, hR: 6.4 },
+    { z0: 31.2, z1: 39.2, kindL: 'shop',     kindR: 'courtyard', hL: 6.0, hR: 7.8 },
+    { z0: 39.8, z1: 47.8, kindL: 'ruin',     kindR: 'tavern',    hL: 5.6, hR: 7.6 },
+    { z0: 48.6, z1: 56.6, kindL: 'tavern',   kindR: 'shop',      hL: 7.8, hR: 6.6 },
+    { z0: 57.4, z1: 65.4, kindL: 'courtyard',kindR: 'ruin',      hL: 7.2, hR: 5.8 },
+    { z0: 66.0, z1: 74.0, kindL: 'shop',     kindR: 'tavern',    hL: 6.4, hR: 7.4 },
+  ];
+
+  for (let i = 0; i < baySpecs.length; i++) {
+    const sp = baySpecs[i];
+    const cz0 = G(sp.z0), cz1 = G(sp.z1), czMid = Math.round((cz0 + cz1) * 0.5);
+
+    for (const side of [-1, 1] as const) {
+      const kind = side < 0 ? sp.kindL : sp.kindR;
+      const topH = G(side < 0 ? sp.hL : sp.hR);
+      const faceX = G(side * 5.75);
+      const backX = G(side * 10.6);
+      const inDir = -side; // points toward street center x = 0
+      const xA = Math.min(faceX, backX), xB = Math.max(faceX, backX);
+
+      // Grounded stone plinth + damp-stained foundation down to y = -6
+      B(xA, -6, cz0, xB, 1, cz1, XP.stoneDD);
+      B(faceX, 0, cz0, faceX + side * 2, 3, cz1, XP.stoneD);
+
+      if (kind === 'tavern') {
+        // 2-storey Xiapi Timber Tavern / Inn with cantilevered balcony, warm lattice windows & bracketed lanterns
+        const midY = G(3.4);
+        addPlasterWallZ(B, faceX + side * 2, cz0, cz1, 3, midY, { bay: 10, wl: 8, thick: 2 });
+        // Recessed open ground tavern facade & timber arcade pillars at street edge
+        for (const pz of [cz0 + 2, czMid - 8, czMid + 8, cz1 - 2]) {
+          B(faceX, 0, pz, faceX + side, midY, pz + 1, XP.woodD);
+        }
+        addLatticeWinZ(B, faceX + side * 2, inDir, czMid - 14, czMid - 4, 10, 18, true);
+        addLatticeWinZ(B, faceX + side * 2, inDir, czMid + 4, czMid + 14, 10, 18, (i & 1) === 0);
+        // Cantilevered 2nd-floor balcony deck + timber railing (y = 3.4..4.25m, high above chase cam!)
+        const balX = faceX + inDir * 4;
+        B(Math.min(balX, faceX + side * 2), midY, cz0, Math.max(balX, faceX + side * 2), midY + 1, cz1, XP.wood);
+        B(balX, midY + 2, cz0, balX, midY + 5, cz1, XP.woodD);
+        for (let rz = cz0 + 2; rz <= cz1 - 2; rz += 3) B(balX, midY + 2, rz, balX, midY + 4, rz, XP.woodL);
+        B(balX, midY + 5, cz0, balX, midY + 5, cz1, XP.snow);
+        // 2nd-floor plaster wall + warm glowing mullioned windows
+        addPlasterWallZ(B, faceX, cz0, cz1, midY + 2, topH, { bay: 12, thick: 2 });
+        addPlasterWallX(B, xA, xB, cz0, 3, topH, { bay: 12 });
+        addPlasterWallX(B, xA, xB, cz1, 3, topH, { bay: 12 });
+        addLatticeWinZ(B, faceX, inDir, czMid - 12, czMid + 12, midY + 7, Math.min(topH - 4, midY + 16), true);
+        addHanRoofAlongZ(B, Math.min(faceX + inDir * 5, backX), Math.max(faceX + inDir * 5, backX), cz0 - 2, cz1 + 2, topH, 3, cap, faceX + inDir * 5);
+        addBracketLantern(B, faceX, inDir, midY + 1, czMid - 14);
+        addBracketLantern(B, faceX, inDir, midY + 1, czMid + 14);
+      } else if (kind === 'shop') {
+        // Authentic Xiapi Flooded Shopfront (floodedHouse shop idiom: dark open bay, wooden counter, sloped plank awning on grounded posts!)
+        const eaveY = G(3.1);
+        addPlasterWallZ(B, faceX + side * 3, cz0, cz1, 3, topH, { bay: 10, wl: 9, thick: 2 });
+        addPlasterWallX(B, xA, xB, cz0, 3, topH, { bay: 12 });
+        addPlasterWallX(B, xA, xB, cz1, 3, topH, { bay: 12 });
+        // Open dark counter bay
+        B(faceX + side * 3, 4, czMid - 14, faceX + side * 4, eaveY - 3, czMid + 14, XP.dark);
+        B(faceX + side * 3, 4, czMid - 14, faceX + side * 3, 8, czMid + 14, XP.wood);
+        B(faceX + side * 3, 9, czMid - 14, faceX + side * 3, 9, czMid + 14, XP.woodL);
+        // Sloped 2-step timber plank awning resting on grounded street posts (|x| = 5.3m!)
+        const postX = faceX + inDir * 3;
+        for (const pz of [cz0 + 3, czMid, cz1 - 3]) {
+          B(postX, 0, pz, postX, eaveY - 2, pz + 1, XP.woodD);
+        }
+        B(Math.min(postX, faceX + side * 3), eaveY - 1, cz0 + 1, Math.max(postX, faceX + side * 3), eaveY - 1, cz1 - 1, XP.plankD);
+        B(Math.min(postX + side * 2, faceX + side * 3), eaveY, cz0 + 1, Math.max(postX + side * 2, faceX + side * 3), eaveY, cz1 - 1, XP.plank);
+        for (let z = cz0 + 2; z <= cz1 - 2; z += 4) {
+          B(Math.min(postX, faceX + side * 3), eaveY, z, Math.max(postX, faceX + side * 3), eaveY, z, XP.plankL);
+        }
+        B(Math.min(postX, faceX + side * 3), eaveY + 1, cz0 + 1, Math.max(postX, faceX + side * 3), eaveY + 1, cz1 - 1, cap);
+        // Upper attic window & pitched charcoal roof
+        addLatticeWinZ(B, faceX + side * 3, inDir, czMid - 8, czMid + 8, eaveY + 6, Math.min(topH - 3, eaveY + 14), i % 2 === 0);
+        addHanRoofAlongZ(B, Math.min(faceX + inDir * 2, backX), Math.max(faceX + inDir * 2, backX), cz0 - 2, cz1 + 2, topH, 3, cap, faceX + inDir * 2);
+        addBracketLantern(B, postX, inDir, eaveY - 4, czMid);
+      } else if (kind === 'courtyard') {
+        // High stepped Horse-Head Firewall (马头墙) enclosing an ancient courtyard + stone gate + snow-dusted dead willow peeking over!
+        const wallY = G(4.0);
+        addPlasterWallZ(B, faceX, cz0, cz1, 3, wallY, { bay: 14, wl: 8, thick: 2 });
+        B(faceX - 1, wallY + 1, cz0, faceX + 1, wallY + 2, cz1, XP.tileD);
+        B(faceX - 1, wallY + 3, cz0, faceX + 1, wallY + 3, cz1, cap);
+        // Stepped stone courtyard doorway with dark interior & hanging torn crimson banner
+        B(faceX, 0, czMid - 8, faceX + side * 2, 20, czMid + 8, XP.dark);
+        B(faceX, 20, czMid - 9, faceX + side * 2, 22, czMid + 9, XP.stoneL);
+        B(faceX, 0, czMid - 10, faceX + side * 2, 20, czMid - 9, XP.stoneD);
+        B(faceX, 0, czMid + 9, faceX + side * 2, 20, czMid + 10, XP.stoneD);
+        addHanRoofAlongZ(B, faceX + inDir * 2, faceX + side * 4, czMid - 12, czMid + 12, 23, 2, cap);
+        // Inner hall rising taller behind courtyard wall with stepped 马头墙 gable
+        const hallX = faceX + side * 12;
+        addPlasterWallZ(B, hallX, cz0 + 4, cz1 - 4, 3, topH, { bay: 12, thick: 2 });
+        addHanRoofAlongZ(B, Math.min(hallX + inDir * 3, backX + side * 8), Math.max(hallX + inDir * 3, backX + side * 8), cz0 + 2, cz1 - 2, topH, 3, cap);
+        // Stepped Horse-Head Firewall at bay ends
+        for (const gz of [cz0, cz1]) {
+          B(xA, 3, gz - 1, xB, topH + 6, gz + 1, XP.plasterD);
+          B(xA, topH + 7, gz - 1, xB, topH + 8, gz + 1, XP.tileD);
+          B(xA, topH + 9, gz - 1, xB, topH + 9, gz + 1, cap);
+        }
+        addDeadWillow(B, faceX + side * 7, 0, czMid + 14, 34, inDir, 0);
+      } else {
+        // Half-collapsed winter ruin house (exposed rafters, broken gable, fallen black tile heap on curb!)
+        const lowH = G(4.4);
+        addPlasterWallZ(B, faceX + side * 2, cz0, czMid + 4, 3, topH, { bay: 10, wl: 9, thick: 2 });
+        addPlasterWallZ(B, faceX + side * 2, czMid + 5, cz1, 3, lowH, { bay: 10, wl: 9, thick: 2 });
+        addPlasterWallX(B, xA, xB, cz0, 3, topH, { bay: 10 });
+        addHanRoofAlongZ(B, Math.min(faceX + inDir * 2, backX), Math.max(faceX + inDir * 2, backX), cz0 - 2, czMid + 6, topH, 3, cap, faceX + inDir * 2);
+        // Exposed broken rafters jutting out past the collapsed roof section
+        for (let rx = xA + 3; rx <= xB - 3; rx += 5) {
+          B(rx, topH - 2, czMid + 7, rx + 1, topH - 1, czMid + 13, XP.woodD);
+        }
+        // Fallen black tile & brick heap neatly hugging the curb (|x| >= 4.9m, clear of running lane!)
+        B(faceX + inDir * 4, 0, czMid + 8, faceX + side * 2, 4, cz1 - 2, XP.tile);
+        B(faceX + inDir * 2, 4, czMid + 10, faceX + side * 2, 7, cz1 - 4, XP.tileL);
+        B(faceX + inDir * 2, 8, czMid + 12, faceX + side * 2, 8, cz1 - 6, cap);
+      }
+
+      // Authentic street-side micro-dressing strictly hugging outer curb (|x| = 4.8..5.5m, ZERO clipping into chase lane!)
+      const curbX = faceX + inDir * 3;
+      if (i % 2 === 0) {
+        // Sandbag breastwork + iron brazier
+        B(curbX - 1, 0, cz0 + 5, curbX + 1, 2, cz0 + 13, XP.sackD);
+        B(curbX - 1, 3, cz0 + 6, curbX + 1, 4, cz0 + 12, XP.sack);
+        B(curbX - 1, 5, cz0 + 6, curbX + 1, 5, cz0 + 12, cap);
+        addBrazier(B, curbX, 0, cz1 - 6, true);
+      } else {
+        // Stacked wooden supply crates & stone mooring bollard
+        B(curbX - 2, 0, cz0 + 6, curbX + 1, 4, cz0 + 11, XP.plankD);
+        B(curbX - 1, 5, cz0 + 7, curbX + 1, 8, cz0 + 10, XP.plank);
+        B(curbX - 1, 0, cz1 - 8, curbX + 1, 5, cz1 - 6, XP.stoneD);
+        B(curbX - 1, 6, cz1 - 8, curbX + 1, 6, cz1 - 6, cap);
+      }
+    }
+
+    // Subtle dark-crimson weathered war banner hanging from high upper-storey pole on alternating bays
+    if (i === 1 || i === 4) {
+      const side = i === 1 ? -1 : 1;
+      const bx = G(side * 5.2);
+      const by = G(5.2);
+      B(bx, by, czMid, bx + side * 5, by + 1, czMid, XP.woodD);
+      B(bx, by - 9, czMid, bx, by - 1, czMid, XP.redD);
+      B(bx, by - 2, czMid, bx, by - 1, czMid, XP.red);
+      B(bx + side, by - 7, czMid, bx + side, by - 1, czMid, XP.redD);
+    }
+  }
+
+  // Overhead covered Han wooden sky-corridor bridge spanning across street at z = +51.2, y = 5.6m (adds vertical depth & framing!)
+  const brZ0 = G(50.2), brZ1 = G(52.4), brY = G(5.6);
+  B(G(-5.8), brY, brZ0, G(5.8), brY + 3, brZ1, XP.woodD);
+  addPlasterWallX(B, G(-5.6), G(5.6), brZ0, brY + 3, brY + 13, { bay: 10 });
+  addPlasterWallX(B, G(-5.6), G(5.6), brZ1, brY + 3, brY + 13, { bay: 10 });
+  addLatticeWinX(B, G(-3.0), G(3.0), brZ0, brY + 6, brY + 11, true);
+  addLatticeWinX(B, G(-3.0), G(3.0), brZ1, brY + 6, brY + 11, true);
+  addHanRoofAlongX(B, G(-6.2), G(6.2), brZ0 - 2, brZ1 + 2, brY + 13, 2, cap);
+
+  // 4) SEAMLESS CONNECTION #2: Grand Xiapi Outer Water-Gate (下邳外水门) at z = +74.6 .. +78.4!
+  // Opens directly onto the shimmering Frozen Si River & Han Stone Arch Bridge — ZERO void cut!
+  const wgZ0 = G(74.6), wgZ1 = G(78.4);
+  addCityWallX(B, G(-38.0), G(-5.5), wgZ0, wgZ1, G(7.6), cap);
+  addCityWallX(B, G(  5.5), G(38.0), wgZ0, wgZ1, G(7.6), cap);
+  // Stepped masonry Water-Gate arch overhead (clear passage height 6.0m, width 10.6m!)
+  B(G(-5.5), G(6.0), wgZ0, G(5.5), G(8.2), wgZ1, XP.brick);
+  B(G(-5.5), G(5.8), wgZ0 - 1, G(5.5), G(6.1), wgZ1 + 1, XP.stoneL);
+  // Raised wrought-iron portcullis teeth along top of water-gate arch (authentic Xiapi water-gate detail!)
+  for (let px = G(-4.6); px <= G(4.6); px += 5) {
+    B(px, G(5.2), wgZ1 - 2, px, G(6.0), wgZ1 - 2, XP.iron);
+  }
+  B(G(-4.8), G(5.6), wgZ1 - 2, G(4.8), G(5.7), wgZ1 - 2, XP.iron);
+  // 2-storey Outer Water-Gate Watchtower crowning the wall
+  addPlasterWallX(B, G(-7.6), G(7.6), wgZ0 + 2, G(8.2), G(11.0), { bay: 12 });
+  addPlasterWallX(B, G(-7.6), G(7.6), wgZ1 - 2, G(8.2), G(11.0), { bay: 12 });
+  addLatticeWinX(B, G(-4.8), G(-1.6), wgZ0 + 1, G(9.0), G(10.2), true);
+  addLatticeWinX(B, G( 1.6), G( 4.8), wgZ0 + 1, G(9.0), G(10.2), true);
+  addLatticeWinX(B, G(-4.8), G(-1.6), wgZ1 - 1, G(9.0), G(10.2), true);
+  addLatticeWinX(B, G( 1.6), G( 4.8), wgZ1 - 1, G(9.0), G(10.2), true);
+  addHanRoofAlongX(B, G(-8.8), G(8.8), wgZ0 - 2, wgZ1 + 2, G(11.0), 3, cap);
+  // Flanking watchtower braziers on outer water-gate bastions
+  addBrazier(B, G(-7.2), G(7.8), wgZ1 - 2, true);
+  addBrazier(B, G( 7.2), G(7.8), wgZ1 - 2, true);
+  // Shattered timber & stone waterfront quay lip jutting out into Frozen Si River (z = +78.4 .. +80.4)
+  B(G(-5.4), -12, wgZ1, G(5.4), -2, G(80.0), XP.stoneDD);
+  paveSlabs(w, G(-4.6), G(4.6), wgZ1, G(79.8), -1, 6, 6, XP.slabW, XP.slab, XP.joint);
+  for (const px of [-4.6, -2.4, 2.4, 4.6]) {
+    B(G(px) - 1, -14, G(79.8), G(px) + 1, 2, G(80.6), XP.woodD);
+    B(G(px) - 1, 3, G(79.8), G(px) + 1, 3, G(80.6), cap);
+  }
+
+  return finishVoxGroup(w, 'baimenZone2Street', 1.38, false);
+}
+
+// ================================================================== ZONE 3: Frozen Si River Gorge & Authentic Han Stone Arch Bridge (z = +78.5 .. +135.5)
+
+function buildZone3Viaduct(): THREE.Group {
+  const w = new VoxWorld(C, true);
+  const B = makeBoxHelper(w);
+  const cap = XP.snow;
+
+  // 1) Authentic Shattered Han Stone Arch Bridge (泗水石拱断桥: z = +92.0 .. +120.5, clear deck width x in [-4.2, +4.2])
+  const brZ0 = G(92.2), brZ1 = G(120.2);
+  const deckX0 = G(-4.2), deckX1 = G(4.2);
+
+  // Bridge deck masonry body & staggered weathered ashlar paving
+  B(deckX0 - 2, -5, brZ0, deckX1 + 2, -2, brZ1, XP.stoneD);
+  paveSlabs(w, deckX0, deckX1, brZ0, brZ1, -1, 7, 9, XP.slab, XP.slabB, XP.joint);
+  // Raised pale stone kerbs & frost trim along deck edges
+  B(deckX0 - 2, -1, brZ0, deckX0 - 1, 0, brZ1, XP.kerb);
+  B(deckX1 + 1, -1, brZ0, deckX1 + 2, 0, brZ1, XP.kerb);
+
+  // 3 True Stepped Masonry Arch Piers & Cutwaters (分水尖) anchored deep into riverbed (y = -14..-2)
+  const pierCentersZ = [95.0, 106.2, 117.4];
+  for (const pzM of pierCentersZ) {
+    const pz = G(pzM);
+    // Solid submerged stone pier & pointed cutwater prows West/East
+    B(deckX0 - 6, -14, pz - 10, deckX1 + 6, -2, pz + 10, XP.stoneDD);
+    B(deckX0 - 6, -7, pz - 10, deckX1 + 6, -7, pz + 10, XP.shore);
+    // Cutwater prows jutting out on both river sides
+    B(deckX0 - 12, -14, pz - 6, deckX0 - 6, -1, pz + 6, XP.stoneD);
+    B(deckX1 + 6, -14, pz - 6, deckX1 + 12, -1, pz + 6, XP.stoneD);
+    B(deckX0 - 15, -14, pz - 3, deckX0 - 12, -3, pz + 3, XP.stoneDD);
+    B(deckX1 + 12, -14, pz - 3, deckX1 + 15, -3, pz + 3, XP.stoneDD);
+    B(deckX0 - 12, 0, pz - 5, deckX0 - 6, 0, pz + 5, cap);
+    B(deckX1 + 6, 0, pz - 5, deckX1 + 12, 0, pz + 5, cap);
+    // Tall weathered stone watch-plinths flanking outside the bridge deck (|x| = 4.8..6.2m, clear of chase lane!)
+    for (const side of [-1, 1] as const) {
+      const px0 = side < 0 ? deckX0 - 10 : deckX1 + 3;
+      const px1 = side < 0 ? deckX0 - 3 : deckX1 + 10;
+      B(px0, 0, pz - 6, px1, 10, pz + 6, XP.brickW);
+      B(px0, 11, pz - 6, px1, 11, pz + 6, XP.stoneL);
+      B(px0, 12, pz - 6, px1, 12, pz + 6, cap);
+      // Warm glowing iron brazier perched on outer stone bridge pier!
+      addBrazier(B, Math.round((px0 + px1) * 0.5), 13, pz, true);
+    }
+  }
+  // Stepped masonry arch haunches bridging between piers under deck
+  for (let k = 0; k < pierCentersZ.length - 1; k++) {
+    const za = G(pierCentersZ[k]) + 10;
+    const zb = G(pierCentersZ[k + 1]) - 10;
+    B(deckX0 - 3, -10, za, deckX1 + 3, -5, za + 6, XP.stoneD);
+    B(deckX0 - 3, -10, zb - 6, deckX1 + 3, -5, zb, XP.stoneD);
+    B(deckX0 - 3, -7, za + 6, deckX1 + 3, -5, za + 12, XP.stone);
+    B(deckX0 - 3, -7, zb - 12, deckX1 + 3, -5, zb - 6, XP.stone);
+  }
+
+  // Carved Han Stone Balustrades & Stepped Lotus/Lion Finials along both sides of the Stone Arch Bridge!
+  for (const side of [-1, 1] as const) {
+    const bx = side < 0 ? deckX0 - 2 : deckX1 + 1;
+    // Continuous low plinth & carved stone rail panels (broken in two jagged gaps for battle-damaged realism!)
+    B(bx, 0, brZ0 + 3, bx + 1, 5, brZ1 - 3, XP.stone);
+    B(bx, 6, brZ0 + 3, bx + 1, 6, brZ1 - 3, XP.stoneL);
+    B(bx, 7, brZ0 + 3, bx + 1, 7, brZ1 - 3, cap);
+    // Decorative pierced balustrade slots + raised lotus finials every 3.4m
+    for (let z = brZ0 + 4; z <= brZ1 - 4; z += 24) {
+      B(bx, 2, z + 6, bx + 1, 4, z + 16, null);
+      B(bx - 1, 0, z - 1, bx + 2, 9, z + 2, XP.stoneD);
+      B(bx, 10, z, bx + 1, 12, z + 1, XP.stoneL);
+      B(bx, 13, z, bx + 1, 13, z + 1, cap);
+    }
+    // Jagged broken parapet notches near North & South bridge breaks
+    B(bx, 2, brZ0 + 20, bx + 1, 8, brZ0 + 30, null);
+    B(bx, 2, brZ1 - 28, bx + 1, 8, brZ1 - 18, null);
+  }
+  // Jagged shattered stone lip steps at North (z=92.2) & South (z=120.2) broken ends + icicles
+  B(deckX0 + 4, -4, brZ0 - 4, deckX1 - 6, -1, brZ0 - 1, XP.stoneD);
+  B(deckX0 + 6, -4, brZ1 + 1, deckX1 - 4, -1, brZ1 + 4, XP.stoneD);
+  for (let x = deckX0; x <= deckX1; x += 4) {
+    B(x, -6, brZ0 - 1, x, -4, brZ0 - 1, XP.ice);
+    B(x, -6, brZ1 + 1, x, -4, brZ1 + 1, XP.ice);
+  }
+
+  // 2) Flanking Snow-Clad Si River Gorge Cliffs, Broken River Watchtowers, Sunk Skiffs & Dead Willows (|x| >= 14..42m)
+  const cliffSpecs: ReadonlyArray<{ x: number; z0: number; z1: number; w: number; h: number; tower?: boolean }> = [
+    { x: -24, z0: 82,  z1: 102, w: 12, h: 11.5, tower: true },
+    { x:  25, z0: 84,  z1: 104, w: 12, h: 10.5 },
+    { x: -28, z0: 104, z1: 126, w: 14, h: 13.0 },
+    { x:  26, z0: 106, z1: 128, w: 13, h: 12.0, tower: true },
+  ];
+  for (const cl of cliffSpecs) {
+    const cx0 = G(cl.x - cl.w * 0.5), cx1 = G(cl.x + cl.w * 0.5);
+    const cz0 = G(cl.z0), cz1 = G(cl.z1);
+    const ch = G(cl.h);
+    // 3-step natural river cliff bluff rising from submerged bed with wet dark waterline
+    B(cx0 - 10, -14, cz0 - 8, cx1 + 10, 6, cz1 + 8, XP.stoneDD);
+    B(cx0 - 10, -6, cz0 - 8, cx1 + 10, -6, cz1 + 8, XP.shore);
+    B(cx0 - 4, 7, cz0 - 3, cx1 + 4, Math.floor(ch * 0.6), cz1 + 3, XP.stoneD);
+    B(cx0 - 4, Math.floor(ch * 0.6) + 1, cz0 - 3, cx1 + 4, Math.floor(ch * 0.6) + 1, cz1 + 3, cap);
+    B(cx0 + 4, Math.floor(ch * 0.6) + 1, cz0 + 6, cx1 - 4, ch, cz1 - 6, XP.stone);
+    B(cx0 + 4, ch + 1, cz0 + 6, cx1 - 4, ch + 1, cz1 - 6, cap);
+    // Ruined river beacon watchtower perched on cliff shoulder
+    if (cl.tower) {
+      const tx = Math.round((cx0 + cx1) * 0.5);
+      const tz = Math.round((cz0 + cz1) * 0.5);
+      B(tx - 14, ch + 1, tz - 14, tx + 14, ch + 22, tz + 14, XP.brickD);
+      B(tx - 15, ch + 23, tz - 15, tx + 15, ch + 24, tz + 15, XP.stoneL);
+      addPlasterWallX(B, tx - 10, tx + 10, tz - 10, ch + 25, ch + 38, { bay: 10 });
+      addPlasterWallX(B, tx - 10, tx + 10, tz + 10, ch + 25, ch + 38, { bay: 10 });
+      addHanRoofAlongX(B, tx - 14, tx + 14, tz - 14, tz + 14, ch + 38, 2, cap);
+      addBrazier(B, tx + (cl.x < 0 ? 11 : -11), ch + 25, tz, true);
+    } else {
+      addDeadWillow(B, Math.round((cx0 + cx1) * 0.5), Math.floor(ch * 0.6) + 2, Math.round((cz0 + cz1) * 0.5), 32, cl.x < 0 ? 1 : -1, 0);
+    }
+  }
+
+  // Half-submerged broken wooden war-skiffs & drifting rock shoals in the Frozen Si River
+  addSunkSkiff(B, G(-10.5), G(86.5), -4, true);
+  addSunkSkiff(B, G( 11.2), G(111.0), -4, false);
+  addSunkSkiff(B, G(-10.8), G(125.5), -4, true);
+
+  return finishVoxGroup(w, 'baimenZone3Viaduct', 1.4, false);
+}
+
+// ================================================================== ZONE 4: Brand-New Permanent Phase-2 Battlefield (泗水断桥残台 · 孤岛水城)
+// Built 1:1 from ShapePlan (sp) so EVERY permanent dry stone island, water channel, # solid obstacle, and 5 floating ice floes
+// match FloorGrid & combat solids voxel-for-voxel — ZERO flashback to Phase-1 White Gate Tower!
+
+function rectContains(r: Rect, x: number, z: number): boolean {
+  return x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1;
+}
+
+function buildZone4P2Arena(sp: ShapePlan): THREE.Group {
+  const w = new VoxWorld(C, true);
+  const B = makeBoxHelper(w);
+  const cap = XP.snow;
+
+  const coll = sp.fixed?.collapsible ?? [];
+  const solids = sp.solid ?? [];
+  const bx0 = G(sp.box.x0), bx1 = G(sp.box.x1);
+  const bz0 = G(sp.box.z0), bz1 = G(sp.box.z1);
+
+  // 1) Exact 5 Permanent Dry River-Stone Islands matching FloorGrid (minus all collapsible `,` water channels!)
+  // Precompute dry mask so every shoreline gets a crisp weathered kerb + submerged stone skirt down to y = -12!
+  const nx = bx1 - bx0 + 1;
+  const nz = bz1 - bz0 + 1;
+  const dry = new Uint8Array(nx * nz);
+  for (let iz = 0; iz < nz; iz++) {
+    const gz = bz0 + iz;
+    const wz = (gz + 0.5) * C;
+    for (let ix = 0; ix < nx; ix++) {
+      const gx = bx0 + ix;
+      const wx = (gx + 0.5) * C;
+      let isWater = false;
+      for (let k = 0; k < coll.length; k++) {
+        if (rectContains(coll[k], wx, wz)) { isWater = true; break; }
+      }
+      if (!isWater) dry[iz * nx + ix] = 1;
+    }
+  }
+
+  for (let iz = 0; iz < nz; iz++) {
+    const gz = bz0 + iz;
+    const row = Math.floor(gz / 9);
+    const off = (row & 1) ? 4 : 0;
+    const isJZ = ((gz % 9) + 9) % 9 === 0;
+    for (let ix = 0; ix < nx; ix++) {
+      if (!dry[iz * nx + ix]) continue;
+      const gx = bx0 + ix;
+      const edge = ix === 0 || ix === nx - 1 || iz === 0 || iz === nz - 1
+        || !dry[iz * nx + (ix - 1)] || !dry[iz * nx + (ix + 1)]
+        || !dry[(iz - 1) * nx + ix] || !dry[(iz + 1) * nx + ix];
+      if (edge) {
+        // Pale frost-trimmed river-stone kerb + grounded submerged masonry skirt down to riverbed!
+        w.set(gx, -1, gz, XP.kerb);
+        B(gx, -10, gz, gx, -2, gz, XP.stoneDD);
+        w.set(gx, -5, gz, XP.shore);
+      } else {
+        const isJX = (((gx + off) % 8) + 8) % 8 === 0;
+        const wz = (gz + 0.5) * C, wx = (gx + 0.5) * C;
+        // Distinct weathered Si River stonework: warmer river-slate tones + subtle carved rim around Central Drum Island
+        const onCenter = wx >= -10.78 && wx <= 2.94 && wz >= -2.94 && wz <= 6.86;
+        const body = onCenter ? 0x7b8992 : 0x6c7a82;
+        const alt  = onCenter ? 0x728089 : 0x627078;
+        w.set(gx, -1, gz, (isJZ || isJX) ? XP.joint : (((Math.floor((gx + off) / 8) + row) & 1) ? alt : body));
+      }
+    }
+  }
+
+  // 2) Build Brand-New Si River Bridgehead Architecture on EXACT `#` Solid Rects from ShapePlan!
+  for (const r of solids) {
+    const x0 = G(r.x0), x1 = G(r.x1), z0 = G(r.z0), z1 = G(r.z1);
+    const rw = r.x1 - r.x0;
+    const rd = r.z1 - r.z0;
+
+    if (r.z0 < -14.0 && rw >= 9.0) {
+      // MONUMENTAL NORTH LANDMARK (replaces Phase-1 White Gate Tower!):
+      // "泗水残桥北墩 · 破水石门" — Ruined Han Stone Bridgehead Twin Watch-Piers & Broken Archway!
+      // Frames the distant Si River Stone Arch Bridge & moonlit silhouette of Xiapi/White Gate Tower across the river!
+      const cx = Math.round((x0 + x1) * 0.5);
+      B(x0, -10, z0, x1, -1, z1, XP.stoneDD);
+      B(x0, 0, z0, x1, 4, z1, XP.stoneD);
+      B(x0, 5, z0, x1, 5, z1, XP.stone);
+      // Twin massive weathered brick-and-stone bridgehead bastions left & right (leaving dramatic central broken river-arch vista!)
+      const gapHalf = G(2.9);
+      for (const side of [-1, 1] as const) {
+        const px0 = side < 0 ? x0 + 1 : cx + gapHalf;
+        const px1 = side < 0 ? cx - gapHalf : x1 - 1;
+        const pMid = Math.round((px0 + px1) * 0.5);
+        // Brick bastion body with damp waterline & brick courses
+        B(px0, 6, z0 + 1, px1, 16, z1 - 1, XP.brickW);
+        B(px0, 17, z0 + 1, px1, 17, z1 - 1, XP.line);
+        B(px0, 18, z0 + 1, px1, 36, z1 - 1, XP.brick);
+        for (let y = 20; y <= 34; y += 4) {
+          B(px0, y, z1 - 1, px1, y, z1 - 1, XP.brickD);
+          B(px0, y, z0 + 1, px1, y, z0 + 1, XP.brickD);
+        }
+        B(px0 - 1, 37, z0, px1 + 1, 38, z1, XP.stoneL);
+        B(px0, 39, z0 + 1, px1, 39, z1 - 1, cap);
+        // Stepped weathered timber & plaster watch-pavilion atop each river bastion (jagged broken inner corner!)
+        const pvX0 = px0 + 4, pvX1 = px1 - 4;
+        addPlasterWallX(B, pvX0, pvX1, z1 - 4, 40, 54, { bay: 8 });
+        addPlasterWallX(B, pvX0, pvX1, z0 + 4, 40, 54, { bay: 8 });
+        addPlasterWallZ(B, pvX0, z0 + 4, z1 - 4, 40, 54, { bay: 8 });
+        addPlasterWallZ(B, pvX1, z0 + 4, z1 - 4, 40, 54, { bay: 8 });
+        addLatticeWinX(B, pMid - 6, pMid + 6, z1 - 3, 44, 51, true);
+        addHanRoofAlongX(B, pvX0 - 4, pvX1 + 4, z0 + 1, z1 - 1, 54, 2, cap);
+        // Blazing iron braziers on the front stone ledge (focal warm lights for Freeze Frame & Phase-2 combat!)
+        addBrazier(B, pMid, 40, z1 - 1, true);
+        addBrazier(B, side < 0 ? px1 - 2 : px0 + 2, 6, z1 - 1, true);
+        // Tattered crimson war banner pole rising from outer bastion corner
+        const poleX = side < 0 ? px0 + 2 : px1 - 2;
+        B(poleX, 40, z1 - 2, poleX + 1, 68, z1 - 1, XP.woodD);
+        const fA = Math.min(poleX, poleX - side * 8), fB = Math.max(poleX, poleX - side * 8);
+        B(fA, 55, z1 - 1, fB, 66, z1 - 1, XP.redD);
+        B(fA, 65, z1 - 1, fB, 66, z1 - 1, XP.red);
+      }
+      // Broken central stone water-gate lintel span with jagged collapse notch + hanging iron portcullis & icicles
+      B(cx - gapHalf - 2, 24, z0 + 2, cx - 4, 31, z1 - 2, XP.stone);
+      B(cx + 5, 24, z0 + 2, cx + gapHalf + 2, 29, z1 - 2, XP.stone);
+      B(cx - gapHalf - 2, 32, z0 + 2, cx - 5, 32, z1 - 2, cap);
+      B(cx + 6, 30, z0 + 2, cx + gapHalf + 2, 30, z1 - 2, cap);
+      // Low broken rubble sill along the central archway floor (top = 0.56m -> Liu Bai cleanly vaults +1.25m over it into Zone 4, and Freeze Frame sightline through the arch is 100% open!)
+      B(cx - gapHalf, 0, z0 + 4, cx + gapHalf, 3, z1 - 4, XP.stoneD);
+      B(cx - gapHalf, 4, z0 + 4, cx + gapHalf, 4, z1 - 4, cap);
+    } else if (r.z1 > 10.0) {
+      // Camera-safe South Foreground River Quays (strictly y <= 1.05m so Phase-2 battle camera is 100% clear!)
+      B(x0, -10, z0, x1, -1, z1, XP.stoneDD);
+      B(x0, 0, z0, x1, 4, z1, XP.stoneD);
+      B(x0, 5, z0, x1, 5, z1, XP.stone);
+      B(x0, 6, z0, x1, 7, z0 + 3, XP.kerb);
+      B(x0, 8, z0, x1, 8, z0 + 2, cap);
+      // Sandbags & mooring bollards on South river quay
+      if (rw >= 5.0) {
+        const mx = Math.round((x0 + x1) * 0.5);
+        B(mx - 6, 6, z0 + 5, mx + 6, 8, z0 + 8, XP.sackD);
+        B(mx - 5, 9, z0 + 5, mx + 5, 9, z0 + 8, cap);
+        B(x0 + 4, 6, z0 + 4, x0 + 6, 10, z0 + 6, XP.stoneD);
+      }
+    } else {
+      // East / NE shattered sluice wall & river parapet blocks
+      const h = rd > 4.0 ? 18 : 14;
+      B(x0, -10, z0, x1, -1, z1, XP.stoneDD);
+      B(x0, 0, z0, x1, 4, z1, XP.stoneD);
+      B(x0, 5, z0, x1, h, z1, XP.brickW);
+      B(x0, h + 1, z0, x1, h + 1, z1, XP.stoneL);
+      B(x0, h + 2, z0, x1, h + 2, z1, cap);
+    }
+  }
+
+  // 3) Perimeter River Island Props & Surrounding Snow-Clad Si River Outcrops (strictly OUTSIDE playable box!)
+  // Broken outer West river parapet wall along x = -20.2..-21.6
+  for (let z = G(-18.0); z <= G(8.0); z += 14) {
+    B(G(-21.2), -10, z, G(-19.8), 6, z + 10, XP.stoneD);
+    B(G(-21.2), 7, z, G(-19.8), 7, z + 10, cap);
+  }
+  // Leaning winter dead willow on outer NW rocky shoal (-22.5, -14.0) & East river bluff (+23.5, -11.5)
+  B(G(-24.5), -12, G(-17.0), G(-20.2), 2, G(-11.0), XP.stoneDD);
+  B(G(-24.0), 3, G(-16.5), G(-20.6), 3, G(-11.5), cap);
+  addDeadWillow(B, G(-22.2), 4, G(-14.2), 34, 1, 0);
+
+  B(G(20.6), -12, G(-15.5), G(26.5), 4, G(-7.5), XP.stoneDD);
+  B(G(21.2), 5, G(-14.8), G(25.8), 5, G(-8.2), cap);
+  addDeadWillow(B, G(23.2), 6, G(-11.2), 30, -1, 0);
+
+  // Flanking outer river reef rocks & wrecked war-barges framing Phase-2 top-down vista!
+  addSunkSkiff(B, G(-24.5), G(3.5), -4, true);
+  addSunkSkiff(B, G( 24.0), G(6.0), -4, true);
+  addSunkSkiff(B, G(-15.5), G(21.5), -4, false);
+  addSunkSkiff(B, G( 16.5), G(21.0), -4, false);
+
+  // Distant flanking snow-capped river bluffs East & West of the new Phase-2 island
+  for (const side of [-1, 1] as const) {
+    const cx = G(side * 34.0);
+    B(cx - 32, -14, G(-24.0), cx + 32, 10, G(22.0), XP.stoneDD);
+    B(cx - 24, 11, G(-18.0), cx + 24, 24, G(16.0), XP.stoneD);
+    B(cx - 24, 25, G(-18.0), cx + 24, 25, G(16.0), cap);
+    B(cx - 14, 26, G(-10.0), cx + 14, 38, G(8.0), XP.stone);
+    B(cx - 14, 39, G(-10.0), cx + 14, 39, G(8.0), cap);
+  }
+
+  return finishVoxGroup(w, 'baimenZone4P2Arena', 1.48, false);
+}
+
+// ================================================================== Distant Flooded Xiapi + White Gate Tower Horizon Silhouette
+// Placed ~78m North of Zone 4 (zLocal = -82, i.e., z = +64 during chase & z = -82 in Phase 2) ONLY visible looking North
+// from Zone 4 / Phase 2 once baseArena is hidden, giving an unmistakable distant horizon silhouette of the flooded city left behind!
+
+function buildNorthDistantCity(): THREE.Group {
+  const Cfar = 0.56; // Macro distant skyline voxels -> 2 DCs, super crisp silhouette at 75m!
+  const w = new VoxWorld(Cfar, true);
+  const gf = (m: number) => Math.round(m / Cfar);
+  const bx = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, col: number, glow = 0) => {
+    w.box(Math.min(gf(x0), gf(x1)), Math.min(gf(y0), gf(y1)), Math.min(gf(z0), gf(z1)),
+          Math.max(gf(x0), gf(x1)), Math.max(gf(y0), gf(y1)), Math.max(gf(z0), gf(z1)), col, glow);
   };
 
-  // 1) Collapsed City Quay Wall behind Stage 3 entry (z = +31..+36) — waterfall plunges down its north face!
-  bx(-22.0, -1.5, 31.8, 22.0, 3.6, 36.4, XP.stoneD);
-  bx(-22.0,  3.6, 31.8, -5.0, 5.2, 36.4, XP.brickD);
-  bx(  5.0,  3.6, 31.8, 22.0, 5.2, 36.4, XP.brickD);
-  bx(-22.0,  5.2, 31.8, 22.0, 5.6, 36.4, XP.snow);
-  // Broken launch pier apron under hero entry (z = +25.4..+31.8, top at y = 0.0)
-  bx(-4.2, -1.6, 25.6, 4.2, -0.36, 31.8, XP.stone);
-  bx(-3.8, -0.36, 25.8, 3.8, -0.04, 31.8, XP.slab);
-  bx(-4.4,  0.00, 26.2, -3.7, 0.95, 31.4, XP.stoneL);
-  bx( 3.7,  0.00, 26.2,  4.4, 0.95, 31.4, XP.stoneL);
+  // Flooded outer Xiapi wall & distant 3-storey White Gate Tower silhouette glowing across the Frozen Si River (zLocal = -92)
+  const zW = -92.0;
+  bx(-92, -3.5, zW - 3.0, 92, 6.2, zW + 3.0, 0x3b4956);
+  bx(-92, 6.2, zW - 3.0, 92, 6.8, zW + 3.0, 0x8ea4b4);
+  // Distant White Gate Tower 3-storey tiered silhouette centered at x = -2.0
+  bx(-12, 6.2, zW - 4.0, 8, 12.2, zW + 4.0, 0x7c8e9c);
+  bx(-13, 12.2, zW - 5.0, 9, 13.8, zW + 5.0, 0x222c36);
+  bx(-9, 13.8, zW - 3.4, 5, 18.2, zW + 3.4, 0x8a9ca8);
+  bx(-10, 18.2, zW - 4.2, 6, 19.6, zW + 4.2, 0x202a34);
+  bx(-6, 19.6, zW - 2.6, 2, 23.0, zW + 2.6, 0x94a6b4);
+  bx(-7, 23.0, zW - 3.2, 3, 24.6, zW + 3.2, 0x1e2830);
+  bx(-6.5, 24.6, zW - 1.2, 2.5, 25.4, zW + 1.2, 0xc2d4e0);
+  // Warm distant amber window pinpricks on White Gate Tower silhouette (readable across winter mist!)
+  for (const wx of [-8.0, -4.5, 0.5, 4.0]) bx(wx - 0.8, 8.2, zW + 4.1, wx + 0.8, 10.4, zW + 4.2, 0xdfa048, 1);
+  for (const wx of [-5.5, -2.0, 1.5])       bx(wx - 0.8, 15.2, zW + 3.5, wx + 0.8, 17.0, zW + 3.6, 0xdfa048, 1);
+  bx(-3.2, 20.6, zW + 2.7, -0.8, 22.0, zW + 2.8, 0xe8ae52, 1);
 
-  // 2) Main Tilted Han Stone Arch Bridge Deck (z = +11.2 -> -11.4, clear 7.8m roadway, top y = 0.0!)
-  // Supported by massive stone piers flanking |x| = 4.6..6.8 (ZERO camera obstruction!)
-  bx(-4.0, -0.72, -11.4, 4.0, -0.36, 11.2, XP.stoneD);
-  bx(-3.6, -0.36, -11.4, 3.6, -0.04, 11.2, XP.slab);
-  // Transverse weathered stone paving joints every 3.6m
-  for (let z = 9.0; z >= -10.5; z -= 3.6) {
-    bx(-3.6, -0.36, z - 0.18, 3.6, -0.04, z + 0.18, XP.joint);
-  }
-  // Broken stone bridge parapets with flood-torn gaps + glowing amber bridge lantern posts!
-  const parapetSegs: Array<[number, number]> = [[10.8, 6.4], [3.2, -2.4], [-5.2, -10.8]];
-  for (const [zA, zB] of parapetSegs) {
-    bx(-4.35, 0.0, zB, -3.65, 0.88, zA, XP.stone);
-    bx(-4.35, 0.88, zB, -3.65, 1.08, zA, XP.frost);
-    bx( 3.65, 0.0, zB,  4.35, 0.88, zA, XP.stone);
-    bx( 3.65, 0.88, zB,  4.35, 1.08, zA, XP.frost);
-  }
-  // Glowing amber stone bridge lanterns at z = +9.8, 0.0, -9.8 (both flanks, |x| = 4.15m)
-  for (const lz of [9.8, 0.0, -9.8]) {
-    for (const side of [-1, 1] as const) {
-      const lx = side * 4.25;
-      bx(lx - 0.36, 0.0, lz - 0.36, lx + 0.36, 2.25, lz + 0.36, XP.stoneL);
-      bx(lx - 0.32, 2.25, lz - 0.32, lx + 0.32, 2.95, lz + 0.32, 0xff9434, 1);
-      bx(lx - 0.45, 2.95, lz - 0.45, lx + 0.45, 3.35, lz + 0.45, XP.tileD);
-    }
-  }
-  // Giant masonry viaduct piers + broken arch stubs along the river (|x| = 4.6..6.8m -> wide open center channel!)
-  for (const pz of [24.5, 11.4, 0.0, -11.4, -22.8]) {
-    for (const side of [-1, 1] as const) {
-      const px = side * 5.6;
-      bx(px - 1.15, -2.2, pz - 1.5, px + 1.15, 0.35, pz + 1.5, XP.stoneDD);
-      bx(px - 1.00,  0.35, pz - 1.3, px + 1.00, 3.85, pz + 1.3, XP.stone);
-      bx(px - 1.20,  3.85, pz - 1.45, px + 1.20, 4.35, pz + 1.45, XP.stoneL);
-      bx(px - 1.10,  4.35, pz - 1.35, px + 1.10, 4.65, pz + 1.35, XP.snow);
-    }
-    // Underwater stone bridge arch piers visible beneath the main bridge deck
-    if (pz <= 11.4 && pz >= -11.4) {
-      bx(-4.6, -2.2, pz - 1.1, 4.6, -0.72, pz + 1.1, XP.stoneDD);
-    }
-  }
+  // Flanking distant winter mountain ridges & watchtowers framing the river valley
+  bx(-115, -3.0, zW - 28, -42, 22.0, zW - 8, 0x2a3846);
+  bx(  40, -3.0, zW - 28, 118, 20.0, zW - 8, 0x2a3846);
+  bx(-105, 22.0, zW - 24, -52, 24.0, zW - 12, 0x768b9c);
+  bx(  50, 20.0, zW - 24, 108, 22.0, zW - 12, 0x768b9c);
 
-  // 3) Dramatic Flanking Snow-Capped River Cliffs & Blazing Han Watchtower Signal Beacons (|x| = 15..34m!)
-  const cliffBlocks: Array<[number, number, number, number, number]> = [
-    [-28, -16,  18,  34, 10.5],
-    [-31, -18,  -4,  18, 13.8],
-    [-29, -16, -26,  -4, 11.4],
-    [-32, -17, -46, -26, 15.2],
-    [ 16,  29,  16,  34, 11.2],
-    [ 18,  32,  -6,  16, 14.4],
-    [ 16,  30, -28,  -6, 12.0],
-    [ 17,  33, -48, -28, 15.8],
-  ];
-  for (const [x0, x1, z0, z1, h] of cliffBlocks) {
-    // Stepped vertical cliff face (hollow river-facing shell for fast meshing!)
-    const riverFaceX = x0 < 0 ? x1 : x0;
-    const stepOut = x0 < 0 ? -1 : 1;
-    bx(riverFaceX, -2.2, z0, riverFaceX + stepOut * 3.5, h * 0.55, z1, XP.stoneDD);
-    bx(riverFaceX + stepOut * 1.4, h * 0.55, z0 + 1.0, riverFaceX + stepOut * 6.5, h, z1 - 1.0, XP.stoneD);
-    bx(riverFaceX + stepOut * 1.4, h, z0 + 1.0, riverFaceX + stepOut * 6.5, h + 0.72, z1 - 1.0, XP.snow);
-    bx(riverFaceX, h * 0.55, z0, riverFaceX + stepOut * 1.6, h * 0.55 + 0.55, z1, XP.frost);
-  }
-  // 4 Blazing Signal-Fire Watchtowers (烽火墩台) glowing orange against the icy night gorge!
-  const beacons: Array<[number, number, number]> = [
-    [-17.2, 6.2,  14.0],
-    [ 18.2, 7.6,   2.0],
-    [-17.6, 6.8, -15.0],
-    [ 17.4, 8.2, -26.0],
-  ];
-  for (const [bx0, by0, bz0] of beacons) {
-    bx(bx0 - 1.8, by0 - 3.0, bz0 - 1.8, bx0 + 1.8, by0 + 4.2, bz0 + 1.8, XP.brickD);
-    bx(bx0 - 2.1, by0 + 4.2, bz0 - 2.1, bx0 + 2.1, by0 + 4.8, bz0 + 2.1, XP.stoneL);
-    bx(bx0 - 1.1, by0 + 4.8, bz0 - 1.1, bx0 + 1.1, by0 + 6.4, bz0 + 1.1, XP.ember, 1);
-    bx(bx0 - 0.65, by0 + 5.4, bz0 - 0.65, bx0 + 0.65, by0 + 7.4, bz0 + 0.65, XP.flameL, 1);
-  }
+  return finishVoxGroup(w, 'baimenNorthDistantCity', 1.35, false);
+}
 
-  // 4) Monumental White Gate Tower Outer Fortress & Breached Water-Gate Dead Ahead (z = -41..-48m)!
-  // Grows larger every frame as Liu Bai races across the final river war-barges toward Stage 4!
-  bx(-24.0, -2.2, -46.5, -5.2, 10.4, -41.5, XP.brickD);
-  bx(  5.2, -2.2, -46.5, 24.0, 10.4, -41.5, XP.brickD);
-  // Massive open breached Water-Gate archway straight ahead (x = -5.2..+5.2, y = 0..6.8 open!)
-  bx(-5.6, 6.8, -46.5, 5.6, 10.8, -41.5, XP.brick);
-  bx(-24.0, 10.4, -46.8, 24.0, 11.1, -41.2, XP.stoneL);
-  // Crenellations along fortress curtain wall
-  for (let mx = -22; mx <= 22; mx += 3.2) {
-    if (Math.abs(mx) < 7.5) continue;
-    bx(mx - 0.8, 11.1, -42.2, mx + 0.8, 12.2, -41.2, XP.brick);
-  }
-  // 3-Storey White Gate Tower rising proudly above the Water-Gate (y = 11.0..23.5m!) with warm upper window slits
-  bx(-7.6, 11.0, -47.2, 7.6, 15.2, -42.0, XP.plasterL);
-  for (const wx of [-4.5, 0.0, 4.5]) bx(wx - 0.9, 12.2, -42.0, wx + 0.9, 13.8, -41.7, 0xffa844, 1);
-  bx(-8.8, 15.2, -47.8, 8.8, 16.0, -41.4, XP.tileD);
-  bx(-8.6, 16.0, -47.6, 8.6, 16.36, -41.6, XP.snow);
-  bx(-6.0, 16.3, -46.6, 6.0, 19.6, -42.6, XP.plasterL);
-  for (const wx of [-2.8, 2.8]) bx(wx - 0.8, 17.2, -42.6, wx + 0.8, 18.6, -42.3, 0xffb24c, 1);
-  bx(-7.2, 19.6, -47.2, 7.2, 20.4, -42.0, XP.tileD);
-  bx(-7.0, 20.4, -47.0, 7.0, 20.76, -42.2, XP.snow);
-  bx(-4.2, 20.7, -46.0, 4.2, 23.0, -43.2, XP.plasterL);
-  bx(-1.2, 21.4, -43.2, 1.2, 22.3, -42.9, 0xffbc58, 1);
-  bx(-5.4, 23.0, -46.6, 5.4, 23.8, -42.6, XP.tileD);
-  bx(-5.0, 23.8, -46.2, 5.0, 24.2, -43.0, XP.snow);
-  // Flanking fortress watch-braziers lighting the Water-Gate breach
-  for (const side of [-1, 1] as const) {
-    bx(side * 6.8 - 0.7, 11.2, -42.2, side * 6.8 + 0.7, 12.8, -41.0, XP.ember, 1);
-    bx(side * 6.8 - 0.4, 12.0, -42.0, side * 6.8 + 0.4, 13.6, -41.2, XP.flameL, 1);
-  }
+// ================================================================== Continuous Si River Water Basin (Seamless Under Zones 2, 3 & 4!)
 
-  const voxGrp = finishStageVox(w, 'baimenRiverVox', 1.45, false);
-  group.add(voxGrp);
+function buildRiverBasin(): THREE.Group {
+  const g = new THREE.Group();
+  g.name = 'baimenContinuousRiverBasin';
 
-  // Vast deep-teal far-river sea plane (160m x 160m at y = -0.56m) seamlessly extending beneath FloodWaveSheet! (1 DC)
-  const seaGeo = new THREE.PlaneGeometry(160, 160);
-  seaGeo.rotateX(-Math.PI / 2);
-  const seaMat = new THREE.MeshBasicMaterial({
-    color: new THREE.Color().setRGB(...BAIMEN_WATER_LOOK.deepColor),
-    fog: true,
-  });
-  const seaMesh = new THREE.Mesh(seaGeo, seaMat);
-  seaMesh.position.set(0, -0.58, -10);
-  seaMesh.frustumCulled = false;
-  seaMesh.userData.noBatch = true;
-  group.add(seaMesh);
+  // Deep dark riverbed spanning Zone 2 outer flanks, full Zone 3 Si River Gorge, and Zone 4 Phase-2 Island (z = +18 .. +270)
+  const bed = new THREE.Mesh(
+    new THREE.PlaneGeometry(280, 260),
+    new THREE.MeshLambertMaterial({ color: XP.bed }),
+  );
+  bed.rotation.x = -Math.PI / 2;
+  bed.position.set(0, -1.25, 146);
+  bed.receiveShadow = true;
+  bed.frustumCulled = false;
+  bed.userData.noBatch = true;
+  g.add(bed);
+
+  // Continuous deep ink-blue animated Si River surface (exact same createWaterMesh shader as Xiapi stages!)
+  const water = createWaterMesh(280, 260, XP.water, { kind: 'flood', emissive: 0x08131a, opacity: 0.90 });
+  water.position.set(0, -0.52, 146);
+  water.frustumCulled = false;
+  water.userData.noBatch = true;
+  g.add(water);
+
+  return g;
+}
+
+/** Build the complete 1-World Continuous Chase Corridor & New Phase-2 Battlefield (all 3 new zones seamlessly joined!). */
+export function buildContinuousBaimenChaseWorld(sp: ShapePlan): ContinuousBaimenWorld {
+  const root = new THREE.Group();
+  root.name = 'baimenContinuousChaseWorld';
+  root.visible = false;
+
+  const riverBasin = buildRiverBasin();
+  const zone2Street = buildZone2Street();
+  const zone3Viaduct = buildZone3Viaduct();
+
+  const zone4P2Arena = buildZone4P2Arena(sp);
+  zone4P2Arena.position.set(0, 0, P2_OFFSET_Z);
+
+  const northDistantCity = buildNorthDistantCity();
+  northDistantCity.position.set(0, 0, P2_OFFSET_Z);
+  northDistantCity.visible = false;
+
+  // Warm brazier glow centered on the new Zone 4 Ruined Bridgehead Piers (follows P2_OFFSET_Z automatically inside root!)
+  const p2BrazierLight = new THREE.PointLight(0xffa84c, 0.0, 22, 1.4);
+  p2BrazierLight.position.set(-1.0, 4.4, P2_OFFSET_Z - 12.2);
+
+  root.add(riverBasin, zone2Street, zone3Viaduct, zone4P2Arena, northDistantCity, p2BrazierLight);
 
   return {
-    group,
+    root,
+    zone2Street,
+    zone3Viaduct,
+    zone4P2Arena,
+    riverBasin,
+    northDistantCity,
+    p2BrazierLight,
     dispose: () => {
-      disposeGroupMeshes(group);
-      group.parent?.remove(group);
+      disposeObjTree(root);
+      root.parent?.remove(root);
     },
   };
 }
