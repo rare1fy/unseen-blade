@@ -99,59 +99,143 @@ const wrapAngle = (a: number) => {
 };
 const lerpAngle = (a: number, b: number, t: number) => a + wrapAngle(b - a) * clamp01(t);
 
-// Grounded Martial Wuxia Lightning Reversal Pose (Sekiro-style: crouch -> crisp parabolic leap -> mid-air slash -> grounded landing!)
+// Grounded Martial Wuxia Lightning Reversal Pose (Sekiro-style: deep crouch -> soaring 1.95m sky-bolt catch -> mid-air lightning whip-slash -> crisp Phase-2 guard!)
 const TEMPLE_REVERSAL_TRACK: CineTrack = {
   keys: [
     {
       t: 0.0,
       pose: {
-        ground: { hipDrop: 0.34, hipZ: 0.08, footLZ: 0.24, footRZ: -0.26 },
+        ground: { hipDrop: 0.44, hipZ: 0.12, footLZ: 0.30, footRZ: -0.32, splayL: 0.16, splayR: -0.16 },
         rot: {
-          hips: [0.22, -0.18, 0], spine: [0.26, -0.12, 0], chest: [0.16, -0.10, 0], head: [-0.26, 0.14, 0],
-          armR: [-0.65, 0.18, -0.28], foreR: [-0.40, 0, 0],
-          armL: [-0.42, 0.22, 0.34], foreL: [-0.62, 0, 0],
+          hips: [0.28, -0.24, 0], spine: [0.34, -0.18, 0], chest: [0.20, -0.14, 0], head: [-0.34, 0.18, 0],
+          armR: [-0.55, 0.24, -0.34], foreR: [-0.46, 0, 0],
+          armL: [-0.62, 0.30, 0.38], foreL: [-0.68, 0, 0],
         },
-        bladeAim: [-0.52, -0.65, 0.20],
+        bladeAim: [-0.52, -0.82, 0.22],
       },
     },
     {
-      t: 0.35,
+      t: 0.35, // Soaring 1.95m mid-air sky-bolt catch — BOTH arms & katana thrust skyward into the lightning!
       pose: {
         bodyPos: [0, 0.0, 0],
-        bodyRot: [-0.14, -0.24, 0],
+        bodyRot: [-0.18, -0.34, -0.08],
         rot: {
-          hips: [0, -0.22, 0], spine: [-0.20, -0.18, 0], chest: [-0.14, -0.14, 0], head: [-0.24, 0.14, 0],
-          legL: [-0.62, 0, 0.14], shinL: [0.92, 0, 0], legR: [0.32, 0, -0.14], shinR: [0.46, 0, 0],
-          armR: [-2.18, 0.22, -0.35], foreR: [-0.30, 0, 0],
-          armL: [-1.10, 0.28, 0.36], foreL: [-0.48, 0, 0],
+          hips: [0, -0.24, 0], spine: [-0.24, -0.22, -0.05], chest: [-0.18, -0.16, -0.04], head: [-0.26, 0.18, 0],
+          legL: [-0.88, 0, 0.16], shinL: [1.28, 0, 0], legR: [0.38, 0, -0.16], shinR: [0.76, 0, 0],
+          armR: [-2.48, 0.20, -0.28], foreR: [-0.22, 0, 0],
+          armL: [-1.72, 0.36, 0.34], foreL: [-0.36, 0, 0],
         },
-        bladeAim: [0.18, 1.38, -0.24],
+        bladeAim: [1.36, 0.28, -0.20],
       },
     },
     {
-      t: 0.65,
+      t: 0.62, // Explosive mid-air lightning-whip redirection slash blasting Shi Lei across the flagstones!
       pose: {
         bodyPos: [0, 0.0, 0],
-        bodyRot: [0.12, 0.22, 0.06],
+        bodyRot: [0.22, 0.46, 0.12],
         rot: {
-          hips: [0.10, 0.22, 0], spine: [0.22, 0.24, 0], chest: [0.14, 0.18, 0], head: [-0.16, -0.14, 0],
-          legL: [-0.36, 0, 0.12], shinL: [0.52, 0, 0], legR: [-0.48, 0, -0.12], shinR: [0.74, 0, 0],
-          armR: [-0.95, -0.28, -0.58], foreR: [-0.18, 0, 0],
-          armL: [-0.45, -0.20, 0.45], foreL: [-0.52, 0, 0],
+          hips: [0.12, 0.30, 0], spine: [0.26, 0.34, 0.06], chest: [0.16, 0.26, 0.05], head: [-0.20, -0.24, 0],
+          legL: [-0.45, 0, 0.14], shinL: [0.68, 0, 0], legR: [-0.74, 0, -0.14], shinR: [1.05, 0, 0],
+          armR: [-0.82, 0.58, -0.52], foreR: [-0.14, 0, 0],
+          armL: [0.32, -0.28, 0.56], foreL: [-0.46, 0, 0],
         },
-        bladeAim: [0.54, 0.35, -0.74],
+        bladeAim: [-0.28, 0.92, -0.84],
+      },
+    },
+    {
+      t: 1.0, // Crisp grounded wuxia standoff stance facing Shi Lei across the moonlit cloud-sea!
+      pose: {
+        ground: { hipDrop: 0.28, hipZ: 0.08, footLZ: 0.36, footRZ: -0.34, splayL: 0.18, splayR: -0.18 },
+        rot: {
+          hips: [0.10, 0.34, 0], spine: [0.18, 0.24, 0.03], chest: [0.08, 0.18, 0.02], head: [-0.16, -0.30, 0],
+          armL: [-0.84, 0.42, 0.30], foreL: [-0.62, 0, 0],
+          armR: [-0.52, 0.22, -0.32], foreR: [-0.36, 0, 0],
+        },
+        bladeAim: [0.16, 0.38, -0.18],
+      },
+    },
+  ],
+};
+
+// Beat 1 (K): Sharp low martial diagonal side-dash evading Shi Lei's roaring ground lightning bolt!
+const HERO_DASH_EVADE_TRACK: CineTrack = {
+  keys: [
+    {
+      t: 0.0,
+      pose: {
+        ground: { hipDrop: 0.38, hipZ: 0.10, footLZ: 0.32, footRZ: -0.30, splayL: 0.16, splayR: -0.16 },
+        rot: {
+          hips: [0.22, -0.36, 0], spine: [0.30, -0.22, -0.12], chest: [0.16, -0.18, -0.08], head: [-0.26, 0.32, 0],
+          armL: [-0.88, 0.38, 0.48], foreL: [-0.52, 0, 0],
+          armR: [0.42, 0.30, -0.44], foreR: [-0.30, 0, 0],
+        },
+        bladeAim: [-0.30, -1.55, 0.22],
+      },
+    },
+    {
+      t: 0.48,
+      pose: {
+        ground: { hipDrop: 0.44, hipZ: 0.22, footLZ: 0.46, footRZ: -0.42, toeR: 0.36, splayL: 0.20, splayR: -0.18 },
+        rot: {
+          hips: [0.28, -0.52, -0.16], spine: [0.42, -0.28, -0.20], chest: [0.24, -0.20, -0.14], head: [-0.32, 0.46, 0.12],
+          armL: [-1.18, 0.48, 0.68], foreL: [-0.28, 0, 0],
+          armR: [0.72, 0.36, -0.60], foreR: [-0.22, 0, 0],
+        },
+        bladeAim: [-0.28, -1.72, 0.34],
       },
     },
     {
       t: 1.0,
       pose: {
-        ground: { hipDrop: 0.22, hipZ: 0.06, footLZ: 0.28, footRZ: -0.28, splayL: 0.16, splayR: -0.16 },
+        ground: { hipDrop: 0.30, hipZ: 0.10, footLZ: 0.36, footRZ: -0.32, splayL: 0.16, splayR: -0.16 },
         rot: {
-          hips: [0.06, 0.44, 0], spine: [0.16, 0.26, 0.03], chest: [0.06, 0.18, 0.02], head: [-0.12, -0.34, 0],
-          armL: [0.22, -0.16, 0.38], foreL: [-0.48, 0, 0],
-          armR: [0.24, 0.40, -0.40], foreR: [-0.28, 0, 0],
+          hips: [0.14, -0.18, 0], spine: [0.22, -0.12, 0], chest: [0.12, -0.10, 0], head: [-0.18, 0.18, 0],
+          armL: [-0.94, 0.34, 0.36], foreL: [-0.46, 0, 0],
+          armR: [0.28, 0.24, -0.38], foreR: [-0.32, 0, 0],
         },
-        bladeAim: [-0.36, -1.72, 0.10],
+        bladeAim: [-0.22, -1.35, 0.18],
+      },
+    },
+  ],
+};
+
+// Act 3 (J×3): Aggressive dashing cross-cleaves splitting the 3 giant East stone Thunder-Steles inside pitch-black storm clouds!
+const HERO_STELE_CLEAVE_TRACK: CineTrack = {
+  keys: [
+    {
+      t: 0.0, // Deep coiled draw-back hoisting katana high over right shoulder
+      pose: {
+        ground: { hipDrop: 0.38, hipZ: 0.10, footLZ: 0.38, footRZ: -0.36, splayL: 0.18, splayR: -0.18 },
+        rot: {
+          hips: [0.16, -0.54, 0], spine: [0.24, -0.34, -0.06], chest: [0.14, -0.26, -0.06], head: [-0.20, 0.48, 0],
+          armR: [-2.28, -0.25, -0.38], foreR: [-0.42, 0, 0],
+          armL: [-1.15, 0.35, 0.32], foreL: [-0.52, 0, 0],
+        },
+        bladeAim: [1.18, -0.42, -0.18],
+      },
+    },
+    {
+      t: 0.46, // Explosive lunging diagonal cross-cleave slicing straight through the rune stele!
+      pose: {
+        ground: { hipDrop: 0.42, hipZ: 0.24, footLZ: 0.46, footRZ: -0.44, toeR: 0.36, splayL: 0.20, splayR: -0.18 },
+        rot: {
+          hips: [0.20, 0.52, 0.08], spine: [0.30, 0.44, 0.08], chest: [0.18, 0.36, 0.06], head: [-0.22, -0.38, 0],
+          armR: [-0.62, 0.72, -0.46], foreR: [-0.14, 0, 0],
+          armL: [0.52, -0.32, 0.56], foreL: [-0.36, 0, 0],
+        },
+        bladeAim: [-0.24, 1.05, -0.82],
+      },
+    },
+    {
+      t: 1.0, // Crisp follow-through pivoting toward the next Thunder-Stele
+      pose: {
+        ground: { hipDrop: 0.32, hipZ: 0.14, footLZ: 0.40, footRZ: -0.36, splayL: 0.16, splayR: -0.16 },
+        rot: {
+          hips: [0.14, 0.24, 0], spine: [0.22, 0.18, 0.04], chest: [0.12, 0.14, 0.04], head: [-0.16, -0.18, 0],
+          armR: [-1.42, 0.18, -0.38], foreR: [-0.34, 0, 0],
+          armL: [-0.74, 0.26, 0.42], foreL: [-0.48, 0, 0],
+        },
+        bladeAim: [0.68, 0.18, -0.36],
       },
     },
   ],
@@ -162,37 +246,37 @@ const HERO_DART_STANCE_TRACK: CineTrack = {
     {
       t: 0.0,
       pose: {
-        ground: { hipDrop: 0.28, hipZ: 0.08, footLZ: 0.34, footRZ: -0.30, splayL: 0.16, splayR: -0.16 },
+        ground: { hipDrop: 0.32, hipZ: 0.08, footLZ: 0.38, footRZ: -0.34, splayL: 0.18, splayR: -0.18 },
         rot: {
-          hips: [0.10, -0.44, 0], spine: [0.18, -0.22, 0], chest: [0.10, -0.16, 0], head: [-0.14, 0.36, 0],
-          armL: [-1.32, 0.44, 0.42], foreL: [-0.36, 0, 0],
-          armR: [0.42, 0.30, -0.36], foreR: [-0.30, 0, 0],
+          hips: [0.14, -0.52, 0], spine: [0.22, -0.28, 0], chest: [0.12, -0.22, 0], head: [-0.18, 0.44, 0],
+          armL: [-1.38, 0.54, 0.46], foreL: [-0.44, 0, 0],
+          armR: [0.52, 0.34, -0.44], foreR: [-0.30, 0, 0],
         },
-        bladeAim: [-0.34, -1.52, 0.16],
+        bladeAim: [-0.36, -1.58, 0.20],
       },
     },
     {
-      t: 0.5, // Crisp wuxia dart-whip follow-through leaning forward with outstretched knife-hand!
+      t: 0.46, // Crisp wuxia dart-whip follow-through leaning hard forward with outstretched knife-hand!
       pose: {
-        ground: { hipDrop: 0.32, hipZ: 0.14, footLZ: 0.38, footRZ: -0.34, toeR: 0.28, splayL: 0.16, splayR: -0.16 },
+        ground: { hipDrop: 0.38, hipZ: 0.18, footLZ: 0.44, footRZ: -0.38, toeR: 0.34, splayL: 0.18, splayR: -0.18 },
         rot: {
-          hips: [0.14, 0.24, 0], spine: [0.22, 0.26, 0.04], chest: [0.12, 0.22, 0.04], head: [-0.16, -0.22, 0],
-          armL: [-1.58, -0.28, 0.18], foreL: [-0.12, 0, 0],
-          armR: [0.58, 0.24, -0.44], foreR: [-0.28, 0, 0],
+          hips: [0.18, 0.38, 0], spine: [0.28, 0.36, 0.06], chest: [0.16, 0.28, 0.06], head: [-0.20, -0.32, 0],
+          armL: [-1.72, -0.32, 0.14], foreL: [-0.08, 0, 0],
+          armR: [0.68, 0.32, -0.52], foreR: [-0.24, 0, 0],
         },
-        bladeAim: [-0.46, -1.35, 0.20],
+        bladeAim: [-0.48, -1.42, 0.26],
       },
     },
     {
       t: 1.0,
       pose: {
-        ground: { hipDrop: 0.26, hipZ: 0.06, footLZ: 0.32, footRZ: -0.28, splayL: 0.14, splayR: -0.14 },
+        ground: { hipDrop: 0.30, hipZ: 0.08, footLZ: 0.36, footRZ: -0.32, splayL: 0.16, splayR: -0.16 },
         rot: {
-          hips: [0.08, -0.36, 0], spine: [0.14, -0.18, 0], chest: [0.08, -0.14, 0], head: [-0.10, 0.32, 0],
-          armL: [-1.15, 0.40, 0.35], foreL: [-0.45, 0, 0],
-          armR: [0.35, 0.28, -0.34], foreR: [-0.32, 0, 0],
+          hips: [0.12, -0.42, 0], spine: [0.18, -0.22, 0], chest: [0.10, -0.18, 0], head: [-0.14, 0.36, 0],
+          armL: [-1.22, 0.46, 0.38], foreL: [-0.48, 0, 0],
+          armR: [0.42, 0.30, -0.38], foreR: [-0.32, 0, 0],
         },
-        bladeAim: [-0.34, -1.52, 0.16],
+        bladeAim: [-0.34, -1.52, 0.18],
       },
     },
   ],
@@ -295,7 +379,7 @@ export interface TempleT2RouteSample {
   dist: number;
   airborne: boolean;
   zone: 1 | 2 | 3 | 4;
-  mode: 'pushoff' | 'sprint' | 'dart_stance' | 'reversal' | 'standoff';
+  mode: 'pushoff' | 'dash_evade' | 'sprint' | 'dart_stance' | 'stele_cleave' | 'reversal' | 'standoff';
   modeU: number;
 }
 
@@ -336,18 +420,18 @@ function evalHeroT2Route(t: number): TempleT2RouteSample {
     return { x: -1.8, y: 0.0, z: 3.0, yaw: Math.PI + 0.14, speed: 0, dist: 0, airborne: false, zone: 1, mode: 'pushoff', modeU: clamp01(t / 2.25) };
   }
   if (t < T_ACT2_DARTS) {
-    const u = clamp01((t - 2.25) / 1.05);
+    const u = clamp01((t - 2.25) / (T_ACT2_DARTS - 2.25));
     const dash = Math.sin(u * Math.PI);
     return {
-      x: lerp(-1.8, -3.5, dash),
+      x: lerp(-1.8, -3.7, dash),
       y: 0.0,
-      z: lerp(3.0, 2.2, u),
-      yaw: Math.PI - dash * 0.32,
-      speed: dash > 0.1 ? 7.8 : 0,
-      dist: u * 3.4,
+      z: lerp(3.0, 2.0, u),
+      yaw: Math.PI - dash * 0.42,
+      speed: dash > 0.1 ? 8.4 : 0,
+      dist: u * 4.2,
       airborne: false,
       zone: 1,
-      mode: dash > 0.2 ? 'sprint' : 'pushoff',
+      mode: 'dash_evade',
       modeU: u,
     };
   }
@@ -357,54 +441,54 @@ function evalHeroT2Route(t: number): TempleT2RouteSample {
     if (t < 4.35) {
       const u = smooth((t - T_ACT2_DARTS) / 0.75);
       const x = lerp(-1.8, -2.0, u);
-      const z = lerp(2.2, 0.8, u);
-      return { x, y: 0.0, z, yaw: Math.atan2(-7.8 - x, -1.2 - z), speed: 4.6, dist: 3.4 + u * 2.0, airborne: false, zone: 2, mode: 'sprint', modeU: u };
+      const z = lerp(2.0, 0.8, u);
+      return { x, y: 0.0, z, yaw: Math.atan2(-7.8 - x, -1.2 - z), speed: 5.2, dist: 4.2 + u * 2.2, airborne: false, zone: 2, mode: 'sprint', modeU: u };
     }
     const u = clamp01((t - 4.35) / (T_ACT3_PILLARS - 4.35));
     const z = lerp(0.8, -2.6, smooth(u));
-    const x = -2.0 - Math.sin(u * Math.PI) * 0.35;
+    const x = -2.0 - Math.sin(u * Math.PI) * 0.45;
     const aimYaw = Math.atan2(-7.8 - x, -1.8 - z);
-    return { x, y: 0.0, z, yaw: aimYaw, speed: 1.4, dist: 5.4 + u * 3.4, airborne: false, zone: 2, mode: 'dart_stance', modeU: u };
+    return { x, y: 0.0, z, yaw: aimYaw, speed: 1.6, dist: 6.4 + u * 3.6, airborne: false, zone: 2, mode: 'dart_stance', modeU: u };
   }
 
   // Act 3 (7.60..11.80s): MECHANIC #2 (INSIDE PITCH-BLACK CLOUDS!) — Sprint across altar to East flank & J×3 close-range dash-slashes splitting 3 stone Thunder-Steles!
   if (t < T_CLOUD_BREAK) {
     if (t < 8.45) {
       const u = smooth((t - T_ACT3_PILLARS) / 0.85);
-      const x = lerp(-2.0, 4.4, u);
+      const x = lerp(-2.0, 4.9, u);
       const z = lerp(-2.6, 1.4, u);
-      return { x, y: 0.0, z, yaw: Math.atan2(4.4 - (-2.0), 1.4 - (-2.6)), speed: 8.6, dist: 8.8 + u * 7.5, airborne: false, zone: 3, mode: 'sprint', modeU: u };
+      return { x, y: 0.0, z, yaw: Math.atan2(4.9 - (-2.0), 1.4 - (-2.6)), speed: 9.2, dist: 10.0 + u * 8.0, airborne: false, zone: 3, mode: 'sprint', modeU: u };
     }
     const u = clamp01((t - 8.45) / (T_CLOUD_BREAK - 8.45));
-    const x = 4.4 + Math.sin(u * Math.PI * 2) * 0.55;
-    const z = lerp(1.4, -4.6, smooth(u));
-    const facePillarYaw = Math.atan2(7.5 - x, -0.8);
-    return { x, y: 0.0, z, yaw: lerpAngle(Math.PI, facePillarYaw, 0.65), speed: 6.2, dist: 16.3 + u * 6.5, airborne: false, zone: 3, mode: 'sprint', modeU: u };
+    const x = 4.9 + Math.sin(u * Math.PI * 3) * 0.65;
+    const z = lerp(1.4, -5.0, smooth(u));
+    const facePillarYaw = Math.atan2(7.5 - x, -0.6);
+    return { x, y: 0.0, z, yaw: lerpAngle(Math.PI, facePillarYaw, 0.72), speed: 6.8, dist: 18.0 + u * 7.2, airborne: false, zone: 3, mode: 'stele_cleave', modeU: u };
   }
 
   // Act 4A (11.80..12.20s): Hard cloud-top brake sprint back to center-west showdown mark (-2.6, 0, +0.6)!
   if (t < T_REVERSAL_START) {
     const u = smooth((t - T_CLOUD_BREAK) / (T_REVERSAL_START - T_CLOUD_BREAK));
-    const x = lerp(4.4, hxEnd, u);
-    const z = lerp(-4.6, hzEnd, u);
+    const x = lerp(4.9, hxEnd, u);
+    const z = lerp(-5.0, hzEnd, u);
     return {
       x, y: 0.0, z,
-      yaw: u < 0.65 ? Math.atan2(hxEnd - 4.4, hzEnd - (-4.6)) : lerpAngle(Math.atan2(hxEnd - 4.4, hzEnd - (-4.6)), faceBossYaw, (u - 0.65) / 0.35),
-      speed: 8.2, dist: 22.8 + u * 5.0, airborne: false, zone: 4, mode: 'sprint', modeU: u,
+      yaw: u < 0.65 ? Math.atan2(hxEnd - 4.9, hzEnd - (-5.0)) : lerpAngle(Math.atan2(hxEnd - 4.9, hzEnd - (-5.0)), faceBossYaw, (u - 0.65) / 0.35),
+      speed: 8.6, dist: 25.2 + u * 5.2, airborne: false, zone: 4, mode: 'sprint', modeU: u,
     };
   }
 
-  // Act 4B (12.20..14.70s): MECHANIC #3 — Grounded Wuxia Leap Lightning Reversal (Sekiro-style 1.85m parabolic leap apex right over 12.60..13.85s, landing crisply on boots!)
+  // Act 4B (12.20..14.70s): MECHANIC #3 — Grounded Wuxia Leap Lightning Reversal (Sekiro-style 1.95m parabolic leap apex right over 12.60..13.90s, landing crisply on boots!)
   if (t < T_FREEZE_START) {
     const ru = clamp01((t - T_REVERSAL_START) / (T_FREEZE_START - T_REVERSAL_START));
     let leapY = 0;
     let airborne = false;
     if (ru >= 0.05 && ru <= 0.78) {
       const lu = (ru - 0.05) / 0.73;
-      leapY = Math.sin(lu * Math.PI) * 1.85;
+      leapY = Math.sin(lu * Math.PI) * 1.95;
       airborne = lu > 0.05 && lu < 0.95;
     }
-    return { x: hxEnd, y: leapY, z: hzEnd, yaw: faceBossYaw, speed: 0, dist: 27.8, airborne, zone: 4, mode: 'reversal', modeU: ru };
+    return { x: hxEnd, y: leapY, z: hzEnd, yaw: faceBossYaw, speed: 0, dist: 30.4, airborne, zone: 4, mode: 'reversal', modeU: ru };
   }
 
   // Act 4C (14.70..17.20s): Iconic Ultra-Low Moonlit Cloud-Sea Hero Standoff -> Phase-2!
@@ -738,15 +822,15 @@ export class TempleT2Runner {
       };
     }
 
-    // Shot 6 (11.80..14.70s): Cloud Breakout + Ultra-Low Diagonal Hero Shot framing BOTH leaping Liu Bai (left-third) & skidding grounded Shi Lei (right-third) against starry moonlit cloud sea!
+    // Shot 6 (11.80..14.70s): Cloud Breakout + Ultra-Low Diagonal Hero Shot framing BOTH leaping Liu Bai (left-third, tracking her 1.95m soaring apex!) & skidding grounded Shi Lei (right-third) against starry moonlit cloud sea!
     if (t < T_FREEZE_START) {
       const u = smooth((t - T_CLOUD_BREAK) / (T_FREEZE_START - T_CLOUD_BREAK));
       const revPulse = t >= T_REVERSAL_START && t <= 14.35 ? Math.sin(clamp01((t - T_REVERSAL_START) / 2.15) * Math.PI) : 0;
       const zK = Math.max(sk, revPulse * 0.86);
       return {
-        base: [lerp(0.8, -0.45, u) - zK * 0.35, lerp(1.35, 0.94, u) - zK * 0.08, lerp(8.4, 8.0, u) - zK * 1.15],
-        look: [lerp(0.1, 0.0, u), lerp(1.55, 2.25, zK), lerp(-2.2, -1.6, u)],
-        fov: lerp(48, 45, u) - zK * 9,
+        base: [lerp(0.8, -0.45, u) - zK * 0.35, lerp(1.35, 0.96, u) - zK * 0.06, lerp(8.6, 8.2, u) - zK * 0.95],
+        look: [lerp(0.1, -0.25, u), lerp(1.55, 2.25, zK) + h.y * 0.42, lerp(-2.2, -1.5, u)],
+        fov: lerp(49, 46, u) - zK * 6,
       };
     }
 
@@ -894,10 +978,8 @@ export class TempleT2Runner {
       if (qteMode !== null) this.qte.setDebugMode(qteMode);
     }
 
-    this.host.setHeroScriptPose(() => {
-      const ha = this.host.heroActor();
-      if (ha) this.applyHeroPose(ha, this.lastHeroSample, this.shiftT, this.frozenShiftT !== null);
-    });
+    // Drive hero bones directly every frame inside updateVisuals() (runs AFTER h.a.update(dt) & immune to external scriptPose=null wipes!).
+    this.host.setHeroScriptPose(null);
 
     this.startCineShot();
     this.host.onBossShout?.('cangtian', 1.3);
@@ -1315,10 +1397,17 @@ export class TempleT2Runner {
     if (r.mode === 'pushoff') {
       clipId = 't2_pushoff'; blendDur = 0.07;
       sampleCineTrack(hero, CHASE_PUSHOFF_TRACK, clamp01(r.modeU), this.heroWork);
+    } else if (r.mode === 'dash_evade') {
+      clipId = 't2_dash'; blendDur = 0.05;
+      sampleCineTrack(hero, HERO_DASH_EVADE_TRACK, clamp01(r.modeU), this.heroWork);
     } else if (r.mode === 'dart_stance') {
-      clipId = 't2_dart'; blendDur = 0.06;
-      const throwU = this.dartThrowTimer > 0 ? clamp01(1.0 - this.dartThrowTimer / 0.34) : 0;
+      clipId = 't2_dart'; blendDur = 0.05;
+      const throwU = this.dartThrowTimer > 0 ? clamp01(1.0 - this.dartThrowTimer / 0.34) : ((r.modeU * 3.0) % 1.0);
       sampleCineTrack(hero, HERO_DART_STANCE_TRACK, throwU, this.heroWork);
+    } else if (r.mode === 'stele_cleave') {
+      clipId = 't2_cleave'; blendDur = 0.04;
+      const cleaveU = this.actionSlashTimer > 0 ? clamp01(1.0 - this.actionSlashTimer / 0.30) : ((r.modeU * 3.0) % 1.0);
+      sampleCineTrack(hero, HERO_STELE_CLEAVE_TRACK, cleaveU, this.heroWork);
     } else if (r.mode === 'reversal') {
       clipId = 't2_reversal'; blendDur = 0.05;
       sampleCineTrack(hero, TEMPLE_REVERSAL_TRACK, clamp01(r.modeU), this.heroWork);
@@ -1499,11 +1588,16 @@ export class TempleT2Runner {
     hp.set(hr.x, 0, hr.z);
     const ha = this.host.heroActor();
     if (ha) {
+      if (ha.act) { ha.act.cancel(); ha.act = null; }
+      ha.body.scale.set(1, 1, 1);
+      ha.off.set(0, 0, 0);
+      ha.root.visible = true;
       ha.home.set(hr.x, 0, hr.z);
       ha.root.position.set(hr.x, 0, hr.z);
       ha.yaw = hr.yaw;
       ha.root.rotation.y = hr.yaw;
-      if (this.frozenShiftT !== null) this.applyHeroPose(ha, hr, t, true);
+      // Apply full-body martial choreography directly EVERY frame (runs after h.a.update(dt) & immune to external scriptPose=null wipes!).
+      this.applyHeroPose(ha, hr, t, this.frozenShiftT !== null);
     }
 
     const br = evalBossT2Route(t, this.reversalMashCount);
