@@ -622,12 +622,13 @@ export class TempleT2Runner {
       };
     }
     if (t < T_ALTAR_ARRIVE) {
-      const slideK = t >= 2.95 && t <= 3.90 ? Math.sin(clamp01((t - 2.95) / 0.95) * Math.PI) : 0;
+      const slideK = t >= 2.95 && t <= 4.30 ? Math.sin(clamp01((t - 2.95) / 1.35) * Math.PI) : 0;
+      const cliffLift = t >= 14.20 && t <= 16.40 ? Math.sin(clamp01((t - 14.20) / 2.20) * Math.PI) * 1.45 : 0;
       const sideBias = Math.max(-1.65, Math.min(1.65, -h.x * 0.22 + (1 - Math.min(1, Math.abs(h.x) / 3.0)) * 1.15));
-      // Smooth low-to-high upward pursuit camera (always >= 5.5m behind hero, tilted UP toward ascending Shi Lei & clouds!)
+      // Smooth low-to-high upward pursuit camera (dips cleanly under crossbeam at 3.0..4.3s & cranes over south cliff lip at 14.2..16.4s!)
       return {
-        base: [h.x + sideBias, h.y + 1.85 - slideK * 0.72, h.z + 5.65],
-        look: [h.x * 0.85, h.y + 2.35 - slideK * 0.35, h.z - 8.2],
+        base: [h.x + sideBias, h.y + 1.85 - slideK * 0.68 + cliffLift, h.z + 5.65],
+        look: [h.x * 0.85, h.y + 2.35 - slideK * 0.30 + cliffLift * 0.45, h.z - 8.2],
         fov: 58 + slideK * 5,
       };
     }
@@ -979,8 +980,8 @@ export class TempleT2Runner {
       const baseY = templeZone1FloorY(-11.5);
       this.hazardBatch.pushTilted(0.0, baseY + 0.28, -11.5, 1.35, 0.28, 0.58, 0, 0, 0, 0x4a5244, 0xff9a38, 0x222620);
     }
-    // (B) Zone 1 ★ Plummeting Charred Temple Crossbeam @ z = -20.5 on LEVEL terrace (baseY = 4.25m -> slams down to beamBottom = baseY + 2.02m = 6.27m at t = 3.38s!)
-    if (t >= 2.35 && t <= 4.60) {
+    // (B) Zone 1 ★ Plummeting Charred Temple Crossbeam @ z = -20.5 on LEVEL terrace (shatters behind Liu Bai at t=3.92s so trailing camera NEVER clips through it!)
+    if (t >= 2.35 && t <= 3.92) {
       const baseY = templeZone1FloorY(-20.5);
       const f = clamp01((t - 2.68) / 0.70);
       const drop = f * f;
