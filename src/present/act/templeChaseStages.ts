@@ -410,6 +410,64 @@ function addOrnateBronzeBell(B: CellBx, cx: number, yBot: number, cz: number, rC
   }
 }
 
+/** Uprooted earth-and-bedrock underside for the rising stone altar (~3.4..5.2m thick with soil strata, protruding stone blocks & dangling broken tree roots so the floating BOTTOM reads unmistakably in mid-air!). */
+function addUprootedAltarUnderside(B: CellBx, x0: number, z0: number, x1: number, z1: number, yTop: number) {
+  const SOIL_A = 0x4b3626;
+  const SOIL_B = 0x39271b;
+  const ROOT_A = 0x563924;
+  const ROOT_B = 0x3b2517;
+  // Layer 1 (0..1.1m below deck): coursed weathered Han stone foundation
+  B(x0, yTop - 4, z0, x1, yTop - 1, z1, HC.stoneD);
+  B(x0 + 1, yTop - 8, z0 + 1, x1 - 1, yTop - 5, z1 - 1, HC.stoneDD);
+  // Layer 2 (1.1..2.4m below deck): torn subsoil & bedrock strata stepping inward unevenly
+  const inset2 = Math.min(4, Math.floor((x1 - x0) * 0.12));
+  const inset2z = Math.min(4, Math.floor((z1 - z0) * 0.12));
+  B(x0 + inset2, yTop - 14, z0 + inset2z, x1 - inset2, yTop - 9, z1 - inset2z, SOIL_A);
+  const inset3 = Math.min(9, Math.floor((x1 - x0) * 0.22));
+  const inset3z = Math.min(9, Math.floor((z1 - z0) * 0.22));
+  if (x0 + inset3 + 3 < x1 - inset3 && z0 + inset3z + 3 < z1 - inset3z) {
+    B(x0 + inset3, yTop - 21, z0 + inset3z, x1 - inset3, yTop - 15, z1 - inset3z, SOIL_B);
+  }
+  // Layer 3 (2.4..3.8m below deck): jagged tapered central bedrock keel
+  const inset4 = Math.min(16, Math.floor((x1 - x0) * 0.34));
+  const inset4z = Math.min(16, Math.floor((z1 - z0) * 0.34));
+  if (x0 + inset4 + 3 < x1 - inset4 && z0 + inset4z + 3 < z1 - inset4z) {
+    B(x0 + inset4, yTop - 28, z0 + inset4z, x1 - inset4, yTop - 22, z1 - inset4z, HC.stoneDD);
+  }
+  // Irregular protruding rock chunks & earth clods hanging around the sheared perimeter & underside
+  const stepX = 9;
+  for (let rx = x0 + 3; rx <= x1 - 3; rx += stepX) {
+    const h = Math.abs((rx * 17 + z0 * 31) % 11);
+    const dropN = 13 + (h % 8);
+    const dropS = 12 + ((h * 3 + 2) % 8);
+    // North edge clods & protruding stones (highly visible in North Promontory height shots!)
+    B(rx - 2, yTop - dropN, z0 + 1, rx + 2, yTop - 6, z0 + 5, (h & 1) ? SOIL_B : HC.stoneDD);
+    if (h % 3 !== 0) {
+      // Dangling broken tree root tendrils hanging below the North underside!
+      const rootLen = 8 + (h % 11);
+      B(rx, yTop - dropN - rootLen, z0 + 2, rx + 1, yTop - dropN, z0 + 3, (h & 2) ? ROOT_A : ROOT_B);
+      if (rootLen > 12) {
+        B(rx + 1, yTop - dropN - rootLen + 3, z0 + 1, rx + 2, yTop - dropN - 4, z0 + 2, ROOT_B);
+      }
+    }
+    // South edge clods & roots
+    B(rx - 2, yTop - dropS, z1 - 5, rx + 2, yTop - 6, z1 - 1, (h & 1) ? SOIL_A : HC.stoneDD);
+    if (h % 2 === 0) {
+      B(rx, yTop - dropS - 7 - (h % 7), z1 - 3, rx + 1, yTop - dropS, z1 - 2, ROOT_A);
+    }
+  }
+  for (let rz = z0 + 5; rz <= z1 - 5; rz += 10) {
+    const h = Math.abs((rz * 23 + x0 * 13) % 11);
+    const drop = 13 + (h % 8);
+    B(x0 + 1, yTop - drop, rz - 2, x0 + 5, yTop - 6, rz + 2, (h & 1) ? SOIL_B : HC.stoneDD);
+    B(x1 - 5, yTop - drop, rz - 2, x1 - 1, yTop - 6, rz + 2, (h & 1) ? SOIL_A : HC.stoneDD);
+    if (h % 3 === 1) {
+      B(x0 + 2, yTop - drop - 8 - (h % 6), rz, x0 + 3, yTop - drop, rz + 1, ROOT_A);
+      B(x1 - 3, yTop - drop - 7 - (h % 7), rz, x1 - 2, yTop - drop, rz + 1, ROOT_B);
+    }
+  }
+}
+
 /** Organic layered geological mountain rock cliff skirt (stepped ochre/slate strata + vertical clefts, zero flat smooth boxes!). */
 function addLayeredCliffSkirt(B: CellBx, x0: number, z0: number, x1: number, z1: number, yTop: number, depthCells: number) {
   const strata = [HC.stoneD, HC.stoneDD, HC.earthD, HC.stoneD, HC.stoneDD, HC.char];
@@ -792,10 +850,10 @@ function buildZone4ClifftopAltar(): THREE.Group {
   const yTopCell = G(Y) - 1;
 
   // 1) All Walkable Clifftop Sky-Altar Stone Decks matching P2_TEMPLE_CLIFF_LAYOUT.dryRects 1:1
-  //    with organic multi-strata geological cliff rock skirts + staggered weathered Han courtyard flagstones!
+  //    with uprooted earth-and-bedrock underside (hanging roots, dirt strata, rock clumps) + staggered weathered Han courtyard flagstones!
   for (const r of P2_TEMPLE_CLIFF_LAYOUT.dryRects) {
     const x0 = G(r.x0), x1 = G(r.x1), z0 = G(Z + r.z0), z1 = G(Z + r.z1);
-    addLayeredCliffSkirt(B, x0, z0, x1, z1, yTopCell, 88);
+    addUprootedAltarUnderside(B, x0, z0, x1, z1, yTopCell);
     paveHanFlagstones(w, x0 + 1, x1 - 1, z0 + 1, z1 - 1, yTopCell, 10, 8);
     // Weathered stone cliff coping kerb flush along outer cliff edge
     B(x0, yTopCell, z0, x1, yTopCell, z0 + 1, HC.stoneL);

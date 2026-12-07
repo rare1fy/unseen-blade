@@ -143,8 +143,8 @@ function makeTempleVistaMat(): THREE.ShaderMaterial {
       uAmbSky: { value: new THREE.Vector3(0.068, 0.074, 0.092) },
       uAmbGround: { value: new THREE.Vector3(0.24, 0.095, 0.020) },
       uValleyY: { value: TEMPLE_VALLEY_Y },
-      uHazeStart: { value: 42.0 },
-      uHazeDensity: { value: 0.0068 },
+      uHazeStart: { value: 26.0 },
+      uHazeDensity: { value: 0.0082 },
       uFootMistAmt: { value: 0.68 },
     },
   });
@@ -360,11 +360,11 @@ export function buildTempleVista(c: Ctx, seed: number) {
       return;
     }
     destS(cx - hw, y0, cz - hd, cx + hw, y0 + h, cz + hd, wallC, wallC);
-    destS(cx - hw - 0.4, y0 + h, cz - hd - 0.4, cx + hw + 0.4, y0 + h + 0.65, cz + hd + 0.4, roofC, state === 'burning' ? rimC : roofC);
-    destS(cx - hw * 0.55, y0 + h + 0.65, cz - hd * 0.55, cx + hw * 0.55, y0 + h + 1.25, cz + hd * 0.55, roofC, roofC);
+    destS(cx - hw - 0.3, y0 + h, cz - hd - 0.3, cx + hw + 0.3, y0 + h + 0.42, cz + hd + 0.3, roofC, state === 'burning' ? rimC : roofC);
+    destS(cx - hw * 0.55, y0 + h + 0.42, cz - hd * 0.55, cx + hw * 0.55, y0 + h + 0.76, cz + hd * 0.55, roofC, roofC);
     if (state === 'burning') {
-      destG(cx - hw * 0.5, y0 + h + 0.45, cz - hd * 0.3, cx + hw * 0.4, y0 + h + 1.35, cz + hd * 0.3, 0xe87830, 0xffd27a);
-      destG(cx - hw * 0.3, y0 + 0.3, cz + hd - 0.05, cx + hw * 0.3, y0 + h * 0.65, cz + hd + 0.14, 0xc8482c, 0xf08a3c);
+      destG(cx - hw * 0.5, y0 + h + 0.32, cz - hd * 0.3, cx + hw * 0.4, y0 + h + 0.88, cz + hd * 0.3, 0xe87830, 0xffd27a);
+      destG(cx - hw * 0.3, y0 + 0.25, cz + hd - 0.05, cx + hw * 0.3, y0 + h * 0.62, cz + hd + 0.14, 0xc8482c, 0xf08a3c);
     } else {
       // Warm cozy lantern-lit cottage windows & doorway (human scale reference in the dark valley!)
       destG(cx - hw * 0.55, y0 + h * 0.32, cz + hd - 0.04, cx - hw * 0.18, y0 + h * 0.68, cz + hd + 0.12, 0xe69838, 0xffdc80);
@@ -372,9 +372,36 @@ export function buildTempleVista(c: Ctx, seed: number) {
       destG(cx - hw * 0.18, y0 + 0.12, cz + hd - 0.04, cx + hw * 0.18, y0 + h * 0.52, cz + hd + 0.10, 0xd47e2c, 0xf5b856);
     }
   };
-  addSmallCottage(addNS, addNG, -28.0, valleyY + 0.15, -24.5, 3.2, 2.0, 2.2, 'burning', 0);
-  addSmallCottage(addNS, addNG,  29.0, valleyY + 0.15, -25.2, 3.4, 2.1, 2.3, 'collapsed', 0);
-  addSmallCottage(addNS, addNG, -36.5, valleyY + 0.15, -27.5, 2.4, 1.7, 1.8, 'lit', 0.04);
+  const addSmallTree = (
+    destS: typeof addNS,
+    tx: number, y0: number, tz: number, h: number, seedN: number,
+  ) => {
+    const trunkC = 0x3b281c;
+    const leafDark = (seedN & 1) ? 0x1b2d20 : 0x223626;
+    const leafTop  = (seedN & 1) ? 0x2a4430 : 0x314e36;
+    const trunkH = h * 0.34;
+    const r1 = h * 0.30;
+    const r2 = h * 0.21;
+    const r3 = h * 0.12;
+    destS(tx - 0.22, y0, tz - 0.22, tx + 0.22, y0 + trunkH, tz + 0.22, trunkC, trunkC);
+    destS(tx - r1, y0 + trunkH, tz - r1, tx + r1, y0 + trunkH + h * 0.28, tz + r1, leafDark, leafTop);
+    destS(tx - r2, y0 + trunkH + h * 0.28, tz - r2, tx + r2, y0 + trunkH + h * 0.52, tz + r2, leafDark, leafTop);
+    destS(tx - r3, y0 + trunkH + h * 0.52, tz - r3, tx + r3, y0 + h, tz + r3, leafTop, leafTop);
+  };
+  addSmallCottage(addNS, addNG, -28.0, valleyY + 0.15, -24.5, 1.9, 1.3, 1.5, 'burning', 0);
+  addSmallCottage(addNS, addNG,  29.0, valleyY + 0.15, -25.2, 2.0, 1.3, 1.5, 'collapsed', 0);
+  addSmallCottage(addNS, addNG, -36.5, valleyY + 0.15, -27.5, 1.8, 1.2, 1.4, 'lit', 0.04);
+  // Temple bluff & courtyard perimeter cypress/pine trees (crisp real-scale trees visible during liftoff & height shots!)
+  const nearTrees: ReadonlyArray<readonly [number, number, number, number]> = [
+    [-19.5, -0.08, -11.5, 4.4], [-22.8, -0.08, -8.2, 3.8], [-17.4, -0.08, -15.2, 4.1],
+    [ 19.2, -0.08, -11.2, 4.3], [ 22.5, -0.08, -7.8, 3.9], [-24.5, valleyY + 0.15, -20.5, 3.8],
+    [-18.8, valleyY + 0.15, -23.0, 4.2], [-14.2, valleyY + 0.15, -26.5, 3.6], [ -9.5, valleyY + 0.15, -24.0, 4.0],
+    [ 16.5, valleyY + 0.15, -23.5, 3.9], [ 21.8, valleyY + 0.15, -21.0, 4.2],
+  ];
+  for (let ti = 0; ti < nearTrees.length; ti++) {
+    const [tx, ty, tz, th] = nearTrees[ti];
+    addSmallTree(addNS, tx, ty, tz, th, ti);
+  }
   // Crisp pinpoint lantern & floating ember dots behind the hall & along the valley edge (distinct single-point HDR highlights for octagonal bokeh!)
   const bluffLanterns: ReadonlyArray<readonly [number, number, number]> = [
     [-16.5, valleyY + 2.6, -24.0],
@@ -458,6 +485,19 @@ export function buildTempleVista(c: Ctx, seed: number) {
     if (v.kind === 'cottage') addSmallCottage(addMS, addMG, v.x, valleyY + 0.22, v.z, v.hw, v.hd, v.h, v.state, v.haze);
     else if (v.kind === 'watchtower') addWatchtower(v.x, v.z, v.h, v.state, v.haze);
     else addWindmill(v.x, v.z, v.state, v.haze);
+  }
+  // Real-scale village & roadside tree groves across the valley (scale cues beside houses & wheatfield bunds!)
+  const midTrees: ReadonlyArray<readonly [number, number, number]> = [
+    [-21.5, -29.0, 3.8], [-27.2, -29.5, 4.1], [-33.5, -26.0, 3.6], [-39.0, -33.5, 4.2],
+    [-45.5, -31.0, 3.9], [-52.0, -38.0, 4.3], [-58.5, -32.0, 3.7], [-31.0, -45.5, 4.0],
+    [-38.5, -48.0, 4.2], [-49.5, -49.0, 3.8], [-65.0, -44.0, 4.1], [-75.0, -52.0, 4.3],
+    [-81.0, -58.0, 3.9], [-61.5, -62.0, 4.0], [-22.0, -56.0, 3.8], [-14.0, -46.0, 4.1],
+    [ -6.5, -38.0, 3.7], [  5.5, -36.0, 3.9], [ 18.5, -30.0, 4.0], [ 25.0, -31.5, 3.7],
+    [ 33.5, -25.0, 4.1], [ 41.0, -30.5, 3.8], [ 28.5, -44.0, 4.2], [ 36.5, -49.0, 3.9],
+  ];
+  for (let ti = 0; ti < midTrees.length; ti++) {
+    const [tx, tz, th] = midTrees[ti];
+    addSmallTree(addMS, tx, valleyY + 0.22, tz, th, ti + 3);
   }
 
   // 4) Far-edge horizon hills at z = -205..-216m intentionally omitted: beyond the fire-sea horizon they previously

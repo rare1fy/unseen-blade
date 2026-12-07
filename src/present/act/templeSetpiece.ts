@@ -3837,26 +3837,27 @@ export class TempleSetpiece {
     }
     this.fieldSparks.update(s.dt);
 
-    // 4) Sync valley atmospheric perspective (lighter haze during 2..8.5s so ground hall/wheatfield/villages/river read clearly from 15..60m!)
+    // 4) Sync valley atmospheric perspective (cool smoky blue-grey air between floating platform & distant valley -> visibly hazier & bluer at 8.4s than 5.4s!)
     const sm = vc.skyMood;
     const p1W = clamp01(1.0 - sm);
     const clW = 1.0 - Math.min(1.0, Math.abs(sm - 1.0));
     const topW = clamp01(sm - 1.0);
-    const hR = 0.022 * p1W + 0.018 * clW + 0.024 * topW;
-    const hG = 0.016 * p1W + 0.024 * clW + 0.036 * topW;
-    const hB = 0.014 * p1W + 0.034 * clW + 0.056 * topW;
+    const altCool = smooth((s.riseDist - 12.0) / 54.0);
+    const hR = (0.024 + 0.032 * altCool) * p1W + 0.024 * clW + 0.024 * topW;
+    const hG = (0.022 + 0.048 * altCool) * p1W + 0.032 * clW + 0.036 * topW;
+    const hB = (0.026 + 0.072 * altCool) * p1W + 0.046 * clW + 0.056 * topW;
     this.fireSea.setHazeColor(hR, hG, hB);
     const valleyWorldY = TEMPLE_VALLEY_Y + (this.vistaMid ? this.vistaMid.position.y : 0);
     updateTempleVistaAtmos([this.vistaNear, this.vistaMid, this.vistaFar], worldCamera.position, {
       hazeCol: [hR, hG, hB],
       footMistCol: [
-        0.072 * p1W + 0.018 * clW + 0.032 * topW,
-        0.034 * p1W + 0.024 * clW + 0.048 * topW,
-        0.014 * p1W + 0.036 * clW + 0.072 * topW,
+        (0.062 + 0.014 * altCool) * p1W + 0.022 * clW + 0.032 * topW,
+        (0.040 + 0.034 * altCool) * p1W + 0.030 * clW + 0.048 * topW,
+        (0.032 + 0.062 * altCool) * p1W + 0.044 * clW + 0.072 * topW,
       ],
       valleyY: valleyWorldY,
-      hazeDensity: 0.0018 * p1W + 0.0140 * clW + 0.0048 * topW,
-      footMistAmt: 0.28 * p1W + 0.45 * clW + 0.50 * topW,
+      hazeDensity: (0.0034 + 0.0068 * altCool) * p1W + 0.0140 * clW + 0.0048 * topW,
+      footMistAmt: (0.34 + 0.34 * altCool) * p1W + 0.48 * clW + 0.50 * topW,
       keyCol: [
         0.94 * p1W + 0.24 * clW + 0.48 * topW,
         0.68 * p1W + 0.30 * clW + 0.56 * topW,

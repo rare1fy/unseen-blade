@@ -48,40 +48,44 @@ export function riverHalfWidth(z: number): number {
   return 6.2 + 2.4 * Math.sin(z * 0.028 + 1.2) + (z > -60 && z < 40 ? 1.8 : 0.0);
 }
 
-/** Riverside & roadside village landmarks (some warm-lit intact, some burning, some already collapsed!) */
+/** Riverside & roadside village landmarks (compact realistic Han scale: wall ~1.5m + roof ~0.7m = ~2.2m total, so 5.4s <= 1/6 Hero & 8.4s <= 1/12 Hero!) */
 export const TEMPLE_VILLAGE_SITES: ReadonlyArray<VillageSite> = [
-  // Riverside & roadside village landmarks (some warm-lit intact, some burning, some already collapsed!)
-  // Near East-valley village cluster right in the height-shot sightline (distinct pitched roofs + crisp warm lantern dots!)
-  { x:  22, z: -24, hw: 2.6, hd: 1.8, h: 2.1, kind: 'cottage', state: 'lit', haze: 0.00 },
-  { x:  28, z: -20, hw: 2.4, hd: 1.7, h: 1.9, kind: 'cottage', state: 'lit', haze: 0.00 },
-  { x:  35, z: -26, hw: 2.7, hd: 1.8, h: 2.1, kind: 'cottage', state: 'lit', haze: 0.02 },
-  { x:  26, z: -34, hw: 2.5, hd: 1.8, h: 2.0, kind: 'cottage', state: 'lit', haze: 0.03 },
-  { x:  39, z: -32, hw: 2.5, hd: 1.7, h: 2.0, kind: 'cottage', state: 'lit', haze: 0.04 },
-  // Near bluff & west-bank riverside hamlets (clearly visible from ground eye-level & Liftoff!)
-  { x: -30, z: -27, hw: 2.8, hd: 1.9, h: 2.1, kind: 'cottage', state: 'burning', haze: 0.00 },
-  { x: -37, z: -30, hw: 2.3, hd: 1.6, h: 1.8, kind: 'cottage', state: 'lit', haze: 0.02 },
-  { x:  28, z: -28, hw: 3.0, hd: 2.0, h: 2.2, kind: 'cottage', state: 'collapsed', haze: 0.00 },
-  // Central river-bend village (lit lanterns right beside the shimmering river!)
-  { x: -46, z: -44, hw: 2.6, hd: 1.8, h: 2.0, kind: 'cottage', state: 'burning', haze: 0.06 },
-  { x: -39, z: -46, hw: 2.2, hd: 1.6, h: 1.7, kind: 'cottage', state: 'collapsed', haze: 0.06 },
-  { x:  24, z: -48, hw: 2.6, hd: 1.8, h: 2.0, kind: 'cottage', state: 'lit', haze: 0.09 },
-  { x:  31, z: -50, hw: 2.4, hd: 1.7, h: 1.9, kind: 'cottage', state: 'lit', haze: 0.10 },
-  { x:  42, z: -54, hw: 2.8, hd: 1.9, h: 2.1, kind: 'cottage', state: 'burning', haze: 0.12 },
-  // Mid-plain hamlets & lower-right Hero Hold crater riverside village!
-  { x: -18, z: -72, hw: 2.9, hd: 1.9, h: 2.1, kind: 'cottage', state: 'burning', haze: 0.16 },
-  { x: -68, z: -78, hw: 3.0, hd: 2.0, h: 2.2, kind: 'cottage', state: 'collapsed', haze: 0.18 },
-  { x:  74, z: -18, hw: 2.8, hd: 1.9, h: 2.1, kind: 'cottage', state: 'lit', haze: 0.08 },
-  { x:  82, z: -14, hw: 2.5, hd: 1.8, h: 2.0, kind: 'cottage', state: 'burning', haze: 0.08 },
-  { x:  52, z:  16, hw: 2.7, hd: 1.8, h: 2.0, kind: 'cottage', state: 'collapsed', haze: 0.06 },
-  { x:  66, z: -86, hw: 3.1, hd: 2.0, h: 2.2, kind: 'cottage', state: 'burning', haze: 0.22 },
+  // NW / West-Valley hamlets directly visible in North Promontory height shots (distinct tiny roofs + crisp warm lantern dots!)
+  { x: -24, z: -26, hw: 1.8, hd: 1.3, h: 1.5, kind: 'cottage', state: 'lit', haze: 0.00 },
+  { x: -31, z: -22, hw: 1.7, hd: 1.2, h: 1.4, kind: 'cottage', state: 'lit', haze: 0.00 },
+  { x: -36, z: -30, hw: 1.9, hd: 1.3, h: 1.5, kind: 'cottage', state: 'lit', haze: 0.02 },
+  { x: -43, z: -26, hw: 1.8, hd: 1.2, h: 1.4, kind: 'cottage', state: 'burning', haze: 0.03 },
+  { x: -49, z: -34, hw: 1.9, hd: 1.3, h: 1.5, kind: 'cottage', state: 'lit', haze: 0.04 },
+  { x: -56, z: -28, hw: 1.7, hd: 1.2, h: 1.4, kind: 'cottage', state: 'lit', haze: 0.05 },
+  { x: -34, z: -42, hw: 1.8, hd: 1.3, h: 1.5, kind: 'cottage', state: 'lit', haze: 0.05 },
+  { x: -46, z: -44, hw: 1.9, hd: 1.3, h: 1.5, kind: 'cottage', state: 'burning', haze: 0.06 },
+  { x: -62, z: -40, hw: 1.8, hd: 1.3, h: 1.5, kind: 'cottage', state: 'lit', haze: 0.08 },
+  { x: -72, z: -48, hw: 1.9, hd: 1.3, h: 1.5, kind: 'cottage', state: 'lit', haze: 0.10 },
+  { x: -84, z: -54, hw: 1.8, hd: 1.3, h: 1.5, kind: 'cottage', state: 'lit', haze: 0.14 },
+  { x: -58, z: -58, hw: 1.8, hd: 1.2, h: 1.4, kind: 'cottage', state: 'burning', haze: 0.12 },
+  // Near East-valley hamlets
+  { x:  22, z: -26, hw: 1.8, hd: 1.3, h: 1.5, kind: 'cottage', state: 'lit', haze: 0.00 },
+  { x:  29, z: -22, hw: 1.7, hd: 1.2, h: 1.4, kind: 'cottage', state: 'lit', haze: 0.00 },
+  { x:  36, z: -28, hw: 1.9, hd: 1.3, h: 1.5, kind: 'cottage', state: 'lit', haze: 0.02 },
+  { x:  26, z: -36, hw: 1.8, hd: 1.2, h: 1.5, kind: 'cottage', state: 'lit', haze: 0.03 },
+  { x:  39, z: -34, hw: 1.8, hd: 1.2, h: 1.4, kind: 'cottage', state: 'collapsed', haze: 0.04 },
+  // Central & mid-plain hamlets
+  { x: -18, z: -52, hw: 1.9, hd: 1.3, h: 1.5, kind: 'cottage', state: 'lit', haze: 0.08 },
+  { x:  24, z: -48, hw: 1.8, hd: 1.3, h: 1.5, kind: 'cottage', state: 'lit', haze: 0.09 },
+  { x:  32, z: -52, hw: 1.7, hd: 1.2, h: 1.4, kind: 'cottage', state: 'burning', haze: 0.10 },
+  { x: -18, z: -72, hw: 2.0, hd: 1.4, h: 1.5, kind: 'cottage', state: 'burning', haze: 0.16 },
+  { x: -68, z: -76, hw: 2.0, hd: 1.4, h: 1.5, kind: 'cottage', state: 'collapsed', haze: 0.18 },
+  { x:  74, z: -20, hw: 1.9, hd: 1.3, h: 1.5, kind: 'cottage', state: 'lit', haze: 0.08 },
+  { x:  82, z: -16, hw: 1.8, hd: 1.2, h: 1.4, kind: 'cottage', state: 'burning', haze: 0.08 },
+  { x:  66, z: -86, hw: 2.0, hd: 1.4, h: 1.5, kind: 'cottage', state: 'burning', haze: 0.22 },
   // Watchtowers & windmills as crisp vertical scale markers
-  { x: -22, z: -50, hw: 1.2, hd: 1.2, h: 5.6, kind: 'watchtower', state: 'burning', haze: 0.08 },
-  { x:  18, z: -66, hw: 1.2, hd: 1.2, h: 6.0, kind: 'watchtower', state: 'collapsed', haze: 0.14 },
-  { x:  56, z: -74, hw: 1.2, hd: 1.2, h: 6.2, kind: 'watchtower', state: 'burning', haze: 0.18 },
-  { x: -56, z: -92, hw: 1.2, hd: 1.2, h: 6.6, kind: 'watchtower', state: 'lit', haze: 0.24 },
-  { x:  32, z: -38, hw: 1.2, hd: 1.2, h: 5.4, kind: 'windmill', state: 'lit', haze: 0.05 },
-  { x: -34, z: -66, hw: 1.2, hd: 1.2, h: 5.6, kind: 'windmill', state: 'burning', haze: 0.16 },
-  { x:  86, z: -36, hw: 1.2, hd: 1.2, h: 5.6, kind: 'windmill', state: 'lit', haze: 0.14 },
+  { x: -26, z: -48, hw: 1.0, hd: 1.0, h: 4.4, kind: 'watchtower', state: 'lit', haze: 0.08 },
+  { x: -54, z: -46, hw: 1.0, hd: 1.0, h: 4.6, kind: 'watchtower', state: 'burning', haze: 0.10 },
+  { x:  18, z: -66, hw: 1.0, hd: 1.0, h: 4.8, kind: 'watchtower', state: 'collapsed', haze: 0.14 },
+  { x:  56, z: -74, hw: 1.0, hd: 1.0, h: 4.8, kind: 'watchtower', state: 'burning', haze: 0.18 },
+  { x: -40, z: -36, hw: 1.0, hd: 1.0, h: 4.2, kind: 'windmill', state: 'lit', haze: 0.05 },
+  { x:  32, z: -38, hw: 1.0, hd: 1.0, h: 4.2, kind: 'windmill', state: 'lit', haze: 0.05 },
+  { x: -34, z: -66, hw: 1.0, hd: 1.0, h: 4.4, kind: 'windmill', state: 'burning', haze: 0.16 },
 ];
 
 function makeRng(seed: number) {
@@ -183,101 +187,102 @@ void main() {
   );
   float fireHalo = clamp(haloNear * 0.62 + haloWide * 0.48, 0.0, 1.0);
 
-  // Continuous distance & altitude factors for atmospheric perspective & aerial fire-light transition
+  // Continuous distance & altitude factors for atmospheric perspective (visibly paler & cooler blue-grey at 8.4s than 5.4s!)
   float camDist = length(vWorld - uCamPos);
-  float aerialK = smoothstep(38.0, 130.0, camDist);
-  float farHaze = 1.0 - exp(-max(0.0, camDist - 36.0) * 0.0052);
-  farHaze = clamp(farHaze, 0.0, 0.68);
+  float aerialK = smoothstep(32.0, 118.0, camDist);
+  float farHaze = 1.0 - exp(-max(0.0, camDist - 26.0) * 0.0086);
+  farHaze = clamp(farHaze, 0.0, 0.80);
 
-  // Smooth drifting valley smoke noise illuminated warmly by fire below
-  vec2 smkUv = vWorld.xz * 0.028 + vec2(-uStepTime * 0.14, uStepTime * 0.04);
+  // Smooth drifting valley smoke & heat-haze veil illuminated warmly near fire lines, cooling to blue-grey air further out
+  vec2 smkUv = vWorld.xz * 0.032 + vec2(-uStepTime * 0.16, uStepTime * 0.05);
   float smkN = vnoise2(smkUv) * 0.62 + vnoise2(smkUv * 2.3 + vec2(5.1, -3.7)) * 0.38;
 
-  // ── 1. RIVER (kind == 0): Truly dark night water with sparse broken warm-amber fire reflections (NEVER a bright pink-white ribbon!) ──
+  // ── 1. RIVER (kind == 0): Truly dark night water with sparse broken warm-amber fire reflections ──
   if (kind < 0.5) {
     float rip1 = vnoise2(vec2(vWorld.x * 0.28 + uStepTime * 0.35, vWorld.z * 0.72 - uStepTime * 0.18));
     float rip2 = vnoise2(vec2(vWorld.x * 0.65 - uStepTime * 0.22, vWorld.z * 1.45 + uStepTime * 0.40));
-    vec3 wDeep = vec3(0.006, 0.010, 0.018);
-    vec3 wHi   = vec3(0.014, 0.021, 0.036);
+    vec3 wDeep = vec3(0.006, 0.011, 0.020);
+    vec3 wHi   = vec3(0.014, 0.024, 0.042);
     vec3 col = mix(wDeep, wHi, rip1 * 0.65 + rip2 * 0.35);
 
-    // Sparse broken orange-gold firelight glints ONLY where nearby fire illuminates the water (zero blue+red pink mixing!)
-    float nearFire = smoothstep(0.16, 0.76, fireHalo);
-    float glint = smoothstep(0.56, 0.88, rip1 * 0.45 + rip2 * 0.55);
-    vec3 refCol = mix(vec3(0.38, 0.11, 0.010), vec3(1.15, 0.46, 0.055), glint);
-    col = mix(col, refCol, nearFire * (0.10 + 0.62 * glint));
-    col = mix(col, uHazeCol, farHaze * 0.62);
+    float nearFire = smoothstep(0.22, 0.78, fireHalo);
+    float glint = smoothstep(0.58, 0.88, rip1 * 0.45 + rip2 * 0.55);
+    vec3 refCol = mix(vec3(0.32, 0.10, 0.012), vec3(0.95, 0.40, 0.055), glint);
+    col = mix(col, refCol, nearFire * (0.08 + 0.48 * glint));
+    col = mix(col, uHazeCol, farHaze * 0.78);
     gl_FragColor = vec4(col, 1.0);
     return;
   }
 
-  // ── 2. LAND BASE COLOR (Crisp golden rectangular wheatfield squares, dark field bunds & lit villages readable from 15..65m!) ──
-  float grain = vnoise2(vWorld.xz * 0.48);
-  float furrow = 0.90 + 0.10 * sin(vWorld.x * 1.6 + vWorld.z * 0.35);
+  // ── 2. LAND BASE COLOR: Fine rows of golden wheat (一排排麦子) + charred black wake behind fire lines (NEVER lava grid squares!) ──
+  float grain = vnoise2(vWorld.xz * 0.55);
+  float rowDir = step(0.5, fract(varN * 3.7));
+  float rowCoord = mix(vWorld.x * 2.8 + vWorld.z * 0.25, vWorld.z * 2.8 - vWorld.x * 0.25, rowDir);
+  float furrow = 0.76 + 0.24 * (0.5 + 0.5 * sin(rowCoord));
   vec3 baseCol;
   if (kind < 1.5) {
-    // Mature golden wheat parcels: distinct golden-ochre squares catching ambient fire-sky light!
-    baseCol = mix(vec3(0.48, 0.31, 0.065), vec3(0.76, 0.50, 0.105), varN * 0.76 + grain * 0.24) * furrow;
+    // Natural nocturnal golden wheat rows: clearly golden & structured in parallel rows without glowing like lava!
+    baseCol = mix(vec3(0.24, 0.165, 0.042), vec3(0.42, 0.285, 0.072), varN * 0.70 + grain * 0.30) * furrow;
   } else if (kind < 2.5) {
-    // Harvested stubble parcels: warm darker amber-brown contrast against golden wheat squares
-    baseCol = mix(vec3(0.18, 0.12, 0.042), vec3(0.28, 0.19, 0.064), varN * 0.65 + grain * 0.35);
+    // Harvested stubble strips: earthy ochre-brown with faint harvest rows
+    baseCol = mix(vec3(0.11, 0.078, 0.032), vec3(0.17, 0.122, 0.048), varN * 0.65 + grain * 0.35) * (0.86 + 0.14 * furrow);
   } else if (kind < 3.5) {
-    // Crisp dark earth bunds framing each rectangular golden wheatfield block
-    baseCol = vec3(0.028, 0.020, 0.014) * (0.88 + 0.22 * grain);
+    // Subtle dark earth field bunds (narrow & organic, never a thick black chessboard grid)
+    baseCol = vec3(0.042, 0.034, 0.024) * (0.88 + 0.22 * grain);
   } else if (kind < 4.5) {
-    baseCol = vec3(0.135, 0.098, 0.062) * (0.90 + 0.18 * grain);
+    baseCol = vec3(0.095, 0.074, 0.050) * (0.90 + 0.18 * grain);
   } else {
-    baseCol = vec3(0.095, 0.072, 0.050);
+    baseCol = vec3(0.072, 0.056, 0.042);
   }
 
-  // Warm dark-umber scorched earth (deep velvety night soil so luminous fire ribbons & golden wheat pop naturally!)
-  vec3 charCol = mix(vec3(0.026, 0.018, 0.014), vec3(0.048, 0.028, 0.020), 0.35 + 0.65 * grain);
-  vec3 col = mix(baseCol, charCol, smoothstep(0.05, 0.85, charAmt));
-  // Keep farmland & wheat parcels clearly readable during 15..65m climb (do not crush to dark!)
-  col *= mix(1.0, 0.78, aerialK);
+  // Deep charred-black scorched earth BEHIND advancing fire lines (stark contrast vs golden wheat AHEAD of fire lines!)
+  vec3 charCol = mix(vec3(0.012, 0.010, 0.009), vec3(0.026, 0.019, 0.015), 0.35 + 0.65 * grain);
+  vec3 col = mix(baseCol, charCol, smoothstep(0.08, 0.72, charAmt));
+  col *= mix(1.0, 0.82, aerialK);
 
-  // Soft warm radial ground bounce & softly illuminated smoke haze around fire lines
-  float glowEnv = smoothstep(0.04, 0.82, fireHalo);
-  col += vec3(0.58, 0.17, 0.028) * glowEnv * (0.42 + 0.48 * aerialK);
-  col += vec3(0.32, 0.11, 0.032) * glowEnv * smoothstep(0.28, 0.82, smkN) * (0.35 + 0.55 * aerialK);
+  // Localized warm ground bounce & glowing smoke ONLY close to active fire lines (zero giant yellow floor blotches!)
+  float glowEnv = smoothstep(0.10, 0.78, fireHalo);
+  col += vec3(0.32, 0.095, 0.018) * glowEnv * (0.34 + 0.28 * aerialK);
+  col += vec3(0.16, 0.068, 0.026) * glowEnv * smoothstep(0.34, 0.82, smkN) * (0.30 + 0.40 * aerialK);
 
-  // ── 3. CONTINUOUS LUMINOUS WILDFIRE RIBBONS (Smooth blackbody glow, ZERO Bayer/quantized bands!) ──
-  float flicker = 0.92 + 0.08 * sin(uStepTime * 5.2 + vWorld.x * 0.19 + vWorld.z * 0.17);
-  float fVal = clamp(mix(fire, fSmooth, 0.65 + 0.30 * aerialK) * flicker, 0.0, 1.0);
-  if (fVal > 0.08) {
-    float t1 = smoothstep(0.08, 0.34, fVal);
-    float t2 = smoothstep(0.30, 0.62, fVal);
-    float t3 = smoothstep(0.60, 0.88, fVal);
-    vec3 cEmber  = vec3(0.42, 0.072, 0.018);
-    vec3 cFlame  = vec3(1.55, 0.360, 0.042);
-    vec3 cAmber  = vec3(2.85, 1.080, 0.160);
-    vec3 cCore   = vec3(4.20, 2.750, 0.780);
-    vec3 fireCol = mix(cEmber, cFlame, t2);
-    fireCol = mix(fireCol, cAmber, smoothstep(0.45, 0.78, fVal));
-    fireCol = mix(fireCol, cCore, t3);
-    col = mix(col, fireCol, t1);
+  // ── 3. RAZOR-THIN LUMINOUS WILDFIRE FRONTS (一条条烧过麦田的火线 — NO giant blocky lava squares!) ──
+  float flicker = 0.90 + 0.10 * sin(uStepTime * 6.0 + vWorld.x * 0.27 + vWorld.z * 0.23);
+  float fVal = clamp(mix(fire, fSmooth, 0.72 + 0.22 * aerialK) * flicker, 0.0, 1.0);
+  if (fVal > 0.22) {
+    float tEdge = smoothstep(0.22, 0.56, fVal);
+    float tFlame = smoothstep(0.52, 0.78, fVal);
+    float tCore = smoothstep(0.76, 0.94, fVal);
+    vec3 cEmber  = vec3(0.28, 0.048, 0.012);
+    vec3 cFlame  = vec3(1.18, 0.280, 0.032);
+    vec3 cAmber  = vec3(2.15, 0.860, 0.120);
+    vec3 cCore   = vec3(3.10, 1.950, 0.480);
+    vec3 fireCol = mix(cEmber, cFlame, tFlame);
+    fireCol = mix(fireCol, cAmber, smoothstep(0.64, 0.86, fVal));
+    fireCol = mix(fireCol, cCore, tCore);
+    col = mix(col, fireCol, tEdge);
   } else {
-    // Soft pinpoint village lantern warmth & smoldering ember glow
+    // Crisp pinpoint village lantern warmth & sparse glowing embers on charred earth
     vec2 subFrac = fract(vUv * uGridRes) - 0.5;
     float r2 = dot(subFrac, subFrac);
     if (kind > 4.5 && charAmt < 0.42) {
       float vRnd = hash21(cellCoord + vec2(3.7, 9.1));
       if (vRnd > 0.54) {
-        col += vec3(3.10, 2.05, 0.62) * exp(-r2 * 14.0);
+        col += vec3(2.85, 1.92, 0.58) * exp(-r2 * 16.0);
       }
-    } else if (charAmt > 0.50) {
+    } else if (charAmt > 0.58) {
       float cellRnd = hash21(cellCoord);
-      if (cellRnd > 0.86) {
+      if (cellRnd > 0.89) {
         float pulse = 0.5 + 0.5 * sin(uStepTime * 3.2 + cellRnd * 45.0);
-        col += vec3(1.65, 0.48, 0.08) * pulse * exp(-r2 * 16.0);
+        col += vec3(1.15, 0.30, 0.05) * pulse * exp(-r2 * 18.0);
       }
     }
   }
 
-  // Continuous atmospheric perspective + smooth outer horizon fade well before z=-380 so ground boundary never forms a hard horizontal line
-  float firePierce = smoothstep(0.20, 0.75, fVal);
-  float edgeFade = smoothstep(130.0, 220.0, camDist);
-  col = mix(col, uHazeCol, clamp(max(farHaze * (1.0 - firePierce * 0.72), edgeFade), 0.0, 1.0));
+  // Soft smoke-and-heat atmospheric air veil between platform & valley: gets noticeably paler & more blue-grey with altitude/distance!
+  float firePierce = smoothstep(0.45, 0.88, fVal);
+  float edgeFade = smoothstep(135.0, 225.0, camDist);
+  float veilMix = clamp(max(farHaze * (1.0 - firePierce * 0.55) + smkN * 0.12 * aerialK, edgeFade), 0.0, 0.92);
+  col = mix(col, uHazeCol, veilMix);
 
   gl_FragColor = vec4(col, 1.0);
 }
@@ -415,15 +420,15 @@ export class LivingFireSea {
         const idx = gy * W + gx;
         const o = idx * 4;
 
-        // 1) Irregular Han farm plots (24..46m parcels separated by 1-cell bunds!)
-        const px = Math.floor((wx + 300) / 34.0);
-        const pz = Math.floor((wz + 400 + (px & 1 ? 13.0 : 0.0)) / 28.0);
-        const lx = ((wx + 300) % 34.0 + 34.0) % 34.0;
-        const lz = ((wz + 400 + (px & 1 ? 13.0 : 0.0)) % 28.0 + 28.0) % 28.0;
+        // 1) Compact realistic Han farm strips (18m x 15m staggered parcels with narrow earth bunds -> reads as real farmland, NOT giant lava tiles!)
+        const px = Math.floor((wx + 300) / 18.0);
+        const pz = Math.floor((wz + 400 + (px & 1 ? 7.0 : 0.0)) / 15.0);
+        const lx = ((wx + 300) % 18.0 + 18.0) % 18.0;
+        const lz = ((wz + 400 + (px & 1 ? 7.0 : 0.0)) % 15.0 + 15.0) % 15.0;
         const parcelRnd = h2(px, pz);
 
-        let kind = parcelRnd < 0.72 ? TERRAIN_WHEAT : TERRAIN_STUBBLE;
-        if (lx < 2.2 || lz < 2.0) kind = TERRAIN_BUND;
+        let kind = parcelRnd < 0.74 ? TERRAIN_WHEAT : TERRAIN_STUBBLE;
+        if (lx < 1.3 || lz < 1.2) kind = TERRAIN_BUND;
 
         // 2) Winding dirt roads connecting temple cliff staircase -> riverside hamlets & bridges
         const road1X = -4.0 + Math.sin(wz * 0.022) * 24.0;
@@ -483,46 +488,38 @@ export class LivingFireSea {
       const wx = x0 + (x1 - x0) * u + nx * arch;
       const wz = z0 + (z1 - z0) * u + nz * arch;
 
-      // Paint slim ordered spatial bands perpendicular to the line (leaves generous intact golden wheatfield squares readable!)
-      //   d = 0..1 cell: bright leading yellow-white fire line (fuel 225, fire 250)
-      //   d = -1..-2 cells (wake): orange -> crimson ember trail
-      //   d = -3..-5 cells (deep wake): warm dark-umber scorched earth!
-      for (let w = -5; w <= 1; w++) {
-        const px = wx + wakeDirX * w * 2.1;
-        const pz = wz + wakeDirZ * w * 2.1;
+      // Paint razor-thin advancing wildfire line (1 cell bright flame front -> narrow ember edge -> broad charred black wake behind, golden wheat ahead!)
+      for (let w = -10; w <= 0; w++) {
+        const px = wx + wakeDirX * w * 2.0;
+        const pz = wz + wakeDirZ * w * 2.0;
         const [gx, gy] = this.worldToGrid(px, pz);
-        for (let oy = -1; oy <= 1; oy++) {
+        if (gy < 1 || gy >= this.H - 1 || gx < 1 || gx >= this.W - 1) continue;
+        const rad = w === 0 ? 0 : 1;
+        for (let oy = -rad; oy <= rad; oy++) {
           const y = gy + oy;
           if (y < 1 || y >= this.H - 1) continue;
-          for (let ox = -1; ox <= 1; ox++) {
+          for (let ox = -rad; ox <= rad; ox++) {
             const x = gx + ox;
             if (x < 1 || x >= this.W - 1) continue;
             const o = (y * this.W + x) * 4;
             if (this.data[o] === TERRAIN_WATER) continue;
-            if (w >= 0) {
-              // Leading razor-sharp yellow-white fire front!
+            if (w === 0) {
+              // Razor-thin leading wildfire line!
               this.data[o + 1] = Math.max(this.data[o + 1], 215);
-              this.data[o + 2] = Math.max(this.data[o + 2], 246);
-              this.data[o + 3] = (this.data[o + 3] & 15) | (10 << 4);
-            } else if (w >= -2) {
-              // Vivid orange band right behind the line
-              if (this.data[o + 2] < 215) {
-                this.data[o + 1] = Math.min(this.data[o + 1], 148);
-                this.data[o + 2] = Math.max(this.data[o + 2], 184);
-                this.data[o + 3] = (this.data[o + 3] & 15) | (13 << 4);
-              }
-            } else if (w >= -4) {
-              // Crimson / dark-red ember band
-              if (this.data[o + 2] < 150) {
-                this.data[o + 1] = Math.min(this.data[o + 1], 62);
-                this.data[o + 2] = Math.max(this.data[o + 2], 116);
-                this.data[o + 3] = (this.data[o + 3] & 15) | (15 << 4);
+              this.data[o + 2] = Math.max(this.data[o + 2], 248);
+              this.data[o + 3] = (this.data[o + 3] & 15) | (11 << 4);
+            } else if (w === -1) {
+              // Thin crimson-amber ember lip directly behind flame line
+              if (this.data[o + 2] < 210) {
+                this.data[o + 1] = Math.min(this.data[o + 1], 92);
+                this.data[o + 2] = Math.max(this.data[o + 2], 145);
+                this.data[o + 3] = (this.data[o + 3] & 15) | (14 << 4);
               }
             } else {
-              // Broad dark-umber scorched wake behind the advancing front!
-              if (this.data[o + 2] < 80) {
+              // Broad dark charred-black scorched earth behind the advancing fire line!
+              if (this.data[o + 2] < 110) {
                 this.data[o + 1] = 0;
-                this.data[o + 2] = Math.max(this.data[o + 2], w >= -6 ? 56 : 0);
+                this.data[o + 2] = w >= -3 ? Math.max(this.data[o + 2], 42) : 0;
                 this.data[o + 3] = (this.data[o + 3] & 15) | (15 << 4);
               }
             }
