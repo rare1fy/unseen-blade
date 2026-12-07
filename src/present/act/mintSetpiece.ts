@@ -46,7 +46,8 @@ import { followShadow } from '../scenes/stage';
 import { slashArc } from './slashArc';
 import { fxEmbers, fxFlare, fxRing, fxSmoke, fxSparks } from '../fx/fx';
 import { shake, hitstop } from '../engine/clock';
-import { cue } from '../../audio/cues';
+import { cue, bindSetpieceAudioClock, syncSetpieceAudioEpoch } from '../../audio/cues';
+import { audio } from '../../audio/audio';
 import { TUNE } from './tune';
 
 const COL_VOX = 0.12;
@@ -619,6 +620,7 @@ export class MintSetpiece {
   private clashMashCount = 0;
   private clashPushSmooth = 0;
   private hazardSlamMask = 0;
+  private audioModT = -1;
   private catwalkJoltT = 0;
   private clashLightFlash = 0;
   private emberAcc = 0;
@@ -650,6 +652,10 @@ export class MintSetpiece {
 
     this.mintSky = new MintSkySystem();
     setVolumetricSky(this.mintSky);
+    audio.warmPrefix('ub_sp_mint_');
+    audio.warmPrefix('ub_sp_firesea_loop_');
+    audio.warmPrefix('ub_sp_qte_cue_');
+    audio.warmPrefix('ub_sp_slash_giant_');
     this.torsoGroup = buildTorsoAndHand();
     this.palmGroup = buildGiantPalm();
     this.headGroup = buildColossusHead();
@@ -1214,6 +1220,7 @@ export class MintSetpiece {
     this.clashMashCount = 0;
     this.clashPushSmooth = 0;
     this.hazardSlamMask = 0;
+    this.audioModT = -1;
     this.catwalkJoltT = 0;
     this.clashLightFlash = 0;
     this.emberAcc = 0;
@@ -1321,7 +1328,11 @@ export class MintSetpiece {
 
     this.host.setHeroScriptPose?.(null);
     this.startShiftCineShot();
-    cue('boom', 0.90);
+    bindSetpieceAudioClock(() => this.shiftT, true);
+    audio.stopAllSetpiece(0.15);
+    audio.setSetpieceMusicGain(0.18, 0.55);
+    audio.startLoop('mint_fire', 'ub_sp_firesea_loop_', { gain: 0.16, rate: 0.92, fadeIn: 0.45, followSlow: true });
+    cue('boom', 0.72);
     cue('roar', 0.85);
     shake(0.32 * TUNE.shake);
   }
@@ -1344,6 +1355,7 @@ export class MintSetpiece {
     this.lockHp[idx]--;
     this.freeLockHits++;
     this.lockShake[idx] = 0.24;
+    audio.playSetpiece('ub_sp_mint_lock_hit_', { gain: 0.92, pickIdx: this.freeLockHits % 2, note: `lock_hit_${idx}` });
     const lk = this.chaseWorld?.locks[idx];
     if (lk) {
       for (let p = 0; p < lk.pips.length; p++) {
@@ -1363,8 +1375,8 @@ export class MintSetpiece {
         }
         fxFlare(pt, 0xffd24a, 0.20, 0.12);
         fxSparks(pt, 0xffe068, 22, 6.8, { life: 0.36 });
-        cue('ropeSnap', 1.0);
-        cue('boom', 0.92);
+        audio.playSetpiece('ub_sp_mint_chain_snap_', { gain: 0.96, note: `lock_chain_snap_${idx}` });
+        cue('ropeSnap', 0.85);
         shake(0.42 * TUNE.shake);
       }
     }
@@ -1583,7 +1595,7 @@ export class MintSetpiece {
           const pt = V3(ev.lx, PLAT_START_Y + 0.35, Z + ev.lz);
           fxSparks(pt, 0xff9a20, 14, 4.8, { life: 0.30 });
           this.copperFx?.spawnGlobSplash(V3(ev.lx, PLAT_START_Y + 0.06, Z + ev.lz), { count: 4, speed: 1.9, up: 2.2, scale: 0.65, surfaceY: PLAT_START_Y + 0.02 });
-          cue('boom', 0.78);
+          audio.playSetpiece('ub_sp_mint_lake_slam_', { gain: 0.42, rate: 1.32, note: `slag_splat_${i}` });
           shake(0.26 * TUNE.shake);
         }
         tl.update(dt);
@@ -1636,8 +1648,9 @@ export class MintSetpiece {
       fxFlare(mid, 0xffe068, 0.20, 0.12);
       fxSparks(mid, 0xffd24a, 28, 7.2, { life: 0.38 });
       this.copperFx?.spawnGlobSplash(V3(0.0, PLAT_START_Y + 0.08, Z - 0.2), { count: 5, speed: 2.2, up: 2.8, scale: 0.72, surfaceY: PLAT_START_Y + 0.02 });
-      cue('parry', 0.98);
-      cue('boom', 0.88);
+      audio.playSetpiece('ub_sp_mint_blade_clash_', { gain: 0.78, rate: 1.05, note: 'act1b_parry_clash' });
+      audio.playSetpiece('ub_sp_mint_deck_groan_', { gain: 0.46, rate: 1.08, note: 'act1b_deck_crack' });
+      cue('parry', 0.96);
       shake(0.42 * TUNE.shake);
     }
     if (t >= T_PLUNGE_START && !(this.hazardSlamMask & 4)) {
@@ -1645,28 +1658,42 @@ export class MintSetpiece {
       for (const lk of CATWALK_LOCKS) {
         fxSparks(V3(lk.lx, PLAT_START_Y + 1.2, Z + lk.lz), 0xffc844, 24, 7.5, { life: 0.48 });
       }
-      cue('ropeSnap', 1.0);
-      cue('boom', 0.96);
+      audio.playSetpiece('ub_sp_mint_chain_snap_', { gain: 1.00, note: 'plunge_dual_chain_snap' });
+      audio.playSetpiece('ub_sp_mint_deck_groan_', { gain: 0.98, note: 'plunge_deck_tear_groan' });
+      audio.startLoop('mint_plunge', 'ub_sp_mint_plunge_wind_', { gain: 0.28, rate: 0.85, fadeIn: 0.30, followSlow: true });
+      this.audioModT = t;
+      cue('ropeSnap', 0.90);
       shake(0.48 * TUNE.shake);
+    }
+    if (t >= T_PLUNGE_START && t < T_IMPACT_START && t - this.audioModT >= 0.25) {
+      this.audioModT = t;
+      const pu = clamp01((t - T_PLUNGE_START) / (T_IMPACT_START - T_PLUNGE_START));
+      audio.modLoop('mint_plunge', { gain: 0.28 + pu * 0.62, rate: 0.85 + pu * 0.34, ramp: 0.22 });
+      audio.modLoop('mint_fire', { gain: 0.18 + pu * 0.28, rate: 0.95 + pu * 0.14, ramp: 0.22 });
     }
     if (t >= T_IMPACT_START && !(this.hazardSlamMask & 8)) {
       this.hazardSlamMask |= 8;
       // Platform slams onto molten copper lake! (NO white flash!)
+      audio.stopLoop('mint_plunge', 0.06);
+      audio.playSetpiece('ub_sp_mint_lake_slam_', { gain: 1.05, note: 'pit_lake_splashdown' });
       fxSparks(V3(0, 0.45, Z), 0xffa828, 38, 9.2, { life: 0.56 });
       fxRing(V3(0, 0.12, Z), 0xff7814, 9.0, { life: 0.54, width: 0.34, fill: 0.10 });
       this.copperFx?.spawnColumn(-9.5, Z - 6.5, { baseY: -1.5, maxH: 3.8, radius: 0.78, riseDur: 0.48, holdDur: 0.38, slumpDur: 0.72 });
       this.copperFx?.spawnColumn( 9.5, Z - 6.5, { baseY: -1.5, maxH: 3.8, radius: 0.78, riseDur: 0.48, holdDur: 0.38, slumpDur: 0.72 });
-      cue('boom', 1.0);
       shake(0.55 * TUNE.shake);
     }
     if (t >= 12.80 && !(this.hazardSlamMask & 16)) {
       this.hazardSlamMask |= 16;
       // Giant bronze colossus head crashes into molten lake behind the warriors -> twin flanking copper plumes framing the sunken head cleanly!
+      audio.playSetpiece('ub_sp_mint_head_splash_', { gain: 1.02, note: 'colossus_head_lake_crash' });
       fxSparks(V3(0.65, 2.2, Z - 13.2), 0xffb838, 42, 10.5, { life: 0.65 });
       this.copperFx?.spawnColumn(-5.4, Z - 13.2, { baseY: -1.5, maxH: 3.2, radius: 0.72, riseDur: 0.40, holdDur: 0.35, slumpDur: 0.75 });
       this.copperFx?.spawnColumn( 6.6, Z - 13.2, { baseY: -1.5, maxH: 3.2, radius: 0.72, riseDur: 0.40, holdDur: 0.35, slumpDur: 0.75 });
-      cue('boom', 0.96);
       shake(0.45 * TUNE.shake);
+    }
+    if (t >= T_FREEZE_START && !(this.hazardSlamMask & 32)) {
+      this.hazardSlamMask |= 32;
+      audio.modLoop('mint_fire', { gain: 0.22, rate: 0.92, ramp: 0.25 });
     }
 
     // Continuous buoyant molten embers (surge rapidly upward during 9..12s plunge!)
@@ -2067,6 +2094,11 @@ export class MintSetpiece {
     slashArc.clear();
     this.clearAllTeles();
     this.restoreBossWeaponAndRot();
+    audio.stopAllSetpiece(0.20);
+    audio.setSetpieceSlowRate(1.0);
+    audio.setSetpieceMusicGain(1.0, 0.60);
+    bindSetpieceAudioClock(null);
+    audio.startLoop('mint_fire', 'ub_sp_firesea_loop_', { gain: 0.11, rate: 0.90, fadeIn: 0.85, followSlow: false });
     this.host.setHeroScriptPose?.(null);
     this.choreo.reset();
 
@@ -2138,6 +2170,7 @@ export class MintSetpiece {
     }
 
     if (this.shiftActive) {
+      const wasZero = this.shiftT <= 0.0001;
       let simDt = dt;
       if (this.frozenShiftT != null) {
         this.shiftT = this.frozenShiftT;
@@ -2148,6 +2181,7 @@ export class MintSetpiece {
             this.skipShift();
             return;
           }
+          audio.setSetpieceSlowRate(1.0);
           simDt = dt;
         } else {
           const step = this.qte.step(realDt, this.shiftT, qteInput);
@@ -2156,6 +2190,7 @@ export class MintSetpiece {
             return;
           }
           simDt = step.simDt;
+          audio.setSetpieceSlowRate(dt > 1e-4 ? Math.max(0.5, Math.min(1.0, simDt / dt)) : 1.0);
         }
         this.shiftT += simDt;
       } else {
@@ -2163,8 +2198,10 @@ export class MintSetpiece {
           this.skipShift();
           return;
         }
+        audio.setSetpieceSlowRate(1.0);
         this.shiftT += simDt;
       }
+      if (wasZero && this.shiftT > 0) syncSetpieceAudioEpoch(this.shiftT);
 
       this.host.setHeroInv(35);
       this.cineShot.setTime(this.shiftT);
@@ -2178,6 +2215,11 @@ export class MintSetpiece {
         slashArc.clear();
         this.clearAllTeles();
         this.restoreBossWeaponAndRot();
+        audio.stopAllSetpiece(0.20);
+        audio.setSetpieceSlowRate(1.0);
+        audio.setSetpieceMusicGain(1.0, 0.85);
+        bindSetpieceAudioClock(null);
+        audio.startLoop('mint_fire', 'ub_sp_firesea_loop_', { gain: 0.11, rate: 0.90, fadeIn: 0.90, followSlow: false });
         this.choreo.reset();
         this.host.setHeroScriptPose?.(null);
 
@@ -2399,6 +2441,11 @@ export class MintSetpiece {
     slashArc.clear();
     this.clearAllTeles();
     this.restoreBossWeaponAndRot();
+    audio.stopAllSetpiece(0.20);
+    audio.setSetpieceSlowRate(1.0);
+    audio.setSetpieceMusicGain(1.0, 0.35);
+    bindSetpieceAudioClock(null);
+    audio.releasePrefix('ub_sp_mint_');
     this.restorePhase1Visibility();
     this.chaseWorld?.dispose();
     this.chaseWorld = null;

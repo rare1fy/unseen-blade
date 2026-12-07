@@ -10,6 +10,7 @@ import { fxAfterimage } from '../fx/skillFx';
 import { fxChips, fxFlare, fxRing, fxSparks } from '../fx/fx';
 import { dustBlocks } from '../kyoto/ninja_fx';
 import { cue } from '../../audio/cues';
+import { audio } from '../../audio/audio';
 import { shake } from '../engine/clock';
 import { TUNE } from './tune';
 import {
@@ -734,7 +735,8 @@ export class MintQteChoreo {
     fxChips(hitPt, [0x4c525e, 0xff8c18, 0xffd24a], step >= 3 ? 10 : 6);
     fxFlare(hitPt, 0xffd24a, 0.20, 0.12);
     fxAfterimage(heroPos, 1.68, 0xffb838, { life: 0.20 });
-    cue(step >= 3 ? 'parry' : 'bladeRing', 0.95);
+    audio.playSetpiece('ub_sp_mint_lock_hit_', { gain: 0.88, rate: 1.12, pickIdx: step % 2, note: `chain_cleave_${step}` });
+    cue(step >= 3 ? 'parry' : 'bladeRing', 0.90);
     shake((step >= 3 ? 0.34 : 0.18) * TUNE.shake);
   }
 
@@ -779,11 +781,13 @@ export class MintQteChoreo {
       life: isFinal ? 0.22 : 0.14,
       hdrMul: isFinal ? 1.40 : 1.25,
     });
+    if (step === 1) {
+      audio.playSetpiece('ub_sp_mint_blade_clash_', { gain: 0.98, note: 'pit_clash_lock_start' });
+    }
     if (isFinal) {
       fxAfterimage(heroPos, 1.82, 0xffe070, { life: 0.34 });
-      cue('ultSlash', 1.0);
+      audio.playSetpiece('ub_sp_slash_giant_', { gain: 0.96, note: 'pit_clash_disarm' });
       cue('guardBreak', 0.98);
-      cue('boom', 0.94);
       shake(0.56 * TUNE.shake);
     } else {
       cue('parry', 0.96);
