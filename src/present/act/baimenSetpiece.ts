@@ -1203,15 +1203,17 @@ export class BaimenSetpiece {
 
     if (t >= 16.15 && t < 17.35) {
       const k = smooth((t - 16.15) / 1.20);
-      // Orbit around Liu Bai via the OPEN WEST FLANK (-X, sin(ang) = -1 at ang = -PI/2) so camera NEVER passes behind the War Drum (x=0) or East Tsunami!
+      // Orbit around Liu Bai via the OPEN WEST INTERIOR of the Octagonal Pavilion (staying strictly inside x > -4.5 so SW crimson pillar at (-5.1, +4.4) NEVER crosses lens!)
       let a0 = Math.atan2(chaseBase[0] - hx, chaseBase[2] - hz);
       const a1 = Math.atan2(stBase[0] - hx, stBase[2] - hz);
-      if (a0 > 0.0) a0 -= Math.PI * 2; // North (-Z) starts near -PI and increases through -PI/2 (West, -X) to +0.32 (South standoff)!
+      if (a0 > 0.0) a0 -= Math.PI * 2;
       const da = a1 - a0;
       const ang = a0 + da * k;
-      const rad = lerp(Math.max(4.0, Math.hypot(chaseBase[0] - hx, chaseBase[2] - hz)), Math.max(6.4, Math.hypot(stBase[0] - hx, stBase[2] - hz)), k);
-      const orbitBase: [number, number, number] = [hx + Math.sin(ang) * rad, lerp(chaseBase[1], stBase[1], k), hz + Math.cos(ang) * rad];
-      const settleK = smooth((k - 0.58) / 0.42);
+      const midTight = Math.sin(k * Math.PI);
+      const radEnd = Math.max(5.8, Math.hypot(stBase[0] - hx, stBase[2] - hz));
+      const rad = lerp(Math.max(3.6, Math.hypot(chaseBase[0] - hx, chaseBase[2] - hz)), radEnd, k * k) - midTight * 1.45;
+      const orbitBase: [number, number, number] = [hx + Math.sin(ang) * Math.max(2.9, rad), lerp(chaseBase[1], stBase[1], k), hz + Math.cos(ang) * Math.max(2.9, rad)];
+      const settleK = smooth((k - 0.56) / 0.44);
       base = mix3(orbitBase, stBase, settleK);
       // Keep look target locked squarely on Liu Bai during the West flank sweep, blending to the two-shot centerline only once camera reaches the South side!
       const heroLook: [number, number, number] = [hx, 1.38 + hy * 0.65, hz + lerp(2.2, 0.3, k)];
@@ -2409,20 +2411,20 @@ export class BaimenSetpiece {
     // ==================== ZONE 2: 60m Continuous Flooded Xiapi Market Street (visible early from t=3.2s -> ZERO pop-in!)
     if (t >= 3.20 && t <= 11.20) {
       // ★ Beat 1 DASH: Colossal Full-Street 2-Storey Xiapi Timber Tavern Archway!
-      // Hair's-breadth 2-phase collapse: Feng Han slashes cables (4.86s) -> creaking drop (4.86..5.26s: 4.55->3.25m)
-      // -> ACCELERATING FREE-FALL RIGHT OVER LIU BAI'S SLIDE (5.26..5.66s: 3.25->2.16m, bottom >= 1.96m ALWAYS = +0.32m air gap!), SLAMMING onto its stops at 5.66s right behind her heels!
+      // Hair's-breadth 2-phase collapse: Feng Han slashes cables (4.86s) -> creaking drop (4.86..5.18s: 4.35->2.92m)
+      // -> ACCELERATING FREE-FALL VISIBLY FILLING TOP OF SLIDE FRAME (5.18..5.54s: 2.92->2.16m, bottom = 1.96m ALWAYS >= +0.32m above hat!), SLAMMING onto its stops right at 5.54s as Liu Bai zips dead-center underneath!
       if (t <= 6.26) {
         const h = CHASE_HAZARDS.s2Tavern;
-        const creakU = clamp01((t - 4.86) / 0.40);
-        const plungeU = clamp01((t - 5.26) / 0.40);
-        const dropK = Math.pow(plungeU, 2.2);
+        const creakU = clamp01((t - 4.86) / 0.32);
+        const plungeU = clamp01((t - 5.18) / 0.36);
+        const dropK = Math.pow(plungeU, 2.0);
         const outU = t > 5.98 ? 1 - smooth((t - 5.98) / 0.28) : 1;
         for (const side of [-1, 1] as const) {
           pushSafe(side * 4.85, 1.56 * outU, h.z, 0.56, 1.56 * outU, 0.70, 0, side * 0.05, 0, 0x3f291e, 0x76503c, 0x1a100c, true);
         }
-        const roofY = (t < 5.26 ? lerp(4.55, 3.25, smooth(creakU)) : lerp(3.25, 2.16, dropK)) - (1 - outU) * 1.5;
-        const tilt = lerp(-0.18, -0.09, creakU) + lerp(0.0, 0.11, dropK);
-        if (t >= 5.64) fireSlam(1 << 2, 0, 0.3, h.z, false);
+        const roofY = (t < 5.18 ? lerp(4.35, 2.92, smooth(creakU)) : lerp(2.92, 2.16, dropK)) - (1 - outU) * 1.5;
+        const tilt = lerp(-0.18, -0.08, creakU) + lerp(0.0, 0.10, dropK);
+        if (t >= 5.53) fireSlam(1 << 2, 0, 0.3, h.z, false);
         // Full 9.8m timber beam (resting bottom = 2.16 - 0.20 = 1.96m -> actively dropping during 5.30..5.64s slide while ALWAYS >= +0.32m above bamboo hat!)
         pushSafe(0, roofY, h.z, 4.95, 0.20, 0.54, 0, tilt, 0.04, 0x422a1e, 0x76523c, 0x1a100c, true);
         pushSafe(0, roofY + 0.42, h.z, 5.15, 0.24, 0.96, 0, tilt, 0.06, 0x262e36, 0x5c6e7e, 0x121820, true);

@@ -1083,25 +1083,28 @@ function buildZone4P2Arena(sp: ShapePlan): THREE.Group {
     B(G(px) - 1, -12, G(pz) - 1, G(px) + 1, 3, G(pz) + 1, XP.woodD);
     B(G(px) - 1, 4, G(pz) - 1, G(px) + 1, 4, G(pz) + 1, cap);
   }
-  // Low irregular dark basalt reef islets far outside the river channels (keeps the river vast, dark, and open!)
-  const farReefs: ReadonlyArray<{ x: number; z: number; rx: number; rz: number; h: number }> = [
-    { x: -27.5, z: -15.0, rx: 3.4, rz: 4.2, h: 1.8 },
-    { x: -29.0, z:   1.5, rx: 4.0, rz: 3.6, h: 2.2 },
-    { x: -26.5, z:  15.2, rx: 3.2, rz: 3.8, h: 1.5 },
-    { x:  27.8, z: -13.5, rx: 3.6, rz: 3.8, h: 1.9 },
-    { x:  29.2, z:   2.8, rx: 3.8, rz: 4.2, h: 2.3 },
-    { x:  26.8, z:  16.0, rx: 3.4, rz: 3.4, h: 1.6 },
+  // Organic asymmetric dark wet basalt reef clusters far outside the river channels (irregular L/diagonal lobes — ZERO geometric concentric squares!)
+  const farReefs: ReadonlyArray<{ x: number; z: number; lobes: ReadonlyArray<readonly [number, number, number, number, number]> }> = [
+    { x: -27.5, z: -14.2, lobes: [[0, 0, 2.6, 3.8, 1.4], [2.0, -2.4, 2.0, 2.2, 0.9], [-1.8, 2.6, 2.2, 2.0, 1.1]] },
+    { x: -29.8, z:   5.8, lobes: [[0, 0, 3.2, 2.4, 1.6], [2.4, 1.6, 1.8, 2.4, 0.8], [-1.4, -2.2, 2.0, 1.8, 1.0]] },
+    { x:  28.4, z: -11.5, lobes: [[0, 0, 2.8, 3.4, 1.5], [-2.2, 2.2, 2.0, 2.2, 0.9], [1.6, -2.4, 2.2, 1.8, 1.1]] },
+    { x:  27.2, z:  12.4, lobes: [[0, 0, 3.0, 2.6, 1.4], [-2.0, -2.0, 1.8, 2.4, 0.8], [2.2, 1.8, 2.0, 1.8, 1.0]] },
   ];
   for (let i = 0; i < farReefs.length; i++) {
     const rf = farReefs[i];
-    const cx = G(rf.x), cz = G(rf.z), rx = G(rf.rx), rz = G(rf.rz), ch = G(rf.h);
-    B(cx - rx, -12, cz - rz, cx + rx, Math.floor(ch * 0.45), cz + rz, XP.stoneDD);
-    B(cx - rx, -5, cz - rz, cx + rx, -5, cz + rz, XP.shore);
-    const ox = (i & 1) ? 4 : -4;
-    B(cx - Math.floor(rx * 0.6) + ox, Math.floor(ch * 0.45) + 1, cz - Math.floor(rz * 0.6),
-      cx + Math.floor(rx * 0.6) + ox, ch, cz + Math.floor(rz * 0.6), XP.stoneD);
-    B(cx - Math.floor(rx * 0.35) + ox, ch + 1, cz - Math.floor(rz * 0.35),
-      cx + Math.floor(rx * 0.35) + ox, ch + 1, cz + Math.floor(rz * 0.35), XP.frost);
+    for (let li = 0; li < rf.lobes.length; li++) {
+      const [dx, dz, rxM, rzM, hM] = rf.lobes[li];
+      const cx = G(rf.x + dx), cz = G(rf.z + dz), rx = G(rxM), rz = G(rzM), ch = G(hM);
+      B(cx - rx, -12, cz - rz, cx + rx, Math.max(0, Math.floor(ch * 0.5)), cz + rz, XP.stoneDD);
+      B(cx - rx, -5, cz - rz, cx + rx, -5, cz + rz, XP.shore);
+      if (li === 0) {
+        const ox = (i & 1) ? 3 : -3;
+        B(cx - Math.floor(rx * 0.55) + ox, Math.floor(ch * 0.5) + 1, cz - Math.floor(rz * 0.5),
+          cx + Math.floor(rx * 0.45) + ox, ch, cz + Math.floor(rz * 0.55), XP.stoneD);
+        B(cx - Math.floor(rx * 0.25) + ox, ch + 1, cz - Math.floor(rz * 0.2),
+          cx + Math.floor(rx * 0.15) + ox, ch + 1, cz + Math.floor(rz * 0.25), XP.frost);
+      }
+    }
   }
 
   return finishVoxGroup(w, 'baimenZone4P2Arena', 1.48, false);
