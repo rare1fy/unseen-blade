@@ -728,6 +728,8 @@ export class ActShow {
   private padSetpieceSkip = false;
   private demoFireRig: { front: AdvancingFireFront; sparks: BuoyantSparks; smoke: SmokePlumeField; acc: number } | null = null;
   private baimenSetpiece: BaimenSetpiece | null = null;
+  private baimenQteMode: SetpieceQteMode = null;
+  private pendingBaimenPoiseBreak = false;
   private flagshipSetpiece: FlagshipSetpiece | null = null;
   private cxHallSetpiece: CxHallSetpiece | null = null;
   private kilnSetpiece: KilnSetpiece | null = null;
@@ -5929,6 +5931,14 @@ export class ActShow {
       },
       baimenState: () => this.baimenSetpiece?.state() ?? null,
       baimenShift: () => { this.baimenSetpiece?.startShift(); return this.baimenSetpiece?.state() ?? null; },
+      baimenQte: (m?: SetpieceQteMode) => {
+        if (m !== undefined) {
+          this.baimenQteMode = m;
+          this.baimenSetpiece?.setQteMode(m);
+        }
+        return this.baimenQteMode;
+      },
+      baimenFreeze: (t: number | null) => { this.baimenSetpiece?.freezeShiftAt(t); return this.baimenSetpiece?.state() ?? null; },
       flagshipState: () => this.flagshipSetpiece?.state() ?? null,
       flagshipShift: () => { this.flagshipSetpiece?.startShift(); return this.flagshipSetpiece?.state() ?? null; },
       cxHallState: () => this.cxHallSetpiece?.state() ?? null,
@@ -7392,7 +7402,7 @@ export class ActShow {
       }, !isYard && !this.skipRoomIntro && !this.viewSpec && !res);
       this.templeSetpiece.setQteMode(this.templeQteMode);
     }
-    // 下邳白门楼首领场（高城墙外淹城远景 + 西北三层白门楼 + 进场亮相镜头 + 二阶段破闸涨水与一次性浮冰块）
+    // 下邳白门楼首领场（高城墙外淹城远景 + 北中三层白门楼 + 进场亮相镜头 + 二阶段破闸涨水横移追逐桥段与浮冰块）
     if (this.arena?.shape?.fixed?.id === 'baimen' && this.stage && this.grid) {
       this.baimenSetpiece = new BaimenSetpiece({
         root: this.stage.root,
@@ -7403,6 +7413,8 @@ export class ActShow {
         refreshNav: () => this.refreshGridBlocks(),
         heroPos: () => this.hero.pos,
         heroY: () => this.hero.y,
+        heroActor: () => this.hero?.a ?? null,
+        setHeroScriptPose: fn => { if (this.hero) this.hero.scriptPose = fn; },
         placeHeroSafe: (x, z) => {
           this.hero.pos.set(x, 0, z);
           this.hero.vel.set(0, 0, 0);
@@ -7456,8 +7468,103 @@ export class ActShow {
           }
         },
         bossPos: () => this.foes.find(f => isBoss(f) && f.st !== 'dead')?.pos ?? null,
+        bossActor: () => this.foes.find(f => isBoss(f) && f.st !== 'dead')?.a ?? null,
+        setBossPos: (x, y, z, yaw) => {
+          const boss = this.foes.find(f => isBoss(f) && f.st !== 'dead');
+          if (!boss) return;
+          boss.pos.set(x, y, z);
+          boss.vel.set(0, 0, 0);
+          boss.yaw = yaw;
+        },
         setHeroInv: s => { if (this.hero) this.hero.inv = s; },
+        uiLayer: this.L,
+        onVibrate: lv => this.platform.vibrate(lv),
+        onQteMissDamage: dmg => {
+          const h = this.hero;
+          if (!h || !h.alive) return;
+          const loss = Math.min(dmg, Math.max(0, h.hp - 1));
+          if (loss > 0) h.hp -= loss;
+          this.hud.flask.hit(loss, { hp: h.hp, maxHp: h.maxHp });
+        },
+        onQteComplete: res => {
+          if (res.skipped) return;
+          if (res.hits >= res.total && res.total > 0) {
+            this.addIntent(1, true);
+            this.pendingBaimenPoiseBreak = true;
+          } else if (res.hits >= 2 && this.hero) {
+            this.hero.qi = Math.min(Hero.QI_MAX, this.hero.qi + 1);
+            this.hud.btnKick('attack', 0.9, 0x9ef0dc);
+            cue('exitChime', 0.55);
+          }
+        },
+        hideBossBanner: () => this.banner.hide(),
+        onShiftStart: () => {
+          if (this.storySkip) {
+            this.storySkip = false;
+            FX.speed = this.storyWas;
+          }
+          this.duel.abort();
+          for (const ar of this.arrows.slice()) ar.kill();
+          this.arrows.length = 0;
+          this.chillT = 0;
+          this.frozenT = 0;
+          for (const f of this.foes) {
+            if (f.st === 'dead') continue;
+            dropTeles(f);
+            f.attacking = false;
+            f.lunge = null;
+            f.combo = 0;
+            f.vel.set(0, 0, 0);
+            if (f.st === 'windup' || f.st === 'strike' || f.st === 'recover') {
+              setFoeState(f, 'move', 0);
+            }
+            f.cd = Math.max(f.cd, 2.2);
+            if (f.kind === 'xp_boss') {
+              if (f.mem.mist) {
+                f.mem.mist = false;
+                f.inv = 0;
+                f.a.root.visible = true;
+              }
+              f.mem.sowCd = Math.max(f.mem.sowCd ?? 0, 3.0);
+              f.mem.burstCd = Math.max(f.mem.burstCd ?? 0, 3.5);
+              f.mem.barPulseT = Math.max(f.mem.barPulseT ?? 0, 2.8);
+            }
+          }
+        },
+        onShiftEnd: () => {
+          if (this.storySkip) {
+            this.storySkip = false;
+            FX.speed = this.storyWas;
+          }
+          for (const ar of this.arrows.slice()) ar.kill();
+          this.arrows.length = 0;
+          this.chillT = 0;
+          this.frozenT = 0;
+          for (const f of this.foes) {
+            if (f.st === 'dead') continue;
+            dropTeles(f);
+            f.attacking = false;
+            f.lunge = null;
+            f.combo = 0;
+            f.vel.set(0, 0, 0);
+            if (f.st === 'windup' || f.st === 'strike' || f.st === 'recover') {
+              setFoeState(f, 'move', 0);
+            }
+            // Guarantee Feng Han & minions hold fire during the 1s post-setpiece grace window and never cheap-shot immediately after handoff
+            f.cd = Math.max(f.cd, isBoss(f) ? 2.45 : 2.75);
+            if (f.kind === 'xp_boss') {
+              f.mem.sowCd = Math.max(f.mem.sowCd ?? 0, 2.8);
+              f.mem.burstCd = Math.max(f.mem.burstCd ?? 0, 3.2);
+              f.mem.barPulseT = Math.max(f.mem.barPulseT ?? 0, 2.95);
+            }
+          }
+          if (this.hero) {
+            this.hero.inv = Math.max(this.hero.inv, 1.0);
+            this.hud.flask.set({ hp: this.hero.hp, maxHp: this.hero.maxHp });
+          }
+        },
       }, !isYard && !this.skipRoomIntro && !this.viewSpec && !res);
+      this.baimenSetpiece.setQteMode(this.baimenQteMode);
     }
     // 乌林楼船首领场（双船连环铁索阵 + 像素火 Blaze 燃烧远景 + 进场亮相镜头 + 二阶段火烧沉船、倒桅、断舷、落跳板）
     if (this.arena?.shape?.fixed?.id === 'wl_flagship' && this.stage && this.grid) {
@@ -15498,7 +15605,7 @@ export class ActShow {
     }, busy || this.duel.locks || this.qteT >= 0 || this.botOn);
     this.duel.frame(rdt);   // 11-18 拼刀 / 连环破势: reads the attack button before it is cleared below
     this.hud.duelTapActive = this.duel.locks;
-    const qteSnap: SetpieceQteInputSnap | undefined = (this.templeSetpiece?.shiftActive || this.mintSetpiece?.shiftActive) ? {
+    const qteSnap: SetpieceQteInputSnap | undefined = (this.templeSetpiece?.shiftActive || this.mintSetpiece?.shiftActive || this.baimenSetpiece?.shiftActive) ? {
       b: {
         attack: { ...this.inp.b.attack },
         dash: { ...this.inp.b.dash },
@@ -15511,6 +15618,7 @@ export class ActShow {
     } : undefined;
     const templeQteSnap = this.templeSetpiece?.shiftActive ? qteSnap : undefined;
     const mintQteSnap = this.mintSetpiece?.shiftActive ? qteSnap : undefined;
+    const baimenQteSnap = this.baimenSetpiece?.shiftActive ? qteSnap : undefined;
     if (busy) { for (const b of Object.values(this.inp.b)) { b.pressed = false; b.down = false; b.held = 0; } this.inp.move.x = this.inp.move.y = 0; }
     if (this.phase === 'intro') {
       if (this.heardWalk) this.heardWalkFrame(dt);   // 12-05: the black walk — she moves (at a walk), nothing else
@@ -16010,8 +16118,9 @@ export class ActShow {
     if (this.baimenSetpiece) {
       const wasIntro = this.baimenSetpiece.introActive;
       const wasShift = this.baimenSetpiece.shiftActive;
-      const skip = !bladeBusy() && (this.inp.b.attack.pressed || this.inp.b.dash.pressed || this.inp.b.jump.pressed || this.inp.b.special.pressed);
-      if (!bladeBusy() || this.baimenSetpiece.shiftActive) this.baimenSetpiece.update(rdt, skip);
+      const skipIntro = !bladeBusy() && this.baimenSetpiece.introActive && (this.inp.b.attack.pressed || this.inp.b.dash.pressed || this.inp.b.jump.pressed || this.inp.b.special.pressed);
+      if (!bladeBusy() || this.baimenSetpiece.shiftActive) this.baimenSetpiece.update(rdt, skipIntro, baimenQteSnap);
+      if (this.baimenSetpiece.consumeCameraCut()) shot('act', () => this.camPose(), { cut: true, speed: 8 });
       if (this.baimenSetpiece.introActive) {
         this.hud.on = false;
       } else if (wasIntro) {
@@ -16023,8 +16132,38 @@ export class ActShow {
       }
       if (this.baimenSetpiece.shiftActive) {
         this.hud.on = false;
+        this.hud.setSetpieceQte(this.baimenSetpiece.qteHudState());
       } else if (wasShift) {
+        this.hud.setSetpieceQte(null);
+        this.setpieceSkipPtrId = null;
+        this.setpieceSkipKey = false;
+        this.padSetpieceSkip = false;
         this.hud.on = true;
+        this.inp.latch(false);
+      }
+      if (this.pendingBaimenPoiseBreak && !this.baimenSetpiece.shiftActive) {
+        const boss = this.foes.find(f => isBoss(f) && f.st !== 'dead');
+        if (!boss) {
+          this.pendingBaimenPoiseBreak = false;
+        } else if (boss.st !== 'roar' && !(boss.mem.barrier > 0)) {
+          this.pendingBaimenPoiseBreak = false;
+          boss.poise = 0;
+          boss.brokenT = POISE_BREAK_DUR;
+          boss.brokenStags = 0;
+          dropTeles(boss);
+          boss.attacking = false;
+          boss.lunge = null;
+          boss.combo = 0;
+          setFoeState(boss, 'stagger', 1.25);
+          boss.a.play(new Action('hurt', 1.0, 0.1, { power: 1.7 }));
+          boss.a.tint(0xfff0b0, 0.95);
+          cue('guardBreak', 1);
+          const at = boss.pos.clone().setY(0.16);
+          fxRing(at, 0xffe488, 3.2, { life: 0.55, width: 0.28, fill: 0.08 } as never);
+          fxSparks(boss.a.chest(), 0xffe896, 22, 6.8, { life: 0.5 });
+          fxChips(boss.a.chest(), [0xf2c248, 0xffe896, 0x4b5262], 12, { speed: 5.8, up: 3.8, size: 0.10, glow: 0.8 });
+          popPix('破势', boss.a.head().add(V3(0, 0.58, 0)), { tier: 'highlight', slash: 'gold', color: '#fff4c4', accent: '#ffd258', life: 1.15 });
+        }
       }
     }
     if (this.flagshipSetpiece) {
@@ -16782,6 +16921,7 @@ export class ActShow {
     this.hud.update(rdt, this.inp, visibleFoes); this.cards.update(rdt); this.banner.update(rdt); this.feed.update(rdt, this.hud.feedAt, this.hud.k, this.hud.on && !this.cards.on && !hideFoeBars);
     this.templeSetpiece?.renderQteOverlay(this.hud.btnAnchors());
     this.mintSetpiece?.renderQteOverlay(this.hud.btnAnchors());
+    this.baimenSetpiece?.renderQteOverlay(this.hud.btnAnchors());
     if (this.cards.on && this.phase !== 'pick' && !this.hud.on) this.hud.on = wasHudOn;
     this.L.on = true;
   }
@@ -17096,7 +17236,7 @@ export class ActShow {
     if (bladeBusy()) return;
     if (this.demo.on && !this.pause.on) return;   // (11-19: the demonstration plays to the end)
     if (this.timeline.on && e.key === 'Escape') { e.preventDefault(); this.timeline.key(true); return; }
-    if ((this.templeSetpiece?.shiftActive || this.mintSetpiece?.shiftActive) && e.key === 'Escape') { e.preventDefault(); this.setpieceSkipKey = true; return; }
+    if ((this.templeSetpiece?.shiftActive || this.mintSetpiece?.shiftActive || this.baimenSetpiece?.shiftActive) && e.key === 'Escape') { e.preventDefault(); this.setpieceSkipKey = true; return; }
     if (e.key === 'Escape' && !e.repeat && this.canPause()) { e.preventDefault(); this.pauseGame(); e.stopImmediatePropagation(); return; }   // (the menu must not take the same Esc as its 返回)
     if (e.key === 'Tab' && !e.repeat && !this.dialogue.on && (this.canPause() || (this.cards.on && this.phase === 'pick' && this.room >= 0 && !this.pause.on)) && this.room >= -1) { e.preventDefault(); this.openOwnedQuick(); e.stopImmediatePropagation(); return; }
     if (this.dialogue.on) {
@@ -17167,7 +17307,7 @@ export class ActShow {
       if (n.back) { this.padSkip = true; this.dialogue.holdSkip(true); }
       else if (this.padSkip && !n.backHeld) { this.padSkip = false; this.dialogue.holdSkip(false); }
     } else this.padSkip = false;
-    if (this.templeSetpiece?.shiftActive || this.mintSetpiece?.shiftActive) {
+    if (this.templeSetpiece?.shiftActive || this.mintSetpiece?.shiftActive || this.baimenSetpiece?.shiftActive) {
       const gp = activePad();
       // Hold Start (9) or Select/View (8) on gamepad to skip QTE setpiece (never B/1 which is Jump!)
       this.padSetpieceSkip = !!(gp && (gp.buttons[9]?.pressed || gp.buttons[8]?.pressed));
