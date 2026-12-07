@@ -248,16 +248,16 @@ void main() {
   // ── 3. RAZOR-THIN LUMINOUS WILDFIRE FRONTS (一条条烧过麦田的火线 — NO giant blocky lava squares!) ──
   float flicker = 0.90 + 0.10 * sin(uStepTime * 6.0 + vWorld.x * 0.27 + vWorld.z * 0.23);
   float fVal = clamp(mix(fire, fSmooth, 0.72 + 0.22 * aerialK) * flicker, 0.0, 1.0);
-  if (fVal > 0.22) {
-    float tEdge = smoothstep(0.22, 0.56, fVal);
-    float tFlame = smoothstep(0.52, 0.78, fVal);
-    float tCore = smoothstep(0.76, 0.94, fVal);
-    vec3 cEmber  = vec3(0.28, 0.048, 0.012);
-    vec3 cFlame  = vec3(1.18, 0.280, 0.032);
-    vec3 cAmber  = vec3(2.15, 0.860, 0.120);
-    vec3 cCore   = vec3(3.10, 1.950, 0.480);
+  if (fVal > 0.16) {
+    float tEdge = smoothstep(0.16, 0.44, fVal);
+    float tFlame = smoothstep(0.40, 0.68, fVal);
+    float tCore = smoothstep(0.66, 0.88, fVal);
+    vec3 cEmber  = vec3(0.36, 0.062, 0.014);
+    vec3 cFlame  = vec3(1.42, 0.340, 0.036);
+    vec3 cAmber  = vec3(2.45, 1.020, 0.140);
+    vec3 cCore   = vec3(3.40, 2.250, 0.560);
     vec3 fireCol = mix(cEmber, cFlame, tFlame);
-    fireCol = mix(fireCol, cAmber, smoothstep(0.64, 0.86, fVal));
+    fireCol = mix(fireCol, cAmber, smoothstep(0.54, 0.78, fVal));
     fireCol = mix(fireCol, cCore, tCore);
     col = mix(col, fireCol, tEdge);
   } else {
@@ -384,8 +384,9 @@ export class LivingFireSea {
     this.mesh.receiveShadow = false;
     this.group.add(this.mesh);
 
-    // Build initial near-field Blaze flames (strictly on burning cells within ~72m of temple/camera!)
+    // Build initial near-field Blaze flames (restrained scale so thin ground fire lines dominate, never oversized yellow blocks!)
     this.blaze = this.buildNearBlaze();
+    this.blaze.g.scale.set(0.62, 0.58, 0.62);
     this.nearFireGroup.add(this.blaze.g);
     this.group.add(this.nearFireGroup);
   }

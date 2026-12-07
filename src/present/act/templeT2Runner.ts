@@ -677,7 +677,7 @@ function evalHeroT2Route(t: number): TempleT2RouteSample {
       dist: 23.75 + lunge * 0.72, airborne: hopY > 0.04, zone: 3, mode: 'cleave_bolt', modeU: u,
     };
   }
-  if (t < T_CLOUD_EXIT) return sprintSeg(-1.60, -0.85, -2.4, 0.4, 11.55, T_CLOUD_EXIT, 24.47, 3, faceBossEnd);
+  if (t < T_CLOUD_EXIT) return sprintSeg(-1.60, -0.85, -2.10, -0.45, 11.55, T_CLOUD_EXIT, 24.47, 3, faceBossEnd);
 
   // Shot 6 (12.00..14.65s): Above moonlit cloud sea — 100% GROUNDED (ZERO floating!), brace & meet Shi Lei's leap slam -> Beat 4 (13.55s) Mash ×5 clash -> step to heroStand!
   if (t < 12.65) return sprintSeg(-2.5, 0.5, -2.0, 0.35, T_CLOUD_EXIT, 12.65, 23.48, 4, faceBossEnd);
@@ -813,8 +813,9 @@ function evalBossT2Route(t: number, chimesCleared: number, clashMashCount: numbe
     };
   }
 
-  // 11.55..12.50s: Stride out to East launch mark (+3.9, -1.0), staying strictly <= 6.8m from Hero!
-  if (t < 12.50) return bossSprint(3.05, -1.25, 3.9, -1.0, 11.55, 12.50, 7.4);
+  // 11.55..12.50s: Hold cleanly in Shot 5 right third until cloud exit (12.00s), then stride out to East launch mark (+3.9, -1.0)!
+  if (t < T_CLOUD_EXIT) return bossSprint(3.05, -1.25, 2.95, -1.10, 11.55, T_CLOUD_EXIT, 7.4);
+  if (t < 12.50) return bossSprint(2.95, -1.10, 3.9, -1.0, T_CLOUD_EXIT, 12.50, 7.6);
 
   // 12.50..13.00s: TWO HEAVY RUNNING STRIDES (跑两步!) + brief crouch-launch anticipation (12.90..13.00s) toward Hero!
   if (t < 12.90) return bossSprint(3.9, -1.0, 1.85, -0.42, 12.50, 12.90, 9.5);
@@ -1517,13 +1518,13 @@ export class TempleT2Runner {
       };
     }
 
-    // Shot 1B (2.98..3.78s): Waist-high front-3/4 camera for Beat 1 Duck — clearly shows lowered torso, crimson blindfold, blade & sweeping burning beam overhead (ZERO bamboo-hat-only silhouette!)
+    // Shot 1B (2.98..3.78s): Waist-high front-3/4 camera for Beat 1 Duck — clearly shows lowered torso, crimson blindfold, blade & sweeping burning beam overhead + Shi Lei cleanly framed on left!
     if (t < 3.78) {
       const u = smooth((t - 2.98) / 0.80);
       return {
-        base: [lerp(-4.35, -3.95, u), lerp(0.86, 0.88, u), lerp(-1.95, -2.20, u)],
-        look: [lerp(0.35, 0.55, u), lerp(0.92, 0.94, u), lerp(0.20, -0.20, u)],
-        fov: lerp(48, 47, u) - sk * 1.5,
+        base: [lerp(-4.85, -4.45, u), lerp(0.88, 0.88, u), lerp(-2.65, -2.85, u)],
+        look: [lerp(0.25, 0.45, u), lerp(0.94, 0.94, u), lerp(-0.35, -0.55, u)],
+        fov: lerp(51, 50, u) - sk * 1.5,
       };
     }
 
@@ -1538,13 +1539,13 @@ export class TempleT2Runner {
     }
 
     // Shot 2 (4.50..6.15s): UNOBSTRUCTED NORTH PROMONTORY HEIGHT SHOT 1 (~24m altitude, ZERO props between camera & either fighter!)
-    //   UPPER-LEFT: North Promontory rim + Hero & Shi Lei head-to-toe unobstructed + uprooted floating platform bottom with dirt & roots!
-    //   LOWER & RIGHT: Falling gravel shrinking into abyss + soft smoke/heat haze + burning Main Hall, courtyard walls, wheat rows, thin wildfire lines, tiny lit cottages (<= 1/6 Hero) & trees!
+    //   UPPER-LEFT: North Promontory rim + Hero & Shi Lei head-to-toe unobstructed (generous headroom below letterbox!) + uprooted floating platform bottom with dirt & hanging broken roots!
+    //   LOWER & RIGHT: Empty air directly under floating bottom + falling gravel shrinking into abyss + soft smoke/heat haze + burning Main Hall, courtyard walls, wheat rows, thin wildfire lines, tiny lit cottages (<= 1/6 Hero) & trees!
     if (t < T_SHOT3_CLOSE) {
       const u = smooth((t - T_SHOT3_START) / (T_SHOT3_CLOSE - T_SHOT3_START));
       return {
-        base: [lerp(8.8, 9.0, u), lerp(4.0, 4.1, u), lerp(-17.4, -17.6, u)],
-        look: [lerp(-5.2, -5.3, u), lerp(-4.8, -5.2, u), lerp(-15.4, -15.4, u)],
+        base: [lerp(10.3, 10.5, u), lerp(2.85, 2.95, u), lerp(-18.7, -18.9, u)],
+        look: [lerp(-4.6, -4.7, u), lerp(-4.0, -4.4, u), lerp(-16.6, -16.6, u)],
         fov: lerp(60, 60, u),
       };
     }
@@ -1563,8 +1564,8 @@ export class TempleT2Runner {
     if (t < T_CLOUD_ENTER) {
       const u = smooth((t - T_SHOT3_WIDE2) / (T_CLOUD_ENTER - T_SHOT3_WIDE2));
       return {
-        base: [lerp(9.0, 9.2, u), lerp(4.1, 4.2, u), lerp(-17.6, -17.8, u)],
-        look: [lerp(-5.3, -5.4, u), lerp(-5.4, -5.8, u), lerp(-15.4, -15.4, u)],
+        base: [lerp(10.5, 10.7, u), lerp(2.95, 3.05, u), lerp(-18.9, -19.1, u)],
+        look: [lerp(-4.7, -4.8, u), lerp(-4.4, -4.7, u), lerp(-16.6, -16.6, u)],
         fov: lerp(61, 62, u),
       };
     }
@@ -1589,11 +1590,11 @@ export class TempleT2Runner {
       };
     }
 
-    // Shot 6B (14.65..15.55s): Iconic Front-3/4 Freeze Frame — Hero ~50% screen height on left third facing front-3/4 (red blindfold, face, sword-hand, blade angled to floor!), Shi Lei rising 5.4m behind on right, Moon & cloud sea in background, banner clear of heads!
+    // Shot 6B (14.65..15.55s): Iconic Front-3/4 Freeze Frame — Hero ~50% screen height on left third facing front-3/4 (red blindfold, face, sword-hand, blade angled to floor!), Shi Lei rising 5.4m behind on right, Moon cleanly inside upper-left sky & cloud sea in background, banner clear of heads!
     const fu = clamp01((t - T_FREEZE_START) / (T_FREEZE_END - T_FREEZE_START));
     return {
-      base: [lerp(-1.85, -1.92, fu), lerp(0.98, 0.96, fu), lerp(5.05, 4.78, fu)],
-      look: [lerp(-0.15, -0.18, fu), lerp(1.18, 1.20, fu), lerp(-3.50, -3.50, fu)],
+      base: [lerp(-1.85, -1.92, fu), lerp(0.96, 0.94, fu), lerp(5.08, 4.82, fu)],
+      look: [lerp(-0.15, -0.18, fu), lerp(1.28, 1.30, fu), lerp(-3.50, -3.50, fu)],
       fov: lerp(47, 45, fu),
     };
   }
@@ -2028,25 +2029,25 @@ export class TempleT2Runner {
         life: 1.3,
       });
     }
-    // 2b) Continuous falling gravel, soil clods & rock chunks dropping off the North Promontory rim & uprooted underside into the abyss (accelerating & shrinking into nothing — strongest height cue!)
-    if (((t >= T_SHOT3_START - 0.15 && t < T_SHOT3_CLOSE) || (t >= T_SHOT3_WIDE2 - 0.10 && t < T_CLOUD_ENTER)) && dt > 0.0005 && this.debrisChunks.length < 110) {
-      const spawns = Math.random() < 0.72 ? 2 : 1;
+    // 2b) Continuous falling gravel, soil clods & small pebbles dropping off the North Promontory rim & uprooted underside into the abyss (accelerating & shrinking into specks — strongest height cue!)
+    if (((t >= T_SHOT3_START - 0.15 && t < T_SHOT3_CLOSE) || (t >= T_SHOT3_WIDE2 - 0.10 && t < T_CLOUD_ENTER)) && dt > 0.0005 && this.debrisChunks.length < 95) {
+      const spawns = Math.random() < 0.65 ? 2 : 1;
       for (let k = 0; k < spawns; k++) {
-        const rx = lerp(-5.8, 5.2, Math.random());
-        const ry = -0.35 - Math.random() * 3.8;
-        const rz = -13.1 - Math.random() * 0.9;
-        const isSoil = Math.random() < 0.45;
-        const sc = 0.14 + Math.random() * 0.24;
+        const rx = lerp(-5.5, 4.8, Math.random());
+        const ry = -0.55 - Math.random() * 2.8;
+        const rz = -13.1 - Math.random() * 0.7;
+        const isSoil = Math.random() < 0.48;
+        const sc = 0.08 + Math.random() * 0.13;
         this.debrisChunks.push({
           pos: V3(rx, ry, rz),
-          vel: V3((Math.random() - 0.5) * 1.4, -2.2 - Math.random() * 3.8, -0.4 - Math.random() * 1.6),
+          vel: V3((Math.random() - 0.5) * 1.1, -2.5 - Math.random() * 3.8, -0.5 - Math.random() * 1.4),
           rot: V3(Math.random() * 6, Math.random() * 6, Math.random() * 6),
           rotVel: V3((Math.random() - 0.5) * 7, (Math.random() - 0.5) * 7, (Math.random() - 0.5) * 7),
-          sz: [sc, sc * (0.7 + Math.random() * 0.5), sc * (0.8 + Math.random() * 0.4)],
-          c0: isSoil ? 0x563f2c : 0x62666c,
-          c1: isSoil ? 0x6e523a : 0x7a7e86,
-          c2: isSoil ? 0x322318 : 0x383b40,
-          life: 3.0 + Math.random() * 1.2,
+          sz: [sc, sc * (0.7 + Math.random() * 0.4), sc * (0.8 + Math.random() * 0.4)],
+          c0: isSoil ? 0x523c2a : 0x5d6168,
+          c1: isSoil ? 0x694e36 : 0x737880,
+          c2: isSoil ? 0x2f2116 : 0x34373c,
+          life: 3.2 + Math.random() * 1.2,
         });
       }
     }

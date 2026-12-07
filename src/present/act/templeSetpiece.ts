@@ -3810,8 +3810,14 @@ export class TempleSetpiece {
 
     this.blazeT += s.dt;
     this.fireSea.update(s.dt, worldCamera.position, this.smokeSpecs);
-    this.fieldSmoke.update(s.dt);
-    this.hallSmoke.update(s.dt);
+    // Hide blocky voxel smoke stacks during height shots (4.2s+): smooth soft atmospheric haze & volumetric smoke take over!
+    const hideBlockSmoke = s.shiftT >= 4.20;
+    this.fieldSmoke.mesh.visible = !hideBlockSmoke;
+    this.hallSmoke.mesh.visible = !hideBlockSmoke;
+    if (!hideBlockSmoke) {
+      this.fieldSmoke.update(s.dt);
+      this.hallSmoke.update(s.dt);
+    }
     const showHallFire = s.riseDist < 78.0;
     for (const hf of this.hallFireGlows) {
       hf.mesh.visible = showHallFire;
@@ -3919,10 +3925,13 @@ export class TempleSetpiece {
           this.rushFx.spawn('rain', V3(cp.x + camFwd.x * dep + camRight.x * lat + 2.0, 3.8 + Math.random() * 3.0, cp.z + camFwd.z * dep + camRight.z * lat), -(34 + Math.random() * 16), 1.25, rainWind, 1.0);
         }
       }
-      for (let k = 0; k < 4; k++) {
-        const ang = Math.random() * Math.PI * 2;
-        const r = 4.2 + Math.random() * 15.0;
-        this.rushFx.spawn('ember', V3(hp.x + Math.cos(ang) * r, 8.0 + Math.random() * 9.0, hp.z + Math.sin(ang) * r), -(38 + 28 * s.rushAmt), 1.08, undefined, clamp01(0.20 + s.punchAmt * 0.65));
+      const isHeightShotWin = s.shiftT >= 4.40 && s.shiftT < 8.55;
+      if (!isHeightShotWin) {
+        for (let k = 0; k < 4; k++) {
+          const ang = Math.random() * Math.PI * 2;
+          const r = 4.2 + Math.random() * 15.0;
+          this.rushFx.spawn('ember', V3(hp.x + Math.cos(ang) * r, 8.0 + Math.random() * 9.0, hp.z + Math.sin(ang) * r), -(38 + 28 * s.rushAmt), 1.08, undefined, clamp01(0.20 + s.punchAmt * 0.65));
+        }
       }
       if (Math.random() < 0.72 * s.rushAmt) {
         this.rushFx.spawn('pebble', V3(hp.x + (Math.random() - 0.5) * 7.5, 0.1 + Math.random() * 0.3, hp.z + (Math.random() - 0.5) * 6.5), 1.9 + Math.random() * 2.3, 0.85 + Math.random() * 0.45);
