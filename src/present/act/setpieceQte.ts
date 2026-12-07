@@ -103,6 +103,16 @@ export interface SetpieceQteHudState {
   skipFrac: number;
 }
 
+export interface SetpieceBranchPromptState {
+  active: boolean;
+  selected: 'left' | 'right';
+  remainFrac: number;
+  leftTitle: string;
+  leftSub: string;
+  rightTitle: string;
+  rightSub: string;
+}
+
 export interface SetpieceQteResult {
   hits: number;
   total: number;
@@ -266,12 +276,23 @@ export class SetpieceQteChain {
   private diamondKey = '';
   private timerPlane: PixPlane | null = null;
   private timerKey = '';
+  private branchPlane: PixPlane | null = null;
+  private branchKey = '';
+  private branchPrompt: SetpieceBranchPromptState | null = null;
   private skipMesh: THREE.Mesh | null = null;
   private skipCanvas: HTMLCanvasElement | null = null;
   private skipTex: THREE.CanvasTexture | null = null;
   private skipStep = -1;
 
   constructor(private L: UiLayer) {}
+
+  get slowAmount(): number {
+    return this.slowK;
+  }
+
+  setBranchPrompt(p: SetpieceBranchPromptState | null) {
+    this.branchPrompt = p;
+  }
 
   setDebugMode(mode: SetpieceQteMode) {
     this.debugMode = mode;
@@ -701,6 +722,7 @@ export class SetpieceQteChain {
   private hideOverlays() {
     if (this.diamondPlane) this.diamondPlane.mesh.visible = false;
     if (this.timerPlane) this.timerPlane.mesh.visible = false;
+    if (this.branchPlane) this.branchPlane.mesh.visible = false;
     if (this.skipMesh) this.skipMesh.visible = false;
   }
 
@@ -817,6 +839,66 @@ export class SetpieceQteChain {
       this.timerPlane.mesh.visible = false;
     }
 
+    // 2.5 Unmistakable Split-Branch Decision Prompt Overlay (Left A vs Right D wings + center countdown bar!)
+    const bp = this.branchPrompt;
+    if (bp && bp.active) {
+      const BW = 540, BH = 86;
+      const bpl = this.branchPlane = this.ensurePlane(this.branchPlane, BW, BH, 63);
+      const stepQ = Math.max(0, Math.min(24, Math.round(bp.remainFrac * 24)));
+      const bKey = `${bp.selected}|${stepQ}|${bp.leftTitle}|${bp.rightTitle}`;
+      if (bKey !== this.branchKey || !bpl.mesh.visible) {
+        this.branchKey = bKey;
+        const g = bpl.ctx;
+        g.clearRect(0, 0, BW, BH);
+        const drawCard = (x: number, y: number, w: number, h: number, sel: boolean, accent: string, bg: string, title: string, sub: string, alignLeft: boolean) => {
+          g.fillStyle = sel ? 'rgba(18, 14, 10, 0.90)' : 'rgba(12, 13, 18, 0.72)';
+          g.fillRect(x, y, w, h);
+          g.strokeStyle = sel ? accent : 'rgba(140, 148, 168, 0.45)';
+          g.lineWidth = sel ? 3 : 2;
+          g.strokeRect(x + 1.5, y + 1.5, w - 3, h - 3);
+          if (sel) {
+            g.fillStyle = bg;
+            g.fillRect(x + 3, y + 3, w - 6, 4);
+            g.fillRect(x + 3, y + h - 7, w - 6, 4);
+          }
+          g.textAlign = alignLeft ? 'left' : 'right';
+          g.textBaseline = 'middle';
+          const tx = alignLeft ? x + 16 : x + w - 16;
+          g.font = 'bold 20px "Microsoft YaHei", "SimHei", sans-serif';
+          g.fillStyle = sel ? '#fff8d8' : '#b8c0d4';
+          g.fillText(title, tx, y + 25);
+          g.font = 'bold 13px "Microsoft YaHei", "SimHei", sans-serif';
+          g.fillStyle = sel ? accent : '#8690a8';
+          g.fillText(sub, tx, y + 48);
+        };
+        drawCard(4, 4, 224, 62, bp.selected === 'left', '#ffd85c', 'rgba(255, 216, 92, 0.35)', bp.leftTitle, bp.leftSub, true);
+        drawCard(BW - 228, 4, 224, 62, bp.selected === 'right', '#c8a8ff', 'rgba(200, 168, 255, 0.35)', bp.rightTitle, bp.rightSub, false);
+        // Center "择路" emblem + shrinking gold bar
+        g.fillStyle = 'rgba(14, 14, 20, 0.85)';
+        g.fillRect(BW * 0.5 - 38, 14, 76, 42);
+        g.strokeStyle = '#ffd85c';
+        g.lineWidth = 2;
+        g.strokeRect(BW * 0.5 - 37, 15, 74, 40);
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.font = 'bold 16px "Microsoft YaHei", "SimHei", sans-serif';
+        g.fillStyle = '#ffe896';
+        g.fillText('A / D', BW * 0.5, 35);
+        // Bottom countdown bar
+        const barW = 280, barX = (BW - barW) * 0.5, barY = 74;
+        g.fillStyle = 'rgba(12, 12, 18, 0.80)';
+        g.fillRect(barX, barY, barW, 8);
+        const fillW = Math.max(2, Math.round(barW * Math.max(0, Math.min(1, bp.remainFrac))));
+        g.fillStyle = bp.selected === 'left' ? '#ffd85c' : '#c8a8ff';
+        g.fillRect(barX + (barW - fillW) * 0.5, barY + 1, fillW, 6);
+        bpl.tex.needsUpdate = true;
+      }
+      const sc = Math.max(0.85, Math.min(1.45, k * 1.15));
+      this.placePlane(bpl, L.w * 0.5, Math.round(L.h * 0.23), Math.round(BW * sc), Math.round(BH * sc));
+    } else if (this.branchPlane) {
+      this.branchPlane.mesh.visible = false;
+    }
+
     // 3. Long-press pixel skip square ring (top-right corner, only shown while player holds skip!)
     const skipStep = st.skipFrac > 0.03 ? Math.max(1, Math.min(16, Math.ceil(st.skipFrac * 16))) : 0;
     if (skipStep > 0) {
@@ -855,7 +937,7 @@ export class SetpieceQteChain {
 
   dispose() {
     this.stop();
-    for (const p of [this.diamondPlane, this.timerPlane]) {
+    for (const p of [this.diamondPlane, this.timerPlane, this.branchPlane]) {
       if (!p) continue;
       p.mesh.parent?.remove(p.mesh);
       p.mesh.geometry.dispose();
@@ -864,6 +946,7 @@ export class SetpieceQteChain {
     }
     this.diamondPlane = null;
     this.timerPlane = null;
+    this.branchPlane = null;
     if (this.skipMesh) {
       this.skipMesh.parent?.remove(this.skipMesh);
       this.skipMesh.geometry.dispose();

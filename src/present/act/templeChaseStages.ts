@@ -34,18 +34,18 @@ export function templeZone3FloorY(z: number): number {
   return 19.2 + u * (P2_TEMPLE_OFFSET_Y - 19.2);
 }
 
-/** Target world positions for Left Branch L×3 Willow-Leaf Dart Ornate Hanging Bianzhong Sky Thunder-Chimes */
+/** Local altar-space positions (around (0,0,0) when Zone 4 sits at origin) for West-Flank L×3 Willow-Leaf Dart Bianzhong Chimes */
 export const LEFT_CHIME_POS: ReadonlyArray<readonly [number, number, number]> = [
-  [-9.8, 15.6, -57.5],
-  [-5.2, 17.2, -64.5],
-  [-9.6, 18.8, -71.5],
+  [-7.6, 2.25,  1.4],
+  [-8.2, 2.45, -1.8],
+  [-7.4, 2.35, -5.0],
 ];
 
-/** Target world positions for Right Branch J×3 Lightning-Deflect Carved Stone Thunder-Stele Pillars */
+/** Local altar-space positions for East-Flank J×3 Lightning-Deflect Carved Stone Thunder-Stele Pillars */
 export const RIGHT_PILLAR_POS: ReadonlyArray<readonly [number, number, number]> = [
-  [ 9.6, 14.4, -56.5],
-  [ 5.4, 16.0, -63.5],
-  [ 9.6, 17.6, -70.5],
+  [ 7.2, 1.15,  1.2],
+  [ 7.8, 1.15, -2.0],
+  [ 7.0, 1.15, -5.2],
 ];
 
 export interface TempleP2SolidSpec {
@@ -106,6 +106,7 @@ export interface ContinuousTempleWorld {
   zone4CliffAltar: THREE.Group;
   leftChimes: THREE.Group[];
   rightPillars: THREE.Group[];
+  forkChevrons: THREE.Group;
   swingingBell: THREE.Group;
   altarLight: THREE.PointLight;
   dispose: () => void;
@@ -563,40 +564,61 @@ function buildSwingingBronzeBell(): THREE.Group {
   return g;
 }
 
-/** Build one Floating Ornate Han Bianzhong (编钟) Sky Thunder-Chime on a Crimson Lacquer Rack (Left Branch L×3 Dart Targets)! */
+/** Build one Monumental Ornate Han Bianzhong (编钟) Ceremonial Bell Rack on a Stepped Stone Plinth + Glowing Flanking Lantern Braziers (Act 2 L×3 Dart Targets)! */
 function buildSkyThunderChime(pos: readonly [number, number, number], idx: number): THREE.Group {
-  const w = new VoxWorld(0.10, true);
+  const w = new VoxWorld(0.11, true);
   const B = makeBox(w);
-  // Carved crimson lacquer chime rack (磬架) with dragon-head crossbar ends
-  B(-10, -10, -2, -8, 14, 2, HC.red);
-  B(  8, -10, -2, 10, 14, 2, HC.red);
-  B(-13, 12, -2, 13, 15, 2, HC.woodD);
-  B(-14, 14, -2, -11, 16, 2, HC.gilt);
-  B( 11, 14, -2,  14, 16, 2, HC.gilt);
-  // Suspended gleaming golden bronze bianzhong ritual bell with glowing resonance core!
-  B(-1, 6, -1, 1, 12, 1, BELL_C.gilt, 1);
-  B(-5, -8, -4, 5, 5, 4, BELL_C.body);
-  B(-6, -10, -5, 6, -7, 5, BELL_C.gilt, 1);
-  B(-4, -5, -5, 4, 2, 5, HC.yelL, 1);
-  const g = finishStageVox(w, 1.75, false);
+  // Stepped carved stone plinth anchoring the rack solidly on the altar flagstones (y = -20..-14 => sits cleanly on y = 0!)
+  B(-13, -21, -5, 13, -18, 5, HC.stoneDD);
+  B(-11, -17, -4, 11, -16, 4, HC.stoneL);
+  // Twin thick carved crimson-lacquer rack posts (磬架) with gilded dragon-head top crossbeam & Han eave cap
+  B(-11, -15, -2, -9, 15, 2, HC.red);
+  B(  9, -15, -2, 11, 15, 2, HC.red);
+  B(-11, -15, -2, -9, -12, 2, HC.redD);
+  B(  9, -15, -2, 11, -12, 2, HC.redD);
+  B(-15, 13, -3, 15, 16, 3, HC.woodD);
+  B(-16, 15, -3, -12, 18, 3, HC.gilt, 1);
+  B( 12, 15, -3,  16, 18, 3, HC.gilt, 1);
+  B(-13, 17, -4, 13, 18, 4, HC.tileD);
+  B(-11, 19, -3, 11, 20, 3, HC.tileL);
+  // Twin glowing golden-amber ceremonial lantern braziers flanking the base so silhouette pops brightly against the storm sky!
+  for (const s of [-1, 1]) {
+    B(s * 12 - 1, -15, -1, s * 12 + 1, -12, 1, HC.iron);
+    B(s * 12 - 1, -11, -1, s * 12 + 1, -9, 1, HC.flame, 1);
+    B(s * 12, -8, 0, s * 12, -8, 0, HC.flameL, 1);
+  }
+  // Ornate suspended golden-bronze Bianzhong ritual bell with raised studs & blazing golden thunder resonance core!
+  B(-1, 7, -1, 1, 13, 1, BELL_C.gilt, 1);
+  B(-6, -10, -5, 6, 6, 5, BELL_C.body);
+  B(-7, -12, -6, 7, -9, 6, BELL_C.gilt, 1);
+  B(-5, -8, -6, 5, 3, 6, HC.yelL, 1);
+  B(-6, -8, -5, 6, 3, 5, 0xfff4b0, 1);
+  const g = finishStageVox(w, 1.95, false);
   g.position.set(pos[0], pos[1], pos[2]);
   g.name = `templeLeftChime_${idx}`;
   return g;
 }
 
-/** Build one Carved Han Stone Thunder-Stele Pillar for the Right Branch (J×3 Deflect Targets)! */
+/** Build one Monumental 4.5m Carved Han Stone Thunder-Stele Monolith with Blazing Electric-Cyan/Violet Rune Fissures & Storm Brazier Crown (Act 3 J×3 Deflect Targets)! */
 function buildRitualThunderPillar(pos: readonly [number, number, number], idx: number): THREE.Group {
-  const w = new VoxWorld(0.11, true);
+  const w = new VoxWorld(0.12, true);
   const B = makeBox(w);
-  // Stepped stone plinth -> coursed Han stone shaft -> glowing violet-white lightning rune tablet -> tiled cap & storm spire!
-  B(-7, -10, -7, 7, -6, 7, HC.stoneDD);
-  B(-6, -5, -6, 6, 11, 6, HC.stoneD);
-  B(-5, -3, -5, 5, 13, 5, HC.char);
-  B(-3, -2, -6, 3, 10, 6, 0xc8b4ff, 1);
-  B(-6, -2, -3, 6, 10, 3, 0xe8e0ff, 1);
-  addHanRoof(B, -8, 8, -8, 8, 14, [[0, 2], [2, 2]]);
-  B(-2, 18, -2, 2, 23, 2, HC.yelL, 1);
-  const g = finishStageVox(w, 1.80, false);
+  // Heavy stepped stone plinth resting solidly on flagstones -> towering coursed Han monolith -> blazing 4-sided lightning fissure veins!
+  B(-8, -10, -8, 8, -7, 8, HC.stoneDD);
+  B(-7, -6, -7, 7, -5, 7, HC.stoneL);
+  B(-6, -4, -6, 6, 17, 6, HC.stoneD);
+  for (let y = -1; y <= 14; y += 5) B(-6, y, -6, 6, y, 6, HC.char);
+  // Luminous electric-cyan & violet carved rune lightning channels blazing down all 4 monolith faces!
+  B(-3, -3, -7, 3, 15, 7, 0x7cd8ff, 1);
+  B(-7, -3, -3, 7, 15, 3, 0xb8a0ff, 1);
+  B(-1, -2, -7, 1, 14, 7, 0xffffff, 1);
+  B(-7, -2, -1, 7, 14, 1, 0xeef8ff, 1);
+  // Carved stone bracket collar, stepped Han tiled cap & crackling golden-white thunder finial!
+  B(-7, 18, -7, 7, 19, 7, HC.stoneDD);
+  addHanRoof(B, -9, 9, -9, 9, 20, [[0, 2], [2, 2]]);
+  B(-2, 24, -2, 2, 29, 2, 0x9ce2ff, 1);
+  B(-1, 30, -1, 1, 33, 1, 0xffffff, 1);
+  const g = finishStageVox(w, 2.05, false);
   g.position.set(pos[0], pos[1], pos[2]);
   g.name = `templeRightPillar_${idx}`;
   return g;
@@ -787,10 +809,14 @@ function buildZone4ClifftopAltar(): THREE.Group {
   // Two three-legged bronze ritual cauldrons (铜鼎) blazing on the West & East cliff wings!
   addBronzeDing(B, G(-11.4), yTopCell + 1, G(Z - 3.6));
   addBronzeDing(B, G( 11.4), yTopCell + 1, G(Z - 3.6));
-  // Lightning-broken turtle-base Han stele + iron fire bowls + tattered Yellow Turban banners on South sky-bridge tail!
+  // Lightning-broken turtle-base Han stele + blazing iron fire bowls + fluttering Yellow Turban banners framing the North cloud-sea promontory & South bridge!
   addHanStele(B, G(-11.2), yTopCell + 1, G(Z + 0.2), true);
   addIronFireBowl(B, G(-9.8), yTopCell + 1, G(Z - 9.8), 5);
   addIronFireBowl(B, G( 9.8), yTopCell + 1, G(Z - 9.8), 5);
+  addIronFireBowl(B, G(-5.6), yTopCell + 1, G(Z - 12.6), 4);
+  addIronFireBowl(B, G( 5.6), yTopCell + 1, G(Z - 12.6), 4);
+  addYellowBannerPole(B, G(-7.6), yTopCell + 1, G(Z - 10.6), 26, 1);
+  addYellowBannerPole(B, G( 7.6), yTopCell + 1, G(Z - 10.6), 26, 1);
   addYellowBannerPole(B, G(-3.6), yTopCell + 1, G(Z + 12.6), 24, -1);
   addYellowBannerPole(B, G( 3.6), yTopCell + 1, G(Z + 12.6), 24, -1);
 
@@ -805,6 +831,34 @@ function buildZone4ClifftopAltar(): THREE.Group {
   return g;
 }
 
+/** Build glowing ground chevron arrows on the Clifftop Altar pointing Left (Golden Chimes) & Right (Violet Thunder-Steles) during the Fork Choice! */
+function buildForkGroundChevrons(): THREE.Group {
+  const w = new VoxWorld(0.14, true);
+  const B = makeBox(w);
+  const y = G(P2_TEMPLE_OFFSET_Y) + 1;
+  const zc = G(P2_TEMPLE_OFFSET_Z + 1.8);
+  // Left-pointing golden chevrons (-X = -2.2..-5.8m)
+  for (let k = 0; k < 3; k++) {
+    const cx = G(-2.4 - k * 1.45);
+    for (let s = 0; s <= 4; s++) {
+      B(cx + s, y, zc - s, cx + s + 1, y, zc - s + 1, 0xffe068, 1);
+      B(cx + s, y, zc + s, cx + s + 1, y, zc + s + 1, 0xffe068, 1);
+    }
+  }
+  // Right-pointing violet chevrons (+X = +2.2..+5.8m)
+  for (let k = 0; k < 3; k++) {
+    const cx = G(2.4 + k * 1.45);
+    for (let s = 0; s <= 4; s++) {
+      B(cx - s - 1, y, zc - s, cx - s, y, zc - s + 1, 0xc8a8ff, 1);
+      B(cx - s - 1, y, zc + s, cx - s, y, zc + s + 1, 0xc8a8ff, 1);
+    }
+  }
+  const g = finishStageVox(w, 1.85, false);
+  g.name = 'templeForkChevrons';
+  g.visible = false;
+  return g;
+}
+
 export function buildContinuousTempleChaseWorld(): ContinuousTempleWorld {
   const root = new THREE.Group();
   root.name = 'templeContinuousChaseWorld';
@@ -815,10 +869,16 @@ export function buildContinuousTempleChaseWorld(): ContinuousTempleWorld {
   const zone3CloudSteps = buildZone3CloudSteps();
   const zone4CliffAltar = buildZone4ClifftopAltar();
   const swingingBell = buildSwingingBronzeBell();
-  const leftChimes = LEFT_CHIME_POS.map((p, i) => buildSkyThunderChime(p, i));
-  const rightPillars = RIGHT_PILLAR_POS.map((p, i) => buildRitualThunderPillar(p, i));
+  const leftChimes = LEFT_CHIME_POS.map((p, i) =>
+    buildSkyThunderChime([p[0], P2_TEMPLE_OFFSET_Y + p[1], P2_TEMPLE_OFFSET_Z + p[2]], i),
+  );
+  const rightPillars = RIGHT_PILLAR_POS.map((p, i) =>
+    buildRitualThunderPillar([p[0], P2_TEMPLE_OFFSET_Y + p[1], P2_TEMPLE_OFFSET_Z + p[2]], i),
+  );
+  const forkChevrons = buildForkGroundChevrons();
 
-  zone2Branches.add(swingingBell, ...leftChimes, ...rightPillars);
+  zone2Branches.add(swingingBell);
+  zone4CliffAltar.add(...leftChimes, ...rightPillars, forkChevrons);
 
   const altarLight = new THREE.PointLight(0x9ec8ff, 0, 32, 1.35);
   altarLight.position.set(0, P2_TEMPLE_OFFSET_Y + 4.0, P2_TEMPLE_OFFSET_Z);
@@ -833,6 +893,7 @@ export function buildContinuousTempleChaseWorld(): ContinuousTempleWorld {
     zone4CliffAltar,
     leftChimes,
     rightPillars,
+    forkChevrons,
     swingingBell,
     altarLight,
     dispose() {
