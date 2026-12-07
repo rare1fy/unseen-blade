@@ -3213,10 +3213,10 @@ export class TempleSetpiece {
       }
     }
     this.hallSmoke = new SmokePlumeField([
-      { x: -7.5, y: 4.5, z: -14.8, baseW: 1.4, ceilingH: 14.0, windX: 2.2, windZ: -0.6, puffs: 9 },
-      { x: -1.5, y: 5.0, z: -14.4, baseW: 1.7, ceilingH: 17.5, windX: 2.5, windZ: -0.5, puffs: 11 },
-      { x:  4.5, y: 4.6, z: -14.6, baseW: 1.5, ceilingH: 15.5, windX: 2.4, windZ: -0.6, puffs: 10 },
-      { x: 10.2, y: 3.8, z: -14.8, baseW: 1.2, ceilingH: 12.0, windX: 2.0, windZ: -0.5, puffs: 8 },
+      { x: -7.5, y: 4.5, z: -14.8, baseW: 1.8, ceilingH: 20.0, windX: 2.2, windZ: -0.8, puffs: 11 },
+      { x: -1.5, y: 5.0, z: -14.4, baseW: 2.2, ceilingH: 25.0, windX: 2.6, windZ: -0.7, puffs: 13 },
+      { x:  4.5, y: 4.6, z: -14.6, baseW: 2.1, ceilingH: 23.0, windX: 2.5, windZ: -0.8, puffs: 12 },
+      { x:  9.8, y: 4.0, z: -14.6, baseW: 1.9, ceilingH: 21.0, windX: 2.3, windZ: -0.7, puffs: 11 },
     ], { name: 'templeHallSmokePlumes', natural: true });
     this.nearDynamicGroup.add(this.hallBase, this.p1Static, this.burnWood.mesh, this.hallSmoke.mesh);
 

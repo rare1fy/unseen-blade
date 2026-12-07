@@ -84,7 +84,7 @@ export interface TempleRiseSyncState {
   dt: number;
 }
 
-export const T2_SHIFT_DUR = 16.00;
+export const T2_SHIFT_DUR = 15.90;
 const T_HALL_SPLIT = 1.55;
 const T_LIFTOFF = 2.00;
 const T_SHOT3_START = 4.50;
@@ -92,8 +92,8 @@ const T_SHOT3_CLOSE = 6.15;
 const T_SHOT3_WIDE2 = 7.55;
 const T_CLOUD_ENTER = 8.50;
 const T_CLOUD_EXIT = 12.00;
-const T_FREEZE_START = 14.50;
-const T_FREEZE_END = 15.50;
+const T_FREEZE_START = 14.65;
+const T_FREEZE_END = 15.55;
 
 const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
 const smooth = (t: number) => {
@@ -583,28 +583,28 @@ function evalHeroT2Route(t: number): TempleT2RouteSample {
   if (t < T_LIFTOFF) {
     const u = clamp01((t - 1.55) / 0.45);
     return {
-      x: lerp(-1.5, -1.7, smooth(u)), y: 0, z: lerp(3.2, 3.4, smooth(u)),
+      x: lerp(-1.5, -1.6, smooth(u)), y: 0, z: lerp(3.2, 2.8, smooth(u)),
       yaw: Math.PI + 0.32, speed: 0.8, dist: 2.15, airborne: false, zone: 1, mode: 'pushoff', modeU: u,
     };
   }
 
-  // Shot 1 (2.00..4.50s): Liftoff stagger-step -> sprint -> Beat 1 (3.15s) LOW GROUND SLIDE under burning hall beam -> sprint to NE cliff rim!
-  if (t < 2.55) return sprintSeg(-1.7, 3.4, -1.4, 2.4, 2.00, 2.55, 2.15, 1);
-  if (t < 3.00) return sprintSeg(-1.4, 2.4, -1.3, 1.7, 2.55, 3.00, 3.18, 1);
+  // Shot 1 (2.00..4.50s): Liftoff stagger-step -> sprint -> Beat 1 (3.15s) LOW GROUND SLIDE under burning hall beam -> veer left-forward clearly separated from Shi Lei!
+  if (t < 2.55) return sprintSeg(-1.6, 2.8, -1.4, 2.2, 2.00, 2.55, 2.15, 1);
+  if (t < 3.00) return sprintSeg(-1.4, 2.2, -1.3, 1.7, 2.55, 3.00, 3.18, 1);
   if (t < 3.65) {
     const u = clamp01((t - 3.00) / 0.65);
     const s = smooth(u);
     return {
-      x: lerp(-1.3, 1.6, s), y: 0.0, z: lerp(1.7, 0.1, s),
-      yaw: Math.atan2(2.9, -1.6), speed: 4.9, dist: 3.90 + s * 3.31,
+      x: lerp(-1.3, -0.4, s), y: 0.0, z: lerp(1.7, -0.3, s),
+      yaw: Math.atan2(0.9, -2.0), speed: 4.2, dist: 3.90 + s * 2.20,
       airborne: false, zone: 1, mode: 'slide', modeU: u,
     };
   }
-  if (t < T_SHOT3_START) return sprintSeg(1.6, 0.1, 0.2, -1.2, 3.65, T_SHOT3_START, 7.21, 1);
+  if (t < T_SHOT3_START) return sprintSeg(-0.4, -0.3, -1.3, -1.5, 3.65, T_SHOT3_START, 6.10, 1);
 
-  // Shot 2 (4.50..6.15s): On East wing cliff rim (+11.8, -5.2) overlooking sheer drop & shrinking burning hall/wheatfields/villages/river!
-  if (t < 5.35) return sprintSeg(11.4, -4.6, 11.8, -5.2, 4.50, 5.35, 9.20, 2, Math.atan2(-4.6, -2.6));
-  if (t < T_SHOT3_CLOSE) return sprintSeg(11.8, -5.2, 11.6, -5.7, 5.35, T_SHOT3_CLOSE, 10.00, 2, Math.atan2(-4.4, -2.4));
+  // Shot 2 (4.50..6.15s): Near East cliff rim walking NW toward the Bianzhong rack (+5.4, -4.0), medium shot with rim + Shi Lei + abyss below all in frame!
+  if (t < 5.35) return sprintSeg(11.8, -0.6, 11.55, -0.85, 4.50, 5.35, 9.20, 2, Math.atan2(5.4 - 11.6, -4.0 - (-0.7)));
+  if (t < T_SHOT3_CLOSE) return sprintSeg(11.55, -0.85, 11.3, -1.1, 5.35, T_SHOT3_CLOSE, 9.70, 2, Math.atan2(5.4 - 11.4, -4.0 - (-1.0)));
 
   // Shot 3 (6.15..7.55s): Close-up Beat 2 (飞镖 ×3) — active stepped stance throwing darts East at 3 bronze bells while Shi Lei recoils!
   if (t < T_SHOT3_WIDE2) {
@@ -617,8 +617,8 @@ function evalHeroT2Route(t: number): TempleT2RouteSample {
       airborne: false, zone: 2, mode: 'dart_stance', modeU: (u * 3.0) % 1.0,
     };
   }
-  // Shot 4 (7.55..8.50s): Back on East wing cliff rim (+11.8, -5.2) overlooking much smaller world below before cloud entry!
-  if (t < T_CLOUD_ENTER) return sprintSeg(11.6, -4.9, 11.8, -5.5, T_SHOT3_WIDE2, T_CLOUD_ENTER, 20.60, 2, Math.atan2(-4.6, -2.6));
+  // Shot 4 (7.55..8.50s): Back near East cliff rim walking NW toward Bianzhong rack with Shi Lei + abyss + much smaller world below all in frame!
+  if (t < T_CLOUD_ENTER) return sprintSeg(11.7, -0.7, 11.3, -1.1, T_SHOT3_WIDE2, T_CLOUD_ENTER, 20.60, 2, Math.atan2(5.4 - 11.5, -4.0 - (-0.9)));
 
   // Shot 5 (8.50..12.00s): Inside 70..95m thundercloud — Hero stays on LEFT third (-2.2..-1.7), far from Shi Lei (+3.0..+3.8) & >= 4.8m from camera!
   if (t < 9.25) return sprintSeg(-2.4, 0.3, -1.8, -0.3, T_CLOUD_ENTER, 9.25, 21.80, 3, Math.atan2(5.0, -2.5));
@@ -636,22 +636,22 @@ function evalHeroT2Route(t: number): TempleT2RouteSample {
   }
   if (t < T_CLOUD_EXIT) return sprintSeg(-1.5, -0.5, -2.4, 0.4, 11.55, T_CLOUD_EXIT, 24.47, 3, faceBossEnd);
 
-  // Shot 6 (12.00..14.50s): Above moonlit cloud sea — 100% GROUNDED (ZERO floating!), brace & meet Shi Lei's leap slam -> Beat 4 (13.55s) Mash ×5 clash -> step to heroStand!
+  // Shot 6 (12.00..14.65s): Above moonlit cloud sea — 100% GROUNDED (ZERO floating!), brace & meet Shi Lei's leap slam -> Beat 4 (13.55s) Mash ×5 clash -> step to heroStand!
   if (t < 12.65) return sprintSeg(-2.5, 0.5, -2.0, 0.35, T_CLOUD_EXIT, 12.65, 23.48, 4, faceBossEnd);
   if (t < 13.20) return sprintSeg(-2.0, 0.35, -1.75, 0.25, 12.65, 13.20, 24.00, 4, faceBossEnd);
-  if (t < 14.15) {
-    const u = clamp01((t - 13.20) / 0.95);
-    // Brace low at impact (0..0.38) -> push forward into Shi Lei (0.38..1.0)!
-    const push = u < 0.38 ? -0.18 * smooth(u / 0.38) : lerp(-0.18, 0.35, smooth((u - 0.38) / 0.62));
+  if (t < 14.00) {
+    const u = clamp01((t - 13.20) / 0.80);
+    // Brace low at impact (0..0.40) -> push forward into Shi Lei (0.40..1.0)!
+    const push = u < 0.40 ? -0.18 * smooth(u / 0.40) : lerp(-0.18, 0.35, smooth((u - 0.40) / 0.60));
     return {
       x: -1.75 + push, y: 0.0, z: 0.25 - push * 0.25,
       yaw: faceBossEnd, speed: 1.2, dist: 24.28 + Math.abs(push),
       airborne: false, zone: 4, mode: 'clash_guard', modeU: u,
     };
   }
-  if (t < T_FREEZE_START) return sprintSeg(-1.40, 0.16, hxEnd, hzEnd, 14.15, T_FREEZE_START, 24.85, 4, faceBossEnd);
+  if (t < 14.55) return sprintSeg(-1.40, 0.16, hxEnd, hzEnd, 14.00, 14.55, 24.85, 4, faceBossEnd);
 
-  // Shot 7 (14.50..16.00s): 1.0s Freeze Frame (2/3 side profile, blade angled toward ground) -> smooth lift to battle cam!
+  // Shot 7 (14.55..15.90s): 0.90s Crisp Freeze Frame (14.65..15.55s, 2/3 side profile, blade angled toward ground) -> smooth lift to battle cam!
   return {
     x: hxEnd, y: 0.0, z: hzEnd,
     yaw: faceBossEnd, speed: 0, dist: 26.15,
@@ -694,34 +694,34 @@ function evalBossT2Route(t: number, chimesCleared: number, clashMashCount: numbe
     };
   }
 
-  // 2.00..4.50s: Direct sweeping hall beam -> stride briskly over to the East Bianzhong rack -> start channeling bells!
+  // 2.00..4.50s: Direct sweeping hall beam -> stride briskly Eastward to the Bianzhong rack, staying 4.8..6.7m & clearly separated on screen from Hero!
   if (t < 2.65) {
     const u = clamp01((t - T_LIFTOFF) / 0.65);
     return {
-      x: lerp(1.2, 1.7, smooth(u)), y: 0.0, z: lerp(-4.0, -4.3, smooth(u)),
-      yaw: Math.atan2(-1.2 - 1.5, 1.8 - (-4.2)),
-      speed: 1.0, dist: 0.6, airborne: false, mode: 'channel', modeU: u,
+      x: lerp(1.2, 2.0, smooth(u)), y: 0.0, z: lerp(-3.3, -3.5, smooth(u)),
+      yaw: Math.atan2(-1.4 - 1.6, 2.2 - (-3.5)),
+      speed: 1.2, dist: 0.6, airborne: false, mode: 'channel', modeU: u,
     };
   }
-  if (t < 3.55) return bossSprint(1.7, -4.3, 2.8, -4.3, 2.65, 3.55, 0.6);
+  if (t < 3.55) return bossSprint(2.0, -3.5, 3.8, -3.6, 2.65, 3.55, 0.6);
   if (t < T_SHOT3_START) {
     const u = clamp01((t - 3.55) / (T_SHOT3_START - 3.55));
     return {
-      x: 2.8, y: 0.0, z: lerp(-4.3, -4.0, smooth(u)),
-      yaw: Math.PI * 0.45, // Facing East toward the 3 bells
-      speed: 0.6, dist: 1.7, airborne: false, mode: 'channel', modeU: u,
+      x: lerp(3.8, 4.3, smooth(u)), y: 0.0, z: lerp(-3.6, -3.7, smooth(u)),
+      yaw: Math.atan2(-1.0 - 4.1, -1.0 - (-3.6)),
+      speed: 0.8, dist: 2.4, airborne: false, mode: 'channel', modeU: u,
     };
   }
 
-  // 4.50..6.15s (Shot 2): Shi Lei stands 5.2m away from Hero on the NE deck (+7.2, -7.8), raising staff & channeling lightning!
+  // 4.50..6.15s (Shot 2): Shi Lei stands cleanly on the NE East-wing rim (+12.0, -5.5), 4.7..5.1m from Hero & 100% clear of the bronze cauldron!
   if (t < T_SHOT3_CLOSE) {
     const u = clamp01((t - T_SHOT3_START) / (T_SHOT3_CLOSE - T_SHOT3_START));
-    const bx = lerp(7.0, 7.3, smooth(u));
-    const bz = lerp(-7.5, -8.0, smooth(u));
+    const bx = lerp(12.0, 11.9, smooth(u));
+    const bz = lerp(-5.5, -5.7, smooth(u));
     return {
       x: bx, y: 0.0, z: bz,
-      yaw: Math.atan2(11.7 - bx, -5.2 - bz),
-      speed: 1.0, dist: 2.0 + u * 1.4,
+      yaw: Math.atan2(11.5 - bx, -0.8 - bz),
+      speed: 0.9, dist: 2.8 + u * 1.0,
       airborne: false, mode: 'channel', modeU: (t * 1.15) % 1.0,
     };
   }
@@ -739,15 +739,25 @@ function evalBossT2Route(t: number, chimesCleared: number, clashMashCount: numbe
     };
   }
 
-  // 7.55..8.50s (Shot 4): Back on NE deck (+7.2, -7.8) 5.2m away from Hero, channeling storm clouds downward!
-  if (t < T_CLOUD_ENTER) return bossSprint(7.0, -7.6, 7.3, -8.0, T_SHOT3_WIDE2, T_CLOUD_ENTER, 5.6);
+  // 7.55..8.50s (Shot 4): Back on NE East-wing rim (+12.0, -5.5), 4.7..5.0m from Hero & 100% clear of the bronze cauldron!
+  if (t < T_CLOUD_ENTER) {
+    const u = clamp01((t - T_SHOT3_WIDE2) / (T_CLOUD_ENTER - T_SHOT3_WIDE2));
+    const bx = lerp(12.0, 11.9, smooth(u));
+    const bz = lerp(-5.5, -5.7, smooth(u));
+    return {
+      x: bx, y: 0.0, z: bz,
+      yaw: Math.atan2(11.5 - bx, -0.9 - bz),
+      speed: 0.9, dist: 5.6 + u * 0.8,
+      airborne: false, mode: 'channel', modeU: (t * 1.25) % 1.0,
+    };
+  }
 
-  // 8.50..11.55s (Shot 5): Inside storm clouds — Shi Lei stays 5.5..6.4m away on the RIGHT side (+2.8..+4.2, -2.6..-3.8), NEVER overlapping Hero!
+  // 8.50..11.55s (Shot 5): Inside storm clouds — Shi Lei stays 5.3..6.5m away on the RIGHT side (+2.8..+3.7, -2.6..-3.5), NEVER overlapping Hero!
   if (t < 11.55) {
     const u = clamp01((t - T_CLOUD_ENTER) / (11.55 - T_CLOUD_ENTER));
     const reb = t >= 11.00 ? smooth(clamp01((t - 11.00) / 0.45)) : 0;
-    const bx = lerp(2.9, 4.1, reb) + Math.sin(u * Math.PI * 2) * 0.25;
-    const bz = lerp(-2.8, -3.8, reb);
+    const bx = lerp(2.9, 3.7, reb) + Math.sin(u * Math.PI * 2) * 0.22;
+    const bz = lerp(-2.8, -3.5, reb);
     return {
       x: bx, y: 0.0, z: bz,
       yaw: Math.atan2(-1.9 - bx, 0.0 - bz),
@@ -757,11 +767,11 @@ function evalBossT2Route(t: number, chimesCleared: number, clashMashCount: numbe
     };
   }
 
-  // 11.55..12.50s: Stride out to East edge (+4.4, -1.0) to launch his run-up leap!
-  if (t < 12.50) return bossSprint(4.1, -3.8, 4.4, -1.0, 11.55, 12.50, 7.4);
+  // 11.55..12.50s: Stride out to East launch mark (+3.9, -1.0), staying strictly <= 6.8m from Hero!
+  if (t < 12.50) return bossSprint(3.7, -3.5, 3.9, -1.0, 11.55, 12.50, 7.4);
 
   // 12.50..13.00s: TWO HEAVY RUNNING STRIDES (跑两步!) + brief crouch-launch anticipation (12.90..13.00s) toward Hero!
-  if (t < 12.90) return bossSprint(4.4, -1.0, 1.85, -0.42, 12.50, 12.90, 9.5);
+  if (t < 12.90) return bossSprint(3.9, -1.0, 1.85, -0.42, 12.50, 12.90, 9.5);
   if (t < 13.00) {
     const u = clamp01((t - 12.90) / 0.10);
     return {
@@ -782,9 +792,9 @@ function evalBossT2Route(t: number, chimesCleared: number, clashMashCount: numbe
     };
   }
 
-  // 13.55..13.85s: Landing buffer compression & blade-to-staff clash!
-  if (t < 13.85) {
-    const u = clamp01((t - 13.55) / 0.30);
+  // 13.55..13.80s: Landing buffer compression & blade-to-staff clash!
+  if (t < 13.80) {
+    const u = clamp01((t - 13.55) / 0.25);
     return {
       x: lerp(-0.35, 0.05, u), y: 0.0, z: lerp(0.05, -0.05, u),
       yaw: faceHeroEnd, speed: 1.2, dist: 14.5,
@@ -792,33 +802,41 @@ function evalBossT2Route(t: number, chimesCleared: number, clashMashCount: numbe
     };
   }
 
-  // 13.85..14.30s: Blasted skidding backward ~3m onto bossStand (+2.6, -1.0)!
-  if (t < 14.30) {
-    const u = clamp01((t - 13.85) / 0.45);
+  // 13.80..14.65s (0.85s <= 1.0s TOTAL): Snappy 3-beat recovery:
+  //   13.80..14.10s (0.30s): Blasted skidding backward 3m onto bossStand (+2.6, -1.0)
+  //   14.10..14.28s (0.18s): Crisp one-knee drop (单膝点地)
+  //   14.28..14.65s (0.37s): Pushes himself erect leaning on bronze staff (撑起来)
+  if (t < 14.10) {
+    const u = clamp01((t - 13.80) / 0.30);
     const s = 1 - Math.pow(1 - u, 2.2);
     const extra = clashMashCount >= 5 ? 1.0 : 0.96;
     return {
       x: lerp(0.05, bxEnd * extra, s), y: 0.0, z: lerp(-0.05, bzEnd * extra, s),
-      yaw: faceHeroEnd, speed: 6.2 * (1 - u), dist: 14.9,
+      yaw: faceHeroEnd, speed: 7.5 * (1 - u), dist: 14.9,
       airborne: false, mode: 'kneel_rise', modeU: 0.0,
     };
   }
-
-  // 14.30..14.50s: Drops onto one knee (单膝点地) at bossStand!
-  if (t < T_FREEZE_START) {
+  if (t < 14.28) {
     return {
       x: bxEnd, y: 0.0, z: bzEnd,
       yaw: faceHeroEnd, speed: 0, dist: 17.8,
       airborne: false, mode: 'kneel_rise', modeU: 0.0,
     };
   }
+  if (t < T_FREEZE_START) {
+    const riseU = smooth(clamp01((t - 14.28) / (T_FREEZE_START - 14.28)));
+    return {
+      x: bxEnd, y: 0.0, z: bzEnd,
+      yaw: faceHeroEnd, speed: 0, dist: 17.8,
+      airborne: false, mode: 'kneel_rise', modeU: riseU,
+    };
+  }
 
-  // 14.50..16.00s: Freeze Frame — pushes himself up leaning on bronze staff (撑着禅杖站起)!
-  const riseU = smooth(clamp01((t - T_FREEZE_START) / (T_FREEZE_END - T_FREEZE_START)));
+  // 14.65..15.90s: 0.90s Crisp Freeze Frame (14.65..15.55s, standing erect gripping staff) -> smooth lift to battle cam!
   return {
     x: bxEnd, y: 0.0, z: bzEnd,
     yaw: faceHeroEnd, speed: 0, dist: 17.8,
-    airborne: false, mode: 'kneel_rise', modeU: riseU,
+    airborne: false, mode: 'kneel_rise', modeU: 1.0,
   };
 }
 
@@ -1062,11 +1080,12 @@ export class TempleT2Runner {
     const aboveClouds = t >= T_CLOUD_EXIT - 0.15;
 
     // Ground courtyard & crates sink downward at exact -riseDist once platform lifts off at 2.0s!
-    // Hide baseSceneryRoots only after we are buried inside the clouds (>75m) so there's zero clutter above cloud sea.
+    // MUST call updateMatrix() because stage.ts freezes matrixAutoUpdate=false on static terrain meshes!
     const showGroundCourtyard = riseDist < 76.0;
     for (const rec of this.baseSceneryRoots) {
       rec.obj.visible = showGroundCourtyard && rec.vis;
       rec.obj.position.y = rec.baseY - riseDist;
+      if (!rec.obj.matrixAutoUpdate) rec.obj.updateMatrix();
     }
     this.hideP1TempleExtras(aboveClouds);
 
@@ -1145,17 +1164,17 @@ export class TempleT2Runner {
       if (crows1 || crows2) {
         this.passByCrowBatch.reset();
         const u = crows1 ? clamp01((t - 4.70) / 1.25) : clamp01((t - 7.62) / 0.80);
-        const count = crows1 ? 11 : 8;
+        const count = crows1 ? 7 : 6;
         for (let i = 0; i < count; i++) {
-          const seed = i * 1.73 + (crows1 ? 0 : 12.4);
-          // Startled flock sweeps across & drops downward through right-center foreground between East cliff camera and world below!
-          const cx = lerp(18.6, 13.8, u) + Math.sin(seed * 2.1) * 2.4;
-          const cy = lerp(1.6, -7.2, u) + Math.cos(seed * 1.6) * 1.2 + Math.sin(t * 8 + seed) * 0.18;
-          const cz = lerp(-5.5, -10.5, u) + Math.sin(seed * 3.3) * 2.6;
+          const seed = i * 2.17 + (crows1 ? 0 : 12.4);
+          // Startled flock sweeps across & drops downward through right-lower open abyss (sleek silhouettes, never cluttering the village!)
+          const cx = lerp(19.2, 14.8, u) + Math.sin(seed * 2.1) * 2.8;
+          const cy = lerp(0.8, -7.8, u) + Math.cos(seed * 1.6) * 1.4 + Math.sin(t * 8 + seed) * 0.15;
+          const cz = lerp(-5.0, -11.2, u) + Math.sin(seed * 3.3) * 3.0;
           const flap = Math.sin(t * 22.0 + seed * 4.0) * 0.58;
-          this.passByCrowBatch.pushTilted(cx, cy, cz, 0.18, 0.12, 0.36, 0.15, -0.5, 0, 0x14161c, 0x242832, 0x0a0c10);
-          this.passByCrowBatch.pushTilted(cx - 0.24, cy + Math.sin(flap) * 0.12, cz, 0.38, 0.05, 0.16, 0, -0.5, flap, 0x101218, 0x20242e, 0x080a0e);
-          this.passByCrowBatch.pushTilted(cx + 0.24, cy + Math.sin(flap) * 0.12, cz, 0.38, 0.05, 0.16, 0, -0.5, -flap, 0x101218, 0x20242e, 0x080a0e);
+          this.passByCrowBatch.pushTilted(cx, cy, cz, 0.13, 0.09, 0.28, 0.15, -0.5, 0, 0x14161c, 0x242832, 0x0a0c10);
+          this.passByCrowBatch.pushTilted(cx - 0.18, cy + Math.sin(flap) * 0.09, cz, 0.26, 0.04, 0.12, 0, -0.5, flap, 0x101218, 0x20242e, 0x080a0e);
+          this.passByCrowBatch.pushTilted(cx + 0.18, cy + Math.sin(flap) * 0.09, cz, 0.26, 0.04, 0.12, 0, -0.5, -flap, 0x101218, 0x20242e, 0x080a0e);
         }
         this.passByCrowBatch.mesh.visible = true;
         this.passByCrowBatch.commit();
@@ -1198,6 +1217,7 @@ export class TempleT2Runner {
     for (const rec of this.baseSceneryRoots) {
       rec.obj.visible = false;
       rec.obj.position.y = rec.baseY;
+      if (!rec.obj.matrixAutoUpdate) rec.obj.updateMatrix();
     }
     this.hideP1TempleExtras(true);
     this.hazardBatch.mesh.visible = false;
@@ -1288,6 +1308,7 @@ export class TempleT2Runner {
     for (const rec of this.baseSceneryRoots) {
       rec.obj.visible = rec.vis;
       rec.obj.position.y = rec.baseY;
+      if (!rec.obj.matrixAutoUpdate) rec.obj.updateMatrix();
     }
     this.host.grid.set(this.host.sp.box, FLOOR);
     this.host.refreshNav();
@@ -1329,15 +1350,16 @@ export class TempleT2Runner {
       };
     }
 
-    // Shot 2 (4.50..6.15s): SPLIT-FRAME HEIGHT-SELLING SHOT! Camera outside East wing cliff edge, slightly BELOW deck (-0.08m),
-    // hugging sheer cliff wall looking obliquely down: LEFT <= 38% = sheer cliff wall + Hero & Shi Lei cleanly framed below top letterbox (headEdge >= 14%, hPct >= 18%!);
-    // RIGHT & LOWER >= 52% = sheer vertical drop space + burning Main Hall, golden wheatfields, lit villages & fire-reflecting river!
+    // Shot 2 (4.50..6.15s): HEIGHT-SELLING SHOT WITH BOTH CHARACTERS + RIM + ABYSS ALL IN FRAME!
+    // Camera ~3.8m outside East rim (x=12.6), raised cleanly above deck (+2.65m) pitching down ~24..26°:
+    //   UPPER-LEFT & CENTER: East cliff rim + Hero (medium shot, head >= 10%, body ~32%, walking toward Bianzhong rack) + Shi Lei (100% clear of bronze cauldron, generous headroom below letterbox!)
+    //   LOWER & RIGHT (>55%): Sheer cliff drop + burning Main Hall roof + golden wheatfield squares + lit villages + dark fire-reflecting river!
     if (t < T_SHOT3_CLOSE) {
       const u = smooth((t - T_SHOT3_START) / (T_SHOT3_CLOSE - T_SHOT3_START));
       return {
-        base: [lerp(16.8, 17.2, u), lerp(-0.06, -0.09, u), lerp(2.4, 2.8, u)],
-        look: [lerp(10.8, 10.9, u), lerp(-2.1, -2.7, u), lerp(-23.5, -24.5, u)],
-        fov: lerp(57, 58, u),
+        base: [lerp(16.4, 16.5, u), lerp(2.65, 2.70, u), lerp(2.35, 2.45, u)],
+        look: [lerp(9.7, 9.7, u), lerp(-3.6, -4.1, u), lerp(-12.0, -12.0, u)],
+        fov: lerp(61, 61, u),
       };
     }
 
@@ -1351,13 +1373,13 @@ export class TempleT2Runner {
       };
     }
 
-    // Shot 4 (7.55..8.50s): Return to East cliff-wall split-frame downward shot (altitude ~45..56m: Hero & Shi Lei headEdge >= 12%, hPct >= 16%, burning hall < 1/3 height of 3.0s, world far below!)
+    // Shot 4 (7.55..8.50s): Return to East rim downward shot (~45..56m altitude): both Hero & Shi Lei + rim in upper half, sheer drop & much smaller valley below in lower half!
     if (t < T_CLOUD_ENTER) {
       const u = smooth((t - T_SHOT3_WIDE2) / (T_CLOUD_ENTER - T_SHOT3_WIDE2));
       return {
-        base: [lerp(17.8, 18.2, u), lerp(-0.08, -0.10, u), lerp(4.2, 4.6, u)],
-        look: [lerp(10.8, 10.9, u), lerp(-4.6, -5.4, u), lerp(-24.0, -24.5, u)],
-        fov: lerp(60, 61, u),
+        base: [lerp(16.5, 16.6, u), lerp(2.70, 2.75, u), lerp(2.45, 2.55, u)],
+        look: [lerp(9.7, 9.7, u), lerp(-4.2, -4.6, u), lerp(-12.0, -12.0, u)],
+        fov: lerp(62, 63, u),
       };
     }
 
@@ -2379,7 +2401,8 @@ export class TempleT2Runner {
     const ha = this.host.heroActor();
     const ba = this.host.bossActor();
     let heroHeadTopY: number | null = null, heroFootMinY: number | null = null, heroHipY: number | null = null;
-    let heroScreenPct = 0, heroHeadMinEdgePct = -1, heroInView = false, heroBossDist = 0;
+    let heroScreenPct = 0, heroHeadHeightPct = 0, heroHeadMinEdgePct = -1, heroInView = false, heroBossDist = 0;
+    let bossScreenPct = 0, bossHeadMinEdgePct = -1, bossInView = false;
     let camHeroDist = 0, heroHatWidthPct = 0, heroBossScreenSepPct = 0;
     let footLWorld: [number, number, number] | null = null, footRWorld: [number, number, number] | null = null;
     let heroNdcX = 0, bossNdcX = 0;
@@ -2401,10 +2424,13 @@ export class TempleT2Runner {
         const hatL = p.clone().addScaledVector(camRight, -0.56).project(worldCamera);
         const hatR = p.clone().addScaledVector(camRight,  0.56).project(worldCamera);
         heroHatWidthPct = +Math.max(0, Math.min(100, Math.abs(hatR.x - hatL.x) * 50)).toFixed(1);
+        const chinW = p.clone(); chinW.y -= 0.34;
+        const chinNdc = chinW.project(worldCamera);
         p.y += b.hat ? 0.22 : 0.28;
         heroHeadTopY = +p.y.toFixed(3);
         pts.push(p);
         const hp = p.clone().project(worldCamera); headNdcX = hp.x; headNdcY = hp.y;
+        heroHeadHeightPct = +Math.max(0, Math.min(100, Math.abs(hp.y - chinNdc.y) * 50)).toFixed(1);
         heroNdcX = hp.x;
       }
       if (b.hips) { const p = new THREE.Vector3(); b.hips.getWorldPosition(p); heroHipY = +p.y.toFixed(3); }
@@ -2428,9 +2454,16 @@ export class TempleT2Runner {
       const hpW = new THREE.Vector3(), bpW = new THREE.Vector3();
       ha.body.getWorldPosition(hpW); ba.body.getWorldPosition(bpW);
       heroBossDist = +Math.hypot(hpW.x - bpW.x, hpW.z - bpW.z).toFixed(2);
+      const bpFoot = bpW.clone().project(worldCamera);
+      const bpHead = bpW.clone().add(V3(0, 2.05, 0)).project(worldCamera);
       const bpProj = bpW.clone().add(V3(0, 1.2, 0)).project(worldCamera);
       bossNdcX = bpProj.x;
       heroBossScreenSepPct = +(Math.abs(bossNdcX - heroNdcX) * 50).toFixed(1);
+      const bFront = bpHead.z > -1 && bpHead.z < 1 && bpFoot.z > -1 && bpFoot.z < 1;
+      bossScreenPct = bFront ? +Math.max(0, Math.min(100, Math.abs(bpHead.y - bpFoot.y) * 50)).toFixed(1) : 0;
+      bossInView = bFront && bpHead.x > -1 && bpHead.x < 1 && bpHead.y > -1 && bpFoot.y < 1;
+      const toPct = (v: number) => ((v + 1) * 0.5) * 100;
+      bossHeadMinEdgePct = bFront ? +Math.min(toPct(bpHead.y), 100 - toPct(bpHead.y), toPct(bpHead.x), 100 - toPct(bpHead.x)).toFixed(1) : -1;
     }
     const platformY = +evalAltarRiseDist(this.shiftT).toFixed(2);
     // True perspective angular projection height (in 720px screen pixels) of the 8.2m burning Main Hall at (0, -platformY, -14.5)
@@ -2466,8 +2499,12 @@ export class TempleT2Runner {
       footLWorld,
       footRWorld,
       heroScreenPct,
+      heroHeadHeightPct,
       heroHeadMinEdgePct,
       heroInView,
+      bossScreenPct,
+      bossHeadMinEdgePct,
+      bossInView,
       heroBossDist,
       camHeroDist,
       heroHatWidthPct,

@@ -50,6 +50,13 @@ export function riverHalfWidth(z: number): number {
 
 /** Riverside & roadside village landmarks (some warm-lit intact, some burning, some already collapsed!) */
 export const TEMPLE_VILLAGE_SITES: ReadonlyArray<VillageSite> = [
+  // Riverside & roadside village landmarks (some warm-lit intact, some burning, some already collapsed!)
+  // Near East-valley village cluster right in the height-shot sightline (distinct pitched roofs + crisp warm lantern dots!)
+  { x:  22, z: -24, hw: 2.6, hd: 1.8, h: 2.1, kind: 'cottage', state: 'lit', haze: 0.00 },
+  { x:  28, z: -20, hw: 2.4, hd: 1.7, h: 1.9, kind: 'cottage', state: 'lit', haze: 0.00 },
+  { x:  35, z: -26, hw: 2.7, hd: 1.8, h: 2.1, kind: 'cottage', state: 'lit', haze: 0.02 },
+  { x:  26, z: -34, hw: 2.5, hd: 1.8, h: 2.0, kind: 'cottage', state: 'lit', haze: 0.03 },
+  { x:  39, z: -32, hw: 2.5, hd: 1.7, h: 2.0, kind: 'cottage', state: 'lit', haze: 0.04 },
   // Near bluff & west-bank riverside hamlets (clearly visible from ground eye-level & Liftoff!)
   { x: -30, z: -27, hw: 2.8, hd: 1.9, h: 2.1, kind: 'cottage', state: 'burning', haze: 0.00 },
   { x: -37, z: -30, hw: 2.3, hd: 1.6, h: 1.8, kind: 'cottage', state: 'lit', haze: 0.02 },
@@ -186,37 +193,41 @@ void main() {
   vec2 smkUv = vWorld.xz * 0.028 + vec2(-uStepTime * 0.14, uStepTime * 0.04);
   float smkN = vnoise2(smkUv) * 0.62 + vnoise2(smkUv * 2.3 + vec2(5.1, -3.7)) * 0.38;
 
-  // ── 1. RIVER & IRRIGATION CANALS (kind == 0): Dark indigo water clearly reflecting firelight & shimmering ripples ──
+  // ── 1. RIVER (kind == 0): Truly dark night water with sparse broken warm-amber fire reflections (NEVER a bright pink-white ribbon!) ──
   if (kind < 0.5) {
-    float rip = vnoise2(vec2(vWorld.x * 0.35 + uStepTime * 0.45, vWorld.z * 0.85 - uStepTime * 0.22));
-    vec3 wDeep = vec3(0.038, 0.062, 0.125);
-    vec3 wHi   = vec3(0.072, 0.112, 0.205);
-    vec3 col = mix(wDeep, wHi, rip);
+    float rip1 = vnoise2(vec2(vWorld.x * 0.28 + uStepTime * 0.35, vWorld.z * 0.72 - uStepTime * 0.18));
+    float rip2 = vnoise2(vec2(vWorld.x * 0.65 - uStepTime * 0.22, vWorld.z * 1.45 + uStepTime * 0.40));
+    vec3 wDeep = vec3(0.006, 0.010, 0.018);
+    vec3 wHi   = vec3(0.014, 0.021, 0.036);
+    vec3 col = mix(wDeep, wHi, rip1 * 0.65 + rip2 * 0.35);
 
-    float refStr = max(0.32, smoothstep(0.04, 0.62, fireHalo));
-    float shimmer = smoothstep(0.24, 0.82, vnoise2(vec2(vWorld.x * 0.42, vWorld.z * 1.05 + uStepTime * 1.5)));
-    vec3 refCol = mix(vec3(0.88, 0.32, 0.07), vec3(2.05, 1.05, 0.34), shimmer * refStr);
-    col += refCol * refStr * (0.36 + 0.64 * shimmer) * 0.92;
-    col = mix(col, uHazeCol, farHaze * 0.58);
+    // Sparse broken orange-gold firelight glints ONLY where nearby fire illuminates the water (zero blue+red pink mixing!)
+    float nearFire = smoothstep(0.16, 0.76, fireHalo);
+    float glint = smoothstep(0.56, 0.88, rip1 * 0.45 + rip2 * 0.55);
+    vec3 refCol = mix(vec3(0.38, 0.11, 0.010), vec3(1.15, 0.46, 0.055), glint);
+    col = mix(col, refCol, nearFire * (0.10 + 0.62 * glint));
+    col = mix(col, uHazeCol, farHaze * 0.62);
     gl_FragColor = vec4(col, 1.0);
     return;
   }
 
-  // ── 2. LAND BASE COLOR (Golden rectangular wheatfield parcels, stubble, dark field bunds & lit villages clearly readable from 15..65m!) ──
+  // ── 2. LAND BASE COLOR (Crisp golden rectangular wheatfield squares, dark field bunds & lit villages readable from 15..65m!) ──
   float grain = vnoise2(vWorld.xz * 0.48);
+  float furrow = 0.90 + 0.10 * sin(vWorld.x * 1.6 + vWorld.z * 0.35);
   vec3 baseCol;
   if (kind < 1.5) {
-    // Mature golden wheat parcels: distinct golden-ochre rectangles catching ambient fire-sky light!
-    baseCol = mix(vec3(0.46, 0.30, 0.085), vec3(0.66, 0.44, 0.125), varN * 0.68 + grain * 0.32);
+    // Mature golden wheat parcels: distinct golden-ochre squares catching ambient fire-sky light!
+    baseCol = mix(vec3(0.48, 0.31, 0.065), vec3(0.76, 0.50, 0.105), varN * 0.76 + grain * 0.24) * furrow;
   } else if (kind < 2.5) {
-    baseCol = mix(vec3(0.24, 0.16, 0.062), vec3(0.34, 0.23, 0.088), varN * 0.65 + grain * 0.35);
+    // Harvested stubble parcels: warm darker amber-brown contrast against golden wheat squares
+    baseCol = mix(vec3(0.18, 0.12, 0.042), vec3(0.28, 0.19, 0.064), varN * 0.65 + grain * 0.35);
   } else if (kind < 3.5) {
-    // Dark field bunds framing the rectangular golden wheat parcels
-    baseCol = vec3(0.055, 0.040, 0.028) * (0.88 + 0.22 * grain);
+    // Crisp dark earth bunds framing each rectangular golden wheatfield block
+    baseCol = vec3(0.028, 0.020, 0.014) * (0.88 + 0.22 * grain);
   } else if (kind < 4.5) {
-    baseCol = vec3(0.165, 0.120, 0.078) * (0.90 + 0.18 * grain);
+    baseCol = vec3(0.135, 0.098, 0.062) * (0.90 + 0.18 * grain);
   } else {
-    baseCol = vec3(0.115, 0.088, 0.064);
+    baseCol = vec3(0.095, 0.072, 0.050);
   }
 
   // Warm dark-umber scorched earth (deep velvety night soil so luminous fire ribbons & golden wheat pop naturally!)
@@ -421,20 +432,14 @@ export class LivingFireSea {
         const onRoad = Math.abs(wx - road1X) < 2.6 || Math.abs(wz - road2Z) < 2.5 || Math.abs(wz - road3Z) < 2.6;
         if (onRoad) kind = TERRAIN_ROAD;
 
-        // 3) Main winding river (non-flammable firebreak!) + 3 branching irrigation canals with intentional sluice gaps!
+        // 3) Main winding river (non-flammable dark-water firebreak; omit thin 1-cell stray canals that read as flat lines!)
         const rx = riverCenterX(wz);
         const rw = riverHalfWidth(wz);
         const inMainRiver = Math.abs(wx - rx) < rw;
 
-        // Branching irrigation canals (west & east off the main river) with narrow dry sluice gaps where fire squeezes through!
-        const canal1 = Math.abs(wz - (-42.0 + Math.sin(wx * 0.03) * 4.5)) < 2.7 && wx < rx && wx > -165 && Math.abs(wx - (-58)) > 5.5 && Math.abs(wx - (-122)) > 5.5;
-        const canal2 = Math.abs(wz - (-86.0 + Math.cos(wx * 0.026) * 5.0)) < 2.9 && wx > -185 && wx < 220 && Math.abs(wx - (-28)) > 6.0 && Math.abs(wx - 94) > 6.5;
-        const canal3 = Math.abs(wz - (-14.0 + Math.sin(wx * 0.032) * 5.5)) < 2.8 && wx > 10 && wx < 185 && Math.abs(wx - 78) > 6.5;
-        const canal4 = Math.abs(wx - (-78.0 + Math.sin(wz * 0.028) * 6.0)) < 2.6 && wz < -34 && wz > -175 && Math.abs(wz - (-105)) > 6.5;
-
         // Wooden bridge crossings across main river at road2Z & road3Z allow fire to creep across slowly!
         const isBridge = inMainRiver && (Math.abs(wz - road2Z) < 2.8 || Math.abs(wz - road3Z) < 2.8);
-        if ((inMainRiver && !isBridge) || canal1 || canal2 || canal3 || canal4) {
+        if (inMainRiver && !isBridge) {
           kind = TERRAIN_WATER;
         } else if (isBridge) {
           kind = TERRAIN_ROAD;
@@ -478,11 +483,11 @@ export class LivingFireSea {
       const wx = x0 + (x1 - x0) * u + nx * arch;
       const wz = z0 + (z1 - z0) * u + nz * arch;
 
-      // Paint ordered spatial bands perpendicular to the line:
+      // Paint slim ordered spatial bands perpendicular to the line (leaves generous intact golden wheatfield squares readable!)
       //   d = 0..1 cell: bright leading yellow-white fire line (fuel 225, fire 250)
-      //   d = -2..-4 cells (wake): orange -> crimson -> dark red ember trail
-      //   d = -5..-11 cells (deep wake): warm dark-umber scorched earth!
-      for (let w = -11; w <= 1; w++) {
+      //   d = -1..-2 cells (wake): orange -> crimson ember trail
+      //   d = -3..-5 cells (deep wake): warm dark-umber scorched earth!
+      for (let w = -5; w <= 1; w++) {
         const px = wx + wakeDirX * w * 2.1;
         const pz = wz + wakeDirZ * w * 2.1;
         const [gx, gy] = this.worldToGrid(px, pz);
