@@ -9,10 +9,8 @@ import type { Ctx } from '../scenes/stage';
 import { wallHOf, type ArenaPlan } from './arena';
 import type { ShapePlan } from './roomShape';
 import { createNaturalWaterSurface } from '../look/waterNatural';
-import { createBrickWaterSurface } from '../look/waterBrick';
 import {
   NATURAL_WATER_Y,
-  effectiveWaterLook,
   findNaturalRiverSpan,
   planBankSegments,
   type BankSegment,
@@ -496,9 +494,7 @@ export function buildNaturalRiver(
   if (mountSurface) {
     mountSurface(c, data);
   } else {
-    const handle = effectiveWaterLook(sp) === 'brick'
-      ? createBrickWaterSurface(data)
-      : createNaturalWaterSurface(data);
+    const handle = createNaturalWaterSurface(data);
     c.add(handle.mesh);
   }
 

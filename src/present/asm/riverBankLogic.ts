@@ -4,7 +4,7 @@ import type { Rect } from './types';
 import type { ShapePlan } from './roomShape';
 
 export type WaterLook = 'natural';
-export type EffectiveWaterLook = 'old' | 'natural' | 'brick';
+export type EffectiveWaterLook = 'old' | 'natural';
 
 /** Scene voxel size (m), matching bestiary/kit CELL = 0.07 m. */
 export const RIVER_CELL = 0.07;
@@ -96,7 +96,7 @@ export function effectiveWaterLook(sp?: ShapePlan | null): EffectiveWaterLook {
   return 'old';
 }
 
-/** True whenever this room uses the new voxel river bank + wall extensions + water FX (both 'natural' and 'brick' comparison mode). */
+/** True whenever this room uses the new voxel river bank + wall extensions + natural water FX. */
 export function usesNewRiverBank(sp?: ShapePlan | null): boolean {
   return effectiveWaterLook(sp) !== 'old';
 }
@@ -161,7 +161,7 @@ export function planBankSegments(
   return out;
 }
 
-/** Identify the continuous main east-west water channel on a natural-water or brick-water room shape. */
+/** Identify the continuous main east-west water channel on a natural-water room shape. */
 export function findNaturalRiverSpan(sp: ShapePlan | null | undefined): RiverSpan | null {
   if (!sp || !usesNewRiverBank(sp)) return null;
   const waterPits = sp.pits.filter(p => p.kind === 'water');

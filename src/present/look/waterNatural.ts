@@ -45,9 +45,6 @@ export interface NaturalWaterHandle {
     flowDir: [number, number];
     flowSpeed: number;
     level: number;
-    tileSize?: number;
-    tileCount?: number;
-    instanced?: boolean;
   };
   dispose(): void;
 }
@@ -63,7 +60,7 @@ function ensureQualityHook() {
   });
 }
 
-/** Register/unregister the currently mounted river surface handle (used by both natural and brick variants). */
+/** Register/unregister the currently mounted natural river surface handle. */
 export function registerActiveWaterHandle(handle: NaturalWaterHandle | null, expectedPrev?: NaturalWaterHandle) {
   ensureQualityHook();
   if (expectedPrev && activeHandle !== expectedPrev) return;

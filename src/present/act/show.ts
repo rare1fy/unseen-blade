@@ -166,7 +166,6 @@ import { GRADE } from '../look/post';
 import { camSouthLimit, southFloorEdge, CAM_SOUTH } from './camBounds';
 import { setWaterWeather } from '../look/water';
 import { getActiveNaturalWater, updateNaturalWater, waterRipple } from '../look/waterNatural';
-import { setBrickTileOverride } from '../look/waterBrickLogic';
 import { effectiveWaterLook, findNaturalRiverSpan, getWaterLookOverride, setWaterLookOverride, usesNewRiverBank, waterLevelAt, type EffectiveWaterLook } from '../asm/riverBankLogic';
 import { NaturalWaterFx, tintSubmergedActor } from './waterFx';
 import { blood } from './blood';
@@ -6046,13 +6045,10 @@ export class ActShow {
       ambush: (i?: number, mode?: 'burst' | 'break') => ambushDebug(this.ambush, this.ambushCtx(), i, mode),
       /** 通用听声源当前绘制统计（可选 mute 开关，便于测声纹额外 draw call） */
       heardStats: (mute?: boolean) => heardDebugStats(this.ambush, mute),
-      /** 水样板调试：读水体状态，或切换老水/真水/积木水与预设 */
-      water: (opts?: { look?: EffectiveWaterLook | null; preset?: string; brickTile?: number | null; ripple?: [number, number, number?]; plip?: [number, number] }) => {
+      /** 水样板调试：读水体状态，或切换老水/真水与预设 */
+      water: (opts?: { look?: EffectiveWaterLook | null; preset?: string; ripple?: [number, number, number?]; plip?: [number, number] }) => {
         const sp = this.arena?.shape;
         const curId = sp?.fixed?.id ?? null;
-        if (opts && 'brickTile' in opts && opts.brickTile !== undefined) {
-          setBrickTileOverride(opts.brickTile);
-        }
         if (opts && 'look' in opts && opts.look !== undefined) {
           setWaterLookOverride(opts.look);
           if (curId && sp?.fixed?.waterLook) {
@@ -6061,9 +6057,6 @@ export class ActShow {
           }
         }
         const nw = getActiveNaturalWater();
-        if (opts && 'brickTile' in opts && opts.brickTile !== undefined && nw) {
-          nw.syncTier();
-        }
         if (opts?.preset && nw) {
           nw.setPreset(opts.preset);
         }
@@ -6090,9 +6083,6 @@ export class ActShow {
           presetCn: nwInfo?.presetCn ?? null,
           presets: nwInfo?.presets ?? [],
           activeRipples: nwInfo?.activeRipples ?? 0,
-          tileSize: nwInfo?.tileSize ?? null,
-          tileCount: nwInfo?.tileCount ?? null,
-          instanced: nwInfo?.instanced ?? null,
           fx: this.waterFx?.telemetry() ?? null,
         };
       },
@@ -7194,7 +7184,7 @@ export class ActShow {
       // 11-18 定死的屋子: the moving pieces, and the floor's pieces fought in turn (S's first, then on through its doors)
       this.pieces = null; this.darkOverlay = null; this.darkness = null; disposeFloodCanal(this.floodCanal); this.floodCanal = null; disposeAmbushHost(this.ambush); this.ambush = null; this.disposeWaterFx(); this.stageZ = []; this.stageOf = []; this.waitZone = -1; this.rewardsGot = 0;
       if (usesNewRiverBank(this.arena.shape)) {
-        this.waterFx = new NaturalWaterFx(effectiveWaterLook(this.arena.shape) === 'brick' ? 'brick' : 'natural');
+        this.waterFx = new NaturalWaterFx();
       }
       this.blocks.debris.floorAt = (x, z) => {
         const g = this.grid;
