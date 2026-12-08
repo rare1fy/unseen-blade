@@ -205,6 +205,28 @@ for (const [to, from] of Object.entries(assets)) {
   } else fs.copyFileSync(from, dst);
   const top = to.split('/')[0]; if (/^audio\d+$/.test(top) || top === 'fonts' || top === 'i18n' || top === 'engine') subs.add(top);   // (everything but assets/ is a subpackage)
 }
+// act-266: the scenery budget above is a fixed share; when everything else has grown (audio, engine) the whole project can still end
+// up over WeChat's 30 MB. Measure now that every file is written and, if over, hand the lightest ordinary battle rooms back to the
+// live sliced build (readStagePack -> null) until it fits; title, hideout and boss arenas stay baked.
+{ const MB = 1024 * 1024, LIMIT = 30 * MB - 0.2 * MB;
+  const priv = path.join(OUT, 'project.private.config.json');
+  let total = size(OUT) - (fs.existsSync(priv) ? fs.statSync(priv).size : 0);
+  if (total > LIMIT) {
+    const prioOf = key => { const id = key.startsWith('map-') ? key.split('-')[1] : key; return key === 'title-snow' ? 0 : key === 'yard' ? 1 : BOSS_IDS.has(id) ? 2 : 3; };
+    const drop = [...scenes.entries()].filter(([k, v]) => prioOf(k) === 3 && !v.to.startsWith('assets/')).sort((a, b) => a[1].data.length - b[1].data.length);
+    const dropped = [];
+    for (const [k, v] of drop) {
+      if (total <= LIMIT) break;
+      fs.rmSync(path.join(OUT, v.to), { force: true });
+      total -= v.data.length; scenes.delete(k); dropped.push(k);
+    }
+    for (const n of [...subs]) if (/^scenery\d+$/.test(n) && ![...scenes.values()].some(v => v.to.startsWith(n + '/'))) { subs.delete(n); fs.rmSync(path.join(OUT, n), { recursive: true, force: true }); }
+    const oldFiles = 'GameGlobal.__ubStageFiles = ' + JSON.stringify(stageFiles) + ';';
+    const newFiles = 'GameGlobal.__ubStageFiles = ' + JSON.stringify(Object.fromEntries([...scenes].map(([key, file]) => [key, file.to]))) + ';';
+    if (!bootGameJs.includes(oldFiles)) throw new Error('stage file table not found in game.js');
+    fs.writeFileSync(path.join(OUT, 'game.js'), bootGameJs.replace(oldFiles, newFiles));
+    console.log(`  （合计超 30 MB：再把 ${dropped.length} 张最轻的普通战斗房改回后台分帧生成：${dropped.join('、')}）`);
+  } }
 const subpackages = [...subs].sort().map(n => ({ name: n, root: n + '/' }));
 for (const s of subpackages) if (s.name !== 'engine') fs.writeFileSync(path.join(OUT, s.name, 'game.js'), `'use strict';\n`);
 fs.writeFileSync(path.join(OUT, 'game.json'), JSON.stringify({ deviceOrientation: 'landscape', showStatusBar: false, ...(HP ? { iOSHighPerformance: true } : {}), ...(HP_PLUS ? { 'iOSHighPerformance+': true } : {}), subpackages }, null, 2) + '\n');
