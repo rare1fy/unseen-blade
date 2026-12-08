@@ -48,7 +48,10 @@ import {
 import { followShadow } from '../scenes/stage';
 import { slashArc } from './slashArc';
 import { fxAfterimage } from '../fx/skillFx';
-import { fxChips, fxFlare, fxRing, fxSmoke, fxSparks } from '../fx/fx';
+import { fxChips, fxFlare, fxGlow, fxRing, fxSmoke, fxSparks } from '../fx/fx';
+import { PADD, TILE } from '../engine/particles';
+import { addDebris } from '../engine/prims';
+import { C, WHITE } from '../engine/world';
 import { dustBlocks } from '../kyoto/ninja_fx';
 import { shake, hitstop } from '../engine/clock';
 import { cue, bindSetpieceAudioClock, syncSetpieceAudioEpoch } from '../../audio/cues';
@@ -1955,6 +1958,55 @@ export class TempleT2Runner {
     shake(0.42 * TUNE.shake);
   }
 
+  /** Emit an unmistakable 3-4 frame blazing molten-gold voxel + additive spark cluster at exact weapon contact. */
+  private emitClashSparkCluster(pt: THREE.Vector3, isFinal: boolean, seedIdx = 0) {
+    // 1) Pure HDR emissive 3D voxel clash starburst (slashArc.clashCross: 1 draw call, WebGL1, blazing molten gold/orange!)
+    // Lasts 3-4 frames (0.115..0.13s) & reads >= 35-65px across on 1280x720 with zero washout!
+    const baseAng = 0.42 + seedIdx * 0.37;
+    const halfLen = isFinal ? 0.72 : 0.48;
+    slashArc.clashCross(pt, V3(1, 0, 0), baseAng, 'counter', isFinal ? 0.16 : 0.14, halfLen);
+    slashArc.clashCross(pt, V3(1, 0, 0), baseAng + 1.28, 'heavy', isFinal ? 0.15 : 0.13, halfLen * 0.82);
+
+    // 2) Chunky flying molten voxel sparks (compensated size for prims.ts 0.35s tail shrink!) spraying UP into dark sky
+    const sparkCols = [0xfff8c8, 0xffd238, 0xff8c18, 0xff5a08];
+    const nVoxel = isFinal ? 22 : 16;
+    for (let i = 0; i < nVoxel; i++) {
+      const fanAng = ((i + 0.5) / nVoxel) * Math.PI * 1.10 - Math.PI * 0.05 + (Math.random() - 0.5) * 0.18;
+      const spd = (isFinal ? 6.8 : 5.2) * (0.45 + Math.random() * 0.70);
+      const vx = Math.cos(fanAng) * spd;
+      const vy = Math.sin(fanAng) * spd + 2.0;
+      const vz = 0.6 + (Math.random() - 0.3) * 1.8;
+      // Note: addDebris shrinks linearly over final 0.35s, so base size 0.24..0.30 renders at crisp 0.08..0.11m for 3-4 frames!
+      const sz = (isFinal ? 0.28 : 0.22) * (0.7 + Math.random() * 0.5);
+      const life = 0.12 + Math.random() * 0.03;
+      addDebris(
+        pt.clone().add(V3((Math.random() - 0.5) * 0.08, (Math.random() - 0.5) * 0.06, 0.08)),
+        V3(vx, vy, vz),
+        sz,
+        sparkCols[i % sparkCols.length],
+        life,
+        0.65,
+        2.8,
+      );
+    }
+    // 3) Additive golden glow core layered right on top
+    if (PADD) {
+      const hotGold = C(0xffaa20);
+      PADD.emit({
+        p: pt.clone(),
+        c0: WHITE,
+        c1: hotGold,
+        bright: isFinal ? 4.8 : 4.2,
+        s0: isFinal ? 0.95 : 0.68,
+        s1: isFinal ? 0.45 : 0.30,
+        life: 0.13,
+        tile: TILE.glow,
+        fadeIn: 0,
+        rot: 0,
+      });
+    }
+  }
+
   private onClashMashStep(step: number) {
     this.clashMashCount = Math.max(this.clashMashCount, step);
     this.lastClashMashRealT = this.realElapsedT;
@@ -1962,10 +2014,14 @@ export class TempleT2Runner {
     const isFinal = step >= 5;
     if (isFinal) this.bossStaggerTimer = 0.75;
     const clashPt = getTempleBeat4ClashPoint(this.shiftT, this.clashMashCount, V3(), 0, this.realElapsedT);
+    const sparkPt = clashPt.clone().add(V3(0, 0.05, 0.22));
     const bp = this.host.bossPos() ?? V3(-0.36, 0, -0.10);
 
-    fxSparks(clashPt, isFinal ? 0xfff0a8 : 0xdce8ff, isFinal ? 30 : 14, isFinal ? 7.8 : 5.2, { life: isFinal ? 0.46 : 0.24 });
-    fxRing(clashPt, isFinal ? 0xffe478 : 0xc8dcff, isFinal ? 4.4 : 2.2, { life: isFinal ? 0.38 : 0.22, width: 0.22, fill: 0.08 });
+    // Unmistakable hot golden voxel + additive clash spark burst at weapon contact (>= 12px on 1280x720, bright 3-4 frames @ 30fps!)
+    this.emitClashSparkCluster(sparkPt, isFinal, step);
+    if (isFinal) {
+      fxRing(sparkPt, 0xffe478, 4.2, { life: 0.34, width: 0.20, fill: 0.08, billboard: true });
+    }
     dustBlocks(V3(bp.x, 0.08, bp.z), isFinal ? 12 : 4);
     if (isFinal) {
       slashArc.scaledLine({
@@ -2238,9 +2294,10 @@ export class TempleT2Runner {
     if (t >= 13.55 && !(this.fxMask & 8)) {
       this.fxMask |= 8;
       const clashPt = getTempleBeat4ClashPoint(t, this.clashMashCount, V3());
+      const sparkPt = clashPt.clone().add(V3(0, 0.04, 0.20));
       dustBlocks(V3(-0.36, 0.08, -0.10), 14);
-      fxSparks(clashPt, 0xfff0a8, 26, 6.8, { life: 0.38 });
-      fxRing(clashPt, 0xffe478, 3.2, { life: 0.30, width: 0.20, fill: 0.08 });
+      this.emitClashSparkCluster(sparkPt, false);
+      fxRing(sparkPt, 0xffe478, 2.8, { life: 0.22, width: 0.20, fill: 0.08, billboard: true });
       cue('parry', 0.96);
       shake(0.34 * TUNE.shake);
     }
@@ -2703,7 +2760,11 @@ export class TempleT2Runner {
     const ha = this.host.heroActor();
     const ba = this.host.bossActor();
     if (!ha || !ba) return null;
-    return measureFightGateFrame(t, this.shiftT, ha, ba, worldCamera);
+    const clashMashAge = this.lastClashMashRealT >= 0 ? +(Math.max(0, this.realElapsedT - this.lastClashMashRealT)).toFixed(4) : 99;
+    return measureFightGateFrame(t, this.shiftT, ha, ba, worldCamera, {
+      clashMashCount: this.clashMashCount,
+      clashMashAge,
+    });
   }
 
   measureState() {

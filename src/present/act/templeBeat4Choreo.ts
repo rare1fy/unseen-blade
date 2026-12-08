@@ -54,7 +54,7 @@ export const B4_CROUCH_START = 12.76;  // 0.38s run-up -> 0.17s deep crouch anti
 export const B4_LEAP_START = 12.93;    // 0.62s true parabolic leap (knees tucked >= 100 deg at apex, torso arch -> curl chop)
 export const B4_CONTACT = 13.55;       // Exact contact frame (matches temple_clash_mash QTE trigger at 13.55s!)
 export const B4_HITSTOP_SIM = 0.030;   // 0.030s sim @ 0.30x slowScale = 0.10s real = 3.0 frames @ 30fps (zero freeze-gate false positive!)
-export const B4_CLASH_END = 13.80;     // End of 5x clash struggle -> explosive deflect!
+export const B4_CLASH_END = 13.825;    // End of 5x clash struggle (captures Mash 5 peak cleanly before explosive deflect!)
 export const B4_KNEEL_AT = 14.12;      // End of 2.4m flight/skid -> single right knee hits flagstones + halberd head planted
 export const B4_RISE_START = 14.24;    // Begin 0.41s head-first push-up leaning on planted halberd
 export const B4_END = 14.65;           // Hand off seamlessly to Shot 6B Freeze Frame (T_FREEZE_START = 14.65s)
@@ -67,7 +67,7 @@ export const TEMPLE_BEAT4_CONTACT: FightContactRecord = {
   kind: 'clash',
   attackerPoint: WEAPON_ANCHORS.shileiHalberdClash,
   defenderPoint: WEAPON_ANCHORS.liubaiBladeMid,
-  contactWorld: [-1.42, 1.66, 0.30],
+  contactWorld: [-1.58, 1.50, 0.14],
   recoilRad: 0.14,
 };
 
@@ -83,7 +83,7 @@ const BOSS_RUN_START_X = 2.65; // Enters cleanly on-screen right
 const BOSS_RUN_START_Z = -0.68;
 const BOSS_LAUNCH_X = 1.26;    // Launch point well inside right margin!
 const BOSS_LAUNCH_Z = -0.34;
-const BOSS_LAND_X = -0.72;     // Stands ~1.48m in front of Hero -> head-to-head ~1.30m, open sky gap for crossed weapons!
+const BOSS_LAND_X = -0.64;     // Stands ~1.56m in front of Hero -> head-to-head >= 0.90m, zero enforceTorsoSeparation foot slide!
 const BOSS_LAND_Z = -0.06;
 const BOSS_KNEEL_X = 1.60;     // 2.40m knockback (within 2.2..2.5m), 100% inside Shot 6A for kneel + halberd plant + rise!
 const BOSS_KNEEL_Z = -0.74;
@@ -141,15 +141,19 @@ export function getTempleBeat4ClashPoint(
 ): THREE.Vector3 {
   const afterContact = clamp01((shiftT - (B4_CONTACT + B4_HITSTOP_SIM)) / (B4_CLASH_END - (B4_CONTACT + B4_HITSTOP_SIM)));
   const mashNorm = clamp01(clashMashCount / 5);
-  const mashImpulse = clashMashCount > 0 && clashMashAge >= 0 ? Math.exp(-clashMashAge / 0.070) : 0;
-  const bossPress = afterContact * (1 - mashNorm) * 0.54;
-  const heroLift = clashMashCount * 0.062 + mashImpulse * 0.036;
+  // Crisp upward shove peak on each mash (peaks 0..0.02s, visibly pressed back down by Shi Lei over 0.04..0.14s)
+  const mashPulse = clashMashCount > 0 && clashMashAge >= 0
+    ? Math.exp(-Math.max(0, clashMashAge - 0.015) / 0.045)
+    : 0;
+  const bossPress = afterContact * (1 - mashNorm) * 0.42;
+  const heroLift = clashMashCount * 0.036 + mashPulse * 0.068;
   const inClash = shiftT >= B4_CONTACT + B4_HITSTOP_SIM && shiftT < B4_CLASH_END;
-  const vibY = inClash ? Math.sin(realT * Math.PI * 30.0) * 0.015 : 0;
-  const vibX = inClash ? Math.cos(realT * Math.PI * 28.0) * 0.012 : 0;
-  const y = clamp(1.74 + heroLift - bossPress + vibY, 1.12, 2.06);
-  const x = -1.44 + mashNorm * 0.20 + mashImpulse * 0.05 - bossPress * 0.28 + vibX;
-  const z = 0.30 - mashNorm * 0.04;
+  const vibY = inClash ? Math.sin(realT * Math.PI * 30.0) * 0.005 : 0;
+  const vibX = inClash ? Math.cos(realT * Math.PI * 28.0) * 0.005 : 0;
+  // Stays 0.15..0.25m ABOVE Liu Bai's crouched head top & bamboo hat AND BELOW Shi Lei's chest-height hands!
+  const y = clamp(1.50 + heroLift - bossPress + vibY, 1.04, 1.76);
+  const x = -1.58 + mashNorm * 0.12 + mashPulse * 0.04 - bossPress * 0.18 + vibX;
+  const z = 0.20 - mashNorm * 0.02;
   return out.set(x, y, z);
 }
 
@@ -582,42 +586,47 @@ export class TempleBeat4Choreo {
     }
 
     // 13.55..13.80: STEP 4 — 5x Clash Struggle!
-    // Every mash lifts her hips & snaps her waist upward; 15 Hz struggle tremor runs continuously!
+    // Deep bent-knee low center of gravity, head tucked level under the horizontal overhead blade (hat NEVER flips up!),
+    // every mash thrusts hips/arms UP +5-8cm before Shi Lei presses back down!
     if (t < B4_CLASH_END) {
       const afterHitstop = cState.inHitstop ? 0 : clamp01((t - (B4_CONTACT + B4_HITSTOP_SIM)) / (B4_CLASH_END - (B4_CONTACT + B4_HITSTOP_SIM)));
       const mashK = clamp01(clashMashCount / 5);
-      const mashImpulse = clashMashCount > 0 && clashMashAge >= 0 ? Math.exp(-clashMashAge / 0.070) : 0;
+      const mashPulse = clashMashCount > 0 && clashMashAge >= 0
+        ? Math.exp(-Math.max(0, clashMashAge - 0.015) / 0.048)
+        : 0;
       const tremor15 = Math.sin(realT * Math.PI * 30.0); // 15 Hz!
       const tremorB = Math.cos(realT * Math.PI * 28.0);
 
-      // Progressive rise across 5 mashes: hipDrop 0.34 -> 0.14m (she rises HIGHER with every press!),
-      // plus crisp upward snap (-0.045m hipDrop) on each mash impulse!
+      // Deep bent-knee bracing stance with wide footing: hipDrop 0.52 -> 0.36m across 5 mashes, plus crisp -0.042m upward surge on each press!
       const kneeDrop = isLosingClash
-        ? lerp(0.36, 0.48, smooth(afterHitstop))
-        : clamp(lerp(0.34, 0.14, mashK) - mashImpulse * 0.045 + tremor15 * 0.012, 0.09, 0.42);
+        ? lerp(0.46, 0.54, smooth(afterHitstop))
+        : clamp(lerp(0.52, 0.36, mashK) - mashPulse * 0.042 + tremor15 * 0.005, 0.28, 0.55);
 
-      // Waist/spine thrusts upward & forward on every press!
-      const upperLean = isLosingClash
-        ? 0.34
-        : lerp(0.20, -0.10, mashK) - mashImpulse * 0.14 + tremor15 * 0.028;
+      // Braced forward crouch keeping head & hat cleanly 0.15..0.24m BELOW the contact point; hat stays LEVEL (NOT flipped up!)
+      const spineLean = isLosingClash
+        ? 0.44
+        : lerp(0.46, 0.28, mashK) - mashPulse * 0.04 + tremor15 * 0.012;
+      const chestLean = isLosingClash
+        ? 0.26
+        : lerp(0.28, 0.16, mashK) - mashPulse * 0.025 + tremor15 * 0.008;
       const upperTwist = isLosingClash
-        ? -0.22
-        : lerp(-0.18, 0.28, mashK) + mashImpulse * 0.12 + tremorB * 0.025;
+        ? -0.18
+        : lerp(-0.14, 0.16, mashK) + mashPulse * 0.06 + tremorB * 0.014;
 
       if (isLosingClash && afterHitstop > 0.42) {
-        // Miss path: crushed down onto one knee!
+        // Miss path: crushed down onto one knee (hat stays level/forward, not flipped up!)
         const kU = smooth((afterHitstop - 0.42) / 0.58);
         sampleCineTrack(hero, {
           keys: [{
             t: 0,
             pose: {
-              hipOff: [0, -lerp(0.34, 0.46, kU) + tremor15 * 0.010, 0],
+              hipOff: [0, -lerp(0.44, 0.52, kU) + tremor15 * 0.008, 0],
               rot: {
-                hips: [0.14, -0.16, 0],
-                spine: [0.28 + tremor15 * 0.03, -0.14, tremorB * 0.02],
-                chest: [0.18 + tremor15 * 0.025, -0.10, 0],
-                neck: [-0.20, 0.14, 0],
-                head: [-0.26 + tremorB * 0.02, 0.20, 0],
+                hips: [0.12, -0.14, 0],
+                spine: [0.34 + tremor15 * 0.02, -0.12, tremorB * 0.015],
+                chest: [0.20 + tremor15 * 0.018, -0.08, 0],
+                neck: [-0.20, 0.10, 0],
+                head: [-0.20 + tremorB * 0.015, -0.14, 0],
                 legL: [-1.18, 0, 0.16], shinL: [1.52, 0, 0], footL: [-0.34, 0, 0],
                 legR: [0.46 * kU, 0, -0.16], shinR: [1.55 * kU + 0.55 * (1 - kU), 0, 0], footR: [0.35, 0, 0],
               },
@@ -632,17 +641,18 @@ export class TempleBeat4Choreo {
               ground: {
                 hipDrop: kneeDrop,
                 hipZ: 0.02,
-                footLZ: -0.34,
-                footRZ: 0.34,
+                footLZ: -0.44,
+                footRZ: 0.44,
                 splayL: 0.05,
                 splayR: -0.05,
               },
               rot: {
-                hips: [0.04, 0, 0], // Zero pelvis yaw & subtle turnout -> < 1cm foot slide across full hip lift!
-                spine: [upperLean, upperTwist - 0.16, tremorB * 0.025],
-                chest: [upperLean * 0.65 - 0.04, upperTwist * 0.80, -tremorB * 0.020],
-                neck: [-0.18 - mashK * 0.08, -upperTwist * 0.55 + 0.12, 0],
-                head: [-0.24 - mashK * 0.06 + tremor15 * 0.025, -upperTwist * 0.65 + 0.10, 0],
+                hips: [0.06, 0, 0], // Zero pelvis yaw & constant pitch -> < 1.5cm foot slide across full hip lift!
+                spine: [spineLean, upperTwist - 0.12, tremorB * 0.014],
+                chest: [chestLean, upperTwist * 0.70, -tremorB * 0.012],
+                // Counter-pitch neck+head to keep hat level (+3..+8 deg forward, never sky-flipped!), turn slightly toward camera (-0.18) so face & front brim read!
+                neck: [-spineLean * 0.65, -upperTwist * 0.45 - 0.06, 0],
+                head: [-chestLean * 0.75 - 0.06 + tremor15 * 0.012, -upperTwist * 0.50 - 0.18, 0],
               },
             },
           }],
@@ -778,119 +788,137 @@ export class TempleBeat4Choreo {
     }
 
     // 12.93..13.55: STEP 2 Parabolic Leap Chop!
-    // Lower body & hips directly blended from retargeted CMU mocap 13_11 / 143_06 (with 3-4 frame seam blends);
-    // Upper torso directly driven by 80_71 chop (arch back at apex -> violent forward curl on downswing)!
+    // - Takeoff (airU 0..0.22): forward pounce toward Liu Bai (forward torso lean, high driving lead knee, trailing push leg — ZERO pillar!)
+    // - Mid-air (airU 0.24..0.62): preserves approved diagonal tucked-legs, halberd-behind-head silhouette!
+    // - Descent (airU 0.62..1.00): violent forward torso curl (>= 30 deg) leading an accelerating >= 180 deg overhead cleave over 5-7 frames!
     if (t < B4_CONTACT) {
       this.bossFootLock.reset();
       const airU = clamp01((t - B4_LEAP_START) / (B4_CONTACT - B4_LEAP_START));
       resolvePoseInput(boss, {}, p);
 
-      // Lower body: 4-phase seamless CMU mocap sequence (takeoff -> deep knee-tuck apex >= 105 deg -> forward leg reach -> landing bend >= 72 deg)
-      if (airU < 0.20) {
-        const w = smooth(airU / 0.20);
+      // Lower body: takeoff pounce split -> approved apex tuck -> forward landing reach -> landing knee cushion (>= 75 deg)
+      if (airU < 0.24) {
+        const w = smooth(airU / 0.24);
         sampleMocapBlend('leap_crouch', 'leap_takeoff', w, LOWER_BONES, p, 1.0);
-        // Push knees actively up into launch transition
-        p.rot.legL[0] = lerp(-1.15, -0.62, w);
-        p.rot.shinL[0] = lerp(1.75, 0.72, w);
-        p.rot.legR[0] = lerp(-0.85, 0.36, w);
-        p.rot.shinR[0] = lerp(1.60, 0.58, w);
-      } else if (airU < 0.56) {
-        // Seam blend (3-4 frames) into dramatic athletic apex tuck: flying-leap split silhouette!
-        // Front lead knee pulled HIGH toward chest (-1.82 rad, shin +2.10 rad ~120 deg!), rear leg tucked behind (+0.15 rad, shin +1.95 rad ~112 deg!)
-        const w = smooth((airU - 0.20) / 0.24);
-        sampleMocapBlend('leap_takeoff', 'leap_apex', Math.min(1, w), LOWER_BONES, p, 1.0);
-        p.rot.legL[0] = lerp(-0.62, -1.82, w);
-        p.rot.shinL[0] = lerp(0.72, 2.10, w); // ~120 deg high knee tuck!
-        p.rot.footL[0] = lerp(0.25, 0.45, w);
-        p.rot.legR[0] = lerp(0.36, 0.22, w);  // Rear leg swept BACK -> bold V-split silhouette breaking yellow robe!
-        p.rot.shinR[0] = lerp(0.58, 1.98, w); // ~113 deg tucked back heel!
-        p.rot.footR[0] = lerp(0.25, 0.50, w);
+        // Immediate athletic forward-pounce split: lead knee drives HIGH toward chest, rear leg pushes strongly BACK (never straight vertical!)
+        p.rot.legL[0] = lerp(-1.26, -1.82, w);
+        p.rot.shinL[0] = lerp(1.78, 2.10, w);
+        p.rot.footL[0] = lerp(0.15, 0.45, w);
+        p.rot.legR[0] = lerp(0.54, 0.22, w);
+        p.rot.shinR[0] = lerp(0.95, 1.98, w);
+        p.rot.footR[0] = lerp(0.35, 0.50, w);
         p.rot.legL[2] = 0.24;
         p.rot.legR[2] = -0.24;
-      } else if (airU < 0.84) {
-        // Descent: both legs swing forward preparing for touchdown (13_11 leap_descend)
-        const w = smooth((airU - 0.56) / 0.28);
-        sampleMocapBlend('leap_apex', 'leap_descend', w, LOWER_BONES, p, 1.0);
-        p.rot.legL[0] = lerp(-1.82, -0.82, w);
-        p.rot.shinL[0] = lerp(2.10, 0.90, w);
-        p.rot.footL[0] = lerp(0.45, -0.10, w);
-        p.rot.legR[0] = lerp(0.22, -0.38, w);
-        p.rot.shinR[0] = lerp(1.98, 0.72, w);
-        p.rot.footR[0] = lerp(0.50, 0.12, w);
+      } else if (airU < 0.62) {
+        // Approved mid-air tucked-knee split silhouette (kept intact!)
+        sampleMocapBlend('leap_takeoff', 'leap_apex', 1.0, LOWER_BONES, p, 1.0);
+        p.rot.legL[0] = -1.82;
+        p.rot.shinL[0] = 2.10; // ~120 deg high knee tuck!
+        p.rot.footL[0] = 0.45;
+        p.rot.legR[0] = 0.22;
+        p.rot.shinR[0] = 1.98; // ~113 deg tucked back heel!
+        p.rot.footR[0] = 0.50;
+        p.rot.legL[2] = 0.24;
+        p.rot.legR[2] = -0.24;
+      } else {
+        // Descent (airU 0.62..1.00): BOTH thighs reach forward aggressively preparing to land (zero vertical hanging legs!)
+        const dU = clamp01((airU - 0.62) / 0.38);
+        const reachW = smooth(clamp01(dU / 0.60));
+        const landW = smooth(clamp01((dU - 0.55) / 0.45));
+        sampleMocapBlend('leap_apex', dU < 0.60 ? 'leap_descend' : 'leap_land', dU < 0.60 ? reachW : landW, LOWER_BONES, p, 1.0);
+        p.rot.legL[0] = lerp(lerp(-1.82, -1.04, reachW), -1.12, landW);
+        p.rot.shinL[0] = lerp(lerp(2.10, 0.92, reachW), 1.50, landW); // ~86 deg landing cushion!
+        p.rot.footL[0] = lerp(0.45, -0.34, smooth(dU));
+        p.rot.legR[0] = lerp(lerp(0.22, -0.58, reachW), -0.64, landW);
+        p.rot.shinR[0] = lerp(lerp(1.98, 0.88, reachW), 1.42, landW); // ~81 deg landing cushion!
+        p.rot.footR[0] = lerp(0.50, -0.20, smooth(dU));
         p.rot.legL[2] = 0.22;
         p.rot.legR[2] = -0.22;
-      } else {
-        // Final touchdown anticipation into deep landing knee cushion (13_11 leap_land: knees >= 72 deg!)
-        const w = smooth((airU - 0.84) / 0.16);
-        sampleMocapBlend('leap_descend', 'leap_land', w, LOWER_BONES, p, 1.0);
-        p.rot.legL[0] = lerp(-0.78, -1.08, w);
-        p.rot.shinL[0] = lerp(0.88, 1.48, w); // ~85 deg landing cushion!
-        p.rot.footL[0] = lerp(-0.10, -0.36, w);
-        p.rot.legR[0] = lerp(-0.34, -0.58, w);
-        p.rot.shinR[0] = lerp(0.72, 1.38, w); // ~79 deg landing cushion!
-        p.rot.footR[0] = lerp(0.12, -0.22, w);
-        p.rot.legL[2] = 0.22;
-        p.rot.legR[2] = -0.22;
-        p.hipOff[1] = lerp(0.0, -0.22, w);
+        p.hipOff[1] = lerp(0.0, -0.22, landW);
       }
 
-      // Upper torso: 80_71 chop sequence — arch BACKWARD at apex, then violently CURL FORWARD into the cleave!
-      if (airU < 0.56) {
-        const w = smooth(airU / 0.50);
-        sampleMocapBlend('chop_cock', 'chop_overhead', w, UPPER_BONES, p, 0.85);
-        // Clear dramatic backward arch at apex so silhouette reads "cocked overhead chop"!
-        p.rot.hips[0] = lerp(0.14, -0.18, w);
-        p.rot.hips[1] = lerp(-0.16, -0.26, w);
-        p.rot.spine[0] = lerp(0.18, -0.28, w);
-        p.rot.spine[1] = lerp(-0.10, -0.20, w);
-        p.rot.chest[0] = lerp(0.10, -0.22, w);
-        p.rot.neck[0] = lerp(-0.10, 0.18, w);
-        p.rot.head[0] = lerp(-0.12, 0.22, w);
+      // Upper torso:
+      // - Takeoff (airU 0..0.16): forward pounce toward Liu Bai (+35..+42 deg forward lean!)
+      // - Transition into approved mid-air (airU 0.16..0.28) and hold mid-air (airU 0.28..0.62)
+      // - Descent (airU 0.62..1.00): early explosive forward torso curl (>= 30 deg forward lean!) leading the halberd downswing!
+      if (airU < 0.28) {
+        const transW = smooth(clamp01((airU - 0.14) / 0.14));
+        sampleMocapBlend('chop_cock', 'chop_overhead', transW, UPPER_BONES, p, 0.85);
+        p.rot.hips[0] = lerp(0.18, -0.18, transW);
+        p.rot.hips[1] = lerp(-0.18, -0.26, transW);
+        p.rot.spine[0] = lerp(0.32, -0.28, transW);
+        p.rot.spine[1] = lerp(-0.12, -0.20, transW);
+        p.rot.chest[0] = lerp(0.22, -0.22, transW);
+        p.rot.neck[0] = lerp(-0.22, 0.18, transW);
+        p.rot.head[0] = lerp(-0.26, 0.22, transW);
+        p.bodyRot[0] = lerp(0.20, -0.10, transW);
+      } else if (airU < 0.62) {
+        // Approved mid-air pose (kept intact!)
+        sampleMocapBlend('chop_cock', 'chop_overhead', 1.0, UPPER_BONES, p, 0.85);
+        p.rot.hips[0] = -0.18;
+        p.rot.hips[1] = -0.26;
+        p.rot.spine[0] = -0.28;
+        p.rot.spine[1] = -0.20;
+        p.rot.chest[0] = -0.22;
+        p.rot.neck[0] = 0.18;
+        p.rot.head[0] = 0.22;
+        p.bodyRot[0] = -0.10;
       } else {
-        // Explosive forward torso curl synchronized with 80_71 downswing burst!
-        const cU = clamp01((airU - 0.56) / 0.44);
-        const burst = Math.pow(cU, 1.85);
-        sampleMocapBlend('chop_overhead', 'chop_bottom', burst, UPPER_BONES, p, 0.90);
-        p.rot.hips[0] = lerp(-0.18, 0.18, burst);
-        p.rot.hips[1] = lerp(-0.26, 0.26, burst);
-        p.rot.spine[0] = lerp(-0.28, 0.34, burst);
-        p.rot.spine[1] = lerp(-0.20, 0.20, burst);
-        p.rot.chest[0] = lerp(-0.22, 0.24, burst);
-        p.rot.neck[0] = lerp(0.18, -0.22, burst);
-        p.rot.head[0] = lerp(0.22, -0.26, burst);
+        // Descent: torso snaps forward early (by frame 2 of descent, forward lean >= 35 deg!) and drives down into the 26 deg bind press!
+        const dU = clamp01((airU - 0.62) / 0.38);
+        const curlU = smooth(clamp01(dU / 0.34));
+        const settleU = smooth(clamp01((dU - 0.72) / 0.28));
+        sampleMocapBlend('chop_overhead', 'chop_bottom', curlU, UPPER_BONES, p, 0.90);
+        p.rot.hips[0] = lerp(lerp(-0.18, 0.20, curlU), 0.12, settleU);
+        p.rot.hips[1] = lerp(-0.26, 0.22, curlU);
+        p.rot.spine[0] = lerp(lerp(-0.28, 0.38, curlU), 0.22, settleU);
+        p.rot.spine[1] = lerp(-0.20, 0.22, curlU);
+        p.rot.chest[0] = lerp(lerp(-0.22, 0.28, curlU), 0.16, settleU);
+        p.rot.neck[0] = lerp(0.18, -0.22, curlU);
+        p.rot.head[0] = lerp(0.22, -0.24, curlU);
+        p.bodyRot[0] = lerp(lerp(-0.10, 0.22, curlU), 0.04, settleU);
       }
 
-      // Subtle whole-body pitch arc (NEVER a stiff log: knees & spine do the real work!)
-      p.bodyRot[0] = lerp(-0.10, 0.10, smooth(clamp01((airU - 0.52) / 0.44)));
       p.yaw = FACE_HERO_YAW;
       return;
     }
 
-    // 13.55..13.80: STEP 4 — STANDING TALL CLASH STRUGGLE (NOT half-squatting!)
-    // Brief landing cushion at contact (knees >= 72 deg at 13.55..13.575), then rises to imposing STANDING height (hipDrop ~0.09m)
-    // pressing his full bodyweight down; every mash jolts his shoulders BACK and progressively tilts him further back!
+    // 13.55..13.80: STEP 4 — FORWARD-PRESSING BIND STRUGGLE ("他压")!
+    // Torso leans forward 20..30 deg toward Liu Bai (head ALWAYS in front of hips);
+    // each mash jolts his shoulders back 3..5 deg before he presses back; baseline forward lean steps down ~25 deg -> ~5 deg!
     if (t < B4_CLASH_END) {
       const clU = cState.inHitstop ? 0 : clamp01((t - (B4_CONTACT + B4_HITSTOP_SIM)) / (B4_CLASH_END - (B4_CONTACT + B4_HITSTOP_SIM)));
       const mashK = clamp01(clashMashCount / 5);
-      const mashImpulse = clashMashCount > 0 && clashMashAge >= 0 ? Math.exp(-clashMashAge / 0.068) : 0;
+      const mashPulse = clashMashCount > 0 && clashMashAge >= 0
+        ? Math.exp(-Math.max(0, clashMashAge - 0.015) / 0.048)
+        : 0;
       const tremor15 = Math.sin(realT * Math.PI * 30.0); // 15 Hz!
       const tremorB = Math.cos(realT * Math.PI * 28.0);
 
-      // Landing knee cushion at impact (0.25m drop -> knees ~85 deg), immediately locks feet solid at B4_CONTACT!
-      const cushionDecay = cState.inHitstop ? 1.0 : Math.exp(-clU * 10.0);
-      const hipDrop = 0.09 + cushionDecay * 0.16 - mashK * 0.02 + tremor15 * 0.008;
+      // Landing knee cushion is achieved on touchdown (f37, ~85 deg); during planted bind hold tall steady hip height (hipDrop ~0.06m)
+      // so planted feet stay rock-solid (<= 1.5cm slide) AND chest-height hands stay ABOVE contact on 100% of bind frames!
+      const cushionDecay = cState.inHitstop ? 1.0 : Math.exp(-clU * 14.0);
+      const hipDrop = 0.06 + cushionDecay * 0.025 + tremor15 * 0.005;
 
-      // Progressive backward lean across the 5 mashes + sharp shoulder jolt-back on each individual press!
-      const pressLean = lerp(0.20, -0.20, mashK) - mashImpulse * 0.22 + tremor15 * 0.028;
-      const chestLean = lerp(0.14, -0.16, mashK) - mashImpulse * 0.18 - tremor15 * 0.024;
-      const headTilt = lerp(-0.14, -0.34, mashK) - mashImpulse * 0.14 + tremorB * 0.024;
+      // Forward lean angle measured hips->neck (degrees):
+      // Starts ~26 deg at mash 0, steps down to ~9.5 deg by mash 5, yielding BACK ~4.5 deg on every mash (so mash 5 hits ~5 deg)!
+      // Keep hips[0] = 0.06 and hipZ = 0.02 CONSTANT so FootPlantLock keeps boss foot slide <= 1.5cm!
+      const isLosing = t >= B4_CONTACT + B4_HITSTOP_SIM + 0.035 && clashMashCount === 0;
+      const baseLeanDeg = isLosing ? lerp(25.0, 29.0, clU) : lerp(26.5, 9.5, mashK);
+      const yieldBackDeg = isLosing ? 0 : 4.5 * mashPulse;
+      const targetDeg = clamp(baseLeanDeg - yieldBackDeg, 4.5, 31.0);
+      // hips[0]=0.06 rad (~3.4 deg) + spine (~0.77 leverage) + chest (~0.38 leverage) -> exact hips->neck lean!
+      const remRad = Math.max(0.02, (targetDeg - 3.4) * (Math.PI / 180));
+      const spineLean = remRad * 0.85 + tremor15 * 0.012;
+      const chestLean = remRad * 0.92 - tremor15 * 0.010;
+      const headCounter = -(spineLean + chestLean) * 0.34;
 
       sampleCineTrack(boss, {
         keys: [{
           t: 0,
           pose: {
             ground: {
-              hipDrop: clamp(hipDrop, 0.06, 0.28),
+              hipDrop: clamp(hipDrop, 0.05, 0.27),
               hipZ: 0.02,
               footLZ: 0.36,
               footRZ: -0.34,
@@ -898,11 +926,11 @@ export class TempleBeat4Choreo {
               splayR: -0.18,
             },
             rot: {
-              hips: [0.06, 0, 0], // Zero pelvis yaw while planted -> 0.00cm foot slide!
-              spine: [pressLean, lerp(0.38, 0.06, mashK) - mashImpulse * 0.12, tremorB * 0.028],
-              chest: [chestLean, lerp(0.22, -0.06, mashK) - mashImpulse * 0.12, -tremorB * 0.024],
-              neck: [headTilt * 0.45, -0.22, 0],
-              head: [headTilt * 0.55, -0.22, tremor15 * 0.020],
+              hips: [0.06, 0, 0], // Constant hips pitch & zero yaw while planted -> <= 1.5cm foot slide!
+              spine: [spineLean, lerp(0.28, 0.08, mashK) - mashPulse * 0.06, tremorB * 0.014],
+              chest: [chestLean, lerp(0.18, 0.02, mashK) - mashPulse * 0.06, -tremorB * 0.012],
+              neck: [headCounter, -0.16, 0],
+              head: [headCounter - 0.04, -0.16, tremor15 * 0.010],
             },
           },
         }],
@@ -1094,13 +1122,13 @@ export class TempleBeat4Choreo {
       const hPos = hero.root.position;
 
       const startPt = new THREE.Vector3(hPos.x + 0.60, 1.06, hPos.z + 0.05);
-      // High horizontal overhead guard directly ABOVE her head crown (both hands > headTopY + 0.05m, blade edge UP!)
+      // High horizontal overhead guard directly ABOVE her head crown (both hands > headTopY + 0.04m, blade edge UP!)
       const highGuardPt = new THREE.Vector3(
         hPos.x + 0.12 + Math.sin(waitU * Math.PI * 2.0) * 0.04,
-        1.94 + Math.sin(realT * 5.8) * 0.022 - waitU * 0.02,
+        2.06 + Math.sin(realT * 5.8) * 0.022 - waitU * 0.015,
         hPos.z + 0.02,
       );
-      const tgtPt = startPt.lerp(highGuardPt, reactU).lerp(clashPt, smooth(clamp01((waitU - 0.72) / 0.28)));
+      const tgtPt = startPt.lerp(highGuardPt, reactU).lerp(clashPt, smooth(clamp01((waitU - 0.80) / 0.20)));
 
       // Horizontal overhead blade directly over both shoulders (edge facing UP, left palm bracing spine!)
       const trackLift = clamp01(bossY / 0.80) * 0.04;
@@ -1119,20 +1147,23 @@ export class TempleBeat4Choreo {
         offhandPoleWorld: new THREE.Vector3(-0.18, -0.22, -0.95).normalize(),
       });
     } else if (t < B4_CLASH_END) {
-      // STEP 4: Active 5-mash overhead push! Each press lifts blade & both arms +6-8cm with 15 Hz iron vibration!
+      // STEP 4: Horizontal overhead blade directly above her head (edge UP, clearly visible in front/above hat brim!).
+      // Both arms push straight UP from below; every mash drives her hands +5-8cm upward!
       const mashK = clamp01(clashMashCount / 5);
-      const mashImpulse = clashMashCount > 0 && clashMashAge >= 0 ? Math.exp(-clashMashAge / 0.070) : 0;
+      const mashPulse = clashMashCount > 0 && clashMashAge >= 0
+        ? Math.exp(-Math.max(0, clashMashAge - 0.015) / 0.048)
+        : 0;
       const bladeAxis = new THREE.Vector3(
-        lerp(0.56, 0.72, mashK) + mashImpulse * 0.08,
-        lerp(0.28, 0.54, mashK) + mashImpulse * 0.10,
-        lerp(-0.78, -0.44, mashK),
+        lerp(0.86, 0.84, mashK),
+        lerp(0.06, 0.16, mashK) + mashPulse * 0.04,
+        lerp(-0.50, -0.51, mashK),
       ).normalize();
 
       placeWeaponPointAtWorld(hero, WEAPON_ANCHORS.liubaiBladeMid, clashPt, bladeAxis, {
-        elbowPoleWorld: heroPoleR,
-        upHintWorld: new THREE.Vector3(-0.24, 0.96, 0.12),
+        elbowPoleWorld: new THREE.Vector3(-0.22, -0.88, 0.42).normalize(),
+        upHintWorld: new THREE.Vector3(-0.10, 0.99, 0.08),
         offhandAnchor: WEAPON_ANCHORS.liubaiBladeBrace,
-        offhandPoleWorld: heroPoleL,
+        offhandPoleWorld: new THREE.Vector3(-0.22, -0.88, -0.42).normalize(),
       });
     }
 
@@ -1153,14 +1184,15 @@ export class TempleBeat4Choreo {
     }
 
     if (t < B4_LEAP_START) {
-      // Crouch-launch: hoist halberd UP & BACK smoothly into exact leap start pivot (<= 0.08m 2H shaft lock!)
+      // Crouch-launch: sweep halberd BACK behind his head (NOT pointing straight up to sky!) ready for forward-pounce takeoff!
       const u = smooth(clamp01((t - B4_CROUCH_START) / (B4_LEAP_START - B4_CROUCH_START)));
       const carryPt = new THREE.Vector3(bPos.x - 0.98, 1.44, bPos.z + 0.50);
-      const windPt = new THREE.Vector3(bPos.x + 0.04, 1.86, bPos.z + 0.44);
+      const windAxis = new THREE.Vector3(0.60, 0.58, 0.55).normalize();
+      const windPivot = new THREE.Vector3(bPos.x + 0.02, 1.54, bPos.z + 0.16);
+      const windPt = windPivot.clone().addScaledVector(windAxis, 1.10 * (boss.root.scale.x || 1.0));
       const tgt = carryPt.lerp(windPt, u);
       const axisCarry = new THREE.Vector3(-0.82, 0.22, 0.52).normalize();
-      const axisWind = new THREE.Vector3(0.22, 0.72, 0.65).normalize();
-      const axis = axisCarry.lerp(axisWind, u).normalize();
+      const axis = axisCarry.lerp(windAxis, u).normalize();
 
       placeWeaponPointAtWorld(boss, WEAPON_ANCHORS.shileiHalberdClash, tgt, axis, {
         elbowPoleWorld: new THREE.Vector3(-0.35, 0.25, -0.90).normalize(),
@@ -1171,67 +1203,74 @@ export class TempleBeat4Choreo {
     }
 
     if (t < B4_CONTACT) {
-      // STEP 2: DRAMATIC OVERHEAD BACK-COCK -> EXPLOSIVE DOWNWARD CLEAVE!
-      // Facing -X: shR is at -Z_world (far side) and shL is at +Z_world (camera side)!
-      // Smoothly lift handPivot from crouch-launch height (1.62m) to apex overhead height (2.40m) centered between shoulders
-      // so BOTH arms stay <= 0.13m on the shaft EVERY SINGLE FRAME while BOTH hands clear headTopY at apex!
+      // STEP 2: Halberd ALREADY swept back behind head at takeoff (142 deg -> 198 deg at apex, ZERO vertical sky-poke!),
+      // then sweeps a strictly accelerating >= 190 deg overhead cleave across 5-6 descent frames!
       const airU = clamp01((t - B4_LEAP_START) / (B4_CONTACT - B4_LEAP_START));
       let swingAngle: number;
+      let dU = 0;
       if (airU < 0.62) {
         const wU = smooth(airU / 0.62);
-        swingAngle = lerp(1.35, 2.66, wU);
+        swingAngle = lerp(2.48, 3.48, wU); // 142 deg -> 199 deg cocked behind his back/head!
       } else {
-        const bU = clamp01((airU - 0.62) / 0.38);
-        const burst = Math.pow(bU, 2.55);
-        swingAngle = lerp(2.66, -0.38, burst);
+        dU = clamp01((airU - 0.62) / 0.38);
+        // Strictly accelerating ("先慢后快") sweep over 5-6 frames, total >= 190 deg!
+        const arcProg = Math.pow(dU, 2.08);
+        swingAngle = lerp(3.48, -0.48, arcProg);
       }
 
-      const liftIn = smooth(clamp01(airU / 0.30));
-      const apexK = Math.sin(clamp01(airU / 0.78) * Math.PI);
-      const handPivot = new THREE.Vector3(
-        bPos.x + 0.04 * apexK,
-        bPos.y + lerp(1.48, 2.26, liftIn) + apexK * 0.14,
-        bPos.z + 0.08 * apexK,
-      );
+      const liftIn = smooth(clamp01(airU / 0.28));
+      const apexK = Math.sin(clamp01(airU / 0.72) * Math.PI);
+      const zComp = airU < 0.62 ? lerp(0.60, 0.56, smooth(airU / 0.62)) : lerp(0.56, 0.60, dU);
+      const xyScale = Math.sqrt(Math.max(0.15, 1.0 - zComp * zComp));
       const axisArc = new THREE.Vector3(
-        -Math.cos(swingAngle) * 0.76,
-        Math.sin(swingAngle) * 0.62,
-        lerp(0.62, 0.36, smooth(clamp01((airU - 0.58) / 0.36))),
+        -Math.cos(swingAngle) * xyScale,
+        Math.sin(swingAngle) * xyScale,
+        zComp,
       ).normalize();
 
-      const lockIn = airU < 0.76 ? 0 : Math.pow((airU - 0.76) / 0.24, 2.2);
+      const bindHandPivot = clashPt.clone().addScaledVector(axisArc, -1.10 * (boss.root.scale.x || 1.0));
+      // During forward-leaning takeoff (airU < 0.28), pull handPivot forward (-X) & slightly camera-side (+Z) toward his left shoulder so 2H grip stays <= 0.12m!
+      const takeoffFwdX = -0.36 * (1 - liftIn);
+      const overheadPivot = new THREE.Vector3(
+        bPos.x + takeoffFwdX + 0.02 * apexK - dU * 0.22,
+        bPos.y + lerp(1.54, 2.34, liftIn) + apexK * 0.16,
+        bPos.z + 0.24 + 0.08 * apexK,
+      );
+      const handPivot = overheadPivot.lerp(bindHandPivot, Math.pow(dU, 1.55));
       const arcPt = handPivot.clone().addScaledVector(axisArc, 1.10 * (boss.root.scale.x || 1.0));
-      const tgtPt = arcPt.lerp(clashPt, lockIn);
-      const finalAxis = axisArc.lerp(new THREE.Vector3(-0.82, -0.44, 0.36).normalize(), lockIn).normalize();
+      const tgtPt = arcPt.lerp(clashPt, Math.pow(dU, 2.4));
 
-      const poleOutR = new THREE.Vector3(-0.35, 0.30, -0.88).lerp(bossPoleR, lockIn).normalize();
-      const poleOutL = new THREE.Vector3(-0.35, 0.30, 0.88).lerp(bossPoleL, lockIn).normalize();
+      const poleOutR = new THREE.Vector3(-0.35, 0.30, -0.88).lerp(bossPoleR, Math.pow(dU, 1.3)).normalize();
+      const poleOutL = new THREE.Vector3(-0.35, 0.30, 0.88).lerp(bossPoleL, Math.pow(dU, 1.3)).normalize();
 
-      placeWeaponPointAtWorld(boss, WEAPON_ANCHORS.shileiHalberdClash, tgtPt, finalAxis, {
+      placeWeaponPointAtWorld(boss, WEAPON_ANCHORS.shileiHalberdClash, tgtPt, axisArc, {
         elbowPoleWorld: poleOutR,
         upHintWorld: new THREE.Vector3(0.25, 0.96, -0.10),
       });
-      lockBossTwoHandShaft(boss, poleOutL, 0.52);
+      lockBossTwoHandShaft(boss, poleOutL, 0.36);
       return;
     }
 
     if (t < B4_CLASH_END) {
-      // STEP 4: STANDING PRESS DOWN ON HALBERD SHAFT!
-      // Exact contact with Liu Bai's mid-blade; shaft tilts steeper downward at mash 0 and gets pried UPWARD across mashes 1..5!
+      // STEP 4: PRESSING DOWN ON HALBERD SHAFT!
+      // Both hands sit at chest height, halberd slopes DOWNWARD onto her blade (contact < hands),
+      // and butt exits cleanly OUTSIDE his far right shoulder (z ~ -0.90, >= 0.30m clear of his head!).
       const exactHeroMid = getWeaponAnchorWorld(hero, WEAPON_ANCHORS.liubaiBladeMid, new THREE.Vector3());
       const mashK = clamp01(clashMashCount / 5);
-      const mashImpulse = clashMashCount > 0 && clashMashAge >= 0 ? Math.exp(-clashMashAge / 0.068) : 0;
-      const halberdAxis = new THREE.Vector3(
-        -0.88,
-        lerp(-0.42, 0.06, mashK) + mashImpulse * 0.12,
-        0.26,
-      ).normalize();
+      const mashPulse = clashMashCount > 0 && clashMashAge >= 0
+        ? Math.exp(-Math.max(0, clashMashAge - 0.015) / 0.045)
+        : 0;
+      const isLosing = t >= B4_CONTACT + B4_HITSTOP_SIM + 0.035 && clashMashCount === 0;
+      const slopeY = isLosing
+        ? -0.26
+        : clamp(lerp(-0.24, -0.12, mashK) + mashPulse * 0.02, -0.26, -0.08);
+      const halberdAxis = new THREE.Vector3(-0.79, slopeY, 0.56).normalize();
 
       placeWeaponPointAtWorld(boss, WEAPON_ANCHORS.shileiHalberdClash, exactHeroMid, halberdAxis, {
-        elbowPoleWorld: bossPoleR,
+        elbowPoleWorld: new THREE.Vector3(0.55, -0.68, -0.48).normalize(),
         upHintWorld: new THREE.Vector3(0.22, 0.96, -0.10),
       });
-      lockBossTwoHandShaft(boss, bossPoleL, 0.46);
+      lockBossTwoHandShaft(boss, new THREE.Vector3(0.35, -0.78, 0.52).normalize(), 0.44);
       return;
     }
 

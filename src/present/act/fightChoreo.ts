@@ -928,6 +928,23 @@ export interface FightGateFrameSample {
   /** Local bone quaternions [x,y,z,w] for freeze detection (sum of per-bone angle deltas across frames). */
   heroBoneQuats: Record<string, [number, number, number, number]>;
   bossBoneQuats: Record<string, [number, number, number, number]>;
+  /** Leap pillar & downswing arc telemetry (task 24a3). */
+  bossTorsoFromVertDeg: number;
+  bossTorsoForwardLeanDeg: number;
+  bossThighLFromVertDeg: number;
+  bossThighRFromVertDeg: number;
+  bossHalberdFromVertDeg: number;
+  bossHalberdProfileAngleDeg: number;
+  /** Bind press/push & clearance telemetry (task 24a3). */
+  bossHeadForwardOfHipsM: number;
+  bossHandsAvgY: number;
+  heroHandsAvgY: number;
+  heroHeadTopY: number;
+  heroHeadWorldPitchDeg: number;
+  bossShaftToHeadMinDistM: number;
+  clashPointScreenPx: [number, number];
+  clashMashCount?: number;
+  clashMashAge?: number;
 }
 
 const FREEZE_TRACK_BONES = [
@@ -1001,6 +1018,7 @@ export function measureFightGateFrame(
   hero: BattleActor,
   boss: BattleActor,
   cam?: THREE.Camera,
+  extra?: { clashMashCount?: number; clashMashAge?: number },
 ): FightGateFrameSample {
   hero.root.updateMatrixWorld(true);
   boss.root.updateMatrixWorld(true);
@@ -1043,8 +1061,10 @@ export function measureFightGateFrame(
   const hScale = hero.root.scale.x || 1.0;
   const bossStandHipY = (boss.bones.hips?.rest?.p.y ?? 0.70) * bScale;
   const heroStandHipY = (hero.bones.hips?.rest?.p.y ?? 0.77) * hScale;
-  const bossHipY = +((boss.bones.hips ?? boss.body).getWorldPosition(new THREE.Vector3()).y).toFixed(4);
-  const heroHipY = +((hero.bones.hips ?? hero.body).getWorldPosition(new THREE.Vector3()).y).toFixed(4);
+  const bossHipW = (boss.bones.hips ?? boss.body).getWorldPosition(new THREE.Vector3());
+  const heroHipW = (hero.bones.hips ?? hero.body).getWorldPosition(new THREE.Vector3());
+  const bossHipY = +bossHipW.y.toFixed(4);
+  const heroHipY = +heroHipW.y.toFixed(4);
   const bossHipDropM = +(bossStandHipY - bossHipY).toFixed(4);
   const heroHipDropM = +(heroStandHipY - heroHipY).toFixed(4);
 
@@ -1060,6 +1080,50 @@ export function measureFightGateFrame(
   bossHeadTopPt.y += 0.08;
   const heroHeadMinEdgePct = Math.min(minEdgePctForPoint(hHeadW, cam), minEdgePctForPoint(heroHeadTopPt, cam));
   const bossHeadMinEdgePct = Math.min(minEdgePctForPoint(bHeadW, cam), minEdgePctForPoint(bossHeadTopPt, cam));
+
+  // ---- Task 24a3 telemetry: pillar detection, halberd arc, bind press/push ----
+  const bNeckW = (boss.bones.neck ?? boss.bones.chest ?? boss.body).getWorldPosition(new THREE.Vector3());
+  const torsoVec = bNeckW.clone().sub(bossHipW);
+  const torsoLen = Math.max(1e-4, torsoVec.length());
+  const bossTorsoFromVertDeg = +(Math.acos(clamp(Math.abs(torsoVec.y) / torsoLen, 0, 1)) * (180 / Math.PI)).toFixed(2);
+  // Boss forward horizontal unit direction (from boss toward hero, or boss root +Z)
+  const bossFwd = new THREE.Vector3(Math.sin(boss.root.rotation.y), 0, Math.cos(boss.root.rotation.y)).normalize();
+  const torsoFwdComp = torsoVec.x * bossFwd.x + torsoVec.z * bossFwd.z;
+  const bossTorsoForwardLeanDeg = +(Math.atan2(torsoFwdComp, Math.max(1e-4, torsoVec.y)) * (180 / Math.PI)).toFixed(2);
+  const headDelta = bHeadW.clone().sub(bossHipW);
+  const bossHeadForwardOfHipsM = +(headDelta.x * bossFwd.x + headDelta.z * bossFwd.z).toFixed(4);
+
+  const thighFromVert = (side: 'L' | 'R') => {
+    const leg = boss.bones[`leg${side}`];
+    const shin = boss.bones[`shin${side}`];
+    if (!leg || !shin) return 0;
+    const d = shin.getWorldPosition(new THREE.Vector3()).sub(leg.getWorldPosition(new THREE.Vector3()));
+    const l = Math.max(1e-4, d.length());
+    return +(Math.acos(clamp(Math.abs(d.y) / l, 0, 1)) * (180 / Math.PI)).toFixed(2);
+  };
+  const bossThighLFromVertDeg = thighFromVert('L');
+  const bossThighRFromVertDeg = thighFromVert('R');
+
+  const shaftDir = shaftB.clone().sub(shaftA).normalize();
+  const bossHalberdFromVertDeg = +(Math.acos(clamp(Math.abs(shaftDir.y), 0, 1)) * (180 / Math.PI)).toFixed(2);
+  // Side-profile angle (deg): 0° = pointing straight toward Liu Bai (-X), +90° = straight UP (+Y), +180° = straight BACK (+X), -90° = straight DOWN (-Y)
+  const bossHalberdProfileAngleDeg = +(Math.atan2(shaftDir.y, -shaftDir.x) * (180 / Math.PI)).toFixed(2);
+
+  // Hero head/hat world pitch (deg): 0 = level, + = pitched forward, - = tilted backward toward sky
+  const heroFwd = new THREE.Vector3(Math.sin(hero.root.rotation.y), 0, Math.cos(hero.root.rotation.y)).normalize();
+  const hHeadBone = hero.bones.head ?? hero.body;
+  const hHeadUp = new THREE.Vector3(0, 1, 0).applyQuaternion(hHeadBone.getWorldQuaternion(new THREE.Quaternion())).normalize();
+  const heroHeadWorldPitchDeg = +(Math.atan2(hHeadUp.x * heroFwd.x + hHeadUp.z * heroFwd.z, hHeadUp.y) * (180 / Math.PI)).toFixed(2);
+
+  const bossShaftToHeadMinDistM = +distPointToSegment(bHeadW, shaftA, shaftB).toFixed(4);
+  const bossHandsAvgY = +((bossHandL.y + bossHandR.y) * 0.5).toFixed(4);
+  const heroHandsAvgY = +((heroHandLW.y + heroHandRW.y) * 0.5).toFixed(4);
+
+  let clashPointScreenPx: [number, number] = [-1, -1];
+  if (cam) {
+    const ndc = heroMid.clone().project(cam);
+    clashPointScreenPx = [+((ndc.x + 1) * 640).toFixed(1), +((1 - ndc.y) * 360).toFixed(1)];
+  }
 
   return {
     t: +t.toFixed(4),
@@ -1090,5 +1154,20 @@ export function measureFightGateFrame(
     bossHeadMinEdgePct,
     heroBoneQuats: captureBoneQuats(hero),
     bossBoneQuats: captureBoneQuats(boss),
+    bossTorsoFromVertDeg,
+    bossTorsoForwardLeanDeg,
+    bossThighLFromVertDeg,
+    bossThighRFromVertDeg,
+    bossHalberdFromVertDeg,
+    bossHalberdProfileAngleDeg,
+    bossHeadForwardOfHipsM,
+    bossHandsAvgY,
+    heroHandsAvgY,
+    heroHeadTopY: +heroHeadTopY.toFixed(4),
+    heroHeadWorldPitchDeg,
+    bossShaftToHeadMinDistM,
+    clashPointScreenPx,
+    clashMashCount: extra?.clashMashCount,
+    clashMashAge: extra?.clashMashAge,
   };
 }
