@@ -20,7 +20,6 @@ import {
 } from './cineActing';
 import {
   WEAPON_ANCHORS,
-  FootPlantLock,
   applyContactRecoil,
   applyWeightedHitOverlay,
   enforceTorsoSeparation,
@@ -82,14 +81,15 @@ export interface FastFightCallbacks {
   onSlideSlash?: (pt: THREE.Vector3) => void;
   onBeat1MissImpact?: (pt: THREE.Vector3) => void;
   onCloudFlash?: (clashId: number) => void;
+  onBossLandDust?: (pt: THREE.Vector3) => void;
 }
 
 // ------------------------------------------------------------------ 13 Clashes (Outside Beat 4)
 
 export const FAST_CLASHES: readonly FastClashDef[] = [
   // Shot 0 (0.00..2.00): Row 2 — two rapid in-and-out slashes blocked by vertical shaft
-  { id: 1,  tContact: 0.62, hitstop: 0.075, tWindup: 0.46, tStrike: 0.53, tFollow: 0.77, y: 1.32, latOff:  0.14, heroStyle: 'slash_rl',  bossStyle: 'block_vert' },
-  { id: 2,  tContact: 0.87, hitstop: 0.075, tWindup: 0.75, tStrike: 0.79, tFollow: 1.01, y: 1.26, latOff: -0.14, heroStyle: 'slash_lr',  bossStyle: 'block_hi' },
+  { id: 1,  tContact: 0.62, hitstop: 0.075, tWindup: 0.46, tStrike: 0.53, tFollow: 0.74, y: 1.32, latOff:  0.14, heroStyle: 'slash_rl',  bossStyle: 'block_vert' },
+  { id: 2,  tContact: 0.87, hitstop: 0.075, tWindup: 0.76, tStrike: 0.80, tFollow: 1.01, y: 1.26, latOff: -0.14, heroStyle: 'slash_lr',  bossStyle: 'block_hi' },
   // Shot 1 (2.00..4.50): Row 5 — 3m sprint uppercut deflected into spin; Row 8 — parry backhand thrust
   { id: 3,  tContact: 2.38, hitstop: 0.080, tWindup: 2.18, tStrike: 2.28, tFollow: 2.58, y: 1.42, latOff:  0.10, heroStyle: 'uppercut',  bossStyle: 'deflect_spin' },
   { id: 4,  tContact: 4.08, hitstop: 0.080, tWindup: 3.88, tStrike: 3.98, tFollow: 4.26, y: 1.34, latOff: -0.10, heroStyle: 'parry_mid', bossStyle: 'thrust' },
@@ -174,7 +174,9 @@ function evalHop(
 ): SegOut {
   const dur = Math.max(1e-4, t1 - t0);
   const u = clamp01((t - t0) / dur);
-  const y = 4.0 * peakH * u * (1 - u);
+  // Crisp takeoff/landing curve so feet clear the ground cleanly on frame 1 (zero flat drag!)
+  const arc = Math.sin(u * Math.PI);
+  const y = peakH * Math.pow(Math.max(0, arc), 0.72);
   const dx = x1 - x0, dz = z1 - z0;
   return {
     x: lerp(x0, x1, u),
@@ -187,8 +189,137 @@ function evalHop(
     yaw,
     running: false,
     planted: false,
-    airborne: y > 0.04,
+    airborne: y > 0.025,
   };
+}
+
+// ------------------------------------------------------------------ Exact 3D World-Space 2-Bone Leg IK (Zero Foot Slide!)
+
+const _lkV0 = new THREE.Vector3();
+const _lkV1 = new THREE.Vector3();
+const _lkV2 = new THREE.Vector3();
+const _lkV3 = new THREE.Vector3();
+const _lkV4 = new THREE.Vector3();
+const _lkV5 = new THREE.Vector3();
+const _lkAxX = new THREE.Vector3();
+const _lkAxY = new THREE.Vector3();
+const _lkAxZ = new THREE.Vector3();
+const _lkQ0 = new THREE.Quaternion();
+const _lkQ1 = new THREE.Quaternion();
+const _lkM4 = new THREE.Matrix4();
+
+/** Compute exact world foot position from root (x,z,yaw), local offset (lx,lz), and actor scale. */
+export function evalFootWorld(
+  rootX: number,
+  rootZ: number,
+  yaw: number,
+  localX: number,
+  localZ: number,
+  ankY: number,
+  scale = 1.0,
+  out = new THREE.Vector3(),
+): THREE.Vector3 {
+  const c = Math.cos(yaw);
+  const s = Math.sin(yaw);
+  return out.set(
+    rootX + (localX * c + localZ * s) * scale,
+    ankY * scale,
+    rootZ + (-localX * s + localZ * c) * scale,
+  );
+}
+
+/**
+ * Exact analytical 3D 2-bone world-space Leg IK for I-pose voxel rigs (matches solveArmIKWorld with +bend knee sign):
+ * pins `footL`/`footR` to `targetWorld` within < 0.5mm regardless of root rotation, pelvis twist, or clip blending!
+ */
+export function solveLegIKWorld(
+  actor: BattleActor,
+  side: 'L' | 'R',
+  targetWorld: THREE.Vector3,
+  kneePoleWorld: THREE.Vector3,
+  footYawWorld?: number,
+): void {
+  const b = actor.bones;
+  const leg = b[`leg${side}`];
+  const shin = b[`shin${side}`];
+  const foot = b[`foot${side}`];
+  if (!leg || !shin || !foot || !leg.parent) return;
+
+  actor.root.updateMatrixWorld(true);
+  const parent = leg.parent;
+
+  // Convert target & knee pole into leg.parent local space (handles actor root scale automatically!)
+  const tgtLoc = _lkV0.copy(targetWorld);
+  parent.worldToLocal(tgtLoc);
+
+  parent.getWorldQuaternion(_lkQ0).invert();
+  const poleLoc = _lkV1.copy(kneePoleWorld).applyQuaternion(_lkQ0);
+  if (poleLoc.lengthSq() < 1e-6) poleLoc.set(side === 'L' ? 0.15 : -0.15, 0, 1);
+  poleLoc.normalize();
+
+  const H = leg.position;
+  const delta = _lkV2.copy(tgtLoc).sub(H);
+  const L1 = shin.position.length();
+  const L2 = foot.position.length();
+  const maxReach = Math.sqrt(Math.max(1e-6, L1 * L1 + L2 * L2 + 2 * L1 * L2 * Math.cos(0.05)));
+  const minReach = Math.sqrt(Math.max(1e-6, L1 * L1 + L2 * L2 + 2 * L1 * L2 * Math.cos(2.45)));
+  const rawDist = delta.length();
+  const d = clamp(rawDist, minReach, maxReach);
+
+  const dir = _lkV3.copy(delta);
+  if (rawDist > 1e-6) dir.multiplyScalar(1 / rawDist);
+  else dir.set(0, -1, 0);
+
+  const poleOrtho = _lkV4.copy(poleLoc).addScaledVector(dir, -poleLoc.dot(dir));
+  if (poleOrtho.lengthSq() < 1e-6) {
+    poleOrtho.set(0, 0, 1).addScaledVector(dir, -dir.z);
+    if (poleOrtho.lengthSq() < 1e-6) poleOrtho.set(1, 0, 0);
+  }
+  poleOrtho.normalize();
+
+  const along = (L1 * L1 + d * d - L2 * L2) / (2 * d);
+  const h = Math.sqrt(Math.max(0, L1 * L1 - along * along));
+
+  const vThigh = _lkV5.copy(dir).multiplyScalar(along).addScaledVector(poleOrtho, h).normalize();
+  const vShin = _lkAxZ.copy(dir).multiplyScalar(d).sub(_lkV5.clone().multiplyScalar(L1)).normalize();
+
+  const cosBend = clamp(vThigh.dot(vShin), -1, 1);
+  const bend = Math.acos(cosBend); // shin.rotation.x = +bend bends knee toward +Z_leg!
+
+  _lkAxY.copy(vThigh).negate();
+  // Component of vShin perp to vThigh points along -Z_leg -> negate so +Z_leg points forward (toward knee pole!)
+  _lkAxZ.copy(vShin).addScaledVector(vThigh, -cosBend).negate();
+  if (_lkAxZ.lengthSq() < 1e-6) {
+    _lkAxZ.copy(poleOrtho).addScaledVector(vThigh, -poleOrtho.dot(vThigh));
+  }
+  _lkAxZ.normalize();
+  _lkAxX.crossVectors(_lkAxY, _lkAxZ).normalize();
+  _lkAxZ.crossVectors(_lkAxX, _lkAxY).normalize();
+
+  _lkM4.makeBasis(_lkAxX, _lkAxY, _lkAxZ);
+  leg.quaternion.setFromRotationMatrix(_lkM4);
+  shin.rotation.set(bend, 0, 0);
+  leg.updateMatrixWorld(true);
+
+  if (footYawWorld !== undefined) {
+    const cf = Math.cos(footYawWorld);
+    const sf = Math.sin(footYawWorld);
+    _lkM4.makeBasis(_lkAxX.set(cf, 0, -sf), _lkAxY.set(0, 1, 0), _lkAxZ.set(sf, 0, cf));
+    _lkQ1.setFromRotationMatrix(_lkM4);
+    shin.getWorldQuaternion(_lkQ0).invert();
+    foot.quaternion.copy(_lkQ0).multiply(_lkQ1);
+    foot.updateMatrixWorld(true);
+  }
+}
+
+/** Build a clean forward-outward knee pole vector in world space for the given facing yaw. */
+export function makeKneePole(yaw: number, side: 'L' | 'R', out = new THREE.Vector3()): THREE.Vector3 {
+  const s = side === 'L' ? 1 : -1;
+  const fwdX = Math.sin(yaw);
+  const fwdZ = Math.cos(yaw);
+  const leftX = Math.cos(yaw);
+  const leftZ = -Math.sin(yaw);
+  return out.set(fwdX + leftX * 0.22 * s, 0.08, fwdZ + leftZ * 0.22 * s).normalize();
 }
 
 // ------------------------------------------------------------------ Upright Zero-Slip Sprint Solver (hipDrop <= 0.11m!)
@@ -209,9 +340,12 @@ function sampleUprightSprint(
   out: CinePose = createZeroPose(),
 ): CinePose {
   const { H, T, S, ANK } = measureLegMetrics(a);
-  const strideM = opts.strideM ?? (opts.isBoss ? 1.72 : 1.85);
+  const scale = a.root.scale.x || 1.0;
+  // Convert world distance into actor-local meters so stance az cancels world travel at 0.00 m/s even at scale != 1.0!
+  const localDist = dist / scale;
+  const strideM = opts.strideM ?? (opts.isBoss ? 1.60 : 1.85);
   const duty = clamp(opts.duty ?? 0.30, 0.25, 0.34);
-  const u = ((dist / strideM) % 1.0 + 1.0) % 1.0;
+  const u = ((localDist / strideM) % 1.0 + 1.0) % 1.0;
 
   const p = (u % 0.5) / 0.5;
   const pStance = duty * 2.0;
@@ -252,13 +386,14 @@ function sampleUprightSprint(
   }
 
   const lean = (opts.spineLean ?? 0.20) + duckAmt * 0.34;
-  out.rot.hips[0] = 0.06 + duckAmt * 0.10;
-  out.rot.hips[1] = -0.14 * c;
-  out.rot.hips[2] = -0.025 * c;
+  // Keep pelvis yaw tiny so leg sockets NEVER drag the planted stance ankle horizontally (> 0.5 m/s)!
+  out.rot.hips[0] = 0.04 + duckAmt * 0.08;
+  out.rot.hips[1] = -0.02 * c;
+  out.rot.hips[2] = -0.015 * c;
   out.rot.spine[0] = lean;
-  out.rot.spine[1] = 0.16 * c;
+  out.rot.spine[1] = 0.22 * c;
   out.rot.chest[0] = 0.08 + duckAmt * 0.16;
-  out.rot.chest[1] = 0.14 * c;
+  out.rot.chest[1] = 0.16 * c;
   out.rot.neck[0] = -lean * 0.55;
   out.rot.head[0] = -lean * 0.45 - 0.04;
 
@@ -277,7 +412,7 @@ function sampleUprightSprint(
   out.bladeAimW = opts.isBoss ? 0 : 1;
 
   // Exact sagittal 2-bone foot IK keeping soles flush at y = ANK with 0.00 m/s stance slip
-  const zStrike = (duty * strideM) * 0.52;
+  const zStrike = (duty * strideM) * 0.50;
   const zToeOff = zStrike - duty * strideM;
   const hipY = H - hipDrop + flightY;
   const hipZ = out.hipOff[2];
@@ -289,12 +424,12 @@ function sampleUprightSprint(
     if (ul <= duty) {
       const st = ul / duty;
       az = zStrike - ul * strideM;
-      const heelRoll = st > 0.72 ? smooth((st - 0.72) / 0.28) : 0;
-      ay = ANK + heelRoll * 0.022;
-      toe = heelRoll * 0.32;
+      const heelRoll = st > 0.76 ? smooth((st - 0.76) / 0.24) : 0;
+      ay = ANK + heelRoll * 0.028;
+      toe = heelRoll * 0.30;
     } else {
       const sw = (ul - duty) / (1.0 - duty);
-      const lift = 0.022 * (1 - sw) * (1 - sw) + 0.26 * Math.sin(sw * Math.PI) * speedK;
+      const lift = 0.028 * (1 - sw) * (1 - sw) + 0.28 * Math.sin(sw * Math.PI) * Math.max(0.55, speedK);
       if (sw < 0.22) {
         az = lerp(zToeOff, -0.30, smooth(sw / 0.22));
       } else if (sw < 0.76) {
@@ -316,7 +451,6 @@ function sampleUprightSprint(
 
   solveLeg('L', u, +1);
   solveLeg('R', (u + 0.5) % 1.0, -1);
-  // Suppress unused warning for scratch vars kept for future 3D pelvis upgrade
   void _spBodyQ; void _spHipsQ; void _spWorldHipsQ; void _spWorldHipsInvQ; void _spHipsPos; void _spEul; void _spTmp; void s;
   return out;
 }
@@ -451,6 +585,9 @@ function placeBossHalberdTwoHand(
 
 export type Beat1State = 'pending' | 'hit' | 'miss';
 
+const wrapAng = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+const lerpAng = (a: number, b: number, t: number) => a + wrapAng(b - a) * clamp01(t);
+
 export function evalFastHeroRoute(
   t: number,
   beat1State: Beat1State,
@@ -463,28 +600,24 @@ export function evalFastHeroRoute(
   if (t < 0.18) {
     return { ...evalPlanted(-0.70, 1.90, faceTo(-0.70, 1.90, 1.40, 0.90), 0), zone: 1, action: 'ready', actionU: t / 0.18 };
   }
-  // 0.18..0.44: Sharp 1.17m sidestep LEFT (-X) evading overhead ground slam
+  // 0.18..0.44: Sharp 1.17m sidestep hop LEFT (-X) evading overhead ground slam
   if (t < 0.44) {
     const u = clamp01((t - 0.18) / 0.26);
     const s = smooth(u);
-    const y = 4.0 * 0.14 * u * (1 - u);
+    const y = 0.16 * Math.pow(Math.max(0, Math.sin(u * Math.PI)), 0.65);
     return {
       x: lerp(-0.70, -1.85, s), y, z: lerp(1.90, 1.70, s),
       vx: (-1.15 / 0.26) * 6 * u * (1 - u), vz: (-0.20 / 0.26) * 6 * u * (1 - u),
       speed: (1.17 / 0.26) * 6 * u * (1 - u), dist: 0,
-      yaw: faceTo(-1.35, 1.80, 0.72, 1.35),
-      running: false, planted: false, airborne: y > 0.03, zone: 1, action: 'dodge_l', actionU: u,
+      yaw: lerpAng(faceTo(-0.70, 1.90, 1.40, 0.90), faceTo(-1.00, 1.45, 0.72, 1.35), s),
+      running: false, planted: false, airborne: y > 0.025, zone: 1, action: 'dodge_l', actionU: u,
     };
   }
-  // 0.44..0.54: Explosive lunge-step in to clash range (-1.00, 1.45) side-by-side with Shi Lei (0.72, 1.35)!
+  // 0.44..0.54: Explosive lunge-hop in to clash range (-1.00, 1.45) side-by-side with Shi Lei (0.72, 1.35)!
   if (t < 0.54) {
-    const u = clamp01((t - 0.44) / 0.10);
-    const s = smooth(u);
     return {
-      x: lerp(-1.85, -1.00, s), y: 0, z: lerp(1.70, 1.45, s),
-      vx: 0.85 / 0.10, vz: -0.25 / 0.10, speed: 8.8, dist: 0,
-      yaw: faceTo(-1.00, 1.45, 0.72, 1.35),
-      running: false, planted: false, airborne: false, zone: 1, action: 'step_in', actionU: u,
+      ...evalHop(t, 0.44, 0.54, -1.85, 1.70, -1.00, 1.45, 0.14, faceTo(-1.00, 1.45, 0.72, 1.35), 0),
+      zone: 1, action: 'step_in', actionU: clamp01((t - 0.44) / 0.10),
     };
   }
   // 0.54..1.12: Planted close-quarters double slash across screen (Clashes #1 @ 0.62, #2 @ 0.87)
@@ -493,9 +626,10 @@ export function evalFastHeroRoute(
   }
   // 1.12..1.48: Athletic 1.62m parabolic back-jump LEFT over Shi Lei's low ankle sweep!
   if (t < 1.48) {
+    const u = clamp01((t - 1.12) / 0.36);
     return {
-      ...evalHop(t, 1.12, 1.48, -1.00, 1.45, -2.35, 2.35, 0.66, faceTo(-1.80, 2.00, 0.72, 1.35), 0),
-      zone: 1, action: 'back_jump', actionU: (t - 1.12) / 0.36,
+      ...evalHop(t, 1.12, 1.48, -1.00, 1.45, -2.35, 2.35, 0.66, lerpAng(faceTo(-1.00, 1.45, 0.72, 1.35), faceTo(-2.35, 2.35, 1.10, 0.85), u), 0),
+      zone: 1, action: 'back_jump', actionU: u,
     };
   }
   // 1.48..1.72: Crisp landing buffer & hall-split tremor brace (1.55 hall splits!)
@@ -514,9 +648,10 @@ export function evalFastHeroRoute(
   }
   // 2.54..2.74: Crisp hop-back LEFT (~1.38m) opening huge unoccluded view of Boss spinning & winding up neck-high sweep!
   if (t < 2.74) {
+    const u = clamp01((t - 2.54) / 0.20);
     return {
-      ...evalHop(t, 2.54, 2.74, -1.15, -0.65, -2.15, 0.30, 0.16, faceTo(-2.15, 0.30, 0.55, -0.95), 3.23),
-      zone: 1, action: 'reset_hop', actionU: (t - 2.54) / 0.20,
+      ...evalHop(t, 2.54, 2.74, -1.15, -0.65, -2.15, 0.30, 0.18, lerpAng(faceTo(-1.15, -0.65, 0.55, -0.95), Math.atan2(1.50, 0.08), u), 3.23),
+      zone: 1, action: 'reset_hop', actionU: u,
     };
   }
   // 2.74..3.09: Full-speed sprint across LEFT foreground toward Shi Lei's telegraphed neck-high sweep!
@@ -524,9 +659,6 @@ export function evalFastHeroRoute(
     return { ...evalBurstMove(t, 2.74, 3.09, -2.15, 0.30, -0.65, 0.38, 3.23), zone: 1, action: 'sprint', actionU: (t - 2.74) / 0.35 };
   }
   // 3.09..3.88: BEAT 1 (Dash tap @ 2.96, window 0.92s @ 0.54x):
-  //   - HIT ('hit', auto fires ~3.09): 2.71m low foreground slide under sweep, slashing waist, popping up at 3.66!
-  //   - PENDING ('pending', 3.09..3.46 before hit or miss): stays UPRIGHT charging straight into the sweep path!
-  //   - MISS ('miss', fires ~3.46): halberd smacks her shoulder (2-3f hitstop + sparks/dust) -> blasted sideways 1.62m -> tumble roll -> stands up by 3.88!
   if (t < 3.88) {
     if (beat1State === 'hit') {
       const t0 = clamp(beat1EventT, 3.04, 3.16);
@@ -539,7 +671,9 @@ export function evalFastHeroRoute(
         const x0 = -0.65, z0 = 0.38, x1 = 1.95, z1 = -0.40;
         const dx = x1 - x0, dz = z1 - z0;
         const len = Math.hypot(dx, dz); // 2.71m!
-        const yaw = u < 0.78 ? Math.atan2(dx, dz) : lerp(Math.atan2(dx, dz), faceTo(x1, z1, 0.55, -0.95), smooth((u - 0.78) / 0.22));
+        const slideYaw = Math.atan2(dx, dz);
+        const endYaw = faceTo(x1, z1, 0.55, -0.95);
+        const yaw = u < 0.70 ? slideYaw : lerpAng(slideYaw, endYaw, smooth((u - 0.70) / 0.30));
         return {
           x: lerp(x0, x1, s), y: 0, z: lerp(z0, z1, s),
           vx: dx * ds, vz: dz * ds, speed: len * ds, dist: 4.73 + s * len,
@@ -548,23 +682,13 @@ export function evalFastHeroRoute(
       }
       return { ...evalPlanted(1.95, -0.40, faceTo(1.95, -0.40, 0.55, -0.95), 7.44), zone: 1, action: 'combat', actionU: (t - (t0 + dur)) / 0.22 };
     } else if (beat1State === 'pending') {
-      // Charging upright toward Boss while QTE window is still open (active forward lunge stride, zero stall!)
-      const u = clamp01((t - 3.09) / 0.37);
-      const s = 0.65 * u + 0.35 * smooth(u);
-      const hx = lerp(-0.65, -0.18, s);
-      const hz = lerp(0.38, -0.20, s);
-      return {
-        x: hx, y: 0, z: hz,
-        vx: 1.27, vz: -1.56, speed: 2.02, dist: 4.73 + s * 0.75,
-        yaw: faceTo(hx, hz, 0.55, -0.95),
-        running: false, planted: false, airborne: false, zone: 1, action: 'charge_brace', actionU: u,
-      };
+      const seg = evalBurstMove(t, 3.09, 3.46, -0.65, 0.38, -0.18, -0.20, 4.73);
+      return { ...seg, running: false, zone: 1, action: 'charge_brace', actionU: clamp01((t - 3.09) / 0.37) };
     } else {
-      // MISS PATH: 2-3f shoulder impact hitstop -> blasted sideways 1.78m along sweep -> clean above-ground tumble -> upright by 3.88!
       const tHit = clamp(beat1EventT, 3.38, 3.50);
       const hitStop = 0.072;
       const xStart = -0.18, zStart = -0.20;
-      const xEnd = -1.78, zEnd = 0.62; // 1.80m sideways knockback in sweep direction!
+      const xEnd = -1.78, zEnd = 0.62;
       if (t < tHit + hitStop) {
         return {
           x: xStart, y: 0, z: zStart, vx: 0, vz: 0, speed: 0, dist: 5.48,
@@ -578,98 +702,97 @@ export function evalFastHeroRoute(
       const s = 1 - Math.pow(1 - moveU, 2.1);
       const hx = lerp(xStart, xEnd, s);
       const hz = lerp(zStart, zEnd, s);
-      // Lift center of mass cleanly during tumble so head/hat NEVER dip into flagstones!
-      const hy = moveU < 1 ? Math.sin(moveU * Math.PI) * 0.48 : 0;
+      const hy = moveU < 1 ? Math.pow(Math.sin(moveU * Math.PI), 0.72) * 0.48 : 0;
       return {
         x: hx, y: hy, z: hz,
         vx: (xEnd - xStart) / rollDur, vz: (zEnd - zStart) / rollDur,
         speed: moveU < 1 ? 5.6 * (1 - moveU * 0.5) : 0, dist: 5.48,
         yaw: faceTo(hx, hz, 0.55, -0.95),
-        running: false, planted: u >= 0.85, airborne: hy > 0.04, zone: 1, action: 'miss_roll', actionU: u,
+        running: false, planted: u >= 0.85, airborne: hy > 0.025, zone: 1, action: 'miss_roll', actionU: u,
       };
     }
   }
-  // 3.88..4.18: Planted side-by-side in Shot 1C facing Shi Lei (0.55, -0.95) for Clash #4 (@ 4.08) — ZERO teleport!
+  // 3.88..4.18: Planted side-by-side in Shot 1C facing Shi Lei (0.55, -0.95) for Clash #4 (@ 4.08)
   const hx4 = beat1State === 'miss' ? -1.78 : 1.95;
   const hz4 = beat1State === 'miss' ? 0.62 : -0.40;
   const yaw4 = faceTo(hx4, hz4, 0.55, -0.95);
   if (t < 4.18) {
     return { ...evalPlanted(hx4, hz4, yaw4, 7.44), zone: 1, action: 'combat', actionU: (t - 3.88) / 0.30 };
   }
-  // 4.18..4.50: Knocked back ~1.05m on Clash #4 rebound
+  // 4.18..4.50: Crisp airborne rebound hop ~1.05m on Clash #4 rebound (zero ground drag!)
   if (t < 4.50) {
-    const u = clamp01((t - 4.18) / 0.32);
-    const s = 1 - Math.pow(1 - u, 2.2);
     const bx4 = beat1State === 'miss' ? -2.65 : 2.85;
     const bz4 = beat1State === 'miss' ? 1.15 : 0.05;
     return {
-      x: lerp(hx4, bx4, s), y: Math.sin(clamp01(u / 0.55) * Math.PI) * 0.14, z: lerp(hz4, bz4, s),
-      vx: (bx4 - hx4) / 0.32, vz: (bz4 - hz4) / 0.32, speed: 3.5 * (1 - u), dist: 7.44,
-      yaw: yaw4, running: false, planted: false, airborne: false, zone: 1, action: 'rebound', actionU: u,
+      ...evalHop(t, 4.18, 4.50, hx4, hz4, bx4, bz4, 0.16, yaw4, 7.44),
+      zone: 1, action: 'rebound', actionU: clamp01((t - 4.18) / 0.32),
     };
   }
 
-  // ---- SHOT 2: North Promontory Cliff Rim (4.50..6.15s) — Close East rim, lateral Left/Right across cliff! ----
-  // Hero on LEFT (z=-11.00), Boss on RIGHT cliff edge (z=-12.60) -> >= 30% screen height, >= 20% sep, 0% overlap, >= 40% world below!
+  // ---- SHOT 2: North Promontory Cliff Rim (4.50..6.15s) — SWAPPED TO RIGHT (z=-12.75) matching Shot 1C end & Shot 3 start! ----
   if (t < 4.88) {
-    // Planted for Clash #5 @ 4.78
-    return { ...evalPlanted(2.85, -11.00, faceTo(2.85, -11.00, 2.20, -12.60), 7.44), zone: 2, action: 'combat', actionU: (t - 4.50) / 0.38 };
+    return { ...evalPlanted(2.55, -12.75, faceTo(2.55, -12.75, 3.00, -11.00), 7.44), zone: 2, action: 'combat', actionU: (t - 4.50) / 0.38 };
   }
   if (t < 5.04) {
     const u = clamp01((t - 4.88) / 0.16);
-    return { ...evalHop(t, 4.88, 5.04, 2.85, -11.00, 2.15, -11.00, 0.12, faceTo(2.50, -11.00, 1.85, -12.60), 7.44), zone: 2, action: 'backstep', actionU: u };
+    return { ...evalHop(t, 4.88, 5.04, 2.55, -12.75, 1.85, -12.75, 0.15, faceTo(2.20, -12.75, 2.65, -11.00), 7.44), zone: 2, action: 'backstep', actionU: u };
   }
   if (t < 5.28) {
-    // Planted for Clash #6 @ 5.18
-    return { ...evalPlanted(2.15, -11.00, faceTo(2.15, -11.00, 1.50, -12.60), 7.44), zone: 2, action: 'combat', actionU: (t - 5.04) / 0.24 };
+    return { ...evalPlanted(1.85, -12.75, faceTo(1.85, -12.75, 2.30, -11.00), 7.44), zone: 2, action: 'combat', actionU: (t - 5.04) / 0.24 };
   }
   if (t < 5.44) {
     const u = clamp01((t - 5.28) / 0.16);
-    return { ...evalHop(t, 5.28, 5.44, 2.15, -11.00, 1.45, -11.00, 0.12, faceTo(1.80, -11.00, 1.15, -12.60), 7.44), zone: 2, action: 'backstep', actionU: u };
+    return { ...evalHop(t, 5.28, 5.44, 1.85, -12.75, 1.15, -12.75, 0.15, faceTo(1.50, -12.75, 1.95, -11.00), 7.44), zone: 2, action: 'backstep', actionU: u };
   }
   if (t < 5.70) {
-    // Planted for Clash #7 @ 5.58 (upward deflect!)
-    return { ...evalPlanted(1.45, -11.00, faceTo(1.45, -11.00, 0.80, -12.60), 7.44), zone: 2, action: 'combat', actionU: (t - 5.44) / 0.26 };
+    return { ...evalPlanted(1.15, -12.75, faceTo(1.15, -12.75, 1.60, -11.00), 7.44), zone: 2, action: 'combat', actionU: (t - 5.44) / 0.26 };
   }
   if (t < 6.15) {
-    // Explosive 2.56m flank sprint sweeping around Shi Lei along inner cliff rim while he leaps back along outer rim!
+    // Explosive 2.10m flank sprint West along outer cliff rim (stays on RIGHT -> seamless cut into Shot 3 Darts!)
     return {
-      ...evalBurstMove(t, 5.70, 6.15, 1.45, -11.00, -1.10, -10.75, 7.44),
+      ...evalBurstMove(t, 5.70, 6.15, 1.15, -12.75, -0.95, -12.80, 7.40),
       zone: 2, action: 'sprint', actionU: (t - 5.70) / 0.45,
     };
   }
 
-  // ---- SHOT 3: Bell Rack Close-Up & Beat 2 Darts ×3 (6.15..7.55s) ----
-  // Runs RIGHT -> LEFT (+Z -> -Z) across foreground throwing darts East at 3 bells while Boss staggers further LEFT!
+  // ---- SHOT 3: Bell Rack Close-Up & Beat 2 Darts ×3 (6.15..7.55s) — Unchanged RIGHT layout! ----
   if (t < 6.45) {
-    const seg = evalBurstMove(t, 6.15, 6.45, 2.20, 1.70, 2.30, -0.10, 10.00);
+    const seg = evalBurstMove(t, 6.15, 6.45, 2.20, 1.70, 2.30, 0.20, 9.25);
     return { ...seg, zone: 2, action: t >= 6.26 ? 'sprint_duck' : 'sprint', actionU: clamp01((t - 6.26) / 0.19) };
   }
   if (t < 7.55) {
-    const seg = evalBurstMove(t, 6.45, 7.55, 2.30, -0.10, 2.00, -5.85, 11.80);
+    const seg = evalBurstMove(t, 6.45, 7.55, 2.30, 0.20, 2.05, -4.35, 10.75);
     return { ...seg, zone: 2, action: 'sprint_dart', actionU: (t - 6.45) / 1.10 };
   }
 
-  // ---- SHOT 4: North Promontory Height Shot 2 (7.55..8.50s) — Close East rim, large & separated! ----
-  // 7.55..7.94: Full 2.51m sprint West across inner cliff rim into Shi Lei's downward cleave! Peak ~7.6 m/s!
+  // ---- SHOT 4: North Promontory Height Shot 2 (7.55..8.50s) — Starts RIGHT, swaps in-frame after Clash #8 to LEFT (接雷云里!) ----
   if (t < 7.94) {
-    return { ...evalBurstMove(t, 7.55, 7.94, 3.35, -11.15, 0.85, -10.95, 17.56), zone: 2, action: 'sprint', actionU: (t - 7.55) / 0.39 };
+    return { ...evalBurstMove(t, 7.55, 7.94, 2.95, -12.85, 0.65, -12.75, 16.65), zone: 2, action: 'sprint', actionU: (t - 7.55) / 0.39 };
   }
-  // 7.94..8.26: Planted catching downward cleave (Clash #8 @ 8.00) + 0.20s lock & push!
-  if (t < 8.26) {
-    return { ...evalPlanted(0.85, -10.95, faceTo(0.85, -10.95, 0.25, -12.55), 20.07), zone: 2, action: 'combat_lock', actionU: (t - 7.94) / 0.32 };
+  if (t < 8.24) {
+    return { ...evalPlanted(0.65, -12.75, faceTo(0.65, -12.75, 1.15, -10.95), 18.95), zone: 2, action: 'combat_lock', actionU: (t - 7.94) / 0.30 };
   }
-  // 8.26..8.50: Pushes off sharply (~1.0m) as storm clouds swallow them
+  // 8.24..8.50: Push-off vault curving around Boss's camera side from RIGHT (z=-12.75) to LEFT (z=-10.65) -> ZERO axis flip into Shot 5!
   if (t < 8.50) {
-    return { ...evalHop(t, 8.26, 8.50, 0.85, -10.95, 1.85, -11.05, 0.16, faceTo(1.35, -11.00, -0.25, -12.60), 20.07), zone: 2, action: 'rebound', actionU: (t - 8.26) / 0.24 };
+    const u = clamp01((t - 8.24) / 0.26);
+    const s = smooth(u);
+    const x = lerp(0.65, 1.35, s) + Math.sin(u * Math.PI) * 0.75;
+    const z = lerp(-12.75, -10.65, s);
+    const y = 0.24 * Math.pow(Math.max(0, Math.sin(u * Math.PI)), 0.68);
+    const yaw0 = faceTo(0.65, -12.75, 1.15, -10.95);
+    const yaw1 = faceTo(1.35, -10.65, 0.15, -12.55);
+    return {
+      x, y, z,
+      vx: (1.35 - 0.65) / 0.26, vz: (-10.65 - (-12.75)) / 0.26, speed: 9.2, dist: 18.95,
+      yaw: lerpAng(yaw0, yaw1, u),
+      running: false, planted: false, airborne: y > 0.025, zone: 2, action: 'rebound', actionU: u,
+    };
   }
 
-  // ---- SHOT 5: Inside Thundercloud (8.50..12.00s) ----
-  // 8.50..8.84: Close-quarters clash #9 @ 8.76 on left side (-0.95, -0.75)
+  // ---- SHOT 5: Inside Thundercloud (8.50..12.00s) — UNCHANGED layout & clashes, smooth yaw seams! ----
   if (t < 8.84) {
-    return { ...evalPlanted(-0.95, -0.75, Math.atan2(0.75 - (-0.95), -1.05 - (-0.75)), 21.55), zone: 3, action: 'combat', actionU: (t - 8.50) / 0.34 };
+    return { ...evalPlanted(-0.95, -0.75, Math.atan2(0.75 - (-0.95), -1.05 - (-0.75)), 20.35), zone: 3, action: 'combat', actionU: (t - 8.50) / 0.34 };
   }
-  // 8.84..9.14: Fast curved 2.55m cross-swap along FOREGROUND lane (z ~ -0.32) to right side (+1.30, -0.75) — peak ~8.5 m/s!
   if (t < 9.14) {
     const dur = 0.30;
     const u = clamp01((t - 8.84) / dur);
@@ -680,18 +803,20 @@ export function evalFastHeroRoute(
     const vx = 2.25 * ds;
     const vz = Math.cos(u * Math.PI) * Math.PI * 0.42 / dur;
     const spd = Math.hypot(vx, vz);
+    const runYaw = Math.atan2(vx, vz);
+    const endYaw = Math.atan2(-0.25 - 1.30, -1.15 - (-0.75));
+    // Smoothly turn yaw into final facing on the last 0.08s airborne/decel phase so max yaw delta <= 18 deg/frame
+    const yaw = u < 0.72 ? runYaw : lerpAng(runYaw, endYaw, (u - 0.72) / 0.28);
     return {
-      x, y: 0, z, vx, vz, speed: spd, dist: 21.55 + u * 2.52,
-      yaw: Math.atan2(vx, vz),
-      running: (t - 8.84) >= 0.042 && (9.14 - t) >= 0.022,
+      x, y: 0, z, vx, vz, speed: spd, dist: 20.35 + s * 2.40,
+      yaw,
+      running: (t - 8.84) >= 0.042 && (9.14 - t) >= 0.032,
       planted: false, airborne: false, zone: 3, action: 'sprint', actionU: u,
     };
   }
-  // 9.14..9.64: Planted tight double exchange on right side (Clashes #10 @ 9.18, #11 @ 9.56)!
   if (t < 9.64) {
-    return { ...evalPlanted(1.30, -0.75, Math.atan2(-0.25 - 1.30, -1.15 - (-0.75)), 24.07), zone: 3, action: 'combat', actionU: (t - 9.14) / 0.50 };
+    return { ...evalPlanted(1.30, -0.75, Math.atan2(-0.25 - 1.30, -1.15 - (-0.75)), 22.75), zone: 3, action: 'combat', actionU: (t - 9.14) / 0.50 };
   }
-  // 9.64..9.96: Fast curved 2.55m cross-swap along FOREGROUND lane (z ~ -0.35) back to left side (-1.05, -0.95) — peak ~8.5 m/s!
   if (t < 9.96) {
     const dur = 0.32;
     const u = clamp01((t - 9.64) / dur);
@@ -702,54 +827,52 @@ export function evalFastHeroRoute(
     const vx = -2.35 * ds;
     const vz = -0.20 * ds + Math.cos(u * Math.PI) * Math.PI * 0.44 / dur;
     const spd = Math.hypot(vx, vz);
+    const runYaw = Math.atan2(vx, vz);
+    const endYaw = Math.atan2(0.60 - (-1.05), -1.00 - (-0.95));
+    const yaw = u < 0.72 ? runYaw : lerpAng(runYaw, endYaw, (u - 0.72) / 0.28);
     return {
-      x, y: 0, z, vx, vz, speed: spd, dist: 24.07 + u * 2.60,
-      yaw: Math.atan2(vx, vz),
-      running: (t - 9.64) >= 0.042 && (9.96 - t) >= 0.022,
+      x, y: 0, z, vx, vz, speed: spd, dist: 24.05 + s * 2.50,
+      yaw,
+      running: (t - 9.64) >= 0.042 && (9.96 - t) >= 0.032,
       planted: false, airborne: false, zone: 3, action: 'sprint', actionU: u,
     };
   }
-  // 9.95..10.18: Planted Clash #12 @ 10.02!
   if (t < 10.18) {
-    return { ...evalPlanted(-1.05, -0.95, Math.atan2(0.60 - (-1.05), -1.00 - (-0.95)), 27.10), zone: 3, action: 'combat', actionU: (t - 9.95) / 0.23 };
+    return { ...evalPlanted(-1.05, -0.95, Math.atan2(0.60 - (-1.05), -1.00 - (-0.95)), 26.55), zone: 3, action: 'combat', actionU: (t - 9.96) / 0.22 };
   }
-  // 10.18..10.95: Planted upright iai charge stance at (-1.55, -0.95) watching Shi Lei leap back & summon lightning!
   if (t < 10.34) {
-    return { ...evalHop(t, 10.18, 10.34, -1.05, -0.95, -1.55, -0.95, 0.12, Math.atan2(1.90 - (-1.55), -1.25 - (-0.95)), 27.10), zone: 3, action: 'backstep', actionU: (t - 10.18) / 0.16 };
+    return { ...evalHop(t, 10.18, 10.34, -1.05, -0.95, -1.55, -0.95, 0.14, Math.atan2(1.90 - (-1.55), -1.25 - (-0.95)), 26.55), zone: 3, action: 'backstep', actionU: (t - 10.18) / 0.16 };
   }
   if (t < 10.95) {
-    return { ...evalPlanted(-1.55, -0.95, Math.atan2(1.90 - (-1.55), -1.25 - (-0.95)), 27.10), zone: 3, action: 'iai_charge', actionU: (t - 10.34) / 0.61 };
+    return { ...evalPlanted(-1.55, -0.95, Math.atan2(1.90 - (-1.55), -1.25 - (-0.95)), 26.55), zone: 3, action: 'iai_charge', actionU: (t - 10.34) / 0.61 };
   }
   // 10.95..11.55: BEAT 3 (Hold-Release @ 10.95) — explosive vertical bolt-splitting cleave!
   if (t < 11.55) {
     const u = clamp01((t - 10.95) / 0.60);
     const lunge = smooth(clamp01((u - 0.12) / 0.34));
-    const hopU = u > 0.14 && u < 0.56 ? (u - 0.14) / 0.42 : 0;
-    const hopY = hopU > 0 ? 4.0 * 0.30 * hopU * (1 - hopU) : 0;
+    // Cover FULL lunge window (0.11..0.48) airborne with crisp takeoff so zero 1-frame slide at lunge start!
+    const hopU = u > 0.11 && u < 0.49 ? (u - 0.11) / 0.38 : 0;
+    const hopY = hopU > 0 ? 0.30 * Math.pow(Math.max(0, Math.sin(hopU * Math.PI)), 0.70) : 0;
     return {
       x: lerp(-1.55, -1.10, lunge), y: hopY, z: lerp(-0.95, -0.80, lunge),
-      vx: lunge > 0 && lunge < 1 ? 2.2 : 0, vz: 0, speed: lunge > 0 && lunge < 1 ? 2.2 : 0, dist: 27.10,
+      vx: lunge > 0 && lunge < 1 ? 2.2 : 0, vz: 0, speed: lunge > 0 && lunge < 1 ? 2.2 : 0, dist: 27.75,
       yaw: Math.atan2(2.05 - (-1.3), -1.25 - (-0.88)),
-      running: false, planted: u < 0.12 || u > 0.60, airborne: hopY > 0.04, zone: 3, action: 'cleave_bolt', actionU: u,
+      running: false, planted: u <= 0.11 || u >= 0.49, airborne: hopY > 0.025, zone: 3, action: 'cleave_bolt', actionU: u,
     };
   }
-  // 11.55..12.00: Bursts forward 2.55m through the split lightning seam (foreground lane clear of Shi Lei at +2.15, -1.35)!
   if (t < 12.00) {
-    return { ...evalBurstMove(t, 11.55, 12.00, -1.10, -0.80, 1.35, -0.25, 27.10), zone: 3, action: 'sprint', actionU: (t - 11.55) / 0.45 };
+    return { ...evalBurstMove(t, 11.55, 12.00, -1.10, -0.80, 1.35, -0.25, 27.75), zone: 3, action: 'sprint', actionU: (t - 11.55) / 0.45 };
   }
 
   // ---- SHOT 6A pre-Beat4: Above Moonlit Cloud Sea (12.00..12.72s) ----
-  // 12.00..12.33: Sprints 2.40m at Shi Lei (peak ~8.5 m/s!) for Clash #13 @ 12.36!
   if (t < 12.33) {
-    return { ...evalBurstMove(t, 12.00, 12.33, -3.10, 0.52, -0.75, 0.06, 29.65), zone: 4, action: 'sprint', actionU: (t - 12.00) / 0.33 };
+    return { ...evalBurstMove(t, 12.00, 12.33, -3.10, 0.52, -0.75, 0.06, 29.60), zone: 4, action: 'sprint', actionU: (t - 12.00) / 0.33 };
   }
-  // 12.33..12.48: Clash #13 @ 12.36!
   if (t < 12.48) {
-    return { ...evalPlanted(-0.75, 0.06, Math.atan2(0.85 - (-0.75), -0.26 - 0.06), 32.35), zone: 4, action: 'combat', actionU: (t - 12.33) / 0.15 };
+    return { ...evalPlanted(-0.75, 0.06, Math.atan2(0.85 - (-0.75), -0.26 - 0.06), 32.00), zone: 4, action: 'combat', actionU: (t - 12.33) / 0.15 };
   }
-  // 12.48..12.72: Crisp back-hop into Beat 4 ready mark (-1.78, 0.26) — seamless handoff to B4_START = 12.72!
   return {
-    ...evalHop(t, 12.48, 12.72, -0.75, 0.06, -1.78, 0.26, 0.16, Math.atan2(2.6 - (-2.6), -1.0 - 0.6), 32.35),
+    ...evalHop(t, 12.48, 12.72, -0.75, 0.06, -1.78, 0.26, 0.18, Math.atan2(2.6 - (-2.6), -1.0 - 0.6), 32.00),
     zone: 4, action: 'b4_prep', actionU: clamp01((t - 12.48) / 0.24),
   };
 }
@@ -763,183 +886,226 @@ export function evalFastBossRoute(
   const faceTo = (bx: number, bz: number, hx: number, hz: number) => Math.atan2(hx - bx, hz - bz);
 
   // ---- SHOT 0: Burning Main Hall (0.00..2.00s) — RIGHT side of frame, lateral East-West combat! ----
-  // 0.00..0.30: Two explosive strides charging in from East-North (2.25, 0.35) -> (0.72, 1.35) (Attack #1)
+  // Keep planted yaw CONSTANT at (0.72, 1.35) across 0.30..1.52 so planted feet NEVER twist/drag!
+  const hallYaw = faceTo(0.72, 1.35, -1.00, 1.45);
   if (t < 0.30) {
     return { ...evalBurstMove(t, 0.00, 0.30, 2.25, 0.35, 0.72, 1.35, 0.0), attackId: 'atk01_overhead_slam', action: 'sprint_slam', actionU: t / 0.30 };
   }
   if (t < 0.48) {
-    return { ...evalPlanted(0.72, 1.35, faceTo(0.72, 1.35, -0.70, 1.90), 1.8), planted: false, attackId: 'atk01_overhead_slam', action: 'ground_slam', actionU: (t - 0.30) / 0.18 };
+    return { ...evalPlanted(0.72, 1.35, hallYaw, 1.8), attackId: 'atk01_overhead_slam', action: 'ground_slam', actionU: (t - 0.30) / 0.18 };
   }
-  // 0.48..1.02: Vertical shaft double-parry against Hero's 2 slashes (Clashes #1 @ 0.62, #2 @ 0.87) (Attacks #2, #3)
   if (t < 0.76) {
-    return { ...evalPlanted(0.72, 1.35, faceTo(0.72, 1.35, -1.00, 1.45), 1.8), planted: t >= 0.54, attackId: 'atk02_vert_block1', action: 'combat', actionU: (t - 0.48) / 0.28 };
+    return { ...evalPlanted(0.72, 1.35, hallYaw, 1.8), attackId: 'atk02_vert_block1', action: 'combat', actionU: (t - 0.48) / 0.28 };
   }
   if (t < 1.02) {
-    return { ...evalPlanted(0.72, 1.35, faceTo(0.72, 1.35, -1.00, 1.45), 1.8), attackId: 'atk03_vert_block2', action: 'combat', actionU: (t - 0.76) / 0.26 };
+    return { ...evalPlanted(0.72, 1.35, hallYaw, 1.8), attackId: 'atk03_vert_block2', action: 'combat', actionU: (t - 0.76) / 0.26 };
   }
-  // 1.02..1.52: Low ankle sweep carving cracking floor line into 1.55 hall split! (Attack #4)
   if (t < 1.52) {
-    return { ...evalPlanted(0.72, 1.35, faceTo(0.72, 1.35, -1.50, 1.85), 1.8), planted: false, attackId: 'atk04_low_sweep', action: 'low_sweep', actionU: (t - 1.02) / 0.50 };
+    return { ...evalPlanted(0.72, 1.35, hallYaw, 1.8), attackId: 'atk04_low_sweep', action: 'low_sweep', actionU: (t - 1.02) / 0.50 };
   }
-  // 1.52..2.00: Hall splits -> half-step stagger right, plants halberd butt into stone to steady himself (Action #5)
   if (t < 1.72) {
-    return { ...evalHop(t, 1.52, 1.72, 0.72, 1.35, 1.10, 0.85, 0.08, faceTo(1.10, 0.85, -2.35, 2.35), 1.8), attackId: 'atk05_butt_brace', action: 'tremor_brace', actionU: (t - 1.52) / 0.20 };
+    const u = clamp01((t - 1.52) / 0.20);
+    return { ...evalHop(t, 1.52, 1.72, 0.72, 1.35, 1.10, 0.85, 0.14, lerpAng(hallYaw, faceTo(1.10, 0.85, -1.80, 1.60), u), 1.8), attackId: 'atk05_butt_brace', action: 'tremor_brace', actionU: u };
   }
   if (t < 2.00) {
     return { ...evalPlanted(1.10, 0.85, faceTo(1.10, 0.85, -1.80, 1.60), 1.8), attackId: 'atk05_butt_brace', action: 'butt_plant', actionU: (t - 1.72) / 0.28 };
   }
 
-  // ---- SHOT 1: Rising (2.00..4.50s) — Unoccluded RIGHT side through Clash #3, full >= 0.45s sweep telegraph & rapid miss recovery! ----
-  // 2.00..2.26: Steps into intercept position (0.55, -0.95)
+  // ---- SHOT 1: Rising (2.00..4.50s) — Aligned charge, smooth lifted-foot pivot turns (Pop 2 @ 2.60 & Pop 1 @ 3.62 FIXED!) ----
+  const c3Yaw = faceTo(0.55, -0.95, -1.15, -0.65); // -1.396 rad
+  const sweepYaw = -1.00; // ~23 deg open from c3Yaw (smooth pivot over 2.56..2.76!)
+  // 2.00..2.26: Runs straight West-SW along exact Clash #3 facing direction (zero sideways slide!)
   if (t < 2.26) {
-    return { ...evalBurstMove(t, 2.00, 2.26, 1.10, 0.85, 0.55, -0.95, 1.8, faceTo(0.55, -0.95, -1.15, -0.65)), attackId: 'atk06_deflect_spin', action: 'step_in', actionU: (t - 2.00) / 0.26 };
+    return { ...evalBurstMove(t, 2.00, 2.26, 1.65, -0.76, 0.55, -0.95, 1.73), attackId: 'atk06_deflect_spin', action: 'step_in', actionU: (t - 2.00) / 0.26 };
   }
-  // 2.26..2.60: Deflects Clash #3 (@ 2.38) -> spins cleanly into neck-high horizontal sweep windup!
+  // 2.26..2.60: Deflects Clash #3 (@ 2.38), begins smooth pivot turn at 2.56!
   if (t < 2.60) {
-    return { ...evalPlanted(0.55, -0.95, faceTo(0.55, -0.95, -1.15, -0.65), 3.6), planted: t >= 2.30 && t < 2.56, attackId: 'atk06_deflect_spin', action: 'combat', actionU: (t - 2.26) / 0.34 };
+    const pivU = clamp01((t - 2.56) / 0.20);
+    return { ...evalPlanted(0.55, -0.95, lerpAng(c3Yaw, sweepYaw, pivU), 2.85), attackId: 'atk06_deflect_spin', action: 'combat', actionU: (t - 2.26) / 0.34 };
   }
-  // 2.60..3.66: Unoccluded 0.55s windup (2.60..3.15) -> blazing neck-high horizontal sweep (3.15..3.46) -> quick <= 0.20s retract into backhand thrust!
-  const sweepEnd = beat1State === 'miss' ? Math.min(3.68, clamp(beat1EventT, 3.38, 3.50) + 0.20) : 3.62;
-  if (t < sweepEnd) {
-    return { ...evalPlanted(0.55, -0.95, faceTo(0.55, -0.95, -0.35, 0.20), 3.6), planted: t >= 2.66 && t < sweepEnd - 0.04, attackId: 'atk07_neck_sweep', action: 'neck_sweep', actionU: clamp01((t - 2.60) / (sweepEnd - 2.60)) };
-  }
-  // sweepEnd..4.18: Immediately retracts halberd & pivots into rapid backhand thrust -> Clash #4 @ 4.08!
+  // 2.60..3.62: Unoccluded 0.55s windup (2.60..3.15) -> neck sweep (3.15..3.46) -> begins smooth martial pivot turn at 3.36 on HIT path!
   const tgtHx4 = beat1State === 'miss' ? -1.78 : 1.95;
   const tgtHz4 = beat1State === 'miss' ? 0.62 : -0.40;
-  if (t < 4.18) {
-    return { ...evalPlanted(0.55, -0.95, faceTo(0.55, -0.95, tgtHx4, tgtHz4), 3.6), planted: t >= sweepEnd + 0.08, attackId: 'atk08_backhand_thrust', action: 'combat', actionU: (t - sweepEnd) / Math.max(0.1, 4.18 - sweepEnd) };
+  const postYaw = beat1State === 'miss' ? sweepYaw : faceTo(0.55, -0.95, tgtHx4, tgtHz4); // +1.196 rad on HIT
+  const sweepEnd = beat1State === 'miss' ? Math.min(3.68, clamp(beat1EventT, 3.38, 3.50) + 0.20) : 3.62;
+  if (t < sweepEnd) {
+    let yaw = sweepYaw;
+    if (t < 2.76) {
+      yaw = lerpAng(c3Yaw, sweepYaw, clamp01((t - 2.56) / 0.20));
+    } else if (beat1State === 'hit' && t >= 3.36) {
+      // Smooth 0.52s two-beat pivot (3.36..3.88) following Hero's slide -> <= 8 deg/frame @ 30fps!
+      yaw = lerpAng(sweepYaw, postYaw, clamp01((t - 3.36) / 0.52));
+    }
+    return { ...evalPlanted(0.55, -0.95, yaw, 2.85), attackId: 'atk07_neck_sweep', action: 'neck_sweep', actionU: clamp01((t - 2.60) / (sweepEnd - 2.60)) };
   }
-  // 4.18..4.50: Rebound step back ~1.0m
+  // sweepEnd..4.18: Completes smooth pivot turn by 3.88 -> planted backhand thrust -> Clash #4 @ 4.08!
+  if (t < 4.18) {
+    const yaw = beat1State === 'hit' ? lerpAng(sweepYaw, postYaw, clamp01((t - 3.36) / 0.52)) : postYaw;
+    return { ...evalPlanted(0.55, -0.95, yaw, 2.85), attackId: 'atk08_backhand_thrust', action: 'combat', actionU: (t - sweepEnd) / Math.max(0.1, 4.18 - sweepEnd) };
+  }
+  // 4.18..4.50: Rebound hop back ~1.0m
   if (t < 4.50) {
     const rbX = beat1State === 'miss' ? 1.35 : -0.55;
-    const rbZ = beat1State === 'miss' ? -1.65 : -1.65;
-    return { ...evalHop(t, 4.18, 4.50, 0.55, -0.95, rbX, rbZ, 0.14, faceTo(rbX, rbZ, tgtHx4, tgtHz4), 3.6), attackId: 'atk08_backhand_thrust', action: 'rebound', actionU: (t - 4.18) / 0.32 };
+    const rbZ = -1.65;
+    return { ...evalHop(t, 4.18, 4.50, 0.55, -0.95, rbX, rbZ, 0.16, postYaw, 2.85), attackId: 'atk08_backhand_thrust', action: 'rebound', actionU: (t - 4.18) / 0.32 };
   }
 
-  // ---- SHOT 2: North Promontory Cliff Rim (4.50..6.15s) — Close East rim, RIGHT cliff edge! ----
-  // 3 rapid advancing thrusts (0.40s spacing: Clashes #5 @ 4.78, #6 @ 5.18, #7 @ 5.58), then back-leap along outer rim!
+  // ---- SHOT 2: North Promontory Cliff Rim (4.50..6.15s) — SWAPPED TO LEFT (z=-11.00) matching Shot 1C end & Shot 3 start! ----
+  const cliffYaw2 = faceTo(3.00, -11.00, 2.55, -12.75);
   if (t < 4.88) {
-    return { ...evalPlanted(2.20, -12.60, faceTo(2.20, -12.60, 2.85, -11.00), 3.6), attackId: 'atk09_cliff_thrust1', action: 'combat', actionU: (t - 4.50) / 0.38 };
+    return { ...evalPlanted(3.00, -11.00, cliffYaw2, 2.85), attackId: 'atk09_cliff_thrust1', action: 'combat', actionU: (t - 4.50) / 0.38 };
   }
   if (t < 5.04) {
-    return { ...evalHop(t, 4.88, 5.04, 2.20, -12.60, 1.50, -12.60, 0.10, faceTo(1.85, -12.60, 2.50, -11.00), 3.6), attackId: 'atk10_cliff_thrust2', action: 'advance', actionU: (t - 4.88) / 0.16 };
+    return { ...evalHop(t, 4.88, 5.04, 3.00, -11.00, 2.30, -11.00, 0.15, cliffYaw2, 2.85), attackId: 'atk10_cliff_thrust2', action: 'advance', actionU: (t - 4.88) / 0.16 };
   }
   if (t < 5.28) {
-    return { ...evalPlanted(1.50, -12.60, faceTo(1.50, -12.60, 2.15, -11.00), 3.6), attackId: 'atk10_cliff_thrust2', action: 'combat', actionU: (t - 5.04) / 0.24 };
+    return { ...evalPlanted(2.30, -11.00, cliffYaw2, 2.85), attackId: 'atk10_cliff_thrust2', action: 'combat', actionU: (t - 5.04) / 0.24 };
   }
   if (t < 5.44) {
-    return { ...evalHop(t, 5.28, 5.44, 1.50, -12.60, 0.80, -12.60, 0.10, faceTo(1.15, -12.60, 1.80, -11.00), 3.6), attackId: 'atk11_cliff_thrust3', action: 'advance', actionU: (t - 5.28) / 0.16 };
+    return { ...evalHop(t, 5.28, 5.44, 2.30, -11.00, 1.60, -11.00, 0.15, cliffYaw2, 2.85), attackId: 'atk11_cliff_thrust3', action: 'advance', actionU: (t - 5.28) / 0.16 };
   }
   if (t < 5.72) {
-    return { ...evalPlanted(0.80, -12.60, faceTo(0.80, -12.60, 1.45, -11.00), 3.6), attackId: 'atk11_cliff_thrust3', action: 'combat', actionU: (t - 5.44) / 0.28 };
+    return { ...evalPlanted(1.60, -11.00, cliffYaw2, 2.85), attackId: 'atk11_cliff_thrust3', action: 'combat', actionU: (t - 5.44) / 0.28 };
   }
-  // 5.72..6.15: Deflected upward -> parabolic back-leap ~2.45m along outer cliff rim toward bell rack!
   if (t < 6.15) {
-    return { ...evalHop(t, 5.72, 6.15, 0.80, -12.60, -1.65, -12.75, 0.36, faceTo(-0.50, -12.65, 0.20, -10.85), 3.6), attackId: 'atk11_cliff_thrust3', action: 'back_leap', actionU: (t - 5.72) / 0.43 };
+    return { ...evalHop(t, 5.72, 6.15, 1.60, -11.00, -1.05, -10.85, 0.36, cliffYaw2, 2.85), attackId: 'atk11_cliff_thrust3', action: 'back_leap', actionU: (t - 5.72) / 0.43 };
   }
 
-  // ---- SHOT 3: Bell Rack Close-Up & Beat 2 (6.15..7.55s) — Clearly on LEFT side of bells, 3 big visible stagger steps! ----
+  // ---- SHOT 3: Bell Rack Close-Up & Beat 2 (6.15..7.55s) — Driven by stateful 3-step zero-slip queue in TempleFastFight! ----
+  const bellBaseYaw = -0.45;
   if (t < 6.45) {
-    return { ...evalPlanted(3.55, -2.80, faceTo(3.55, -2.80, 2.25, 0.60), 3.6), attackId: 'atk12_rack_slash', action: 'rack_summon_slash', actionU: (t - 6.15) / 0.30 };
+    return { ...evalPlanted(3.55, -3.35, bellBaseYaw, 2.85), attackId: 'atk12_rack_slash', action: 'rack_summon_slash', actionU: (t - 6.15) / 0.30 };
   }
   if (t < 7.55) {
     const u = clamp01((t - 6.45) / 1.10);
     const k = Math.min(3, chimesCleared);
-    const rx = 3.55;
-    const rz = -2.80 - k * 1.68; // -4.48, -6.16, -7.84 — 3 bold unmistakable backward steps!
-    const heroZApprox = lerp(-0.10, -5.85, u);
     const atkId = k > 0 ? `atk12_bell_recoil_${k}` : 'atk13_rack_channel_swing';
     return {
-      x: rx, y: 0, z: rz, vx: 0, vz: 0, speed: 2.2, dist: 3.6,
-      yaw: faceTo(rx, rz, 2.15, heroZApprox),
-      running: false, planted: false, airborne: false,
+      x: 3.55, y: 0, z: -3.35, vx: 0, vz: 0, speed: 0, dist: 2.85,
+      yaw: bellBaseYaw,
+      running: false, planted: true, airborne: false,
       attackId: atkId, action: k > 0 ? 'bell_recoil' : 'rack_follow_swing', actionU: u,
     };
   }
 
-  // ---- SHOT 4: North Promontory Height Shot 2 (7.55..8.50s) — Close East rim! ----
+  // ---- SHOT 4: North Promontory Height Shot 2 (7.55..8.50s) — Starts LEFT (z=-10.95), swaps in-frame 8.24..8.50 to RIGHT (z=-12.55)! ----
+  const cliffYaw4 = faceTo(1.15, -10.95, 0.65, -12.75);
   if (t < 7.82) {
-    return { ...evalBurstMove(t, 7.55, 7.82, -0.35, -12.65, 0.25, -12.55, 3.6, faceTo(0.25, -12.55, 1.50, -11.00)), attackId: 'atk14_cliff_cleave', action: 'advance', actionU: (t - 7.55) / 0.27 };
+    // Crisp single lifted-foot advance step (0.40m) handled by world-space step IK (zero sideways slide!)
+    const u = clamp01((t - 7.55) / 0.27);
+    const s = smooth(u);
+    return {
+      x: lerp(1.55, 1.15, s), y: 0, z: -10.95,
+      vx: -0.40 / 0.27, vz: 0, speed: 1.5, dist: 2.85,
+      yaw: cliffYaw4, running: false, planted: false, airborne: false,
+      attackId: 'atk14_cliff_cleave', action: 'cliff4_step', actionU: u,
+    };
   }
-  if (t < 8.26) {
-    return { ...evalPlanted(0.25, -12.55, faceTo(0.25, -12.55, 0.85, -10.95), 4.25), attackId: 'atk14_cliff_cleave', action: 'combat_lock', actionU: (t - 7.82) / 0.44 };
+  if (t < 8.24) {
+    return { ...evalPlanted(1.15, -10.95, cliffYaw4, 2.85), attackId: 'atk14_cliff_cleave', action: 'combat_lock', actionU: (t - 7.82) / 0.42 };
   }
+  // 8.24..8.50: Rebound hop curving to RIGHT (z=-12.55) as Hero vaults past to LEFT!
   if (t < 8.50) {
-    return { ...evalHop(t, 8.26, 8.50, 0.25, -12.55, -0.80, -12.65, 0.16, faceTo(-0.30, -12.60, 1.35, -11.00), 4.25), attackId: 'atk14_cliff_cleave', action: 'rebound', actionU: (t - 8.26) / 0.24 };
+    const u = clamp01((t - 8.24) / 0.26);
+    const s = smooth(u);
+    const x = lerp(1.15, 0.15, s) - Math.sin(u * Math.PI) * 0.45;
+    const z = lerp(-10.95, -12.55, s);
+    const y = 0.20 * Math.pow(Math.max(0, Math.sin(u * Math.PI)), 0.68);
+    const yaw1 = faceTo(0.15, -12.55, 1.35, -10.65);
+    return {
+      x, y, z, vx: -3.8, vz: -6.1, speed: 7.2, dist: 2.85,
+      yaw: lerpAng(cliffYaw4, yaw1, u),
+      running: false, planted: false, airborne: y > 0.025,
+      attackId: 'atk14_cliff_cleave', action: 'rebound', actionU: u,
+    };
   }
 
-  // ---- SHOT 5: Inside Thundercloud (8.50..12.00s) ----
-  // 8.50..8.84: Clash #9 @ 8.76 on right side (+0.75, -1.05) (Attack #15)
+  // ---- SHOT 5: Inside Thundercloud (8.50..12.00s) — UNCHANGED layout & clashes; smooth yaw turn during hops (Pop 3 FIXED!) & 2-step pushback (Issue 4 FIXED!) ----
+  const c9Yaw = faceTo(0.75, -1.05, -0.95, -0.75);
+  const c10Yaw = faceTo(-0.25, -1.15, 1.30, -0.75);
+  const c12Yaw = faceTo(0.60, -1.00, -1.05, -0.95);
   if (t < 8.84) {
-    return { ...evalPlanted(0.75, -1.05, faceTo(0.75, -1.05, -0.95, -0.75), 4.45), attackId: 'atk15_cloud_diag', action: 'combat', actionU: (t - 8.50) / 0.34 };
+    return { ...evalPlanted(0.75, -1.05, c9Yaw, 4.45), attackId: 'atk15_cloud_diag', action: 'combat', actionU: (t - 8.50) / 0.34 };
   }
-  // 8.84..9.14: Crosses left along BACKGROUND lane (z ~ -1.55) while Hero crosses FOREGROUND!
   if (t < 9.14) {
     const u = clamp01((t - 8.84) / 0.30);
     const zArc = -1.10 - Math.sin(u * Math.PI) * 0.45;
+    const y = 0.20 * Math.pow(Math.max(0, Math.sin(u * Math.PI)), 0.58);
+    // Linear-ish turn over entire 0.30s hop -> ~15 deg/frame @ 30fps (<= 20 deg!)
+    const yawU = 0.85 * u + 0.15 * smooth(u);
     return {
-      x: lerp(0.75, -0.25, smooth(u)), y: 4.0 * 0.14 * u * (1 - u), z: zArc,
+      x: lerp(0.75, -0.25, smooth(u)), y, z: zArc,
       vx: -3.4, vz: 0, speed: 3.6, dist: 4.45,
-      yaw: faceTo(-0.25, -1.15, 1.30, -0.75),
-      running: false, planted: false, airborne: u > 0.15 && u < 0.85,
-      attackId: 'atk16_cloud_thrust', action: 'advance', actionU: u,
+      yaw: lerpAng(c9Yaw, c10Yaw, yawU),
+      running: false, planted: false, airborne: y > 0.025,
+      attackId: 'atk16_cloud_thrust', action: 'cloud_swap_hop', actionU: u,
     };
   }
-  // 9.14..9.64: Double close-quarters exchange (Clashes #10 @ 9.18, #11 @ 9.56) (Attacks #16, #17)
   if (t < 9.38) {
-    return { ...evalPlanted(-0.25, -1.15, faceTo(-0.25, -1.15, 1.30, -0.75), 4.45), attackId: 'atk16_cloud_thrust', action: 'combat', actionU: (t - 9.14) / 0.24 };
+    return { ...evalPlanted(-0.25, -1.15, c10Yaw, 4.45), attackId: 'atk16_cloud_thrust', action: 'combat', actionU: (t - 9.14) / 0.24 };
   }
   if (t < 9.64) {
-    return { ...evalPlanted(-0.25, -1.15, faceTo(-0.25, -1.15, 1.30, -0.75), 4.45), attackId: 'atk17_cloud_hook', action: 'combat', actionU: (t - 9.38) / 0.26 };
+    return { ...evalPlanted(-0.25, -1.15, c10Yaw, 4.45), attackId: 'atk17_cloud_hook', action: 'combat', actionU: (t - 9.38) / 0.26 };
   }
-  // 9.64..9.96: Pivots right along BACKGROUND lane (z ~ -1.55) while Hero crosses FOREGROUND!
   if (t < 9.96) {
     const u = clamp01((t - 9.64) / 0.32);
     const zArc = -1.08 - Math.sin(u * Math.PI) * 0.46;
+    const y = 0.20 * Math.pow(Math.max(0, Math.sin(u * Math.PI)), 0.58);
+    const yawU = 0.85 * u + 0.15 * smooth(u);
     return {
-      x: lerp(-0.25, 0.60, smooth(u)), y: 4.0 * 0.14 * u * (1 - u), z: zArc,
+      x: lerp(-0.25, 0.60, smooth(u)), y, z: zArc,
       vx: 2.7, vz: 0, speed: 2.9, dist: 4.45,
-      yaw: faceTo(0.60, -1.00, -1.05, -0.95),
-      running: false, planted: false, airborne: u > 0.15 && u < 0.85,
-      attackId: 'atk18_cloud_chop', action: 'advance', actionU: u,
+      yaw: lerpAng(c10Yaw, c12Yaw, yawU),
+      running: false, planted: false, airborne: y > 0.025,
+      attackId: 'atk18_cloud_chop', action: 'cloud_swap_hop', actionU: u,
     };
   }
-  // 9.95..10.18: Clash #12 @ 10.02! (Attack #18)
   if (t < 10.18) {
-    return { ...evalPlanted(0.60, -1.00, faceTo(0.60, -1.00, -1.05, -0.95), 4.45), attackId: 'atk18_cloud_chop', action: 'combat', actionU: (t - 9.95) / 0.23 };
+    return { ...evalPlanted(0.60, -1.00, c12Yaw, 4.45), attackId: 'atk18_cloud_chop', action: 'combat', actionU: (t - 9.96) / 0.22 };
   }
-  // 10.18..10.56: Parabolic back-leap ~1.5m to (+1.90, -1.25) — stays 100% INSIDE Shot 5 frame!
+  const pillarYaw = faceTo(1.90, -1.25, -1.55, -0.95);
   if (t < 10.56) {
-    return { ...evalHop(t, 10.18, 10.56, 0.60, -1.00, 1.90, -1.25, 0.52, faceTo(1.90, -1.25, -1.55, -0.95), 4.45), attackId: 'atk19_sky_pillar', action: 'back_leap', actionU: (t - 10.18) / 0.38 };
+    const u = clamp01((t - 10.18) / 0.38);
+    return { ...evalHop(t, 10.18, 10.56, 0.60, -1.00, 1.90, -1.25, 0.52, lerpAng(c12Yaw, pillarYaw, u), 4.45), attackId: 'atk19_sky_pillar', action: 'back_leap', actionU: u };
   }
-  // 10.56..11.20: Raises halberd skyward two-handed summoning vertical lightning pillar (telegraph >0.3s before 10.95!) (Attack #19)
   if (t < 11.20) {
-    return { ...evalPlanted(1.90, -1.25, faceTo(1.90, -1.25, -1.55, -0.95), 4.45), attackId: 'atk19_sky_pillar', action: 'summon_pillar', actionU: (t - 10.56) / 0.64 };
+    return { ...evalPlanted(1.90, -1.25, pillarYaw, 4.45), attackId: 'atk19_sky_pillar', action: 'summon_pillar', actionU: (t - 10.56) / 0.64 };
   }
-  // 11.20..12.00: Driven backward slightly to (+2.30, -1.40) by rebounded split lightning (stays 100% inside right margin!)
+  // 11.20..12.00: ISSUE 4 — Driven backward by reflected lightning via 2 real alternating lifted-foot stagger steps (ZERO slide!)
   if (t < 12.00) {
     const u = clamp01((t - 11.20) / 0.80);
-    const s = 1 - Math.pow(1 - u, 2.0);
+    // Step 1: 11.20..11.46 ((1.90,-1.25) -> (2.15,-1.34)), Step 2: 11.46..11.72 ((2.15,-1.34) -> (2.40,-1.43)), Hold: 11.72..12.00
+    let bx = 2.40, bz = -1.43, yaw = -1.26;
+    if (t < 11.46) {
+      const s1 = smooth(clamp01((t - 11.20) / 0.26));
+      bx = lerp(1.90, 2.15, s1);
+      bz = lerp(-1.25, -1.34, s1);
+      yaw = lerpAng(pillarYaw, -1.37, s1);
+    } else if (t < 11.72) {
+      const s2 = smooth(clamp01((t - 11.46) / 0.26));
+      bx = lerp(2.15, 2.40, s2);
+      bz = lerp(-1.34, -1.43, s2);
+      yaw = lerpAng(-1.37, -1.26, s2);
+    }
     return {
-      x: lerp(1.90, 2.30, s), y: 0, z: lerp(-1.25, -1.40, s),
-      vx: 0.5, vz: -0.2, speed: 0.8 * (1 - u), dist: 4.45,
-      yaw: faceTo(2.15, -1.35, 0.0, -0.6),
-      running: false, planted: false, airborne: false, attackId: 'atk19_sky_pillar', action: 'bolt_pushback', actionU: u,
+      x: bx, y: 0, z: bz,
+      vx: 0, vz: 0, speed: t < 11.72 ? 1.0 : 0, dist: 4.45,
+      yaw, running: false, planted: t >= 11.72, airborne: false,
+      attackId: 'atk19_sky_pillar', action: 'bolt_pushback', actionU: u,
     };
   }
 
   // ---- SHOT 6A pre-Beat4: Above Moonlit Cloud Sea (12.00..12.72s) ----
-  // 12.00..12.33: Advances to meet Hero at (+0.85, -0.26) for Clash #13 @ 12.36 (Attack #20)
+  // Aligned travel vector (2.45,-0.58)->(0.85,-0.26) matches exact Clash #13 yaw (zero sideways slide!)
   if (t < 12.33) {
-    return { ...evalBurstMove(t, 12.00, 12.33, 2.45, -0.72, 0.85, -0.26, 4.45, faceTo(0.85, -0.26, -0.75, 0.06)), attackId: 'atk20_cloudsea_cut', action: 'advance', actionU: (t - 12.00) / 0.33 };
+    return { ...evalBurstMove(t, 12.00, 12.33, 2.45, -0.58, 0.85, -0.26, 4.32), attackId: 'atk20_cloudsea_cut', action: 'advance', actionU: (t - 12.00) / 0.33 };
   }
-  // 12.33..12.48: Clash #13 @ 12.36!
   if (t < 12.48) {
-    return { ...evalPlanted(0.85, -0.26, faceTo(0.85, -0.26, -0.75, 0.06), 6.15), attackId: 'atk20_cloudsea_cut', action: 'combat', actionU: (t - 12.33) / 0.15 };
+    return { ...evalPlanted(0.85, -0.26, faceTo(0.85, -0.26, -0.75, 0.06), 5.95), attackId: 'atk20_cloudsea_cut', action: 'combat', actionU: (t - 12.33) / 0.15 };
   }
-  // 12.48..12.72: Vaults back to Beat 4 launch run-up start (+3.55, -0.96) (~5.3m from Hero!)
+  // 12.48..12.72: Vaults back to Beat 4 launch run-up start (+2.90, -0.78) (Issue 5: closer start for zero-slip 2-stride run-up!)
   return {
-    ...evalHop(t, 12.48, 12.72, 0.85, -0.26, 3.55, -0.96, 0.42, faceTo(3.55, -0.96, -1.78, 0.26), 6.15),
+    ...evalHop(t, 12.48, 12.72, 0.85, -0.26, 2.90, -0.78, 0.40, faceTo(2.90, -0.78, -1.78, 0.26), 5.95),
     attackId: 'atk20_cloudsea_cut', action: 'b4_retreat', actionU: clamp01((t - 12.48) / 0.24),
   };
 }
@@ -949,30 +1115,22 @@ export function evalFastBossRoute(
 export class TempleFastFight {
   private heroWork = createZeroPose();
   private bossWork = createZeroPose();
-  private heroFootLock = new FootPlantLock();
-  private bossFootLock = new FootPlantLock();
   private firedClashMask = 0;
   private firedEventMask = 0;
-  private lastBellStep = 0;
-  private bellStepAge = 99;
-  private lastBellT = -99;
-  private bossBellCurX = 3.55;
-  private bossBellCurZ = -2.80;
-  private bossBellFromX = 3.55;
-  private bossBellFromZ = -2.80;
+  private bellStepDone = 0;
+  private bellStepActive = 0; // 0 = idle/planted, 1 = step1, 2 = step2, 3 = blast-hop
+  private bellStepT0 = -99;
+  private bellRecoilAge = 99;
+  private lastBellChimes = 0;
 
   reset() {
-    this.heroFootLock.reset();
-    this.bossFootLock.reset();
     this.firedClashMask = 0;
     this.firedEventMask = 0;
-    this.lastBellStep = 0;
-    this.bellStepAge = 99;
-    this.lastBellT = -99;
-    this.bossBellCurX = 3.55;
-    this.bossBellCurZ = -2.80;
-    this.bossBellFromX = 3.55;
-    this.bossBellFromZ = -2.80;
+    this.bellStepDone = 0;
+    this.bellStepActive = 0;
+    this.bellStepT0 = -99;
+    this.bellRecoilAge = 99;
+    this.lastBellChimes = 0;
   }
 
   owns(shiftT: number): boolean {
@@ -985,6 +1143,78 @@ export class TempleFastFight {
       if (t >= c.tWindup && t <= c.tFollow) return c;
     }
     return null;
+  }
+
+  /** Advance the discrete 3-step zero-slip bell recoil queue (works identically for 0.07s auto-mash & 0.30s human rhythm!). */
+  private updateBellRecoilQueue(
+    t: number,
+    chimesCleared: number,
+    instant: boolean,
+    cbs?: FastFightCallbacks,
+  ): { z: number; y: number; stepActive: number; stepU: number; stepDone: number } {
+    const z0 = -3.35, z1 = -3.91, z2 = -4.49, z3 = -6.05;
+    if (t < 6.45) {
+      this.bellStepDone = 0;
+      this.bellStepActive = 0;
+      this.bellStepT0 = -99;
+      this.bellRecoilAge = 99;
+      this.lastBellChimes = 0;
+      return { z: z0, y: 0, stepActive: 0, stepU: 0, stepDone: 0 };
+    }
+    const targetSteps = Math.min(3, chimesCleared);
+    if (targetSteps > this.lastBellChimes) {
+      this.lastBellChimes = targetSteps;
+      this.bellRecoilAge = 0;
+    } else if (this.bellRecoilAge < 10) {
+      this.bellRecoilAge = this.bellStepT0 >= 0 ? Math.max(0, t - this.bellStepT0) : 99;
+    }
+
+    const stepDur = (idx: number) => (idx === 1 ? 0.16 : idx === 2 ? 0.18 : 0.28);
+
+    // Start next queued step if idle
+    if (this.bellStepActive === 0 && targetSteps > this.bellStepDone) {
+      this.bellStepActive = this.bellStepDone + 1;
+      this.bellStepT0 = t;
+    }
+    // Complete finished steps and immediately chain if another bell is already queued
+    while (this.bellStepActive > 0) {
+      const dur = stepDur(this.bellStepActive);
+      const u = (t - this.bellStepT0) / dur;
+      if (u >= 1.0) {
+        if (this.bellStepActive === 3 && !instant && !(this.firedEventMask & 16)) {
+          this.firedEventMask |= 16;
+          cbs?.onBossLandDust?.(new THREE.Vector3(3.55, 0.06, z3));
+        }
+        this.bellStepDone = this.bellStepActive;
+        this.bellStepActive = 0;
+        if (targetSteps > this.bellStepDone) {
+          this.bellStepActive = this.bellStepDone + 1;
+          this.bellStepT0 = this.bellStepT0 + dur;
+        }
+      } else {
+        break;
+      }
+    }
+
+    if (this.bellStepActive === 1) {
+      const u = clamp01((t - this.bellStepT0) / stepDur(1));
+      return { z: lerp(z0, z1, smooth(u)), y: 0, stepActive: 1, stepU: u, stepDone: this.bellStepDone };
+    }
+    if (this.bellStepActive === 2) {
+      const u = clamp01((t - this.bellStepT0) / stepDur(2));
+      return { z: lerp(z1, z2, smooth(u)), y: 0, stepActive: 2, stepU: u, stepDone: this.bellStepDone };
+    }
+    if (this.bellStepActive === 3) {
+      const u = clamp01((t - this.bellStepT0) / stepDur(3));
+      const y = 0.28 * Math.pow(Math.max(0, Math.sin(u * Math.PI)), 0.72);
+      if (u >= 0.90 && !instant && !(this.firedEventMask & 16)) {
+        this.firedEventMask |= 16;
+        cbs?.onBossLandDust?.(new THREE.Vector3(3.55, 0.06, z3));
+      }
+      return { z: lerp(z2, z3, u), y, stepActive: 3, stepU: u, stepDone: this.bellStepDone };
+    }
+    const zRest = this.bellStepDone === 0 ? z0 : this.bellStepDone === 1 ? z1 : this.bellStepDone === 2 ? z2 : z3;
+    return { z: zRest, y: 0, stepActive: 0, stepU: 0, stepDone: this.bellStepDone };
   }
 
   apply(
@@ -1005,27 +1235,18 @@ export class TempleFastFight {
     resetShoulderProtraction(hero);
     resetShoulderProtraction(boss);
 
-    if (chimesCleared > this.lastBellStep) {
-      this.bossBellFromX = this.bossBellCurX;
-      this.bossBellFromZ = this.bossBellCurZ;
-      this.lastBellStep = chimesCleared;
-      this.lastBellT = t;
-    }
-    this.bellStepAge = this.lastBellT >= 0 ? Math.max(0, t - this.lastBellT) : 99;
-
     const hr = evalFastHeroRoute(t, beat1State, beat1EventT);
     const br = evalFastBossRoute(t, chimesCleared, beat1State, beat1EventT);
-    // Smooth real stagger step on each shattered bell (0.24s physical back-step instead of 1-frame snap!)
-    if (br.action === 'bell_recoil') {
-      const su = smooth(clamp01(this.bellStepAge / 0.24));
-      br.x = lerp(this.bossBellFromX, br.x, su);
-      br.z = lerp(this.bossBellFromZ, br.z, su);
-      this.bossBellCurX = br.x;
-      this.bossBellCurZ = br.z;
-    } else if (t < 6.45) {
-      this.bossBellCurX = 3.55;
-      this.bossBellCurZ = -2.80;
+    const bellQ = this.updateBellRecoilQueue(t, chimesCleared, instant, cbs);
+
+    if (t >= 6.45 && t < 7.55) {
+      br.x = 3.55;
+      br.z = bellQ.z;
+      br.y = bellQ.y;
+      br.airborne = bellQ.stepActive === 3 && bellQ.y > 0.025;
+      br.planted = bellQ.stepActive === 0;
     }
+
     const clash = this.findClash(t);
     const inMissHitstop = hr.action === 'miss_hitstop';
     const inHitstop = inMissHitstop || !!(clash && t >= clash.tContact && t <= clash.tContact + clash.hitstop);
@@ -1052,13 +1273,17 @@ export class TempleFastFight {
 
     // 2. Build Hero & Boss body poses (strictly upright hipDrop <= 0.11m normally!)
     this.buildHeroPose(hero, hr, clash, t, realT, dartThrowTimer, hurtTimer);
-    this.buildBossPose(boss, br, clash, t, realT, chimesCleared);
+    this.buildBossPose(boss, br, clash, t, realT, chimesCleared, bellQ);
 
-    // 3. Apply via CineActorController
+    // 3. Apply via CineActorController — 3..4 frame blend (0.11s) at every seam (never 0.001 snap!)
     const rising = t >= 2.0;
-    const snapPlant = instant || inHitstop || t < 0.08;
-    heroCtrl.apply(hero, `ff_h_${hr.action}`, this.heroWork, t, {
-      blendDur: (inHitstop || hr.planted) ? 0.001 : 0.032,
+    const isCutFrame = t < 0.06 || Math.abs(t - 2.00) < 0.022 || Math.abs(t - 4.50) < 0.022 || Math.abs(t - 6.15) < 0.022 || Math.abs(t - 7.55) < 0.022 || Math.abs(t - 8.50) < 0.022 || Math.abs(t - 12.00) < 0.022;
+    const snapPlant = instant || isCutFrame;
+    const heroClip = `ff_h_${hr.action}`;
+    const bossClip = `ff_b_${br.action}`;
+
+    heroCtrl.apply(hero, heroClip, this.heroWork, t, {
+      blendDur: inHitstop ? 0.02 : 0.11,
       exitWeight: 1.0,
       instant: snapPlant,
       clothEnv: {
@@ -1069,8 +1294,8 @@ export class TempleFastFight {
       },
     });
 
-    bossCtrl.apply(boss, `ff_b_${br.action}`, this.bossWork, t, {
-      blendDur: (inHitstop || br.planted) ? 0.001 : 0.032,
+    bossCtrl.apply(boss, bossClip, this.bossWork, t, {
+      blendDur: inHitstop ? 0.02 : 0.11,
       exitWeight: 1.0,
       instant: snapPlant,
       clothEnv: {
@@ -1089,6 +1314,9 @@ export class TempleFastFight {
     const hz = hero.root.position.z;
     const bx = boss.root.position.x;
     const bz = boss.root.position.z;
+
+    // 4.5 Exact 3D World-Space Foot Pinning & Lifted-Foot Step/Pivot IK (ZERO ground slide across all seams!)
+    this.solveFootGroundingIK(hero, boss, hr, br, t, beat1State, bellQ);
 
     // 5. World-space 2-Bone Arm IK for ALL 13 Clashes + ALL Shi Lei Two-Handed Attacks + Hero Strikes!
     const clashWorld = this.solveAllWeaponsIK(hero, boss, hr, br, clash, t, realT, inHitstop, beat1State, beat1EventT, instant, cbs);
@@ -1116,6 +1344,220 @@ export class TempleFastFight {
     };
   }
 
+  /**
+   * Post-blend 3D world-space foot grounding & lifted-step solver:
+   * - Pins planted feet to exact world coordinates (< 0.5mm drift even during 0.11s upper-body clip blends!)
+   * - Drives lifted-foot pivot steps (Pop 1 @ 3.36..3.88, Pop 2 @ 2.56..2.76)
+   * - Drives 3-step Bell Recoil queue (Issue 2 @ 6.45..7.55)
+   * - Drives Shot 4 forward step (7.55..7.82) & 2-step Lightning Pushback (Issue 4 @ 11.20..12.00)
+   */
+  private solveFootGroundingIK(
+    hero: BattleActor,
+    boss: BattleActor,
+    hr: ReturnType<typeof evalFastHeroRoute>,
+    br: ReturnType<typeof evalFastBossRoute>,
+    t: number,
+    beat1State: Beat1State,
+    bellQ: { z: number; y: number; stepActive: number; stepU: number; stepDone: number },
+  ): void {
+    const hScale = hero.root.scale.x || 1.0;
+    const hAnk = measureLegMetrics(hero).ANK;
+    const bScale = boss.root.scale.x || 1.0;
+    const bAnk = measureLegMetrics(boss).ANK;
+
+    // ---- HERO PLANTED FOOT PIN ----
+    if (hr.planted && !hr.airborne && hr.action !== 'slide_slash') {
+      const fL = evalFootWorld(hero.root.position.x, hero.root.position.z, hero.root.rotation.y, 0.16, 0.27, hAnk, hScale);
+      const fR = evalFootWorld(hero.root.position.x, hero.root.position.z, hero.root.rotation.y, -0.16, -0.25, hAnk, hScale);
+      solveLegIKWorld(hero, 'L', fL, makeKneePole(hero.root.rotation.y, 'L'), hero.root.rotation.y);
+      solveLegIKWorld(hero, 'R', fR, makeKneePole(hero.root.rotation.y, 'R'), hero.root.rotation.y);
+    }
+
+    // ---- BOSS EXPLICIT MULTI-STEP / PIVOT / PLANTED FOOT IK ----
+    const bYaw = boss.root.rotation.y;
+
+    // 1) Shot 1 (2.26..4.18): Pop 2 pivot (2.56..2.76) & Pop 1 two-beat pivot (3.36..3.88 on HIT)
+    if (t >= 2.26 && t < 4.18) {
+      const c3Yaw = Math.atan2(-1.15 - 0.55, -0.65 - (-0.95));
+      const sweepYaw = -1.00;
+      const postYaw = Math.atan2(1.95 - 0.55, -0.40 - (-0.95));
+      const L0 = evalFootWorld(0.55, -0.95, c3Yaw, 0.20, 0.26, bAnk, bScale);
+      const R0 = evalFootWorld(0.55, -0.95, c3Yaw, -0.20, -0.26, bAnk, bScale);
+      const R1 = evalFootWorld(0.55, -0.95, sweepYaw, -0.20, -0.26, bAnk, bScale);
+      const L2 = evalFootWorld(0.55, -0.95, postYaw, 0.20, 0.26, bAnk, bScale);
+      const R2 = evalFootWorld(0.55, -0.95, postYaw, -0.20, -0.26, bAnk, bScale);
+
+      let fL = L0.clone();
+      let fR = R0.clone();
+      let yawL = c3Yaw;
+      let yawR = c3Yaw;
+
+      if (t < 2.56) {
+        // Planted Clash #3
+      } else if (t < 2.76) {
+        // Pop 2: L stays pinned at L0, R lifts 10cm and steps to R1!
+        const u = clamp01((t - 2.56) / 0.20);
+        fR.lerpVectors(R0, R1, smooth(u));
+        fR.y += 0.10 * Math.pow(Math.max(0, Math.sin(u * Math.PI)), 0.45);
+        yawR = lerpAng(c3Yaw, sweepYaw, u);
+      } else if (t < 3.36 || beat1State !== 'hit') {
+        // Planted windup & neck sweep (and Miss path follow-up): BOTH feet pinned!
+        fR.copy(R1);
+        yawR = sweepYaw;
+      } else if (t < 3.62) {
+        // Pop 1 Phase A: R stays pinned at R1, L lifts 11cm and steps to L2!
+        const u = clamp01((t - 3.36) / 0.26);
+        fL.lerpVectors(L0, L2, smooth(u));
+        fL.y += 0.11 * Math.pow(Math.max(0, Math.sin(u * Math.PI)), 0.45);
+        fR.copy(R1);
+        yawL = lerpAng(c3Yaw, postYaw, u);
+        yawR = sweepYaw;
+      } else if (t < 3.88) {
+        // Pop 1 Phase B: L stays pinned at L2, R lifts 11cm and steps to R2!
+        const u = clamp01((t - 3.62) / 0.26);
+        fL.copy(L2);
+        fR.lerpVectors(R1, R2, smooth(u));
+        fR.y += 0.11 * Math.pow(Math.max(0, Math.sin(u * Math.PI)), 0.45);
+        yawL = postYaw;
+        yawR = lerpAng(sweepYaw, postYaw, u);
+      } else {
+        // Planted Clash #4
+        fL.copy(L2);
+        fR.copy(R2);
+        yawL = postYaw;
+        yawR = postYaw;
+      }
+
+      solveLegIKWorld(boss, 'L', fL, makeKneePole(bYaw, 'L'), yawL);
+      solveLegIKWorld(boss, 'R', fR, makeKneePole(bYaw, 'R'), yawR);
+      return;
+    }
+
+    // 2) Shot 3 (6.15..7.55): Issue 2 — 3-step zero-slip Bell Recoil queue!
+    if (t >= 6.15 && t < 7.55) {
+      const bellYaw = -0.45;
+      const z0 = -3.35, z1 = -3.91, z2 = -4.49, z3 = -6.05;
+      const L0 = evalFootWorld(3.55, z0, bellYaw, 0.20, 0.24, bAnk, bScale);
+      const R0 = evalFootWorld(3.55, z0, bellYaw, -0.20, -0.24, bAnk, bScale);
+      const L1 = evalFootWorld(3.55, z1, bellYaw, 0.20, -0.24, bAnk, bScale);
+      const R2 = evalFootWorld(3.55, z2, bellYaw, -0.20, -0.24, bAnk, bScale);
+      const L3 = evalFootWorld(3.55, z3, bellYaw, 0.20, 0.24, bAnk, bScale);
+      const R3 = evalFootWorld(3.55, z3, bellYaw, -0.20, -0.24, bAnk, bScale);
+
+      const fL = L0.clone();
+      const fR = R0.clone();
+
+      if (t < 6.45 || (bellQ.stepActive === 0 && bellQ.stepDone === 0)) {
+        // Planted before Bell 1
+      } else if (bellQ.stepActive === 1) {
+        // Step 1: R pinned at R0 (0.000m slide!), L lifts 13cm and steps back to L1!
+        const u = bellQ.stepU;
+        fL.lerpVectors(L0, L1, smooth(u));
+        fL.y += 0.13 * Math.pow(Math.max(0, Math.sin(u * Math.PI)), 0.45);
+        fR.copy(R0);
+      } else if (bellQ.stepActive === 0 && bellQ.stepDone === 1) {
+        fL.copy(L1);
+        fR.copy(R0);
+      } else if (bellQ.stepActive === 2) {
+        // Step 2: L pinned at L1 (0.000m slide!), R lifts 13cm and steps back to R2!
+        const u = bellQ.stepU;
+        fL.copy(L1);
+        fR.lerpVectors(R0, R2, smooth(u));
+        fR.y += 0.13 * Math.pow(Math.max(0, Math.sin(u * Math.PI)), 0.45);
+      } else if (bellQ.stepActive === 0 && bellQ.stepDone === 2) {
+        fL.copy(L1);
+        fR.copy(R2);
+      } else if (bellQ.stepActive === 3) {
+        // Step 3: Airborne blast-hop — BOTH feet lift cleanly off ground!
+        const u = bellQ.stepU;
+        const arc = Math.pow(Math.max(0, Math.sin(u * Math.PI)), 0.52);
+        fL.lerpVectors(L1, L3, u);
+        fR.lerpVectors(R2, R3, u);
+        fL.y += boss.root.position.y + 0.14 * arc;
+        fR.y += boss.root.position.y + 0.12 * arc;
+      } else {
+        // Done 3: Planted at z3
+        fL.copy(L3);
+        fR.copy(R3);
+      }
+
+      solveLegIKWorld(boss, 'L', fL, makeKneePole(bellYaw, 'L'), bellYaw);
+      solveLegIKWorld(boss, 'R', fR, makeKneePole(bellYaw, 'R'), bellYaw);
+      return;
+    }
+
+    // 3) Shot 4 (7.55..8.24): Crisp 2-beat lifted-foot forward step (7.55..7.82) -> planted Clash #8 (7.82..8.24)
+    if (t >= 7.55 && t < 8.24) {
+      const cy = Math.atan2(0.65 - 1.15, -12.75 - (-10.95));
+      const L0 = evalFootWorld(1.55, -10.95, cy, 0.20, 0.22, bAnk, bScale);
+      const R0 = evalFootWorld(1.55, -10.95, cy, -0.20, -0.22, bAnk, bScale);
+      const L1 = evalFootWorld(1.15, -10.95, cy, 0.20, 0.26, bAnk, bScale);
+      const R1 = evalFootWorld(1.15, -10.95, cy, -0.20, -0.24, bAnk, bScale);
+      const fL = L1.clone();
+      const fR = R1.clone();
+      if (t < 7.69) {
+        const u = clamp01((t - 7.55) / 0.14);
+        fL.lerpVectors(L0, L1, smooth(u));
+        fL.y += 0.11 * Math.pow(Math.max(0, Math.sin(u * Math.PI)), 0.45);
+        fR.copy(R0);
+      } else if (t < 7.82) {
+        const u = clamp01((t - 7.69) / 0.13);
+        fL.copy(L1);
+        fR.lerpVectors(R0, R1, smooth(u));
+        fR.y += 0.11 * Math.pow(Math.max(0, Math.sin(u * Math.PI)), 0.45);
+      }
+      solveLegIKWorld(boss, 'L', fL, makeKneePole(cy, 'L'), cy);
+      solveLegIKWorld(boss, 'R', fR, makeKneePole(cy, 'R'), cy);
+      return;
+    }
+
+    // 4) Shot 5 (10.56..12.00): Summon pillar planted -> Issue 4: 2-step alternating lifted-foot lightning pushback!
+    if (t >= 10.56 && t < 12.00) {
+      const pillarYaw = Math.atan2(-1.55 - 1.90, -0.95 - (-1.25));
+      const L0 = evalFootWorld(1.90, -1.25, pillarYaw, 0.20, 0.24, bAnk, bScale);
+      const R0 = evalFootWorld(1.90, -1.25, pillarYaw, -0.20, -0.24, bAnk, bScale);
+      const L1 = evalFootWorld(2.15, -1.34, -1.37, 0.20, -0.20, bAnk, bScale);
+      const R2 = evalFootWorld(2.40, -1.43, -1.26, -0.20, 0.22, bAnk, bScale);
+      const fL = L0.clone();
+      const fR = R0.clone();
+      let yL = pillarYaw, yR = pillarYaw;
+      if (t < 11.20) {
+        // Planted summoning pillar
+      } else if (t < 11.46) {
+        // Step 1: R pinned at R0, L lifts 11cm and steps back to L1!
+        const u = clamp01((t - 11.20) / 0.26);
+        fL.lerpVectors(L0, L1, smooth(u));
+        fL.y += 0.11 * Math.pow(Math.max(0, Math.sin(u * Math.PI)), 0.45);
+        fR.copy(R0);
+        yL = lerpAng(pillarYaw, -1.37, u);
+      } else if (t < 11.72) {
+        // Step 2: L pinned at L1, R lifts 11cm and steps back to R2!
+        const u = clamp01((t - 11.46) / 0.26);
+        fL.copy(L1);
+        fR.lerpVectors(R0, R2, smooth(u));
+        fR.y += 0.11 * Math.pow(Math.max(0, Math.sin(u * Math.PI)), 0.45);
+        yL = -1.37;
+        yR = lerpAng(pillarYaw, -1.26, u);
+      } else {
+        fL.copy(L1);
+        fR.copy(R2);
+        yL = -1.37;
+        yR = -1.26;
+      }
+      solveLegIKWorld(boss, 'L', fL, makeKneePole(bYaw, 'L'), yL);
+      solveLegIKWorld(boss, 'R', fR, makeKneePole(bYaw, 'R'), yR);
+      return;
+    }
+
+    // 5) All other Boss planted combat stances: pin BOTH feet solidly!
+    if (br.planted && !br.airborne) {
+      const fL = evalFootWorld(boss.root.position.x, boss.root.position.z, bYaw, 0.20, 0.28, bAnk, bScale);
+      const fR = evalFootWorld(boss.root.position.x, boss.root.position.z, bYaw, -0.20, -0.26, bAnk, bScale);
+      solveLegIKWorld(boss, 'L', fL, makeKneePole(bYaw, 'L'), bYaw);
+      solveLegIKWorld(boss, 'R', fR, makeKneePole(bYaw, 'R'), bYaw);
+    }
+  }
+
   private buildHeroPose(
     hero: BattleActor,
     hr: ReturnType<typeof evalFastHeroRoute>,
@@ -1129,15 +1571,13 @@ export class TempleFastFight {
 
     // A) Upright high-speed sprint (including Beat 2 dart-throw sprint & Row 10 quick duck under slash!)
     if (hr.running || hr.action === 'sprint' || hr.action === 'sprint_dart' || hr.action === 'sprint_duck') {
-      this.heroFootLock.reset();
       const duckAmt = hr.action === 'sprint_duck' ? Math.sin(clamp01(hr.actionU) * Math.PI) * 0.85 : 0;
       sampleUprightSprint(hero, hr.dist, hr.speed, { strideM: 1.85, duty: 0.30, hipDropBase: 0.082, spineLean: 0.20, duckAmt }, p);
       if (hr.action === 'sprint_dart') {
-        // Twist torso & head East (+X) toward the 3 bells while legs sprint North!
         const throwU = dartThrowTimer > 0 ? clamp01(1.0 - dartThrowTimer / 0.28) : 0;
         const flick = Math.sin(throwU * Math.PI);
-        p.rot.spine[1] += -0.34 + flick * 0.42;
-        p.rot.chest[1] += -0.28 + flick * 0.38;
+        p.rot.spine[1] += -0.34 + flick * 0.32;
+        p.rot.chest[1] += -0.24 + flick * 0.26;
         p.rot.head[1] += -0.36;
         p.rot.armL[0] = lerp(-0.85, -1.55, flick);
         p.rot.armL[1] = lerp(0.45, -0.35, flick);
@@ -1151,7 +1591,6 @@ export class TempleFastFight {
 
     // B) Low baseball/ninja slide under Shi Lei's neck-high horizontal sweep (Beat 1 Hit!)
     if (hr.action === 'slide_slash') {
-      this.heroFootLock.reset();
       const u = hr.actionU;
       const slideIn = smooth(clamp01(u / 0.16));
       const standUp = smooth(clamp01((u - 0.72) / 0.28));
@@ -1165,7 +1604,6 @@ export class TempleFastFight {
           chest: [lerp(0.06, -0.18, k), lerp(0, 0.36, k), 0],
           neck: [0.18 * k, -0.24 * k, 0],
           head: [0.22 * k, -0.28 * k, 0],
-          // Lead leg straight forward along ground, rear knee tucked underneath!
           legL: [lerp(-0.26, -1.28, k), 0, 0.16],
           shinL: [lerp(0.38, 0.24, k), 0, 0],
           footL: [lerp(-0.10, 0.45, k), 0, 0],
@@ -1183,39 +1621,16 @@ export class TempleFastFight {
       return;
     }
 
-    // C) Beat 1 Pending upright charge (before player presses dash or misses)
+    // C) Beat 1 Pending upright charge (uses zero-slip sprint legs!)
     if (hr.action === 'charge_brace') {
-      this.heroFootLock.reset();
-      const u = hr.actionU;
-      resolvePoseInput(hero, {
-        ground: {
-          hipDrop: lerp(0.09, 0.11, u),
-          hipZ: 0.04,
-          footLZ: 0.30,
-          footRZ: -0.28,
-          splayL: 0.15,
-          splayR: -0.15,
-        },
-        rot: {
-          hips: [0.08, -0.12, 0],
-          spine: [0.18, -0.14 + u * 0.18, 0],
-          chest: [0.10, -0.10, 0],
-          neck: [-0.14, 0.10, 0],
-          head: [-0.16, 0.12, 0],
-          armL: [-0.62, 0.28, 0.34], foreL: [-0.88, 0, 0],
-          armR: [0.34, 0.18, -0.34], foreR: [-0.48, 0, 0],
-        },
-        bladeAim: [-0.42, -0.78, 0.14],
-      }, p);
+      sampleUprightSprint(hero, hr.dist, Math.max(2.5, hr.speed), { strideM: 1.85, duty: 0.30, hipDropBase: 0.09, spineLean: 0.18 }, p);
       p.yaw = hr.yaw;
       return;
     }
 
     // C2) Beat 1 Miss: exact shoulder-impact hitstop -> blasted sideways 1.6m -> crisp tumble roll -> upright before 3.90!
     if (hr.action === 'miss_hitstop') {
-      this.heroFootLock.reset();
       const u = hr.actionU;
-      // Sharp impact recoil on right shoulder: torso jolts sideways (-Z roll), head snaps away from shaft!
       resolvePoseInput(hero, {
         ground: {
           hipDrop: 0.14,
@@ -1241,13 +1656,10 @@ export class TempleFastFight {
       return;
     }
     if (hr.action === 'miss_roll') {
-      this.heroFootLock.reset();
       const u = hr.actionU;
-      // 0..0.72: blasted sideways in athletic horizontal tumble cleanly ABOVE flagstones (zero floor clip!); 0.72..1.00: springs upright!
       if (u < 0.72) {
         const ru = clamp01(u / 0.72);
         const tuckK = Math.sin(ru * Math.PI);
-        // Controlled sideways stagger-roll (banked <= 75 deg so hat/head NEVER dip under floor!)
         const rollBank = -lerp(0.45, 1.18, tuckK);
         resolvePoseInput(hero, {
           bodyPos: [0, 0.24 * tuckK, 0],
@@ -1293,33 +1705,33 @@ export class TempleFastFight {
       return;
     }
 
-    // D) Athletic airborne back-jump (Row 3) or crisp combat hop/dodge/backstep
+    // D) Athletic airborne back-jump or crisp combat hop/dodge/backstep — crisp immediate ankle lift so zero flat ground drag!
     if (hr.airborne || hr.action === 'back_jump' || hr.action === 'dodge_l' || hr.action === 'backstep' || hr.action === 'rebound' || hr.action === 'reset_hop' || hr.action === 'b4_prep' || hr.action === 'step_in') {
-      this.heroFootLock.reset();
       const u = hr.actionU;
       const arc = Math.sin(u * Math.PI);
+      const liftArc = Math.pow(Math.max(0, arc), 0.42);
       const isBackJump = hr.action === 'back_jump';
       const isDodge = hr.action === 'dodge_l';
-      const hipDrop = isDodge ? lerp(0.08, 0.21, arc) : isBackJump ? 0.08 : 0.095;
+      const hipDrop = isDodge ? lerp(0.08, 0.19, arc) : isBackJump ? 0.08 : 0.095;
       resolvePoseInput(hero, {
         ground: isBackJump ? undefined : {
           hipDrop,
           hipZ: isDodge ? 0.04 : -0.02,
           footLZ: 0.24 - arc * 0.06,
           footRZ: -0.24 + arc * 0.06,
-          liftL: arc * 0.12,
-          liftR: arc * 0.08,
+          liftL: liftArc * 0.14,
+          liftR: liftArc * 0.12,
           splayL: 0.14,
           splayR: -0.14,
         },
         hipOff: isBackJump ? [0, -0.06, 0] : undefined,
-        bodyRot: [isBackJump ? -0.16 * arc : 0.05 * arc, 0, isDodge ? -0.24 * arc : 0],
+        bodyRot: [isBackJump ? -0.16 * arc : 0.05 * arc, 0, isDodge ? -0.22 * arc : 0],
         rot: {
-          hips: [0.06, isDodge ? 0.24 * arc : -0.12, 0],
-          spine: [isDodge ? 0.26 * arc + 0.10 : 0.14, isDodge ? 0.20 * arc : -0.08, isDodge ? -0.14 * arc : 0],
-          chest: [0.08, -0.06, 0],
-          neck: [-0.10, 0.08, 0],
-          head: [-0.12, 0.10, 0],
+          hips: [0.05, isDodge ? 0.16 * arc : 0, 0],
+          spine: [isDodge ? 0.22 * arc + 0.10 : 0.14, isDodge ? 0.16 * arc : -0.06, isDodge ? -0.12 * arc : 0],
+          chest: [0.08, -0.05, 0],
+          neck: [-0.10, 0.06, 0],
+          head: [-0.12, 0.08, 0],
           ...(isBackJump ? {
             legL: [-1.18 * arc - 0.22, 0, 0.16], shinL: [1.65 * arc + 0.34, 0, 0], footL: [0.25 * arc, 0, 0],
             legR: [-0.72 * arc + 0.18, 0, -0.16], shinR: [1.45 * arc + 0.30, 0, 0], footR: [0.20 * arc, 0, 0],
@@ -1338,25 +1750,28 @@ export class TempleFastFight {
     if (hr.action === 'iai_charge' || hr.action === 'cleave_bolt') {
       const u = hr.actionU;
       const isCharge = hr.action === 'iai_charge';
-      const cleaveWhip = !isCharge ? smooth(clamp01((u - 0.10) / 0.24)) : 0;
-      const cleaveFollow = !isCharge ? smooth(clamp01((u - 0.50) / 0.50)) : 0;
+      const cleaveWhip = !isCharge ? smooth(clamp01((u - 0.08) / 0.34)) : 0;
+      const cleaveFollow = !isCharge ? smooth(clamp01((u - 0.52) / 0.48)) : 0;
       const hipDrop = isCharge ? lerp(0.08, 0.115, smooth(u)) : lerp(0.115, 0.07, cleaveWhip) + cleaveFollow * 0.03;
-      const twist = isCharge ? lerp(-0.18, -0.36, smooth(u)) : lerp(-0.36, 0.44, cleaveWhip) - cleaveFollow * 0.22;
+      const twist = isCharge ? lerp(-0.14, -0.26, smooth(u)) : lerp(-0.26, 0.30, cleaveWhip) - cleaveFollow * 0.14;
+      const hopLift = !isCharge && hr.airborne ? 0.12 : 0;
       resolvePoseInput(hero, {
         ground: {
           hipDrop,
-          hipZ: isCharge ? 0.02 : lerp(0.02, 0.10, cleaveWhip),
-          footLZ: 0.28,
-          footRZ: -0.26,
+          hipZ: isCharge ? 0.02 : lerp(0.02, 0.08, cleaveWhip),
+          footLZ: 0.27,
+          footRZ: -0.25,
+          liftL: hopLift,
+          liftR: hopLift,
           splayL: 0.14,
           splayR: -0.14,
         },
         rot: {
-          hips: [0.04, 0, 0], // Zero pelvis yaw while planted -> <= 1.5cm foot slide!
-          spine: [isCharge ? 0.14 : lerp(0.16, -0.12, cleaveWhip), twist * 1.15, 0],
-          chest: [isCharge ? 0.08 : lerp(0.08, -0.08, cleaveWhip), twist * 1.05, 0],
-          neck: [-0.10, -twist * 0.75, 0],
-          head: [-0.14, -twist * 0.80, 0],
+          hips: [0.04, 0, 0],
+          spine: [isCharge ? 0.14 : lerp(0.14, -0.08, cleaveWhip), twist * 0.90, 0],
+          chest: [isCharge ? 0.08 : lerp(0.08, -0.06, cleaveWhip), twist * 0.70, 0],
+          neck: [-0.10, -twist * 0.65, 0],
+          head: [-0.14, -twist * 0.70, 0],
           armL: [isCharge ? -0.56 : lerp(-0.56, -1.25, cleaveWhip), 0.36, 0.32],
           foreL: [isCharge ? -1.05 : lerp(-1.05, -0.42, cleaveWhip), 0, 0],
           armR: [isCharge ? -0.32 : lerp(-0.32, -2.52, cleaveWhip) + cleaveFollow * 1.25, 0.32, -0.34],
@@ -1364,32 +1779,30 @@ export class TempleFastFight {
         },
         bladeAim: isCharge ? [-0.36, 1.25, -0.14] : [lerp(-0.36, 1.38, cleaveWhip) - cleaveFollow * 0.85, lerp(1.25, -0.18, cleaveWhip), 0.18],
       }, p);
-      if (hr.planted) this.heroFootLock.apply(hero, p, true, true, { splayL: 0.14, splayR: -0.14 });
-      else this.heroFootLock.reset();
       p.yaw = hr.yaw;
       if (hurtTimer > 0) applyWeightedHitOverlay(p, 0.28 - hurtTimer, 0.7);
       return;
     }
 
-    // F) Upright planted combat stance (hipDrop strictly 0.08..0.11m, feet nailed via FootPlantLock, torso/arms alive!)
-    let spineYaw = Math.sin(realT * 6.0) * 0.08;
+    // F) Upright planted combat stance (hipDrop strictly 0.08..0.11m, smooth torso twist <= 16 deg/frame!)
+    let spineYaw = Math.sin(realT * 6.0) * 0.06;
     let spinePitch = 0.10;
-    let hipDrop = hr.action === 'land_brace' ? lerp(0.18, 0.095, smooth(hr.actionU)) : 0.092;
+    let hipDrop = hr.action === 'land_brace' ? lerp(0.16, 0.095, smooth(hr.actionU)) : 0.092;
     if (clash) {
       if (t < clash.tStrike) {
         const wu = smooth(clamp01((t - clash.tWindup) / Math.max(0.02, clash.tStrike - clash.tWindup)));
-        spineYaw = lerp(0, clash.heroStyle === 'slash_lr' ? 0.36 : -0.38, wu);
-        spinePitch = lerp(0.10, 0.16, wu);
+        spineYaw = lerp(0, clash.heroStyle === 'slash_lr' ? 0.22 : -0.24, wu);
+        spinePitch = lerp(0.10, 0.15, wu);
       } else if (t < clash.tContact) {
-        const bu = Math.pow(clamp01((t - clash.tStrike) / Math.max(0.02, clash.tContact - clash.tStrike)), 2.2);
-        const startY = clash.heroStyle === 'slash_lr' ? 0.36 : -0.38;
-        const endY = clash.heroStyle === 'slash_lr' ? -0.36 : 0.38;
+        const bu = Math.pow(clamp01((t - clash.tStrike) / Math.max(0.02, clash.tContact - clash.tStrike)), 1.4);
+        const startY = clash.heroStyle === 'slash_lr' ? 0.22 : -0.24;
+        const endY = clash.heroStyle === 'slash_lr' ? -0.22 : 0.24;
         spineYaw = lerp(startY, endY, bu);
-        spinePitch = lerp(0.16, 0.10, bu);
+        spinePitch = lerp(0.15, 0.10, bu);
       } else {
         const fu = clamp01((t - (clash.tContact + clash.hitstop)) / Math.max(0.03, clash.tFollow - (clash.tContact + clash.hitstop)));
-        const peakY = clash.heroStyle === 'slash_lr' ? -0.36 : 0.38;
-        spineYaw = lerp(peakY, 0.04, smooth(fu));
+        const peakY = clash.heroStyle === 'slash_lr' ? -0.22 : 0.24;
+        spineYaw = lerp(peakY, 0.03, smooth(fu));
         hipDrop = hr.action === 'combat_lock' ? 0.105 : 0.095;
       }
     }
@@ -1404,11 +1817,11 @@ export class TempleFastFight {
         splayR: -0.14,
       },
       rot: {
-        hips: [0.05, 0, 0], // Zero pelvis yaw while planted -> <= 1.5cm foot slide!
+        hips: [0.05, 0, 0],
         spine: [spinePitch, spineYaw, 0],
-        chest: [0.06, spineYaw * 0.85, 0],
-        neck: [-0.08, -spineYaw * 0.55, 0],
-        head: [-0.10, -spineYaw * 0.65, 0],
+        chest: [0.06, spineYaw * 0.55, 0],
+        neck: [-0.08, -spineYaw * 0.50, 0],
+        head: [-0.10, -spineYaw * 0.55, 0],
         armL: [-0.52, 0.24, 0.28], foreL: [-0.84, 0, 0],
         armR: [-0.36, 0.18, -0.30], foreR: [-0.62, 0, 0],
       },
@@ -1416,11 +1829,9 @@ export class TempleFastFight {
     }, p);
 
     if (clash && t > clash.tContact + clash.hitstop) {
-      applyContactRecoil(p, t - (clash.tContact + clash.hitstop), 0.13, 1);
+      applyContactRecoil(p, t - (clash.tContact + clash.hitstop), 0.12, 1);
     }
     applyBreathOverlay(p, t, { amp: 0.30 });
-    if (hr.planted) this.heroFootLock.apply(hero, p, true, true, { splayL: 0.14, splayR: -0.14 });
-    else this.heroFootLock.reset();
     p.yaw = hr.yaw;
     if (hurtTimer > 0) applyWeightedHitOverlay(p, 0.28 - hurtTimer, 0.7);
   }
@@ -1432,34 +1843,34 @@ export class TempleFastFight {
     t: number,
     realT: number,
     chimesCleared: number,
+    bellQ: { z: number; y: number; stepActive: number; stepU: number; stepDone: number },
   ) {
     const p = this.bossWork;
 
-    // A) Boss charging sprint
-    if (br.running || br.action === 'sprint_slam' || br.action === 'advance' || br.action === 'step_in') {
-      this.bossFootLock.reset();
-      sampleUprightSprint(boss, br.dist, Math.max(3.5, br.speed), { strideM: 1.72, duty: 0.30, hipDropBase: 0.10, spineLean: 0.22, isBoss: true }, p);
+    // A) Boss charging sprint (only when truly sprinting along travel direction!)
+    if (br.running || br.action === 'sprint_slam' || br.action === 'step_in' || (br.action === 'advance' && !br.airborne && br.y === 0)) {
+      sampleUprightSprint(boss, br.dist, Math.max(3.5, br.speed), { strideM: 1.60, duty: 0.30, hipDropBase: 0.10, spineLean: 0.22, isBoss: true }, p);
       p.yaw = br.yaw;
       return;
     }
 
-    // B) Boss parabolic back-leap (Row 9, Row 14, Row 17 retreat)
-    if (br.airborne || br.action === 'back_leap' || br.action === 'b4_retreat' || br.action === 'rebound' || br.action === 'tremor_brace') {
-      this.bossFootLock.reset();
+    // B) Boss parabolic hop/leap/cloud-swap/rebound — immediate leg tuck so ankles clear ground on frame 1!
+    if (br.airborne || br.action === 'back_leap' || br.action === 'b4_retreat' || br.action === 'rebound' || br.action === 'tremor_brace' || br.action === 'cloud_swap_hop' || (br.action === 'advance' && br.y > 0)) {
       const u = br.actionU;
       const arc = Math.sin(u * Math.PI);
+      const liftArc = Math.pow(Math.max(0, arc), 0.45);
       const isBigLeap = br.action === 'back_leap' || br.action === 'b4_retreat';
       resolvePoseInput(boss, {
-        hipOff: [0, isBigLeap ? -0.06 : -0.12, 0],
-        bodyRot: [isBigLeap ? 0.14 * arc : -0.10 * arc, 0, 0],
+        hipOff: [0, isBigLeap ? -0.06 : -0.10, 0],
+        bodyRot: [isBigLeap ? 0.14 * arc : -0.08 * arc, 0, 0],
         rot: {
-          hips: [0.06, -0.12, 0],
-          spine: [0.18, -0.10, 0],
-          chest: [0.10, -0.08, 0],
-          neck: [-0.12, 0.08, 0],
-          head: [-0.14, 0.10, 0],
-          legL: [-0.95 * arc - 0.28, 0, 0.18], shinL: [1.35 * arc + 0.38, 0, 0], footL: [0.22 * arc, 0, 0],
-          legR: [-0.45 * arc + 0.22, 0, -0.18], shinR: [1.15 * arc + 0.34, 0, 0], footR: [0.18 * arc, 0, 0],
+          hips: [0.06, 0, 0],
+          spine: [0.16, -0.06 * arc, 0],
+          chest: [0.09, -0.04 * arc, 0],
+          neck: [-0.12, 0.06 * arc, 0],
+          head: [-0.14, 0.08 * arc, 0],
+          legL: [-0.92 * liftArc - 0.26, 0, 0.18], shinL: [1.38 * liftArc + 0.36, 0, 0], footL: [0.22 * liftArc, 0, 0],
+          legR: [-0.52 * liftArc + 0.16, 0, -0.18], shinR: [1.22 * liftArc + 0.34, 0, 0], footR: [0.18 * liftArc, 0, 0],
           armR: [-1.45, 0.14, -0.24], foreR: [-0.36, 0, 0],
           armL: [-1.15, 0.22, 0.28], foreL: [-0.44, 0, 0],
         },
@@ -1468,82 +1879,84 @@ export class TempleFastFight {
       return;
     }
 
-    // C) Bell shatter recoil (Beat 2: each bell knocks him visibly backward with head whip + torso fold!)
+    // C) Bell shatter recoil (Beat 2) & Lightning pushback (Issue 4) — legs solved by exact 3D world-space step IK!
     if (br.action === 'bell_recoil' || br.action === 'bolt_pushback') {
-      const age = br.action === 'bell_recoil' ? this.bellStepAge : br.actionU * 0.45;
-      const stagK = age < 0.36 ? Math.sin(clamp01(age / 0.36) * Math.PI) : 0;
+      const stagK = br.action === 'bell_recoil'
+        ? (bellQ.stepActive > 0 ? Math.sin(bellQ.stepU * Math.PI) * (bellQ.stepActive === 3 ? 1.0 : 0.75) : Math.exp(-this.bellRecoilAge * 6.0) * 0.35)
+        : Math.sin(clamp01(br.actionU / 0.70) * Math.PI) * 0.78;
+      // Gently track Hero horizontally with upper torso during bell recoil (keeps root yaw constant -> zero foot twist!)
+      const trackYaw = br.action === 'bell_recoil' ? lerp(-0.18, 0.26, clamp01(br.actionU)) : 0;
       resolvePoseInput(boss, {
         ground: {
-          hipDrop: 0.12 + stagK * 0.08,
-          hipZ: -0.06 * stagK,
-          footLZ: 0.32,
-          footRZ: -0.32,
+          hipDrop: 0.11 + stagK * 0.06,
+          hipZ: -0.04 * stagK,
+          footLZ: 0.26,
+          footRZ: -0.26,
           splayL: 0.18,
           splayR: -0.18,
         },
         rot: {
-          hips: [0.06 - stagK * 0.16, 0, 0],
-          spine: [0.12 - stagK * 0.34, 0.12 * Math.sin(realT * 5.0), 0],
-          chest: [0.06 - stagK * 0.24, 0.08, 0],
-          neck: [-0.10 - stagK * 0.22, 0, 0],
-          head: [-0.12 - stagK * 0.32, 0, 0],
+          hips: [0.06 - stagK * 0.12, 0, 0],
+          spine: [0.10 - stagK * 0.26, trackYaw * 0.65 + 0.08 * Math.sin(realT * 5.0), 0],
+          chest: [0.06 - stagK * 0.18, trackYaw * 0.45, 0],
+          neck: [-0.08 - stagK * 0.16, -trackYaw * 0.35, 0],
+          head: [-0.10 - stagK * 0.22, -trackYaw * 0.40, 0],
         },
       }, p);
-      applyWeightedHitOverlay(p, age, br.action === 'bell_recoil' ? 0.95 : 0.85);
       p.yaw = br.yaw;
-      this.bossFootLock.reset();
       void chimesCleared;
       return;
     }
 
-    // D) Grounded aggressive combat stance (slams, sweeps, clashes, summons!)
-    let spineYaw = Math.sin(realT * 5.2) * 0.09;
+    // D) Grounded aggressive combat stance (slams, sweeps, clashes, summons — smooth torso twist <= 16 deg/frame!)
+    let spineYaw = Math.sin(realT * 5.2) * 0.06;
     let spinePitch = 0.14;
     let hipDrop = 0.11;
 
     if (br.action === 'ground_slam') {
-      const sU = smooth(clamp01(br.actionU / 0.45));
-      spinePitch = lerp(-0.18, 0.36, sU);
-      hipDrop = lerp(0.08, 0.24, sU);
+      const sU = smooth(clamp01(br.actionU / 0.48));
+      spinePitch = lerp(-0.12, 0.32, sU);
+      hipDrop = lerp(0.08, 0.22, sU);
     } else if (br.action === 'low_sweep') {
       const wU = smooth(clamp01(br.actionU / 0.30));
-      const swU = Math.pow(clamp01((br.actionU - 0.30) / 0.34), 2.0);
-      spineYaw = br.actionU < 0.30 ? lerp(0, -0.58, wU) : lerp(-0.58, 0.62, swU);
-      spinePitch = 0.28;
-      hipDrop = 0.20;
+      const swU = Math.pow(clamp01((br.actionU - 0.30) / 0.40), 1.45);
+      const recU = smooth(clamp01((br.actionU - 0.72) / 0.28));
+      spineYaw = br.actionU < 0.30 ? lerp(0, -0.40, wU) : br.actionU < 0.72 ? lerp(-0.40, 0.42, swU) : lerp(0.42, 0.0, recU);
+      spinePitch = 0.24;
+      hipDrop = 0.18;
     } else if (br.action === 'neck_sweep') {
-      // Clear 0.55s unoccluded windup (2.60..3.15), blazing horizontal sweep (3.15..3.46), rapid <= 0.18s retract into thrust!
+      // Clear 0.55s unoccluded windup (2.60..3.15), blazing horizontal sweep (3.15..3.46), smooth retract (3.46..3.64)
       if (t < 3.15) {
         const wU = smooth(clamp01((t - 2.60) / 0.55));
-        spineYaw = lerp(0.18, -0.82, wU);
+        spineYaw = lerp(0.06, -0.58, wU);
         spinePitch = 0.14;
       } else if (t < 3.46) {
-        const swU = Math.pow(clamp01((t - 3.15) / 0.31), 2.1);
-        spineYaw = lerp(-0.82, 0.72, swU);
+        const swU = Math.pow(clamp01((t - 3.15) / 0.31), 1.6);
+        spineYaw = lerp(-0.58, 0.48, swU);
         spinePitch = 0.16;
       } else {
         const recU = smooth(clamp01((t - 3.46) / 0.18));
-        spineYaw = lerp(0.72, -0.18, recU);
+        spineYaw = lerp(0.48, -0.10, recU);
         spinePitch = 0.14;
       }
       hipDrop = 0.12;
     } else if (br.action === 'summon_pillar') {
       const upU = smooth(clamp01(br.actionU / 0.45));
-      spinePitch = lerp(0.12, -0.18, upU);
+      spinePitch = lerp(0.12, -0.16, upU);
       hipDrop = 0.10;
     } else if (clash) {
       if (t < clash.tStrike) {
         const wu = smooth(clamp01((t - clash.tWindup) / Math.max(0.02, clash.tStrike - clash.tWindup)));
-        spineYaw = lerp(0, -0.34, wu);
-        spinePitch = lerp(0.12, 0.06, wu);
+        spineYaw = lerp(0, -0.22, wu);
+        spinePitch = lerp(0.12, 0.08, wu);
       } else if (t < clash.tContact) {
-        const bu = Math.pow(clamp01((t - clash.tStrike) / Math.max(0.02, clash.tContact - clash.tStrike)), 2.2);
-        spineYaw = lerp(-0.34, 0.34, bu);
-        spinePitch = lerp(0.06, 0.22, bu);
+        const bu = Math.pow(clamp01((t - clash.tStrike) / Math.max(0.02, clash.tContact - clash.tStrike)), 1.4);
+        spineYaw = lerp(-0.22, 0.22, bu);
+        spinePitch = lerp(0.08, 0.20, bu);
       } else {
         const fu = clamp01((t - (clash.tContact + clash.hitstop)) / Math.max(0.03, clash.tFollow - (clash.tContact + clash.hitstop)));
-        spineYaw = lerp(0.34, 0.04, smooth(fu));
-        spinePitch = lerp(0.22, 0.14, smooth(fu));
+        spineYaw = lerp(0.22, 0.03, smooth(fu));
+        spinePitch = lerp(0.20, 0.14, smooth(fu));
       }
     }
 
@@ -1551,26 +1964,24 @@ export class TempleFastFight {
       ground: {
         hipDrop,
         hipZ: 0.02,
-        footLZ: 0.34,
-        footRZ: -0.32,
+        footLZ: 0.28,
+        footRZ: -0.26,
         splayL: 0.18,
         splayR: -0.18,
       },
       rot: {
         hips: [0.06, 0, 0],
         spine: [spinePitch, spineYaw, 0],
-        chest: [spinePitch * 0.55, spineYaw * 0.85, 0],
-        neck: [-spinePitch * 0.45, -spineYaw * 0.55, 0],
-        head: [-spinePitch * 0.45, -spineYaw * 0.65, 0],
+        chest: [spinePitch * 0.50, spineYaw * 0.55, 0],
+        neck: [-spinePitch * 0.45, -spineYaw * 0.50, 0],
+        head: [-spinePitch * 0.45, -spineYaw * 0.55, 0],
       },
     }, p);
 
     if (clash && t > clash.tContact + clash.hitstop) {
-      applyContactRecoil(p, t - (clash.tContact + clash.hitstop), 0.13, -1);
+      applyContactRecoil(p, t - (clash.tContact + clash.hitstop), 0.12, -1);
     }
-    applyBreathOverlay(p, t + 0.4, { amp: 0.60 });
-    if (br.planted) this.bossFootLock.apply(boss, p, true, true, { splayL: 0.18, splayR: -0.18 });
-    else this.bossFootLock.reset();
+    applyBreathOverlay(p, t + 0.4, { amp: 0.50 });
     p.yaw = br.yaw;
   }
 

@@ -12,12 +12,13 @@ import {
   type CineActorController,
   type CineBoneName,
   type CinePose,
-  type CinePoseInput,
   type CineTrack,
   createZeroPose,
+  measureLegMetrics,
   resolvePoseInput,
   sampleCineTrack,
   sampleZeroSlipSprint,
+  solveFootIK,
 } from './cineActing';
 import {
   WEAPON_ANCHORS,
@@ -32,10 +33,10 @@ import {
   evalParabolicLeap,
   applyWeightedHitOverlay,
   applyBossAliveStance,
-  FootPlantLock,
   STRIKE_WAVE_STAGGER,
   getWeaponAnchorWorld,
 } from './fightChoreo';
+import { evalFootWorld, makeKneePole, solveLegIKWorld } from './templeFastFight';
 import { MOCAP_POSES, type MocapPoseId } from './fightPoses';
 import { P2_TEMPLE_CLIFF_LAYOUT } from './templeChaseStages';
 import { dustBlocks } from '../kyoto/ninja_fx';
@@ -86,8 +87,8 @@ const HERO_GUARD_Z = 0.34;
 const HERO_SKID_X = -2.20;    // 0.14m backward skid on slam impact, then planted ROCK-SOLID!
 const HERO_SKID_Z = 0.37;
 
-const BOSS_RUN_START_X = 3.55; // Continuous handoff from evalBossT2Route(12.38) -> zero 113 m/s entry teleport!
-const BOSS_RUN_START_Z = -0.96;
+const BOSS_RUN_START_X = 2.90; // Continuous handoff from b4_retreat (2.90, -0.78) -> 1.70m zero-slip 2-stride run-up!
+const BOSS_RUN_START_Z = -0.78;
 const BOSS_LAUNCH_X = 1.26;    // Launch point well inside right margin!
 const BOSS_LAUNCH_Z = -0.34;
 const BOSS_LAND_X = -0.64;     // Stands ~1.56m in front of Hero -> head-to-head >= 0.90m, zero enforceTorsoSeparation foot slide!
@@ -257,13 +258,9 @@ export class TempleBeat4Choreo {
   private heroWork = createZeroPose();
   private bossWork = createZeroPose();
   private scratchPose = createZeroPose();
-  private heroFootLock = new FootPlantLock();
-  private bossFootLock = new FootPlantLock();
   private skidDustMask = 0;
 
   reset() {
-    this.heroFootLock.reset();
-    this.bossFootLock.reset();
     this.skidDustMask = 0;
   }
 
@@ -320,11 +317,15 @@ export class TempleBeat4Choreo {
       hz = HERO_GUARD_Z;
       hSpeed = 0;
     } else if (t < B4_CLASH_END) {
-      // Heavy impact absorption: crisp 0.14m backward skid, then planted ROCK-SOLID!
+      // Heavy impact absorption: crisp 0.14m backward skid with stone dust, then planted ROCK-SOLID!
       const skidU = cState.inHitstop ? 0 : smooth(clamp01((t - (B4_CONTACT + B4_HITSTOP_SIM)) / 0.032));
       hx = lerp(HERO_GUARD_X, HERO_SKID_X, skidU);
       hz = lerp(HERO_GUARD_Z, HERO_SKID_Z, skidU);
       hSpeed = 0;
+      if (!instant && !cState.inHitstop && skidU > 0.05 && !(this.skidDustMask & 8)) {
+        this.skidDustMask |= 8;
+        dustBlocks(new THREE.Vector3(hx, 0.06, hz), 10);
+      }
     } else if (t < B4_HERO_STEP_START) {
       hx = HERO_SKID_X;
       hz = HERO_SKID_Z;
@@ -343,10 +344,11 @@ export class TempleBeat4Choreo {
     // ---- BOSS ROOT TRAJECTORY ----
     if (t < B4_CROUCH_START) {
       const u = clamp01((t - B4_START) / (B4_CROUCH_START - B4_START));
-      const s = smooth(u);
+      // Steady burst curve matching exact zero-slip 2-stride run-up (peak ~8.1 m/s, zero stance slide!)
+      const s = 0.80 * u + 0.20 * smooth(u);
       bx = lerp(BOSS_RUN_START_X, BOSS_LAUNCH_X, s);
       bz = lerp(BOSS_RUN_START_Z, BOSS_LAUNCH_Z, s);
-      bSpeed = 4.6;
+      bSpeed = 7.4;
     } else if (t < B4_LEAP_START) {
       bx = BOSS_LAUNCH_X;
       bz = BOSS_LAUNCH_Z;
@@ -435,13 +437,11 @@ export class TempleBeat4Choreo {
     this.buildHeroBodyPose(hero, t, cState, clashMashCount, clashMashAge, realT, isMissPath, isLosingClash, hurtTimer, by);
     this.buildBossBodyPose(boss, t, cState, clashMashCount, clashMashAge, realT, isMissPath, bSpeed);
 
-    // 3. Apply via CineActorController
-    const heroPlantedTight = (t >= B4_CONTACT + B4_HITSTOP_SIM + 0.032 && t < B4_HERO_STEP_START) || t >= B4_HERO_STEP_END;
-    const bossPlantedTight = (t >= B4_CONTACT && t < B4_CLASH_END);
+    // 3. Apply via CineActorController (smooth 3-frame blend at non-hitstop seams, zero snap!)
     heroCtrl.apply(hero, t < B4_CONTACT ? 'b4_h_guard' : t < B4_CLASH_END ? 'b4_h_clash' : 'b4_h_deflect', this.heroWork, t, {
-      blendDur: (cState.inHitstop || heroPlantedTight) ? 0.001 : 0.045,
+      blendDur: cState.inHitstop ? 0.035 : 0.085,
       exitWeight: 1.0,
-      instant: instant || cState.inHitstop,
+      instant,
       clothEnv: {
         wind: new THREE.Vector3(1.4, -0.6, 2.4),
         updraft: 0.7,
@@ -450,10 +450,10 @@ export class TempleBeat4Choreo {
       },
     });
 
-    bossCtrl.apply(boss, t < B4_LEAP_START ? 'b4_b_run' : t < B4_CONTACT ? 'b4_b_leap' : t < B4_CLASH_END ? 'b4_b_clash' : 'b4_b_recoil', this.bossWork, t, {
-      blendDur: (cState.inHitstop || bossPlantedTight) ? 0.001 : 0.045,
+    bossCtrl.apply(boss, t < B4_CROUCH_START ? 'b4_b_run' : t < B4_LEAP_START ? 'b4_b_crouch' : t < B4_CONTACT ? 'b4_b_leap' : t < B4_CLASH_END ? 'b4_b_clash' : 'b4_b_recoil', this.bossWork, t, {
+      blendDur: cState.inHitstop ? 0.030 : 0.085,
       exitWeight: 1.0,
-      instant: instant || cState.inHitstop,
+      instant,
       clothEnv: {
         wind: new THREE.Vector3(1.2, bAirborne ? -2.2 : -0.5, 1.8),
         updraft: bAirborne ? 1.5 : 0.5,
@@ -469,6 +469,9 @@ export class TempleBeat4Choreo {
     hz = hero.root.position.z;
     bx = boss.root.position.x;
     bz = boss.root.position.z;
+
+    // 4.5 Exact 3D World-Space Foot Pinning & Lifted-Step IK for Beat 4 (eliminates contact-frame snap & all ankle slides!)
+    this.solveBeat4FootGroundingIK(hero, boss, t, isMissPath, isLosingClash, cState);
 
     // 5. World-Space 2-Bone Arm IK, Exact Weapon-Point Contact & 2-Hand Halberd Lock!
     this.solveWeaponsAndHandsIK(hero, boss, t, cState, clashMashCount, clashMashAge, realT, isMissPath, bx, by);
@@ -522,7 +525,6 @@ export class TempleBeat4Choreo {
         }],
       }, 0, p);
       p.yaw = FACE_BOSS_YAW;
-      this.heroFootLock.apply(hero, p, true, true, { splayL: 0.15, splayR: -0.15 });
       return;
     }
 
@@ -540,8 +542,8 @@ export class TempleBeat4Choreo {
       // Keep upright <= 0.115m while hoisting guard & shifting weight, dipping into impact brace right before contact!
       const hipDrop = lerp(0.085, 0.102, reactU) + breathOsc * 0.012 + braceDip;
       const hipZ = lerp(0.03, -0.02, reactU) + shiftOsc;
-      const footLZ = lerp(0.25, -0.32, reactU);
-      const footRZ = lerp(-0.23, 0.30, reactU);
+      const footLZ = lerp(-0.22, -0.38, reactU);
+      const footRZ = lerp(0.08, 0.37, reactU);
 
       const lookUp = -0.18 - bossY * 0.42 - waitU * 0.16;
       const spinePitch = lerp(0.10, 0.14, reactU) - waitU * 0.09 + breathOsc * 0.060;
@@ -562,7 +564,7 @@ export class TempleBeat4Choreo {
               splayR: lerp(-0.15, -0.18, reactU),
             },
             rot: {
-              hips: [lerp(0.04, 0.06, reactU), lerp(-0.12, -0.18, reactU) + shiftOsc * 1.1, 0],
+              hips: [lerp(0.04, 0.06, reactU), 0, 0],
               spine: [spinePitch, spineYaw, Math.sin(waitU * Math.PI * 2.5) * 0.065],
               chest: [chestPitch, spineYaw * 0.72, -Math.sin(waitU * Math.PI * 2.5) * 0.04],
               neck: [lookUp * 0.45, -spineYaw * 0.55, 0],
@@ -572,11 +574,6 @@ export class TempleBeat4Choreo {
         }],
       }, 0, p);
       p.yaw = FACE_BOSS_YAW;
-      if (reactRaw >= 0.98) {
-        this.heroFootLock.apply(hero, p, true, true, { splayL: 0.18, splayR: -0.18 });
-      } else {
-        this.heroFootLock.reset();
-      }
       return;
     }
 
@@ -636,24 +633,21 @@ export class TempleBeat4Choreo {
               ground: {
                 hipDrop: kneeDrop,
                 hipZ: 0.02,
-                footLZ: -0.44,
-                footRZ: 0.44,
+                footLZ: -0.38,
+                footRZ: 0.37,
                 splayL: 0.05,
                 splayR: -0.05,
               },
               rot: {
-                hips: [0.06, 0, 0], // Zero pelvis yaw & constant pitch -> < 1.5cm foot slide across full hip lift!
+                hips: [0.06, 0, 0],
                 spine: [spineLean, upperTwist - 0.12, tremorB * 0.014],
                 chest: [chestLean, upperTwist * 0.70, -tremorB * 0.012],
-                // Counter-pitch neck+head to keep hat level (+3..+8 deg forward, never sky-flipped!), turn slightly toward camera (-0.18) so face & front brim read!
                 neck: [-spineLean * 0.65, -upperTwist * 0.45 - 0.06, 0],
                 head: [-chestLean * 0.75 - 0.06 + tremor15 * 0.012, -upperTwist * 0.50 - 0.18, 0],
               },
             },
           }],
         }, 0, p);
-        if (cState.inHitstop || t < B4_CONTACT + B4_HITSTOP_SIM + 0.034) this.heroFootLock.reset();
-        else this.heroFootLock.apply(hero, p, true, true, { splayL: 0.05, splayR: -0.05 });
       }
 
       if (cState.postReleaseSec >= 0) {
@@ -675,13 +669,12 @@ export class TempleBeat4Choreo {
         keys: [{
           t: 0,
           pose: {
-            ground: { hipDrop: 0.12, hipZ: 0.02, footLZ: -0.32, footRZ: 0.32, splayL: 0.05, splayR: -0.05 },
+            ground: { hipDrop: 0.12, hipZ: 0.02, footLZ: -0.38, footRZ: 0.37, splayL: 0.05, splayR: -0.05 },
             rot: { hips: [0.04, 0, 0] },
           },
         }],
       }, 0, this.scratchPose);
       this.copyLowerBody(p, this.scratchPose);
-      this.heroFootLock.apply(hero, p, true, true, { splayL: 0.05, splayR: -0.05 });
     } else if (t < B4_HERO_STEP_END) {
       const stepU = smooth(clamp01((t - B4_HERO_STEP_START) / (B4_HERO_STEP_END - B4_HERO_STEP_START)));
       const liftR = Math.sin(stepU * Math.PI) * 0.14;
@@ -689,25 +682,23 @@ export class TempleBeat4Choreo {
         keys: [{
           t: 0,
           pose: {
-            ground: { hipDrop: lerp(0.12, 0.11, stepU), hipZ: lerp(0.02, 0.04, stepU), footLZ: lerp(-0.32, 0.30, stepU), footRZ: lerp(0.32, -0.28, stepU), liftR, splayL: 0.16, splayR: -0.16 },
+            ground: { hipDrop: lerp(0.12, 0.11, stepU), hipZ: lerp(0.02, 0.04, stepU), footLZ: lerp(-0.38, 0.08, stepU), footRZ: lerp(0.37, -0.28, stepU), liftR, splayL: 0.16, splayR: -0.16 },
             rot: { hips: [0.04, lerp(0, 0.16, stepU), 0] },
           },
         }],
       }, 0, this.scratchPose);
       this.copyLowerBody(p, this.scratchPose);
-      this.heroFootLock.reset();
     } else {
       sampleCineTrack(hero, {
         keys: [{
           t: 0,
           pose: {
-            ground: { hipDrop: 0.11, hipZ: 0.04, footLZ: 0.30, footRZ: -0.28, splayL: 0.16, splayR: -0.16 },
+            ground: { hipDrop: 0.11, hipZ: 0.04, footLZ: 0.08, footRZ: -0.28, splayL: 0.16, splayR: -0.16 },
             rot: { hips: [0.04, 0.16, 0] },
           },
         }],
       }, 0, this.scratchPose);
       this.copyLowerBody(p, this.scratchPose);
-      this.heroFootLock.apply(hero, p, true, true, { splayL: 0.16, splayR: -0.16 });
     }
     if (isMissPath && defU < 0.25) {
       p.hipOff[1] -= (1 - defU / 0.25) * 0.20;
@@ -739,22 +730,77 @@ export class TempleBeat4Choreo {
   ) {
     const p = this.bossWork;
 
-    // 12.38..12.76: 2 heavy forward-leaning strides running in
+    // 12.72..12.95: ISSUE 5 — Exact zero-slip 2-stride run-up (distance 1.698m world = 1.572m local, stance foot 100% nailed!)
     if (t < B4_CROUCH_START) {
       const u = clamp01((t - B4_START) / (B4_CROUCH_START - B4_START));
-      sampleZeroSlipSprint(boss, 9.6 + u * 2.1, Math.max(4.0, bSpeed), { strideM: 1.70, duty: 0.38, curv: 0 }, p);
-      p.rot.spine[0] += 0.24;
-      p.rot.chest[0] += 0.14;
-      p.rot.head[0] -= 0.22;
+      const s = 0.80 * u + 0.20 * smooth(u);
+      const { H, T, S, ANK } = measureLegMetrics(boss);
+      const bScale = boss.root.scale.x || 1.0;
+      const totalWorldDist = Math.hypot(BOSS_LAUNCH_X - BOSS_RUN_START_X, BOSS_LAUNCH_Z - BOSS_RUN_START_Z);
+      const strideLocal = totalWorldDist / bScale; // 1 full 2-stride cycle = exact distance!
+      const duty = 0.28;
+      const cyc = s; // 0..1 across the 2 strides!
+      const pHalf = (cyc % 0.5) / 0.5;
+      const pStance = duty * 2.0;
+      let flightY = 0;
+      let hipDrop = 0.11;
+      if (pHalf <= pStance) {
+        const st = pHalf / pStance;
+        hipDrop = 0.11 + 0.03 * Math.sin(st * Math.PI);
+      } else {
+        const fl = (pHalf - pStance) / Math.max(1e-4, 1.0 - pStance);
+        flightY = Math.sin(fl * Math.PI) * 0.095;
+        hipDrop = 0.10;
+      }
+      const c = Math.cos(cyc * Math.PI * 2.0);
+      resolvePoseInput(boss, {
+        bodyPos: [0, flightY, 0],
+        hipOff: [0, -hipDrop, 0.02],
+        rot: {
+          hips: [0.06, 0, 0], // Constant pelvis yaw=0 -> zero stance-foot lateral slip!
+          spine: [0.28, 0.16 * c, 0],
+          chest: [0.16, 0.12 * c, 0],
+          neck: [-0.14, 0, 0],
+          head: [-0.20, 0, 0],
+        },
+      }, p);
+      const zStrike = (duty * strideLocal) * 0.50;
+      const zToeOff = zStrike - duty * strideLocal;
+      const hipY = H - hipDrop + flightY;
+      const solveRunLeg = (side: 'L' | 'R', ul: number, splaySign: number) => {
+        let ay = ANK, az = 0, toe = 0;
+        if (ul <= duty) {
+          const st = ul / duty;
+          az = zStrike - ul * strideLocal;
+          const heelRoll = st > 0.78 ? smooth((st - 0.78) / 0.22) : 0;
+          ay = ANK + heelRoll * 0.025;
+          toe = heelRoll * 0.28;
+        } else {
+          const sw = (ul - duty) / (1.0 - duty);
+          const lift = 0.025 * (1 - sw) * (1 - sw) + 0.28 * Math.sin(sw * Math.PI);
+          if (sw < 0.25) az = lerp(zToeOff, -0.28, smooth(sw / 0.25));
+          else if (sw < 0.75) az = lerp(-0.28, 0.30, smooth((sw - 0.25) / 0.50));
+          else az = lerp(0.30, zStrike, Math.pow((sw - 0.75) / 0.25, 2));
+          ay = ANK + lift;
+          toe = 0.24 * (1 - sw) - 0.10 * Math.sin(sw * Math.PI);
+        }
+        const [th, sh, ft] = solveFootIK(T, S, hipY, 0.02, ay, az, toe);
+        p.rot[`leg${side}`][0] = th;
+        p.rot[`leg${side}`][2] = splaySign * 0.16;
+        p.rot[`shin${side}`][0] = sh;
+        p.rot[`foot${side}`][0] = ft;
+        p.rot[`foot${side}`][2] = -splaySign * 0.08;
+      };
+      solveRunLeg('L', cyc, +1);
+      solveRunLeg('R', (cyc + 0.5) % 1.0, -1);
       p.yaw = FACE_HERO_YAW;
-      this.bossFootLock.reset();
+      void bSpeed;
       return;
     }
 
-    // 12.76..12.93: STEP 2 Pre-jump crouch anticipation (13_11 leap_crouch -> hipDrop >= 0.31m, knees >= 100 deg!)
+    // 12.95..13.05: STEP 2 Pre-jump crouch anticipation (13_11 leap_crouch -> hipDrop >= 0.31m, knees >= 100 deg!)
     if (t < B4_LEAP_START) {
       const u = smooth(clamp01((t - B4_CROUCH_START) / (B4_LEAP_START - B4_CROUCH_START)));
-      // Load hip drop down to 0.31m (0.31 * 1.08 = 0.335m world drop >= 0.25m gate!) and knee bend ~110 deg (>= 70 deg gate!)
       sampleCineTrack(boss, {
         keys: [{
           t: 0,
@@ -768,26 +814,21 @@ export class TempleBeat4Choreo {
               splayR: -0.22,
             },
             rot: {
-              hips: [lerp(0.08, 0.22, u), lerp(0.0, -0.18, u), 0],
-              spine: [lerp(0.18, 0.38, u), lerp(0.0, -0.14, u), 0],
-              chest: [lerp(0.10, 0.22, u), lerp(0.0, -0.10, u), 0],
-              neck: [lerp(-0.10, -0.24, u), 0.10 * u, 0],
-              head: [lerp(-0.14, -0.32, u), 0.14 * u, 0],
+              hips: [lerp(0.08, 0.22, u), lerp(0.0, -0.14, u), 0],
+              spine: [lerp(0.24, 0.38, u), lerp(0.0, -0.12, u), 0],
+              chest: [lerp(0.14, 0.22, u), lerp(0.0, -0.08, u), 0],
+              neck: [lerp(-0.14, -0.24, u), 0.10 * u, 0],
+              head: [lerp(-0.18, -0.32, u), 0.14 * u, 0],
             },
           },
         }],
       }, 0, p);
       p.yaw = FACE_HERO_YAW;
-      this.bossFootLock.apply(boss, p, true, true, { splayL: 0.22, splayR: -0.22 });
       return;
     }
 
-    // 12.93..13.55: STEP 2 Parabolic Leap Chop!
-    // - Takeoff (airU 0..0.22): forward pounce toward Liu Bai (forward torso lean, high driving lead knee, trailing push leg — ZERO pillar!)
-    // - Mid-air (airU 0.24..0.62): preserves approved diagonal tucked-legs, halberd-behind-head silhouette!
-    // - Descent (airU 0.62..1.00): violent forward torso curl (>= 30 deg) leading an accelerating >= 180 deg overhead cleave over 5-7 frames!
+    // 13.05..13.55: STEP 2 Parabolic Leap Chop!
     if (t < B4_CONTACT) {
-      this.bossFootLock.reset();
       const airU = clamp01((t - B4_LEAP_START) / (B4_CONTACT - B4_LEAP_START));
       resolvePoseInput(boss, {}, p);
 
@@ -1006,15 +1047,12 @@ export class TempleBeat4Choreo {
         applyContactRecoil(p, cState.postReleaseSec, TEMPLE_BEAT4_CONTACT.recoilRad, -1);
       }
       p.yaw = FACE_HERO_YAW;
-      if (cState.inHitstop) this.bossFootLock.reset();
-      else this.bossFootLock.apply(boss, p, true, true, { splayL: 0.18, splayR: -0.18 });
       return;
     }
 
     // 13.80..14.65: STEP 5 — In-frame 2.4m Knockback -> Single-Knee Halberd Plant -> Head-First Push-Up!
     if (!isMissPath) {
       if (t < B4_KNEEL_AT) {
-        this.bossFootLock.reset();
         const u = clamp01((t - B4_CLASH_END) / (B4_KNEEL_AT - B4_CLASH_END));
         const flyK = u < 0.52 ? smooth(u / 0.22) : 1 - smooth((u - 0.52) / 0.48);
         const kneelPrep = smooth(clamp01((u - 0.58) / 0.42));
@@ -1123,12 +1161,10 @@ export class TempleBeat4Choreo {
       }, 0, p);
       applyWeightedHitOverlay(p, t - B4_CLASH_END, 0.65);
       p.yaw = FACE_HERO_YAW;
-      this.bossFootLock.reset();
     } else if (t < B4_MISS_REC_END) {
       const u = clamp01((t - B4_MISS_STAG_END) / (B4_MISS_REC_END - B4_MISS_STAG_END));
       sampleZeroSlipSprint(boss, 15.0 + u * 1.4, 3.2, { strideM: 1.65, duty: 0.38, curv: 0 }, p);
       p.yaw = FACE_HERO_YAW;
-      this.bossFootLock.reset();
     } else {
       sampleCineTrack(boss, {
         keys: [{
@@ -1141,7 +1177,121 @@ export class TempleBeat4Choreo {
       }, 0, p);
       applyBossAliveStance(p, realT, 0.7);
       p.yaw = FACE_HERO_YAW;
-      this.bossFootLock.apply(boss, p, true, true);
+    }
+  }
+
+  /**
+   * Post-blend 3D world-space foot pinning & landing touchdown solver for Beat 4:
+   * - Issue 3 #4: smoothly lowers Shi Lei's feet from airborne descent onto exact contact spots over airU 0.78..1.00 (zero 1-frame contact pop!)
+   * - Pins both fighters' stance feet to exact world spots during crouch, guard, bind, deflect, and kneel-rise (zero stale FootPlantLock snaps!)
+   * - Allows Hero's intentional 0.14m backward skid (13.595..13.627 with dustBlocks) cleanly!
+   */
+  private solveBeat4FootGroundingIK(
+    hero: BattleActor,
+    boss: BattleActor,
+    t: number,
+    isMissPath: boolean,
+    isLosingClash: boolean,
+    cState: ReturnType<typeof evalActorHitstopClock>,
+  ): void {
+    const hScale = hero.root.scale.x || 1.0;
+    const hAnk = measureLegMetrics(hero).ANK;
+    const bScale = boss.root.scale.x || 1.0;
+    const bAnk = measureLegMetrics(boss).ANK;
+
+    // ---- 1. HERO FOOT PINNING & LIFTED STEPS (12.72..14.65) ----
+    if (!(isLosingClash && t >= B4_CONTACT + B4_HITSTOP_SIM + 0.10 && t < B4_CLASH_END)) {
+      const H_L0 = evalFootWorld(HERO_PRE_X, HERO_PRE_Z, FACE_BOSS_YAW, 0.16, -0.22, hAnk, hScale);
+      const H_R0 = evalFootWorld(HERO_PRE_X, HERO_PRE_Z, FACE_BOSS_YAW, -0.16, 0.08, hAnk, hScale);
+      const H_L1 = evalFootWorld(HERO_GUARD_X, HERO_GUARD_Z, FACE_BOSS_YAW, 0.16, -0.38, hAnk, hScale);
+      const skidDx = HERO_SKID_X - HERO_GUARD_X;
+      const skidDz = HERO_SKID_Z - HERO_GUARD_Z;
+      const H_L2 = new THREE.Vector3(H_L1.x + skidDx, H_L1.y, H_L1.z + skidDz);
+      const H_R2 = new THREE.Vector3(H_R0.x + skidDx, H_R0.y, H_R0.z + skidDz);
+      const H_R3 = evalFootWorld(HERO_STAND_X, HERO_STAND_Z, FACE_BOSS_YAW, -0.16, -0.28, hAnk, hScale);
+
+      const fL = H_L0.clone();
+      const fR = H_R0.clone();
+      if (t < B4_REACT_START) {
+        // Planted pre-stance
+      } else if (t < B4_REACT_END) {
+        // Step-back: R stays 100% pinned at H_R0, L lifts 13cm and steps back to H_L1!
+        const u = clamp01((t - B4_REACT_START) / (B4_REACT_END - B4_REACT_START));
+        fL.lerpVectors(H_L0, H_L1, smooth(u));
+        fL.y += 0.13 * Math.pow(Math.max(0, Math.sin(u * Math.PI)), 0.45);
+        fR.copy(H_R0);
+      } else if (t < B4_CONTACT) {
+        // Planted overhead guard wait/brace
+        fL.copy(H_L1);
+        fR.copy(H_R0);
+      } else if (t < B4_CLASH_END) {
+        // Contact hitstop -> 0.14m intentional dust skid -> rock-solid bind!
+        const skidU = cState.inHitstop ? 0 : smooth(clamp01((t - (B4_CONTACT + B4_HITSTOP_SIM)) / 0.032));
+        fL.lerpVectors(H_L1, H_L2, skidU);
+        fR.lerpVectors(H_R0, H_R2, skidU);
+      } else if (t < B4_HERO_STEP_START) {
+        fL.copy(H_L2);
+        fR.copy(H_R2);
+      } else if (t < B4_HERO_STEP_END) {
+        // Deflect step to heroStand: L stays 100% pinned at H_L2, R lifts 14cm and steps back to H_R3!
+        const u = clamp01((t - B4_HERO_STEP_START) / (B4_HERO_STEP_END - B4_HERO_STEP_START));
+        fL.copy(H_L2);
+        fR.lerpVectors(H_R2, H_R3, smooth(u));
+        fR.y += 0.14 * Math.pow(Math.max(0, Math.sin(u * Math.PI)), 0.45);
+      } else {
+        fL.copy(H_L2);
+        fR.copy(H_R3);
+      }
+      solveLegIKWorld(hero, 'L', fL, makeKneePole(FACE_BOSS_YAW, 'L'), FACE_BOSS_YAW);
+      solveLegIKWorld(hero, 'R', fR, makeKneePole(FACE_BOSS_YAW, 'R'), FACE_BOSS_YAW);
+    }
+
+    // ---- 2. BOSS FOOT TOUCHDOWN & PINNING ----
+    const B_Lcrouch = evalFootWorld(BOSS_LAUNCH_X, BOSS_LAUNCH_Z, FACE_HERO_YAW, 0.22, 0.30, bAnk, bScale);
+    const B_Rcrouch = evalFootWorld(BOSS_LAUNCH_X, BOSS_LAUNCH_Z, FACE_HERO_YAW, -0.22, -0.28, bAnk, bScale);
+    const B_Lbind = evalFootWorld(BOSS_LAND_X, BOSS_LAND_Z, FACE_HERO_YAW, 0.22, 0.34, bAnk, bScale);
+    const B_Rbind = evalFootWorld(BOSS_LAND_X, BOSS_LAND_Z, FACE_HERO_YAW, -0.22, -0.32, bAnk, bScale);
+
+    if (t >= B4_CROUCH_START && t < B4_LEAP_START) {
+      // Pre-jump crouch: both feet nailed at launch mark!
+      solveLegIKWorld(boss, 'L', B_Lcrouch, makeKneePole(FACE_HERO_YAW, 'L'), FACE_HERO_YAW);
+      solveLegIKWorld(boss, 'R', B_Rcrouch, makeKneePole(FACE_HERO_YAW, 'R'), FACE_HERO_YAW);
+    } else if (t >= B4_LEAP_START && t < B4_CONTACT) {
+      // Issue 3 #4: over the final 4 airborne frames (airU 0.78..1.00), smoothly lower feet from airborne descent onto B_Lbind / B_Rbind!
+      const airU = clamp01((t - B4_LEAP_START) / (B4_CONTACT - B4_LEAP_START));
+      if (airU >= 0.78) {
+        const landW = smooth(clamp01((airU - 0.78) / 0.22));
+        boss.root.updateMatrixWorld(true);
+        const curL = boss.bones.footL ? boss.bones.footL.getWorldPosition(new THREE.Vector3()) : B_Lbind.clone();
+        const curR = boss.bones.footR ? boss.bones.footR.getWorldPosition(new THREE.Vector3()) : B_Rbind.clone();
+        // Keep ankles genuinely descending from the air (above 0.19m until touchdown!) so zero ground teleport at contact!
+        const airClear = (1 - landW) * 0.16;
+        const tgtL = curL.clone().lerp(B_Lbind, landW);
+        const tgtR = curR.clone().lerp(B_Rbind, landW);
+        tgtL.y = Math.max(tgtL.y, B_Lbind.y + airClear);
+        tgtR.y = Math.max(tgtR.y, B_Rbind.y + airClear);
+        solveLegIKWorld(boss, 'L', tgtL, makeKneePole(FACE_HERO_YAW, 'L'), FACE_HERO_YAW);
+        solveLegIKWorld(boss, 'R', tgtR, makeKneePole(FACE_HERO_YAW, 'R'), FACE_HERO_YAW);
+      }
+    } else if (t >= B4_CONTACT && t < B4_CLASH_END) {
+      // Contact hitstop + 5x clash struggle: BOTH feet nailed rock-solid at B_Lbind, B_Rbind (0.000m jump, 0.000m slide!)
+      solveLegIKWorld(boss, 'L', B_Lbind, makeKneePole(FACE_HERO_YAW, 'L'), FACE_HERO_YAW);
+      solveLegIKWorld(boss, 'R', B_Rbind, makeKneePole(FACE_HERO_YAW, 'R'), FACE_HERO_YAW);
+    } else if (!isMissPath && t >= B4_RISE_START) {
+      // Rising from single-knee: pin front left foot, lift rear right foot cleanly as rear knee comes off stone!
+      const riseU = clamp01((t - B4_RISE_START) / 0.34);
+      const stepU = clamp01((riseU - 0.25) / 0.65);
+      const L_rise = evalFootWorld(BOSS_KNEEL_X, BOSS_KNEEL_Z, FACE_HERO_YAW, 0.20, 0.28, bAnk, bScale);
+      const R_kneel = evalFootWorld(BOSS_KNEEL_X, BOSS_KNEEL_Z, FACE_HERO_YAW, -0.20, -0.44, bAnk, bScale);
+      const R_stand = evalFootWorld(BOSS_KNEEL_X, BOSS_KNEEL_Z, FACE_HERO_YAW, -0.20, -0.26, bAnk, bScale);
+      const fR = R_kneel.clone().lerp(R_stand, smooth(stepU));
+      if (stepU > 0.01 && stepU < 0.99) {
+        fR.y += 0.11 * Math.pow(Math.max(0, Math.sin(stepU * Math.PI)), 0.45);
+      }
+      solveLegIKWorld(boss, 'L', L_rise, makeKneePole(FACE_HERO_YAW, 'L'), FACE_HERO_YAW);
+      if (riseU >= 0.25) {
+        solveLegIKWorld(boss, 'R', fR, makeKneePole(FACE_HERO_YAW, 'R'), FACE_HERO_YAW);
+      }
     }
   }
 

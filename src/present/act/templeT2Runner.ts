@@ -1611,19 +1611,19 @@ export class TempleT2Runner {
     if (t < T_SHOT3_CLOSE) {
       const u = smooth((t - T_SHOT3_START) / (T_SHOT3_CLOSE - T_SHOT3_START));
       return {
-        base: [lerp(7.90, 4.90, u), lerp(2.58, 2.70, u), lerp(-14.95, -14.35, u)],
-        look: [lerp(-1.10, -4.10, u), lerp(-0.46, -0.56, u), lerp(-12.95, -12.35, u)],
+        base: [lerp(7.65, 4.55, u), lerp(2.58, 2.70, u), lerp(-14.90, -14.25, u)],
+        look: [lerp(-1.35, -4.45, u), lerp(-0.46, -0.56, u), lerp(-12.90, -12.25, u)],
         fov: 53.0,
       };
     }
 
     // Shot 3 (6.15..7.55s): Close-up Beat 2 (飞镖 ×3) — ~28 deg orbit <= 30 deg looking East at 3 bells;
-    //   Hero sprints RIGHT->LEFT across foreground while Shi Lei staggers 3 bold steps further LEFT (ZERO occlusion!).
+    //   Hero sprints RIGHT->LEFT across foreground while Shi Lei takes 3 zero-slip recoil steps further LEFT (ZERO occlusion!).
     if (t < T_SHOT3_WIDE2) {
       const u = smooth((t - T_SHOT3_CLOSE) / (T_SHOT3_WIDE2 - T_SHOT3_CLOSE));
       return {
-        base: [lerp(-3.45, -3.65, u), lerp(1.68, 1.62, u), lerp(-0.65, -6.15, u)],
-        look: [lerp(3.60, 3.60, u), lerp(1.28, 1.24, u), lerp(-1.50, -7.00, u)],
+        base: [lerp(-3.45, -3.65, u), lerp(1.68, 1.62, u), lerp(-0.65, -4.95, u)],
+        look: [lerp(3.60, 3.60, u), lerp(1.28, 1.24, u), lerp(-1.50, -5.80, u)],
         fov: 50.0 - sk * 1.2,
       };
     }
@@ -1633,8 +1633,8 @@ export class TempleT2Runner {
     if (t < T_CLOUD_ENTER) {
       const u = smooth((t - T_SHOT3_WIDE2) / (T_CLOUD_ENTER - T_SHOT3_WIDE2));
       return {
-        base: [lerp(7.55, 5.85, u), lerp(2.60, 2.68, u), lerp(-14.90, -14.55, u)],
-        look: [lerp(-1.45, -3.15, u), lerp(-0.50, -0.58, u), lerp(-12.90, -12.55, u)],
+        base: [lerp(7.15, 5.65, u), lerp(2.58, 2.66, u), lerp(-14.80, -14.50, u)],
+        look: [lerp(-1.85, -3.35, u), lerp(-0.52, -0.60, u), lerp(-12.80, -12.50, u)],
         fov: 52.0,
       };
     }
@@ -2667,6 +2667,9 @@ export class TempleT2Runner {
             const side = clashId % 2 === 0 ? 1 : -1;
             this.volClouds.flashAt(side * 16.0, 12.0, -18.0, 4.4, 62.0, 0.24);
           },
+          onBossLandDust: (pt) => {
+            dustBlocks(pt, 12);
+          },
         },
       );
       this.lastFastInfo = ff;
@@ -2963,6 +2966,8 @@ export class TempleT2Runner {
     heroBossDistM: number;
     bodyOverlapPct: number;
     heroBossSightAngleDeg: number;
+    heroTorsoWorldQuat: [number, number, number, number];
+    heroTorsoYawDeg: number;
     qteTargetBtn: string | null;
     qteRemainFrac: number;
   }) | null {
@@ -2976,6 +2981,13 @@ export class TempleT2Runner {
     });
     const ff = this.lastFastInfo;
     const hTip = getWeaponAnchorWorld(ha, WEAPON_ANCHORS.liubaiBladeTip, new THREE.Vector3());
+    const hChestBone = ha.bones.chest ?? ha.bones.spine ?? ha.body;
+    const hChestQ = hChestBone.getWorldQuaternion(new THREE.Quaternion());
+    const hChestFwd = new THREE.Vector3(0, 0, 1).applyQuaternion(hChestQ);
+    const heroTorsoWorldQuat: [number, number, number, number] = [
+      +hChestQ.x.toFixed(5), +hChestQ.y.toFixed(5), +hChestQ.z.toFixed(5), +hChestQ.w.toFixed(5),
+    ];
+    const heroTorsoYawDeg = +(Math.atan2(hChestFwd.x, hChestFwd.z) * (180 / Math.PI)).toFixed(2);
     const inB4 = this.beat4.owns(this.shiftT);
     const b4BossAtk = inB4 && this.shiftT < B4_CLASH_END ? 'atk21_b4_leap_slam' : null;
     const b4Clash = inB4 && this.shiftT >= B4_CONTACT && this.shiftT < B4_CLASH_END ? 14 : 0;
@@ -2999,6 +3011,8 @@ export class TempleT2Runner {
       heroBossDistM: +hDist.toFixed(4),
       bodyOverlapPct: scrBody.bodyOverlapPct,
       heroBossSightAngleDeg: scrBody.heroBossSightAngleDeg,
+      heroTorsoWorldQuat,
+      heroTorsoYawDeg,
       qteTargetBtn: qHud?.targetBtn ?? null,
       qteRemainFrac: qHud?.remainFrac ?? -1,
     };
