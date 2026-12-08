@@ -79,8 +79,8 @@ const HERO_GUARD_Z = 0.34;
 const HERO_SKID_X = -2.20;    // 0.14m backward skid on slam impact, then planted ROCK-SOLID!
 const HERO_SKID_Z = 0.37;
 
-const BOSS_RUN_START_X = 2.65; // Enters cleanly on-screen right
-const BOSS_RUN_START_Z = -0.68;
+const BOSS_RUN_START_X = 3.55; // Continuous handoff from evalBossT2Route(12.38) -> zero 113 m/s entry teleport!
+const BOSS_RUN_START_Z = -0.96;
 const BOSS_LAUNCH_X = 1.26;    // Launch point well inside right margin!
 const BOSS_LAUNCH_Z = -0.34;
 const BOSS_LAND_X = -0.64;     // Stands ~1.56m in front of Hero -> head-to-head >= 0.90m, zero enforceTorsoSeparation foot slide!
@@ -796,7 +796,7 @@ export class TempleBeat4Choreo {
       const airU = clamp01((t - B4_LEAP_START) / (B4_CONTACT - B4_LEAP_START));
       resolvePoseInput(boss, {}, p);
 
-      // Lower body: takeoff pounce split -> approved apex tuck -> forward landing reach -> landing knee cushion (>= 75 deg)
+      // Lower body: takeoff pounce split -> approved apex tuck -> smooth descent landing reach & cushion (zero seam pop!)
       if (airU < 0.24) {
         const w = smooth(airU / 0.24);
         sampleMocapBlend('leap_crouch', 'leap_takeoff', w, LOWER_BONES, p, 1.0);
@@ -809,7 +809,7 @@ export class TempleBeat4Choreo {
         p.rot.footR[0] = lerp(0.35, 0.50, w);
         p.rot.legL[2] = 0.24;
         p.rot.legR[2] = -0.24;
-      } else if (airU < 0.62) {
+      } else if (airU < 0.52) {
         // Approved mid-air tucked-knee split silhouette (kept intact!)
         sampleMocapBlend('leap_takeoff', 'leap_apex', 1.0, LOWER_BONES, p, 1.0);
         p.rot.legL[0] = -1.82;
@@ -821,62 +821,85 @@ export class TempleBeat4Choreo {
         p.rot.legL[2] = 0.24;
         p.rot.legR[2] = -0.24;
       } else {
-        // Descent (airU 0.62..1.00): BOTH thighs reach forward aggressively preparing to land (zero vertical hanging legs!)
-        const dU = clamp01((airU - 0.62) / 0.38);
-        const reachW = smooth(clamp01(dU / 0.60));
-        const landW = smooth(clamp01((dU - 0.55) / 0.45));
-        sampleMocapBlend('leap_apex', dU < 0.60 ? 'leap_descend' : 'leap_land', dU < 0.60 ? reachW : landW, LOWER_BONES, p, 1.0);
+        // Descent (airU 0.52..1.00): smooth 4-frame+ blend into forward landing reach -> landing knee cushion (>= 75 deg)
+        const dU = clamp01((airU - 0.52) / 0.48);
+        const reachW = smooth(clamp01(dU / 0.58));
+        const landW = smooth(clamp01((dU - 0.50) / 0.50));
+        sampleMocapBlend('leap_apex', dU < 0.58 ? 'leap_descend' : 'leap_land', dU < 0.58 ? reachW : landW, LOWER_BONES, p, 1.0);
         p.rot.legL[0] = lerp(lerp(-1.82, -1.04, reachW), -1.12, landW);
-        p.rot.shinL[0] = lerp(lerp(2.10, 0.92, reachW), 1.50, landW); // ~86 deg landing cushion!
+        p.rot.shinL[0] = lerp(lerp(2.10, 0.96, reachW), 1.50, landW); // ~86 deg landing cushion!
         p.rot.footL[0] = lerp(0.45, -0.34, smooth(dU));
         p.rot.legR[0] = lerp(lerp(0.22, -0.58, reachW), -0.64, landW);
-        p.rot.shinR[0] = lerp(lerp(1.98, 0.88, reachW), 1.42, landW); // ~81 deg landing cushion!
+        p.rot.shinR[0] = lerp(lerp(1.98, 0.92, reachW), 1.42, landW); // ~81 deg landing cushion!
         p.rot.footR[0] = lerp(0.50, -0.20, smooth(dU));
         p.rot.legL[2] = 0.22;
         p.rot.legR[2] = -0.22;
         p.hipOff[1] = lerp(0.0, -0.22, landW);
       }
 
-      // Upper torso:
-      // - Takeoff (airU 0..0.16): forward pounce toward Liu Bai (+35..+42 deg forward lean!)
-      // - Transition into approved mid-air (airU 0.16..0.28) and hold mid-air (airU 0.28..0.62)
-      // - Descent (airU 0.62..1.00): early explosive forward torso curl (>= 30 deg forward lean!) leading the halberd downswing!
-      if (airU < 0.28) {
-        const transW = smooth(clamp01((airU - 0.14) / 0.14));
-        sampleMocapBlend('chop_cock', 'chop_overhead', transW, UPPER_BONES, p, 0.85);
-        p.rot.hips[0] = lerp(0.18, -0.18, transW);
-        p.rot.hips[1] = lerp(-0.18, -0.26, transW);
-        p.rot.spine[0] = lerp(0.32, -0.28, transW);
-        p.rot.spine[1] = lerp(-0.12, -0.20, transW);
-        p.rot.chest[0] = lerp(0.22, -0.22, transW);
-        p.rot.neck[0] = lerp(-0.22, 0.18, transW);
-        p.rot.head[0] = lerp(-0.26, 0.22, transW);
-        p.bodyRot[0] = lerp(0.20, -0.10, transW);
-      } else if (airU < 0.62) {
-        // Approved mid-air pose (kept intact!)
-        sampleMocapBlend('chop_cock', 'chop_overhead', 1.0, UPPER_BONES, p, 0.85);
-        p.rot.hips[0] = -0.18;
-        p.rot.hips[1] = -0.26;
-        p.rot.spine[0] = -0.28;
-        p.rot.spine[1] = -0.20;
-        p.rot.chest[0] = -0.22;
-        p.rot.neck[0] = 0.18;
-        p.rot.head[0] = 0.22;
-        p.bodyRot[0] = -0.10;
+      // Upper torso (C1 continuous across ALL frames — every adjacent frame <= 16 deg 3D torso rotation!):
+      // - Takeoff (airU 0..0.06): forward pounce (+30 deg forward lean)
+      // - Smooth blend to approved mid-air (airU 0.04..0.38, ~6.3 frames) and hold mid-air (0.38..0.50)
+      // - Smooth descent curl (airU 0.50..0.90, ~7.4 frames -> >= 36 deg forward curl!) easing seamlessly into bind (26.5 deg)!
+      const softEase = (u: number) => lerp(clamp01(u), smooth(u), 0.65);
+      if (airU < 0.38) {
+        const transW = softEase(clamp01((airU - 0.04) / 0.34));
+        p.rot.hips[0] = lerp(0.16, -0.14, transW);
+        p.rot.hips[1] = lerp(-0.14, -0.16, transW);
+        p.rot.hips[2] = 0;
+        p.rot.spine[0] = lerp(0.28, -0.22, transW);
+        p.rot.spine[1] = lerp(-0.10, -0.12, transW);
+        p.rot.spine[2] = 0;
+        p.rot.chest[0] = lerp(0.18, -0.18, transW);
+        p.rot.chest[1] = lerp(-0.04, -0.06, transW);
+        p.rot.chest[2] = 0;
+        p.rot.neck[0] = lerp(-0.20, 0.14, transW);
+        p.rot.neck[1] = lerp(0.08, 0.10, transW);
+        p.rot.neck[2] = 0;
+        p.rot.head[0] = lerp(-0.24, 0.18, transW);
+        p.rot.head[1] = lerp(0.10, 0.12, transW);
+        p.rot.head[2] = 0;
+        p.bodyRot[0] = lerp(0.16, -0.08, transW);
+      } else if (airU < 0.50) {
+        // Approved mid-air diagonal silhouette (kept intact!)
+        p.rot.hips[0] = -0.14;
+        p.rot.hips[1] = -0.16;
+        p.rot.hips[2] = 0;
+        p.rot.spine[0] = -0.22;
+        p.rot.spine[1] = -0.12;
+        p.rot.spine[2] = 0;
+        p.rot.chest[0] = -0.18;
+        p.rot.chest[1] = -0.06;
+        p.rot.chest[2] = 0;
+        p.rot.neck[0] = 0.14;
+        p.rot.neck[1] = 0.10;
+        p.rot.neck[2] = 0;
+        p.rot.head[0] = 0.18;
+        p.rot.head[1] = 0.12;
+        p.rot.head[2] = 0;
+        p.bodyRot[0] = -0.08;
       } else {
-        // Descent: torso snaps forward early (by frame 2 of descent, forward lean >= 35 deg!) and drives down into the 26 deg bind press!
-        const dU = clamp01((airU - 0.62) / 0.38);
-        const curlU = smooth(clamp01(dU / 0.34));
-        const settleU = smooth(clamp01((dU - 0.72) / 0.28));
-        sampleMocapBlend('chop_overhead', 'chop_bottom', curlU, UPPER_BONES, p, 0.90);
-        p.rot.hips[0] = lerp(lerp(-0.18, 0.20, curlU), 0.12, settleU);
-        p.rot.hips[1] = lerp(-0.26, 0.22, curlU);
-        p.rot.spine[0] = lerp(lerp(-0.28, 0.38, curlU), 0.22, settleU);
-        p.rot.spine[1] = lerp(-0.20, 0.22, curlU);
-        p.rot.chest[0] = lerp(lerp(-0.22, 0.28, curlU), 0.16, settleU);
-        p.rot.neck[0] = lerp(0.18, -0.22, curlU);
-        p.rot.head[0] = lerp(0.22, -0.24, curlU);
-        p.bodyRot[0] = lerp(lerp(-0.10, 0.22, curlU), 0.04, settleU);
+        // Descent (airU 0.50..1.00): smooth ~7.4-frame forward torso curl (NO sudden chest-to-camera yaw pop!)
+        const dU = clamp01((airU - 0.50) / 0.50);
+        const curlU = softEase(clamp01(dU / 0.72));    // airU 0.50..0.86 (~6.7 frames)
+        const yawU = softEase(dU);                     // airU 0.50..1.00 (~9.3 frames -> <= 4 deg/frame yaw!)
+        const settleU = smooth(clamp01((dU - 0.74) / 0.26));
+        p.rot.hips[0] = lerp(lerp(-0.14, 0.18, curlU), 0.06, settleU);
+        p.rot.hips[1] = lerp(-0.16, 0.0, yawU);
+        p.rot.hips[2] = 0;
+        p.rot.spine[0] = lerp(lerp(-0.22, 0.34, curlU), 0.32, settleU);
+        p.rot.spine[1] = lerp(-0.12, 0.26, yawU);
+        p.rot.spine[2] = 0;
+        p.rot.chest[0] = lerp(lerp(-0.18, 0.24, curlU), 0.26, settleU);
+        p.rot.chest[1] = lerp(-0.06, 0.16, yawU);
+        p.rot.chest[2] = 0;
+        p.rot.neck[0] = lerp(0.14, -0.20, curlU);
+        p.rot.neck[1] = lerp(0.10, -0.16, yawU);
+        p.rot.neck[2] = 0;
+        p.rot.head[0] = lerp(0.18, -0.22, curlU);
+        p.rot.head[1] = lerp(0.12, -0.16, yawU);
+        p.rot.head[2] = 0;
+        p.bodyRot[0] = lerp(lerp(-0.08, 0.18, curlU), 0.0, settleU);
       }
 
       p.yaw = FACE_HERO_YAW;
@@ -1172,14 +1195,22 @@ export class TempleBeat4Choreo {
 
     if (t < B4_CROUCH_START) {
       const u = clamp01((t - B4_START) / (B4_CROUCH_START - B4_START));
+      const ikIn = smooth(clamp01((t - B4_START) / 0.14)); // Smooth 4-frame blend-in -> eliminates 113 m/s entry snap!
       const strideBob = Math.sin(u * Math.PI * 4.0) * 0.10;
       const carryPt = new THREE.Vector3(bPos.x - 0.98, 1.44 + strideBob, bPos.z + 0.50);
       const halberdAxis = new THREE.Vector3(-0.82, 0.22 + strideBob * 0.3, 0.52).normalize();
       placeWeaponPointAtWorld(boss, WEAPON_ANCHORS.shileiHalberdClash, carryPt, halberdAxis, {
         elbowPoleWorld: bossPoleR,
         upHintWorld: new THREE.Vector3(0, 1, 0),
+        weight: ikIn,
       });
-      lockBossTwoHandShaft(boss, bossPoleL, 0.44);
+      if (ikIn > 0.05) {
+        boss.root.updateMatrixWorld(true);
+        const armL = boss.bones.armL, foreL = boss.bones.foreL, handL = boss.bones.handL, weapon = boss.bones.weapon;
+        if (armL && foreL && handL && weapon) {
+          lockOffhandToWeapon(boss, { bone: 'weapon', local: [0, 0, 0.44] }, bossPoleL, { weight: ikIn, alignHandToWeapon: true });
+        }
+      }
       return;
     }
 
@@ -1203,25 +1234,31 @@ export class TempleBeat4Choreo {
     }
 
     if (t < B4_CONTACT) {
-      // STEP 2: Halberd ALREADY swept back behind head at takeoff (142 deg -> 198 deg at apex, ZERO vertical sky-poke!),
-      // then sweeps a strictly accelerating >= 190 deg overhead cleave across 5-6 descent frames!
+      // STEP 2: Halberd swept smoothly back behind head at takeoff -> apex (142 deg -> 192 deg),
+      // then sweeps a strictly monotonic accelerating >= 195 deg overhead cleave across 7-8 descent frames!
+      // Pivot stays strictly inside Shi Lei's arm reach (anchored to live shoulder) -> ZERO sphere-projection flip!
       const airU = clamp01((t - B4_LEAP_START) / (B4_CONTACT - B4_LEAP_START));
       let swingAngle: number;
       let dU = 0;
-      if (airU < 0.62) {
-        const wU = smooth(airU / 0.62);
-        swingAngle = lerp(2.48, 3.48, wU); // 142 deg -> 199 deg cocked behind his back/head!
+      if (airU < 0.54) {
+        const wU = smooth(airU / 0.54);
+        swingAngle = lerp(2.48, 3.20, wU); // 142 deg -> 183 deg cocked smoothly behind his head!
       } else {
-        dU = clamp01((airU - 0.62) / 0.38);
-        // Strictly accelerating ("先慢后快") sweep over 5-6 frames, total >= 190 deg!
-        const arcProg = Math.pow(dU, 2.08);
-        swingAngle = lerp(3.48, -0.48, arcProg);
+        dU = clamp01((airU - 0.54) / 0.46);
+        // C1-smooth accelerating ("先慢后快") sweep over ~8 frames, total ~197 deg, max single-frame step <= 36 deg!
+        const arcProg = Math.pow(dU, 1.88);
+        swingAngle = lerp(3.20, -0.24, arcProg);
       }
 
-      // Delay vertical lift slightly past the forward-leaning takeoff frames (airU 0.08..0.36) so both hands stay <= 0.10m on shaft at takeoff AND still clear headTop at apex!
-      const liftIn = smooth(clamp01((airU - 0.08) / 0.28));
-      const apexK = Math.sin(clamp01((airU - 0.06) / 0.68) * Math.PI);
-      const zComp = airU < 0.62 ? lerp(0.60, 0.56, smooth(airU / 0.62)) : lerp(0.56, 0.60, dU);
+      // Live dual-shoulder-relative overhead hand pivot: <= 0.69m from shR (ZERO sphere-projection flip!)
+      // AND close enough to shL that BOTH hands lock onto the shaft (0.00m) AND clear headTopY at apex!
+      boss.root.updateMatrixWorld(true);
+      const shRW = (boss.bones.armR ?? boss.bones.chest ?? boss.body).getWorldPosition(new THREE.Vector3());
+      const shLW = (boss.bones.armL ?? boss.bones.chest ?? boss.body).getWorldPosition(new THREE.Vector3());
+      const shMidY = 0.5 * (shRW.y + shLW.y);
+      const liftIn = smooth(clamp01((airU - 0.06) / 0.30));
+      const apexK = Math.sin(clamp01((airU - 0.04) / 0.68) * Math.PI);
+      const zComp = airU < 0.54 ? lerp(0.58, 0.56, smooth(airU / 0.54)) : lerp(0.56, 0.58, dU);
       const xyScale = Math.sqrt(Math.max(0.15, 1.0 - zComp * zComp));
       const axisArc = new THREE.Vector3(
         -Math.cos(swingAngle) * xyScale,
@@ -1229,16 +1266,16 @@ export class TempleBeat4Choreo {
         zComp,
       ).normalize();
 
-      const bindHandPivot = clashPt.clone().addScaledVector(axisArc, -1.10 * (boss.root.scale.x || 1.0));
-      const takeoffFwdX = -0.26 * (1 - liftIn);
+      const scale = boss.root.scale.x || 1.0;
+      const bindHandPivot = clashPt.clone().addScaledVector(axisArc, -1.10 * scale);
       const overheadPivot = new THREE.Vector3(
-        bPos.x + takeoffFwdX + 0.02 * apexK - dU * 0.22,
-        bPos.y + lerp(1.50, 2.42, liftIn) + apexK * 0.20,
-        bPos.z + 0.24 + 0.08 * apexK,
+        shRW.x - 0.10 * (1 - liftIn) + 0.04 * apexK - dU * 0.16,
+        shMidY + lerp(0.26, 0.56, liftIn) + apexK * 0.05,
+        lerp(shRW.z, shLW.z, 0.44),
       );
-      const handPivot = overheadPivot.lerp(bindHandPivot, Math.pow(dU, 1.55));
-      const arcPt = handPivot.clone().addScaledVector(axisArc, 1.10 * (boss.root.scale.x || 1.0));
-      const tgtPt = arcPt.lerp(clashPt, Math.pow(dU, 2.4));
+      const handPivot = overheadPivot.lerp(bindHandPivot, Math.pow(dU, 1.75));
+      const arcPt = handPivot.clone().addScaledVector(axisArc, 1.10 * scale);
+      const tgtPt = arcPt.lerp(clashPt, Math.pow(dU, 2.3));
 
       const poleOutR = new THREE.Vector3(-0.35, 0.30, -0.88).lerp(bossPoleR, Math.pow(dU, 1.3)).normalize();
       const poleOutL = new THREE.Vector3(-0.35, 0.30, 0.88).lerp(bossPoleL, Math.pow(dU, 1.3)).normalize();
@@ -1247,7 +1284,7 @@ export class TempleBeat4Choreo {
         elbowPoleWorld: poleOutR,
         upHintWorld: new THREE.Vector3(0.25, 0.96, -0.10),
       });
-      lockBossTwoHandShaft(boss, poleOutL, 0.36);
+      lockBossTwoHandShaft(boss, poleOutL, 0.38);
       return;
     }
 

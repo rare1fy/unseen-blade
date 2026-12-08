@@ -1464,6 +1464,10 @@ export class VolumetricCloudSystem implements VolumetricSkyHook {
 
   /** Optional world-space origin offset during 1-world T2 skyward ascent (0,0,0 in steady P1/P2 -> bit-identical!). */
   readonly worldOffset = new THREE.Vector3(0, 0, 0);
+  /** Optional deterministic cloud clock override for scripted cinematics (null = use live clock.rtime). */
+  timeOverride: number | null = null;
+  /** Suppress random background cloud lightning flashes during scripted close-up cinematics. */
+  suppressAutoFlash = false;
 
   private cloudRt: THREE.WebGLRenderTarget;
   private cloudBlurRt: THREE.WebGLRenderTarget;
@@ -1822,24 +1826,26 @@ export class VolumetricCloudSystem implements VolumetricSkyHook {
         this.slashParam.set(s.halfWidth, sweepU, openAmt, rimAmt);
       }
     }
-    this.autoFlashTimer -= dt;
-    if (this.autoFlashTimer <= 0 && this.cfg.opacity > 0.15) {
-      this.autoFlashTimer = 2.4 + Math.random() * 2.2;
-      if (this.cfg.mode > 1.5) {
-        const fx = (Math.random() - 0.5) * 68;
-        const fz = -24 - Math.random() * 28;
-        this.flashAt(fx, this.cfg.cloudY + 1.0, fz, 1.55, 22.0, 0.28);
-      } else if (this.cfg.mode > 0.5) {
-        const rightPeak = Math.random() < 0.72;
-        const fx = rightPeak ? 112 + (Math.random() - 0.5) * 30 : -118 + (Math.random() - 0.5) * 32;
-        const fy = this.cfg.cloudY + 34 + Math.random() * 26;
-        const fz = rightPeak ? -124 + (Math.random() - 0.5) * 20 : -140 + (Math.random() - 0.5) * 20;
-        this.flashAt(fx, fy, fz, 1.65, 30.0, 0.28);
-      } else {
-        const fx = (Math.random() - 0.5) * 140;
-        const fy = this.cfg.cloudY + 8 + Math.random() * 18;
-        const fz = -75 - Math.random() * 85;
-        this.flashAt(fx, fy, fz, 1.95, 50.0, 0.30);
+    if (!this.suppressAutoFlash) {
+      this.autoFlashTimer -= dt;
+      if (this.autoFlashTimer <= 0 && this.cfg.opacity > 0.15) {
+        this.autoFlashTimer = 2.4 + Math.random() * 2.2;
+        if (this.cfg.mode > 1.5) {
+          const fx = (Math.random() - 0.5) * 68;
+          const fz = -24 - Math.random() * 28;
+          this.flashAt(fx, this.cfg.cloudY + 1.0, fz, 1.55, 22.0, 0.28);
+        } else if (this.cfg.mode > 0.5) {
+          const rightPeak = Math.random() < 0.72;
+          const fx = rightPeak ? 112 + (Math.random() - 0.5) * 30 : -118 + (Math.random() - 0.5) * 32;
+          const fy = this.cfg.cloudY + 34 + Math.random() * 26;
+          const fz = rightPeak ? -124 + (Math.random() - 0.5) * 20 : -140 + (Math.random() - 0.5) * 20;
+          this.flashAt(fx, fy, fz, 1.65, 30.0, 0.28);
+        } else {
+          const fx = (Math.random() - 0.5) * 140;
+          const fy = this.cfg.cloudY + 8 + Math.random() * 18;
+          const fz = -75 - Math.random() * 85;
+          this.flashAt(fx, fy, fz, 1.95, 50.0, 0.30);
+        }
       }
     }
   }
@@ -2016,6 +2022,7 @@ export class VolumetricCloudSystem implements VolumetricSkyHook {
   }
 
   render(renderer: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera, targetRt: THREE.WebGLRenderTarget, time: number) {
+    const effTime = this.timeOverride !== null ? this.timeOverride : time;
     const tier = this.effectiveTier();
     const canVol = this.isVolumetricActive(renderer) && this.cfg.opacity > 0.01 && !!targetRt.depthTexture;
     const target8Bit = targetRt.texture.type === THREE.UnsignedByteType ? 1.0 : 0.0;
@@ -2045,14 +2052,14 @@ export class VolumetricCloudSystem implements VolumetricSkyHook {
     su.uShiftY.value = shiftY;
     su.uSkyMood.value = this.cfg.skyMood;
     su.uStars.value = this.cfg.stars;
-    su.uTime.value = time;
+    su.uTime.value = effTime;
     su.uBreakout.value = this.cfg.breakout;
     su.uTarget8Bit.value = target8Bit;
 
     renderer.setRenderTarget(targetRt);
     renderer.render(this.skyScene, this.orthoCam);
 
-    const firePulse = 0.92 + 0.08 * Math.sin(time * 4.1) * Math.cos(time * 2.5 + 0.7);
+    const firePulse = 0.92 + 0.08 * Math.sin(effTime * 4.1) * Math.cos(effTime * 2.5 + 0.7);
     for (let i = 0; i < 4; i++) {
       const b = this.bolts[i];
       if (b && b.age < b.life) {
@@ -2125,7 +2132,7 @@ export class VolumetricCloudSystem implements VolumetricSkyHook {
       this.syncCloudUniforms(
         cu, cw, ch, camera.position,
         tanHalfFov, aspect, shiftY, camera.near, camera.far,
-        time,
+        effTime,
         tier === 'high' ? 48 : 26,
         tier === 'high' ? 2 : 1,
         firePulse,
@@ -2152,7 +2159,7 @@ export class VolumetricCloudSystem implements VolumetricSkyHook {
       renderer.render(this.compScene, this.orthoCam);
     } else if (this.cfg.opacity > 0.01) {
       // ── UNIFIED LOW / WebGL1 TIER: EXACT SAME CLOUDS BAKED PER STAGE (INCLUDING CLOUD PUNCH!) ──
-      this.ensureLowPanoramaBaked(renderer, targetRt, camera.position, time, firePulse);
+      this.ensureLowPanoramaBaked(renderer, targetRt, camera.position, effTime, firePulse);
       const pu = this.panoCompMat.uniforms;
       pu.tPano.value = this.panoRt.texture;
       (pu.uPanoRes.value as THREE.Vector2).set(this.panoRt.width, this.panoRt.height);
@@ -2163,7 +2170,7 @@ export class VolumetricCloudSystem implements VolumetricSkyHook {
       pu.uAspect.value = aspect;
       pu.uShiftY.value = shiftY;
       pu.uOpacity.value = this.cfg.opacity;
-      pu.uDriftAz.value = this.cfg.punchAmt >= 0.25 ? 0 : (((time - this.bakedPanoTime) * 0.003) % 6.283185307);
+      pu.uDriftAz.value = this.cfg.punchAmt >= 0.25 ? 0 : (((effTime - this.bakedPanoTime) * 0.003) % 6.283185307);
       pu.uEncodeSqrt.value = useSqrt;
       pu.uTarget8Bit.value = target8Bit;
 

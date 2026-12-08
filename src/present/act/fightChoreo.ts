@@ -935,6 +935,10 @@ export interface FightGateFrameSample {
   bossThighRFromVertDeg: number;
   bossHalberdFromVertDeg: number;
   bossHalberdProfileAngleDeg: number;
+  /** Exact 3D torso orientation & halberd shaft direction for seam continuity checks (task 24a4). */
+  bossTorsoWorldQuat: [number, number, number, number];
+  bossTorsoYawDeg: number;
+  bossHalberdShaftDirWorld: [number, number, number];
   /** Bind press/push & clearance telemetry (task 24a3). */
   bossHeadForwardOfHipsM: number;
   bossHandsAvgY: number;
@@ -1109,6 +1113,23 @@ export function measureFightGateFrame(
   // Side-profile angle (deg): 0° = pointing straight toward Liu Bai (-X), +90° = straight UP (+Y), +180° = straight BACK (+X), -90° = straight DOWN (-Y)
   const bossHalberdProfileAngleDeg = +(Math.atan2(shaftDir.y, -shaftDir.x) * (180 / Math.PI)).toFixed(2);
 
+  // Exact 3D torso world orientation (chest bone) + facing yaw (deg) for seam continuity gate (task 24a4)
+  const bChestBone = boss.bones.chest ?? boss.bones.spine ?? boss.body;
+  const bChestQ = bChestBone.getWorldQuaternion(new THREE.Quaternion());
+  const bossTorsoWorldQuat: [number, number, number, number] = [
+    +bChestQ.x.toFixed(5),
+    +bChestQ.y.toFixed(5),
+    +bChestQ.z.toFixed(5),
+    +bChestQ.w.toFixed(5),
+  ];
+  const bChestFwd = new THREE.Vector3(0, 0, 1).applyQuaternion(bChestQ);
+  const bossTorsoYawDeg = +(Math.atan2(bChestFwd.x, bChestFwd.z) * (180 / Math.PI)).toFixed(2);
+  const bossHalberdShaftDirWorld: [number, number, number] = [
+    +shaftDir.x.toFixed(5),
+    +shaftDir.y.toFixed(5),
+    +shaftDir.z.toFixed(5),
+  ];
+
   // Hero head/hat world pitch (deg): 0 = level, + = pitched forward, - = tilted backward toward sky
   const heroFwd = new THREE.Vector3(Math.sin(hero.root.rotation.y), 0, Math.cos(hero.root.rotation.y)).normalize();
   const hHeadBone = hero.bones.head ?? hero.body;
@@ -1160,6 +1181,9 @@ export function measureFightGateFrame(
     bossThighRFromVertDeg,
     bossHalberdFromVertDeg,
     bossHalberdProfileAngleDeg,
+    bossTorsoWorldQuat,
+    bossTorsoYawDeg,
+    bossHalberdShaftDirWorld,
     bossHeadForwardOfHipsM,
     bossHandsAvgY,
     heroHandsAvgY,

@@ -993,6 +993,7 @@ export class TempleT2Runner {
   private heroWork: CinePose = createZeroPose();
   private bossWork: CinePose = createZeroPose();
   private beat4 = new TempleBeat4Choreo();
+  private savedBloomThreshold: number | null = null;
 
   active = false;
   shifted = false;
@@ -1523,6 +1524,12 @@ export class TempleT2Runner {
       this.chaseWorld.zone4CliffAltar.rotation.z = 0;
     }
     this.volClouds.worldOffset.set(0, 0, 0);
+    this.volClouds.timeOverride = null;
+    this.volClouds.suppressAutoFlash = false;
+    if (this.savedBloomThreshold !== null) {
+      GRADE.bloomThreshold = this.savedBloomThreshold;
+      this.savedBloomThreshold = null;
+    }
     for (const s of this.p2ArenaSolids) s.on = false;
     for (const s of this.p1ArenaSolids) s.on = true;
     for (const rec of this.baseSceneryRoots) {
@@ -1695,9 +1702,9 @@ export class TempleT2Runner {
       { t: T_SHOT3_CLOSE, cut: true, base: cb, look: cl, fov: 44, lens: { focusBox: focusHeroBox, aperture: 0.22, bgScale: 0.16, exposure: 1.0, halation: 0.14, grain: 0.08, vignette: 0.14, speedBlur: 0.04, letterbox: 1.0 } },
       { t: T_SHOT3_WIDE2, cut: true, base: cb, look: cl, fov: 61, lens: { focusBox: focusAltarBox, aperture: 0.10, bgScale: 0.08, exposure: 1.0, halation: 0.12, grain: 0.08, vignette: 0.12, speedBlur: 0.06, letterbox: 1.0 } },
       { t: T_CLOUD_ENTER, cut: true, base: cb, look: cl, fov: 50, lens: { focusBox: focusHeroBox, aperture: 0.18, bgScale: 0.14, exposure: 1.0, halation: 0.16, grain: 0.10, vignette: 0.16, speedBlur: 0.08, letterbox: 1.0 } },
-      { t: T_CLOUD_EXIT, cut: true, base: cb, look: cl, fov: 46, lens: { focusBox: focusAltarBox, aperture: 0.16, bgScale: 0.12, exposure: 1.0, halation: 0.14, grain: 0.08, vignette: 0.14, speedBlur: 0.02, letterbox: 1.0 } },
-      { t: T_FREEZE_START, cut: true, base: cb, look: cl, fov: 47, hold: true, lens: { focusBox: focusHeroBox, aperture: 0.20, bgScale: 0.14, exposure: 1.0, halation: 0.14, grain: 0.08, vignette: 0.14, speedBlur: 0.0, letterbox: 1.0 } },
-      { t: T_FREEZE_END, base: cb, look: cl, fov: 45, hold: true, lens: { focusBox: focusHeroBox, aperture: 0.16, bgScale: 0.12, exposure: 1.0, halation: 0.12, grain: 0.06, vignette: 0.12, speedBlur: 0.0, letterbox: 1.0 } },
+      { t: T_CLOUD_EXIT, cut: true, base: cb, look: cl, fov: 46, lens: { focusBox: focusAltarBox, aperture: 0.16, bgScale: 0.12, exposure: 1.0, halation: 0.0, grain: 0.08, vignette: 0.14, speedBlur: 0.02, letterbox: 1.0 } },
+      { t: T_FREEZE_START, cut: true, base: cb, look: cl, fov: 47, hold: true, lens: { focusBox: focusHeroBox, aperture: 0.20, bgScale: 0.14, exposure: 1.0, halation: 0.0, grain: 0.08, vignette: 0.14, speedBlur: 0.0, letterbox: 1.0 } },
+      { t: T_FREEZE_END, base: cb, look: cl, fov: 45, hold: true, lens: { focusBox: focusHeroBox, aperture: 0.16, bgScale: 0.12, exposure: 1.0, halation: 0.0, grain: 0.06, vignette: 0.12, speedBlur: 0.0, letterbox: 1.0 } },
       { t: T2_SHIFT_DUR, base: 'normal', look: 'normal', fov: 'normal', hold: true, lens: { aperture: 0, bgScale: 0, exposure: 1.0, halation: 0, grain: 0, vignette: 0, speedBlur: 0, letterbox: 0 } },
     ];
 
@@ -1733,6 +1740,12 @@ export class TempleT2Runner {
     this.heroCtrl.reset();
     this.bossCtrl.reset();
     this.beat4.reset();
+    if (this.savedBloomThreshold !== null) {
+      GRADE.bloomThreshold = this.savedBloomThreshold;
+      this.savedBloomThreshold = null;
+    }
+    this.volClouds.timeOverride = null;
+    this.volClouds.suppressAutoFlash = false;
     this.realElapsedT = 0;
     this.lastClashMashRealT = -99;
     this.ensureWorldBuilt();
@@ -2018,10 +2031,8 @@ export class TempleT2Runner {
     const bp = this.host.bossPos() ?? V3(-0.36, 0, -0.10);
 
     // Unmistakable hot golden voxel + additive clash spark burst at weapon contact (>= 12px on 1280x720, bright 3-4 frames @ 30fps!)
+    // Keep clash sparks cleanly without billboard yellow halo arcs enveloping both fighters.
     this.emitClashSparkCluster(sparkPt, isFinal, step);
-    if (isFinal) {
-      fxRing(sparkPt, 0xffe478, 4.2, { life: 0.34, width: 0.20, fill: 0.08, billboard: true });
-    }
     dustBlocks(V3(bp.x, 0.08, bp.z), isFinal ? 12 : 4);
     if (isFinal) {
       slashArc.scaledLine({
@@ -2290,14 +2301,13 @@ export class TempleT2Runner {
       });
     }
 
-    // 5) Shi Lei landing impact dust ring & exact contact-point spark burst at 13.55s!
+    // 5) Shi Lei landing impact dust & exact contact-point spark burst at 13.55s (no upright billboard ring arc)!
     if (t >= 13.55 && !(this.fxMask & 8)) {
       this.fxMask |= 8;
       const clashPt = getTempleBeat4ClashPoint(t, this.clashMashCount, V3());
       const sparkPt = clashPt.clone().add(V3(0, 0.04, 0.20));
       dustBlocks(V3(-0.36, 0.08, -0.10), 14);
       this.emitClashSparkCluster(sparkPt, false);
-      fxRing(sparkPt, 0xffe478, 2.8, { life: 0.22, width: 0.20, fill: 0.08, billboard: true });
       cue('parry', 0.96);
       shake(0.34 * TUNE.shake);
     }
@@ -2537,6 +2547,24 @@ export class TempleT2Runner {
       stormRim = 0;
       holdGlow = t >= T_FREEZE_START && t < T_FREEZE_END ? 0.40 : 0.15;
       this.setMoodState('p2');
+      // Shot 6 (Beat 4 leap/clash -> Freeze Frame): keep high-tier bloom strictly on clash sparks (>1.95) so neither the
+      // cracked bronze bell (HDR ~1.45) nor the full moon (HDR ~1.88) blooms into white fog, AND lock cloud drift clock
+      // deterministically to shiftT with random auto-flashes suppressed so two runs are 100% identical with clear sky!
+      if (this.savedBloomThreshold === null) this.savedBloomThreshold = GRADE.bloomThreshold;
+      GRADE.bloomThreshold = Math.max(this.savedBloomThreshold, 1.96);
+      this.volClouds.timeOverride = 22.0 + (t - T_CLOUD_EXIT);
+      if (!this.volClouds.suppressAutoFlash) {
+        this.volClouds.suppressAutoFlash = true;
+        this.volClouds.clearBolts();
+      }
+    }
+    if (t < T_CLOUD_EXIT) {
+      if (this.savedBloomThreshold !== null) {
+        GRADE.bloomThreshold = this.savedBloomThreshold;
+        this.savedBloomThreshold = null;
+      }
+      this.volClouds.timeOverride = null;
+      this.volClouds.suppressAutoFlash = false;
     }
 
     this.syncRiseVisuals({
@@ -2670,6 +2698,12 @@ export class TempleT2Runner {
     this.heroCtrl.reset();
     this.bossCtrl.reset();
     this.beat4.reset();
+    if (this.savedBloomThreshold !== null) {
+      GRADE.bloomThreshold = this.savedBloomThreshold;
+      this.savedBloomThreshold = null;
+    }
+    this.volClouds.timeOverride = null;
+    this.volClouds.suppressAutoFlash = false;
     this.realElapsedT = 0;
     this.lastClashMashRealT = -99;
 
@@ -2913,5 +2947,11 @@ export class TempleT2Runner {
     this.cloudPassLayers = [];
     for (const s of this.p2ArenaSolids) s.on = false;
     this.volClouds.worldOffset.set(0, 0, 0);
+    this.volClouds.timeOverride = null;
+    this.volClouds.suppressAutoFlash = false;
+    if (this.savedBloomThreshold !== null) {
+      GRADE.bloomThreshold = this.savedBloomThreshold;
+      this.savedBloomThreshold = null;
+    }
   }
 }
