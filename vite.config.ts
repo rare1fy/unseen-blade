@@ -27,6 +27,7 @@ const stripReleaseDead = (keepFonts = false): Plugin => ({
     if (/\/src\/present\/act\/animPreview\.ts$/.test(f)) return 'export function openAnimPreview() {}';
     if (/\/src\/present\/act\/movesPreview\.ts$/.test(f)) return 'export function openMovesPreview() {}';
     if (/\/src\/present\/act\/lab\.ts$/.test(f)) return 'export function openLab() {}';
+    if (/\/src\/present\/act\/moveLab\.ts$/.test(f)) return 'export function openMoveLab() {} export function getActiveMoveLab() { return null; }';
     if (/\/src\/present\/act\/tunePanel\.ts$/.test(f)) return 'export function installActTune() {}';
     return null;
   },

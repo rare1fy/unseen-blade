@@ -8,6 +8,7 @@ import { ContactBatch } from '../engine/contactBatch';
 import { finishBuild, loadInFrames, BUILD_STATS } from '../engine/buildSteps';
 import { TILE_STATS } from '../engine/shadowTiles';
 import { bladeWorking, bladeBusy, bladeTimes, runRoomBuild, withLoadingBlade } from '../scenes/loadingBlade';
+import { bootDone } from '../scenes/bootScreen';
 import { format, language, msg, setLanguage, t as localize } from './i18n';
 // 动作原型（docs: CLAUDE.md「动作原型」、docs/act/DESIGN.md）：哈迪斯式的一间间屋子。每间屋 = 一张拼装的日本场景（asm），战斗区就是屋子；
 // 敌人分两波从边上出来；清场 → 三选一秘传 → 屋子边上的路口立起高札（写着下一间的地名和清完给什么）→ 自己走进路口 → 一丛竹子
@@ -58,6 +59,8 @@ import { HAS_DOM, onMiniMemoryWarning, triggerMiniGC } from '../../platform';
 import { screenTurned } from '../../platform/rotate';
 import { openAnimPreview } from './animPreview';
 import { openMovesPreview, type StageSetup } from './movesPreview';
+import { openMoveLab, type MoveLabHandle } from './moveLab';
+import type { LabEntryId } from './fightMoves';
 import { IronHp, HP_FACE } from './ironUi';
 import { ROSTER } from '../bestiary/models';
 import { pruneModelTemplates, modelTemplateSteps } from '../bestiary/modelTemplate';
@@ -5156,7 +5159,8 @@ export class ActShow {
       // 11-18 测关卡用: she can't die / every 刀谱 move on (the tune panel only, not the pause menu)
       { label: () => `打不死：${this.god ? '开' : '关'}`, run: () => { this.god = !this.god; }, group: 'play' as const },
       { label: () => `全部招式：${this.dbgAllMoves ? '开' : '关'}`, run: () => { this.dbgAllMoves = !this.dbgAllMoves; if (this.hero && !this.prologue) this.hero.moves = this.dbgAllMoves ? ALL_MOVES : this.perks.moves; }, group: 'play' as const },
-      { label: () => `全部名刀与信物：${this.dbgAllWeapons ? '开' : '关'}`, run: () => { this.dbgAllWeapons = !this.dbgAllWeapons; this.syncHideoutNpcs(); this.refreshHideoutProps(); }, group: 'play' as const }],
+      { label: () => `全部名刀与信物：${this.dbgAllWeapons ? '开' : '关'}`, run: () => { this.dbgAllWeapons = !this.dbgAllWeapons; this.syncHideoutNpcs(); this.refreshHideoutProps(); }, group: 'play' as const },
+      { label: () => '招式库', run: () => { this.openMoveLabRoom(); }, group: 'play' as const }],
       {
         regions: REGIONS.map(r => r.name),
         rooms: ri => REGIONS[ri].rooms,
@@ -5636,7 +5640,10 @@ export class ActShow {
         this.hud.denyAttack();
         h.dartAmmo = 0; h.dartReload = TUNE.dartReload * 0.52;
       },
-      ...(__DEBUG_UI__ ? { tutorial: (id?: LessonId | 'off' | 'on') => { if (id === 'off' || id === 'on') this.tut.setEnabled(id === 'on'); else if (id) this.tut.force(id); return { cur: this.tut.cur, k: this.tut.k, on: this.tut.enabled }; } } : {}),
+      ...(__DEBUG_UI__ ? {
+        tutorial: (id?: LessonId | 'off' | 'on') => { if (id === 'off' || id === 'on') this.tut.setEnabled(id === 'on'); else if (id) this.tut.force(id); return { cur: this.tut.cur, k: this.tut.k, on: this.tut.enabled }; },
+        moveLab: (name?: LabEntryId) => this.openMoveLabRoom(name),
+      } : {}),
       qi: (n?: number) => { if (n != null) this.hero.qi = Math.max(0, Math.min(Hero.QI_MAX, n)); return this.hero.qi; },
       untaught: () => { try { localStorage.removeItem('ub.taught'); } catch { /* */ } this.taught = null; },
       // 12-05 A1: the opening's switch — true = the black walk (default), false = the old walk-in cutscene; kept on this device
@@ -6229,6 +6236,42 @@ export class ActShow {
       intent: n => { this.intent = n; this.hud.intent = n; },
       stats: () => (dh.api.stats as () => { calls: number; tris: number })(),
     }, modelIds);
+  }
+  /** 24c 招式库练功房（仅进桌面调试版，严格挂在 __DEBUG_UI__ 后） */
+  openMoveLabRoom(moveName?: LabEntryId): MoveLabHandle | null {
+    if (!__DEBUG_UI__) return null;
+    bootDone(true);
+    if (this.phase === 'title') {
+      stopTitle();
+      this.phase = 'yard';
+    }
+    this.labOn = true;
+    this.banner.hide();
+    this.hud.on = false;
+    this.noTalk = true;
+    const home = this.hero ? { x: this.hero.pos.x, z: this.hero.pos.z } : { x: 0, z: 0 };
+    return openMoveLab(
+      {
+        home,
+        make: def => new BattleActor(def),
+        cam: (b, l, fov = 36) => {
+          this.camOverride = b ? { base: V3(b[0], b[1], b[2]), look: V3(l![0], l![1], l![2]), fov } : null;
+          if (b && l) {
+            camera.position.set(b[0], b[1], b[2]);
+            camera.fov = fov;
+            camera.updateProjectionMatrix();
+            camera.lookAt(l[0], l[1], l[2]);
+          }
+        },
+        onClose: () => {
+          this.labOn = false;
+          this.noTalk = false;
+          this.hud.on = true;
+          this.camOverride = null;
+        },
+      },
+      moveName,
+    );
   }
   /** 11-18 动作预览 (用户：「其他角色我看不到，能不能给我做一个网页我整体预览一下」): the hideout's people and each region's enemies on
    *  a bare floor, side by side — walk, run, attack, hurt, fall, from any side, slowed down (animPreview.ts) */
@@ -14974,10 +15017,10 @@ export class ActShow {
         if (wantCamK === 0) this.menuCamKind = 'none';
       }
 
-      // Hide field hero avatar, NPCs & live foes behind frameless 3D showcase menus so nobody photobombs the 3D showcase!
+      // Hide field hero avatar, NPCs & live foes behind frameless 3D showcase menus (or Move Lab) so nobody photobombs!
       if (this.hero) {
-        this.hero.a.root.visible = !hideFieldHero;
-        if (hideFieldHero) this.blob.visible = false;
+        this.hero.a.root.visible = !hideFieldHero && !this.labOn;
+        if (hideFieldHero || this.labOn) this.blob.visible = false;
       }
       if (hideFieldHero) {
         for (const n of this.npcs) { n.a.root.visible = false; n.sh.visible = false; }

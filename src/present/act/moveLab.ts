@@ -1,0 +1,894 @@
+// 24c 练功房（招式库试点调试台）：仅进桌面网页版，严格挂在 __DEBUG_UI__ 后，微信/CrazyGames 包不含本模块。
+// 提供灰地面、柔和灯光、刘白与石雷双人同台、左侧招式列表、原速/四分之一速/逐帧/循环、斜前方/正侧面/正上方三机位，
+// 以及逐帧 7 项门禁自检（measureAllGates）供自动化验收与审片使用。
+import * as THREE from 'three';
+import { onUpdate, scene } from '../engine/world';
+import { HAS_DOM } from '../../platform/index';
+import type { BattleActor } from '../bestiary/battle';
+import type { ModelDef } from '../bestiary/models';
+import { FINE_HAT } from './heroineFine';
+import { HJ_DEFS } from './foes/hj_models';
+import {
+  PILOT_MOVES,
+  PILOT_MOVE_ORDER,
+  EXCHANGE_E1,
+  evaluateMoveFrame,
+  evaluateExchangeFrame,
+  type LabEntryId,
+  type MoveId,
+  type MoveEvalResult,
+  type ExchangeEvalResult,
+} from './fightMoves';
+
+export type MoveLabCam = 'oblique' | 'side' | 'top';
+
+export interface MoveLabHost {
+  home: { x: number; z: number };
+  make(def: ModelDef): BattleActor;
+  cam(base: number[] | null, look?: number[], fov?: number): void;
+  onClose?: () => void;
+}
+
+export interface MoveLabHandle {
+  select(id: LabEntryId): void;
+  setCam(cam: MoveLabCam): void;
+  setSpeed(speed: number): void;
+  setLoop(on: boolean): void;
+  seek(t: number): void;
+  stepFrame(deltaFrames: number): void;
+  setUiVisible(visible: boolean): void;
+  setReelBadge(text: string | null): void;
+  state(): {
+    active: boolean;
+    entry: LabEntryId;
+    t: number;
+    duration: number;
+    speed: number;
+    loop: boolean;
+    cam: MoveLabCam;
+  };
+  measureAllGates(): Record<string, unknown>;
+  close(): void;
+}
+
+const ALL_ENTRIES: readonly LabEntryId[] = ['B1', 'B2', 'B3', 'H1', 'H2', 'H3', 'E1'];
+const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);
+
+function entryDuration(id: LabEntryId): number {
+  return id === 'E1' ? EXCHANGE_E1.duration : PILOT_MOVES[id].duration;
+}
+
+function entryLabel(id: LabEntryId): string {
+  return id === 'E1' ? EXCHANGE_E1.name : PILOT_MOVES[id].name;
+}
+
+function pointToSegDistXZ(px: number, pz: number, ax: number, az: number, bx: number, bz: number): number {
+  const abx = bx - ax;
+  const abz = bz - az;
+  const lenSq = abx * abx + abz * abz;
+  if (lenSq < 1e-8) return Math.hypot(px - ax, pz - az);
+  const t = Math.max(0, Math.min(1, ((px - ax) * abx + (pz - az) * abz) / lenSq));
+  return Math.hypot(px - (ax + abx * t), pz - (az + abz * t));
+}
+
+function quatAngleDeg(a: THREE.Quaternion, b: THREE.Quaternion): number {
+  const dot = Math.min(1, Math.max(-1, Math.abs(a.dot(b))));
+  return 2 * Math.acos(dot) * (180 / Math.PI);
+}
+
+function wrapDeg(d: number): number {
+  let x = d;
+  while (x > 180) x -= 360;
+  while (x < -180) x += 360;
+  return x;
+}
+
+function torsoYawDeg(actor: BattleActor): number {
+  const ch = actor.bones.chest ?? actor.bones.spine ?? actor.body;
+  const q = ch.getWorldQuaternion(new THREE.Quaternion());
+  const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(q);
+  return Math.atan2(fwd.x, fwd.z) * (180 / Math.PI);
+}
+
+let activeHandle: MoveLabHandle | null = null;
+
+export function getActiveMoveLab(): MoveLabHandle | null {
+  return activeHandle;
+}
+
+export function openMoveLab(host: MoveLabHost, initialEntry?: LabEntryId): MoveLabHandle {
+  if (activeHandle) {
+    if (initialEntry && ALL_ENTRIES.includes(initialEntry)) activeHandle.select(initialEntry);
+    return activeHandle;
+  }
+
+  const root = new THREE.Group();
+  root.name = 'MoveLabStudio';
+  scene.add(root);
+
+  // Isolate studio at +80m so no field hero / shadow blob / room prop can ever overlap Move Lab actors
+  const cx = host.home.x + 80;
+  const cz = host.home.z + 80;
+  const origin = new THREE.Vector3(cx, 0, cz);
+
+  // Hide existing room objects cleanly (remember visibility so close() restores 100%)
+  const hidden: Array<{ obj: THREE.Object3D; vis: boolean }> = [];
+  const prevBg = scene.background;
+  const prevFog = scene.fog;
+  for (const child of scene.children) {
+    if (child === root) continue;
+    hidden.push({ obj: child, vis: child.visible });
+    child.visible = false;
+  }
+  scene.background = new THREE.Color(0x464b54);
+  scene.fog = new THREE.Fog(0x464b54, 15, 34);
+
+  // Soft studio lighting (3-point neutral lighting, zero color tinting of hero/boss)
+  const hemi = new THREE.HemisphereLight(0xf8f8f4, 0x686c74, 1.25);
+  root.add(hemi);
+  const keyLight = new THREE.DirectionalLight(0xfffaf2, 1.40);
+  keyLight.position.set(cx + 5.5, 9.0, cz + 6.5);
+  root.add(keyLight);
+  const fillLight = new THREE.DirectionalLight(0xdce6f5, 0.65);
+  fillLight.position.set(cx - 6.0, 5.0, cz - 4.0);
+  root.add(fillLight);
+
+  // Neutral matte grey training floor + 0.5m metric grid for reading footwork & zero-slip
+  const floor = new THREE.Mesh(
+    new THREE.PlaneGeometry(48, 48),
+    new THREE.MeshLambertMaterial({ color: 0x92969c }),
+  );
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.set(cx, -0.002, cz);
+  root.add(floor);
+
+  const grid = new THREE.GridHelper(24, 48, 0x54575c, 0x6c7076);
+  grid.position.set(cx, 0.002, cz);
+  root.add(grid);
+
+  // Exact untouched game models: Shi Lei (HJ_DEFS.boss) and Liu Bai (FINE_HAT)
+  const boss = host.make(HJ_DEFS.boss);
+  const hero = host.make(FINE_HAT);
+  root.add(boss.root);
+  root.add(hero.root);
+
+  // Deterministic voxel spark burst (for E1 weapon contact) & dust puffs (for B1 follow-through)
+  const sparkGroup = new THREE.Group();
+  root.add(sparkGroup);
+  const sparkMats = [
+    new THREE.MeshBasicMaterial({ color: 0xfff8d0 }),
+    new THREE.MeshBasicMaterial({ color: 0xffc848 }),
+    new THREE.MeshBasicMaterial({ color: 0xff7828 }),
+  ];
+  const sparkGeo = new THREE.BoxGeometry(0.055, 0.055, 0.055);
+  const sparkSeeds: Array<{ mesh: THREE.Mesh; dir: THREE.Vector3; spd: number; spin: number }> = [];
+  for (let i = 0; i < 18; i++) {
+    const m = new THREE.Mesh(sparkGeo, sparkMats[i % sparkMats.length]);
+    m.visible = false;
+    sparkGroup.add(m);
+    const phi = (i * 2.39996) % (Math.PI * 2);
+    const elev = ((i % 5) - 2) * 0.34;
+    const dir = new THREE.Vector3(Math.cos(phi) * Math.cos(elev), Math.sin(elev) + 0.35, Math.sin(phi) * Math.cos(elev)).normalize();
+    sparkSeeds.push({ mesh: m, dir, spd: 2.2 + (i % 4) * 0.85, spin: (i % 2 === 0 ? 1 : -1) * (4 + i * 0.5) });
+  }
+  const flashCore = new THREE.Mesh(
+    new THREE.BoxGeometry(0.22, 0.22, 0.22),
+    new THREE.MeshBasicMaterial({ color: 0xffffff }),
+  );
+  flashCore.visible = false;
+  sparkGroup.add(flashCore);
+
+  const updateSparks = (age: number, contactPt: THREE.Vector3) => {
+    const alive = age >= 0 && age < 0.26;
+    flashCore.visible = age >= 0 && age < 0.095;
+    if (flashCore.visible) {
+      const s = 1.0 + (1 - age / 0.095) * 0.9;
+      flashCore.position.copy(contactPt);
+      flashCore.scale.setScalar(s);
+      flashCore.rotation.set(age * 18, age * 22, age * 14);
+    }
+    for (const sp of sparkSeeds) {
+      sp.mesh.visible = alive;
+      if (!alive) continue;
+      const k = age;
+      sp.mesh.position.set(
+        contactPt.x + sp.dir.x * sp.spd * k,
+        Math.max(0.04, contactPt.y + sp.dir.y * sp.spd * k - 4.8 * k * k),
+        contactPt.z + sp.dir.z * sp.spd * k,
+      );
+      const sc = Math.max(0.15, 1.25 - k / 0.26);
+      sp.mesh.scale.set(sc * 0.7, sc * 0.7, sc * 1.9);
+      sp.mesh.rotation.set(k * sp.spin, k * sp.spin * 0.7, 0);
+    }
+  };
+
+  let curEntry: LabEntryId = initialEntry && ALL_ENTRIES.includes(initialEntry) ? initialEntry : 'B1';
+  let curT = 0;
+  let prevT = -1;
+  let speed = 1.0; // 1.0 = normal, 0.25 = quarter, 0 = paused/frame-step
+  let loop = true;
+  let camMode: MoveLabCam = 'oblique';
+  let uiVisible = true;
+  let closed = false;
+  let lastMoveRes: MoveEvalResult | null = null;
+  let lastExRes: ExchangeEvalResult | null = null;
+
+  const updateCamera = () => {
+    if (curEntry === 'E1') {
+      const midX = cx + 0.15;
+      const midY = 1.25;
+      if (camMode === 'oblique') {
+        host.cam([midX + 1.15, 2.15, cz + 6.45], [midX, midY, cz - 0.20], 36);
+      } else if (camMode === 'side') {
+        host.cam([midX, 1.45, cz + 6.70], [midX, midY, cz - 0.20], 35);
+      } else {
+        host.cam([midX, 8.2, cz + 0.35], [midX, 0.2, cz - 0.20], 38);
+      }
+      return;
+    }
+    // Single move framing: character faces +X (originYaw = +PI/2) so dead-side shows crisp profile moving left->right!
+    const isBoss = PILOT_MOVES[curEntry].actor === 'boss';
+    const focusY = isBoss ? 1.45 : 1.05;
+    const dist = isBoss ? 6.9 : 4.9;
+    if (camMode === 'oblique') {
+      // 3/4 front-oblique view: actor faces +X, camera at (+0.54*dist, height, +0.82*dist)
+      host.cam([cx + dist * 0.54, focusY + 0.55, cz + dist * 0.82], [cx + 0.18, focusY, cz], 36);
+    } else if (camMode === 'side') {
+      // Dead-side profile view (+Z looking toward -Z while actor attacks toward +X)
+      host.cam([cx + 0.18, focusY + 0.12, cz + dist * 0.98], [cx + 0.18, focusY, cz], 35);
+    } else {
+      // Overhead top-down view (shows stance, step line, and horizontal sweep arcs!)
+      host.cam([cx + 0.15, dist * 1.40, cz + 0.28], [cx + 0.15, 0.15, cz], 38);
+    }
+  };
+
+  const evaluateAt = (t: number) => {
+    curT = clamp(t, 0, entryDuration(curEntry));
+    if (curEntry === 'E1') {
+      boss.root.visible = true;
+      hero.root.visible = true;
+      // Offset exchange origins by studio home (cx, cz)
+      const exSpec = {
+        ...EXCHANGE_E1,
+        bossOrigin: [cx + EXCHANGE_E1.bossOrigin[0], 0, cz + EXCHANGE_E1.bossOrigin[2]] as const,
+        heroOrigin: [cx + EXCHANGE_E1.heroOrigin[0], 0, cz + EXCHANGE_E1.heroOrigin[2]] as const,
+      };
+      const res = evaluateExchangeFrame(boss, hero, exSpec, curT, prevT, 1.0);
+      lastExRes = res;
+      lastMoveRes = null;
+      updateSparks(curT - EXCHANGE_E1.contactT, res.contactPointWorld);
+    } else {
+      const spec = PILOT_MOVES[curEntry];
+      const activeActor = spec.actor === 'boss' ? boss : hero;
+      const idleActor = spec.actor === 'boss' ? hero : boss;
+      activeActor.root.visible = true;
+      // Interactive Move Lab: both models present (idle partner in clean guard off-side); hide idle when capturing clean single-move sheets!
+      idleActor.root.visible = uiVisible;
+      if (uiVisible) {
+        evaluateMoveFrame(idleActor, spec.actor === 'boss' ? PILOT_MOVES.H1 : PILOT_MOVES.B1, 0, {
+          origin: new THREE.Vector3(cx + 2.8, 0, cz - 2.6),
+          originYaw: -Math.PI * 0.72,
+          speedScale: 1.0,
+        });
+      }
+      // Pose active move facing +X (originYaw = +PI/2) so side profile reads left->right cleanly!
+      lastMoveRes = evaluateMoveFrame(activeActor, spec, curT, {
+        origin,
+        originYaw: Math.PI / 2,
+        speedScale: 1.0,
+      });
+      lastExRes = null;
+      updateSparks(-1, origin);
+    }
+    prevT = curT;
+    updateCamera();
+    syncUi();
+  };
+
+  // ---------------- Left Sidebar UI & Top-Left Reel Badge (DOM, behind __DEBUG_UI__) ----------------
+  let panelEl: HTMLDivElement | null = null;
+  let badgeEl: HTMLDivElement | null = null;
+  let sliderEl: HTMLInputElement | null = null;
+  let timeLabelEl: HTMLSpanElement | null = null;
+  let gateLabelEl: HTMLDivElement | null = null;
+  const entryBtns = new Map<LabEntryId, HTMLButtonElement>();
+  const speedBtns = new Map<number, HTMLButtonElement>();
+  const camBtns = new Map<MoveLabCam, HTMLButtonElement>();
+  let loopBtn: HTMLButtonElement | null = null;
+
+  const styleBtn = (b: HTMLButtonElement, on: boolean) => {
+    Object.assign(b.style, {
+      padding: '5px 8px',
+      cursor: 'pointer',
+      borderRadius: '4px',
+      border: on ? '1px solid #ffd98a' : '1px solid #524a42',
+      background: on ? '#6e5226' : '#24222b',
+      color: on ? '#fff9ea' : '#dfd4be',
+      font: '12px/1.3 system-ui,"Microsoft YaHei",sans-serif',
+      textAlign: 'left',
+    });
+  };
+
+  const syncUi = () => {
+    if (!panelEl) return;
+    const dur = entryDuration(curEntry);
+    const fIdx = Math.round(curT * 30);
+    const fTot = Math.round(dur * 30);
+    if (timeLabelEl) timeLabelEl.textContent = `${curT.toFixed(3)}s / ${dur.toFixed(2)}s (${fIdx}/${fTot}f)`;
+    if (sliderEl) {
+      sliderEl.max = String(dur);
+      sliderEl.value = String(curT);
+    }
+    for (const [id, b] of entryBtns) styleBtn(b, id === curEntry);
+    for (const [sp, b] of speedBtns) styleBtn(b, Math.abs(sp - speed) < 0.01);
+    for (const [cm, b] of camBtns) styleBtn(b, cm === camMode);
+    if (loopBtn) {
+      styleBtn(loopBtn, loop);
+      loopBtn.textContent = loop ? '循环：开' : '循环：关';
+    }
+    if (gateLabelEl) {
+      if (lastMoveRes) {
+        const lm = lastMoveRes.limits;
+        gateLabelEl.textContent =
+          `OK=${lm.ok} v=${lm.violations.length} | twL=${lm.armLTwistDeg.toFixed(0)} twR=${lm.armRTwistDeg.toFixed(0)} | off=${(lastMoveRes.offhandDistM * 100).toFixed(1)}cm`;
+      } else if (lastExRes) {
+        gateLabelEl.textContent =
+          `dist=${(lastExRes.weaponDistM * 100).toFixed(1)}cm hs=${lastExRes.inHitstop} | okB=${lastExRes.boss.limits.ok} okH=${lastExRes.hero.limits.ok}`;
+      }
+    }
+  };
+
+  if (HAS_DOM) {
+    panelEl = document.createElement('div');
+    Object.assign(panelEl.style, {
+      position: 'fixed',
+      left: '10px',
+      top: '10px',
+      width: '236px',
+      maxHeight: '92vh',
+      overflowY: 'auto',
+      padding: '10px',
+      background: 'rgba(18, 18, 24, 0.92)',
+      border: '1px solid #8a7456',
+      borderRadius: '6px',
+      color: '#e8dcc0',
+      font: '12px/1.4 system-ui,"Microsoft YaHei",sans-serif',
+      zIndex: '30',
+      display: 'flex',
+      flexDirection: 'column',
+      gap: '8px',
+    });
+
+    const head = document.createElement('div');
+    Object.assign(head.style, { display: 'flex', justifyContent: 'space-between', alignItems: 'center' });
+    const title = document.createElement('strong');
+    title.textContent = '招式库练功房';
+    const closeBtn = document.createElement('button');
+    closeBtn.textContent = '退出';
+    styleBtn(closeBtn, false);
+    closeBtn.onclick = () => handle.close();
+    head.append(title, closeBtn);
+    panelEl.appendChild(head);
+
+    // Move list
+    const listWrap = document.createElement('div');
+    Object.assign(listWrap.style, { display: 'flex', flexDirection: 'column', gap: '4px' });
+    for (const id of ALL_ENTRIES) {
+      const b = document.createElement('button');
+      b.textContent = entryLabel(id);
+      b.onclick = () => handle.select(id);
+      entryBtns.set(id, b);
+      listWrap.appendChild(b);
+    }
+    panelEl.appendChild(listWrap);
+
+    // Speed controls
+    const spdRow = document.createElement('div');
+    Object.assign(spdRow.style, { display: 'flex', gap: '4px', flexWrap: 'wrap' });
+    for (const [sp, txt] of [[1.0, '原速'], [0.25, '四分之一速'], [0, '逐帧']] as const) {
+      const b = document.createElement('button');
+      b.textContent = txt;
+      b.onclick = () => handle.setSpeed(sp);
+      speedBtns.set(sp, b);
+      spdRow.appendChild(b);
+    }
+    loopBtn = document.createElement('button');
+    loopBtn.onclick = () => handle.setLoop(!loop);
+    spdRow.appendChild(loopBtn);
+    panelEl.appendChild(spdRow);
+
+    // Frame stepping & scrubber
+    const stepRow = document.createElement('div');
+    Object.assign(stepRow.style, { display: 'flex', gap: '4px', alignItems: 'center' });
+    const prevB = document.createElement('button');
+    prevB.textContent = '-1f';
+    styleBtn(prevB, false);
+    prevB.onclick = () => handle.stepFrame(-1);
+    const nextB = document.createElement('button');
+    nextB.textContent = '+1f';
+    styleBtn(nextB, false);
+    nextB.onclick = () => handle.stepFrame(1);
+    timeLabelEl = document.createElement('span');
+    Object.assign(timeLabelEl.style, { font: '11px monospace', color: '#cfc4ae', marginLeft: '4px' });
+    stepRow.append(prevB, nextB, timeLabelEl);
+    panelEl.appendChild(stepRow);
+
+    sliderEl = document.createElement('input');
+    sliderEl.type = 'range';
+    sliderEl.min = '0';
+    sliderEl.step = '0.005';
+    sliderEl.style.width = '100%';
+    sliderEl.oninput = () => {
+      speed = 0;
+      evaluateAt(parseFloat(sliderEl!.value));
+    };
+    panelEl.appendChild(sliderEl);
+
+    // Camera presets
+    const camRow = document.createElement('div');
+    Object.assign(camRow.style, { display: 'flex', gap: '4px' });
+    for (const [cm, txt] of [['oblique', '斜前方'], ['side', '正侧面'], ['top', '正上方']] as const) {
+      const b = document.createElement('button');
+      b.textContent = txt;
+      b.onclick = () => handle.setCam(cm);
+      camBtns.set(cm, b);
+      camRow.appendChild(b);
+    }
+    panelEl.appendChild(camRow);
+
+    gateLabelEl = document.createElement('div');
+    Object.assign(gateLabelEl.style, { font: '11px monospace', color: '#b8e0b8', wordBreak: 'break-all' });
+    panelEl.appendChild(gateLabelEl);
+
+    document.body.appendChild(panelEl);
+
+    // Reel top-left badge (hidden unless setReelBadge is called)
+    badgeEl = document.createElement('div');
+    badgeEl.id = 'movelab-reel-badge';
+    Object.assign(badgeEl.style, {
+      position: 'fixed',
+      left: '16px',
+      top: '14px',
+      padding: '6px 14px',
+      background: 'rgba(14, 14, 20, 0.78)',
+      border: '1px solid #c9a76a',
+      borderRadius: '4px',
+      color: '#fff4d6',
+      font: 'bold 18px/1.3 system-ui,"Microsoft YaHei",sans-serif',
+      zIndex: '35',
+      display: 'none',
+      pointerEvents: 'none',
+    });
+    document.body.appendChild(badgeEl);
+  }
+
+  // Per-frame tick via world onUpdate
+  const offUpdate = onUpdate((dt: number) => {
+    if (closed) return;
+    const dur = entryDuration(curEntry);
+    if (speed > 0) {
+      let nextT = curT + dt * speed;
+      if (nextT > dur) {
+        if (loop) {
+          prevT = -1;
+          nextT = nextT % dur;
+        } else {
+          nextT = dur;
+        }
+      }
+      evaluateAt(nextT);
+    }
+  });
+
+  // ---------------- Gate Measurement Engine (All 7 Gates @ 30fps across 6 Moves + E1) ----------------
+  const measureSingleMove = (id: MoveId) => {
+    const spec = PILOT_MOVES[id];
+    const actor = spec.actor === 'boss' ? boss : hero;
+    const fps = 30;
+    const dt = 1 / fps;
+    const nFrames = Math.floor(spec.duration * fps) + 1;
+
+    let violationFrames = 0;
+    const violationSamples: Array<{ frame: number; t: number; violations: unknown[] }> = [];
+    const maxJoints = {
+      elbowLDeg: 0, elbowRDeg: 0,
+      wristLDeg: 0, wristRDeg: 0, weaponTiltDeg: 0,
+      armLTwistMinDeg: 0, armLTwistMaxDeg: 0,
+      armRTwistMinDeg: 0, armRTwistMaxDeg: 0,
+      handLBehindMaxM: 0, handRBehindMaxM: 0,
+      torsoTwistMaxDeg: 0, headTwistMaxDeg: 0,
+    };
+
+    let maxOffhandDistM = 0;
+    let offhandOver3cmFrames = 0;
+    let minHandsSepM = 999;
+    let maxHandsSepM = 0;
+
+    let maxPlantedSlideM = 0;
+    let plantedAnchorL: THREE.Vector3 | null = null;
+    let plantedAnchorR: THREE.Vector3 | null = null;
+    let prevFootL: THREE.Vector3 | null = null;
+    let prevFootR: THREE.Vector3 | null = null;
+
+    let maxComDistM = 0;
+    let comViolationFrames = 0;
+    let maxTorsoYawDeltaNormalDeg = 0;
+    let maxTorsoYawDeltaBurstDeg = 0;
+    let prevTorsoYaw: number | null = null;
+
+    // For Gate 4 (stagger) & Gate 5 (tip speed peak/mean)
+    const hipW: number[] = [];
+    const chestW: number[] = [];
+    const armW: number[] = [];
+    const tipV: number[] = [];
+    let prevQHip: THREE.Quaternion | null = null;
+    let prevQChest: THREE.Quaternion | null = null;
+    let prevQArm: THREE.Quaternion | null = null;
+    let prevTip: THREE.Vector3 | null = null;
+
+    for (let fi = 0; fi < nFrames; fi++) {
+      const t = Math.min(spec.duration, fi * dt);
+      const res = evaluateMoveFrame(actor, spec, t, { origin, originYaw: Math.PI / 2, speedScale: 1.0 });
+      const lm = res.limits;
+
+      // Gate 1: Joint limits
+      if (!lm.ok) {
+        violationFrames++;
+        if (violationSamples.length < 5) violationSamples.push({ frame: fi, t: +t.toFixed(3), violations: lm.violations });
+      }
+      maxJoints.elbowLDeg = Math.max(maxJoints.elbowLDeg, lm.elbowLDeg);
+      maxJoints.elbowRDeg = Math.max(maxJoints.elbowRDeg, lm.elbowRDeg);
+      maxJoints.wristLDeg = Math.max(maxJoints.wristLDeg, lm.wristLDeg);
+      maxJoints.wristRDeg = Math.max(maxJoints.wristRDeg, lm.wristRDeg);
+      maxJoints.weaponTiltDeg = Math.max(maxJoints.weaponTiltDeg, lm.weaponTiltDeg);
+      maxJoints.armLTwistMinDeg = Math.min(maxJoints.armLTwistMinDeg, lm.armLTwistDeg);
+      maxJoints.armLTwistMaxDeg = Math.max(maxJoints.armLTwistMaxDeg, lm.armLTwistDeg);
+      maxJoints.armRTwistMinDeg = Math.min(maxJoints.armRTwistMinDeg, lm.armRTwistDeg);
+      maxJoints.armRTwistMaxDeg = Math.max(maxJoints.armRTwistMaxDeg, lm.armRTwistDeg);
+      maxJoints.handLBehindMaxM = Math.max(maxJoints.handLBehindMaxM, lm.handLBehindM);
+      maxJoints.handRBehindMaxM = Math.max(maxJoints.handRBehindMaxM, lm.handRBehindM);
+      maxJoints.torsoTwistMaxDeg = Math.max(maxJoints.torsoTwistMaxDeg, lm.torsoTwistDeg);
+      maxJoints.headTwistMaxDeg = Math.max(maxJoints.headTwistMaxDeg, lm.headTwistDeg);
+
+      // Gate 2: Two-handed grip <= 3cm on 100% frames
+      if (spec.twoHanded) {
+        maxOffhandDistM = Math.max(maxOffhandDistM, res.offhandDistM);
+        if (res.offhandDistM > 0.03) offhandOver3cmFrames++;
+        minHandsSepM = Math.min(minHandsSepM, res.handsSepM);
+        maxHandsSepM = Math.max(maxHandsSepM, res.handsSepM);
+      }
+
+      // Gate 3: Planted foot slide <= 2cm (ankle < 0.19m & |vy| < 0.3m/s)
+      const checkFoot = (curF: THREE.Vector3, prevF: THREE.Vector3 | null, anchor: THREE.Vector3 | null) => {
+        const vy = prevF ? Math.abs(curF.y - prevF.y) / dt : 0;
+        const planted = curF.y < 0.19 && vy < 0.3;
+        if (planted) {
+          if (!anchor) return curF.clone();
+          const d = Math.hypot(curF.x - anchor.x, curF.z - anchor.z);
+          maxPlantedSlideM = Math.max(maxPlantedSlideM, d);
+          return anchor;
+        }
+        return null;
+      };
+      plantedAnchorL = checkFoot(res.footLWorld, prevFootL, plantedAnchorL);
+      plantedAnchorR = checkFoot(res.footRWorld, prevFootR, plantedAnchorR);
+      prevFootL = res.footLWorld.clone();
+      prevFootR = res.footRWorld.clone();
+
+      // Gate 4 & 5: Kinematic wave angular velocities & weapon tip speed
+      const qHip = (actor.bones.hips ?? actor.body).getWorldQuaternion(new THREE.Quaternion());
+      const qChest = (actor.bones.chest ?? actor.bones.spine ?? actor.body).getWorldQuaternion(new THREE.Quaternion());
+      const qArm = (actor.bones.armR ?? actor.body).getWorldQuaternion(new THREE.Quaternion());
+      if (prevQHip && prevQChest && prevQArm && prevTip) {
+        hipW.push(quatAngleDeg(prevQHip, qHip) / dt);
+        chestW.push(quatAngleDeg(prevQChest, qChest) / dt);
+        armW.push(quatAngleDeg(prevQArm, qArm) / dt);
+        tipV.push(res.weaponTipWorld.distanceTo(prevTip) / dt);
+      } else {
+        hipW.push(0); chestW.push(0); armW.push(0); tipV.push(0);
+      }
+      prevQHip = qHip; prevQChest = qChest; prevQArm = qArm; prevTip = res.weaponTipWorld.clone();
+
+      // Gate 6: Adjacent torso yaw change <= 20 deg (<= 30 deg during burst)
+      const ty = torsoYawDeg(actor);
+      if (prevTorsoYaw !== null) {
+        const dy = Math.abs(wrapDeg(ty - prevTorsoYaw));
+        const inBurst = t >= spec.burstRange[0] - 0.03 && t <= spec.burstRange[1] + 0.12;
+        if (inBurst) maxTorsoYawDeltaBurstDeg = Math.max(maxTorsoYawDeltaBurstDeg, dy);
+        else maxTorsoYawDeltaNormalDeg = Math.max(maxTorsoYawDeltaNormalDeg, dy);
+      }
+      prevTorsoYaw = ty;
+
+      // Gate 7: Center of mass (hip XZ within 10cm of foot segment, excluding marked intentionalImbalance)
+      if (!res.intentionalImbalance) {
+        const dCom = pointToSegDistXZ(
+          res.hipWorld.x, res.hipWorld.z,
+          res.footLWorld.x, res.footLWorld.z,
+          res.footRWorld.x, res.footRWorld.z,
+        );
+        maxComDistM = Math.max(maxComDistM, dCom);
+        if (dCom > 0.10) comViolationFrames++;
+      }
+    }
+
+    // Find stagger peaks inside active strike window [burstRange[0]-0.05 .. followRange[1]]
+    const fStart = Math.max(1, Math.floor((spec.burstRange[0] - 0.05) * fps));
+    const fEnd = Math.min(nFrames - 1, Math.ceil((spec.burstRange[1] + 0.22) * fps));
+    const argmaxWin = (arr: number[], a: number, b: number) => {
+      let bestI = a;
+      let bestV = -1;
+      for (let i = a; i <= b; i++) {
+        if (arr[i] > bestV) { bestV = arr[i]; bestI = i; }
+      }
+      return bestI;
+    };
+    const pkHipF = argmaxWin(hipW, fStart, fEnd);
+    const pkChestF = argmaxWin(chestW, fStart, fEnd);
+    const pkArmF = argmaxWin(armW, fStart, fEnd);
+    const pkTipF = argmaxWin(tipV, fStart, fEnd);
+
+    const tipMean = tipV.slice(1).reduce((s, v) => s + v, 0) / Math.max(1, tipV.length - 1);
+    const tipPeak = Math.max(...tipV);
+    const tipPeakToMean = +(tipPeak / Math.max(1e-4, tipMean)).toFixed(2);
+    const windupFrames = Math.round((spec.windupRange[1] - spec.windupRange[0]) * fps);
+    const burstFrames = Math.round((spec.burstRange[1] - spec.burstRange[0]) * fps);
+
+    const gate1 = violationFrames === 0;
+    const gate2 = !spec.twoHanded || (offhandOver3cmFrames === 0 && maxOffhandDistM <= 0.03);
+    const gate3 = maxPlantedSlideM <= 0.02;
+    const gate4 = pkHipF <= pkChestF - 1 && pkChestF <= pkArmF - 1 && pkArmF <= pkTipF - 1;
+    const gate5 = tipPeakToMean >= 4.0 && burstFrames >= 2 && burstFrames <= 4;
+    const gate6 = maxTorsoYawDeltaNormalDeg <= 20.0 && maxTorsoYawDeltaBurstDeg <= 30.0;
+    const gate7 = comViolationFrames === 0 && maxComDistM <= 0.10;
+
+    return {
+      id,
+      name: spec.enName,
+      actor: spec.actor,
+      frames30fps: nFrames,
+      gate1_jointLimits: { pass: gate1, violationFrames, maxJoints, samples: violationSamples },
+      gate2_twoHandGrip: {
+        pass: gate2,
+        twoHanded: spec.twoHanded,
+        maxOffhandDistM: +maxOffhandDistM.toFixed(4),
+        over3cmFrames: offhandOver3cmFrames,
+        handsSepRangeM: spec.twoHanded ? [+minHandsSepM.toFixed(3), +maxHandsSepM.toFixed(3)] : null,
+      },
+      gate3_footSlide: { pass: gate3, maxPlantedSlideM: +maxPlantedSlideM.toFixed(4) },
+      gate4_stagger30fps: {
+        pass: gate4,
+        peakHipFrame: pkHipF,
+        peakChestFrame: pkChestF,
+        peakArmFrame: pkArmF,
+        peakTipFrame: pkTipF,
+      },
+      gate5_rhythm: {
+        pass: gate5,
+        tipPeakMps: +tipPeak.toFixed(2),
+        tipMeanMps: +tipMean.toFixed(2),
+        tipPeakToMean,
+        windupFrames,
+        burstFrames,
+      },
+      gate6_torsoYawDelta: {
+        pass: gate6,
+        maxNormalDeg: +maxTorsoYawDeltaNormalDeg.toFixed(2),
+        maxBurstDeg: +maxTorsoYawDeltaBurstDeg.toFixed(2),
+      },
+      gate7_centerOfMass: {
+        pass: gate7,
+        maxComDistM: +maxComDistM.toFixed(4),
+        violationFrames: comViolationFrames,
+      },
+      allPass: gate1 && gate2 && gate3 && gate4 && gate5 && gate6 && gate7,
+    };
+  };
+
+  const measureExchangeE1 = () => {
+    const fps = 30;
+    const dt = 1 / fps;
+    const nFrames = Math.floor(EXCHANGE_E1.duration * fps) + 1;
+    const exSpec = {
+      ...EXCHANGE_E1,
+      bossOrigin: [cx + EXCHANGE_E1.bossOrigin[0], 0, cz + EXCHANGE_E1.bossOrigin[2]] as const,
+      heroOrigin: [cx + EXCHANGE_E1.heroOrigin[0], 0, cz + EXCHANGE_E1.heroOrigin[2]] as const,
+    };
+
+    let minWeaponDistM = 999;
+    let hitstopFrames = 0;
+    let maxBossIkHandM = 0;
+    let maxBossIkDeg = 0;
+    let maxHeroIkHandM = 0;
+    let maxHeroIkDeg = 0;
+    let bossViolFrames = 0;
+    let heroViolFrames = 0;
+    let maxBossOffM = 0;
+    let maxBossSlideM = 0;
+    let maxHeroSlideM = 0;
+
+    let bAncL: THREE.Vector3 | null = null;
+    let bAncR: THREE.Vector3 | null = null;
+    let hAncL: THREE.Vector3 | null = null;
+    let hAncR: THREE.Vector3 | null = null;
+    let bPrevL: THREE.Vector3 | null = null;
+    let bPrevR: THREE.Vector3 | null = null;
+    let hPrevL: THREE.Vector3 | null = null;
+    let hPrevR: THREE.Vector3 | null = null;
+
+    const chk = (curF: THREE.Vector3, prevF: THREE.Vector3 | null, anc: THREE.Vector3 | null, isBoss: boolean) => {
+      const vy = prevF ? Math.abs(curF.y - prevF.y) / dt : 0;
+      if (curF.y < 0.19 && vy < 0.3) {
+        if (!anc) return curF.clone();
+        const d = Math.hypot(curF.x - anc.x, curF.z - anc.z);
+        if (isBoss) maxBossSlideM = Math.max(maxBossSlideM, d);
+        else maxHeroSlideM = Math.max(maxHeroSlideM, d);
+        return anc;
+      }
+      return null;
+    };
+
+    for (let fi = 0; fi < nFrames; fi++) {
+      const t = Math.min(EXCHANGE_E1.duration, fi * dt);
+      const res = evaluateExchangeFrame(boss, hero, exSpec, t, fi > 0 ? (fi - 1) * dt : -1, 1.0);
+      if (res.inHitstop) {
+        hitstopFrames++;
+        minWeaponDistM = Math.min(minWeaponDistM, res.weaponDistM);
+      }
+      if (Math.abs(t - EXCHANGE_E1.contactT) <= 0.05) {
+        minWeaponDistM = Math.min(minWeaponDistM, res.weaponDistM);
+      }
+      maxBossIkHandM = Math.max(maxBossIkHandM, res.bossIkHandCorrM);
+      maxBossIkDeg = Math.max(maxBossIkDeg, res.bossIkAxisCorrDeg);
+      maxHeroIkHandM = Math.max(maxHeroIkHandM, res.heroIkHandCorrM);
+      maxHeroIkDeg = Math.max(maxHeroIkDeg, res.heroIkAxisCorrDeg);
+      if (!res.boss.limits.ok) bossViolFrames++;
+      if (!res.hero.limits.ok) heroViolFrames++;
+      maxBossOffM = Math.max(maxBossOffM, res.boss.offhandDistM);
+
+      bAncL = chk(res.boss.footLWorld, bPrevL, bAncL, true);
+      bAncR = chk(res.boss.footRWorld, bPrevR, bAncR, true);
+      hAncL = chk(res.hero.footLWorld, hPrevL, hAncL, false);
+      hAncR = chk(res.hero.footRWorld, hPrevR, hAncR, false);
+      bPrevL = res.boss.footLWorld.clone();
+      bPrevR = res.boss.footRWorld.clone();
+      hPrevL = res.hero.footLWorld.clone();
+      hPrevR = res.hero.footRWorld.clone();
+    }
+
+    const pass =
+      minWeaponDistM <= 0.10 &&
+      hitstopFrames >= 2 &&
+      hitstopFrames <= 4 &&
+      maxBossIkHandM <= 0.10 &&
+      maxHeroIkHandM <= 0.10 &&
+      maxBossIkDeg <= 15.0 &&
+      maxHeroIkDeg <= 15.0 &&
+      bossViolFrames === 0 &&
+      heroViolFrames === 0 &&
+      maxBossOffM <= 0.03 &&
+      maxBossSlideM <= 0.02 &&
+      maxHeroSlideM <= 0.02;
+
+    return {
+      id: 'E1',
+      name: EXCHANGE_E1.enName,
+      frames30fps: nFrames,
+      minWeaponDistM: +minWeaponDistM.toFixed(4),
+      hitstopFrames,
+      bossIkHandCorrMaxM: +maxBossIkHandM.toFixed(4),
+      bossIkAxisCorrMaxDeg: +maxBossIkDeg.toFixed(2),
+      heroIkHandCorrMaxM: +maxHeroIkHandM.toFixed(4),
+      heroIkAxisCorrMaxDeg: +maxHeroIkDeg.toFixed(2),
+      bossJointViolFrames: bossViolFrames,
+      heroJointViolFrames: heroViolFrames,
+      bossMaxOffhandDistM: +maxBossOffM.toFixed(4),
+      bossMaxFootSlideM: +maxBossSlideM.toFixed(4),
+      heroMaxFootSlideM: +maxHeroSlideM.toFixed(4),
+      allPass: pass,
+    };
+  };
+
+  const handle: MoveLabHandle = {
+    select(id: LabEntryId) {
+      if (!ALL_ENTRIES.includes(id)) return;
+      curEntry = id;
+      prevT = -1;
+      evaluateAt(0);
+    },
+    setCam(cam: MoveLabCam) {
+      camMode = cam;
+      updateCamera();
+      syncUi();
+    },
+    setSpeed(s: number) {
+      speed = s;
+      syncUi();
+    },
+    setLoop(on: boolean) {
+      loop = on;
+      syncUi();
+    },
+    seek(t: number) {
+      speed = 0;
+      prevT = -1;
+      evaluateAt(t);
+    },
+    stepFrame(deltaFrames: number) {
+      speed = 0;
+      const dur = entryDuration(curEntry);
+      let next = curT + deltaFrames / 30;
+      if (next < 0) next = dur;
+      if (next > dur) next = 0;
+      evaluateAt(next);
+    },
+    setUiVisible(visible: boolean) {
+      uiVisible = visible;
+      if (panelEl) panelEl.style.display = visible ? 'flex' : 'none';
+      evaluateAt(curT);
+    },
+    setReelBadge(text: string | null) {
+      if (!badgeEl) return;
+      if (!text) {
+        badgeEl.style.display = 'none';
+      } else {
+        badgeEl.textContent = text;
+        badgeEl.style.display = 'block';
+      }
+    },
+    state() {
+      return {
+        active: !closed,
+        entry: curEntry,
+        t: +curT.toFixed(4),
+        duration: entryDuration(curEntry),
+        speed,
+        loop,
+        cam: camMode,
+      };
+    },
+    measureAllGates() {
+      const savedEntry = curEntry;
+      const savedT = curT;
+      const savedSpeed = speed;
+      const moves: Record<string, unknown> = {};
+      let allMovesPass = true;
+      for (const mid of PILOT_MOVE_ORDER) {
+        const m = measureSingleMove(mid);
+        moves[mid] = m;
+        if (!m.allPass) allMovesPass = false;
+      }
+      const exchangeE1 = measureExchangeE1();
+      curEntry = savedEntry;
+      speed = savedSpeed;
+      prevT = -1;
+      evaluateAt(savedT);
+      return {
+        allPass: allMovesPass && exchangeE1.allPass,
+        moves,
+        exchangeE1,
+      };
+    },
+    close() {
+      if (closed) return;
+      closed = true;
+      offUpdate();
+      boss.root.removeFromParent();
+      boss.dispose();
+      hero.root.removeFromParent();
+      hero.dispose();
+      root.removeFromParent();
+      for (const h of hidden) h.obj.visible = h.vis;
+      scene.background = prevBg;
+      scene.fog = prevFog;
+      host.cam(null);
+      if (panelEl) panelEl.remove();
+      if (badgeEl) badgeEl.remove();
+      activeHandle = null;
+      host.onClose?.();
+    },
+  };
+
+  activeHandle = handle;
+  evaluateAt(0);
+  return handle;
+}

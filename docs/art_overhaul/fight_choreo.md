@@ -81,3 +81,37 @@ placeWeaponPointAtWorld(boss, WEAPON_ANCHORS.shileiHalberdClash, clashPt, bossHa
   offhandPoleWorld: bossLeftElbowPole,
 });
 ```
+
+---
+
+## 四、招式库数据格式、关节死限位与试点验收（24c）
+
+### 1. 关节死限位与逐帧校验（`src/present/act/fightChoreo.ts`）
+
+- `clampActorJointLimits(actor)` / `validateActorJointLimits(actor)`：每帧夹住并验证全部人体极限：
+  - 肘关节单轴弯曲 `0°～145°`（禁止反折或侧弯）；
+  - 腕部与兵器相对手腕偏转 `≤ ±60°`（限位夹在 `58°`）；
+  - 上臂绕自身轴线内外旋 `−70°～+90°`（`measureUpperArmTwistDeg`，过顶区无奇异点）；
+  - 手在胸口高度以下时禁止落后于躯干平面超过 `10 cm`（过顶蓄力允许在头后）；
+  - 胸相对胯扭转 `≤ 45°`；头相对胸扭转 `≤ 60°`。
+- `solveLegIKWorldRig(actor, side, targetWorld, kneePoleWorld, footYawWorld?)`：世界空间两骨腿部 IK，支撑脚全程锚定地面零滑步（实测 `0.00 cm`）。
+
+### 2. 招式库与交手数据格式（`src/present/act/fightMoves.ts`）
+
+后续铺开全部招式及拼回打戏沿用 `MoveSpec` 与 `ExchangeSpec`：
+
+- `MoveSpec`：`id`、`actor`（`'boss' | 'hero'`）、`twoHanded`、`duration`、`windupRange / burstRange / followRange`、`stagger`（胯 → 躯干 → 肩/上臂 → 前臂/腕 → 兵器梢错拍，头提前看向目标）、`keys: MoveKey[]`（时刻 `t`、阶段 `phase`、曲线 `ease`、根节点位移 `rootPos` 与朝向 `rootYaw`、左右脚世界落点与 `plantedL/R`、下蹲 `hipDrop`、全身骨骼角 `bones`、兵器角 `weaponRot`、双手握点 `offhandShaftZ`、是否允许故意失衡 `intentionalImbalance`）、`events`（`windup / step / release / contact / hitstop / spark / dust / recover`）。
+- 播放器 `evaluateMoveFrame(actor, spec, elapsedSec, { origin, originYaw, speedScale })` 支持整体调速 `0.8×～1.3×` 及任意站位/朝向复用；`evaluateExchangeFrame(boss, hero, spec, ...)` 仅在接触窗内施加有界接触 IK（手修正 `≤ 10 cm`、兵器轴修正 `≤ 15°`）并驱动 `2～3 帧` 顿帧与接触点火星。
+- 练功房（`src/present/act/moveLab.ts`，严格挂在 `__DEBUG_UI__` 后，发行包经 `vite.config.ts` `stripReleaseDead` 剔除）：调参面板「招式库」按钮或 `__dh.moveLab(招式名?)` 进入；支持原速 / 四分之一速 / 逐帧 / 循环与斜前方 / 正侧面 / 正上方三机位。
+
+### 3. 24c 试点六招 + 交手 E1 门禁实测（30 fps，全 7 项 `allPass = true`）
+
+| 条目 | 关节超限帧 | 双手握点最大误差 | 支撑脚滑动 | 错拍峰值帧（胯/胸/臂/梢） | 梢速峰均比（爆发/蓄力） | 躯干相邻转角（常/爆） | 重心最大偏移 |
+|---|---:|---:|---:|---|---:|---:|---:|
+| B1 上步双手过头劈 | 0 | 0.8 cm | 0.00 cm | 16 / 17 / 19 / 21 | 7.28×（3f / 11f） | 4.3° / 13.1° | 4.9 cm |
+| B2 齐颈横扫 | 0 | 1.6 cm | 0.00 cm | 15 / 17 / 19 / 21 | 6.71×（3f / 11f） | 6.9° / 17.9° | 5.2 cm |
+| B3 弓步直刺 | 0 | 1.1 cm | 0.00 cm | 12 / 13 / 15 / 17 | 4.85×（3f / 8f） | 13.9° / 21.4° | 3.4 cm |
+| H1 进步斜劈 | 0 | —（单手） | 0.00 cm | 11 / 13 / 14 / 15 | 5.15×（3f / 7f） | 6.0° / 26.2° | 3.9 cm |
+| H2 上架接挑开 | 0 | —（单手托背） | 0.00 cm | 12 / 14 / 15 / 16 | 5.52×（3f / 8f） | 7.5° / 22.9° | 2.7 cm |
+| H3 侧闪反撩 | 0 | —（单手） | 0.00 cm | 12 / 14 / 15 / 17 | 4.07×（3f / 9f） | 7.4° / 27.6° | 7.4 cm |
+| E1 交手（B3 vs H2） | 双方 0 | 石雷 1.8 cm | 双方 0.00 cm | 接触距 1.0 cm · 顿帧 2f | 石雷 IK 7.7 cm / 5.4° | 刘白 IK 7.7 cm / 10.1° | — |

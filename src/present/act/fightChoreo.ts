@@ -1214,3 +1214,442 @@ export function measureFightGateFrame(
     clashMashAge: extra?.clashMashAge,
   };
 }
+
+// ------------------------------------------------------------------ 7. Anatomical Hard Joint Limits & Validator (24c)
+
+const RAD2DEG = 180 / Math.PI;
+const DEG2RAD = Math.PI / 180;
+
+export const JOINT_LIMITS = {
+  elbowMinDeg: 0,
+  elbowMaxDeg: 145,
+  elbowOffAxisMaxDeg: 3,
+  wristMaxDeg: 60,
+  upperArmTwistMinDeg: -70, // internal rotation limit (deg)
+  upperArmTwistMaxDeg: 90,  // external rotation limit (deg)
+  handBehindTorsoMaxM: 0.10,
+  torsoTwistMaxDeg: 45,
+  headTwistMaxDeg: 60,
+} as const;
+
+export interface JointLimitViolation {
+  bone: string;
+  kind:
+    | 'elbow_axis'
+    | 'elbow_angle'
+    | 'wrist_angle'
+    | 'upper_arm_twist'
+    | 'hand_behind_torso'
+    | 'torso_twist'
+    | 'head_twist';
+  value: number;
+  limit: number;
+}
+
+export interface JointLimitReport {
+  ok: boolean;
+  violations: JointLimitViolation[];
+  elbowLDeg: number;
+  elbowRDeg: number;
+  wristLDeg: number;
+  wristRDeg: number;
+  weaponTiltDeg: number;
+  armLTwistDeg: number;
+  armRTwistDeg: number;
+  handLBehindM: number;
+  handRBehindM: number;
+  torsoTwistDeg: number;
+  headTwistDeg: number;
+}
+
+const _jQ0 = new THREE.Quaternion();
+const _jQ1 = new THREE.Quaternion();
+const _jQ2 = new THREE.Quaternion();
+const _jQ3 = new THREE.Quaternion();
+const _jV0 = new THREE.Vector3();
+const _jV1 = new THREE.Vector3();
+const _jV2 = new THREE.Vector3();
+const _jV3 = new THREE.Vector3();
+const _jV4 = new THREE.Vector3();
+const _jEul = new THREE.Euler();
+const _V_DOWN = new THREE.Vector3(0, -1, 0);
+const _V_FWD = new THREE.Vector3(0, 0, 1);
+const _V_UP = new THREE.Vector3(0, 1, 0);
+const _Q_RAISE_90 = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
+
+/** Quaternion total rotation angle in degrees [0..180]. */
+function quatAngleDeg(q: THREE.Quaternion): number {
+  const w = clamp(Math.abs(q.w), 0, 1);
+  return 2 * Math.acos(w) * RAD2DEG;
+}
+
+/** Signed yaw (deg) of a local quaternion around +Y via twist extraction. */
+function quatYawDeg(q: THREE.Quaternion): number {
+  const s = Math.hypot(q.y, q.w);
+  if (s < 1e-6) return 0;
+  let ty = q.y / s;
+  let tw = q.w / s;
+  if (tw < 0) {
+    ty = -ty;
+    tw = -tw;
+  }
+  return 2 * Math.atan2(ty, tw) * RAD2DEG;
+}
+
+/**
+ * Singularity-free anatomical axial twist (deg) of upper arm (`armL`/`armR`) relative to `chest`.
+ * Sign convention: positive = external (outward) rotation, negative = internal (inward) rotation.
+ * Safe anatomical range: [-70°, +90°].
+ */
+export function measureUpperArmTwistDeg(actor: BattleActor, side: 'L' | 'R'): number {
+  const chest = actor.bones.chest ?? actor.bones.spine ?? actor.body;
+  const arm = actor.bones[`arm${side}`];
+  if (!chest || !arm) return 0;
+  actor.root.updateMatrixWorld(true);
+  chest.getWorldQuaternion(_jQ0).invert();
+  arm.getWorldQuaternion(_jQ1);
+  // Relative quaternion of arm in chest frame
+  _jQ2.copy(_jQ0).multiply(_jQ1).normalize();
+
+  // Upper arm bone direction u (rest = -Y) and flexion axis zCur (rest = +Z) in chest frame
+  const u = _jV0.copy(_V_DOWN).applyQuaternion(_jQ2).normalize();
+  const zCur = _jV1.copy(_V_FWD).applyQuaternion(_jQ2).normalize();
+
+  // Reference zero-twist flexion axis zZero via continuous swing
+  if (u.y < 0.88) {
+    _jQ3.setFromUnitVectors(_V_DOWN, u);
+  } else {
+    // Overhead zone: swing (-Y -> +Z) then (+Z -> u), zero singularity straight overhead
+    _jQ3.setFromUnitVectors(_V_FWD, u).multiply(_Q_RAISE_90);
+  }
+  const zZero = _jV2.copy(_V_FWD).applyQuaternion(_jQ3).normalize();
+  // Project both onto plane perpendicular to u
+  zZero.addScaledVector(u, -zZero.dot(u)).normalize();
+  zCur.addScaledVector(u, -zCur.dot(u)).normalize();
+
+  // Signed angle around local +Y (= -u)
+  const axisY = _jV3.copy(u).negate();
+  const cross = _jV4.crossVectors(zZero, zCur);
+  const rawDeg = Math.atan2(cross.dot(axisY), clamp(zZero.dot(zCur), -1, 1)) * RAD2DEG;
+  return +(side === 'L' ? rawDeg : -rawDeg).toFixed(2);
+}
+
+/** Measure how far a hand sits behind the torso plane (m, > 0 means behind torso; 0 if at/above chest height). */
+function measureHandBehindTorsoM(actor: BattleActor, side: 'L' | 'R'): number {
+  const chest = actor.bones.chest ?? actor.bones.spine ?? actor.body;
+  const hips = actor.bones.hips ?? actor.body;
+  const hand = actor.bones[`hand${side}`];
+  if (!chest || !hand) return 0;
+  const chestW = chest.getWorldPosition(_jV0);
+  const hipsW = hips.getWorldPosition(_jV1);
+  const handW = hand.getWorldPosition(_jV2);
+  // Allow overhead/above-chest windups freely (rule: "手在胸口高度以下时，不许跑到躯干后面超过 10 厘米")
+  if (handW.y >= chestW.y + 0.04) return 0;
+
+  chest.getWorldQuaternion(_jQ0);
+  const chestFwd = _jV3.copy(_V_FWD).applyQuaternion(_jQ0);
+  chestFwd.y = 0;
+  if (chestFwd.lengthSq() < 1e-5) {
+    chestFwd.set(Math.sin(actor.root.rotation.y), 0, Math.cos(actor.root.rotation.y));
+  }
+  chestFwd.normalize();
+
+  // Torso center at mid-spine horizontally
+  const midX = (chestW.x + hipsW.x) * 0.5;
+  const midZ = (chestW.z + hipsW.z) * 0.5;
+  const fwdDist = (handW.x - midX) * chestFwd.x + (handW.z - midZ) * chestFwd.z;
+  return fwdDist < 0 ? +(-fwdDist).toFixed(4) : 0;
+}
+
+/** Measure elbow flexion (deg) and off-axis error (deg) from foreL/foreR local quaternion. */
+function measureElbowJoint(fore?: THREE.Object3D): { bendDeg: number; offAxisDeg: number } {
+  if (!fore) return { bendDeg: 0, offAxisDeg: 0 };
+  _jEul.setFromQuaternion(fore.quaternion, 'XYZ');
+  const bendDeg = +(-_jEul.x * RAD2DEG).toFixed(2);
+  const offAxisDeg = +(Math.max(Math.abs(_jEul.y), Math.abs(_jEul.z)) * RAD2DEG).toFixed(2);
+  return { bendDeg, offAxisDeg };
+}
+
+/** Validate all 5 anatomical hard joint limits on any BattleActor for the current frame. */
+export function validateActorJointLimits(actor: BattleActor): JointLimitReport {
+  actor.root.updateMatrixWorld(true);
+  const b = actor.bones;
+  const violations: JointLimitViolation[] = [];
+
+  // 1. Elbows: 1-axis hinge only, 0..145 deg
+  const eL = measureElbowJoint(b.foreL);
+  const eR = measureElbowJoint(b.foreR);
+  for (const [nm, e] of [['foreL', eL], ['foreR', eR]] as const) {
+    if (e.offAxisDeg > JOINT_LIMITS.elbowOffAxisMaxDeg) {
+      violations.push({ bone: nm, kind: 'elbow_axis', value: e.offAxisDeg, limit: JOINT_LIMITS.elbowOffAxisMaxDeg });
+    }
+    if (e.bendDeg < JOINT_LIMITS.elbowMinDeg - 0.5 || e.bendDeg > JOINT_LIMITS.elbowMaxDeg + 0.5) {
+      violations.push({ bone: nm, kind: 'elbow_angle', value: e.bendDeg, limit: JOINT_LIMITS.elbowMaxDeg });
+    }
+  }
+
+  // 2. Wrists (handL, handR) & weapon wrist tilt <= 60 deg
+  const wristLDeg = b.handL ? +quatAngleDeg(b.handL.quaternion).toFixed(2) : 0;
+  const wristRDeg = b.handR ? +quatAngleDeg(b.handR.quaternion).toFixed(2) : 0;
+  const weaponTiltDeg = b.weapon ? +quatAngleDeg(b.weapon.quaternion).toFixed(2) : 0;
+  if (wristLDeg > JOINT_LIMITS.wristMaxDeg + 0.5) {
+    violations.push({ bone: 'handL', kind: 'wrist_angle', value: wristLDeg, limit: JOINT_LIMITS.wristMaxDeg });
+  }
+  if (wristRDeg > JOINT_LIMITS.wristMaxDeg + 0.5) {
+    violations.push({ bone: 'handR', kind: 'wrist_angle', value: wristRDeg, limit: JOINT_LIMITS.wristMaxDeg });
+  }
+  if (weaponTiltDeg > JOINT_LIMITS.wristMaxDeg + 0.5) {
+    violations.push({ bone: 'weapon', kind: 'wrist_angle', value: weaponTiltDeg, limit: JOINT_LIMITS.wristMaxDeg });
+  }
+
+  // 3. Upper arm axial twist in [-70, +90] deg
+  const armLTwistDeg = measureUpperArmTwistDeg(actor, 'L');
+  const armRTwistDeg = measureUpperArmTwistDeg(actor, 'R');
+  if (armLTwistDeg < JOINT_LIMITS.upperArmTwistMinDeg - 0.5 || armLTwistDeg > JOINT_LIMITS.upperArmTwistMaxDeg + 0.5) {
+    violations.push({ bone: 'armL', kind: 'upper_arm_twist', value: armLTwistDeg, limit: armLTwistDeg < 0 ? JOINT_LIMITS.upperArmTwistMinDeg : JOINT_LIMITS.upperArmTwistMaxDeg });
+  }
+  if (armRTwistDeg < JOINT_LIMITS.upperArmTwistMinDeg - 0.5 || armRTwistDeg > JOINT_LIMITS.upperArmTwistMaxDeg + 0.5) {
+    violations.push({ bone: 'armR', kind: 'upper_arm_twist', value: armRTwistDeg, limit: armRTwistDeg < 0 ? JOINT_LIMITS.upperArmTwistMinDeg : JOINT_LIMITS.upperArmTwistMaxDeg });
+  }
+
+  // 4. Hands below chest height must not go > 0.10m behind torso
+  const handLBehindM = measureHandBehindTorsoM(actor, 'L');
+  const handRBehindM = measureHandBehindTorsoM(actor, 'R');
+  if (handLBehindM > JOINT_LIMITS.handBehindTorsoMaxM + 0.002) {
+    violations.push({ bone: 'handL', kind: 'hand_behind_torso', value: handLBehindM, limit: JOINT_LIMITS.handBehindTorsoMaxM });
+  }
+  if (handRBehindM > JOINT_LIMITS.handBehindTorsoMaxM + 0.002) {
+    violations.push({ bone: 'handR', kind: 'hand_behind_torso', value: handRBehindM, limit: JOINT_LIMITS.handBehindTorsoMaxM });
+  }
+
+  // 5. Torso twist (chest relative to hips <= 45 deg) & Head relative to chest <= 60 deg
+  let torsoTwistDeg = 0;
+  if (b.hips && b.chest) {
+    b.hips.getWorldQuaternion(_jQ0).invert();
+    b.chest.getWorldQuaternion(_jQ1);
+    _jQ2.copy(_jQ0).multiply(_jQ1).normalize();
+    torsoTwistDeg = +Math.abs(quatYawDeg(_jQ2)).toFixed(2);
+    if (torsoTwistDeg > JOINT_LIMITS.torsoTwistMaxDeg + 0.5) {
+      violations.push({ bone: 'chest', kind: 'torso_twist', value: torsoTwistDeg, limit: JOINT_LIMITS.torsoTwistMaxDeg });
+    }
+  }
+  let headTwistDeg = 0;
+  if (b.chest && b.head) {
+    b.chest.getWorldQuaternion(_jQ0).invert();
+    b.head.getWorldQuaternion(_jQ1);
+    _jQ2.copy(_jQ0).multiply(_jQ1).normalize();
+    headTwistDeg = +quatAngleDeg(_jQ2).toFixed(2);
+    if (headTwistDeg > JOINT_LIMITS.headTwistMaxDeg + 0.5) {
+      violations.push({ bone: 'head', kind: 'head_twist', value: headTwistDeg, limit: JOINT_LIMITS.headTwistMaxDeg });
+    }
+  }
+
+  return {
+    ok: violations.length === 0,
+    violations,
+    elbowLDeg: eL.bendDeg,
+    elbowRDeg: eR.bendDeg,
+    wristLDeg,
+    wristRDeg,
+    weaponTiltDeg,
+    armLTwistDeg,
+    armRTwistDeg,
+    handLBehindM,
+    handRBehindM,
+    torsoTwistDeg,
+    headTwistDeg,
+  };
+}
+
+/** Clamp a bone's local quaternion angle to at most maxDeg (preserves rotation axis). */
+function clampBoneQuatAngle(bone: THREE.Object3D | undefined, maxDeg: number): void {
+  if (!bone) return;
+  const ang = quatAngleDeg(bone.quaternion);
+  if (ang <= maxDeg) return;
+  const q = bone.quaternion;
+  if (q.w < 0) q.set(-q.x, -q.y, -q.z, -q.w);
+  const sinHalf = Math.hypot(q.x, q.y, q.z);
+  if (sinHalf < 1e-6) return;
+  const halfNew = (maxDeg * DEG2RAD) * 0.5;
+  const s = Math.sin(halfNew) / sinHalf;
+  q.set(q.x * s, q.y * s, q.z * s, Math.cos(halfNew)).normalize();
+}
+
+/**
+ * Enforce all 5 anatomical hard joint limits in-place on any BattleActor, then return the verified report.
+ * Every move in the Move Library passes through this every frame.
+ */
+export function clampActorJointLimits(actor: BattleActor): JointLimitReport {
+  const b = actor.bones;
+
+  // 1. Torso twist (chest relative to hips <= 44 deg)
+  if (b.hips && b.spine && b.chest) {
+    actor.root.updateMatrixWorld(true);
+    b.hips.getWorldQuaternion(_jQ0).invert();
+    b.chest.getWorldQuaternion(_jQ1);
+    _jQ2.copy(_jQ0).multiply(_jQ1).normalize();
+    const yawDeg = quatYawDeg(_jQ2);
+    if (Math.abs(yawDeg) > 44) {
+      const scale = 44 / Math.abs(yawDeg);
+      _jEul.setFromQuaternion(b.spine.quaternion, 'XYZ');
+      b.spine.rotation.set(_jEul.x, _jEul.y * scale, _jEul.z);
+      _jEul.setFromQuaternion(b.chest.quaternion, 'XYZ');
+      b.chest.rotation.set(_jEul.x, _jEul.y * scale, _jEul.z);
+    }
+  }
+
+  // 2. Head relative to chest <= 58 deg
+  if (b.chest && b.neck && b.head) {
+    actor.root.updateMatrixWorld(true);
+    b.chest.getWorldQuaternion(_jQ0).invert();
+    b.head.getWorldQuaternion(_jQ1);
+    _jQ2.copy(_jQ0).multiply(_jQ1).normalize();
+    const ang = quatAngleDeg(_jQ2);
+    if (ang > 58) {
+      const k = 58 / ang;
+      clampBoneQuatAngle(b.neck, quatAngleDeg(b.neck.quaternion) * k);
+      clampBoneQuatAngle(b.head, quatAngleDeg(b.head.quaternion) * k);
+    }
+  }
+
+  // 3. Elbows: strict 1-axis hinge, 0..144 deg
+  for (const fn of ['foreL', 'foreR'] as const) {
+    const f = b[fn];
+    if (!f) continue;
+    _jEul.setFromQuaternion(f.quaternion, 'XYZ');
+    const bx = clamp(_jEul.x, -144 * DEG2RAD, 0);
+    f.rotation.set(bx, 0, 0);
+  }
+
+  // 4. Upper arm axial twist into [-68, +88] deg (preserves elbow direction!)
+  actor.root.updateMatrixWorld(true);
+  for (const side of ['L', 'R'] as const) {
+    const arm = b[`arm${side}`];
+    if (!arm) continue;
+    const tw = measureUpperArmTwistDeg(actor, side);
+    const clamped = clamp(tw, -68, 88);
+    if (Math.abs(clamped - tw) > 0.05) {
+      const deltaExternalDeg = clamped - tw;
+      const deltaLocalYRad = (side === 'L' ? deltaExternalDeg : -deltaExternalDeg) * DEG2RAD;
+      _jQ0.setFromAxisAngle(_V_UP, deltaLocalYRad);
+      arm.quaternion.multiply(_jQ0).normalize();
+    }
+  }
+
+  // 5. Wrists & weapon local tilt <= 58 deg
+  clampBoneQuatAngle(b.handL, 58);
+  clampBoneQuatAngle(b.handR, 58);
+  clampBoneQuatAngle(b.weapon, 58);
+
+  // 6. Hands below chest height: if > 9.5cm behind torso, pull hand forward via IK and re-clamp arm
+  actor.root.updateMatrixWorld(true);
+  for (const side of ['L', 'R'] as const) {
+    const behind = measureHandBehindTorsoM(actor, side);
+    if (behind > 0.095) {
+      const hand = b[`hand${side}`];
+      const chest = b.chest ?? b.spine ?? actor.body;
+      if (hand && chest) {
+        const handW = hand.getWorldPosition(new THREE.Vector3());
+        chest.getWorldQuaternion(_jQ0);
+        const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(_jQ0);
+        fwd.y = 0;
+        if (fwd.lengthSq() < 1e-5) fwd.set(Math.sin(actor.root.rotation.y), 0, Math.cos(actor.root.rotation.y));
+        fwd.normalize();
+        const pushM = behind - 0.085;
+        handW.addScaledVector(fwd, pushM);
+        const sideDir = new THREE.Vector3(fwd.z, 0, -fwd.x).multiplyScalar(side === 'L' ? 1 : -1);
+        const pole = new THREE.Vector3().copy(sideDir).multiplyScalar(0.6).addScaledVector(fwd, -0.4).add(new THREE.Vector3(0, -0.7, 0)).normalize();
+        solveArmIKWorld(actor, side, handW, pole);
+        const f = b[`fore${side}`];
+        if (f) {
+          _jEul.setFromQuaternion(f.quaternion, 'XYZ');
+          f.rotation.set(clamp(_jEul.x, -144 * DEG2RAD, 0), 0, 0);
+        }
+        const tw2 = measureUpperArmTwistDeg(actor, side);
+        const cl2 = clamp(tw2, -68, 88);
+        if (Math.abs(cl2 - tw2) > 0.05 && b[`arm${side}`]) {
+          const dRad = (side === 'L' ? (cl2 - tw2) : -(cl2 - tw2)) * DEG2RAD;
+          b[`arm${side}`]!.quaternion.multiply(_jQ0.setFromAxisAngle(_V_UP, dRad)).normalize();
+        }
+      }
+    }
+  }
+
+  return validateActorJointLimits(actor);
+}
+
+// ------------------------------------------------------------------ 8. World-Space 2-Bone Leg IK (for Move Library)
+
+/** Exact world-space 2-bone leg IK: pins `footL`/`footR` to `targetWorld` with zero planted-foot slip. */
+export function solveLegIKWorldRig(
+  actor: BattleActor,
+  side: 'L' | 'R',
+  targetWorld: THREE.Vector3,
+  kneePoleWorld: THREE.Vector3,
+  footYawWorld?: number,
+): void {
+  const b = actor.bones;
+  const leg = b[`leg${side}`];
+  const shin = b[`shin${side}`];
+  const foot = b[`foot${side}`];
+  if (!leg || !shin || !foot || !leg.parent) return;
+
+  actor.root.updateMatrixWorld(true);
+  const parent = leg.parent;
+  const tgtLoc = _v0.copy(targetWorld);
+  parent.worldToLocal(tgtLoc);
+
+  parent.getWorldQuaternion(_q0).invert();
+  const poleLoc = _v1.copy(kneePoleWorld).applyQuaternion(_q0);
+  if (poleLoc.lengthSq() < 1e-6) poleLoc.set(side === 'L' ? 0.15 : -0.15, 0, 1);
+  poleLoc.normalize();
+
+  const S = leg.position;
+  const delta = _v2.copy(tgtLoc).sub(S);
+  const L1 = shin.position.length();
+  const L2 = foot.position.length();
+  const maxReach = Math.sqrt(Math.max(1e-6, L1 * L1 + L2 * L2 + 2 * L1 * L2 * Math.cos(0.05)));
+  const minReach = Math.sqrt(Math.max(1e-6, L1 * L1 + L2 * L2 + 2 * L1 * L2 * Math.cos(2.42)));
+  const rawDist = delta.length();
+  const d = clamp(rawDist, minReach, maxReach);
+
+  const dir = _v3.copy(delta);
+  if (rawDist > 1e-6) dir.multiplyScalar(1 / rawDist);
+  else dir.set(0, -1, 0);
+
+  const poleOrtho = _v4.copy(poleLoc).addScaledVector(dir, -poleLoc.dot(dir));
+  if (poleOrtho.lengthSq() < 1e-6) {
+    poleOrtho.set(0, 0, 1).addScaledVector(dir, -dir.z);
+  }
+  poleOrtho.normalize();
+
+  const along = (L1 * L1 + d * d - L2 * L2) / (2 * d);
+  const h = Math.sqrt(Math.max(0, L1 * L1 - along * along));
+
+  const vUpper = _v5.copy(dir).multiplyScalar(along).addScaledVector(poleOrtho, h).normalize();
+  const vLower = _axZ.copy(dir).multiplyScalar(d).sub(_v5.clone().multiplyScalar(L1)).normalize();
+
+  const cosBend = clamp(vUpper.dot(vLower), -1, 1);
+  const bend = Math.acos(cosBend);
+
+  _axY.copy(vUpper).negate();
+  _axZ.copy(vUpper).multiplyScalar(cosBend).sub(vLower);
+  if (_axZ.lengthSq() < 1e-6) {
+    _axZ.copy(poleOrtho).addScaledVector(vUpper, -poleOrtho.dot(vUpper));
+  }
+  _axZ.normalize();
+  _axX.crossVectors(_axY, _axZ).normalize();
+  _axZ.crossVectors(_axX, _axY).normalize();
+
+  _m4.makeBasis(_axX, _axY, _axZ);
+  leg.quaternion.setFromRotationMatrix(_m4);
+  shin.rotation.set(bend, 0, 0);
+  leg.updateMatrixWorld(true);
+
+  if (footYawWorld !== undefined) {
+    shin.getWorldQuaternion(_q0).invert();
+    _q1.setFromEuler(_eul.set(0, footYawWorld, 0, 'YXZ'));
+    foot.quaternion.copy(_q0).multiply(_q1);
+    foot.updateMatrixWorld(true);
+  }
+}
