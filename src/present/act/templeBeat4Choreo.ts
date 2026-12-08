@@ -1230,10 +1230,10 @@ export class TempleBeat4Choreo {
 
       const bindHandPivot = clashPt.clone().addScaledVector(axisArc, -1.10 * (boss.root.scale.x || 1.0));
       // During forward-leaning takeoff (airU < 0.28), pull handPivot forward (-X) & slightly camera-side (+Z) toward his left shoulder so 2H grip stays <= 0.12m!
-      const takeoffFwdX = -0.36 * (1 - liftIn);
+      const takeoffFwdX = -0.44 * (1 - liftIn);
       const overheadPivot = new THREE.Vector3(
         bPos.x + takeoffFwdX + 0.02 * apexK - dU * 0.22,
-        bPos.y + lerp(1.54, 2.34, liftIn) + apexK * 0.16,
+        bPos.y + lerp(1.54, 2.42, liftIn) + apexK * 0.20,
         bPos.z + 0.24 + 0.08 * apexK,
       );
       const handPivot = overheadPivot.lerp(bindHandPivot, Math.pow(dU, 1.55));
