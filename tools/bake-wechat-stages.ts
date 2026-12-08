@@ -447,6 +447,18 @@ if (onlySet?.has('pro-boss')) {
   const proBoss = roomDefinition(PRO_BOSS_IN);
   bake(proBoss.def, true, proBoss.report);
 }
+/** act-266: a battle room whose scenery holds things the packer cannot encode (the boss set pieces' parallax vista groups and
+ *  custom shader materials: hj_boss_temple, mint, baimen) is not baked — the mini-game builds it live in slices, as the web build
+ *  does (readStagePack → null → procedural build). Title and hideout still must bake. */
+const liveBuilt: string[] = [];
+function bakeOrBuildLive(def: SceneDef, report?: unknown) {
+  try { bake(def, true, report); }
+  catch (e) {
+    shadowBake.capture = undefined;
+    liveBuilt.push(def.pack + ' (' + String((e as Error).message ?? e).slice(0, 90) + ')');
+    console.warn('  ' + def.pack + ' 不预烘，运行时现场拼：' + String((e as Error).message ?? e).slice(0, 120));
+  }
+}
 const written = new Set<string>();
 if (!onlySet || [...onlySet].some(k => k.startsWith('map-'))) {
   for (const [region, rg] of REGIONS.entries()) {
@@ -458,9 +470,10 @@ if (!onlySet || [...onlySet].some(k => k.startsWith('map-'))) {
         const r = roomDefinition({ ...args, recent: [], nextRooms: Array(count).fill(plan), locale: m.locale,
           map: m.id, region, plan: { ...plan, waves: [] }, regionSpec: rg.spec });
         if (!r.def.pack) throw Error('Missing stage key for ' + m.id);
-        if (wantPack(r.def.pack) && !written.has(r.def.pack)) bake(r.def, true, r.report);
+        if (wantPack(r.def.pack) && !written.has(r.def.pack)) bakeOrBuildLive(r.def, r.report);
         written.add(r.def.pack);
       }
     }
   }
 }
+if (liveBuilt.length) console.log('  运行时现场拼的场景 ' + liveBuilt.length + ' 个：' + liveBuilt.join('，'));
