@@ -16639,9 +16639,11 @@ export class ActShow {
         }
       }
     }
-    // act-218: Broken-bridge traversal cue stays visible even when North-Bank foes are alive (combatNow = true)
+    // act-218 / L9: Broken-bridge traversal cue stays visible during combat on prologue `pro_bridge`,
+    // while `hj_broken_bridge` suppresses it in combat and shows it only after room clear.
     const gapCueNow = this.arena?.shape?.fixed?.gapCue;
-    if (gapCueNow && !this.cards.on && !this.pause.on && !this.dialogue.on && !this.stationNear && !this.merchantNear && !this.roadDuwuNear) {
+    const gapCueAllow = this.arena?.shape?.fixed?.id === 'pro_bridge' || (this.phase === 'doors' && !combatNow);
+    if (gapCueNow && gapCueAllow && !this.cards.on && !this.pause.on && !this.dialogue.on && !this.stationNear && !this.merchantNear && !this.roadDuwuNear) {
       const dGap = Math.hypot(gapCueNow[0] - h.pos.x, gapCueNow[1] - h.pos.z);
       if (dGap <= 6.2 && h.pos.z >= gapCueNow[1] - 1.0) {
         const gapGy = this.grid ? this.grid.groundAt(gapCueNow[0], gapCueNow[1]) : 0;
