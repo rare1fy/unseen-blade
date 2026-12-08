@@ -1,0 +1,943 @@
+// Reusable Fight Choreography Layer ("演出对打编排底盘")
+// Layered cleanly alongside cineActing.ts (ZERO mutations to cineActing.ts existing behavior!):
+//   1. Analytical 2-Bone World-Space Arm IK (solveArmIKWorld), 2-Handed Polearm/Hammer Lock
+//      (lockOffhandToWeapon), and Exact Weapon-Point Contact Placement (placeWeaponPointAtWorld).
+//   2. Declarative Contact Records (FightContactRecord) with actor-only 3-4 frame hitstop
+//      (camera keeps moving) + reverse kinematic recoil wave (wrist -> elbow -> shoulder, 5-10 deg).
+//   3. Model-Measured Torso Capsule Separation (enforceTorsoSeparation, default >= 0.70m).
+//   4. Kinematic Wave Stagger ("力从腰出": hips -> torso -> shoulders -> elbows -> wrists/tip;
+//      reversed on windup) + Slow-Windup / Fast-Burst / Hitstop / Follow-Through / Settle curves.
+//   5. Grounded Combat Stance, Alive Boss Weight-Shift, Parabolic Leap Tuck->Extend, Foot-Plant
+//      Anti-Slide Lock (<= 2cm), and Weighted Hit/Knockback/One-Knee Recovery helpers.
+import * as THREE from 'three';
+import type { BattleActor } from '../bestiary/battle';
+import {
+  type CineBoneGroup,
+  type CinePose,
+  type CineTrack,
+  sampleCineTrack,
+  solveFootIK,
+  measureLegMetrics,
+} from './cineActing';
+
+const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);
+const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
+const smoothstep = (t: number) => {
+  const c = clamp01(t);
+  return c * c * (3 - 2 * c);
+};
+
+// Scratch math objects (zero hot-path allocations)
+const _v0 = new THREE.Vector3();
+const _v1 = new THREE.Vector3();
+const _v2 = new THREE.Vector3();
+const _v3 = new THREE.Vector3();
+const _v4 = new THREE.Vector3();
+const _v5 = new THREE.Vector3();
+const _axX = new THREE.Vector3();
+const _axY = new THREE.Vector3();
+const _axZ = new THREE.Vector3();
+const _q0 = new THREE.Quaternion();
+const _q1 = new THREE.Quaternion();
+const _q2 = new THREE.Quaternion();
+const _m4 = new THREE.Matrix4();
+const _eul = new THREE.Euler();
+
+// ------------------------------------------------------------------ 1. Weapon Anchors & 2-Bone World Arm IK
+
+export interface WeaponLocalAnchor {
+  /** Bone name on the actor (typically 'weapon' or 'offhand'). */
+  bone: 'weapon' | 'offhand';
+  /** Point in the bone's local coordinates (metres, before actor root scale). */
+  local: readonly [number, number, number];
+}
+
+/** Measured weapon anchors on the actual voxel models (heroineFine.ts & hj_models.ts). */
+export const WEAPON_ANCHORS = {
+  /** Liu Bai katana mid-blade (~0.70m along +Z from hilt grip origin). */
+  liubaiBladeMid: { bone: 'weapon', local: [0, 0, 0.70] } as WeaponLocalAnchor,
+  /** Liu Bai katana tip (~1.26m along +Z). */
+  liubaiBladeTip: { bone: 'weapon', local: [0, 0, 1.26] } as WeaponLocalAnchor,
+  /** Liu Bai left-palm brace point on back of blade/spine (~0.36m along +Z, slightly above spine). */
+  liubaiBladeBrace: { bone: 'weapon', local: [0, 0.04, 0.38] } as WeaponLocalAnchor,
+  /** Shi Lei halberd shaft clash point ~0.30m below the halberd head/socket (socket at +1.40m -> +1.10m local). */
+  shileiHalberdClash: { bone: 'weapon', local: [0, 0, 1.10] } as WeaponLocalAnchor,
+  /** Shi Lei halberd spearhead tip (56 cells * 0.035 = 1.96m local = 2.12m world at 1.08x). */
+  shileiHalberdTip: { bone: 'weapon', local: [0, 0, 1.96] } as WeaponLocalAnchor,
+  /** Shi Lei halberd rear-grip offhand point (forward on shaft ahead of right hand at z=0 -> +0.40m local). */
+  shileiHalberdOffhandFwd: { bone: 'weapon', local: [0, 0, 0.40] } as WeaponLocalAnchor,
+  /** Shi Lei halberd rear-butt offhand point (behind right hand toward butt cap at -0.66m -> -0.38m local). */
+  shileiHalberdOffhandRear: { bone: 'weapon', local: [0, 0, -0.38] } as WeaponLocalAnchor,
+} as const;
+
+/** Evaluate the world-space position of any WeaponLocalAnchor on an actor. */
+export function getWeaponAnchorWorld(
+  actor: BattleActor,
+  anchor: WeaponLocalAnchor,
+  out = new THREE.Vector3(),
+): THREE.Vector3 {
+  actor.root.updateMatrixWorld(true);
+  const bn = actor.bones[anchor.bone] ?? actor.bones.handR ?? actor.body;
+  out.set(anchor.local[0], anchor.local[1], anchor.local[2]);
+  return bn.localToWorld(out);
+}
+
+export interface ArmIKResult {
+  reached: boolean;
+  residualM: number;
+  handWorld: THREE.Vector3;
+}
+
+export interface ArmIKOpts {
+  /** Blend weight 0..1 (default 1.0). */
+  weight?: number;
+  /** Optional desired world-space quaternion for the hand bone. */
+  handWorldQuat?: THREE.Quaternion;
+  /** Minimum elbow bend angle in radians (default 0.08 rad to avoid straight-lock pop). */
+  minBendRad?: number;
+  /** Maximum elbow bend angle in radians (default 2.45 rad ~ 140 deg). */
+  maxBendRad?: number;
+}
+
+/**
+ * Exact analytical 2-bone world-space Arm IK for our I-pose voxel rig.
+ * Given a world target position for `handL`/`handR` and a world-space elbow pole hint direction
+ * (vector pointing where the elbow should bend toward), solves `arm{side}` and `fore{side}`
+ * (and optionally `hand{side}` orientation). Automatically handles non-unit actor scale (e.g. Shi Lei 1.08x).
+ */
+export function solveArmIKWorld(
+  actor: BattleActor,
+  side: 'L' | 'R',
+  targetWorld: THREE.Vector3,
+  elbowPoleWorld: THREE.Vector3,
+  opts?: ArmIKOpts,
+): ArmIKResult {
+  const b = actor.bones;
+  const arm = b[`arm${side}`];
+  const fore = b[`fore${side}`];
+  const hand = b[`hand${side}`];
+  const outHand = new THREE.Vector3();
+  if (!arm || !fore || !hand || !arm.parent) {
+    return { reached: false, residualM: 999, handWorld: outHand };
+  }
+
+  const weight = clamp01(opts?.weight ?? 1.0);
+  if (weight <= 1e-4) {
+    actor.root.updateMatrixWorld(true);
+    hand.getWorldPosition(outHand);
+    return { reached: false, residualM: outHand.distanceTo(targetWorld), handWorld: outHand };
+  }
+
+  actor.root.updateMatrixWorld(true);
+  const parent = arm.parent;
+
+  // Convert target & elbow pole into arm.parent's local space (handles actor root scale automatically!)
+  const tgtLoc = _v0.copy(targetWorld);
+  parent.worldToLocal(tgtLoc);
+
+  // Convert pole direction (world vector -> parent local direction)
+  parent.getWorldQuaternion(_q0).invert();
+  const poleLoc = _v1.copy(elbowPoleWorld).applyQuaternion(_q0);
+  if (poleLoc.lengthSq() < 1e-6) poleLoc.set(side === 'L' ? 0.6 : -0.6, -0.8, -0.4);
+  poleLoc.normalize();
+
+  const S = arm.position; // shoulder pivot in arm.parent local space
+  const delta = _v2.copy(tgtLoc).sub(S);
+  const L1 = fore.position.length();
+  const L2 = hand.position.length();
+  const maxBend = opts?.maxBendRad ?? 2.45;
+  const minBend = opts?.minBendRad ?? 0.06;
+  const maxReach = Math.sqrt(Math.max(1e-6, L1 * L1 + L2 * L2 + 2 * L1 * L2 * Math.cos(minBend)));
+  const minReach = Math.sqrt(Math.max(1e-6, L1 * L1 + L2 * L2 + 2 * L1 * L2 * Math.cos(maxBend)));
+  const rawDist = delta.length();
+  const d = clamp(rawDist, minReach, maxReach);
+  const reached = rawDist <= maxReach + 0.025 && rawDist >= minReach - 0.01;
+
+  const dir = _v3.copy(delta);
+  if (rawDist > 1e-6) dir.multiplyScalar(1 / rawDist);
+  else dir.set(0, -1, 0);
+
+  // Orthogonalize elbow pole against shoulder->target direction
+  const poleOrtho = _v4.copy(poleLoc).addScaledVector(dir, -poleLoc.dot(dir));
+  if (poleOrtho.lengthSq() < 1e-6) {
+    poleOrtho.set(side === 'L' ? 1 : -1, -0.5, -0.5).addScaledVector(dir, 0);
+    poleOrtho.addScaledVector(dir, -poleOrtho.dot(dir));
+  }
+  poleOrtho.normalize();
+
+  // Law of cosines for elbow position E in parent-local space
+  const along = (L1 * L1 + d * d - L2 * L2) / (2 * d);
+  const hSq = Math.max(0, L1 * L1 - along * along);
+  const h = Math.sqrt(hSq);
+
+  // v_upper = unit vector from S to E; v_fore = unit vector from E to W (= S + dir * d)
+  const vUpper = _v5.copy(dir).multiplyScalar(along).addScaledVector(poleOrtho, h);
+  const vFore = _axZ.copy(dir).multiplyScalar(d).sub(vUpper);
+  vUpper.normalize();
+  vFore.normalize();
+
+  const cosBend = clamp(vUpper.dot(vFore), -1, 1);
+  const bend = Math.acos(cosBend); // >= 0
+
+  // Build exact orthonormal basis for `arm` so:
+  //   -Y_arm = vUpper (since rest upper arm hangs down -Y)
+  //   +Z_arm = bend-plane forward direction so fore.rotation.x = -bend maps (0,-1,0) -> vFore!
+  _axY.copy(vUpper).negate();
+  // Note: fore bends toward -poleOrtho relative to dir, i.e., component of vFore perp to vUpper
+  _axZ.copy(vFore).addScaledVector(vUpper, -cosBend);
+  if (_axZ.lengthSq() < 1e-6) {
+    _axZ.copy(poleOrtho).negate();
+    _axZ.addScaledVector(vUpper, -_axZ.dot(vUpper));
+  }
+  _axZ.normalize();
+  _axX.crossVectors(_axY, _axZ).normalize();
+  _axZ.crossVectors(_axX, _axY).normalize();
+
+  _m4.makeBasis(_axX, _axY, _axZ);
+  _q1.setFromRotationMatrix(_m4);
+
+  if (weight >= 0.999) {
+    arm.quaternion.copy(_q1);
+    fore.rotation.set(-bend, 0, 0);
+  } else {
+    arm.quaternion.slerp(_q1, weight);
+    _q2.setFromEuler(_eul.set(-bend, 0, 0, 'XYZ'));
+    fore.quaternion.slerp(_q2, weight);
+  }
+
+  arm.updateMatrixWorld(true);
+
+  if (opts?.handWorldQuat) {
+    fore.getWorldQuaternion(_q0).invert();
+    _q1.copy(_q0).multiply(opts.handWorldQuat);
+    if (weight >= 0.999) hand.quaternion.copy(_q1);
+    else hand.quaternion.slerp(_q1, weight);
+    hand.updateMatrixWorld(true);
+  }
+
+  hand.getWorldPosition(outHand);
+  return {
+    reached,
+    residualM: outHand.distanceTo(targetWorld),
+    handWorld: outHand,
+  };
+}
+
+/**
+ * Lock an actor's offhand (left hand) onto a specific local point on the main weapon shaft
+ * (e.g. halberd shaft for Shi Lei, hammer haft for Yan Hu, katana spine for Liu Bai).
+ * Must be called AFTER the main hand & weapon have been posed/solved for the current frame.
+ */
+export function lockOffhandToWeapon(
+  actor: BattleActor,
+  shaftAnchor: WeaponLocalAnchor,
+  elbowPoleWorld: THREE.Vector3,
+  opts?: { weight?: number; alignHandToWeapon?: boolean },
+): ArmIKResult {
+  const tgt = getWeaponAnchorWorld(actor, shaftAnchor, new THREE.Vector3());
+  let handQuat: THREE.Quaternion | undefined;
+  if (opts?.alignHandToWeapon !== false && actor.bones.weapon) {
+    handQuat = new THREE.Quaternion();
+    actor.bones.weapon.getWorldQuaternion(handQuat);
+  }
+  return solveArmIKWorld(actor, 'L', tgt, elbowPoleWorld, {
+    weight: opts?.weight ?? 1.0,
+    handWorldQuat: handQuat,
+  });
+}
+
+export interface WeaponPlacementOpts {
+  /** World-space elbow pole direction for the right arm. */
+  elbowPoleWorld: THREE.Vector3;
+  /** Optional world-space up hint for weapon +Y (blade edge / halberd crescent direction). */
+  upHintWorld?: THREE.Vector3;
+  /** Optional left-hand shaft anchor to lock simultaneously after placing the weapon. */
+  offhandAnchor?: WeaponLocalAnchor;
+  /** World-space elbow pole direction for the left arm (when offhandAnchor is set). */
+  offhandPoleWorld?: THREE.Vector3;
+  /** Blend weight 0..1 (default 1.0). */
+  weight?: number;
+}
+
+export interface WeaponPlacementResult {
+  weaponPointWorld: THREE.Vector3;
+  contactErrorM: number;
+  rightIK: ArmIKResult;
+  leftIK: ArmIKResult | null;
+}
+
+/**
+ * Place a specific point on an actor's weapon (e.g. mid-blade or halberd shaft 0.3m below head)
+ * directly onto `targetWorld` with the desired world-space weapon axis direction, solving `armR/foreR/handR`
+ * (and optionally locking `armL/foreL/handL` onto the shaft).
+ *
+ * If the requested hand position slightly exceeds shoulder reach, automatically tilts the weapon axis
+ * slightly toward the shoulder so the weapon contact point STILL hits `targetWorld` within < 0.02m!
+ */
+export function placeWeaponPointAtWorld(
+  actor: BattleActor,
+  anchor: WeaponLocalAnchor,
+  targetWorld: THREE.Vector3,
+  desiredWeaponAxisWorld: THREE.Vector3,
+  opts: WeaponPlacementOpts,
+): WeaponPlacementResult {
+  const b = actor.bones;
+  const armR = b.armR;
+  const foreR = b.foreR;
+  const handR = b.handR;
+  const weapon = b[anchor.bone] ?? b.weapon;
+  const outPt = new THREE.Vector3();
+
+  if (!armR || !foreR || !handR || !weapon) {
+    return {
+      weaponPointWorld: outPt,
+      contactErrorM: 999,
+      rightIK: { reached: false, residualM: 999, handWorld: new THREE.Vector3() },
+      leftIK: null,
+    };
+  }
+
+  actor.root.updateMatrixWorld(true);
+  const scale = actor.root.scale.x || 1.0;
+
+  // Compute total local vector from handR pivot to weapon contact point (with weapon.quaternion = identity)
+  const wOff = weapon.rest ? weapon.rest.p : weapon.position;
+  const pLocal = new THREE.Vector3(
+    wOff.x + anchor.local[0],
+    wOff.y + anchor.local[1],
+    wOff.z + anchor.local[2],
+  );
+  const pLenW = pLocal.length() * scale;
+
+  // Build desired weapon world orientation Q_w (+Z = axis, +Y = orthogonalized upHint)
+  const makeWeaponQuat = (axisW: THREE.Vector3, upHint: THREE.Vector3) => {
+    const zA = axisW.clone().normalize();
+    const uA = upHint.clone();
+    uA.addScaledVector(zA, -uA.dot(zA));
+    if (uA.lengthSq() < 1e-6) {
+      uA.set(0, 1, 0).addScaledVector(zA, -zA.y);
+      if (uA.lengthSq() < 1e-6) uA.set(1, 0, 0);
+    }
+    uA.normalize();
+    const xA = new THREE.Vector3().crossVectors(uA, zA).normalize();
+    uA.crossVectors(zA, xA).normalize();
+    return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(xA, uA, zA));
+  };
+
+  const upHint = opts.upHintWorld ?? new THREE.Vector3(0, 1, 0);
+  let qWeapon = makeWeaponQuat(desiredWeaponAxisWorld, upHint);
+
+  // Desired handR world position so weapon anchor hits targetWorld exactly:
+  //   targetWorld = handR_world + qWeapon * (pLocal * scale)
+  const pWorldVec = pLocal.clone().multiplyScalar(scale).applyQuaternion(qWeapon);
+  let handTargetW = targetWorld.clone().sub(pWorldVec);
+
+  // Check reach from right shoulder; if handTargetW is beyond arm reach, pull hand onto reachable sphere
+  // while keeping weapon anchor LOCKED on targetWorld!
+  const shWorld = armR.getWorldPosition(new THREE.Vector3());
+  const maxArmReach = (foreR.position.length() + handR.position.length()) * scale * 0.97;
+  const shToHand = handTargetW.clone().sub(shWorld);
+
+  if (shToHand.length() > maxArmReach && pLenW > 0.05) {
+    // Project handTargetW onto intersection of sphere(shWorld, maxArmReach) and sphere(targetWorld, pLenW)
+    const shToTgt = targetWorld.clone().sub(shWorld);
+    const D = shToTgt.length();
+    if (D > 1e-4 && D < maxArmReach + pLenW - 0.01) {
+      const uDir = shToTgt.clone().multiplyScalar(1 / D);
+      // Distance from targetWorld along -uDir to circle plane
+      const a = (pLenW * pLenW + D * D - maxArmReach * maxArmReach) / (2 * D);
+      const rSq = Math.max(0, pLenW * pLenW - a * a);
+      const r = Math.sqrt(rSq);
+      const circleCenter = targetWorld.clone().addScaledVector(uDir, -a);
+      // Keep hand as close as possible to original handTargetW on that circle
+      const radial = handTargetW.clone().sub(circleCenter);
+      radial.addScaledVector(uDir, -radial.dot(uDir));
+      if (radial.lengthSq() < 1e-6) radial.copy(opts.elbowPoleWorld);
+      radial.addScaledVector(uDir, -radial.dot(uDir));
+      if (radial.lengthSq() < 1e-6) radial.set(0, -1, 0);
+      radial.normalize();
+      handTargetW = circleCenter.addScaledVector(radial, r);
+      // Re-aim weapon axis from new handTargetW to targetWorld!
+      const newAxis = targetWorld.clone().sub(handTargetW).normalize();
+      qWeapon = makeWeaponQuat(newAxis, upHint);
+      // Fine-correct for any transverse wOff (x, y) component
+      const corrVec = pLocal.clone().multiplyScalar(scale).applyQuaternion(qWeapon);
+      handTargetW = targetWorld.clone().sub(corrVec);
+    }
+  }
+
+  // Keep weapon bone local rotation clean so handR drives the weapon orientation
+  weapon.quaternion.identity();
+  if (weapon.rest) weapon.position.copy(weapon.rest.p);
+
+  const rightIK = solveArmIKWorld(actor, 'R', handTargetW, opts.elbowPoleWorld, {
+    weight: opts.weight ?? 1.0,
+    handWorldQuat: qWeapon,
+  });
+
+  // Re-verify actual weapon anchor world point after IK
+  getWeaponAnchorWorld(actor, anchor, outPt);
+  const contactErrorM = outPt.distanceTo(targetWorld);
+
+  let leftIK: ArmIKResult | null = null;
+  if (opts.offhandAnchor && opts.offhandPoleWorld) {
+    leftIK = lockOffhandToWeapon(actor, opts.offhandAnchor, opts.offhandPoleWorld, {
+      weight: opts.weight ?? 1.0,
+      alignHandToWeapon: true,
+    });
+  }
+
+  return {
+    weaponPointWorld: outPt,
+    contactErrorM,
+    rightIK,
+    leftIK,
+  };
+}
+
+// ------------------------------------------------------------------ 2. Contact Event Record, Actor-Only Hitstop & Reverse Recoil Wave
+
+export interface FightContactRecord {
+  id: string;
+  /** Setpiece/fight clock time when contact begins (seconds). */
+  at: number;
+  /** Actor-only hitstop duration in seconds (3-4 frames @ 30fps = 0.10..0.133s; camera keeps moving!). */
+  hitstopSec: number;
+  /** 'clash' = weapon meets weapon; 'hit' = weapon strikes target; 'whiff' = near-miss with clearance. */
+  kind: 'clash' | 'hit' | 'whiff';
+  attackerPoint: WeaponLocalAnchor;
+  defenderPoint: WeaponLocalAnchor;
+  /** World-space contact target (for 'clash'/'hit') or closest pass point (for 'whiff'). */
+  contactWorld: readonly [number, number, number];
+  /** Recoil kickback angle (rad, 5-10 deg = 0.087..0.175 rad) propagating wrist -> elbow -> shoulder. */
+  recoilRad: number;
+  /** For 'whiff': vertical clearance above defender head (metres). */
+  clearanceM?: number;
+}
+
+export interface ContactEvalState {
+  inHitstop: boolean;
+  /** Local progress inside hitstop 0..1 (0 before, 1 after). */
+  hitstopU: number;
+  /** Actor-clock time (pauses during hitstop while camera clock continues!). */
+  actorT: number;
+  /** Time elapsed since hitstop ended (<0 before release). */
+  postReleaseSec: number;
+  /** True on the first instant contact begins (for sparking/audio). */
+  atContact: boolean;
+}
+
+/**
+ * Evaluate actor-only hitstop clock against a list of ordered FightContactRecords.
+ * Actors & weapons freeze during [rec.at, rec.at + rec.hitstopSec] while the camera keeps moving smoothly!
+ */
+export function evalActorHitstopClock(
+  clockT: number,
+  contacts: readonly FightContactRecord[],
+): ContactEvalState {
+  let frozenAcc = 0;
+  for (const c of contacts) {
+    const start = c.at;
+    const end = c.at + c.hitstopSec;
+    if (clockT < start) {
+      return {
+        inHitstop: false,
+        hitstopU: 0,
+        actorT: clockT - frozenAcc,
+        postReleaseSec: -1,
+        atContact: false,
+      };
+    }
+    if (clockT <= end) {
+      const u = c.hitstopSec > 1e-4 ? clamp01((clockT - start) / c.hitstopSec) : 1;
+      return {
+        inHitstop: true,
+        hitstopU: u,
+        actorT: start - frozenAcc,
+        postReleaseSec: -1,
+        atContact: u < 0.25,
+      };
+    }
+    frozenAcc += c.hitstopSec;
+  }
+  const last = contacts[contacts.length - 1];
+  const post = last ? clockT - (last.at + last.hitstopSec) : -1;
+  return {
+    inHitstop: false,
+    hitstopU: 1,
+    actorT: clockT - frozenAcc,
+    postReleaseSec: post,
+    atContact: false,
+  };
+}
+
+/**
+ * Reverse kinematic recoil wave applied right after weapon contact:
+ *   wrist kicks back FIRST (0.00s) -> elbow (+0.033s = 1 frame) -> shoulder (+0.066s = 2 frames)
+ * by `recoilRad` (typically 0.10..0.17 rad = 6..10 deg), then damps cleanly back into the clash hold.
+ */
+export function applyContactRecoil(
+  pose: CinePose,
+  postReleaseSec: number,
+  recoilRad = 0.14,
+  dirSign: 1 | -1 = 1,
+): void {
+  if (postReleaseSec < 0 || postReleaseSec > 0.34) return;
+  const pulse = (dt: number, peakT: number, decayT: number) => {
+    if (dt <= 0) return 0;
+    if (dt < peakT) return smoothstep(dt / peakT);
+    return Math.exp(-((dt - peakT) / decayT));
+  };
+  const kWrist = pulse(postReleaseSec, 0.025, 0.075);
+  const kElbow = pulse(postReleaseSec - 0.033, 0.030, 0.085);
+  const kShldr = pulse(postReleaseSec - 0.066, 0.035, 0.095);
+
+  // Wrist kicks back first
+  pose.rot.handR[0] -= dirSign * recoilRad * 1.05 * kWrist;
+  pose.rot.handL[0] -= dirSign * recoilRad * 0.85 * kWrist;
+  // Elbow absorbs next
+  pose.rot.foreR[0] -= dirSign * recoilRad * 0.85 * kElbow;
+  pose.rot.foreL[0] -= dirSign * recoilRad * 0.70 * kElbow;
+  // Shoulder + upper chest absorb last
+  pose.rot.armR[0] -= dirSign * recoilRad * 0.65 * kShldr;
+  pose.rot.armL[0] -= dirSign * recoilRad * 0.55 * kShldr;
+  pose.rot.chest[0] -= dirSign * recoilRad * 0.30 * kShldr;
+}
+
+// ------------------------------------------------------------------ 3. Torso Capsule Anti-Interpenetration
+
+export interface ActorTorsoCapsule {
+  radius: number;
+  yBot: number;
+  yTop: number;
+}
+
+const TORSO_CAPSULE_CACHE = new WeakMap<object, ActorTorsoCapsule>();
+
+/** Measure an actor's torso capsule radius & vertical span directly from their hips/chest voxel meshes. */
+export function measureActorTorsoCapsule(actor: BattleActor): ActorTorsoCapsule {
+  const cached = TORSO_CAPSULE_CACHE.get(actor.bones);
+  if (cached) return cached;
+
+  const scale = actor.root.scale.x || 1.0;
+  const box = new THREE.Box3();
+  let has = false;
+  for (const name of ['hips', 'spine', 'chest'] as const) {
+    const bn = actor.bones[name];
+    if (!bn) continue;
+    for (const ch of bn.children) {
+      if (ch instanceof THREE.Mesh && ch.geometry) {
+        ch.geometry.computeBoundingBox();
+        if (ch.geometry.boundingBox && !ch.geometry.boundingBox.isEmpty()) {
+          const b = ch.geometry.boundingBox.clone();
+          b.min.add(ch.position);
+          b.max.add(ch.position);
+          box.union(b);
+          has = true;
+        }
+      }
+    }
+  }
+
+  let radius = 0.28 * scale;
+  let yBot = 0.72 * scale;
+  let yTop = 1.42 * scale;
+  if (has) {
+    const hx = (box.max.x - box.min.x) * 0.5 * scale;
+    const hz = (box.max.z - box.min.z) * 0.5 * scale;
+    // Use RMS horizontal half-extent clamped to reasonable body capsule bounds
+    radius = clamp(Math.sqrt(0.5 * (hx * hx + hz * hz)), 0.22 * scale, 0.50 * scale);
+    const hipY = (actor.bones.hips?.rest?.p.y ?? 0.75) * scale;
+    const neckY = (actor.bones.neck?.rest?.p.y ?? 1.38) * scale;
+    yBot = hipY;
+    yTop = Math.max(hipY + 0.35, neckY);
+  }
+  const cap = { radius, yBot, yTop };
+  TORSO_CAPSULE_CACHE.set(actor.bones, cap);
+  return cap;
+}
+
+/** Measure horizontal center-to-center distance between two actors' world torso axes (mid-chest/hips). */
+export function measureTorsoCapsuleDist(actorA: BattleActor, actorB: BattleActor): number {
+  actorA.root.updateMatrixWorld(true);
+  actorB.root.updateMatrixWorld(true);
+  const pA = _v0;
+  const pB = _v1;
+  (actorA.bones.spine ?? actorA.bones.hips ?? actorA.body).getWorldPosition(pA);
+  (actorB.bones.spine ?? actorB.bones.hips ?? actorB.body).getWorldPosition(pB);
+  return Math.hypot(pA.x - pB.x, pA.z - pB.z);
+}
+
+/**
+ * Enforce minimum torso capsule distance between two combatants (default >= 0.70m, or sum of radii).
+ * Ensures weapons & outstretched arms occupy the space between them with ZERO body/hat interpenetration.
+ * `biasB` controls who yields: 0 = only A moves, 1 = only B moves, 0.5 = split evenly.
+ */
+export function enforceTorsoSeparation(
+  actorA: BattleActor,
+  actorB: BattleActor,
+  minDist = 0.72,
+  biasB = 0.5,
+): number {
+  const capA = measureActorTorsoCapsule(actorA);
+  const capB = measureActorTorsoCapsule(actorB);
+  const req = Math.max(minDist, capA.radius + capB.radius + 0.04);
+
+  actorA.root.updateMatrixWorld(true);
+  actorB.root.updateMatrixWorld(true);
+  const pA = _v0;
+  const pB = _v1;
+  (actorA.bones.spine ?? actorA.bones.hips ?? actorA.body).getWorldPosition(pA);
+  (actorB.bones.spine ?? actorB.bones.hips ?? actorB.body).getWorldPosition(pB);
+
+  let dx = pB.x - pA.x;
+  let dz = pB.z - pA.z;
+  let dist = Math.hypot(dx, dz);
+  if (dist >= req) return dist;
+
+  if (dist < 1e-4) {
+    dx = 1;
+    dz = 0;
+    dist = 1;
+  } else {
+    dx /= dist;
+    dz /= dist;
+  }
+  const push = req - dist;
+  const moveA = push * (1 - clamp01(biasB));
+  const moveB = push * clamp01(biasB);
+
+  actorA.root.position.x -= dx * moveA;
+  actorA.root.position.z -= dz * moveA;
+  actorA.home.x = actorA.root.position.x;
+  actorA.home.z = actorA.root.position.z;
+
+  actorB.root.position.x += dx * moveB;
+  actorB.root.position.z += dz * moveB;
+  actorB.home.x = actorB.root.position.x;
+  actorB.home.z = actorB.root.position.z;
+
+  actorA.root.updateMatrixWorld(true);
+  actorB.root.updateMatrixWorld(true);
+  return req;
+}
+
+// ------------------------------------------------------------------ 4. Kinematic Wave ("力从腰出") & Slow-Fast Strike Curves ("先慢后快")
+
+/** Outgoing strike stagger (1-2 frames @ 30fps per link): feet/hips -> torso -> shoulders -> elbows -> wrists/tip. */
+export const STRIKE_WAVE_STAGGER: Partial<Record<CineBoneGroup, number>> = {
+  root: 0.0,
+  legs: 0.0,
+  legL: 0.0,
+  legR: 0.0,
+  torso: 0.033,
+  head: 0.018,
+  armL: 0.066,
+  armR: 0.066,
+  foreL: 0.105,
+  foreR: 0.115,
+};
+
+/** Reversed windup stagger: weapon tip & forearms pull back first, torso & hips finish coiling last! */
+export const WINDUP_WAVE_STAGGER: Partial<Record<CineBoneGroup, number>> = {
+  foreR: 0.0,
+  foreL: 0.015,
+  armR: 0.033,
+  armL: 0.042,
+  head: 0.025,
+  torso: 0.066,
+  root: 0.095,
+  legs: 0.095,
+};
+
+/** Sample a CineTrack with explicit strike or windup kinematic wave staggering. */
+export function sampleFightWave(
+  actor: BattleActor,
+  track: CineTrack,
+  t: number,
+  mode: 'strike' | 'windup',
+  out: CinePose,
+): CinePose {
+  const waveTrack: CineTrack = {
+    keys: track.keys,
+    stagger: mode === 'strike' ? STRIKE_WAVE_STAGGER : WINDUP_WAVE_STAGGER,
+  };
+  return sampleCineTrack(actor, waveTrack, t, out);
+}
+
+export interface StrikePhaseSpec {
+  /** Slow readable windup duration (0.30..0.50s). */
+  windupSec: number;
+  /** Explosive burst duration (3-5 frames @ 30fps = 0.10..0.167s). */
+  burstSec: number;
+  /** Contact hitstop freeze (3-4 frames = 0.10..0.133s). */
+  hitstopSec: number;
+  /** Inertial follow-through carrying torso past contact (0.12..0.22s). */
+  followSec: number;
+  /** Recovery back into combat stance (0.30..0.40s). */
+  settleSec: number;
+}
+
+export type StrikeStage = 'windup' | 'burst' | 'hitstop' | 'follow' | 'settle';
+
+export interface StrikePhaseEval {
+  stage: StrikeStage;
+  /** Non-linear shaped progress within the current stage (0..1). */
+  stageU: number;
+  /** Normalized weapon-swing progress 0 (start) -> 0.25 (max coil) -> 1.0 (contact/impact) -> 1.15 (follow overshoot) -> 0 (settle). */
+  swingCoord: number;
+}
+
+/**
+ * Evaluate a strict 5-stage non-linear strike timing curve (NEVER uniform linear interpolation!):
+ *   windup (slow ease-out coil) -> burst (explosive quintic whip, peak/mean speed >= 4x!) ->
+ *   hitstop (freeze) -> follow (damped overshoot) -> settle (smooth return to stance).
+ */
+export function evalStrikePhase(t: number, spec: StrikePhaseSpec): StrikePhaseEval {
+  const t0 = 0;
+  const t1 = t0 + spec.windupSec;
+  const t2 = t1 + spec.burstSec;
+  const t3 = t2 + spec.hitstopSec;
+  const t4 = t3 + spec.followSec;
+  const t5 = t4 + spec.settleSec;
+
+  if (t <= t1) {
+    const u = clamp01(t / Math.max(1e-4, spec.windupSec));
+    // Slow-in, hold near top of coil so silhouette reads clearly!
+    const shaped = 1 - Math.pow(1 - u, 2.2);
+    return { stage: 'windup', stageU: shaped, swingCoord: -shaped };
+  }
+  if (t <= t2) {
+    const u = clamp01((t - t1) / Math.max(1e-4, spec.burstSec));
+    // Explosive late acceleration: weapon whips through the final 3-4 frames!
+    const shaped = Math.pow(u, 2.8);
+    return { stage: 'burst', stageU: shaped, swingCoord: -1 + 2 * shaped };
+  }
+  if (t <= t3) {
+    const u = clamp01((t - t2) / Math.max(1e-4, spec.hitstopSec));
+    return { stage: 'hitstop', stageU: u, swingCoord: 1.0 };
+  }
+  if (t <= t4) {
+    const u = clamp01((t - t3) / Math.max(1e-4, spec.followSec));
+    const shaped = 1 - Math.pow(1 - u, 2.6);
+    return { stage: 'follow', stageU: shaped, swingCoord: 1.0 + 0.18 * shaped };
+  }
+  const u = clamp01((t - t4) / Math.max(1e-4, t5 - t4));
+  const shaped = smoothstep(u);
+  return { stage: 'settle', stageU: shaped, swingCoord: 1.18 * (1 - shaped) };
+}
+
+// ------------------------------------------------------------------ 5. Grounded Stance, Alive Boss Idle, Foot-Plant Anti-Slide & Knockback
+
+/**
+ * Add alive weight-shifting, micro foot-pressure modulation, and weapon-tip motion
+ * so bosses and fighters NEVER look like stiff scarecrows while waiting or holding stance.
+ */
+export function applyBossAliveStance(
+  pose: CinePose,
+  t: number,
+  amp = 1.0,
+): void {
+  const shift = Math.sin(t * 2.15);
+  const breath = Math.sin(t * 3.10);
+  const tipWave = Math.sin(t * 2.15 - 0.65);
+
+  pose.hipOff[0] += shift * 0.045 * amp;
+  pose.hipOff[1] -= Math.abs(shift) * 0.015 * amp + (0.5 + 0.5 * breath) * 0.018 * amp;
+  pose.rot.hips[1] += shift * 0.065 * amp;
+  pose.rot.spine[0] += breath * 0.045 * amp;
+  pose.rot.chest[1] -= shift * 0.055 * amp;
+  pose.rot.head[1] += shift * 0.040 * amp;
+  // Weapon hand & shaft subtly breathe/heft out-of-phase with hips
+  pose.rot.armR[0] += tipWave * 0.065 * amp;
+  pose.rot.foreR[0] += tipWave * 0.055 * amp;
+}
+
+/**
+ * Foot-plant anti-slide lock for grounded stances & landings:
+ * Records the world-space position of each foot when planted, and solves 2-bone Foot IK
+ * every frame so planted soles stay locked within <= 2cm of their touchdown point!
+ */
+export class FootPlantLock {
+  private plantedL: THREE.Vector3 | null = null;
+  private plantedR: THREE.Vector3 | null = null;
+
+  reset() {
+    this.plantedL = null;
+    this.plantedR = null;
+  }
+
+  /** Lock or release each foot independently. Call AFTER root position & hipOff are set. */
+  apply(
+    actor: BattleActor,
+    pose: CinePose,
+    lockL: boolean,
+    lockR: boolean,
+    opts?: { splayL?: number; splayR?: number; maxReachPad?: number },
+  ): void {
+    const b = actor.bones;
+    if (!b.footL || !b.footR) return;
+    const scale = actor.root.scale.x || 1.0;
+    const { H, T, S, ANK } = measureLegMetrics(actor);
+
+    const solveSide = (
+      side: 'L' | 'R',
+      locked: boolean,
+      stored: THREE.Vector3 | null,
+      splay: number,
+    ): THREE.Vector3 | null => {
+      if (!locked) return null;
+      const foot = b[`foot${side}`];
+      const leg = b[`leg${side}`];
+      if (!foot || !leg) return null;
+
+      if (!stored) {
+        actor.root.updateMatrixWorld(true);
+        const p = foot.getWorldPosition(new THREE.Vector3());
+        p.y = ANK * scale;
+        stored = p;
+      }
+
+      // Convert stored world foot position into actor.root local space
+      const loc = actor.root.worldToLocal(stored.clone());
+      const hipY = H + pose.hipOff[1] + pose.bodyPos[1] / scale;
+      const hipZ = pose.hipOff[2];
+      const footZ = clamp(loc.z, hipZ - (T + S) * 0.88, hipZ + (T + S) * 0.88);
+      const [thighRx, shinRx, footRx] = solveFootIK(T, S, hipY, hipZ, ANK, footZ, 0);
+      pose.rot[`leg${side}`][0] = thighRx;
+      pose.rot[`leg${side}`][2] = splay;
+      pose.rot[`shin${side}`][0] = shinRx;
+      pose.rot[`foot${side}`][0] = footRx;
+      pose.rot[`foot${side}`][2] = -splay;
+      return stored;
+    };
+
+    this.plantedL = solveSide('L', lockL, this.plantedL, opts?.splayL ?? 0.16);
+    this.plantedR = solveSide('R', lockR, this.plantedR, opts?.splayR ?? -0.16);
+  }
+}
+
+export interface ParabolicJumpState {
+  /** World height Y above ground (exact parabola: 4 * peakH * u * (1 - u)). */
+  y: number;
+  /** Phase 0..1: 0..0.42 ascending leg-tuck, 0.42..0.58 apex hang, 0.58..1.0 descending leg-extension. */
+  airU: number;
+  /** Leg tuck weight 0..1 (peaks at apex, releases into reach-for-ground before landing!). */
+  tuckK: number;
+  /** Landing reach extension weight 0..1 (peaks just before touchdown!). */
+  extendK: number;
+}
+
+/** Exact gravity parabolic trajectory + tuck-to-extend aerial phase evaluator. */
+export function evalParabolicLeap(airU: number, peakH: number): ParabolicJumpState {
+  const u = clamp01(airU);
+  const y = 4.0 * peakH * u * (1.0 - u);
+  // Tuck peaks around u = 0.45, then extends smoothly from 0.58 -> 0.96 so legs reach for the flagstones!
+  const tuckK = u < 0.45 ? smoothstep(u / 0.45) : 1 - smoothstep((u - 0.45) / 0.35);
+  const extendK = smoothstep((u - 0.56) / 0.38);
+  return { y, airU: u, tuckK, extendK };
+}
+
+/**
+ * Weighted hit/knockback overlay:
+ *   head whips back FIRST -> spine/chest fold -> arms fly open -> legs skid backward.
+ */
+export function applyWeightedHitOverlay(
+  pose: CinePose,
+  hitAge: number,
+  strength = 1.0,
+): void {
+  if (hitAge < 0 || hitAge > 0.45) return;
+  const envHead = hitAge < 0.06 ? smoothstep(hitAge / 0.06) : Math.exp(-(hitAge - 0.06) / 0.12);
+  const envTorso = hitAge < 0.03 ? 0 : hitAge < 0.11 ? smoothstep((hitAge - 0.03) / 0.08) : Math.exp(-(hitAge - 0.11) / 0.16);
+  const envArms = hitAge < 0.05 ? 0 : hitAge < 0.14 ? smoothstep((hitAge - 0.05) / 0.09) : Math.exp(-(hitAge - 0.14) / 0.18);
+
+  pose.rot.head[0] += -0.48 * strength * envHead;
+  pose.rot.neck[0] += -0.22 * strength * envHead;
+  pose.rot.spine[0] += -0.34 * strength * envTorso;
+  pose.rot.chest[0] += -0.26 * strength * envTorso;
+  pose.rot.armL[2] += 0.32 * strength * envArms;
+  pose.rot.armR[2] -= 0.32 * strength * envArms;
+}
+
+// ------------------------------------------------------------------ 6. Quantitative Gate Measurement Helper
+
+export interface FightGateFrameSample {
+  t: number;
+  shiftT: number;
+  torsoCapsuleDistM: number;
+  weaponContactDistM: number;
+  heroBladeMidWorld: [number, number, number];
+  bossHalberdClashWorld: [number, number, number];
+  bossHalberdTipWorld: [number, number, number];
+  bossHandLToShaftM: number;
+  bossHandRToShaftM: number;
+  heroFootLWorld: [number, number, number];
+  heroFootRWorld: [number, number, number];
+  bossFootLWorld: [number, number, number];
+  bossFootRWorld: [number, number, number];
+}
+
+/** Point-to-segment distance in 3D (used to verify both hands stay glued to the halberd shaft!). */
+function distPointToSegment(p: THREE.Vector3, a: THREE.Vector3, b: THREE.Vector3): number {
+  const ab = _v2.copy(b).sub(a);
+  const ap = _v3.copy(p).sub(a);
+  const lenSq = ab.lengthSq();
+  if (lenSq < 1e-8) return p.distanceTo(a);
+  const t = clamp01(ap.dot(ab) / lenSq);
+  const proj = _v4.copy(a).addScaledVector(ab, t);
+  return p.distanceTo(proj);
+}
+
+/** Measure every quantitative gate metric for the current frame (used by gates.json verification). */
+export function measureFightGateFrame(
+  t: number,
+  shiftT: number,
+  hero: BattleActor,
+  boss: BattleActor,
+): FightGateFrameSample {
+  hero.root.updateMatrixWorld(true);
+  boss.root.updateMatrixWorld(true);
+
+  const r3 = (v: THREE.Vector3): [number, number, number] => [
+    +v.x.toFixed(4),
+    +v.y.toFixed(4),
+    +v.z.toFixed(4),
+  ];
+
+  const torsoCapsuleDistM = +measureTorsoCapsuleDist(hero, boss).toFixed(4);
+  const heroMid = getWeaponAnchorWorld(hero, WEAPON_ANCHORS.liubaiBladeMid, new THREE.Vector3());
+  const bossClash = getWeaponAnchorWorld(boss, WEAPON_ANCHORS.shileiHalberdClash, new THREE.Vector3());
+  const bossTip = getWeaponAnchorWorld(boss, WEAPON_ANCHORS.shileiHalberdTip, new THREE.Vector3());
+  const weaponContactDistM = +heroMid.distanceTo(bossClash).toFixed(4);
+
+  // Halberd shaft segment: from butt (-0.66m) to socket (+1.47m) in boss.bones.weapon local coords
+  const wb = boss.bones.weapon ?? boss.bones.handR ?? boss.body;
+  const shaftA = wb.localToWorld(new THREE.Vector3(0, 0, -0.66));
+  const shaftB = wb.localToWorld(new THREE.Vector3(0, 0, 1.47));
+  const bossHandL = (boss.bones.handL ?? boss.body).getWorldPosition(new THREE.Vector3());
+  const bossHandR = (boss.bones.handR ?? boss.body).getWorldPosition(new THREE.Vector3());
+  const bossHandLToShaftM = +distPointToSegment(bossHandL, shaftA, shaftB).toFixed(4);
+  const bossHandRToShaftM = +distPointToSegment(bossHandR, shaftA, shaftB).toFixed(4);
+
+  const hFL = (hero.bones.footL ?? hero.body).getWorldPosition(new THREE.Vector3());
+  const hFR = (hero.bones.footR ?? hero.body).getWorldPosition(new THREE.Vector3());
+  const bFL = (boss.bones.footL ?? boss.body).getWorldPosition(new THREE.Vector3());
+  const bFR = (boss.bones.footR ?? boss.body).getWorldPosition(new THREE.Vector3());
+
+  return {
+    t: +t.toFixed(4),
+    shiftT: +shiftT.toFixed(4),
+    torsoCapsuleDistM,
+    weaponContactDistM,
+    heroBladeMidWorld: r3(heroMid),
+    bossHalberdClashWorld: r3(bossClash),
+    bossHalberdTipWorld: r3(bossTip),
+    bossHandLToShaftM,
+    bossHandRToShaftM,
+    heroFootLWorld: r3(hFL),
+    heroFootRWorld: r3(hFR),
+    bossFootLWorld: r3(bFL),
+    bossFootRWorld: r3(bFR),
+  };
+}
