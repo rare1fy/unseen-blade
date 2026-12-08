@@ -49,30 +49,30 @@ export const NATURAL_PRESETS: Record<NaturalWaterPreset, NaturalWaterPresetDef> 
     cn: '静深',
     halfAmp: 0.038, // ~7.6 cm peak-to-trough: deep, slow, mirror-quiet river
     flowScale: 0.62,
-    glintStr: 0.72,
-    foamStr: 0.34,
+    glintStr: 0.55,
+    foamStr: 0.42,
     whitecapStr: 0.0,
-    detailStr: 0.50,
+    detailStr: 0.42,
   },
   swift: {
     id: 'swift',
     cn: '急流',
     halfAmp: 0.050, // ~10.0 cm peak-to-trough (default: brisk, deep, clearly flowing river)
     flowScale: 1.05,
-    glintStr: 1.15,
-    foamStr: 0.84,
-    whitecapStr: 0.24,
-    detailStr: 0.96,
+    glintStr: 0.78,
+    foamStr: 0.82,
+    whitecapStr: 0.0,
+    detailStr: 0.68,
   },
   windy: {
     id: 'windy',
     cn: '风浪',
     halfAmp: 0.068, // ~13.6 cm peak-to-trough: steep wind-chopped swells & crest whitecaps
     flowScale: 1.32,
-    glintStr: 1.48,
-    foamStr: 1.28,
-    whitecapStr: 1.15,
-    detailStr: 1.42,
+    glintStr: 0.96,
+    foamStr: 1.10,
+    whitecapStr: 0.55,
+    detailStr: 0.95,
   },
 };
 

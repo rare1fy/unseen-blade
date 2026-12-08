@@ -34,6 +34,15 @@ export interface NaturalRiverData {
   shoreRect: THREE.Vector4;
 }
 
+/** Pure-JSON payload serialized into pre-baked WeChat/Steam `.bin` stage packs via `stageEffect`. */
+export interface SerializedNaturalRiver {
+  span: RiverSpan;
+  northSegs: BankSegment[];
+  southSegs: BankSegment[];
+  obstacles: RiverObstacle[];
+  slumpWorldX: number;
+}
+
 const BANK_PAL = {
   /** Dry village-earth bank lip matching hj_village warm loess. */
   lip: 0x867050,
@@ -495,8 +504,36 @@ export function buildNaturalRiver(
     mountSurface(c, data);
   } else {
     const handle = createNaturalWaterSurface(data);
+    handle.mesh.userData.stageEffect = ['naturalRiver', {
+      span,
+      northSegs,
+      southSegs,
+      obstacles,
+      slumpWorldX,
+    } satisfies SerializedNaturalRiver];
     c.add(handle.mesh);
   }
 
+  return data;
+}
+
+/** Restore a live natural river surface + shoreline SDF from a pre-baked `.bin` stage pack (WeChat / Steam). */
+export function mountPackedNaturalRiver(c: Ctx, ser: SerializedNaturalRiver): NaturalRiverData {
+  const { tex: shoreTex, rect: shoreRect } = buildRiverShoreTex(
+    ser.span,
+    ser.northSegs,
+    ser.southSegs,
+    ser.slumpWorldX,
+  );
+  const data: NaturalRiverData = {
+    span: ser.span,
+    northSegs: ser.northSegs,
+    southSegs: ser.southSegs,
+    obstacles: ser.obstacles,
+    shoreTex,
+    shoreRect,
+  };
+  const handle = createNaturalWaterSurface(data);
+  c.add(handle.mesh);
   return data;
 }

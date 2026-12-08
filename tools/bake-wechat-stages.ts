@@ -309,6 +309,14 @@ function bake(def: SceneDef, combat: boolean, report?: any) {
   function add(obj: THREE.Object3D, source = 'plain', cut = false, cutRow?: number) {
     if (obj.userData.stageEffect) {
       ops.push(obj.userData.stageEffect);
+      const disp = obj.userData.disposeNaturalWater as (() => void) | undefined;
+      if (disp) disp();
+      if ((obj as THREE.Mesh).isMesh) (obj as THREE.Mesh).geometry?.dispose();
+      return;
+    }
+    if ((obj as THREE.PointLight).isPointLight) {
+      const pl = obj as THREE.PointLight;
+      ops.push(['light', [pl.position.x, pl.position.y, pl.position.z], pl.color.getHex(), pl.intensity, pl.distance]);
       return;
     }
     if (!(obj as THREE.Mesh).isMesh || obj.children.length)

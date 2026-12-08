@@ -96,14 +96,16 @@ function sampleShoreCpu(data: NaturalRiverData, wx: number, wz: number): [number
   return [(img.data[k] / 255) * 3.0, img.data[k + 2] / 255];
 }
 
-/** Build one adaptive-resolution XZ horizontal mesh covering the full extended river (<= 0.28 m step in visible span). */
+/** Build one adaptive-resolution XZ horizontal mesh covering the full extended river (0.20 m near-arena grid, Uint16-safe for WebGL1). */
 function buildRiverGeometry(data: NaturalRiverData): THREE.BufferGeometry {
   const { span } = data;
   // Extend Z slightly into bank steps so recessed segments (up to 0.21 m) never reveal gaps
   const z0 = span.z0 - 0.34;
   const z1 = span.z1 + 0.34;
-  const denseX0 = Math.max(span.x0, span.innerX0 - 15.0);
-  const denseX1 = Math.min(span.x1, span.innerX1 + 15.0);
+  const nearX0 = Math.max(span.x0, span.innerX0 - 4.0);
+  const nearX1 = Math.min(span.x1, span.innerX1 + 4.0);
+  const midX0 = Math.max(span.x0, span.innerX0 - 16.0);
+  const midX1 = Math.min(span.x1, span.innerX1 + 16.0);
 
   const xs: number[] = [];
   const pushSpan = (a: number, b: number, step: number, includeEnd: boolean) => {
@@ -111,11 +113,13 @@ function buildRiverGeometry(data: NaturalRiverData): THREE.BufferGeometry {
     for (let i = 0; i < n; i++) xs.push(a + ((b - a) * i) / n);
     if (includeEnd) xs.push(b);
   };
-  if (denseX0 > span.x0 + 0.5) pushSpan(span.x0, denseX0, 0.65, false);
-  pushSpan(denseX0, denseX1, 0.25, !(span.x1 > denseX1 + 0.5));
-  if (span.x1 > denseX1 + 0.5) pushSpan(denseX1, span.x1, 0.65, true);
+  if (midX0 > span.x0 + 0.5) pushSpan(span.x0, midX0, 0.85, false);
+  if (nearX0 > midX0 + 0.5) pushSpan(midX0, nearX0, 0.40, false);
+  pushSpan(nearX0, nearX1, 0.20, !(midX1 > nearX1 + 0.5) && !(span.x1 > midX1 + 0.5));
+  if (midX1 > nearX1 + 0.5) pushSpan(nearX1, midX1, 0.40, !(span.x1 > midX1 + 0.5));
+  if (span.x1 > midX1 + 0.5) pushSpan(midX1, span.x1, 0.85, true);
 
-  const nz = Math.max(8, Math.ceil((z1 - z0) / 0.26));
+  const nz = Math.max(10, Math.ceil((z1 - z0) / 0.20));
   const zs: number[] = [];
   for (let j = 0; j <= nz; j++) zs.push(z0 + ((z1 - z0) * j) / nz);
 
@@ -276,27 +280,18 @@ export function createNaturalWaterSurface(
       attribute float aShoreDist;
       attribute float aCrossT;
       varying vec3 vWPos;
-      varying vec3 vWaveN;
-      varying float vWaveH;
       varying float vShoreAttr;
       varying float vCrossT;
       uniform float uCraftTime, uTier, uWaveAmp, uFlowScale, uRippleCount;
       uniform vec4 uRipples[${MAX_RIPPLES}];
 
-      void nwAddWave(
+      void nwAddWaveV(
         vec2 wp, float t, vec2 dir, float wl, float spd, float wt, float scale,
-        inout float h, inout float dhx, inout float dhz
+        inout float h
       ) {
         float k = 6.2831853 / wl;
         float ph = dot(wp, dir) * k - t * spd * uFlowScale * k;
-        float amp = wt * scale;
-        float s = sin(ph);
-        float c = cos(ph);
-        // Slightly sharpened wave crests (Gerstner-like trochoid feel without horizontal self-intersection)
-        h += s * amp;
-        float slope = c * k * amp;
-        dhx += dir.x * slope;
-        dhz += dir.y * slope;
+        h += sin(ph) * wt * scale;
       }
     ` + sh.vertexShader.replace('#include <begin_vertex>', /* glsl */ `
       #include <begin_vertex>
@@ -305,19 +300,17 @@ export function createNaturalWaterSurface(
       float wNorm = (uTier > 1.5) ? 1.0 : (uTier > 0.5) ? 1.28205 : 1.63934;
       float wScale = uWaveAmp * damp * wNorm;
       float h = 0.0;
-      float dhx = 0.0;
-      float dhz = 0.0;
       // 2 base wave trains (active on Low, Mid, High)
-      nwAddWave(wp0.xz, uCraftTime, vec2(0.955,  0.296), 3.60, 1.62, 0.34, wScale, h, dhx, dhz);
-      nwAddWave(wp0.xz, uCraftTime, vec2(0.912, -0.410), 2.45, 1.42, 0.27, wScale, h, dhx, dhz);
+      nwAddWaveV(wp0.xz, uCraftTime, vec2(0.955,  0.296), 3.60, 1.62, 0.34, wScale, h);
+      nwAddWaveV(wp0.xz, uCraftTime, vec2(0.912, -0.410), 2.45, 1.42, 0.27, wScale, h);
       // 3rd wave train (Mid & High)
       if (uTier > 0.5) {
-        nwAddWave(wp0.xz, uCraftTime, vec2(0.760,  0.650), 1.62, 1.24, 0.17, wScale, h, dhx, dhz);
+        nwAddWaveV(wp0.xz, uCraftTime, vec2(0.760,  0.650), 1.62, 1.24, 0.17, wScale, h);
       }
       // 4th & 5th cross-chop / short ripple trains (High)
       if (uTier > 1.5) {
-        nwAddWave(wp0.xz, uCraftTime, vec2(0.680, -0.733), 1.12, 1.08, 0.13, wScale, h, dhx, dhz);
-        nwAddWave(wp0.xz, uCraftTime, vec2(0.970,  0.243), 0.76, 1.85, 0.09, wScale, h, dhx, dhz);
+        nwAddWaveV(wp0.xz, uCraftTime, vec2(0.680, -0.733), 1.12, 1.08, 0.13, wScale, h);
+        nwAddWaveV(wp0.xz, uCraftTime, vec2(0.970,  0.243), 0.76, 1.85, 0.09, wScale, h);
       }
       // Expanding splash/drop ring ripples
       for (int i = 0; i < ${MAX_RIPPLES}; i++) {
@@ -333,17 +326,10 @@ export function createNaturalWaterSurface(
         float env = exp(-diff * diff * 5.2) * exp(-age * 0.95) * smoothstep(0.0, 0.08, age);
         if (env > 0.002) {
           float rAmp = 0.022 * str * env;
-          float rPh = diff * 11.5;
-          h += cos(rPh) * rAmp;
-          float dR = -sin(rPh) * 11.5 * rAmp;
-          vec2 rDir = rel / max(dist, 0.05);
-          dhx += rDir.x * dR;
-          dhz += rDir.y * dR;
+          h += cos(diff * 11.5) * rAmp;
         }
       }
       transformed.y += h;
-      vWaveH = h;
-      vWaveN = normalize(vec3(-dhx, 1.0, -dhz));
       vShoreAttr = aShoreDist;
       vCrossT = aCrossT;
       vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
@@ -351,11 +337,9 @@ export function createNaturalWaterSurface(
 
     sh.fragmentShader = /* glsl */ `
       varying vec3 vWPos;
-      varying vec3 vWaveN;
-      varying float vWaveH;
       varying float vShoreAttr;
       varying float vCrossT;
-      uniform float uCraftTime, uWaterDayK, uTier, uFlowSpeed, uGlintStr, uFoamStr, uWhitecapStr, uDetailStr;
+      uniform float uCraftTime, uWaterDayK, uTier, uWaveAmp, uFlowScale, uFlowSpeed, uGlintStr, uFoamStr, uWhitecapStr, uDetailStr;
       uniform float uObsCount, uRippleCount;
       uniform vec3 uWaterSkyCol;
       uniform vec2 uFlowDir;
@@ -364,6 +348,19 @@ export function createNaturalWaterSurface(
       uniform vec4 uObs[${MAX_OBS}];
       uniform vec4 uGapEdges[2];
       uniform vec4 uRipples[${MAX_RIPPLES}];
+
+      void nwAddWaveF(
+        vec2 wp, float t, vec2 dir, float wl, float spd, float wt, float scale,
+        inout float h, inout float dhx, inout float dhz
+      ) {
+        float k = 6.2831853 / wl;
+        float ph = dot(wp, dir) * k - t * spd * uFlowScale * k;
+        float amp = wt * scale;
+        h += sin(ph) * amp;
+        float slope = cos(ph) * k * amp;
+        dhx += dir.x * slope;
+        dhz += dir.y * slope;
+      }
 
       float nwHash(vec2 p) {
         p = fract(p * vec2(127.1, 311.7));
@@ -421,10 +418,31 @@ export function createNaturalWaterSurface(
       vec4 shoreSamp = texture2D(uShoreTex, clamp(suv, vec2(0.002), vec2(0.998)));
       float shoreDist = shoreSamp.r * 3.0;
       float crossT = shoreSamp.b;
-      float chanProfile = mix(0.46, 1.0, sin(clamp(crossT, 0.0, 1.0) * 3.14159));
+      float chanProfile = mix(0.44, 1.0, sin(clamp(crossT, 0.0, 1.0) * 3.14159));
 
-      // 2) Obstacle streamline deflection + delicate frothy bow surge + turbulent V-wake (no geometric solid white triangles!)
+      // 1b) Per-pixel analytical wave height & smooth wave normal (eliminates 0.25 m vertex-grid faceting completely!)
+      float dampF = 0.44 + 0.56 * smoothstep(0.0, 1.35, shoreDist);
+      float wNormF = (uTier > 1.5) ? 1.0 : (uTier > 0.5) ? 1.28205 : 1.63934;
+      float wScaleF = uWaveAmp * dampF * wNormF;
+      float waveH = 0.0;
+      float dhx = 0.0;
+      float dhz = 0.0;
+      nwAddWaveF(wp, t, vec2(0.955,  0.296), 3.60, 1.62, 0.34, wScaleF, waveH, dhx, dhz);
+      nwAddWaveF(wp, t, vec2(0.912, -0.410), 2.45, 1.42, 0.27, wScaleF, waveH, dhx, dhz);
+      if (uTier > 0.5) {
+        nwAddWaveF(wp, t, vec2(0.760,  0.650), 1.62, 1.24, 0.17, wScaleF, waveH, dhx, dhz);
+      }
+      if (uTier > 1.5) {
+        nwAddWaveF(wp, t, vec2(0.680, -0.733), 1.12, 1.08, 0.13, wScaleF, waveH, dhx, dhz);
+        nwAddWaveF(wp, t, vec2(0.970,  0.243), 0.76, 1.85, 0.09, wScaleF, waveH, dhx, dhz);
+      }
+      // Match perceived slope across quality tiers so Low/Mid never spike glare
+      float slopeBalance = (uTier > 1.5) ? 1.0 : (uTier > 0.5) ? 0.90 : 0.80;
+      vec3 waveN = normalize(vec3(-dhx * slopeBalance, 1.0, -dhz * slopeBalance));
+
+      // 2) Obstacle streamline deflection + frothy bow collar + turbulent V-wake + streamline coordinate warp
       vec2 deflDir = fDir;
+      vec2 streamWarp = vec2(0.0);
       float bowFoam = 0.0;
       float wakeFoam = 0.0;
       vec2 wakeSlope = vec2(0.0);
@@ -433,57 +451,72 @@ export function createNaturalWaterSurface(
         vec4 ob = uObs[i];
         vec2 rel = wp - ob.xy;
         float rad = max(0.15, ob.z);
-        float isPile = step(0.5, ob.w); // 1 for pilings & driftwood, 0 for tiny river rocks
-        float obsWeight = mix(0.46, 0.94, isPile);
+        float isPile = step(0.5, ob.w); // 1 for pilings & driftwood, 0 for small river rocks
+        float obsWeight = mix(0.42, 0.96, isPile);
         float along = dot(rel, fDir);   // <0 upstream (West), >0 downstream (East)
         float side = dot(rel, fPerp);
         float across = abs(side);
+        float sgn = side >= 0.0 ? 1.0 : -1.0;
         float d2 = dot(rel, rel);
-        float nearR = rad * 4.0;
+        float nearR = rad * 4.5;
         if (d2 < nearR * nearR) {
           float dist = sqrt(max(d2, 0.0001));
-          // Tangential flow deflection around piling/rock/driftwood
-          float push = smoothstep(nearR, rad * 0.9, dist) * (side >= 0.0 ? 1.0 : -1.0);
-          deflDir += fPerp * push * 0.52;
-          // Tight frothy upstream bow-wave collar on the incoming (-flow) face
-          float bowArc = exp(-pow((dist - rad * 1.12) / (rad * 0.42 + 0.09), 2.0));
-          float upMask = smoothstep(rad * 0.45, -rad * 0.45, along);
-          bowFoam = max(bowFoam, bowArc * upMask * 0.85 * obsWeight);
-          wakeSlope += (rel / dist) * bowArc * upMask * 0.30;
+          // Tangential flow split around piling/rock/driftwood + streamline warp for organic flow lines
+          float push = smoothstep(nearR, rad * 0.85, dist) * sgn;
+          deflDir += fPerp * push * 0.58;
+          streamWarp += fPerp * (-push * rad * 1.45);
+          // Eroded lacy upstream bow-wave froth on the incoming (-flow) face (never a solid airbrushed ring!)
+          float bowPerturb = (nwFbm(wp * 4.2 - fDir * (t * uFlowSpeed * 1.4) + vec2(float(i) * 2.7, 1.3)) - 0.5) * 0.24;
+          float bowArc = exp(-pow((dist - rad * 1.08 + bowPerturb) / (rad * 0.34 + 0.07), 2.0));
+          float bowBreak = smoothstep(0.30, 0.80, nwFbm(wp * 6.5 - fDir * (t * uFlowSpeed * 1.8) + vec2(float(i) * 4.1, 3.7)));
+          float upMask = smoothstep(rad * 0.42, -rad * 0.48, along);
+          bowFoam = max(bowFoam, bowArc * upMask * (0.28 + 0.92 * bowBreak) * obsWeight);
+          wakeSlope += (rel / dist) * bowArc * upMask * 0.28;
         }
-        // Downstream V-wake arms extending 2.6..4.0 m behind pilings & driftwood, subtle 2.0 m riffle behind small rocks
-        float wakeLen = mix(2.05, 3.85, isPile);
+        // Downstream V-wake arms extending 2.0..4.5 m behind pilings & driftwood, curling organically into frothy wisps
+        float wakeLen = mix(1.95, 4.45, isPile);
         if (along > -rad * 0.25 && along < wakeLen) {
           float prog = clamp(along / wakeLen, 0.0, 1.0);
-          float armZ = rad * 0.70 + max(0.0, along) * mix(0.24, 0.31, isPile);
-          float armW = 0.095 + prog * 0.20;
-          // Break V-arms into trailing frothy wisps moving downstream
-          float streakN = nwNoise(vec2(along * 2.1 - t * uFlowSpeed * 1.45, across * 5.2 + float(i) * 1.7));
-          float streakBreak = smoothstep(0.28, 0.78, streakN);
-          float vArm = exp(-pow((across - armZ) / armW, 2.0)) * pow(1.0 - prog, 1.25) * smoothstep(-rad * 0.15, rad * 0.42, along);
-          // Turbulent eddy tail right behind the piling/rock
-          float eddy = exp(-pow(across / (rad * 0.78 + 0.10), 2.0)) * smoothstep(rad * 3.4 + 0.65, 0.0, along) * smoothstep(-0.02, 0.20, along);
-          wakeFoam = max(wakeFoam, (vArm * 0.76 * (0.35 + 0.85 * streakBreak) + eddy * 0.44 * (0.45 + 0.75 * streakBreak)) * obsWeight);
-          wakeSlope += fPerp * ((side >= 0.0 ? 1.0 : -1.0) * vArm * 0.26 * obsWeight);
+          float armZ = rad * 0.64 + max(0.0, along) * mix(0.22, 0.29, isPile);
+          float armW = 0.08 + prog * 0.24;
+          float armWiggle = (nwFbm(vec2(along * 1.25 - t * uFlowSpeed * 1.15 + float(i) * 3.1, side * 2.1)) - 0.5) * (0.16 + prog * 0.44);
+          // Break V-arms into trailing frothy wisps advecting visibly downstream
+          float streakN = nwFbm(vec2(along * 2.2 - t * uFlowSpeed * 1.65, across * 5.2 + float(i) * 1.7));
+          float streakBreak = smoothstep(0.34, 0.78, streakN);
+          float vArm = exp(-pow((across - armZ + armWiggle) / armW, 2.0)) * pow(max(1.0 - prog, 0.0001), 1.15) * smoothstep(-rad * 0.15, rad * 0.40, along);
+          // Turbulent converging eddy tail right behind the piling/rock
+          float eddyN = nwFbm(vec2(along * 2.5 - t * uFlowSpeed * 1.40 + float(i) * 2.3, side * 3.8 + armWiggle * 2.0));
+          float eddy = exp(-pow((across + armWiggle * 0.55) / (rad * 0.85 + 0.14), 2.0)) * smoothstep(rad * 3.8 + 0.95, 0.0, along) * smoothstep(-0.02, 0.22, along);
+          wakeFoam = max(wakeFoam, (vArm * 0.92 * (0.18 + 0.96 * streakBreak) + eddy * 0.58 * (0.20 + 0.95 * smoothstep(0.32, 0.76, eddyN))) * obsWeight);
+          wakeSlope += fPerp * (sgn * vArm * 0.24 * obsWeight);
+          // Converging wake pull behind obstacle
+          streamWarp += fPerp * (sgn * eddy * 0.22);
         }
       }
       deflDir = normalize(deflDir);
       vec2 flowVel = deflDir * (uFlowSpeed * chanProfile);
 
-      // 3) Dual-phase alternating flow-advected detail normals (zero stretching, zero jump)
-      //    Crisp medium + fine capillary ripples so glints shatter into fine dancing sparks instead of blurry blobs!
-      vec2 anisoWp = vec2(dot(wp, fDir) * 0.92, dot(wp, fPerp) * 1.55);
-      vec2 anisoFlow = vec2(dot(flowVel, fDir) * 0.92, dot(flowVel, fPerp) * 1.55);
-      vec2 g1 = nwFlowGrad(anisoWp, anisoFlow, t, 1.65, 0.45, 2.0);
+      // Organic low-frequency river meander & shore-eddy curl warp (breaks all straight/parallel repetition!)
+      float shoreEddyK = smoothstep(1.45, 0.10, shoreDist);
+      vec2 curlBase = vec2(
+        nwFbm(wp * 0.42 - flowVel * (t * 0.16) + vec2(3.1, 1.7)) - 0.5,
+        nwFbm(wp * 0.42 - flowVel * (t * 0.16) + vec2(11.4, 7.9)) - 0.5
+      );
+      vec2 warpedWp = wp + streamWarp + curlBase * (0.48 + 1.15 * shoreEddyK);
+
+      // 3) Dual-phase alternating flow-advected detail normals (smooth, organic, non-glaring)
+      vec2 anisoWp = vec2(dot(warpedWp, fDir) * 0.85, dot(warpedWp, fPerp) * 1.45);
+      vec2 anisoFlow = vec2(dot(flowVel, fDir) * 0.85, dot(flowVel, fPerp) * 1.45);
+      vec2 g1 = nwFlowGrad(anisoWp, anisoFlow, t, 1.45, 0.42, 2.0);
       vec2 g2 = vec2(0.0);
       if (uTier > 1.5) {
-        g2 = nwFlowGrad(wp, flowVel * 1.22, t, 4.35, 0.68, 1.45) * 0.72;
+        g2 = nwFlowGrad(warpedWp, flowVel * 1.15, t, 3.60, 0.62, 1.45) * 0.52;
       } else if (uTier > 0.5) {
-        g2 = nwFlowGrad(wp, flowVel * 1.15, t, 3.20, 0.62, 1.75) * 0.48;
+        g2 = nwFlowGrad(warpedWp, flowVel * 1.10, t, 2.80, 0.58, 1.65) * 0.38;
       }
-      vec2 detailN = (g1 * 0.24 + g2 * 0.22) * uDetailStr;
+      vec2 detailN = (g1 * 0.18 + g2 * 0.16) * uDetailStr;
 
-      // 4) Expanding splash/drop ripples: normal tilt + delicate expanding white foam ring
+      // 4) Expanding splash/drop ripples: smooth normal tilt + frothy expanding ring
       vec2 ripGrad = vec2(0.0);
       float ripFoam = 0.0;
       for (int i = 0; i < ${MAX_RIPPLES}; i++) {
@@ -500,98 +533,133 @@ export function createNaturalWaterSurface(
         if (env > 0.004) {
           vec2 rDir = rel / max(dist, 0.05);
           float ringWave = sin(diff * 14.0);
-          ripGrad += rDir * (ringWave * env * 0.42 * str);
-          // Delicate frothy outer ring fading smoothly over 2-3 s
+          ripGrad += rDir * (ringWave * env * 0.40 * str);
           float ringCrest = smoothstep(0.15, 0.85, cos(diff * 11.5)) * env * min(1.0, str);
           ripFoam = max(ripFoam, ringCrest * 0.72);
         }
       }
 
-      // Final perturbed liquid surface normal
+      // Final smooth analytical + detail liquid surface normal
       vec3 wn = normalize(vec3(
-        vWaveN.x + detailN.x + wakeSlope.x + ripGrad.x,
-        max(0.55, vWaveN.y),
-        vWaveN.z + detailN.y + wakeSlope.y + ripGrad.y
+        waveN.x + detailN.x + wakeSlope.x + ripGrad.x,
+        max(0.68, waveN.y),
+        waveN.z + detailN.y + wakeSlope.y + ripGrad.y
       ));
       vec3 vDir = normalize(cameraPosition - vWPos);
       float ndv = clamp(dot(wn, vDir), 0.0, 1.0);
-      float fres = 0.035 + 0.965 * pow(1.0 - ndv, 3.6);
+      float fres = 0.04 + 0.96 * pow(max(1.0 - ndv, 0.0001), 3.4);
 
       // 5) Preserve real Three.js cast shadows (matte diffuse only since roughness=0.90 — zero blurry GGX blobs!)
       vec3 baseAlb = max(diffuseColor.rgb, vec3(0.035));
       vec3 lightRatio = outgoingLight / baseAlb;
-      float shadowLum = clamp(dot(lightRatio, vec3(0.299, 0.587, 0.114)), 0.22, 1.25);
-      // Only pull subtle warm lantern bounce without re-injecting broad directional sun blobs
-      vec3 warmLight = max(outgoingLight - diffuseColor.rgb * 1.15, vec3(0.0)) * 0.28;
+      float shadowLum = clamp(dot(lightRatio, vec3(0.299, 0.587, 0.114)), 0.24, 1.22);
+      vec3 warmLight = max(outgoingLight - diffuseColor.rgb * 1.15, vec3(0.0)) * 0.22;
 
-      // 6) Deep opaque river color synced with time-of-day (uWaterDayK / uWaterSkyCol)
-      //    NO caustic grid, NO flat glass sheet! Shallow 0.55 m bank band warms/lightens to reveal submerged earth step.
+      // 6) Deep opaque river body synced with time-of-day + organic dark-vs-jade flowing current bands (readable flow without glare!)
       float dayK = clamp(uWaterDayK, 0.0, 1.0);
-      vec3 nightDeep   = vec3(0.005, 0.015, 0.028);
-      vec3 duskDeep    = vec3(0.009, 0.029, 0.036);
-      vec3 dayDeep     = vec3(0.014, 0.048, 0.062);
+      vec3 nightDeep   = vec3(0.006, 0.016, 0.028);
+      vec3 duskDeep    = vec3(0.010, 0.028, 0.036);
+      vec3 dayDeep     = vec3(0.014, 0.046, 0.060);
       vec3 deepCol     = (dayK < 0.45)
         ? mix(nightDeep, duskDeep, smoothstep(0.05, 0.45, dayK))
         : mix(duskDeep, dayDeep, smoothstep(0.45, 0.92, dayK));
 
       vec3 nightShal   = vec3(0.018, 0.034, 0.046);
-      vec3 duskShal    = vec3(0.042, 0.066, 0.052);
-      vec3 dayShal     = vec3(0.058, 0.102, 0.084);
+      vec3 duskShal    = vec3(0.040, 0.062, 0.048);
+      vec3 dayShal     = vec3(0.054, 0.094, 0.078);
       vec3 shallowCol  = (dayK < 0.45)
         ? mix(nightShal, duskShal, smoothstep(0.05, 0.45, dayK))
         : mix(duskShal, dayShal, smoothstep(0.45, 0.92, dayK));
 
-      float waveN01 = clamp(vWaveH * 10.5 + 0.5, 0.0, 1.0);
-      float depthT = smoothstep(0.04, 0.68, shoreDist + vWaveH * 1.4);
-      // Deep troughs stay darker; wave crests catch subtle jade subsurface scatter
-      vec3 bodyCol = mix(shallowCol, deepCol, depthT) * (0.80 + 0.38 * waveN01);
-      float crestSub = smoothstep(0.012, 0.055, vWaveH) * (0.45 + 0.55 * dayK);
-      bodyCol += vec3(0.014, 0.048, 0.052) * crestSub * shadowLum;
-      bodyCol *= (0.42 + 0.66 * shadowLum);
+      float waveN01 = clamp(waveH * 9.5 + 0.5, 0.0, 1.0);
+      float depthT = smoothstep(0.04, 0.68, shoreDist + waveH * 1.2);
+      // Subtle low-luminance flow ribbons in the deep body so flow direction reads clearly even without white foam!
+      vec2 bodyDrift = vec2(dot(warpedWp, fDir) - uFlowSpeed * chanProfile * t, dot(warpedWp, fPerp));
+      float flowRibbon = nwFbm(vec2(bodyDrift.x * 0.42, bodyDrift.y * 1.55)) * 0.65
+                       + nwNoise(vec2(bodyDrift.x * 0.95 + 2.7, bodyDrift.y * 2.8)) * 0.35;
+      float ribbonTone = 0.84 + 0.34 * smoothstep(0.28, 0.78, flowRibbon);
+      vec3 bodyCol = mix(shallowCol, deepCol, depthT) * (0.82 + 0.34 * waveN01) * ribbonTone;
+      float crestSub = smoothstep(0.014, 0.055, waveH) * (0.42 + 0.52 * dayK);
+      bodyCol += vec3(0.012, 0.040, 0.044) * crestSub * shadowLum;
+      bodyCol *= (0.44 + 0.64 * shadowLum);
 
-      // 7) Fresnel sky reflection + crisp shattered northern sun/moon wave-crest glints (细碎水光!)
-      //    Calm water reflects sky more clearly; choppy/windy water breaks sky into steeper faceted troughs
-      vec3 skyRefl = mix(uWaterSkyCol * 0.64, uWaterSkyCol * 1.14, 0.30 + 0.70 * waveN01);
-      float calmReflBoost = mix(1.22, 0.86, clamp((uFoamStr - 0.34) / 0.94, 0.0, 1.0));
-      float reflAmt = clamp(fres * mix(0.40, 0.52, dayK) * calmReflBoost * (0.50 + 0.50 * shadowLum), 0.05, 0.54);
-      vec3 wCol = mix(bodyCol, skyRefl, reflAmt);
+      // 7) Wave-warped sky gradient reflection + dark shoreline/bridge reflection + localized moonlight/dusk water path!
+      vec3 rDir = reflect(-vDir, wn);
+      float rElev = clamp(rDir.y, 0.0, 1.0);
+      float duskBell = smoothstep(0.10, 0.42, dayK) * (1.0 - smoothstep(0.55, 0.92, dayK));
+      vec3 skyHorizon = mix(
+        mix(uWaterSkyCol * vec3(0.95, 1.05, 1.22), uWaterSkyCol * vec3(1.06, 1.04, 0.98), smoothstep(0.45, 0.92, dayK)),
+        vec3(0.48, 0.34, 0.24),
+        duskBell * 0.72
+      );
+      vec3 skyZenith = uWaterSkyCol * vec3(0.38, 0.48, 0.64);
+      vec3 envSky = mix(skyHorizon, skyZenith, pow(max(rElev, 0.0001), 0.56));
+      // Subtle warm/cool sky band variation warped by wave normal
+      envSky *= (0.82 + 0.30 * waveN01);
 
-      // Sun/Moon positioned in the northern sky (-Z) matching sky.ts so fine wave crests sparkle toward camera!
-      vec3 lDir = normalize(mix(vec3(-0.18, 0.66, -0.73), vec3(0.18, 0.72, -0.67), smoothstep(0.45, 0.90, dayK)));
+      // Dark shoreline & bridge-deck reflection band (wave-warped along north/south banks and bridge undersides)
+      float northBankRefl = smoothstep(0.52, 0.14, crossT) * smoothstep(1.55, 0.10, shoreDist + wn.z * 0.45 + wn.x * 0.20);
+      float southBankRefl = smoothstep(0.58, 0.88, crossT) * smoothstep(0.85, 0.06, shoreDist - wn.z * 0.35);
+      float bridgeRefl = 0.0;
+      for (int i = 0; i < 2; i++) {
+        vec4 ge = uGapEdges[i];
+        if (ge.w < 0.5) continue;
+        float bx = max(0.0, max(ge.x - 0.25 - wp.x, wp.x - (ge.y + 0.25)));
+        float bz = abs(wp.y - ge.z + wn.z * 0.35);
+        float bm = smoothstep(0.85, 0.05, bx) * smoothstep(1.35, 0.08, bz);
+        bridgeRefl = max(bridgeRefl, bm);
+      }
+      float bankReflMask = clamp(max(northBankRefl * 0.88, southBankRefl * 0.55) + bridgeRefl * 0.70, 0.0, 0.92);
+      vec3 bankReflCol = mix(vec3(0.014, 0.020, 0.024), vec3(0.036, 0.030, 0.022), duskBell);
+      vec3 reflCol = mix(envSky, bankReflCol, bankReflMask);
+
+      // Grazing-angle Fresnel boost: calm & rich in combat view, vivid sky + bank reflection in low close-up!
+      float calmReflBoost = mix(1.18, 0.88, clamp((uFoamStr - 0.40) / 0.70, 0.0, 1.0));
+      float grazingLift = smoothstep(0.62, 0.16, ndv);
+      float reflAmt = clamp((fres * mix(0.42, 0.56, dayK) + grazingLift * 0.16) * calmReflBoost * (0.55 + 0.45 * shadowLum), 0.06, 0.62);
+      vec3 wCol = mix(bodyCol, reflCol, reflAmt);
+      // Darken bank-reflected shadow edge slightly into the water body so shore reflection reads unmistakably
+      wCol = mix(wCol, wCol * 0.62 + bankReflCol * 0.32, bankReflMask * (0.38 + 0.28 * grazingLift));
+
+      // Localized moonlight / dusk light reflection ribbon (NEVER blanket full-river glare!)
+      vec3 lDir = normalize(mix(vec3(-0.22, 0.58, -0.78), vec3(0.14, 0.66, -0.74), smoothstep(0.45, 0.90, dayK)));
       vec3 hDir = normalize(lDir + vDir);
       float ndh = max(dot(wn, hDir), 0.0);
-      float glintNoise = nwFlowFbm(wp, flowVel * 1.25, t, 5.8, 0.78, 1.25);
-      float glintFine = nwNoise(vec2(dot(wp, fDir) * 7.5 - t * uFlowSpeed * 4.2, dot(wp, fPerp) * 9.5 + glintNoise * 2.5));
-      float crestGate = 0.25 + 0.75 * smoothstep(-0.008, 0.036, vWaveH);
-      // Restrained moving wave-face sheen + razor-sharp broken sparkling crest glints (never wide cloudy yellow blobs!)
-      float sheen = pow(ndh, 58.0) * 0.14 * shadowLum;
-      float sparkle = pow(ndh, 195.0) * smoothstep(0.38, 0.78, glintNoise * 0.65 + glintFine * 0.50) * crestGate * uGlintStr * (0.28 + 0.72 * shadowLum);
-      float pinpoint = pow(ndh, 460.0) * smoothstep(0.46, 0.84, glintFine) * 1.85 * uGlintStr * shadowLum;
+      float glintNoise = nwFlowFbm(warpedWp, flowVel * 1.15, t, 4.6, 0.70, 1.25);
+      float glintFine = nwNoise(vec2(dot(warpedWp, fDir) * 6.4 - t * uFlowSpeed * 3.6, dot(warpedWp, fPerp) * 8.2 + glintNoise * 2.2));
+      float crestGate = 0.20 + 0.80 * smoothstep(-0.004, 0.034, waveH);
+      // Perspective sky-orb water path (focused natural column on west/mid-west water + subtle broad wave sheen)
+      float orbAxisX = mix(-6.2, -4.8, dayK) + wn.x * 2.2;
+      float lightPath = exp(-pow((wp.x - orbAxisX) / 3.4, 2.0));
+      float pathMod = 0.14 + 0.86 * lightPath;
+      float bankSuppress = 1.0 - bankReflMask * 0.82;
+      float sheen = pow(max(ndh, 0.0001), 72.0) * 0.08 * (0.35 + 0.65 * lightPath) * shadowLum * bankSuppress;
+      float sparkle = pow(max(ndh, 0.0001), 220.0) * smoothstep(0.46, 0.84, glintNoise * 0.60 + glintFine * 0.55) * crestGate * uGlintStr * pathMod * (0.30 + 0.70 * shadowLum) * bankSuppress;
+      float pinpoint = pow(max(ndh, 0.0001), 520.0) * smoothstep(0.54, 0.88, glintFine) * 1.15 * uGlintStr * lightPath * shadowLum * bankSuppress;
       vec3 glintTint = (dayK < 0.25)
-        ? vec3(0.72, 0.84, 1.00)   // crisp silver-moonlight glints
+        ? vec3(0.74, 0.86, 1.00)   // silver-moonlight ribbon
         : (dayK < 0.65)
-          ? vec3(1.00, 0.80, 0.48) // crisp golden dusk glints
-          : vec3(1.00, 0.96, 0.84); // crisp sunlit noon glints
-      wCol += glintTint * (sheen * 0.45 + sparkle * 1.15 + pinpoint * 1.10);
-      wCol += warmLight * (0.45 + 0.55 * waveN01);
+          ? vec3(0.96, 0.74, 0.44) // restrained warm dusk ribbon
+          : vec3(0.98, 0.94, 0.82);
+      wCol += glintTint * (sheen * 0.55 + sparkle * 0.52 + pinpoint * 0.62);
+      wCol += warmLight * (0.40 + 0.50 * waveN01);
 
-      // 8) Organic eroded white foam (soft, noise-eaten edges — NEVER straight lines or solid stickers!)
-      float foamN = nwFlowFbm(wp, flowVel, t, 2.65, 0.54, 2.2);
-      float fineFoamN = nwFlowFbm(wp, flowVel * 1.2, t, 5.8, 0.75, 1.75);
+      // 8) Organic flow-following white foam (swirling broken shore lace + strong pier V-wakes + very sparse mid-river wisps)
+      float foamN = nwFlowFbm(warpedWp, flowVel, t, 2.55, 0.50, 2.1);
+      float fineFoamN = nwFlowFbm(warpedWp, flowVel * 1.18, t, 5.4, 0.72, 1.65);
 
-      // 8a) Bank-lapping foam advancing & retreating with live wave height
-      float lapReach = 0.30 + vWaveH * 2.5;
-      float shoreBand = smoothstep(lapReach, 0.02, shoreDist);
-      float shoreFoam = shoreBand * smoothstep(0.38, 0.80, foamN * 0.72 + fineFoamN * 0.38 + (1.0 - shoreDist / max(lapReach, 0.08)) * 0.32);
-      // Thin secondary receding lap ribbon
-      float lapLine = smoothstep(0.80, 0.96, sin(shoreDist * 14.5 - t * 2.8 + foamN * 4.8))
-        * smoothstep(0.56, 0.14, shoreDist) * smoothstep(0.04, 0.14, shoreDist) * 0.32;
+      // 8a) Swirling, broken shoreline foam (crisp irregular lace hugging bank steps & swirling in bank eddies!)
+      float lapReach = 0.34 + waveH * 2.1;
+      float shoreBand = smoothstep(lapReach, 0.015, shoreDist);
+      float shoreSwirl = nwFlowFbm(warpedWp * 1.45 + curlBase * 1.65, flowVel * 0.72, t, 3.6, 0.56, 1.65);
+      float shoreEdge = 1.0 - shoreDist / max(lapReach, 0.08);
+      float shoreFoam = shoreBand * smoothstep(0.26, 0.74, shoreSwirl * 0.64 + fineFoamN * 0.44 + shoreEdge * 0.48);
 
-      // 8b) Obstacle bow wave & V-wake foam (frothy eroded eddies, never solid white paint!)
+      // 8b) Obstacle bow collar & V-wake foam (frothy eroded eddies, never smooth white rings or straight whiskers!)
       float obsFoamRaw = clamp(bowFoam + wakeFoam, 0.0, 1.0);
-      float obsFoam = smoothstep(0.16, 0.76, obsFoamRaw * (0.48 + 0.78 * foamN) + fineFoamN * 0.22 * obsFoamRaw) * 0.76;
+      float obsFoam = smoothstep(0.18, 0.76, obsFoamRaw * (0.32 + 0.96 * foamN) + fineFoamN * 0.32 * obsFoamRaw) * 0.84;
 
-      // 8c) Subtle churning eddies under broken bridge gap ends (darkened properly by bridge shadow!)
+      // 8c) Subtle churning foam right under broken bridge gap edges
       float gapFoam = 0.0;
       for (int i = 0; i < 2; i++) {
         vec4 ge = uGapEdges[i];
@@ -599,38 +667,38 @@ export function createNaturalWaterSurface(
         float dx = max(0.0, max(ge.x - wp.x, wp.x - ge.y));
         float dz = abs(wp.y - ge.z);
         float dEdge = length(vec2(dx, dz));
-        float gMask = smoothstep(0.42, 0.04, dEdge) * smoothstep(0.46, 0.84, foamN * 0.75 + fineFoamN * 0.45);
-        gapFoam = max(gapFoam, gMask * 0.28);
+        float gMask = smoothstep(0.36, 0.04, dEdge) * smoothstep(0.48, 0.84, foamN * 0.72 + fineFoamN * 0.44);
+        gapFoam = max(gapFoam, gMask * 0.24);
       }
 
-      // 8d) Drifting mid-river foam flecks & faint current wisps moving continuously downstream (+X)
-      vec2 driftCoord = vec2(dot(wp, fDir) - uFlowSpeed * chanProfile * t, dot(wp, fPerp));
-      float fleckRaw = nwFbm(vec2(driftCoord.x * 0.72, driftCoord.y * 1.65));
-      float fleckDetail = nwNoise(vec2(driftCoord.x * 2.4 + 4.1, driftCoord.y * 4.2));
-      float midMask = smoothstep(0.35, 1.25, shoreDist);
-      float calmSuppress = smoothstep(0.36, 0.75, uFoamStr); // calm preset stays nearly fleck-free!
-      float flecks = smoothstep(0.68, 0.86, fleckRaw * 0.66 + fleckDetail * 0.46) * midMask * 0.46 * calmSuppress;
-      // Subtle elongated current-line foam wisps
-      float currentWisp = smoothstep(0.75, 0.91, nwNoise(vec2(driftCoord.x * 0.36, driftCoord.y * 2.9 + foamN * 1.2))) * midMask * 0.26 * (0.25 + 0.75 * calmSuppress);
+      // 8d) Sparse, curved, flow-following mid-river drift wisps (clearly advecting West->East without parallel stripes!)
+      vec2 driftCoord = vec2(dot(warpedWp, fDir) - uFlowSpeed * chanProfile * t, dot(warpedWp, fPerp));
+      float patchMask = smoothstep(0.50, 0.80, nwFbm(vec2(driftCoord.x * 0.22 + 5.1, driftCoord.y * 0.48)));
+      float wispRaw = nwFbm(vec2(driftCoord.x * 0.52, driftCoord.y * 2.05 + curlBase.y * 1.85));
+      float wispFine = nwNoise(vec2(driftCoord.x * 2.0 + 4.1, driftCoord.y * 3.6));
+      float midMask = smoothstep(0.42, 1.25, shoreDist);
+      float calmSuppress = smoothstep(0.40, 0.76, uFoamStr);
+      float flecks = smoothstep(0.66, 0.86, wispRaw * 0.62 + wispFine * 0.50) * patchMask * midMask * 0.40 * calmSuppress;
 
-      // 8e) Wind-torn crest whitecaps (zero on calm, light on swift, lively on windy)
-      float whitecap = smoothstep(0.022, 0.056, vWaveH) * smoothstep(0.44, 0.78, fineFoamN) * uWhitecapStr * midMask * 0.72;
+      // 8e) Wind-torn crest whitecaps (ZERO on calm & swift; sparse broken crests on windy only)
+      float whitecap = smoothstep(0.032, 0.064, waveH) * smoothstep(0.54, 0.84, fineFoamN) * patchMask * uWhitecapStr * midMask * 0.52;
 
-      float totalFoam = clamp((shoreFoam * 0.72 + lapLine + obsFoam + gapFoam + flecks + currentWisp + whitecap + ripFoam * 0.72) * uFoamStr, 0.0, 0.84);
-      vec3 foamCol = mix(vec3(0.40, 0.50, 0.60), vec3(0.84, 0.86, 0.84), smoothstep(0.05, 0.85, dayK)) * (0.36 + 0.64 * shadowLum);
+      float totalFoam = clamp((shoreFoam * 0.82 + obsFoam + gapFoam + flecks + whitecap + ripFoam * 0.76) * uFoamStr, 0.0, 0.82);
+      // Restrained natural dusk/night/day foam luminance (reads crisp white-ivory without blowing past glare cap!)
+      vec3 foamCol = mix(vec3(0.32, 0.41, 0.50), vec3(0.64, 0.68, 0.69), smoothstep(0.05, 0.88, dayK)) * (0.36 + 0.64 * shadowLum);
       wCol = mix(wCol, foamCol, totalFoam);
 
       // Gentle highlight compression shoulder (keeps sparkles jewel-like without white bloom blowout)
-      vec3 over = max(wCol - vec3(0.92), vec3(0.0));
-      outgoingLight = min(wCol, vec3(0.92)) + over / (vec3(1.0) + over * 3.5);
+      vec3 over = max(wCol - vec3(0.78), vec3(0.0));
+      outgoingLight = min(wCol, vec3(0.78)) + over / (vec3(1.0) + over * 4.0);
 
       // Shallow translucent shore margin (reveals submerged earth step) -> deep opaque mid-river (never a flat glass sheet!)
-      float baseAlpha = mix(0.52, 0.97, smoothstep(0.02, 0.72, shoreDist));
-      diffuseColor.a = clamp(max(baseAlpha, totalFoam * 0.94), 0.50, 0.98);
+      float baseAlpha = mix(0.54, 0.97, smoothstep(0.02, 0.70, shoreDist));
+      diffuseColor.a = clamp(max(baseAlpha, totalFoam * 0.94), 0.52, 0.98);
     }
     #include <opaque_fragment>`);
   };
-  mat.customProgramCacheKey = () => 'natural_river_water_v1';
+  mat.customProgramCacheKey = () => 'natural_river_water_v2';
 
   const geo = buildRiverGeometry(data);
   const mesh = new THREE.Mesh(geo, mat);

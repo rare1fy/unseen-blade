@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { scene, canvasTex, TAU } from '../engine/world';
 import { dirtyRange } from '../engine/uploads';
+import { CAPS } from '../engine/perfOpts';
 import { waterRipple } from '../look/waterNatural';
 
 const MAX_CROWNS = 10;
@@ -330,37 +331,39 @@ export class NaturalWaterFx {
       });
     }
 
-    // 2) Smooth instanced water droplet pool (1 draw call, zero uPx pixelation)
-    this.dropTex = buildDropletTex();
-    const quad = new THREE.PlaneGeometry(1, 1);
-    const g = new THREE.InstancedBufferGeometry();
-    g.index = quad.index;
-    g.setAttribute('position', quad.attributes.position);
-    g.setAttribute('uv', quad.attributes.uv);
-    this.aPos = new THREE.InstancedBufferAttribute(new Float32Array(MAX_DROPS * 3), 3);
-    this.aCol = new THREE.InstancedBufferAttribute(new Float32Array(MAX_DROPS * 4), 4);
-    this.aSize = new THREE.InstancedBufferAttribute(new Float32Array(MAX_DROPS * 2), 2);
-    this.aPos.setUsage(THREE.DynamicDrawUsage);
-    this.aCol.setUsage(THREE.DynamicDrawUsage);
-    this.aSize.setUsage(THREE.DynamicDrawUsage);
-    g.setAttribute('aPos', this.aPos);
-    g.setAttribute('aCol', this.aCol);
-    g.setAttribute('aSize', this.aSize);
-    g.instanceCount = 0;
-    this.dropGeo = g;
+    // 2) Smooth instanced water droplet pool (1 draw call when instancing is available; skipped cleanly on stripped WebGL1)
+    if (CAPS.instancing) {
+      this.dropTex = buildDropletTex();
+      const quad = new THREE.PlaneGeometry(1, 1);
+      const g = new THREE.InstancedBufferGeometry();
+      g.index = quad.index;
+      g.setAttribute('position', quad.attributes.position);
+      g.setAttribute('uv', quad.attributes.uv);
+      this.aPos = new THREE.InstancedBufferAttribute(new Float32Array(MAX_DROPS * 3), 3);
+      this.aCol = new THREE.InstancedBufferAttribute(new Float32Array(MAX_DROPS * 4), 4);
+      this.aSize = new THREE.InstancedBufferAttribute(new Float32Array(MAX_DROPS * 2), 2);
+      this.aPos.setUsage(THREE.DynamicDrawUsage);
+      this.aCol.setUsage(THREE.DynamicDrawUsage);
+      this.aSize.setUsage(THREE.DynamicDrawUsage);
+      g.setAttribute('aPos', this.aPos);
+      g.setAttribute('aCol', this.aCol);
+      g.setAttribute('aSize', this.aSize);
+      g.instanceCount = 0;
+      this.dropGeo = g;
 
-    this.dropMat = new THREE.ShaderMaterial({
-      uniforms: { uTex: { value: this.dropTex } },
-      vertexShader: DROP_VS,
-      fragmentShader: DROP_FS,
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.NormalBlending,
-    });
-    this.dropMesh = new THREE.Mesh(this.dropGeo, this.dropMat);
-    this.dropMesh.frustumCulled = false;
-    this.dropMesh.renderOrder = 15;
-    this.root.add(this.dropMesh);
+      this.dropMat = new THREE.ShaderMaterial({
+        uniforms: { uTex: { value: this.dropTex } },
+        vertexShader: DROP_VS,
+        fragmentShader: DROP_FS,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.NormalBlending,
+      });
+      this.dropMesh = new THREE.Mesh(this.dropGeo, this.dropMat);
+      this.dropMesh.frustumCulled = false;
+      this.dropMesh.renderOrder = 15;
+      this.root.add(this.dropMesh);
+    }
 
     // 3) Drifting eroded surface foam patch pool
     this.foamTex = buildFoamPatchTex();
