@@ -36,6 +36,7 @@ export const OPENING_SPEC: Partial<Spec> & { locale: string } = { locale: 'hj_vi
 // ------------------------------------------------------------------ the night
 /** cold blue-grey rain night: dark in colour, not by a mask; the fog swallows the far village, the horizon a shade lighter (rain haze) */
 export const RAIN_NIGHT: Mood = {
+  rigLocked: true,   // act-266: user-locked opening, main's rig weights
   sky: true, bg: 0x070a10, fog: 0x121926, fogD: 0.048, hemiSky: 0x44567a, hemiGround: 0x0c0e14, hemiI: 1.25, moon: 0x8094c4, moonI: 1.05, key: 0x52607e, keyI: 0.25,
   earth: [0x161c1c, 0x181e1e, 0x141a1a], mist: 0x2e3a50, mistA: 0.13, skyTop: 0x05070d, skyMid: 0x0d121e, skyHor: 0x283246, skyDisc: [-0.35, 0.5, -1], skyDiscCol: [0.16, 0.18, 0.22],
   moonPos: [-5, 13, -12], exposure: 1.4, bloomT: 1.7, glowK: 1.4,
@@ -50,6 +51,7 @@ export function mood(m: Mood, to?: Mood, k = 0) {
 }
 /** the same night lit by the lightning: everything washed white-blue for a beat */
 export const FLASH: Mood = {
+  rigLocked: true,   // act-266: user-locked opening, main's rig weights
   ...RAIN_NIGHT, bg: 0x48567a, fog: 0x283246, fogD: 0.036, hemiSky: 0xa8bcec, hemiGround: 0x2a3040, hemiI: 2.4, moon: 0xeef4ff, moonI: 8, key: 0x8ea4d0, keyI: 0.9,
   mist: 0x5a6a8c, mistA: 0.16, skyTop: 0x4a5a86, skyMid: 0x8a9cc8, skyHor: 0xc4d2f0,
 };

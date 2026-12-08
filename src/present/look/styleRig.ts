@@ -91,24 +91,25 @@ const RIGS: Record<'dunhuang2x' | 'dunhuang' | 'ink' | 'hd2d' | 'diorama', RigPr
       ink: 0.81, inkT: 0.046, bloomCap: 1.14,
     },
   },
-  // Default Flagship Preset: 1x Pixel-Voxel Tang/Han Mogao Grotto Mineral Fresco (user-locked Steam calibration;
-  // restrained color-mix weights preserve per-chapter lighting identity while maintaining unified Dunhuang harmony)
+  // Default Flagship Preset: 1x Pixel-Voxel Tang/Han Mogao Grotto Mineral Fresco. act-266: these are the colour-mix weights every
+  // battle room, boss arena and set piece was tuned and reviewed under (art overhaul, level line); the user-locked screens use
+  // DUNHUANG_LOCKED below (main's 12-05 calibration, 59df42a)
   dunhuang: {
-    keyMul: 1.28,
-    keyDayCol: C(0xffe1ad), keyDayMix: 0.22,
-    keyNightCol: C(0xbfd7ec), keyNightMix: 0.14,
-    fillMul: 0.56,
-    fillCol: C(0x5e8398), fillMix: 0.18,
-    hemiMul: 0.90,
-    hemiSkyDay: C(0x6ea5ad), hemiSkyNight: C(0x3b6b80), hemiSkyMix: 0.20,
-    hemiGndCol: C(0x674329), hemiGndMix: 0.22,
+    keyMul: 1.30,
+    keyDayCol: C(0xffe1ad), keyDayMix: 0.37,
+    keyNightCol: C(0xbfd7ec), keyNightMix: 0.26,
+    fillMul: 0.42,
+    fillCol: C(0x5e8398), fillMix: 0.35,
+    hemiMul: 0.78,
+    hemiSkyDay: C(0x6ea5ad), hemiSkyNight: C(0x3b6b80), hemiSkyMix: 0.41,
+    hemiGndCol: C(0x674329), hemiGndMix: 0.47,
     pointMul: 1.76, pointDistMul: 1.34,
-    pointWarmCol: C(0xff9b3a), pointWarmMix: 0.28,
-    fogDensityMul: 1.08,
-    fogDayCol: C(0x5d7a83), fogNightCol: C(0x112735), fogMix: 0.20,
-    mistAlphaMul: 1.12,
-    skyTopCol: C(0x0a1c2b), skyTopMix: 0.24,
-    skyHorCol: C(0xcba674), skyHorMix: 0.18,
+    pointWarmCol: C(0xff9b3a), pointWarmMix: 0.32,
+    fogDensityMul: 1.14,
+    fogDayCol: C(0x5d7a83), fogNightCol: C(0x112735), fogMix: 0.37,
+    mistAlphaMul: 1.18,
+    skyTopCol: C(0x0a1c2b), skyTopMix: 0.34,
+    skyHorCol: C(0xcba674), skyHorMix: 0.25,
     rimCol: C(0xf8c15b), rimStrength: 0.64,
     post: {
       aoStr: 0.60, aoCol: [0.08, 0.16, 0.26],
@@ -199,6 +200,21 @@ const RAW_CLASSIC_POST: StylePostProfile = {
   hazeStr: 0.0, sunGlow: 0.0,
   exp: PX.exposure, sat: PX.sat, vig: PX.vig, curve: PX.curve, dhContrast: 1.00,
   ink: PX.ink, inkT: PX.inkT, bloomCap: PX.bloomCap,
+};
+
+/** act-266: main's 12-05 calibration (59df42a, restrained colour-mix weights) for the user-locked screens — title, opening, cold
+ *  open, prologue, hideout (the hideout mist was signed off under it). A scene opts in through Mood.rigLocked (scenes/stage.ts
+ *  applyMood sets scene.userData.rigLocked); only the light / fog / sky mixing differs, the post profile is shared. */
+const DUNHUANG_LOCKED: RigProfile = {
+  ...RIGS.dunhuang,
+  keyMul: 1.28,
+  keyDayMix: 0.22, keyNightMix: 0.14,
+  fillMul: 0.56, fillMix: 0.18,
+  hemiMul: 0.90, hemiSkyMix: 0.20, hemiGndMix: 0.22,
+  pointWarmMix: 0.28,
+  fogDensityMul: 1.08, fogMix: 0.20,
+  mistAlphaMul: 1.12,
+  skyTopMix: 0.24, skyHorMix: 0.18,
 };
 
 /** Resolve active full-chain rig profile (null = raw unadapted classic 2x baseline for A/B). */
@@ -338,7 +354,8 @@ export function styleRigBegin(scene: THREE.Scene) {
   sDirs.length = 0; sHemis.length = 0; sPts.length = 0; sMists.length = 0;
   sFog = null; sBg = null; sSky = null; sRim = null;
 
-  const rig = RIG_STATE.enabled ? activeRig() : null;
+  const rig0 = RIG_STATE.enabled ? activeRig() : null;
+  const rig = rig0 === RIGS.dunhuang && scene.userData.rigLocked ? DUNHUANG_LOCKED : rig0;
 
   // Estimate scene's natural day/night brightness from its hemisphere + fog so daytime/winter/night each adapt gracefully
   let skyLum = 0.35;

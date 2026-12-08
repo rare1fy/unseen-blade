@@ -127,6 +127,8 @@ export function assemble(spec: Spec, reg: Registry): { def: SceneDef; report: Re
   const name = `${loc.name}${lmName ? ' · ' + lmName : ''} · ${SEASON_CN[spec.season]}${TIME_CN[spec.time]}${spec.weather !== 'clear' ? '·' + WEATHER_CN[spec.weather] : ''}`;
   const report: Report = { spec, name, placed: [], rejected: [], empty: [], warnings: [], lights: 0 };
   const mood = loc.mood ? { ...loc.mood } : moodFor(spec.time, spec.season, spec.weather);
+  // act-266: the user-locked screens (title, opening, cold open, prologue all build with noFarHorizon) keep main's rig weights
+  if (spec.noFarHorizon) mood.rigLocked = true;
   const roomId = spec.arena?.shape?.fixed?.id;
   if (roomId === 'fallen_hall' || roomId === 'palace_road') {
     mood.mistA = 0;

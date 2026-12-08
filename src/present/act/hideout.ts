@@ -748,7 +748,7 @@ const DONKEYS = new Set<BattleActor>(); let donkeyHook = false;
 const inScene = (o: THREE.Object3D) => { let p: THREE.Object3D | null = o; while (p) { if (p === scene) return true; p = p.parent; } return false; };
 
 function lineupScene(o: { time: HideoutTime; weather: HideoutWeather }): SceneDef {
-  return { id: 'hideout_lineup', name: '据点五人', group: '节点', kind: '户外', blurb: '', mood: moodFor(o.time, 'autumn', o.weather), build(c) {
+  return { id: 'hideout_lineup', name: '据点五人', group: '节点', kind: '户外', blurb: '', mood: { ...moodFor(o.time, 'autumn', o.weather), rigLocked: true }, build(c) {
     const w = c.w;
     for (let X = C(-14); X <= C(14); X++) for (let Z = C(-8); Z <= C(10); Z++) { const p = hash(Math.floor((X + 600) / 19), Math.floor((Z + 600) / 13), 5); w.set(X, -1, Z, p < 0.6 ? K.earth : p < 0.85 ? K.earthD : K.earthL); }
     northWall(c, C(-9), C(9), C(-2.9), C(-2.4), 30, [[C(-9), C(-6.5), 6], [C(5), C(6.2), 4]]);
@@ -771,6 +771,7 @@ export function hideoutScene(o: { time: HideoutTime; weather: HideoutWeather }):
   const mood = {
     ...baseMood,
     ...duskWarm,
+    rigLocked: true,   // act-266: user-locked screen, main's rig weights (styleRig DUNHUANG_LOCKED)
     earth: o.weather === 'snow' ? [0xb8c4d4, 0xa8b4c4, 0xc8d4e2] as [number, number, number] : [K.grass[0], K.grass[1], K.grass[2]] as [number, number, number],
   };
   return { id: `hideout_${o.time}_${o.weather}`, name: '断碑古窑', group: '节点', kind: '户外', blurb: '嵩山南麓 · 断碑古窑', mood, pack: o.time === 'dusk' && o.weather === 'clear' ? 'yard' : undefined,
