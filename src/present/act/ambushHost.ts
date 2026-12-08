@@ -4,7 +4,6 @@ import * as THREE from 'three';
 import { V3 } from '../engine/world';
 import { FloorGrid, FLOOR, type ShapePlan } from '../asm/roomShape';
 import { MAP_CELL } from '../asm/roomMaps';
-import { fxSmoke } from '../fx/fx';
 import { Solids } from './solids';
 import { RoomPieces } from './puzzles';
 import { Hero } from './hero';
@@ -243,9 +242,6 @@ function resolveAmbushBroken(session: AmbushSession, w: AmbushWallEntry, ctx: Am
     ctx.foes.push(f);
     ctx.recordEntry(f, 'ambushBroken');
 
-    // Dense alcove dust hides exact spawn moment
-    fxSmoke(spawnPos.clone().setY(0.55), 0xb49f80, 7, { r: 0.75, spd: 1.1, up: 0.65, s: 0.45, life: 0.8 });
-
     // Preemptive collapse penalty via hitFoe: exact 30% maxHp (min 1 HP left), damage popup, 2.5s stagger (ignores elite poise)
     const dmg = Math.max(1, Math.round(f.maxHp * AMBUSH_BREAK_HP_RATIO));
     const fromBack = V3(sx - ax * 1.2, gy, sz - az * 1.2);
@@ -269,7 +265,8 @@ function resolveAmbushBroken(session: AmbushSession, w: AmbushWallEntry, ctx: Am
 
 function resolveAmbushBurst(session: AmbushSession, w: AmbushWallEntry, ctx: AmbushHostContext) {
   const sid = `ambush_${w.index}`;
-  session.heard.flashWarn(sid);
+  // Cancel warning Tele directly (never flash solid white rectangle across the alley floor!)
+  session.heard.cancelWarn(sid);
   session.pieces.openAmbushWall(w.index, 'burst');
   ctx.clearWayMemo();
 
@@ -310,7 +307,6 @@ function resolveAmbushBurst(session: AmbushSession, w: AmbushWallEntry, ctx: Amb
     f.a.setRunning(true, 4.2);
     ctx.foes.push(f);
     ctx.recordEntry(f, 'ambushBurst');
-    fxSmoke(spawnPos.clone().setY(0.6), 0xb8a080, 8, { r: 0.8, spd: 1.5, up: 0.7, s: 0.48, life: 0.85 });
   }
 
   // Alley-mouth foes enter at the exact same moment, preferring an exit ahead of hero along the alley

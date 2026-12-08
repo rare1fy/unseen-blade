@@ -25,7 +25,7 @@ import { wallPiece, WALL, wallHOf, type WallStyle } from '../asm/arena';
 import { barricade } from './gates';
 import { LiquidCopper } from '../asm/luoyang/molten';
 import { LampSystem, type LampChangeListener } from './lamps';
-import { buildAmbushWall, startAmbushWallAnim, stepAmbushWallAnim, type AmbushWallOutcome, type AmbushWallVisual } from './ambushWall';
+import { buildAmbushWall, disposeAmbushWall, startAmbushWallAnim, stepAmbushWallAnim, stepAmbushWallChunks, type AmbushWallOutcome, type AmbushWallVisual } from './ambushWall';
 import type { Rect } from '../asm/types';
 
 /** a blow of the hero's, in the shapes act/breakables.ts takes */
@@ -552,7 +552,7 @@ export class RoomPieces {
       p.ambushVis = vis;
       p.seam = vis.seam;
       p.rubble = vis.rubble;
-      p.g.add(vis.wallPivot, vis.eaveGroup, vis.rubble);
+      p.g.add(vis.wallPivot, vis.eaveGroup, vis.rubble, vis.chunksGroup, vis.dustGroup);
     } else if (p.kind === 'hollow') {
       // Blind-swordswoman hollow wall: subtle weathered mortar fissure & fallen brick crumbs at the base (zero neon cyan floor box!)
       const vw = new VoxWorld(CELL), T = M(WALL.thick), H = M(wallHOf(style)) - 1, rr = (k: number) => ((Math.sin((seed + k) * 12.9898) * 43758.5453) % 1 + 1) % 1;
@@ -1344,6 +1344,10 @@ export class RoomPieces {
       }
     } else { this.waiting = 0; this.stageHint = 20; }
     for (const p of this.pieces) {
+      if (p.open && p.ambushVis?.chunksActive) {
+        stepAmbushWallChunks(p.ambushVis, dt);
+        continue;
+      }
       if (p.t >= 0 && !p.open) {
         p.t += dt;
         if (p.ambushVis) {
@@ -1524,6 +1528,7 @@ export class RoomPieces {
     for (const c of this.cues) { (c.m.material as THREE.Material).dispose(); (c.wave.material as THREE.Material).dispose(); }
     for (const tr of this.trails) for (const m of tr.meshes) (m.material as THREE.Material).dispose();
     for (const q of this.pieces) {
+      if (q.ambushVis) disposeAmbushWall(q.ambushVis);
       if (q.seam) (q.seam.material as THREE.Material).dispose();
       const dots = q.g.userData.oilDots as THREE.Mesh[] | undefined;
       if (dots) for (const d of dots) (d.material as THREE.Material).dispose();

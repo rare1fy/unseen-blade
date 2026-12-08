@@ -58,7 +58,8 @@ export interface HeardCadenceSample {
   pulses: Array<{ kind: HeardPulseKind; progress: number; radius: number; opacity: number }>;
 }
 
-export const HEARD_RING_COLOR = 0xdce6f2;
+export const HEARD_RING_COLOR = 0xe4edf6;
+export const HEARD_RING_EDGE_COLOR = 0x34404e;
 export const HEARD_PERIOD_FAR = 2.4;
 export const HEARD_PERIOD_NEAR = 0.9;
 export const HEARD_ORIGIN_SPACING = 1.6;
@@ -109,7 +110,7 @@ export function sampleHeardCadence(
   const off = actorPhaseOffset(actorIndex);
   const cyc = time / period + off;
   const frac = ((cyc % 1) + 1) % 1;
-  const baseAlpha = 0.32 + 0.56 * k;
+  const baseAlpha = 0.62 + 0.36 * k;
 
   const pulses: Array<{ kind: HeardPulseKind; progress: number; radius: number; opacity: number }> = [];
   for (const spec of HEARD_PULSE_SPECS) {
@@ -118,12 +119,12 @@ export function sampleHeardCadence(
     const elapsed = du * period;
     if (elapsed >= 0 && elapsed < spec.life) {
       const progress = clamp01(elapsed / spec.life);
-      // Fast crisp attack, steady hard-edged fade out
-      const env = progress < 0.08 ? progress / 0.08 : Math.pow(1 - (progress - 0.08) / 0.92, 1.15);
+      // Fast crisp attack, steady high-contrast fade out so 4 m rings stay legible across their span
+      const env = progress < 0.06 ? progress / 0.06 : Math.pow(1 - (progress - 0.06) / 0.94, 0.72);
       const startR = spec.kind === 'breath' ? 0.24 : 0.16;
       const radius = startR + (spec.maxRadius - startR) * (1 - Math.pow(1 - progress, 1.6));
-      const kindBoost = spec.kind === 'step' ? 1.08 : 0.94;
-      const opacity = Math.min(0.92, baseAlpha * kindBoost * env);
+      const kindBoost = spec.kind === 'step' ? 1.08 : 0.96;
+      const opacity = Math.min(0.96, baseAlpha * kindBoost * env);
       if (opacity > 0.02) {
         pulses.push({ kind: spec.kind, progress, radius, opacity });
       }
@@ -174,32 +175,47 @@ export function heardRingOrigins(src: Pick<HeardSource, 'x' | 'z' | 'dirX' | 'di
 }
 
 /**
- * Single shared hard-edged orthogonal U-shaped half-square ground ring geometry:
- * sits flat on y = 0, spans x in [-1, 1], pushes strictly outward along +z in [0, 1].
- * Never draws on or behind the barrier surface; zero curved arcs, zero bloom fuzz.
+ * Single shared hard-edged orthogonal U-shaped half-square ground ring geometry with vertex-colored
+ * dark cool-slate hairline contrast border hugging a crisp cool-white core bar.
+ * Sits flat on y = 0, spans x in [-1, 1], pushes strictly outward along +z in [0, 1].
+ * Zero extra draw calls, zero curved arcs, zero bloom/halo fuzz, high readability at 4 m over bright loess!
  */
 function createSquareWaveGeo(): THREE.BufferGeometry {
+  const pos: number[] = [];
+  const col: number[] = [];
+  const idx: number[] = [];
+  const cCore = new THREE.Color(HEARD_RING_COLOR);
+  const cEdge = new THREE.Color(HEARD_RING_EDGE_COLOR);
+
+  const pushRect = (x0: number, z0: number, x1: number, z1: number, y: number, c: THREE.Color) => {
+    const base = pos.length / 3;
+    pos.push(
+      x0, y, z0,
+      x1, y, z0,
+      x1, y, z1,
+      x0, y, z1,
+    );
+    for (let k = 0; k < 4; k++) col.push(c.r, c.g, c.b);
+    idx.push(base, base + 2, base + 1, base, base + 3, base + 2);
+  };
+
+  // Subtle hard-edged cool-slate backing border (slightly wider than core bar, 0.002 m underneath)
+  const oB = 1.055;
+  const iB = 0.705;
+  pushRect(-oB, 0, -iB, oB, 0.0, cEdge);
+  pushRect(iB, 0, oB, oB, 0.0, cEdge);
+  pushRect(-iB, iB, iB, oB, 0.0, cEdge);
+
+  // Crisp cool-white-gray orthogonal U-bracket core bar (0.002 m above border -> clean 1-draw-call contrast!)
   const o = 1.0;
-  const i = 0.83;
-  // 3 crisp orthogonal bars forming a flat ground U-bracket facing +z:
-  // left arm: x in [-o, -i], z in [0, o]
-  // right arm: x in [i, o], z in [0, o]
-  // front bar: x in [-i, i], z in [i, o]
-  const pos = new Float32Array([
-    // Left bar (0..3)
-    -o, 0, 0,  -i, 0, 0,  -i, 0, o,  -o, 0, o,
-    // Right bar (4..7)
-    i, 0, 0,   o, 0, 0,   o, 0, o,   i, 0, o,
-    // Front bar (8..11)
-    -i, 0, i,  i, 0, i,   i, 0, o,   -i, 0, o,
-  ]);
-  const idx = [
-    0, 2, 1, 0, 3, 2,
-    4, 6, 5, 4, 7, 6,
-    8, 10, 9, 8, 11, 10,
-  ];
+  const i = 0.76;
+  pushRect(-o, 0, -i, o, 0.002, cCore);
+  pushRect(i, 0, o, o, 0.002, cCore);
+  pushRect(-i, i, i, o, 0.002, cCore);
+
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   g.setIndex(idx);
   return g;
 }
@@ -232,9 +248,10 @@ export class HeardSourceRenderer {
     this.ringGeo = createSquareWaveGeo();
 
     for (let i = 0; i < HEARD_POOL_SIZE; i++) {
-      // Tone-mapped cool grey-white (linear luminance < 0.80) -> crisp hard edge, ZERO bloom halo!
+      // Tone-mapped vertex-colored cool grey-white + dark slate contrast rim -> crisp hard edge, ZERO bloom halo!
       const mat = new THREE.MeshBasicMaterial({
-        color: HEARD_RING_COLOR,
+        color: 0xffffff,
+        vertexColors: true,
         transparent: true,
         opacity: 0,
         depthWrite: false,
