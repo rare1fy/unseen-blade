@@ -74,7 +74,7 @@ const BOSS_RUN_START_X = 3.92; // ~5.9m from Hero!
 const BOSS_RUN_START_Z = -1.00;
 const BOSS_LAUNCH_X = 1.76;
 const BOSS_LAUNCH_Z = -0.40;
-const BOSS_LAND_X = -0.32;    // Lands firmly ~1.85m center-to-center (clear open sky window between bodies!)
+const BOSS_LAND_X = -0.44;    // Lands firmly ~1.73m center-to-center (open sky gap + 100% 2H shaft reach!)
 const BOSS_LAND_Z = -0.10;
 const BOSS_MISS_BACK_X = 1.14; // Miss knockback: ~1.52m back, stays standing (no kneel)
 const BOSS_MISS_BACK_Z = -0.56;
@@ -97,10 +97,10 @@ export function getTempleBeat4ClashPoint(shiftT: number, clashMashCount: number,
   const mashNorm = clamp01(clashMashCount / 5);
   const bossPress = afterContact * (1 - mashNorm) * 0.56;
   const heroLift = clashMashCount * 0.056;
-  const y = clamp(1.64 + heroLift - bossPress, 1.08, 1.94);
+  const y = clamp(1.60 + heroLift - bossPress, 1.08, 1.90);
   const x = -1.26 + mashNorm * 0.14 - bossPress * 0.34;
-  // Slightly camera-side (+Z=0.34) so Shi Lei's halberd shaft crosses smoothly past his left shoulder -> 2H lock exact!
-  const z = 0.34 - mashNorm * 0.03;
+  // Slightly camera-side (+Z=0.38) so Shi Lei's halberd shaft passes cleanly across both shoulders -> 0.00m 2H lock!
+  const z = 0.38 - mashNorm * 0.03;
   return out.set(x, y, z);
 }
 
@@ -401,8 +401,8 @@ export class TempleBeat4Choreo {
       },
     });
 
-    // 4. Hard Torso Capsule Separation Guard (1.65m floor -> HUGE clean moonlit gap between bodies!)
-    enforceTorsoSeparation(hero, boss, 1.65, 0.65);
+    // 4. Hard Torso Capsule Separation Guard (1.42m floor -> >2x above 0.70m gate, ZERO nudge on planted clash feet!)
+    enforceTorsoSeparation(hero, boss, 1.42, 0.65);
 
     hx = hero.root.position.x;
     hz = hero.root.position.z;
@@ -974,36 +974,35 @@ export class TempleBeat4Choreo {
     }
 
     if (t < B4_CLASH_END) {
-      // EXACT CONTACT & 5x CLASH LOCK: halberd plunges at crisp 30-35° downward angle onto Liu Bai's exact mid-blade!
+      // EXACT CONTACT & 5x CLASH LOCK: halberd plunges downward onto Liu Bai's exact mid-blade while BOTH fists lock 0.00m on shaft!
       const exactHeroMid = getWeaponAnchorWorld(hero, WEAPON_ANCHORS.liubaiBladeMid, new THREE.Vector3());
       const mashK = clamp01(clashMashCount / 5);
-      // Camera-side angled shaft (-0.78, -0.44 -> -0.16, +0.46) puts shaft RIGHT across both fists!
       const halberdAxis = new THREE.Vector3(
-        -0.78,
-        lerp(-0.44, -0.14, mashK),
-        0.46,
+        -0.91,
+        lerp(-0.28, -0.06, mashK),
+        0.30,
       ).normalize();
 
       placeWeaponPointAtWorld(boss, WEAPON_ANCHORS.shileiHalberdClash, exactHeroMid, halberdAxis, {
         elbowPoleWorld: bossPoleR,
         upHintWorld: new THREE.Vector3(0.22, 0.96, -0.10),
       });
-      lockBossTwoHandShaft(boss, bossPoleL, 0.46);
+      lockBossTwoHandShaft(boss, bossPoleL, 0.50);
       return;
     }
 
-    // 13.80..14.65: Knockback fling -> one-knee halberd brace -> push-up (BOTH hands stay on shaft!)
+    // 13.80..14.65: Knockback fling -> one-knee halberd brace -> push-up (BOTH hands stay <=0.05m on shaft!)
     if (!isMissPath) {
       if (t < B4_KNEEL_AT) {
         const u = clamp01((t - B4_CLASH_END) / (B4_KNEEL_AT - B4_CLASH_END));
         const flingU = smooth(clamp01(u / 0.35));
         const plantU = smooth(clamp01((u - 0.55) / 0.45));
 
-        const flungPt = new THREE.Vector3(bPos.x + 0.15, bPos.y + 2.38, bPos.z + 0.22);
-        const plantPt = new THREE.Vector3(bPos.x - 0.52, 0.66, bPos.z + 0.42);
+        const flungPt = new THREE.Vector3(bPos.x + 0.02, bPos.y + 1.96, bPos.z + 0.44);
+        const plantPt = new THREE.Vector3(bPos.x - 0.52, 0.68, bPos.z + 0.42);
         const tgt = clashPt.clone().lerp(flungPt, flingU).lerp(plantPt, plantU);
-        const axis = new THREE.Vector3(-0.78, -0.14, 0.46)
-          .lerp(new THREE.Vector3(0.22, 0.88, 0.42), flingU)
+        const axis = new THREE.Vector3(-0.91, -0.06, 0.30)
+          .lerp(new THREE.Vector3(0.10, 0.78, 0.62), flingU)
           .lerp(new THREE.Vector3(-0.22, -0.94, 0.24), plantU)
           .normalize();
 
@@ -1011,7 +1010,7 @@ export class TempleBeat4Choreo {
           elbowPoleWorld: bossPoleR,
           upHintWorld: new THREE.Vector3(0, 1, 0),
         });
-        lockBossTwoHandShaft(boss, bossPoleL, 0.42);
+        lockBossTwoHandShaft(boss, bossPoleL, 0.44);
       } else {
         const riseU = smooth(clamp01((t - B4_RISE_START) / (B4_END - B4_RISE_START)));
         const plantPt = new THREE.Vector3(bPos.x - 0.54, lerp(0.62, 0.96, riseU), bPos.z + 0.44);

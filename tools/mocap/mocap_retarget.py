@@ -338,6 +338,23 @@ def scale_euler(e: Tuple[float, float, float], k: float, max_abs: float = 3.05) 
     ]
 
 
+def scale_rot_mat(R: np.ndarray, k: float, max_angle: float = 2.60) -> np.ndarray:
+    """Scale a 3x3 rotation matrix around its Rodrigues axis-angle by factor k (zero Euler distortion!)."""
+    tr = max(-1.0, min(1.0, (float(np.trace(R)) - 1.0) * 0.5))
+    ang = math.acos(tr)
+    if ang < 1e-5:
+        return R.copy()
+    axis = np.array([R[2, 1] - R[1, 2], R[0, 2] - R[2, 0], R[1, 0] - R[0, 1]], dtype=np.float64)
+    axis = normalize(axis)
+    new_ang = min(max_angle, ang * k)
+    K = np.array([
+        [0.0, -axis[2], axis[1]],
+        [axis[2], 0.0, -axis[0]],
+        [-axis[1], axis[0], 0.0],
+    ], dtype=np.float64)
+    return np.eye(3) + math.sin(new_ang) * K + (1.0 - math.cos(new_ang)) * (K @ K)
+
+
 def retarget_frame_to_rig(
     fk: FrameFK,
     ref_yaw: float,
@@ -348,7 +365,8 @@ def retarget_frame_to_rig(
     Retarget a solved CMU FrameFK into our 22-bone CinePoseInput dict.
     - Strips ref_yaw so the clip faces +Z in actor local space.
     - Handles T-pose (CMU) -> I-pose (our voxel rig) via exact geometric limb solving.
-    - Scales joint angles by `exaggerate` (default 1.20 = +20%) for short-limbed voxel readability.
+    - Exaggerates torso/spine/hips/legs via Rodrigues axis-angle scaling (+20%) while keeping
+      exact 3D arm limb vectors (preventing Euler-wrap fold-in on overhead poses!).
     """
     R_align = ry_mat(-ref_yaw)
 
@@ -364,14 +382,15 @@ def retarget_frame_to_rig(
     R_neck = aligned_R("upperneck")
     R_head = aligned_R("head")
 
-    # Torso chain (CMU rest is +Y up, identical to our rig)
-    hips_eul = mat_to_three_euler_xyz(R_root)
-    spine_eul = mat_to_three_euler_xyz(R_root.T @ R_upper)
-    chest_eul = mat_to_three_euler_xyz(R_upper.T @ R_thorax)
-    neck_eul = mat_to_three_euler_xyz(R_thorax.T @ R_neck)
-    head_eul = mat_to_three_euler_xyz(R_neck.T @ R_head)
+    # Torso chain (CMU rest is +Y up, identical to our rig) — exaggerate via exact axis-angle!
+    hips_eul = mat_to_three_euler_xyz(scale_rot_mat(R_root, exaggerate, 1.55))
+    spine_eul = mat_to_three_euler_xyz(scale_rot_mat(R_root.T @ R_upper, exaggerate, 1.15))
+    chest_eul = mat_to_three_euler_xyz(scale_rot_mat(R_upper.T @ R_thorax, exaggerate, 1.00))
+    neck_eul = mat_to_three_euler_xyz(scale_rot_mat(R_thorax.T @ R_neck, exaggerate, 0.75))
+    head_eul = mat_to_three_euler_xyz(scale_rot_mat(R_neck.T @ R_head, exaggerate, 0.85))
 
     # Arms: solve in thorax (chest) local space from actual joint vectors (eliminates T-pose offset!)
+    # Keep exact 3D vectors (ex_arm=1.0) so overhead raises never over-fold into the skull/hat!
     R_chest_inv = R_thorax.T
     v_armL = R_chest_inv @ (aligned_p(fk.pos_end, "lhumerus") - aligned_p(fk.pos_start, "lhumerus"))
     v_foreL = R_chest_inv @ (aligned_p(fk.pos_end, "lradius") - aligned_p(fk.pos_start, "lradius"))
@@ -381,7 +400,6 @@ def retarget_frame_to_rig(
     v_foreR = R_chest_inv @ (aligned_p(fk.pos_end, "rradius") - aligned_p(fk.pos_start, "rradius"))
     armR_eul, foreR_eul = solve_arm_local_euler(v_armR, v_foreR, -1.0)
 
-    # Clavicle subtle lift/protraction from lclavicle / rclavicle
     shL_eul = (0.0, 0.0, 0.0)
     shR_eul = (0.0, 0.0, 0.0)
 
@@ -395,21 +413,17 @@ def retarget_frame_to_rig(
     v_shinR = R_hips_inv @ (aligned_p(fk.pos_end, "rtibia") - aligned_p(fk.pos_start, "rtibia"))
     legR_eul, shinR_eul = solve_leg_local_euler(v_legR, v_shinR, -1.0)
 
-    # Feet: keep soles roughly level or follow ankle angle in shin-local space
-    # Compute foot pitch relative to shin
     def foot_pitch(thigh_e, shin_e, foot_bone: str) -> Tuple[float, float, float]:
         R_leg = rx_mat(thigh_e[0]) @ ry_mat(thigh_e[1]) @ rz_mat(thigh_e[2])
         R_sh = R_leg @ rx_mat(shin_e[0])
         v_ft_world = aligned_p(fk.pos_end, foot_bone) - aligned_p(fk.pos_start, foot_bone)
         v_ft_loc = normalize((R_root @ R_sh).T @ v_ft_world, np.array([0.0, 0.0, 1.0]))
-        # Rest foot points along +Z; pitching toe down (+rx) rotates +Z toward -Y
         pitch = math.atan2(-float(v_ft_loc[1]), max(1e-4, float(v_ft_loc[2])))
         return (max(-0.9, min(0.9, pitch)), 0.0, 0.0)
 
     footL_eul = foot_pitch(legL_eul, shinL_eul, "lfoot")
     footR_eul = foot_pitch(legR_eul, shinR_eul, "rfoot")
 
-    # Root vertical displacement relative to standing hip height (scaled to our 0.77m hero hip height)
     min_foot_y = min(
         float(fk.pos_end["lfoot"][1]),
         float(fk.pos_end["rfoot"][1]),
@@ -417,44 +431,44 @@ def retarget_frame_to_rig(
         float(fk.pos_end["rtoes"][1]),
     )
     hip_h_cmu = float(fk.pos_start["root"][1]) - min(0.0, min_foot_y)
-    # Normalize to voxel rig hip height ~0.77m
     rig_scale = 0.77 / max(0.5, standing_hip_y)
     hip_y_off = (hip_h_cmu - standing_hip_y) * rig_scale
     air_lift = max(0.0, min_foot_y - 0.08) * rig_scale
 
-    # Exaggeration: apply full exaggeration to torso & legs, and slightly gentler on arms (avoid over-folding past 180 deg)
-    ex_torso = exaggerate
-    ex_limb = 1.0 + (exaggerate - 1.0) * 0.85
+    ex_leg = 1.0 + (exaggerate - 1.0) * 0.85
+
+    def r3(e: Tuple[float, float, float]) -> List[float]:
+        return [round(float(v), 4) for v in e]
 
     def clamp_arm_bend(e: Tuple[float, float, float]) -> List[float]:
-        return [round(max(-2.35, min(-0.05, e[0] * ex_limb)), 4), 0.0, 0.0]
+        return [round(max(-2.20, min(-0.05, e[0])), 4), 0.0, 0.0]
 
     def clamp_knee_bend(e: Tuple[float, float, float]) -> List[float]:
-        return [round(max(0.0, min(2.35, e[0] * ex_limb)), 4), 0.0, 0.0]
+        return [round(max(0.0, min(2.35, e[0] * ex_leg)), 4), 0.0, 0.0]
 
     return {
         "bodyPos": [0.0, round(air_lift, 4), 0.0],
         "hipOff": [0.0, round(max(-0.38, min(0.25, hip_y_off - air_lift)), 4), 0.0],
         "rot": {
-            "hips": scale_euler(hips_eul, ex_torso, 1.35),
-            "spine": scale_euler(spine_eul, ex_torso, 1.10),
-            "chest": scale_euler(chest_eul, ex_torso, 0.95),
-            "neck": scale_euler(neck_eul, ex_torso, 0.75),
-            "head": scale_euler(head_eul, ex_torso, 0.85),
-            "shL": scale_euler(shL_eul, 1.0),
-            "armL": scale_euler(armL_eul, ex_limb, 3.05),
+            "hips": r3(hips_eul),
+            "spine": r3(spine_eul),
+            "chest": r3(chest_eul),
+            "neck": r3(neck_eul),
+            "head": r3(head_eul),
+            "shL": r3(shL_eul),
+            "armL": r3(armL_eul),
             "foreL": clamp_arm_bend(foreL_eul),
             "handL": [0.0, 0.0, 0.0],
-            "shR": scale_euler(shR_eul, 1.0),
-            "armR": scale_euler(armR_eul, ex_limb, 3.05),
+            "shR": r3(shR_eul),
+            "armR": r3(armR_eul),
             "foreR": clamp_arm_bend(foreR_eul),
             "handR": [0.0, 0.0, 0.0],
-            "legL": scale_euler(legL_eul, ex_limb, 2.20),
+            "legL": scale_euler(legL_eul, ex_leg, 2.20),
             "shinL": clamp_knee_bend(shinL_eul),
-            "footL": scale_euler(footL_eul, 1.0, 0.90),
-            "legR": scale_euler(legR_eul, ex_limb, 2.20),
+            "footL": r3(footL_eul),
+            "legR": scale_euler(legR_eul, ex_leg, 2.20),
             "shinR": clamp_knee_bend(shinR_eul),
-            "footR": scale_euler(footR_eul, 1.0, 0.90),
+            "footR": r3(footR_eul),
         },
     }
 
