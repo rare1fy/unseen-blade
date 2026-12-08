@@ -97,3 +97,9 @@
     1. 遮岸只看水面是明确自西向东推进、阶梯升降的「在动的水」，不是静止格子布（`strip_brick.jpg`、`brick.webm`）。
     2. 具有独立台阶落差、竖向立壁折光、贴岸透土阶与河心深暗，不是平铺玻璃板（`brick_close.jpg`）。
     3. 并排优劣：真水胜在流体顺滑、逆光碎闪与武侠写实调性贴合，弱在和体素岸材质跨度及极近距微折线；积木水胜在和全场景体素积木高度同构、落水积木花/阶梯圈辨识度高且高画质 GPU 耗时更低（`1.14 ms` vs `1.85 ms`），弱在大俯视粒化感略重、墙外 10 m 处可见片宽换档线且高画质面数多 `44,820` 面。**两版并列交付桌面，交用户明早定。**
+- 12-08（L9 打磨完成并过 Round 1 严格自验，`feat/level-ch1` @ `4cc8292`）：
+  - **清理积木水**：按用户定版删除 `waterBrick.ts`、`waterBrickLogic.ts`、`tests/waterBrick.test.ts` 及全部 `brick` 分支，断桥只留自然水与老水对照。
+  - **自然水打磨**（`waterNatural.ts`、`waterNaturalLogic.ts`）：改为逐像素解析波浪与法线，局部近岸细分网格由 0.25 m 加密至 0.20 m（水面三角面 `22,638 → 28,466`，`+5,828`），消除近景折线棱面；重写秋日傍晚局部霞光与岸/桥影反射，去斜向斑马纹与满河白斑，`water_glare.py` 实测高档 `meanL=74 / over180=1.1% / over140=3.7%`（改前 `87 / 4.0% / 11.6%`），中档 `79 / 0.7% / 2.4%`，低档 `79 / 0.6% / 2.8%`，三档全达标（`≤ 1.5% / ≤ 5%`）。
+  - **微信预烘打通**（`riverBank.ts`、`packedStage.ts`、`bake-wechat-stages.ts`、`waterFx.ts`）：补齐 `stageEffect: ['naturalRiver', ...]` 烘焙与还原、为 `waterFx` 水珠补 `CAPS.instancing` 回退、修复 `PointLight` 序列化；`UB_STAGE_ONLY` 预烘 `map-hj_broken_bridge-autumn-2.bin`（0.21 MB）后在微信 WebGL1 模拟器（剥离三项扩展）实测单层自然水渲染正常（`67 calls / 149k tris`，`simErrors=[] / badPrograms=[]`）；注：全图 `npm run wx` 会停在美术线 `hj_boss_temple`（`temple_vista.ts:373` 禁改）。
+  - **断桥提示优化**（`show.ts`）：`hj_broken_bridge` 战斗中隐藏 `[空格]+[K] · 飞跃断桥`，仅清场后（`phase==='doors'` 且无活敌）靠近显示；`pro_bridge` 显式放行，河水静物对齐差异 `0.37%`（≤ 0.5%）、战斗中牌子保持原样。
+  - **性能与内存**（`dist` @ 严格 CSP 8985）：高 `128 calls / 217,208 tris`（改前 `129 / 212k`，老水对照 `134 / 187,972`）；中 `84 / 162,220`；低 `73 / 156,588`；5 次进出 `g: 100..103..98 / t: 82..88` 无泄漏；清场 `1600 ms`、13/13 敌 `vault` 进场、真按键走出 `room 5→6`、铁匠过场播完。

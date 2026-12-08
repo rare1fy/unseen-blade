@@ -109,3 +109,8 @@ E....?##########   5   西出口
     - 性能与内存：高 `89 calls (gpu 94 calls, 121,996 tris, 0.90 ms)`；中 `65 calls (gpu 63 calls, 100,643 tris, 1.54 ms)`；5 次进出 `g 353→350→350→350→350 (-3)` 完全持平，`t +5` 与 `threshing (+4)` 一致。
     - 对照与小尾巴：`crossroads` `ambushNull: true, hollowCount: 1, anyAmbushIdx: false, waveCount: 2`；9 张过场物件全入画无白屏，6 处带物件过场最近障碍 `0.514–3.070 m`（≥ 0.25 m）；粮仓灯色 `0xffae4a → 0xffc878` 地板 `R/G 1.5794 → 1.4898`（亮度 `75.90 → 76.53`）；`indoor.look` 查表分派通过 `indoorLoadOrder.test.ts`。
   - **最不放心的三处**：(1) 伏墙二自炸翻飞披檐在约 0.2 s 瞬间掠过画面中央；(2) 高台弓手按设计驻守台面，若玩家缩在南巷不推进则不会主动下台；(3) 新增轻音效与实玩手感无法由无头环境验证。
+- 12-08（L9 打磨完成并过 Round 1 严格自验，`feat/level-ch1` @ `4cc8292`）：
+  - **消除破墙白块闪屏**（`ambushHost.ts`）：定位根因为破墙时调用了 `session.heard.flashWarn(sid)` → `Tele.flash()`（`tele.ts:39,147`）将整块 `5.88 m × 2.0 m` 预警红区变成纯白（`alpha=0.72`）闪屏 `0.18 s`，未改 `tele.ts` 改为 `session.heard.cancelWarn(sid)`，破墙四帧零白块闪屏。
+  - **碎块炸散与柔边尘雾**（`ambushWall.ts`、`puzzles.ts`）：破墙与先手打碎均改为即刻隐藏整墙与披檐，生成 15 块严格正交体素碎块（6 块泥墙、4 根木柱/木板、5 片茅草顶板），按旋转后 AABB 精确落地平躺（零穿地、零悬空），停留约 1.6–2.1 s 后贴地缩没，配 16 团 `DataTexture` 柔边半透暖尘雾（移除原方块烟 `fxSmoke`）。
+  - **声波圈可读性提升**（`heardSources.ts`）：方波几何改为顶点色冷白核心（`0xe4edf6`）+ 硬边暗青灰描边（`0x34404e`），无泛光、无红光、零额外 draw call（实测 `visibleRings=2, drawCalls=2`），提高基础不透明度，4 m 与 1 m 对比图均在土黄地面清晰可辨。
+  - **严格自验实测**（`dist` @ 严格 CSP 8985）：高 `150 calls / 204,712 tris`、中 `108 / 154,812`、低 `87 / 132,344`；报错 `0`；5 次进出 `g: 147×5 / t: 90..95` 无泄漏；13/13 敌按设计进场、清场 `1600 ms`、封口 `left` 顶墙 `roomStayed=true`、真按键走出 `back` 口 `exited=true (5→6)`、铁匠过场播完。
