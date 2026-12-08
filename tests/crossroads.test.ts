@@ -52,6 +52,7 @@ import { HIDEOUT, hideoutScene, hideoutSolids } from '../src/present/act/hideout
 import {
   HIDEOUT_TRAILS, HideoutTrailAtmosphere, TrailMistVeil, buildTrailStateMesh, hideoutTrailLockSolids, isOnHideoutTrail,
 } from '../src/present/act/hideoutTrails';
+import { GROUND_FOG } from '../src/present/look/groundFog';
 import { clampWithDoors } from '../src/present/act/doorClamp';
 import { Solids, type Solid } from '../src/present/act/solids';
 import { LOCALES } from '../src/present/asm/registry';
@@ -293,9 +294,12 @@ describe('断碑古窑无缝自然分岔山道（hideout.ts + hideoutTrails.ts�
         expect(grp.children.length).toBeGreaterThan(0);
       }
       const mist = new TrailMistVeil(parent, t, 0x8c7b6c);
-      expect(mist.root.children.length).toBe(7); // 5 canopy strata + 2 vertical entrance curtains
+      expect(GROUND_FOG.activeCount()).toBe(1);
       mist.update(0.16);
+      mist.setDissolve(0.5);
+      expect(GROUND_FOG.activeCount()).toBe(1);
       mist.dispose();
+      expect(GROUND_FOG.activeCount()).toBe(0);
     }
     expect(parent.children.length).toBe(0);
   });

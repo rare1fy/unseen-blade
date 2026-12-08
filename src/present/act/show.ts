@@ -213,7 +213,8 @@ import { NORTH_BOSS_ORDER } from './regions/northFoes';
 import type { RouteId } from './regionDef';
 import { isBossRoom, afterBoss, nextAfterBoss, pursuitStreakMul, roomsIn, roomsWorth, regionScale, regionBanner, shopPriceMul } from './flow';
 import { chapterState, currentTargetChapter, firstClearBonus, isGauntletUnlocked, markChapterCleared, type ChapterState, type RunMode } from './chapters';
-import { HIDEOUT_TRAILS, HideoutTrailAtmosphere, TrailMistVeil, buildTrailStateMesh, hideoutTrailLockSolids, type HideoutTrail, type TrailWing } from './hideoutTrails';
+import { HIDEOUT_TRAILS, HideoutTrailAtmosphere, TrailMistVeil, buildTrailStateMesh, hideoutMistExclusions, hideoutTrailLockSolids, type HideoutTrail, type TrailWing } from './hideoutTrails';
+import { GROUND_FOG } from '../look/groundFog';
 import { Stations, type Station, type ShopSpecial } from './stations';
 import { Coins } from './coins';
 import { runBoard } from './runBoard';
@@ -616,6 +617,7 @@ export class ActShow {
   private trailMeshes: THREE.Object3D[] = [];
   private trailGlows = new Map<string, { glow: GateGlow; state: ChapterState }>();
   private trailMists = new Map<string, TrailMistVeil>();
+  private pendingMistReveal = new Set<string>();
   private trailUnlocked = new Set<string>();
   private trailGustT = 1.2;
   private firstChapterClearBonus: { iron: number; herb: number } | null = null;
@@ -2542,7 +2544,11 @@ export class ActShow {
     this.trailGlows.clear();
     for (const mist of this.trailMists.values()) mist.dispose();
     this.trailMists.clear();
+    this.pendingMistReveal.clear();
+    GROUND_FOG.clearHero();
+    GROUND_FOG.clearExclusions();
     const mistFogHex = this.stage.def.mood.fog;
+    const unlockedMistIds = new Set<string>();
     for (const t of HIDEOUT_TRAILS) {
       const st: ChapterState = t.mode === 'gauntlet'
         ? (isGauntletUnlocked(p, t.route, this.dbgAllWeapons) ? 'active' : 'locked')
@@ -2553,6 +2559,7 @@ export class ActShow {
       if (st === 'locked') {
         this.trailMists.set(t.id, new TrailMistVeil(this.stage.root, t, mistFogHex));
       } else {
+        unlockedMistIds.add(t.id);
         const inward = t.dir === 'w' ? V3(1, 0, 0) : t.dir === 'e' ? V3(-1, 0, 0) : t.dir === 's' ? V3(0, 0, -1) : V3(0, 0, 1);
         const overWater = t.wing === 'east';
         const glow = new GateGlow(this.stage.root, V3(t.exitPos[0], 0, t.exitPos[1]), t.exitWidth, inward, {
@@ -2562,8 +2569,14 @@ export class ActShow {
         });
         glow.update(0, st === 'active' ? 1.0 : 0.72);
         this.trailGlows.set(t.id, { glow, state: st });
+        // Newly unlocked trail: keep mist until it first enters camera view, then dissolve smoothly over 2.5s
+        if (p.seen['mist_reveal_' + t.id]) {
+          this.trailMists.set(t.id, new TrailMistVeil(this.stage.root, t, mistFogHex));
+          this.pendingMistReveal.add(t.id);
+        }
       }
     }
+    GROUND_FOG.setExclusions(hideoutMistExclusions(unlockedMistIds));
 
     // act-135: mount 3D voxel 落成工碑 for each newly unlocked zone awaiting hand-built ceremony
     for (const zid of prog.pendingZones) {
@@ -6505,6 +6518,9 @@ export class ActShow {
     this.trailGlows.clear();
     for (const mist of this.trailMists.values()) mist.dispose();
     this.trailMists.clear();
+    this.pendingMistReveal.clear();
+    GROUND_FOG.clearHero();
+    GROUND_FOG.clearExclusions();
     this.trailUnlocked.clear();
     this.worldPlates?.hidePrefix('ht.');
   }
@@ -6518,7 +6534,26 @@ export class ActShow {
     for (const { glow, state } of this.trailGlows.values()) {
       glow.update(dt, state === 'active' ? 1.0 : 0.72);
     }
+    GROUND_FOG.setHero(h.pos.x, h.pos.y, h.pos.z, dt);
+    GROUND_FOG.update(dt);
     for (const mist of this.trailMists.values()) mist.update(dt);
+    if (this.pendingMistReveal.size > 0) {
+      const proj = V3();
+      for (const id of [...this.pendingMistReveal]) {
+        const mist = this.trailMists.get(id);
+        if (!mist) { this.pendingMistReveal.delete(id); continue; }
+        const t = mist.trail;
+        proj.set(t.blockPos[0], 1.2, t.blockPos[1]).project(camera);
+        const dist = Math.hypot(t.blockPos[0] - this.cam.x, t.blockPos[1] - this.cam.z);
+        if (proj.z >= -1 && proj.z <= 1 && Math.abs(proj.x) <= 0.88 && Math.abs(proj.y) <= 0.88 && dist < 26) {
+          this.pendingMistReveal.delete(id);
+          delete prof.seen['mist_reveal_' + id];
+          saveProfile();
+          cue('whoosh', 0.22);
+          mist.startUnlock(2.5, () => { if (this.trailMists.get(id) === mist) this.trailMists.delete(id); });
+        }
+      }
+    }
 
     const inSouthValley = h.pos.z > 10.6;
     const inEastValley = h.pos.x > 22.8 && h.pos.z > -8.6 && h.pos.z < 8.6;
@@ -13536,6 +13571,16 @@ export class ActShow {
           this.firstChapterClearBonus = bonus;
           this.clearedFirstIron += bonus.iron;
           this.clearedFirstHerb += bonus.herb;
+          // Queue natural 2.5s valley-mist dissipation for newly unlocked hideout trail(s) upon returning to hideout
+          const nextTrail = HIDEOUT_TRAILS.find(t => t.route === this.route && t.mode === 'chapter' && t.region === this.region + 1);
+          if (nextTrail) p.seen['mist_reveal_' + nextTrail.id] = 1;
+          if (isGauntletUnlocked(p, this.route, false)) {
+            const gTrail = HIDEOUT_TRAILS.find(t => t.route === this.route && t.mode === 'gauntlet');
+            if (gTrail && !p.seen['mist_reveal_done_' + gTrail.id]) {
+              p.seen['mist_reveal_' + gTrail.id] = 1;
+              p.seen['mist_reveal_done_' + gTrail.id] = 1;
+            }
+          }
         }
         if (!this.bossHitTaken && !this.prologue) {
           const noHitId = this.route === 'north' ? NORTH_NOHIT_ACH[this.region] : SOUTH_NOHIT_ACH[this.region];

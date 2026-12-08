@@ -20,13 +20,14 @@ import { syncWaterUniforms } from './water';
 import { HEARD, HEARDU, HEARD_GLSL_DECL, HEARD_GLSL_MAIN, heardCamera } from './heardWorld';
 import { VOLUMETRIC_SKY } from './volumetricClouds';
 import { CINE_LENS, CineLensPass, POST_DOF_EMISSIVES } from './cineLens';
+import { GROUND_FOG } from './groundFog';
 
 const VS = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 const BLIT_VS = `void main(){ gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 const FS = (pixel: boolean) => `
 precision highp float;
 ${pixel ? '#define PIXEL' : ''}
-uniform sampler2D tColor; uniform sampler2D tDepth; uniform sampler2D tBloom; uniform vec2 uRes; uniform float uNear, uFar, uBloomCap;
+uniform sampler2D tColor; uniform sampler2D tDepth; uniform sampler2D tBloom; uniform sampler2D tGroundFog; uniform vec2 uRes; uniform float uNear, uFar, uBloomCap, uGroundFogOn;
 uniform vec3 uFog; uniform float uBands; uniform float uInk, uInkT, uInkStep, uExposure, uSat, uVig, uBloodVig, uFlash, uSplit, uImpact, uTime, uDesat, uCurve, uCraft, uPxPolish, uDhGrade, uCraftDof, uCraftGrain, uCinemaInk, uMemory, uFastPost, uAoStr, uAoHigh, uHazeStr, uSunGlow, uDayK, uDhContrast, uSmoothBloom; uniform vec3 uFlashCol, uLift, uGain, uInkCol, uAoCol, uHazeCol; uniform vec4 uDhFilterA, uDhFilterB, uPauseFocus, uCineFocus, uMintGrade, uMintAir;
 varying vec2 vUv;
 ${HEARD_GLSL_DECL}
@@ -414,6 +415,12 @@ void main(){
   float warmFire = smoothstep(0.32, 0.72, c0s.r - c0s.b) * smoothstep(0.35, 0.72, c0s.r);
   float noInk = max(smoothstep(0.95, 1.45, hdrPeak), warmFire);
   ink *= (1.0 - noInk * 0.96);
+  vec4 groundFog = vec4(0.0);
+  if (uGroundFogOn > 0.5) {
+    groundFog = texture2D(tGroundFog, vUv);
+    // Attenuate depth-edge ink outlines behind dense ground fog so hidden landmarks never bleed outlines through mist
+    ink *= pow(clamp(1.0 - groundFog.a, 0.0, 1.0), 1.8);
+  }
   vec3 inkFinal = uInkCol * 0.25;
   if (uCraft > 3.5 && ink > 0.001) {
     // Deep cinnabar-umber iron-wire contour (linear equivalent of sRGB vec3(0.20, 0.09, 0.06))
@@ -426,7 +433,20 @@ void main(){
       : mix(uInkCol * 0.22, nb * vec3(0.24, 0.26, 0.36), 0.72);
   }
   col = mix(col, inkFinal, ink);
+#else
+  vec4 groundFog = uGroundFogOn > 0.5 ? texture2D(tGroundFog, vUv) : vec4(0.0);
 #endif
+  // Smooth cinematic volumetric ground fog composite (post-ink & post-Dunhuang-quantize so mist stays velvety with ZERO bands or dithering;
+  // skips purple shadow uLift/uGain so night/dawn air keeps its pure calibrated blue-grey / cyan-white hue)
+  if (uGroundFogOn > 0.5 && groundFog.a > 0.001) {
+    vec3 fg = safeHdr(groundFog.rgb / max(groundFog.a, 1e-4));
+    fg *= uExposure;
+    float fl = dot(fg, vec3(0.2126, 0.7152, 0.0722));
+    fg = mix(vec3(fl), fg, 0.92 * (1.0 - uDesat));
+    fg = aces(fg);
+    fg = mix(fg, fg * fg * (3.0 - 2.0 * fg), uCurve * 0.25);
+    col = mix(col, clamp(fg, 0.0, 1.0), clamp(groundFog.a, 0.0, 1.0));
+  }
   // 2-frame graphic woodblock impact frame on 破势 / 拼刀胜出 / 一闪 highlights
   if (uImpact > 0.01) {
     float il = dot(col, vec3(0.299, 0.587, 0.114));
@@ -640,7 +660,7 @@ export const GRADE = {
 const uniforms = () => ({
   ...uiSceneUniforms(),
   ...HEARDU,
-  tColor: { value: null as THREE.Texture | null }, tDepth: { value: null as THREE.Texture | null }, tBloom: { value: null as THREE.Texture | null }, uBloomCap: { value: 0.7 }, uBands: { value: 6 }, uRes: { value: new THREE.Vector2(4, 4) }, uNear: { value: 0.1 }, uFar: { value: 400 },
+  tColor: { value: null as THREE.Texture | null }, tDepth: { value: null as THREE.Texture | null }, tBloom: { value: null as THREE.Texture | null }, tGroundFog: { value: null as THREE.Texture | null }, uGroundFogOn: { value: 0 }, uBloomCap: { value: 0.7 }, uBands: { value: 6 }, uRes: { value: new THREE.Vector2(4, 4) }, uNear: { value: 0.1 }, uFar: { value: 400 },
   uInk: { value: 1 }, uInkT: { value: 0.05 }, uInkStep: { value: 1 }, uFog: { value: new THREE.Vector3() }, uExposure: { value: 1 }, uSat: { value: 1 }, uVig: { value: 0.5 }, uBloodVig: { value: 0 }, uFlash: { value: 0 }, uSplit: { value: 0 }, uImpact: { value: 0 }, uTime: { value: 0 }, uDesat: { value: 0 }, uCurve: { value: 0 }, uCraft: CRAFTU.uCraft, uPxPolish: CRAFTU.uPxPolish, uDhGrade: CRAFTU.uDhGrade, uCraftDof: CRAFTU.uCraftDof, uCraftGrain: CRAFTU.uCraftGrain, uCinemaInk: { value: 0 }, uMemory: { value: 0 }, uFastPost: { value: 0 }, uAoStr: { value: 0 }, uAoHigh: { value: 0 }, uHazeStr: { value: 0 }, uSunGlow: { value: 0 }, uDayK: { value: 0.5 }, uDhContrast: { value: 1 }, uSmoothBloom: { value: 0 },
   uFlashCol: { value: new THREE.Color() }, uLift: { value: new THREE.Color() }, uGain: { value: new THREE.Color(1, 1, 1) }, uInkCol: { value: new THREE.Color() }, uAoCol: { value: new THREE.Color(0.12, 0.24, 0.34) }, uHazeCol: { value: new THREE.Color(0x162e3c) },
   uDhFilterA: { value: new THREE.Vector4(0.46, 1.0, 0.0, 0.0) }, uDhFilterB: { value: new THREE.Vector4(0.48, 0.76, 1.0, 0.0) }, uPauseFocus: { value: new THREE.Vector4(0, 6.8, 0.66, 0.52) }, uCineFocus: { value: new THREE.Vector4(38, 52, 0, 1.0) }, uMintGrade: { value: new THREE.Vector4(0, 0, 0, 0) }, uMintAir: { value: new THREE.Vector4(0, 0, 0, 0) },
@@ -694,7 +714,7 @@ export class Post {
     this.rt = new THREE.WebGLRenderTarget(4, 4, { type: rtType, depthTexture: new THREE.DepthTexture(4, 4), samples: 0 });
     this.rt.depthTexture.type = THREE.UnsignedIntType;
     const mk = (pixel: boolean) => {
-      const u = uniforms(); u.tColor.value = this.rt.texture; u.tDepth.value = this.rt.depthTexture;
+      const u = uniforms(); u.tColor.value = this.rt.texture; u.tDepth.value = this.rt.depthTexture; u.tGroundFog.value = this.rt.texture;
       return new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS(pixel), depthTest: false, depthWrite: false, uniforms: u });
     };
     this.matStd = this.mat = mk(false); this.matPx = mk(true);
@@ -780,6 +800,7 @@ export class Post {
     // Sync 3D smooth-normal actor face lighting & stylized water reflections AFTER styleRigBegin!
     syncActorCelLight(scene);
     syncWaterUniforms(RIG_STATE.fogColor, RIG_STATE.dayFactor, mobileTargets());
+    GROUND_FOG.syncSceneFallback(scene, r, camera, this.rt.depthTexture);
     r.render(scene, camera);
     if (VOLUMETRIC_SKY.active) {
       gpuMark('clouds');
@@ -788,6 +809,14 @@ export class Post {
     if (HEARD.on || HEARDU.uMoonRim.value > 0.001) heardCamera(camera);
     const fog = scene.fog as (THREE.Fog & THREE.FogExp2) | null;   // x: exp2 density, y/z: linear near / far (captured while styleRig fog is active)
     (u.uFog.value as THREE.Vector3).set(fog && (fog as THREE.FogExp2).isFogExp2 ? fog.density : 0, fog && (fog as THREE.Fog).isFog ? fog.near : 0, fog && (fog as THREE.Fog).isFog ? fog.far : 0);
+    // Volumetric ground fog pass (evaluated while styleRig lights & fog are active; returns null with zero cost on scenes without ground fog)
+    let groundFogTex: THREE.Texture | null = null;
+    if (GROUND_FOG.activeCount() > 0) {
+      gpuMark('fog');
+      groundFogTex = GROUND_FOG.renderPass(r, scene, camera, this.rt.depthTexture, this.rt.width, this.rt.height);
+    }
+    u.tGroundFog.value = groundFogTex ?? this.rt.texture;
+    u.uGroundFogOn.value = groundFogTex ? 1 : 0;
     if (useRig) styleRigEnd();
     let cineRes: ReturnType<CineLensPass['runDofPass']> | null = null;
     if (cineOn) {

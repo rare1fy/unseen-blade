@@ -12,6 +12,7 @@ import { M, hash, mix as mixC, type W } from '../scenes/props';
 import { applyMood, type Ctx, type Mood } from '../scenes/stage';
 import { ambientTick, type Ambient } from '../scenes/cards';
 import { GRADE } from '../look/post';
+import { GROUND_FOG, type FogExclusionRect, type GroundFogHandle } from '../look/groundFog';
 import { K, lantern, stoneCluster, brickAt, recolor } from './hideout_kit';
 import { HV, smoke } from '../asm/hanmo/hj_village_kit';
 import { HC, STUBBLE, cropOf, wheatBed, rick, stook, thatch, sack, wheelV, frame, ring } from '../asm/hanmo/hj_field_kit';
@@ -1169,330 +1170,127 @@ export function buildHideoutTrails(c: Ctx, lit: boolean) {
   stoneCluster(c, C(-28.0), C(11.6));
 }
 
-// ------------------------------------------------------------------ Mount Song Ink-Wash Mountain Mist Veil v2 (WebGL1-Safe!)
-// Sculpted 3D smoky cloud-bank core (depthWrite: true -> eliminates ghost ink outlines of hidden landmarks!)
-// + 5 airy drifting 4×4 Bayer pixel-dithered mist strata hovering across the trail mouth & ridges (twilight ink-wash palette, NEVER loud white!)
-const MIST_VS = `
-varying vec3 vW;
-varying vec2 vUv;
-void main() {
-  vUv = uv;
-  vec4 wp = modelMatrix * vec4(position, 1.0);
-  vW = wp.xyz;
-  gl_Position = projectionMatrix * viewMatrix * wp;
-}`;
-
-// Sculpted billowing 3D mist-core vertex shader: raises interior into soft voxel-stepped rolling cloud domes (y = 0..2.7m)
-const MIST_CORE_VS = `
-uniform vec2 uMin;
-uniform vec2 uMax;
-uniform vec2 uDir;
-uniform float uT;
-uniform float uSeed;
-uniform float uMaxH;
-varying vec3 vW;
-varying float vDome;
-void main() {
-  vec4 wp = modelMatrix * vec4(position, 1.0);
-  float dxL = wp.x - uMin.x;
-  float dxR = uMax.x - wp.x;
-  float dzT = wp.z - uMin.y;
-  float dzB = uMax.y - wp.z;
-  float inMouth = (uDir.x < -0.5) ? dxR : (uDir.x > 0.5) ? dxL : (uDir.y > 0.5) ? dzT : dzB;
-  float side = min((abs(uDir.x) > 0.5) ? min(dzT, dzB) : min(dxL, dxR), 3.0);
-  float farE = (uDir.x < -0.5) ? dxL : (uDir.x > 0.5) ? dxR : (uDir.y > 0.5) ? dzB : dzT;
-  float mask = smoothstep(0.35, 1.9, inMouth) * smoothstep(-0.35, 0.85, side) * smoothstep(-0.4, 0.9, farE);
-  float b1 = sin(wp.x * 0.62 + uT * 0.14 + uSeed) * cos(wp.z * 0.58 - uT * 0.11 - uSeed);
-  float b2 = sin((wp.x - wp.z) * 0.85 - uT * 0.10 + uSeed * 1.7) * 0.45;
-  float billow = clamp((b1 * 0.65 + b2 * 0.35) * 0.5 + 0.5, 0.0, 1.0);
-  float h = mask * (0.78 + billow * 0.28) * uMaxH;
-  // Quantize cloud crest height onto subtle 0.14m voxel-art elevation bands!
-  wp.y = max(0.05, floor(h / 0.14) * 0.14);
-  vDome = clamp(mask * (0.50 + billow * 0.55), 0.0, 1.0);
-  vW = wp.xyz;
-  gl_Position = projectionMatrix * viewMatrix * wp;
-}`;
-
-const MIST_CORE_FS = `
-uniform vec3 uCol;
-uniform vec3 uShade;
-uniform vec3 uHi;
-uniform vec2 uMin;
-uniform vec2 uMax;
-uniform vec2 uDir;
-uniform float uT;
-uniform float uSeed;
-varying vec3 vW;
-varying float vDome;
-
-float cloudWave(vec2 p, float t, float seed) {
-  vec2 a = p * 0.45 + vec2(t * 0.12, -t * 0.08) + seed * 2.7;
-  vec2 b = p * 0.92 + vec2(-t * 0.09, t * 0.07) - seed * 1.4;
-  float w1 = sin(a.x + cos(a.y * 1.1) * 1.3) * cos(a.y - sin(a.x * 0.85) * 1.1);
-  float w2 = sin(b.x - b.y * 0.9) * 0.45;
-  return (w1 * 0.65 + w2 * 0.35) * 0.5 + 0.5;
-}
-
-void main() {
-  vec2 wp = (floor(vW.xz / 0.18) + 0.5) * 0.18;
-  float dxL = wp.x - uMin.x;
-  float dxR = uMax.x - wp.x;
-  float dzT = wp.y - uMin.y;
-  float dzB = uMax.y - wp.y;
-  float inMouth = (uDir.x < -0.5) ? dxR : (uDir.x > 0.5) ? dxL : (uDir.y > 0.5) ? dzT : dzB;
-  float side = (abs(uDir.x) > 0.5) ? min(dzT, dzB) : min(dxL, dxR);
-  float farE = (uDir.x < -0.5) ? dxL : (uDir.x > 0.5) ? dxR : (uDir.y > 0.5) ? dzB : dzT;
-  float cw = cloudWave(wp, uT, uSeed);
-  // Smooth contoured outer clip (NO scattered single-pixel Bayer dots on the depth-writing core -> clean zero-noise depth!)
-  float edge = smoothstep(0.95, 2.2, inMouth + (cw - 0.5) * 1.1) * smoothstep(-0.25, 0.9, side + (cw - 0.5) * 0.9) * smoothstep(-0.35, 0.8, farE + (cw - 0.5) * 0.8);
-  if (edge < 0.45) discard;
-
-  // Gentle 4-step Mount Song twilight ink-wash cloud shading (recessive smoky slate -> mist -> soft warm ridge)
-  float toneK = clamp(vDome * 0.62 + cw * 0.46, 0.0, 1.0);
-  vec3 c1 = mix(uShade, uCol, smoothstep(0.18, 0.55, toneK));
-  vec3 col = mix(c1, uHi, smoothstep(0.58, 0.92, toneK));
-  gl_FragColor = vec4(col, 1.0);
-}`;
-
-// Pure WebGL1 GLSL ES 1.00 — fine 0.14m pixel blocks + exact 4x4 Bayer ordered dithering for airy drifting mist wisps!
-const MIST_WISP_FS = `
-uniform vec3 uCol;
-uniform vec3 uShade;
-uniform vec3 uHi;
-uniform vec2 uMin;
-uniform vec2 uMax;
-uniform vec2 uDir;
-uniform float uT;
-uniform float uSeed;
-uniform float uLayer;
-uniform float uAlpha;
-varying vec3 vW;
-varying vec2 vUv;
-
-float bayer4(vec2 p) {
-  vec2 q = mod(floor(p), 4.0);
-  float b0 = mod(q.x, 2.0) * 2.0 + mod(q.y, 2.0);
-  float b1 = floor(q.x * 0.5) * 2.0 + floor(q.y * 0.5);
-  float m0 = (b0 < 0.5) ? 0.0 : (b0 < 1.5) ? 3.0 : (b0 < 2.5) ? 2.0 : 1.0;
-  float m1 = (b1 < 0.5) ? 0.0 : (b1 < 1.5) ? 3.0 : (b1 < 2.5) ? 2.0 : 1.0;
-  return (m0 * 4.0 + m1 + 0.5) / 16.0;
-}
-
-float cloudWave(vec2 p, float t, float seed) {
-  vec2 a = p * 0.52 + vec2(t * 0.20, -t * 0.13) + seed * 3.1;
-  vec2 b = p * 1.04 + vec2(-t * 0.15, t * 0.11) - seed * 1.7;
-  float w1 = sin(a.x + cos(a.y * 1.15) * 1.35) * cos(a.y - sin(a.x * 0.9) * 1.15);
-  float w2 = sin(b.x * 1.05 - b.y * 0.9) * 0.5;
-  return (w1 * 0.65 + w2 * 0.35) * 0.5 + 0.5;
-}
-
-void main() {
-  vec2 pixIdx = floor(vW.xz / 0.14);
-  vec2 wp = (pixIdx + 0.5) * 0.14;
-
-  float dxL = wp.x - uMin.x;
-  float dxR = uMax.x - wp.x;
-  float dzT = wp.y - uMin.y;
-  float dzB = uMax.y - wp.y;
-
-  float inMouth = (uDir.x < -0.5) ? dxR : (uDir.x > 0.5) ? dxL : (uDir.y > 0.5) ? dzT : dzB;
-  float sideA = (abs(uDir.x) > 0.5) ? dzT : dxL;
-  float sideB = (abs(uDir.x) > 0.5) ? dzB : dxR;
-  float farEnd = (uDir.x < -0.5) ? dxL : (uDir.x > 0.5) ? dxR : (uDir.y > 0.5) ? dzB : dzT;
-
-  float cw = cloudWave(wp, uT, uSeed + uLayer * 1.43);
-  float cw2 = cloudWave(wp * 0.62 + vec2(1.9, -2.4), uT * 0.72, uSeed + 4.2);
-
-  float mouthFeather = smoothstep(-0.25, 2.3 + uLayer * 0.45, inMouth + (cw - 0.5) * 1.55);
-  float sideFeather = smoothstep(-0.55, 1.35, min(sideA, sideB) + (cw2 - 0.5) * 1.25);
-  float farFeather = smoothstep(-0.65, 1.1, farEnd + (cw - 0.5) * 1.0);
-  float shape = mouthFeather * sideFeather * farFeather;
-
-  float dens = clamp(shape * (0.42 + cw * 0.56 + cw2 * 0.22), 0.0, 1.05);
-  if (dens < bayer4(pixIdx)) discard;
-
-  float crest = clamp(uLayer * 0.48 + cw * 0.42 + cw2 * 0.16, 0.0, 1.0);
-  vec3 col = mix(mix(uShade, uCol, smoothstep(0.15, 0.55, crest)), uHi, smoothstep(0.55, 0.92, crest));
-  gl_FragColor = vec4(col, uAlpha);
-}`;
-
-const MIST_CURTAIN_FS = `
-uniform vec3 uCol;
-uniform vec3 uShade;
-uniform vec3 uHi;
-uniform float uT;
-uniform float uSeed;
-uniform float uAlpha;
-uniform float uSolidCore;
-varying vec3 vW;
-varying vec2 vUv;
-
-float bayer4(vec2 p) {
-  vec2 q = mod(floor(p), 4.0);
-  float b0 = mod(q.x, 2.0) * 2.0 + mod(q.y, 2.0);
-  float b1 = floor(q.x * 0.5) * 2.0 + floor(q.y * 0.5);
-  float m0 = (b0 < 0.5) ? 0.0 : (b0 < 1.5) ? 3.0 : (b0 < 2.5) ? 2.0 : 1.0;
-  float m1 = (b1 < 0.5) ? 0.0 : (b1 < 1.5) ? 3.0 : (b1 < 2.5) ? 2.0 : 1.0;
-  return (m0 * 4.0 + m1 + 0.5) / 16.0;
-}
-
-void main() {
-  vec2 pix = floor(vec2((vW.x + vW.z) / 0.15, vW.y / 0.15));
-  vec2 qUv = (floor(vUv * vec2(32.0, 20.0)) + 0.5) / vec2(32.0, 20.0);
-  float w = sin(qUv.x * 8.5 + uT * 0.36 + uSeed) * cos(qUv.y * 4.5 - uT * 0.22 - uSeed) * 0.5 + 0.5;
-  float side = smoothstep(0.0, 0.24, qUv.x) * (1.0 - smoothstep(0.76, 1.0, qUv.x));
-  float topFade = 1.0 - smoothstep(0.42, 0.96, qUv.y + (w - 0.5) * 0.28);
-  float dens = clamp(side * topFade * (0.85 + w * 0.42), 0.0, 1.15);
-  if (uSolidCore > 0.5) {
-    if (dens < 0.48) discard;
-  } else {
-    if (dens < bayer4(pix)) discard;
+/** Static + dynamic no-cover exclusion zones for Hideout mountain mist:
+ *  main south road, central small altar, hideout walkable courtyard/garden/hubs, headland shed,
+ *  and all currently unlocked exits & GateGlow portals (strictly 0 mist inside, ~1m soft outward fade). */
+export function hideoutMistExclusions(unlockedIds: ReadonlySet<string>): FogExclusionRect[] {
+  const out: FogExclusionRect[] = [
+    { x0: -15.4, x1: 27.4, z0: -12.0, z1: 11.4 }, // Hideout courtyard, kiln, herb garden, NPCs & facilities
+    { x0: -4.6, x1: 5.0, z0: 10.6, z1: 25.4 },    // Main south road & south fork hub
+    { x0: -2.4, x1: 2.4, z0: 24.8, z1: 31.8 },    // Central small altar / lantern shrine island
+    { x0: 26.8, x1: 32.6, z0: -2.5, z1: 2.5 },    // East rocky headland & fisherman shed
+    { x0: -23.4, x1: -15.0, z0: -6.4, z1: 10.8 }, // North fork hub
+  ];
+  for (const t of HIDEOUT_TRAILS) {
+    if (!unlockedIds.has(t.id)) continue;
+    const hw = Math.max(1.6, t.exitWidth * 0.55);
+    out.push({
+      x0: Math.min(t.corridor.x0, t.exitPos[0] - hw),
+      x1: Math.max(t.corridor.x1, t.exitPos[0] + hw),
+      z0: Math.min(t.corridor.z0, t.exitPos[1] - hw),
+      z1: Math.max(t.corridor.z1, t.exitPos[1] + hw),
+    });
   }
-  vec3 col = mix(mix(uShade, uCol, smoothstep(0.12, 0.52, qUv.y)), uHi, smoothstep(0.55, 0.92, qUv.y));
-  gl_FragColor = vec4(col, uAlpha);
-}`;
+  return out;
+}
 
-/** Multi-layer Mount Song ink-wash pixel mountain mist blanketing a locked trail & its landmarks.
- *  Combines a sculpted depth-writing smoky cloud core (zero ghost outlines!) with 5 drifting 4×4 Bayer translucent mist wisps. */
+// ------------------------------------------------------------------ Natural Volumetric Mountain Mist Veil (backed by look/groundFog.ts)
+/** Natural volumetric ground mist blanketing a locked trail & its landmarks.
+ *  Uses screen-space 3D raymarching on High/Ultra tiers and soft layered cloud puffs on Mid/Low/WebGL1. */
 export class TrailMistVeil {
   root = new THREE.Group();
-  private mats: THREE.ShaderMaterial[] = [];
-  private geos: THREE.BufferGeometry[] = [];
-  private t = 0;
+  readonly trail: HideoutTrail;
+  private handle: GroundFogHandle;
+  private unlocking = false;
 
-  constructor(parent: THREE.Object3D, trail: HideoutTrail, fogHex: number) {
+  constructor(parent: THREE.Object3D, trail: HideoutTrail, _fogHex: number) {
+    this.trail = trail;
     const b = trail.mistBounds;
-    const pad = 0.7;
-    const w = (b.x1 - b.x0) + pad * 2;
-    const d = (b.z1 - b.z0) + pad * 2;
-    const cx = (b.x0 + b.x1) * 0.5;
-    const cz = (b.z0 + b.z1) * 0.5;
-    const dir = trail.dir === 'w' ? new THREE.Vector2(-1, 0)
-      : trail.dir === 'e' ? new THREE.Vector2(1, 0)
-      : trail.dir === 's' ? new THREE.Vector2(0, 1)
-      : new THREE.Vector2(0, -1);
-
-    // Calm, moody twilight ink-wash mountain haze (anchored directly to hideout dusk fog — recessive, NEVER blinding white!)
-    const fogC = new THREE.Color(fogHex);
+    const dir: [number, number] = trail.dir === 'w' ? [-1, 0]
+      : trail.dir === 'e' ? [1, 0]
+      : trail.dir === 's' ? [0, 1]
+      : [0, -1];
     const isWater = trail.wing === 'east';
-    const midCol = fogC.clone().lerp(new THREE.Color(isWater ? 0x768e92 : 0x86847d), 0.44);
-    const shadeCol = fogC.clone().lerp(new THREE.Color(isWater ? 0x3b5056 : 0x4b4c4e), 0.42);
-    const hiCol = fogC.clone().lerp(new THREE.Color(isWater ? 0xa6b8ba : 0xadaaa2), 0.48);
+    const isStairs = trail.id === 'n3' || trail.id === 'n_gauntlet';
+    // Landmark-matched heights with ~1.5m soft vertical top fade:
+    //   - Locked landmarks inside dense core remain 100% hidden (incl. ink outlines)
+    //   - Edge bamboo tips, trees, wooden stakes & east riverbank reeds rise cleanly out of the mist
+    //   - East Waterway (s2, s3) spreads lower, thinner & flatter along the water surface
+    const yBase = isWater ? -0.22 : -0.25;
+    const height = trail.id === 's3' ? 1.75
+      : trail.id === 's2' ? 3.25
+      : trail.id === 's1' ? 4.55
+      : trail.id === 's4' ? 4.10
+      : trail.id === 's_gauntlet' ? 3.55
+      : trail.id === 'n2' ? 3.15
+      : trail.id === 'n1' ? 2.95
+      : isStairs ? 2.95
+      : 2.80;
+    const slopeHeight = isStairs ? 4.55
+      : trail.id === 's3' ? 2.95
+      : trail.id === 's2' ? 0.65
+      : 0;
+    // Slight shore/mouth insets keep east reeds peeking out & default-camera screen share cleanly <= 30% while veiling all landmarks
+    const x0 = isWater ? b.x0 + 0.65 : b.x0;
+    const x1 = (trail.id === 'n1' || trail.id === 'n2') ? b.x1 - 0.80
+      : trail.id === 's1' ? b.x1 - 0.55
+      : b.x1;
+    const z0 = (trail.id === 's4' || trail.id === 's_gauntlet') ? b.z0 + 0.70 : b.z0;
+    const edgeWidth = (trail.id === 'n1' || trail.id === 'n2') ? 1.30
+      : (trail.id === 's4' || trail.id === 's_gauntlet') ? 1.38
+      : 1.50;
     const seed = trail.id.split('').reduce((acc, ch) => acc + ch.charCodeAt(0) * 0.37, 0);
 
-    // 1. Sculpted 3D depth-writing smoky cloud bank core (fully conceals tall brick arch, pavilion, mill & sailboat + zero ghost ink outlines!)
-    const coreH = trail.id === 's3' ? 3.65 : trail.id === 's1' ? 3.55 : (trail.id === 's2' || trail.id === 's4') ? 3.25 : (trail.id === 'n3' || trail.id === 'n_gauntlet') ? 3.05 : 2.65;
-    const coreGeo = new THREE.PlaneGeometry(w, d, 18, 18);
-    coreGeo.rotateX(-Math.PI / 2);
-    this.geos.push(coreGeo);
-    const coreMat = new THREE.ShaderMaterial({
-      vertexShader: MIST_CORE_VS,
-      fragmentShader: MIST_CORE_FS,
-      transparent: false,
-      depthWrite: true,
-      side: THREE.DoubleSide,
-      fog: false,
-      uniforms: {
-        uCol: { value: midCol.clone() },
-        uShade: { value: shadeCol.clone() },
-        uHi: { value: hiCol.clone() },
-        uMin: { value: new THREE.Vector2(b.x0, b.z0) },
-        uMax: { value: new THREE.Vector2(b.x1, b.z1) },
-        uDir: { value: dir.clone() },
-        uT: { value: 0 },
-        uSeed: { value: seed },
-        uMaxH: { value: coreH },
-      },
+    this.handle = GROUND_FOG.addVolume({
+      x0,
+      x1,
+      z0,
+      z1: b.z1,
+      yBase,
+      height,
+      slopeHeight,
+      density: isWater ? 2.65 : 3.25,
+      edgeWidth,
+      tint: isWater ? 0x8ea2a6 : 0x989896,
+      tintMix: isWater ? 0.04 : 0.0,
+      flowDir: dir,
+      // 70% of Round 1 flow speed (R1: 0.24 water / 0.19 land)
+      flowSpeed: isWater ? 0.17 : 0.13,
+      seed,
+      albedoScale: 1.0,
+      flatness: isWater ? 0.85 : 0.0,
     });
-    this.mats.push(coreMat);
-    const coreMesh = new THREE.Mesh(coreGeo, coreMat);
-    coreMesh.position.set(cx, 0, cz);
-    coreMesh.renderOrder = 2;
-    this.root.add(coreMesh);
-
-    // 2. Four airy drifting 4×4 Bayer pixel-dithered mist strata hovering gracefully across mouth & rolling over the cloud bank!
-    const heights = [0.28, 0.92, 1.65, 2.45];
-    const alphas  = [0.46, 0.42, 0.38, 0.34];
-    const wispGeo = new THREE.PlaneGeometry(w + 0.6, d + 0.6, 1, 1);
-    wispGeo.rotateX(-Math.PI / 2);
-    this.geos.push(wispGeo);
-    for (let i = 0; i < heights.length; i++) {
-      const mat = new THREE.ShaderMaterial({
-        vertexShader: MIST_VS,
-        fragmentShader: MIST_WISP_FS,
-        transparent: true,
-        depthWrite: false,
-        side: THREE.DoubleSide,
-        fog: false,
-        uniforms: {
-          uCol: { value: midCol.clone() },
-          uShade: { value: shadeCol.clone() },
-          uHi: { value: hiCol.clone() },
-          uMin: { value: new THREE.Vector2(b.x0, b.z0) },
-          uMax: { value: new THREE.Vector2(b.x1, b.z1) },
-          uDir: { value: dir.clone() },
-          uT: { value: 0 },
-          uSeed: { value: seed },
-          uLayer: { value: i / (heights.length - 1) },
-          uAlpha: { value: alphas[i] },
-        },
-      });
-      this.mats.push(mat);
-      const mesh = new THREE.Mesh(wispGeo, mat);
-      mesh.position.set(cx, heights[i], cz);
-      mesh.renderOrder = 7 + i;
-      this.root.add(mesh);
-    }
-
-    // 3. Two staggered entrance curtains: front airy Bayer wisp curtain + recessed depth-blocking mist wall sealing oblique sightlines!
-    const alongZ = trail.dir === 'w' || trail.dir === 'e';
-    const mouthW = (alongZ ? (b.z1 - b.z0) : (b.x1 - b.x0)) + 1.0;
-    const curtainH = Math.min(2.85, coreH);
-    const curGeo = new THREE.PlaneGeometry(mouthW, curtainH, 1, 1);
-    this.geos.push(curGeo);
-    for (let k = 0; k < 2; k++) {
-      const isCore = k === 1;
-      const off = isCore ? 1.85 : 0.45;
-      const mat = new THREE.ShaderMaterial({
-        vertexShader: MIST_VS,
-        fragmentShader: MIST_CURTAIN_FS,
-        transparent: !isCore,
-        depthWrite: isCore,
-        side: THREE.DoubleSide,
-        fog: false,
-        uniforms: {
-          uCol: { value: midCol.clone() },
-          uShade: { value: shadeCol.clone() },
-          uHi: { value: hiCol.clone() },
-          uT: { value: 0 },
-          uSeed: { value: seed + k * 3.7 },
-          uAlpha: { value: isCore ? 1.0 : 0.44 },
-          uSolidCore: { value: isCore ? 1.0 : 0.0 },
-        },
-      });
-      this.mats.push(mat);
-      const cur = new THREE.Mesh(curGeo, mat);
-      const px = alongZ ? (trail.blockPos[0] + dir.x * off) : cx;
-      const pz = alongZ ? cz : (trail.blockPos[1] + dir.y * off);
-      cur.position.set(px, curtainH * 0.5, pz);
-      cur.rotation.y = alongZ ? Math.PI * 0.5 : 0;
-      cur.renderOrder = isCore ? 2 : 8;
-      this.root.add(cur);
-    }
 
     parent.add(this.root);
   }
 
-  update(dt: number) {
-    this.t += dt;
-    for (const m of this.mats) m.uniforms.uT.value = this.t;
+  get isUnlocking(): boolean {
+    return this.unlocking;
+  }
+
+  setEnabled(on: boolean) {
+    this.handle.setEnabled(on);
+  }
+
+  setDissolve(k: number) {
+    this.handle.setDissolve(k);
+  }
+
+  startUnlock(durationSec = 2.5, onDone?: () => void) {
+    if (this.unlocking) return;
+    this.unlocking = true;
+    this.handle.startDissolve(durationSec, () => {
+      this.dispose();
+      onDone?.();
+    });
+  }
+
+  update(_dt: number) {
+    // Shared GROUND_FOG clock & dissolve timelines advance once per frame in show.ts
   }
 
   dispose() {
-    for (const m of this.mats) m.dispose();
-    for (const g of this.geos) g.dispose();
-    this.mats = [];
-    this.geos = [];
+    this.handle.dispose();
     this.root.parent?.remove(this.root);
   }
 }
