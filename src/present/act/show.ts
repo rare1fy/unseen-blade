@@ -91,7 +91,7 @@ import { indoorPillarPositions } from '../asm/indoorShell';
 import { DarknessGrid } from './darkness';
 import { DarkDebugOverlay } from './lamps';
 import { createMillVisualRig } from '../asm/hanmo/hj_mill_rig';
-import { isCarriedByFlood } from './floodCanal';
+import { isCarriedByFlood, isInCanal } from './floodCanal';
 import {
   mountFloodCanal, disposeFloodCanal, stepFloodCanalHost, floodCanalDebug,
   startFloodEntryReveal, finishFloodEntryReveal, type FloodCanalSession,
@@ -13499,12 +13499,13 @@ export class ActShow {
    *  knocked back or thrown — walking, the edge holds it) goes down: it tips over and drops, into the water with a splash and a ring of
    *  spray, down a gully with a cry and a puff of dust far below; it counts as a kill, its coins come up from the edge. The boss never
    *  goes (his clamp holds him at the edge); a dummy neither. */
-  /** 3C 浪头冲走杂兵：走现成掉坑结算，顺水往南 9 m/s 冲出，算击杀、掉钱照旧 */
+  /** 3C 浪头冲走杂兵：走现成掉坑结算，顺水往南 9 m/s 冲出，算击杀、掉钱照旧；真水下启用 W1 漂沉落水效果 */
   private sweepGruntIntoPit(f: Foe, vz: number) {
     if (f.st === 'dead' || isBoss(f) || f.kind === 'dummy' || this.falling.some(x => x.f === f)) return;
     dropTeles(f); f.attacking = false; f.lunge = null; f.airV = undefined; f.st = 'dead';
     const v = V3(0, 0, vz);
-    this.falling.push({ f, t: 0, vy: -0.9, kind: 'water', v });
+    const naturalDrift = !!this.waterFx;
+    this.falling.push({ f, t: 0, vy: -0.9, kind: 'water', v, naturalDrift, driftT: 0, wakeCd: 0.14, driftStartX: f.pos.x, driftStartZ: f.pos.z });
     cue('foeDeath', 1, voiceOf(f)); this.log.push(`flood ${f.kind}`);
     cue('splash', 1);
     this.killFoe(f, f.pos.clone().sub(v));
@@ -13520,9 +13521,13 @@ export class ActShow {
       const [bx, bz] = g.nearestFloor(h.pos.x, h.pos.z);
       this.heroSafePos.set(bx, g.groundAt(bx, bz), bz);
     }
-    const at = V3(h.pos.x, 0.06, h.pos.z);
-    fxRing(at, 0xd8e8f0, 1.35, { life: 0.5 } as never);
-    fxSparks(at.clone().setY(0.25), 0xe8f4ff, 20, 4.5, { grav: 14, life: 0.55 } as never);
+    if (this.waterFx) {
+      this.waterFx.splashHero(h.pos.x, h.pos.z, 0.21);
+    } else {
+      const at = V3(h.pos.x, 0.06, h.pos.z);
+      fxRing(at, 0xd8e8f0, 1.35, { life: 0.5 } as never);
+      fxSparks(at.clone().setY(0.25), 0xe8f4ff, 20, 4.5, { grav: 14, life: 0.55 } as never);
+    }
     cue('splash', 0.95);
     shake(0.16 * TUNE.shake);
     if (this.phase === 'fight' && this.prologue !== 1 && h.inv <= 0) {
@@ -13555,7 +13560,8 @@ export class ActShow {
     for (let i = this.falling.length - 1; i >= 0; i--) {
       const q = this.falling[i], f = q.f; q.t += dt;
       if (q.naturalDrift) {
-        const floorY = waterLevelAt(this.arena?.shape, f.pos.x, f.pos.z);
+        const inFloodC = !!(this.floodCanal?.rt && isInCanal(this.floodCanal.rt, f.pos.x, f.pos.z, 0.45));
+        const floorY = inFloodC ? 0.21 : waterLevelAt(this.arena?.shape, f.pos.x, f.pos.z);
         if (!f.a.root.userData.splashed) {
           q.v.multiplyScalar(Math.exp(-dt * 4.0));
           f.pos.addScaledVector(q.v, dt);
@@ -13581,8 +13587,8 @@ export class ActShow {
         const k = Math.min(1, q.driftT / DRIFT_DUR);
         const nw = getActiveNaturalWater();
         const nwInfo = nw?.info();
-        const fDir = nw?.flowAt?.(f.pos.x, f.pos.z) ?? nwInfo?.flowDir ?? [1, 0];
-        const fSpd = Math.max(1.85, (nwInfo?.flowSpeed ?? 1.6) * 1.18);
+        const fDir: readonly [number, number] = inFloodC ? [0, 1] : (nw?.flowAt?.(f.pos.x, f.pos.z) ?? nwInfo?.flowDir ?? [1, 0]);
+        const fSpd = inFloodC ? 3.8 : Math.max(1.85, (nwInfo?.flowSpeed ?? 1.6) * 1.18);
         // Sweep downstream along river current, gently centering away from bank steps
         const span = findNaturalRiverSpan(this.arena?.shape);
         let vzPull = 0;

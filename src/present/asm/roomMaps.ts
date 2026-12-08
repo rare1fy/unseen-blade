@@ -178,6 +178,7 @@ export const ROOM_MAPS: RoomMap[] = [
   {
     // hj_mill（水车麦渠）| 22×16 | 1段 | 坑:water | W×1 u×18 H×6 a×2 m×4 | 出口:北/西/东
     id: 'hj_mill', name: '水车麦渠', locale: 'hj_field', kind: 'fight', stages: 1, seed: 4437, time: 'day', weather: 'clear', pit: 'water',
+    water: { look: 'natural', kind: 'canal', flow: [0, 1], level: -0.35, customSurface: true },
     coverKinds: ['cart', 'mill'],
     play: '开闸放水，借水杀人：一条干渠把场地分成两岸，三下开闸，浪头沿渠冲走渠里的人，之后几秒只剩石板桥能过',
     encounter: { needRanged: { n: 2, kind: 'hj_archer' }, from: ['back', 'right'], rush: true, reveal: [8, 4] },

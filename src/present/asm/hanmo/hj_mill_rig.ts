@@ -5,6 +5,10 @@ import * as THREE from 'three';
 import { CELL } from '../../bestiary/kit';
 import { VoxWorld } from '../../look/voxkit';
 import { attachWater, createMergedWaterMesh } from '../../look/water';
+import { createNaturalWaterBody, type NaturalWaterBodyHandle } from '../../look/waterNaturalBody';
+import { CRAFTU } from '../../look/craft';
+import { canvasTex } from '../../engine/world';
+import { usesNewRiverBank } from '../riverBankLogic';
 import type { ShapePlan } from '../roomShape';
 import type { Rect } from '../types';
 import type { FloodVisualRig } from '../../act/floodCanalHost';
@@ -351,6 +355,137 @@ class WarnDarkenStrip {
   }
 }
 
+/** Build a smooth translucent liquid foaming bore crest ribbon riding the advancing flood wave front (ZERO voxel blocks!). */
+function createSmoothFloodBoreCrest(widthM: number): {
+  mesh: THREE.Mesh;
+  update(t: number, x: number, y: number, z: number, visible: boolean): void;
+  dispose(): void;
+} {
+  const segX = 28;
+  const segT = 10;
+  const halfW = widthM * 0.5 - 0.04;
+  const pos: number[] = [];
+  const uv: number[] = [];
+  const col: number[] = [];
+  const idx: number[] = [];
+
+  const cAqua = new THREE.Color(0x285662);
+  const cMid = new THREE.Color(0x98c4cf);
+  const cFoam = new THREE.Color(0xeef6f8);
+  const tmp = new THREE.Color();
+
+  for (let j = 0; j <= segT; j++) {
+    const v = j / segT; // 0 = trailing back apron (-Z), 0.65 = curling crest apex, 1.0 = plunging foamy nose (+Z)
+    // Smooth curling bore cross-section (Z forward, Y height above flood surface)
+    const archH = Math.sin(Math.pow(v, 0.82) * Math.PI) * 0.44;
+    const localZ = -1.25 + v * 1.62;
+    const foamK = Math.pow(Math.max(0, Math.min(1, (v - 0.14) / 0.74)), 1.25);
+    for (let i = 0; i <= segX; i++) {
+      const u = i / segX;
+      const sx = (u - 0.5) * 2; // -1..+1 across canal width
+      const x = sx * halfW;
+      // Smooth chevron forward curve (center surges 0.34 m ahead of bank flanks)
+      const centerCurve = Math.cos(sx * Math.PI * 0.5);
+      const chevronZ = centerCurve * 0.34;
+      const sideH = 0.55 + 0.45 * centerCurve;
+      const ripple = (Math.sin(sx * 9.5 + v * 4.2) * 0.032 + Math.cos(sx * 16.0 - v * 6.0) * 0.020) * Math.sin(v * Math.PI);
+      const y = archH * sideH + ripple - (v > 0.85 ? (v - 0.85) * 0.55 : 0);
+      pos.push(x, y, localZ + chevronZ);
+      uv.push(u, v);
+      if (foamK < 0.45) tmp.copy(cAqua).lerp(cMid, foamK / 0.45);
+      else tmp.copy(cMid).lerp(cFoam, (foamK - 0.45) / 0.55);
+      col.push(tmp.r, tmp.g, tmp.b);
+    }
+  }
+  const stride = segX + 1;
+  for (let j = 0; j < segT; j++) {
+    for (let i = 0; i < segX; i++) {
+      const a = j * stride + i;
+      const b = a + 1;
+      const c = a + stride;
+      const d = c + 1;
+      idx.push(a, c, b, b, c, d);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+
+  // Crisp frothy whitewater seafoam texture (eroded bubbly foam lace, zero blurry airbrushed fog!)
+  const tex = canvasTex(128, 64, g => {
+    const img = g.createImageData(128, 64);
+    const d = img.data;
+    const hash = (x: number, y: number) => {
+      const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
+      return n - Math.floor(n);
+    };
+    const vn = (x: number, y: number) => {
+      const ix = Math.floor(x), iy = Math.floor(y);
+      const fx = x - ix, fy = y - iy;
+      const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+      return (hash(ix, iy) + (hash(ix + 1, iy) - hash(ix, iy)) * ux) * (1 - uy)
+        + (hash(ix, iy + 1) + (hash(ix + 1, iy + 1) - hash(ix, iy + 1)) * ux) * uy;
+    };
+    for (let y = 0; y < 64; y++) {
+      const v = y / 63; // 0 = back apron, 1 = front plunging lip
+      for (let x = 0; x < 128; x++) {
+        const u = x / 127;
+        const n1 = vn(u * 14.0 + 1.3, v * 7.0 + 2.1);
+        const n2 = vn(u * 30.0 + 5.7, v * 15.0 + 0.9);
+        const n = n1 * 0.56 + n2 * 0.44;
+        const crestCore = Math.exp(-Math.pow((v - 0.72) / 0.22, 2));
+        const backMask = Math.max(0, Math.min(1, (v - 0.14) / 0.28));
+        const frontMask = Math.max(0, Math.min(1, (1.0 - v) / 0.10));
+        // Sharp lacy foam threshold (breaks edges into organic frothy wisps instead of blurry mist!)
+        const raw = (crestCore * 0.85 + 0.24) * backMask * frontMask * (0.35 + 1.05 * n);
+        const alpha = Math.max(0, Math.min(1, (raw - 0.30) / 0.34));
+        const k = (y * 128 + x) * 4;
+        const shade = Math.round(218 + 32 * Math.min(1, crestCore + n2 * 0.3));
+        d[k] = shade - 8; d[k + 1] = shade; d[k + 2] = Math.min(255, shade + 4);
+        d[k + 3] = Math.round(alpha * 238);
+      }
+    }
+    g.putImageData(img, 0, 0);
+  }, { nearest: false });
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+
+  const mat = new THREE.MeshBasicMaterial({
+    map: tex,
+    vertexColors: true,
+    transparent: true,
+    opacity: 0.88,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.renderOrder = 5;
+  mesh.frustumCulled = false;
+  mesh.visible = false;
+  mesh.name = 'millSmoothFloodBore';
+
+  return {
+    mesh,
+    update(t, x, y, z, visible) {
+      mesh.visible = visible;
+      if (!visible) return;
+      mesh.position.set(x, y, z);
+      // Subtle organic liquid surge pulse & foam texture scroll
+      mesh.scale.set(1, 0.92 + 0.12 * Math.sin(t * 14.0), 1);
+      tex.offset.x = (t * 0.35) % 1;
+    },
+    dispose() {
+      mesh.parent?.remove(mesh);
+      geo.dispose();
+      mat.dispose();
+      tex.dispose();
+    },
+  };
+}
+
 /** Mount the live animated rig for hj_mill (waterwheel, trip-hammers, headrace water, sluice gate plank, flood canal water & wave wall). */
 export function createMillVisualRig(parent: THREE.Object3D, sp: ShapePlan): FloodVisualRig | null {
   const fx = sp.fixed;
@@ -360,6 +495,7 @@ export function createMillVisualRig(parent: THREE.Object3D, sp: ShapePlan): Floo
   root.name = 'hjMillVisualRig';
   parent.add(root);
 
+  const natural = usesNewRiverBank(sp);
   const bx0 = sp.box.x0, bz0 = sp.box.z0;
   const canals = fx.canals;
   const culverts = fx.culverts ?? [];
@@ -367,38 +503,71 @@ export function createMillVisualRig(parent: THREE.Object3D, sp: ShapePlan): Floo
   const zEnd = Math.max(...canals.map(c => c.z1));
   const canalMidX = (canals[0].x0 + canals[0].x1) * 0.5;
   const canalW = canals[0].x1 - canals[0].x0;
+  const wheelX = bx0 + 5.0 * MAP_CELL;
+  const wheelY = 26 * CELL; // 1.82 m -> bottom paddles at -0.42 m in headrace water, top at 4.06 m!
+  const wheelZ = bz0 + 2.42 * MAP_CELL;
 
-  // 1) Headrace canal water (水碓渠, rows 2..3, extending 14 m past west wall to col 11 east edge) — ONE merged water mesh!
-  const headWaterYFull = -3 * CELL; // -0.21 m (地面下 3 格)
-  const headWaterYLow = -7 * CELL;  // -0.49 m (地面下 7 格)
+  // 1) Headrace canal water (水碓渠, rows 2..3, L-shaped bend extending 14.5 m past west wall to col 11 east edge)
+  const headWaterYFull = natural ? -5 * CELL : -3 * CELL; // -0.35 m deep stone canal (legacy -0.21 m)
+  const headWaterYLow = natural ? -7.4 * CELL : -7 * CELL; // -0.518 m post-release drop
   const headWaterRect: Rect = {
-    x0: bx0 - 14.5 - 14 * CELL,
+    x0: bx0 - 14.5 - 12 * CELL,
     x1: bx0 + 12 * MAP_CELL - 2 * CELL,
     z0: bz0 + 2 * MAP_CELL + 2 * CELL,
     z1: bz0 + 4 * MAP_CELL - 2 * CELL,
   };
   const headBendRect: Rect = {
-    x0: bx0 - 14.5 - 14 * CELL,
+    x0: bx0 - 14.5 - 12 * CELL,
     x1: bx0 - 14.5 + 34 * CELL,
     z0: bz0 + 2 * MAP_CELL - 100 * CELL,
     z1: bz0 + 2 * MAP_CELL + 2 * CELL,
   };
-  const headWater = createMergedWaterMesh([headWaterRect, headBendRect], headWaterYFull, 0x265260, {
-    kind: 'water',
-    emissive: 0x0a1c24,
-    flow: [0.45, 0.0],
-    opacity: 0.92,
-  });
-  if (headWater) {
-    headWater.name = 'millHeadraceWater';
-    root.add(headWater);
+  let headWaterLegacy: THREE.Object3D | null = null;
+  let headWaterNat: NaturalWaterBodyHandle | null = null;
+  if (natural) {
+    headWaterNat = createNaturalWaterBody({
+      kind: 'canal',
+      segments: [
+        {
+          x0: headBendRect.x0, x1: headBendRect.x1, z0: headBendRect.z0, z1: headBendRect.z1,
+          flowDir: [0, 1], openN: true, openS: true, outer: true,
+        },
+        {
+          x0: headWaterRect.x0, x1: headWaterRect.x1, z0: headWaterRect.z0, z1: headWaterRect.z1,
+          flowDir: [1, 0], openN: true,
+        },
+      ],
+      bounds: {
+        x0: Math.min(headBendRect.x0, headWaterRect.x0),
+        x1: Math.max(headBendRect.x1, headWaterRect.x1),
+        z0: Math.min(headBendRect.z0, headWaterRect.z0),
+        z1: Math.max(headBendRect.z1, headWaterRect.z1),
+      },
+      waterY: headWaterYFull,
+      flowSpeed: 2.35,
+      preset: 'swift',
+      obstacles: [
+        { x: wheelX, z: wheelZ, radius: 0.42, kind: 'pile' },
+        { x: wheelX, z: wheelZ + 0.56, radius: 0.34, kind: 'pile' },
+      ],
+      name: 'millHeadraceNaturalWater',
+    });
+    root.add(headWaterNat.mesh);
+  } else {
+    headWaterLegacy = createMergedWaterMesh([headWaterRect, headBendRect], headWaterYFull, 0x265260, {
+      kind: 'water',
+      emissive: 0x0a1c24,
+      flow: [0.45, 0.0],
+      opacity: 0.92,
+    });
+    if (headWaterLegacy) {
+      headWaterLegacy.name = 'millHeadraceWater';
+      root.add(headWaterLegacy);
+    }
   }
 
   // 2) Landmark Big Waterwheel (大水车, cols 4-5, diameter 64 voxels = 4.48 m, faces south +Z, axle goes into north millhouse)
   const wheelGroup = buildWaterwheel();
-  const wheelX = bx0 + 5.0 * MAP_CELL;
-  const wheelY = 26 * CELL; // 1.82 m -> bottom paddles at -0.42 m in headrace water, top at 4.06 m!
-  const wheelZ = bz0 + 2.42 * MAP_CELL; // close to millhouse south face at bz0 + 2.0 * MAP_CELL
   wheelGroup.position.set(wheelX, wheelY, wheelZ);
   root.add(wheelGroup);
 
@@ -418,20 +587,54 @@ export function createMillVisualRig(parent: THREE.Object3D, sp: ShapePlan): Floo
   gateBoard.position.set(canalMidX, gateBaseY, zStart - 0.06);
   root.add(gateBoard);
 
-  // 5) Single-draw-call dynamic stretching floodwater surface (clipped around culvert bridge 'H')
-  const canalWater = new DynamicCanalWater(canals);
-  root.add(canalWater.mesh);
+  // 5) Dynamic floodwater surface (clipped around culvert bridge 'H') + smooth foaming bore crest
+  let canalWaterLegacy: DynamicCanalWater | null = null;
+  let waveWallLegacy: THREE.Group | null = null;
+  let floodWaterNat: NaturalWaterBodyHandle | null = null;
+  let smoothBore: ReturnType<typeof createSmoothFloodBoreCrest> | null = null;
+  const floodSurfaceY = 3 * CELL; // +0.21 m (inside 4-voxel 0.28 m levees)
 
-  // 6) Chunky stepped voxel white wave-front wall
-  const waveWall = buildWaveWall(canalW);
-  waveWall.visible = false;
-  root.add(waveWall);
+  if (natural) {
+    const floodSegs = canals.map((c, idx) => ({
+      x0: c.x0 + 0.02,
+      x1: c.x1 - 0.02,
+      z0: c.z0,
+      z1: c.z1,
+      flowDir: [0, 1] as [number, number],
+      openN: idx === 0,
+      openS: idx === canals.length - 1,
+    }));
+    floodWaterNat = createNaturalWaterBody({
+      kind: 'canal',
+      segments: floodSegs,
+      bounds: { x0: canals[0].x0, x1: canals[0].x1, z0: zStart, z1: zEnd },
+      waterY: floodSurfaceY,
+      flowSpeed: 3.35,
+      preset: 'swift',
+      obstacles: [],
+      floodMode: true,
+      innerStep: 0.18,
+      name: 'millFloodNaturalWater',
+    });
+    floodWaterNat.setFloodState({ visible: false, zStart, zEnd: zStart, waveFrontZ: zStart, waveFrontStr: 0 });
+    root.add(floodWaterNat.mesh);
+
+    smoothBore = createSmoothFloodBoreCrest(canalW);
+    root.add(smoothBore.mesh);
+  } else {
+    canalWaterLegacy = new DynamicCanalWater(canals);
+    root.add(canalWaterLegacy.mesh);
+    waveWallLegacy = buildWaveWall(canalW);
+    waveWallLegacy.visible = false;
+    root.add(waveWallLegacy);
+  }
 
   // 7) Subtle canal-bed darkening strip during 0..1.2 s warning
   const warnStrip = new WarnDarkenStrip(canals);
   root.add(warnStrip.mesh);
 
   let wheelAngle = 0;
+  let paddleRippleCd = 0;
   const baseRadPerSec = 1.25; // steady visible rotation (~5s per full turn at 100%, ~16s at 30% cooldown)
 
   return {
@@ -443,27 +646,64 @@ export function createMillVisualRig(parent: THREE.Object3D, sp: ShapePlan): Floo
         h.rotation.x = Math.sin(wheelAngle * 2 + i * Math.PI) * 0.34;
       });
 
-      // Headrace water level drops to -7 voxels on release and refills linearly to -3 voxels over 14 s
-      if (headWater) {
-        headWater.position.y = headWaterYLow + (headWaterYFull - headWaterYLow) * vis.reservoir01;
+      // Headrace water level drops on release and refills linearly over 14 s
+      const curHeadY = headWaterYLow + (headWaterYFull - headWaterYLow) * vis.reservoir01;
+      if (headWaterNat) {
+        headWaterNat.setLevel(curHeadY);
+        paddleRippleCd -= Math.max(0, dt);
+        if (paddleRippleCd <= 0) {
+          paddleRippleCd = 0.65 / Math.max(0.3, vis.wheelSpeedMul);
+          headWaterNat.addRipple(wheelX + 0.16, wheelZ + 0.04, 0.24);
+        }
+      } else if (headWaterLegacy) {
+        headWaterLegacy.position.y = curHeadY;
       }
 
-      // Sluice gate plank lifts 12 voxels smoothly
+      // Sluice gate plank lifts smoothly
       gateBoard.position.y = gateBaseY + vis.gateLift01 * gateLiftM;
 
       // Dynamic canal water surface & warn darkening
-      canalWater.update(vis.hasWater, vis.waterStartZ, vis.waterEndZ);
       warnStrip.update(vis.warnProgress, zStart, zEnd);
-
-      // Wave front wall rides the leading edge during surge, hides cleanly while passing under culvert bridge 'H'
       const underCulvert = culverts.some(c => vis.waveFrontZ > c.z0 + 0.15 && vis.waveFrontZ < c.z1 - 0.15);
-      waveWall.visible = vis.waveFrontVisible && !underCulvert && vis.waveFrontZ > zStart + 0.1;
-      if (waveWall.visible) {
-        waveWall.position.set(canalMidX, 0, Math.min(zEnd - 0.2, vis.waveFrontZ));
+      const showBore = vis.waveFrontVisible && !underCulvert && vis.waveFrontZ > zStart + 0.1;
+
+      if (floodWaterNat && smoothBore) {
+        const hasW = vis.hasWater && vis.waterEndZ > vis.waterStartZ + 0.04;
+        const recedeFrac = vis.phase === 'recede'
+          ? Math.max(0, Math.min(1, (vis.waterStartZ - zStart) / Math.max(0.1, zEnd - zStart)))
+          : 0;
+        const frontStr = vis.waveFrontVisible ? 1.0 : 0.0;
+        floodWaterNat.setFloodState({
+          visible: hasW,
+          zStart: vis.waterStartZ,
+          zEnd: vis.waterEndZ,
+          waveFrontZ: vis.waveFrontZ,
+          waveFrontStr: frontStr,
+          recedeFrac,
+          surfaceY: floodSurfaceY,
+        });
+        smoothBore.update(
+          CRAFTU.uCraftTime.value,
+          canalMidX,
+          floodSurfaceY + 0.02,
+          Math.min(zEnd - 0.18, vis.waveFrontZ),
+          showBore,
+        );
+      } else {
+        canalWaterLegacy?.update(vis.hasWater, vis.waterStartZ, vis.waterEndZ);
+        if (waveWallLegacy) {
+          waveWallLegacy.visible = showBore;
+          if (waveWallLegacy.visible) {
+            waveWallLegacy.position.set(canalMidX, 0, Math.min(zEnd - 0.2, vis.waveFrontZ));
+          }
+        }
       }
     },
     dispose() {
-      canalWater.dispose();
+      headWaterNat?.dispose();
+      floodWaterNat?.dispose();
+      smoothBore?.dispose();
+      canalWaterLegacy?.dispose();
       warnStrip.dispose();
       const geos = new Set<THREE.BufferGeometry>();
       const mats = new Set<THREE.Material>();
