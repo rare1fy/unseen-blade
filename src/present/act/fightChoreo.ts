@@ -99,6 +99,12 @@ export interface ArmIKOpts {
   maxBendRad?: number;
 }
 
+/** Restore shL/shR to their rest positions after IK protraction (call on clip exit). */
+export function resetShoulderProtraction(actor: BattleActor): void {
+  if (actor.bones.shL?.rest) actor.bones.shL.position.copy(actor.bones.shL.rest.p);
+  if (actor.bones.shR?.rest) actor.bones.shR.position.copy(actor.bones.shR.rest.p);
+}
+
 /**
  * Exact analytical 2-bone world-space Arm IK for our I-pose voxel rig.
  * Given a world target position for `handL`/`handR` and a world-space elbow pole hint direction
@@ -130,6 +136,27 @@ export function solveArmIKWorld(
 
   actor.root.updateMatrixWorld(true);
   const parent = arm.parent;
+
+  // Gentle anatomical scapular protraction for broad-chested voxel rigs (e.g. Shi Lei shoulders at ±0.79m):
+  // when reaching across midline or far forward, protract shL/shR up to 0.14m toward target so 2H grips stay exact!
+  const sh = b[`sh${side}`];
+  if (sh && sh.rest && sh.parent && weight > 0.01) {
+    sh.position.copy(sh.rest.p);
+    sh.updateMatrixWorld(true);
+    const L1r = fore.position.length();
+    const L2r = hand.position.length();
+    const tgtInShPar = _v0.copy(targetWorld);
+    sh.parent.worldToLocal(tgtInShPar);
+    const curS = _v1.copy(sh.rest.p).add(arm.position);
+    const toTgt = _v2.copy(tgtInShPar).sub(curS);
+    const rawD = toTgt.length();
+    const comfy = (L1r + L2r) * 0.90;
+    if (rawD > comfy && rawD > 1e-4) {
+      const pull = Math.min(0.16, (rawD - comfy) * 0.85) * weight;
+      sh.position.addScaledVector(toTgt.multiplyScalar(1 / rawD), pull);
+      sh.updateMatrixWorld(true);
+    }
+  }
 
   // Convert target & elbow pole into arm.parent's local space (handles actor root scale automatically!)
   const tgtLoc = _v0.copy(targetWorld);

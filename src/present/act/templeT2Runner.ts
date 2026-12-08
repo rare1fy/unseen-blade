@@ -2504,6 +2504,7 @@ export class TempleT2Runner {
       followShadow(b4.heroX, b4.heroZ);
       lightFocus.set(b4.heroX, b4.heroY, b4.heroZ);
     } else {
+      this.beat4.releaseShoulders(ha, ba);
       const hr = evalHeroT2Route(t);
       this.lastHeroSample = hr;
       this.camHeroAnchor.set(hr.x, hr.y, hr.z);
