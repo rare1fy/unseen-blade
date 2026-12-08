@@ -939,6 +939,11 @@ export interface FightGateFrameSample {
   bossTorsoWorldQuat: [number, number, number, number];
   bossTorsoYawDeg: number;
   bossHalberdShaftDirWorld: [number, number, number];
+  /** Descent seam telemetry: interior knee angles (180 - bend) & shaft butt relative to chest (task 24a5). */
+  bossKneeAngleLDeg: number;
+  bossKneeAngleRDeg: number;
+  bossHalberdButtAboveChestM: number;
+  bossHalberdButtForwardOfChestM: number;
   /** Bind press/push & clearance telemetry (task 24a3). */
   bossHeadForwardOfHipsM: number;
   bossHandsAvgY: number;
@@ -1130,6 +1135,16 @@ export function measureFightGateFrame(
     +shaftDir.z.toFixed(5),
   ];
 
+  // Descent seam telemetry (task 24a5): interior knee angles & shaft butt relative to chest
+  const bossKneeLDeg = measureKneeBendDeg(boss, 'L');
+  const bossKneeRDeg = measureKneeBendDeg(boss, 'R');
+  const bossKneeAngleLDeg = +(180 - bossKneeLDeg).toFixed(1);
+  const bossKneeAngleRDeg = +(180 - bossKneeRDeg).toFixed(1);
+  const bChestW = bChestBone.getWorldPosition(new THREE.Vector3());
+  const buttDelta = shaftA.clone().sub(bChestW);
+  const bossHalberdButtAboveChestM = +(shaftA.y - bChestW.y).toFixed(4);
+  const bossHalberdButtForwardOfChestM = +(buttDelta.x * bossFwd.x + buttDelta.z * bossFwd.z).toFixed(4);
+
   // Hero head/hat world pitch (deg): 0 = level, + = pitched forward, - = tilted backward toward sky
   const heroFwd = new THREE.Vector3(Math.sin(hero.root.rotation.y), 0, Math.cos(hero.root.rotation.y)).normalize();
   const hHeadBone = hero.bones.head ?? hero.body;
@@ -1163,8 +1178,12 @@ export function measureFightGateFrame(
     bossFootRWorld: r3(bFR),
     bossHipY,
     bossHipDropM,
-    bossKneeLDeg: measureKneeBendDeg(boss, 'L'),
-    bossKneeRDeg: measureKneeBendDeg(boss, 'R'),
+    bossKneeLDeg,
+    bossKneeRDeg,
+    bossKneeAngleLDeg,
+    bossKneeAngleRDeg,
+    bossHalberdButtAboveChestM,
+    bossHalberdButtForwardOfChestM,
     bossHandLAboveHeadM: +(bossHandL.y - bossHeadTopY).toFixed(4),
     bossHandRAboveHeadM: +(bossHandR.y - bossHeadTopY).toFixed(4),
     heroHipY,
