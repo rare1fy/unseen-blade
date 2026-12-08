@@ -1190,7 +1190,7 @@ export class TempleBeat4Choreo {
       const apexK = Math.sin(clamp01(airU / 0.78) * Math.PI);
       const handPivot = new THREE.Vector3(
         bPos.x + 0.04 * apexK,
-        bPos.y + lerp(1.62, 2.26, liftIn) + apexK * 0.14,
+        bPos.y + lerp(1.48, 2.26, liftIn) + apexK * 0.14,
         bPos.z + 0.08 * apexK,
       );
       const axisArc = new THREE.Vector3(
