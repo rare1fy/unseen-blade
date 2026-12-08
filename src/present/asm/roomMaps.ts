@@ -344,6 +344,7 @@ export const ROOM_MAPS: RoomMap[] = [
   {
     // pro_bridge（荒村断桥）| 17×18 | 1段 | 坑:water | !×1 P×1 G×3 | 出口:北×2
     id: 'pro_bridge', name: '荒村断桥', locale: 'hj_village', kind: 'fight', stages: 1, seed: 4199, time: 'night', weather: 'snow', pit: 'water',
+    water: { look: 'natural', kind: 'river' }, // 序章断桥真水单行开关：删掉这一行即退回老水
     prologueOnly: true, brokenBridge: true, gapCell: [8, 13],
     coverKinds: ['cart', 'well'],
     rows: [

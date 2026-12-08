@@ -60,11 +60,12 @@ describe('W1 natural river pure logic', () => {
     expect(c).not.toEqual(a);
   });
 
-  it('waterLook switch only enables natural water on hj_broken_bridge and leaves pro_bridge & other maps on legacy level', () => {
+  it('water switch enables natural water on batch-1 maps (hj_broken_bridge, pro_bridge, hj_mill, ly_canal) and leaves other maps legacy', () => {
     setWaterLookOverride(null);
     const broken = ROOM_MAPS.find(m => m.id === 'hj_broken_bridge')!;
     const pro = ROOM_MAPS.find(m => m.id === 'pro_bridge')!;
     const islands = ROOM_MAPS.find(m => m.id === 'islands')!;
+    const ferry = ROOM_MAPS.find(m => m.id === 'xp_ferry')!;
 
     mapStage(broken);
     const spBroken = mapShape(broken);
@@ -73,14 +74,24 @@ describe('W1 natural river pure logic', () => {
     expect(NATURAL_WATER_Y).toBeLessThanOrEqual(-0.21);
     expect(NATURAL_WATER_Y).toBeGreaterThanOrEqual(-0.28);
 
-    // Override switches pilot room back to old water cleanly
+    // pro_bridge uses the single-line water switch; deleting that line reverts cleanly to legacy water
+    mapStage(pro);
+    const spPro = mapShape(pro);
+    expect(effectiveWaterLook(spPro)).toBe('natural');
+    expect(waterLevelAt(spPro, 0, 4)).toBe(NATURAL_WATER_Y);
+    const spProReverted = { ...spPro, fixed: { ...spPro.fixed!, water: undefined } };
+    expect(effectiveWaterLook(spProReverted)).toBe('old');
+    expect(waterLevelAt(spProReverted, 0, 4)).toBe(OLD_WATER_Y);
+
+    // Override switches enabled rooms back to old water cleanly
     setWaterLookOverride('old');
     expect(effectiveWaterLook(spBroken)).toBe('old');
     expect(waterLevelAt(spBroken, 0, 4)).toBe(OLD_WATER_Y);
+    expect(effectiveWaterLook(spPro)).toBe('old');
     setWaterLookOverride(null);
 
-    // Non-pilot maps stay strictly legacy regardless of override
-    for (const m of [pro, islands]) {
+    // Non-batch maps stay strictly legacy regardless of override
+    for (const m of [islands, ferry]) {
       mapStage(m);
       const sp = mapShape(m);
       expect(effectiveWaterLook(sp)).toBe('old');
