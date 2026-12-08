@@ -1218,8 +1218,9 @@ export class TempleBeat4Choreo {
         swingAngle = lerp(3.48, -0.48, arcProg);
       }
 
-      const liftIn = smooth(clamp01(airU / 0.28));
-      const apexK = Math.sin(clamp01(airU / 0.72) * Math.PI);
+      // Delay vertical lift slightly past the forward-leaning takeoff frames (airU 0.08..0.36) so both hands stay <= 0.10m on shaft at takeoff AND still clear headTop at apex!
+      const liftIn = smooth(clamp01((airU - 0.08) / 0.28));
+      const apexK = Math.sin(clamp01((airU - 0.06) / 0.68) * Math.PI);
       const zComp = airU < 0.62 ? lerp(0.60, 0.56, smooth(airU / 0.62)) : lerp(0.56, 0.60, dU);
       const xyScale = Math.sqrt(Math.max(0.15, 1.0 - zComp * zComp));
       const axisArc = new THREE.Vector3(
@@ -1229,11 +1230,10 @@ export class TempleBeat4Choreo {
       ).normalize();
 
       const bindHandPivot = clashPt.clone().addScaledVector(axisArc, -1.10 * (boss.root.scale.x || 1.0));
-      // During forward-leaning takeoff (airU < 0.28), pull handPivot forward (-X) & slightly camera-side (+Z) toward his left shoulder so 2H grip stays <= 0.12m!
-      const takeoffFwdX = -0.44 * (1 - liftIn);
+      const takeoffFwdX = -0.26 * (1 - liftIn);
       const overheadPivot = new THREE.Vector3(
         bPos.x + takeoffFwdX + 0.02 * apexK - dU * 0.22,
-        bPos.y + lerp(1.54, 2.42, liftIn) + apexK * 0.20,
+        bPos.y + lerp(1.50, 2.42, liftIn) + apexK * 0.20,
         bPos.z + 0.24 + 0.08 * apexK,
       );
       const handPivot = overheadPivot.lerp(bindHandPivot, Math.pow(dU, 1.55));
