@@ -45,6 +45,7 @@ import {
   type SetpieceQteResult,
 } from './setpieceQte';
 import { TempleQteChoreo } from './templeQteChoreo';
+import { TempleT2Runner, type TempleBranchChoice, type TempleRiseSyncState } from './templeT2Runner';
 import {
   applyBreathOverlay,
   createZeroPose,
@@ -121,6 +122,8 @@ export interface TempleHost {
   onQteComplete?: (res: SetpieceQteResult) => void;
   onBossShout?: (which: 'cangtian' | 'huangtian', dur: number) => void;
   hideBossBanner?: () => void;
+  onShiftStart?: () => void;
+  onShiftEnd?: () => void;
 }
 
 export type TempleCam = CineShotPose;
@@ -1049,9 +1052,11 @@ class AscentRushFX {
       const nearRain = altDim > 0.5;
       const len = (nearRain ? (1.15 + Math.random() * 0.85) : (0.58 + Math.random() * 0.72)) * sizeMul;
       const th = nearRain ? (0.065 + Math.random() * 0.035) : (0.022 + Math.random() * 0.014);
+      const vx = outDir ? outDir.x + (Math.random() - 0.5) * 3.0 : (Math.random() - 0.5) * 1.2;
+      const vz = outDir ? outDir.z + (Math.random() - 0.5) * 2.0 : (Math.random() - 0.5) * 1.0;
       this.items.push({
         x: at.x, y: at.y, z: at.z,
-        vx: (Math.random() - 0.5) * 1.2, vy, vz: (Math.random() - 0.5) * 1.0,
+        vx, vy, vz,
         hx: th, hy: len, hz: th,
         age: 0, life: nearRain ? (0.28 + Math.random() * 0.14) : (0.44 + Math.random() * 0.22), kind,
         col: 0xb8cef8, topCol: 0xf0f6ff, botCol: 0x7690d4, nearRain, seed,
@@ -1145,6 +1150,10 @@ class AscentRushFX {
         const flick = 0.78 + 0.22 * Math.sin(Math.floor(it.age * 12) * 2.1 + it.seed);
         scale = (1.0 - u * 0.55) * flick;
       }
+      if (it.kind !== 'rain') {
+        const dxC = it.x - camPos.x, dyC = it.y - camPos.y, dzC = it.z - camPos.z;
+        if (dxC * dxC + dyC * dyC + dzC * dzC < 6.25) continue;
+      }
       if (it.kind === 'puff') {
         const sx = it.hx * scale, sy = it.hy * scale, sz = it.hz * scale;
         const ox = Math.sin(it.seed) * sx * 0.42;
@@ -1163,18 +1172,28 @@ class AscentRushFX {
       } else if (it.kind === 'rain') {
         const dxC = it.x - camPos.x, dzC = it.z - camPos.z;
         const dist2 = dxC * dxC + dzC * dzC;
+        const spd = Math.hypot(it.vx, it.vy, it.vz) || 1;
+        const ux = it.vx / spd, uy = it.vy / spd, uz = it.vz / spd;
         if (it.nearRain) {
           if (dist2 < 2.2) continue;
           const halfL = it.hy * scale * 0.95;
           const w = it.hx * scale;
           const alpha = (1 - u) * 0.62;
-          this.nearRainBatch.pushSeg(it.x, it.y + halfL, it.z, it.x, it.y - halfL, it.z, w * 0.45, w, 0xb6d6f6, alpha);
+          this.nearRainBatch.pushSeg(
+            it.x - ux * halfL, it.y - uy * halfL, it.z - uz * halfL,
+            it.x + ux * halfL, it.y + uy * halfL, it.z + uz * halfL,
+            w * 0.45, w, 0xb6d6f6, alpha,
+          );
         } else {
-          if (dist2 < 20.0) continue;
+          if (dist2 < 12.0) continue;
           const halfL = it.hy * scale * 0.92;
           const w = 0.030 * scale;
           const alpha = (1 - u) * 0.90;
-          this.rainBatch.pushSeg(it.x, it.y + halfL, it.z, it.x, it.y - halfL, it.z, w * 0.35, w, 0xb0d0f2, alpha);
+          this.rainBatch.pushSeg(
+            it.x - ux * halfL, it.y - uy * halfL, it.z - uz * halfL,
+            it.x + ux * halfL, it.y + uy * halfL, it.z + uz * halfL,
+            w * 0.35, w, 0xb0d0f2, alpha,
+          );
         }
       } else {
         this.batch.push(it.x, it.y, it.z, it.hx * scale, it.hy * scale, it.hz * scale, it.col, it.topCol, it.botCol);
@@ -2852,6 +2871,9 @@ export class TempleSetpiece {
   private fireLight: SteppedFireLight;
 
   private hallBase: THREE.Group;
+  private hallFireGlows: Array<{ mesh: THREE.Mesh; baseX: number; baseY: number; baseZ: number; baseS: number; phase: number }> = [];
+  private hallFireTex: THREE.CanvasTexture | null = null;
+  private hallSmoke: SmokePlumeField;
   private p1Static: THREE.Group | null = null;
   private roofL: THREE.Group | null = null;
   private roofR: THREE.Group | null = null;
@@ -2866,6 +2888,9 @@ export class TempleSetpiece {
   private vistaMid: THREE.Object3D | null = null;
   private vistaFar: THREE.Object3D | null = null;
   private farHorizonObjs: THREE.Object3D[] = [];
+  private p2AltarFireLight: THREE.PointLight | null = null;
+  private moodWork: Mood | null = null;
+  private lastMoodT = -99;
   private baseMood: Mood | null = null;
   private stormDarkMood: Mood | null = null;
   private cloudInteriorMood: Mood | null = null;
@@ -2961,6 +2986,7 @@ export class TempleSetpiece {
   /** Reusable high-speed QTE prompt chain & temple-specific 4-beat hazard/action choreography. */
   readonly qte: SetpieceQteChain | null = null;
   private qteChoreo: TempleQteChoreo;
+  private t2Runner: TempleT2Runner;
   private qteMode: SetpieceQteMode = null;
   /** Soft rushing storm cloud wisps (near large blurred + far small dense) streaming top-to-bottom during 5.20..7.90s ascent! */
   private rushCloudGroup = new THREE.Group();
@@ -3019,40 +3045,41 @@ export class TempleSetpiece {
       const baseStyle = m0.skyStyle && typeof m0.skyStyle === 'object' ? m0.skyStyle : undefined;
       this.baseMood = {
         ...m0,
-        bg: 0x0b1018, fog: 0x1a130e, fogD: 0.0018,
-        hemiSky: 0x525a68, hemiGround: 0x7c4620, hemiI: m0.hemiI * 0.94,
-        key: 0xdcb486, keyI: m0.keyI * 0.94,
-        skyTop: 0x080c16, skyMid: 0x101622, skyHor: 0x221a14,
+        bg: 0x0c1018, fog: 0x1e130c, fogD: 0.0018,
+        hemiSky: 0x565c68, hemiGround: 0x904e22, hemiI: m0.hemiI * 0.96,
+        key: 0xebd0a8, keyI: m0.keyI * 0.96,
+        skyTop: 0x090c14, skyMid: 0x131620, skyHor: 0x2c1b12,
         skyStyle: baseStyle ? { ...baseStyle, voxClouds: 0 } : undefined,
       };
       applyMood(this.baseMood);
       this.stormDarkMood = {
         ...m0,
-        bg: 0x0a0e16, fog: 0x18120e, fogD: 0.0022,
-        hemiSky: 0x4a5262, hemiGround: 0x6a3a1c, hemiI: m0.hemiI * 0.84,
-        key: 0xc8a47c, keyI: m0.keyI * 0.84,
-        skyTop: 0x070a14, skyMid: 0x0e131e, skyHor: 0x1e1612,
-        skyStyle: { ...(baseStyle ?? {}), discKind: 'none', discSize: 0, horGlow: 0x643418, groundCol: 0x1c1410, cloudCol: 0x1e1a18, cloudTop: 0x34302c, cloudLit: 0xa45020, cloudCover: 0.34, voxClouds: 0 },
+        bg: 0x0a0f18, fog: 0x14161e, fogD: 0.0024,
+        hemiSky: 0x526078, hemiGround: 0x48362a, hemiI: m0.hemiI * 0.86,
+        key: 0xd0ccca, keyI: m0.keyI * 0.86,
+        skyTop: 0x070b15, skyMid: 0x0e1422, skyHor: 0x1c202c,
+        skyStyle: { ...(baseStyle ?? {}), discKind: 'none', discSize: 0, horGlow: 0x44342c, groundCol: 0x16161c, cloudCol: 0x1a1e28, cloudTop: 0x303848, cloudLit: 0x7c5032, cloudCover: 0.36, voxClouds: 0 },
       };
       this.cloudInteriorMood = {
         ...m0,
-        bg: 0x0c121c, fog: 0x121b28, fogD: 0.0018,
-        hemiSky: 0x485c78, hemiGround: 0x182230, hemiI: m0.hemiI * 0.32,
-        key: 0x86a8cc, keyI: m0.keyI * 0.34,
-        moon: 0x9ab8dc, moonI: 0.42,
-        skyTop: 0x0a101a, skyMid: 0x101826, skyHor: 0x182436,
-        skyStyle: { ...(baseStyle ?? {}), discKind: 'none', discSize: 0, horGlow: 0x243448, groundCol: 0x0e1420, cloudCol: 0x162030, cloudTop: 0x28384e, cloudLit: 0x546e90, cloudCover: 0.78, voxClouds: 0 },
+        bg: 0x09101a, fog: 0x0e1828, fogD: 0.042,
+        hemiSky: 0x627898, hemiGround: 0x263244, hemiI: m0.hemiI * 0.74,
+        key: 0xd8e2f0, keyI: m0.keyI * 0.80,
+        moon: 0xb0c8e8, moonI: 0.45,
+        skyTop: 0x080f1a, skyMid: 0x0e1828, skyHor: 0x16243a,
+        skyStyle: { ...(baseStyle ?? {}), discKind: 'none', discSize: 0, horGlow: 0x20324a, groundCol: 0x0c1422, cloudCol: 0x142032, cloudTop: 0x283a54, cloudLit: 0x58769e, cloudCover: 0.86, voxClouds: 0 },
       };
-      // Phase 2 & Hero Hold atop the rock pillar: clean moonlit cool slate-blue air (true night skyLum so StyleRig never injects daytime yellow sun; ZERO green copper-patina or purple cast!)
+      // Phase 2 & Freeze atop cloud sea: cool moonlit silver-blue air + subtle warm brazier point light on altar rim only (character local colors 100% pure!)
       this.phase2CoolMood = {
         ...m0,
-        bg: 0x0c1524, fog: 0x132034, fogD: 0.0014,
-        hemiSky: 0x62789e, hemiGround: 0x354052, hemiI: m0.hemiI * 1.12,
-        key: 0xc4d0e6, keyI: m0.keyI * 1.00,
-        moon: 0xb0c4e6, moonI: Math.max(0.56, m0.moonI * 1.18),
-        skyTop: 0x0a1324, skyMid: 0x14223a, skyHor: 0x263a56,
-        skyStyle: { ...(baseStyle ?? {}), discKind: 'none', discSize: 0, stars: 0.55, horGlow: 0x304868, groundCol: 0x121c2c, cloudCol: 0x1c283e, cloudTop: 0x4a6284, cloudLit: 0x865840, cloudCover: 0.14, voxClouds: 0 },
+        bg: 0x0a1324, fog: 0x111f36, fogD: 0.0014,
+        hemiSky: 0x6e84a6, hemiGround: 0x3a4658, hemiI: m0.hemiI * 1.02,
+        key: 0xe2e8f2, keyI: m0.keyI * 0.96,
+        moon: 0xc6d8f2, moonI: Math.max(0.56, m0.moonI * 1.12),
+        skyTop: 0x091224, skyMid: 0x12223a, skyHor: 0x243b58,
+        skyStyle: { ...(baseStyle ?? {}), discKind: 'none', discSize: 0, stars: 0.62, horGlow: 0x304868, groundCol: 0x101c2e, cloudCol: 0x1a2840, cloudTop: 0x526c90, cloudLit: 0x866248, cloudCover: 0.14, voxClouds: 0 },
       };
+      this.moodWork = { ...this.baseMood };
     }
 
     // Grab external parallax vista groups built by temple_vista.ts & farHorizon.ts (actual names: farHorizon_hj, farHorizonGlow_hj, farVoxelSmoke!)
@@ -3144,13 +3171,64 @@ export class TempleSetpiece {
     this.hallBase = buildPermanentHallBase();
     this.hallBase.traverse(o => { if (o instanceof THREE.Mesh) o.castShadow = false; });
     this.p1Static = buildPhase1StaticHall();
-    this.nearDynamicGroup.add(this.hallBase, this.p1Static, this.burnWood.mesh);
+    // Soft feathered organic fire glow puffs (NO blocky red cubes!) riding along the burning Main Hall roof & doorway
+    {
+      const fc = document.createElement('canvas');
+      fc.width = 64; fc.height = 64;
+      const fg = fc.getContext('2d');
+      if (fg) {
+        const gr = fg.createRadialGradient(32, 42, 2, 32, 34, 28);
+        gr.addColorStop(0.0, 'rgba(255, 232, 130, 0.92)');
+        gr.addColorStop(0.32, 'rgba(255, 132, 28, 0.72)');
+        gr.addColorStop(0.68, 'rgba(210, 56, 12, 0.28)');
+        gr.addColorStop(1.0, 'rgba(120, 20, 4, 0.0)');
+        fg.fillStyle = gr;
+        fg.fillRect(0, 0, 64, 64);
+      }
+      this.hallFireTex = new THREE.CanvasTexture(fc);
+      const fireSpots: ReadonlyArray<readonly [number, number, number, number]> = [
+        [-9.8, 3.2, -14.2, 2.8], [-5.2, 4.4, -14.0, 3.4], [-1.0, 3.6, -13.6, 3.8],
+        [ 2.6, 4.2, -13.9, 3.4], [ 7.2, 3.8, -14.2, 3.0], [10.4, 2.8, -14.4, 2.6],
+      ];
+      for (let i = 0; i < fireSpots.length; i++) {
+        const [fx, fy, fz, sc] = fireSpots[i];
+        const fm = new THREE.Mesh(
+          new THREE.PlaneGeometry(sc, sc * 1.15),
+          new THREE.MeshBasicMaterial({
+            map: this.hallFireTex,
+            transparent: true,
+            opacity: 0.78,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+            side: THREE.DoubleSide,
+            fog: false,
+            toneMapped: true,
+          }),
+        );
+        fm.position.set(fx, fy, fz);
+        fm.frustumCulled = false;
+        fm.renderOrder = 6;
+        this.nearDynamicGroup.add(fm);
+        this.hallFireGlows.push({ mesh: fm, baseX: fx, baseY: fy, baseZ: fz, baseS: sc, phase: i * 1.9 });
+      }
+    }
+    this.hallSmoke = new SmokePlumeField([
+      { x: -7.5, y: 4.5, z: -14.8, baseW: 1.8, ceilingH: 20.0, windX: 2.2, windZ: -0.8, puffs: 11 },
+      { x: -1.5, y: 5.0, z: -14.4, baseW: 2.2, ceilingH: 25.0, windX: 2.6, windZ: -0.7, puffs: 13 },
+      { x:  4.5, y: 4.6, z: -14.6, baseW: 2.1, ceilingH: 23.0, windX: 2.5, windZ: -0.8, puffs: 12 },
+      { x:  9.8, y: 4.0, z: -14.6, baseW: 1.9, ceilingH: 21.0, windX: 2.3, windZ: -0.7, puffs: 11 },
+    ], { name: 'templeHallSmokePlumes', natural: true });
+    this.nearDynamicGroup.add(this.hallBase, this.p1Static, this.burnWood.mesh, this.hallSmoke.mesh);
 
     // Arena-bound objects (stay on the rising stone terrace at y = 0!)
     this.bellGroup = buildGreatBronzeBell();
     this.rubbleGroup = buildPhase2RubbleCovers();
     this.rubbleGroup.traverse(o => { if (o instanceof THREE.Mesh) o.castShadow = false; });
     this.fireLight = new SteppedFireLight(V3(-0.6, 3.2, -16.2), 3.4, 22, 1.35);
+    // Localized warm altar brazier firelight visible atop the moonlit cloud sea (only kisses altar stone/braziers, never washes characters!)
+    this.p2AltarFireLight = new THREE.PointLight(0xff9438, 0, 11.5, 1.6);
+    this.p2AltarFireLight.position.set(8.6, 2.2, -8.8);
+    this.group.add(this.p2AltarFireLight);
 
     this.clingGroup.name = 'templePillarClingDebris';
     this.group.add(
@@ -3173,6 +3251,49 @@ export class TempleSetpiece {
       this.distantRainVeil,
       this.qteChoreo.group,
     );
+    this.t2Runner = new TempleT2Runner(
+      this.host,
+      this.qte,
+      this.lightning,
+      this.volClouds,
+      m => this.setMoodState(m),
+      hide => {
+        this.nearDynamicGroup.visible = !hide;
+        // Keep midDynamicGroup (560m LivingFireSea + smoke plumes) visible so burning valley glows below during ascent & through cloud cracks!
+        this.midDynamicGroup.visible = true;
+        this.bellGroup.visible = !hide;
+        this.rubbleGroup.visible = false;
+        if (hide) this.pillarSkirt.visible = false;
+        this.fractureRim.visible = false;
+        this.p2WarmRim.visible = false;
+        this.cloudColdRim.visible = false;
+        this.stageEdgeMist.visible = false;
+        this.distantRainVeil.visible = !hide;
+        this.fireLight.light.visible = !hide;
+        this.qteChoreo.group.visible = false;
+        this.hideHoldBoltGlow();
+        if (hide) {
+          this.rushFx.mesh.visible = false;
+          this.rushCloudGroup.visible = false;
+          this.groundReflectGroup.visible = false;
+          this.cloudColdRim.visible = false;
+          this.fractureRim.visible = false;
+          this.clearClingingDebris();
+          this.resetFlungGrunts();
+          resetStormRim();
+          if (this.midExpActive) {
+            this.midExpActive = false;
+            GRADE.exposure = 1.0;
+          }
+        }
+        this.clingGroup.visible = !hide;
+        this.holdFgClouds.visible = false;
+        for (const s of this.p1ColSolids) s.on = !hide;
+        this.bellSolid.on = !hide;
+      },
+      s => this.syncT2Rise(s),
+    );
+    this.group.add(this.t2Runner.group);
     // Stage-edge cloud-sea mist dissolve: soft feathered translucent mist wisps hugging the terrace edge & lower rock pillar
     // during Hold & Phase 2 so the brick stage merges organically into the moonlit cloud sea!
     this.stageEdgeMist.name = 'templeStageEdgeMist';
@@ -3607,6 +3728,343 @@ export class TempleSetpiece {
     this.pillarSkirt.visible = dist > 0.15;
   }
 
+  /** Sync last night's FULL AAA vertical-rising engine (perimeter lightning trace, splitting hall + real falling beams + flung grunts, 3-tier parallax plunging fire-sea, volumetric clouds, rushing rain/cloud wisps, wet reflections, cold storm rim & moonlit Hero Hold rim lighting) with TempleT2Runner! */
+  private syncT2Rise(s: TempleRiseSyncState) {
+    // 1) Perimeter lightning trace racing around the stone platform square (x: -6..+6, z: -6..+6) before liftoff!
+    if (s.perimeterTrace && !this.perimeterTraced) {
+      this.perimeterTraced = true;
+      const x0 = -6.2, x1 = 6.2, z0 = -6.2, z1 = 5.4;
+      this.lightning.spawnPerimeterTrace([[0, z0], [x0, z0], [x0, z1], [0, z1]], { y: 0.09, stepMs: 22, holdS: 1.45, thick: 0.14 });
+      this.lightning.spawnPerimeterTrace([[0, z0], [x1, z0], [x1, z1], [0, z1]], { y: 0.09, stepMs: 22, holdS: 1.45, thick: 0.14 });
+    }
+
+    // 2) Real double-eave hall cleave + falling roof halves, cloister collapse, bronze bell strike & clinging rock debris!
+    if (s.hallSplit && this.p1Static) {
+      this.activateDynamicPieces();
+    }
+    if (s.hallSplit && !this.hallDropped && s.shiftT >= 1.56) {
+      this.dropMainHall();
+    }
+    if (s.hallSplit && !this.bellStruck && s.shiftT >= 1.66) {
+      this.strikeBell();
+    }
+    if (s.hallSplit && !this.cloistersDropped && s.shiftT >= 1.72) {
+      this.dropCloisters();
+    }
+    if (this.clingSlabs.length) {
+      this.clearClingingDebris();
+    }
+    this.fractureRim.visible = s.fractureRimOn;
+
+    // Step tumbling roof/cloister chunks + flung Yellow Turban grunts during liftoff & wildfire climb!
+    for (const fc of this.fallChunks) {
+      if (fc.done) continue;
+      fc.vel.y -= 17.5 * s.dt;
+      fc.obj.position.addScaledVector(fc.vel, s.dt);
+      fc.obj.rotation.x += fc.rotVel.x * s.dt;
+      fc.obj.rotation.y += fc.rotVel.y * s.dt;
+      fc.obj.rotation.z += fc.rotVel.z * s.dt;
+      if (fc.obj.position.y <= fc.floorY) {
+        fc.done = true;
+        fc.obj.position.y = fc.floorY;
+        const p = fc.obj.position.clone().setY(0.35 + this.nearDynamicGroup.position.y);
+        if (s.riseDist < 8.0) {
+          fxSmoke(p, 0x766c5e, 8, { r: 2.0, spd: 2.2, up: 1.1, s: 0.68, life: 0.85 });
+          fxChips(p, [HC.tile, HC.char, HC.stone], 8, { speed: 4.5, up: 3.0, size: 0.12 });
+        }
+      }
+    }
+    for (const fg of this.flungGrunts) {
+      if (!fg.launched && s.shiftT >= fg.releaseT && s.shiftT < 7.0) {
+        fg.launched = true;
+        fg.mesh.visible = true;
+        fg.mesh.position.copy(fg.startPos);
+        fg.vel.set(fg.startPos.x > 0 ? 4.8 : -5.2, 3.8, 5.2);
+      }
+      if (fg.launched && fg.mesh.visible) {
+        fg.vel.y -= 22.0 * s.dt;
+        fg.mesh.position.addScaledVector(fg.vel, s.dt);
+        fg.mesh.rotation.x += fg.rotVel.x * s.dt;
+        fg.mesh.rotation.y += fg.rotVel.y * s.dt;
+        fg.mesh.rotation.z += fg.rotVel.z * s.dt;
+        if (fg.mesh.position.y < -65 || s.shiftT >= 7.0) fg.mesh.visible = false;
+      }
+    }
+    if (s.stokeCrater && !this.craterStoked) {
+      this.craterStoked = true;
+      this.fireSea.stokeCraterFire();
+    }
+
+    // 3) 1:1 true-altitude vertical sink for world below (burning hall, walls, wheatfields, villages & river at -riseDist!)
+    this.applyRiseOffset(s.riseDist, 0, s.cloudMode, s.cloudY, s.midYOverride ?? -s.riseDist);
+    // Keep zone4CliffAltar's own rock cliff skirt active during the entire rise (hide legacy pillarSkirt to avoid overlapping skirts!)
+    this.pillarSkirt.visible = false;
+    const vc = this.volClouds.cfg;
+    vc.punchAmt = s.punchAmt;
+    vc.breakout = s.breakout;
+    vc.skyMood = s.skyMood;
+    vc.stars = s.stars;
+    vc.fireGlow = s.fireGlow;
+    vc.duskRim = s.duskRim;
+    vc.opacity = this.cloudsForcedOff ? 0 : 1.0;
+
+    this.blazeT += s.dt;
+    this.fireSea.update(s.dt, worldCamera.position, this.smokeSpecs);
+    // Hide blocky voxel smoke stacks during height shots (4.2s+): smooth soft atmospheric haze & volumetric smoke take over!
+    const hideBlockSmoke = s.shiftT >= 4.20;
+    this.fieldSmoke.mesh.visible = !hideBlockSmoke;
+    this.hallSmoke.mesh.visible = !hideBlockSmoke;
+    if (!hideBlockSmoke) {
+      this.fieldSmoke.update(s.dt);
+      this.hallSmoke.update(s.dt);
+    }
+    const showHallFire = s.riseDist < 78.0;
+    for (const hf of this.hallFireGlows) {
+      hf.mesh.visible = showHallFire;
+      if (showHallFire) {
+        const ph = this.blazeT * 6.5 + hf.phase;
+        const flick = 0.86 + 0.20 * Math.sin(ph) + 0.10 * Math.cos(ph * 1.7);
+        const boost = s.hallSplit ? 1.18 : 0.85;
+        hf.mesh.position.set(hf.baseX + Math.sin(ph * 0.7) * 0.25, hf.baseY + Math.cos(ph * 0.9) * 0.22, hf.baseZ);
+        hf.mesh.scale.set(flick * boost, (0.92 + 0.22 * flick) * boost, 1);
+        hf.mesh.quaternion.copy(worldCamera.quaternion);
+        (hf.mesh.material as THREE.MeshBasicMaterial).opacity = (s.hallSplit ? 0.80 : 0.56) * (0.85 + 0.15 * Math.sin(ph * 1.3));
+      }
+    }
+    this.burnWood.update(s.dt);
+    this.fireLight.update(s.dt);
+    this.sparkAcc += s.dt;
+    if (this.sparkAcc >= 0.08) {
+      this.sparkAcc = 0;
+      const pt = this.fireSea.sampleBurningPoint();
+      if (pt) {
+        this.fieldSparks.emit(V3(pt[0], TEMPLE_VALLEY_Y + 0.9, pt[1]), { count: 2, spread: 2.8, size: 0.11, life: 2.6, vy0: 2.2 });
+      }
+    }
+    this.fieldSparks.update(s.dt);
+
+    // 4) Sync valley atmospheric perspective (cool smoky blue-grey air between floating platform & distant valley -> visibly hazier & bluer at 8.4s than 5.4s!)
+    const sm = vc.skyMood;
+    const p1W = clamp01(1.0 - sm);
+    const clW = 1.0 - Math.min(1.0, Math.abs(sm - 1.0));
+    const topW = clamp01(sm - 1.0);
+    const altCool = smooth((s.riseDist - 12.0) / 54.0);
+    const hR = (0.024 + 0.032 * altCool) * p1W + 0.024 * clW + 0.024 * topW;
+    const hG = (0.022 + 0.048 * altCool) * p1W + 0.032 * clW + 0.036 * topW;
+    const hB = (0.026 + 0.072 * altCool) * p1W + 0.046 * clW + 0.056 * topW;
+    this.fireSea.setHazeColor(hR, hG, hB);
+    const valleyWorldY = TEMPLE_VALLEY_Y + (this.vistaMid ? this.vistaMid.position.y : 0);
+    updateTempleVistaAtmos([this.vistaNear, this.vistaMid, this.vistaFar], worldCamera.position, {
+      hazeCol: [hR, hG, hB],
+      footMistCol: [
+        (0.062 + 0.014 * altCool) * p1W + 0.022 * clW + 0.032 * topW,
+        (0.040 + 0.034 * altCool) * p1W + 0.030 * clW + 0.048 * topW,
+        (0.032 + 0.062 * altCool) * p1W + 0.044 * clW + 0.072 * topW,
+      ],
+      valleyY: valleyWorldY,
+      hazeDensity: (0.0034 + 0.0068 * altCool) * p1W + 0.0140 * clW + 0.0048 * topW,
+      footMistAmt: (0.34 + 0.34 * altCool) * p1W + 0.48 * clW + 0.50 * topW,
+      keyCol: [
+        0.94 * p1W + 0.24 * clW + 0.48 * topW,
+        0.68 * p1W + 0.30 * clW + 0.56 * topW,
+        0.42 * p1W + 0.40 * clW + 0.68 * topW,
+      ],
+      ambSky: [
+        0.16 * p1W + 0.09 * clW + 0.18 * topW,
+        0.15 * p1W + 0.12 * clW + 0.24 * topW,
+        0.18 * p1W + 0.18 * clW + 0.36 * topW,
+      ],
+      ambGround: [
+        0.44 * p1W + 0.05 * clW + 0.10 * topW,
+        0.22 * p1W + 0.07 * clW + 0.10 * topW,
+        0.07 * p1W + 0.09 * clW + 0.12 * topW,
+      ],
+    });
+    // Soft feathered stage-edge mist dissolving the Clifftop Altar edge cleanly into the moonlit cloud sea!
+    const mistAmt = this.descended ? 0 : smooth((sm - 1.35) / 0.65);
+    this.stageEdgeMist.visible = mistAmt > 0.02;
+    if (this.stageEdgeMist.visible) {
+      for (const sp of this.stageEdgeMistPanels) {
+        const drift = Math.sin(this.blazeT * 0.28 + sp.phase) * 2.2;
+        sp.mesh.position.x = sp.baseX + drift;
+        (sp.mesh.material as THREE.MeshBasicMaterial).opacity = sp.baseOp * mistAmt * (0.86 + 0.14 * Math.sin(this.blazeT * 0.55 + sp.phase));
+      }
+    }
+    const rainVis = this.descended || s.shiftT >= 11.8 ? 0 : clamp01(p1W * (1.0 - s.riseDist / 95.0));
+    this.distantRainVeil.visible = rainVis > 0.02;
+    if (this.distantRainVeil.visible) {
+      this.distantRainVeil.position.y = -s.riseDist * 0.52;
+      for (let i = 0; i < this.distantRainVeilMats.length; i++) {
+        this.distantRainVeilMats[i].opacity = (0.06 + 0.015 * Math.sin(this.blazeT * 0.6 + i * 1.7)) * rainVis;
+      }
+    }
+
+    // 5) Rushing downward storm rain, embers, tumbling cliff boulders, lifting pebbles & feathered storm cloud wisps!
+    worldCamera.updateMatrixWorld(true);
+    const hp = this.host.heroPos();
+    const cp = worldCamera.position;
+    if (s.rushAmt > 0.05 && s.dt > 0.0005) {
+      this.rushFx.mesh.visible = true;
+      const camQ = worldCamera.quaternion;
+      const camFwd = new THREE.Vector3(0, 0, -1).applyQuaternion(camQ).normalize();
+      const camRight = new THREE.Vector3(1, 0, 0).applyQuaternion(camQ).normalize();
+      const camUp = new THREE.Vector3(0, 1, 0).applyQuaternion(camQ).normalize();
+      const rainCount = Math.round(6 + 14 * s.punchAmt);
+      const rainWind = s.punchAmt > 0.25 ? V3(-44 * s.punchAmt, 0, 12 * s.punchAmt) : undefined;
+      for (let k = 0; k < rainCount; k++) {
+        const ang = Math.random() * Math.PI * 2;
+        const r = 3.5 + Math.random() * 12.0;
+        this.rushFx.spawn('rain', V3(hp.x + Math.cos(ang) * r + (rainWind ? 4.0 : 0), 6.5 + Math.random() * 7.0, hp.z + Math.sin(ang) * r), -(38 + 30 * s.rushAmt), 1.45, rainWind, 0.0);
+      }
+      // Near blurred flank rain streaks for intense vertical/sideways storm velocity!
+      if (s.punchAmt > 0.25) {
+        for (let k = 0; k < 5; k++) {
+          const side = Math.random() < 0.5 ? -1 : 1;
+          const lat = side * (1.25 + Math.random() * 1.95);
+          const dep = 1.9 + Math.random() * 1.8;
+          this.rushFx.spawn('rain', V3(cp.x + camFwd.x * dep + camRight.x * lat + 2.0, 3.8 + Math.random() * 3.0, cp.z + camFwd.z * dep + camRight.z * lat), -(34 + Math.random() * 16), 1.25, rainWind, 1.0);
+        }
+      }
+      const isHeightShotWin = s.shiftT >= 4.40 && s.shiftT < 8.55;
+      if (!isHeightShotWin) {
+        for (let k = 0; k < 4; k++) {
+          const ang = Math.random() * Math.PI * 2;
+          const r = 4.2 + Math.random() * 15.0;
+          this.rushFx.spawn('ember', V3(hp.x + Math.cos(ang) * r, 8.0 + Math.random() * 9.0, hp.z + Math.sin(ang) * r), -(38 + 28 * s.rushAmt), 1.08, undefined, clamp01(0.20 + s.punchAmt * 0.65));
+        }
+      }
+      if (Math.random() < 0.72 * s.rushAmt) {
+        this.rushFx.spawn('pebble', V3(hp.x + (Math.random() - 0.5) * 7.5, 0.1 + Math.random() * 0.3, hp.z + (Math.random() - 0.5) * 6.5), 1.9 + Math.random() * 2.3, 0.85 + Math.random() * 0.45);
+      }
+      // Tumbling cliff boulders along outer terrace rim during early liftoff & cloud-top hard brake ONLY (never spawn big rock cubes along camera sightline during 4.2..8.6s height shots!)
+      if ((s.shiftT >= 1.90 && s.shiftT < 3.60) || (s.shiftT >= 11.80 && s.shiftT < 12.65)) {
+        if (Math.random() < 0.48) {
+          const rx = (Math.random() - 0.5) * 24;
+          const rz = s.shiftT < 3.60 ? PLAY.z0 - 1.0 : PLAY.z1 + 1.0;
+          this.rushFx.spawn('rock', V3(rx, -0.2 - Math.random() * 4.0, rz), -(14.0 + s.rushAmt * 18.0));
+        }
+      }
+      this.rushFx.update(s.dt);
+
+      const wispEnv = clamp01((s.punchAmt - 0.12) / 0.42);
+      this.rushCloudGroup.visible = wispEnv > 0.02;
+      if (this.rushCloudGroup.visible) {
+        const wt = s.shiftT;
+        for (const w of this.rushCloudWisps) {
+          const span = w.tier === 'near' ? 11.0 : 18.0;
+          const topY = w.tier === 'near' ? 5.2 : 9.8;
+          const frac = ((wt * (w.speed / span) + w.phase) % 1.0 + 1.0) % 1.0;
+          const yOff = topY - frac * span;
+          const fadeY = Math.sin(frac * Math.PI);
+          w.mesh.position.set(
+            cp.x + camFwd.x * w.depth + camRight.x * (w.side * w.lateral) + camUp.x * yOff,
+            cp.y + camFwd.y * w.depth + camRight.y * (w.side * w.lateral) + camUp.y * yOff,
+            cp.z + camFwd.z * w.depth + camRight.z * (w.side * w.lateral) + camUp.z * yOff,
+          );
+          w.mesh.quaternion.copy(camQ);
+          (w.mesh.material as THREE.MeshBasicMaterial).opacity = w.baseOp * wispEnv * fadeY * 0.96;
+        }
+      }
+    } else {
+      this.rushFx.mesh.visible = false;
+      this.rushCloudGroup.visible = false;
+    }
+
+    // 6) Restrained storm lighting & Freeze Frame moonlight contour rim (Rule 8: edge-only rim highlight, NEVER alters character local colors!)
+    if (s.holdGlow > 0.25) {
+      const moonDirView = V3(-0.22, 0.24, -0.94).normalize().transformDirection(worldCamera.matrixWorldInverse).normalize();
+      setStormRim(0xe2eeff, 0.55, moonDirView, 0.06);
+    } else if (s.stormRim > 0.02) {
+      const dirView = V3(0.18, 0.92, -0.32).normalize().transformDirection(worldCamera.matrixWorldInverse).normalize();
+      setStormRim(0xa8ccf0, Math.min(0.45, s.stormRim * 0.35), dirView, Math.min(0.28, s.stormRim * 0.20));
+    } else {
+      resetStormRim();
+    }
+
+    if (this.midExpActive) {
+      this.midExpActive = false;
+      GRADE.exposure = 1.0;
+    }
+
+    // Subtle ground lightning reflections inside storm cloud only (never purple/cyan wash!)
+    this.groundReflectGroup.visible = false;
+    for (const p of this.groundReflectPools) p.visible = false;
+    this.cloudColdRim.visible = false;
+
+    // Disable legacy full-screen purple additive halo planes (caused Shi Lei whitewash & saturated purple sky!)
+    this.hideHoldBoltGlow();
+    const bp = this.host.bossPos() ?? V3(2.6, 0, -1.0);
+    if (s.holdGlow > 0.02) {
+      const mx = (hp.x + bp.x) * 0.5;
+      const mz = (hp.z + bp.z) * 0.5;
+      this.actorRimLight.color.setHex(0xdceaff);
+      this.actorRimLight.distance = 26;
+      this.actorRimLight.position.set(hp.x - 1.3, 3.0, hp.z - 3.2);
+      this.actorRimLight.intensity = 1.45;
+      this.p2RimLightN.intensity = 1.1;
+      void mx; void mz;
+    } else {
+      this.actorRimLight.color.setHex(0xd0d8e8);
+      this.actorRimLight.distance = 22;
+      this.actorRimLight.position.set(hp.x + 0.8, 3.8, hp.z - 2.2);
+      this.actorRimLight.intensity = 0.85;
+      this.p2RimLightN.intensity = s.shiftT >= 12.0 ? 1.0 : 0.0;
+    }
+
+    // 6b) Continuous 4-stage color script progression:
+    //     warm orange hall (0..2.4s) -> smoothly cooling climb (2.4..8.5s) -> cold blue-black storm (8.5..12.0s) -> moonlit cold silver + localized altar brazier warmth (12.0..16.0s)!
+    this.applyColorScript(s.shiftT);
+    if (this.p2AltarFireLight) {
+      this.p2AltarFireLight.intensity = s.shiftT >= 12.0 ? 1.65 * smooth((s.shiftT - 12.0) / 0.6) : 0;
+    }
+
+    // Hide Phase-1 background minions cleanly during the cinematic setpiece so zero static grunts photobomb close-ups!
+    const mins = this.host.minions?.();
+    if (mins && mins.length && this.t2Runner.active) {
+      for (const m of mins) m.a.root.visible = false;
+    }
+  }
+
+  private applyColorScript(t: number) {
+    if (!this.baseMood || !this.stormDarkMood || !this.cloudInteriorMood || !this.phase2CoolMood || !this.moodWork) return;
+    if (Math.abs(t - this.lastMoodT) < 0.04) return;
+    this.lastMoodT = t;
+    const cA = new THREE.Color(), cB = new THREE.Color();
+    const lerpHex = (a: number, b: number, k: number) => cA.setHex(a).lerp(cB.setHex(b), k).getHex();
+    const lerpNum = (a: number, b: number, k: number) => a + (b - a) * k;
+    const blendMood = (mA: Mood, mB: Mood, k: number) => {
+      const w = this.moodWork!;
+      w.bg = lerpHex(mA.bg, mB.bg, k);
+      w.fog = lerpHex(mA.fog, mB.fog, k);
+      w.fogD = lerpNum(mA.fogD, mB.fogD, k);
+      w.hemiSky = lerpHex(mA.hemiSky, mB.hemiSky, k);
+      w.hemiGround = lerpHex(mA.hemiGround, mB.hemiGround, k);
+      w.hemiI = lerpNum(mA.hemiI, mB.hemiI, k);
+      w.key = lerpHex(mA.key, mB.key, k);
+      w.keyI = lerpNum(mA.keyI, mB.keyI, k);
+      w.moon = lerpHex(mA.moon, mB.moon, k);
+      w.moonI = lerpNum(mA.moonI, mB.moonI, k);
+      w.skyTop = lerpHex(mA.skyTop ?? 0x090c14, mB.skyTop ?? 0x090c14, k);
+      w.skyMid = lerpHex(mA.skyMid ?? 0x101622, mB.skyMid ?? 0x101622, k);
+      w.skyHor = lerpHex(mA.skyHor ?? 0x221a14, mB.skyHor ?? 0x221a14, k);
+      w.skyStyle = k < 0.5 ? mA.skyStyle : mB.skyStyle;
+      applyMood(w);
+    };
+    if (t < 2.2) {
+      blendMood(this.baseMood, this.baseMood, 0);
+    } else if (t < 8.5) {
+      blendMood(this.baseMood, this.stormDarkMood, smooth((t - 2.2) / 6.3));
+    } else if (t < 9.1) {
+      blendMood(this.stormDarkMood, this.cloudInteriorMood, smooth((t - 8.5) / 0.6));
+    } else if (t < 11.7) {
+      blendMood(this.cloudInteriorMood, this.cloudInteriorMood, 0);
+    } else if (t < 12.4) {
+      blendMood(this.cloudInteriorMood, this.phase2CoolMood, smooth((t - 11.7) / 0.7));
+    } else {
+      blendMood(this.phase2CoolMood, this.phase2CoolMood, 0);
+    }
+  }
+
   private setMoodState(key: 'base' | 'omen' | 'cloud' | 'p2') {
     if (this.activeMoodKey === key) return;
     this.activeMoodKey = key;
@@ -3842,219 +4300,28 @@ export class TempleSetpiece {
     for (const m of this.holdFgCloudMeshes) m.visible = false;
   }
 
+  setBranchOverride(b: TempleBranchChoice | null) {
+    this.t2Runner.setBranchOverride(b);
+  }
+
   startShift() {
     if (this.shifted || this.shiftActive) return;
     this.introActive = false;
     this.shiftActive = true;
     this.shiftT = 0;
-    this.omenBoltFired = [false, false, false];
-    this.perimeterTraced = false;
-    this.cleaveFired = false;
-    this.hallDropped = false;
-    this.bellStruck = false;
-    this.bellSettled = false;
-    this.bellBounceDone = 0;
-    this.cloistersDropped = false;
-    this.rubbleSettled = false;
-    this.cloudStrobe1 = false;
-    this.cloudStrobe2 = false;
-    this.cloudStrobe3 = false;
-    this.craterStoked = false;
-    this.brakeThud = false;
-    this.holdBoltFired = false;
-    this.holdBolt2Fired = false;
-    this.holdBolt3Fired = false;
-    this.holdBolt4Fired = false;
-    this.liftoffBoltFired = false;
-    this.qteFired = [false, false, false, false];
-    this.audioOmenDone = [false, false, false];
-    this.audioCangtianDone = false;
-    this.audioSilenceDone = false;
-    this.audioArcsDone = [false, false, false];
-    this.audioLiftoffDone = false;
-    this.audioWindRiseDone = false;
-    this.audioTearFadeDone = false;
-    this.audioCloudInDone = false;
-    this.audioCloudOutDone = false;
-    this.audioHuangtianDone = false;
-    this.audioBrakeCutDone = false;
-    this.audioHoldAmbDone = false;
-    this.audioMusicBackDone = false;
-    this.audioAccelModT = 0;
-    this.activeCamShot = 0;
     this.pendingCameraCut = true;
-    this.brakeOvershootY = 0;
-    this.camHeroAnchor.set(-2.2, 0, 2.8);
-    this.camJumpY = 0;
-    this.beat4SideCutDone = false;
-    this.bossSteppedForBeat4 = false;
-    this.clearClingingDebris();
-    this.qteChoreo.reset();
-    this.hideHoldFgClouds();
-    this.hideHoldBoltGlow();
-    this.hideMidAscentVisuals();
-    this.resetFlungGrunts();
-    this.rushFx.setEnvTint(1, 1, 1);
-    this.startShiftCineShot();
-    if (this.qte) {
-      this.qte.setDebugMode(this.qteMode);
-      this.qte.start(
-        [
-          {
-            id: 'liftoff_roof',
-            at: 2.75,
-            btn: 'dash',
-            kind: 'tap',
-            color: 0x74d8ff,
-            onEnter: () => this.qteChoreo.onBeat1Enter(),
-            onHit: mv => this.qteChoreo.onBeat1Hit(mv),
-            onMiss: () => this.qteChoreo.onBeat1Miss(),
-          },
-          {
-            id: 'accel_beam',
-            at: 5.35,
-            btn: 'jump',
-            kind: 'tap',
-            color: 0x8cf4c8,
-            onEnter: () => this.qteChoreo.onBeat2Enter(),
-            onHit: () => this.qteChoreo.onBeat2Hit(),
-            onMiss: () => this.qteChoreo.onBeat2Miss(),
-          },
-          {
-            id: 'cloud_bolt',
-            at: 7.05,
-            btn: 'attack',
-            kind: 'tap',
-            color: 0xffb848,
-            onEnter: () => this.qteChoreo.onBeat3Enter(),
-            onHit: () => this.qteChoreo.onBeat3Hit(),
-            onMiss: () => this.qteChoreo.onBeat3Miss(),
-          },
-          {
-            id: 'brake_iai',
-            prepAt: 8.00,
-            at: 8.40,
-            btn: 'attack',
-            kind: 'hold_release',
-            color: 0xffe070,
-            onPrep: () => this.qteChoreo.onBeat4Prep(),
-            onHoldProgress: (c, r) => this.qteChoreo.onBeat4HoldProgress(c, r),
-            onEnter: () => this.qteChoreo.onBeat4Enter(),
-            onHit: () => this.qteChoreo.onBeat4Hit(),
-            onMiss: () => this.qteChoreo.onBeat4Miss(),
-          },
-        ],
-        {
-          seenKey: 'temple_ascent',
-          slowScale: 0.15,
-          hitstopDur: 0.06,
-          defaultWindow: 1.1,
-          firstWindow: 1.6,
-          missDamage: 6,
-          skipAfter: 0.45,
-          onVibrate: this.host.onVibrate,
-          onMissDamage: this.host.onQteMissDamage,
-          onComplete: this.host.onQteComplete,
-        },
-      );
-    }
-
-    this.host.setHeroInv(30);
-    // Position Hero cleanly in open south courtyard & Shi Lei far north before the ruined hall steps (~12.0m apart, >= 5m rule across all shots!).
-    this.host.placeHeroSafe(-2.2, 2.8);
-    this.camHeroAnchor.set(-2.2, 0, 2.8);
-    const ba = this.host.bossActor();
-    if (ba) {
-      ba.home.set(0.8, 0, -8.8);
-      ba.root.position.set(0.8, 0, -8.8);
-    }
-    this.host.setHeroScriptPose(() => {
-      const ha = this.host.heroActor();
-      if (ha && !this.qteChoreo.applyHeroPose(ha, this.shiftT)) {
-        applyHeroAscentPose(ha, this.shiftT, this.qteChoreo.heroCtrl);
-      }
-    });
-
-    this.setMoodState('omen');
-    // Ensure 6 roaring active fire lines are already sweeping across the valley when the platform begins rising!
-    this.fireSea.escalateForRise();
-    // 0.00s: quiet first — duck BGM very low over 0.6s (not cut) and fade out room weather ambience
-    bindSetpieceAudioClock(() => this.shiftT, true);
-    audio.stopAllSetpiece(0.15);
-    audio.setSetpieceMusicGain(0.08, 0.60);
-    audio.setWeatherSound('none', 0.35);
-    shake(0.20 * TUNE.shake);
+    this.t2Runner.start(this.qteMode);
   }
 
-  /** Skip straight to the finished post-brake Phase-2 cloud-top rock pillar state! */
+  /** Skip straight to the finished post-brake Phase-2 cloud-top Clifftop Sky-Altar state! */
   skipShift() {
     if (!this.shiftActive) return;
-    if (this.qte?.active) this.qte.finish(true);
-    this.qteChoreo.reset();
-    this.clearWarns();
-    this.rushFx.clear();
-    this.lightning.clear();
-    this.host.hideBossBanner?.();
-    audio.hum(0);
-    audio.stopVoice();
-    // Cleanly stop all loops & unfinished long SFX within 0.2s, bring BGM back, then settle light Phase-2 summit ambience
-    audio.stopAllSetpiece(0.20);
-    audio.setSetpieceMusicGain(1.0, 0.50);
-    bindSetpieceAudioClock(null);
-    audio.startLoop('high_wind', 'ub_sp_high_wind_loop_', { gain: 0.15, rate: 1.0, fadeIn: 0.85, followSlow: false });
-    audio.startLoop('firesea', 'ub_sp_firesea_loop_', { gain: 0.07, rate: 1.0, fadeIn: 1.0, followSlow: false });
-
-    if (this.p1Static) {
-      this.disposeObj(this.p1Static);
-      this.p1Static = null;
-    }
-    for (const s of this.p1ColSolids) s.on = false;
-    this.p1ColSolids = [];
-    this.cleanupFallenDynamics();
-    for (const p of [...this.hallPieces, ...this.cloisterPiecesW, ...this.cloisterPiecesE]) {
-      if (p.state !== 'gone') this.host.blocks.removePiece(p);
-    }
-    if (!this.bellSettled) this.settleBell();
-    if (!this.rubbleSettled) this.settlePhase2Rubble();
-
-    this.applyRiseOffset(RISE_TARGET, 0, 'p2', CLOUD_TOP_SETTLE_Y, -44.0);
-    // Ignite vivid wildfire lines directly beneath all Phase-2 cloud-sea rifts (both mid & steep projection bands!)
-    this.fireSea.igniteArcLine(-58, -46,  58, -50,  8.0, -0.2, -0.98);
-    this.fireSea.igniteArcLine(-62, -74,  62, -78, -9.0,  0.2, -0.98);
-    this.fireSea.igniteArcLine(-74, -18, -32, -38,  6.0, -0.8, -0.60);
-    this.fireSea.igniteArcLine( 32, -38,  74, -18, -6.0,  0.8, -0.60);
-    this.volClouds.cfg.punchAmt = 0;
-    this.volClouds.cfg.breakout = 0;
-    this.volClouds.cfg.fireGlow = 0.96;
-    this.volClouds.cfg.duskRim = 0.55;
-    this.volClouds.cfg.skyMood = 2;
-    this.volClouds.cfg.stars = 0.65;
-    this.volClouds.cfg.opacity = 1.0;
-    this.elevated = true;
-    this.fractureRim.visible = false;
-    this.p2WarmRim.visible = false;
-    this.cloudColdRim.visible = false;
-    this.pillarTintMat?.color.setHex(0xffffff);
-    this.rushFx.setEnvTint(1, 1, 1);
-    this.qteChoreo.setEnvTint(1, 1, 1);
-    this.hideHoldBoltGlow();
-    this.hideMidAscentVisuals();
-    this.resetFlungGrunts();
-    this.resetMinionPoses();
-    this.actorRimLight.intensity = 0;
-    this.p2RimLightN.intensity = 3.2;
-    this.fireLight.setBaseIntensity(0.4);
-    this.setMoodState('p2');
-    this.host.setHeroScriptPose(null);
-    this.ensureHeroSafe();
+    this.t2Runner.skip();
     this.shiftActive = false;
     this.shifted = true;
-    this.activeCamShot = -1;
+    this.elevated = true;
+    this.p2BoltTimer = 4.2;
     this.pendingCameraCut = true;
-    this.hideHoldFgClouds();
-    this.cineShot.stop();
-    CINE_LENS.reset();
-    this.host.setHeroInv(0.75);
   }
 
   /**
@@ -4419,6 +4686,11 @@ export class TempleSetpiece {
 
   /** Instant guaranteed ground return (called as safeguard before boss execution / Han Yue wall vault!). */
   snapToGround() {
+    this.t2Runner.restoreGroundForDescent();
+    this.nearDynamicGroup.visible = true;
+    this.midDynamicGroup.visible = true;
+    this.bellGroup.visible = true;
+    this.fireLight.light.visible = true;
     this.descentActive = false;
     this.descended = true;
     this.elevated = false;
@@ -4528,11 +4800,13 @@ export class TempleSetpiece {
     shake(0.46 * TUNE.shake);
 
     if (this.roofL && this.roofR && this.wingW && this.wingE) {
+      // Split & crack the double-eave roof outward onto the blazing hall timber frame (floorY = 3.1m) so the burning
+      // hall silhouette stays tall & sinks frame-by-frame during the 2.0..4.5s liftoff instead of vanishing in 1 frame!
       this.fallChunks.push(
-        { obj: this.roofL, vel: V3(-2.1, 0.9, 2.2), rotVel: V3(1.15, -0.25, 0.72), floorY: 0.35, done: false, scars: [-5.2, -10.6] },
-        { obj: this.roofR, vel: V3( 2.2, 0.9, 2.1), rotVel: V3(1.20,  0.25, -0.75), floorY: 0.35, done: false, scars: [ 5.4, -10.4] },
-        { obj: this.wingW, vel: V3(-1.6, 0.3, 1.4), rotVel: V3(0.95,  0.15, 0.55), floorY: 0.10, done: false },
-        { obj: this.wingE, vel: V3( 1.6, 0.3, 1.4), rotVel: V3(0.95, -0.15, -0.55), floorY: 0.10, done: false },
+        { obj: this.roofL, vel: V3(-1.35, 0.55, 0.35), rotVel: V3(0.32, -0.14,  0.42), floorY: 3.10, done: false, scars: [-5.2, -10.6] },
+        { obj: this.roofR, vel: V3( 1.40, 0.55, 0.35), rotVel: V3(0.34,  0.14, -0.44), floorY: 3.10, done: false, scars: [ 5.4, -10.4] },
+        { obj: this.wingW, vel: V3(-0.45, 0.15, 0.15), rotVel: V3(0.14,  0.06,  0.18), floorY: 0.65, done: false },
+        { obj: this.wingE, vel: V3( 0.45, 0.15, 0.15), rotVel: V3(0.14, -0.06, -0.18), floorY: 0.65, done: false },
       );
     }
     for (let i = 0; i < this.hallPieces.length; i++) {
@@ -4629,6 +4903,7 @@ export class TempleSetpiece {
   }
 
   qteHudState(): SetpieceQteHudState | null {
+    if (this.t2Runner.active) return this.t2Runner.qteHudState();
     return this.shiftActive && this.qte?.active ? this.qte.hudState() : null;
   }
 
@@ -4637,6 +4912,33 @@ export class TempleSetpiece {
   }
 
   update(realDt: number, skipPressed: boolean, qteInput?: SetpieceQteInputSnap) {
+    if (this.t2Runner.active) {
+      const prevT = this.t2Runner.shiftT;
+      this.t2Runner.step(realDt, qteInput);
+      const dtEff = Math.max(0.001, this.t2Runner.shiftT - prevT);
+      const wasShifted = this.shifted;
+      this.shiftT = this.t2Runner.shiftT;
+      this.shiftActive = this.t2Runner.active;
+      this.shifted = this.t2Runner.shifted;
+      this.elevated = this.t2Runner.shifted;
+      if (!wasShifted && this.shifted) {
+        this.p2BoltTimer = 4.2;
+      }
+      if (this.t2Runner.pendingCameraCut) {
+        this.pendingCameraCut = true;
+        this.t2Runner.pendingCameraCut = false;
+      }
+      this.lightning.update(dtEff);
+      this.volClouds.update(dtEff);
+      const useVolNow = this.volClouds.isVolumetricActive();
+      this.clouds.group.visible = false;
+      this.skyCards.group.visible = !this.cloudsForcedOff && !this.descended;
+      this.skyCards.setLowFallback(!useVolNow && !this.cloudsForcedOff && !this.descended, this.volClouds.cfg.mode > 0.5, this.volClouds.cfg.mode > 1.5);
+      this.skyCards.setSkyMood(this.volClouds.cfg.skyMood);
+      const cardBaseY = this.volClouds.cfg.mode > 1.5 ? -36.0 : (this.volClouds.cfg.mode > 0.5 ? -8.0 : -this.riseDist * 0.92);
+      this.skyCards.update(dtEff, cardBaseY, this.volClouds.cfg.punchAmt, worldCamera.position);
+      return;
+    }
     // Shared single clock: when QTE chain is active during the ascent, EVERYTHING (camera spline, CineLens,
     // clouds, wildfire sea, smoke, sparks, lightning, debris & hero actions) slows to 0.15x / freezes 0.06s in unison!
     let dt = realDt;
@@ -4698,7 +5000,7 @@ export class TempleSetpiece {
           0.020 * p1W + 0.09 * clW + 0.13 * topW,
         ],
       });
-      // Stage-edge mist dissolve appears smoothly once above the clouds (Hold & Phase 2)
+      // Stage-edge mist dissolve appears smoothly once above the clouds (dissolves the Clifftop Altar edge organically into the moonlit cloud sea!)
       const mistAmt = this.descended ? 0 : (this.elevated ? 1.0 : smooth((sm - 1.35) / 0.65));
       this.stageEdgeMist.visible = mistAmt > 0.02;
       if (this.stageEdgeMist.visible) {
@@ -5630,6 +5932,7 @@ export class TempleSetpiece {
     }
 
     if (this.shiftActive) {
+      if (this.t2Runner.active) return this.t2Runner.camPose(normal);
       const t = this.shiftT;
       this.cineShot.setTime(t);
       return this.cineShot.camPose(normal, (cam, ct) => {
@@ -5686,7 +5989,7 @@ export class TempleSetpiece {
   triggerP2CloudBolt(tx = -10.5, tz = -22.0) {
     const ty = CLOUD_TOP_SETTLE_Y - 1.2;
     this.clouds.pulseAt(tx, tz);
-    this.volClouds.flashAt(tx, CLOUD_TOP_SETTLE_Y + 0.6, tz, 4.2, 22.0, 0.34);
+    this.volClouds.flashAt(tx, CLOUD_TOP_SETTLE_Y + 0.6, tz, 1.45, 14.0, 0.24);
     this.fireSea.igniteAt(tx * 2.8, tz * 4.2, 16.0);
     if (this.p2FlashT <= 0) this.p2BaseExp = GRADE.exposure;
     GRADE.exposure = this.p2BaseExp * 1.18;
@@ -5720,19 +6023,24 @@ export class TempleSetpiece {
 
   /** QA helper: pause/hold shift timeline at a specific timestamp (or resume with null) for clean multi-tier comparison. */
   freezeShiftAt(t: number | null) {
-    const prevT = this.shiftT;
     this.frozenShiftT = t;
-    if (t != null) {
-      if (!this.shiftActive) {
-        this.shifted = false;
-        this.descended = false;
-        this.elevated = false;
-        this.startShift();
-      }
-      if (Math.abs(t - prevT) > 0.20) this.pendingCameraCut = true;
-      this.shiftT = t;
-      this.update(0.001, false);
+    this.t2Runner.freezeAt(t, this.qteMode);
+    this.shiftActive = this.t2Runner.active;
+    this.shiftT = this.t2Runner.shiftT;
+    this.shifted = this.t2Runner.shifted;
+    this.elevated = this.t2Runner.shifted;
+    if (this.t2Runner.pendingCameraCut) {
+      this.pendingCameraCut = true;
+      this.t2Runner.pendingCameraCut = false;
     }
+    this.volClouds.update(0.001);
+    const useVolNow = this.volClouds.isVolumetricActive();
+    this.clouds.group.visible = false;
+    this.skyCards.group.visible = !this.cloudsForcedOff && !this.descended;
+    this.skyCards.setLowFallback(!useVolNow && !this.cloudsForcedOff && !this.descended, this.volClouds.cfg.mode > 0.5, this.volClouds.cfg.mode > 1.5);
+    this.skyCards.setSkyMood(this.volClouds.cfg.skyMood);
+    const cardBaseY = this.volClouds.cfg.mode > 1.5 ? -36.0 : (this.volClouds.cfg.mode > 0.5 ? -8.0 : -this.riseDist * 0.92);
+    this.skyCards.update(0.001, cardBaseY, this.volClouds.cfg.punchAmt, worldCamera.position);
   }
 
   private frozenShiftT: number | null = null;
@@ -5832,13 +6140,16 @@ export class TempleSetpiece {
     const valleyEl = Math.atan2(farY - worldCamera.position.y, 160.0);
     const valHorNdc = Math.tan(valleyEl - camPitch) / Math.max(1e-4, tanHalf);
     const valleyHorPct = +(((valHorNdc + 1) * 0.5) * 100).toFixed(1);
-    return {
+    const base = {
       introActive: this.introActive,
       introT: +this.introT.toFixed(2),
       shiftActive: this.shiftActive,
       shifted: this.shifted,
       shiftT: +this.shiftT.toFixed(2),
       riseDist: +this.riseDist.toFixed(2),
+      platformY: +this.riseDist.toFixed(2),
+      cameraY: +(this.riseDist + worldCamera.position.y).toFixed(2),
+      cameraLocalY: +worldCamera.position.y.toFixed(2),
       elevated: this.elevated,
       descentActive: this.descentActive,
       descended: this.descended,
@@ -5866,9 +6177,13 @@ export class TempleSetpiece {
         +this.bellGroup.position.z.toFixed(2),
       ],
     };
+    return this.t2Runner.active || this.t2Runner.shifted
+      ? { ...base, ...this.t2Runner.measureState() }
+      : { ...base, branch: this.t2Runner.chosenBranch, activeZone: 1 };
   }
 
   dispose() {
+    this.t2Runner.dispose();
     this.cineShot.stop();
     this.hideMidAscentVisuals();
     this.qte?.dispose();
@@ -5901,6 +6216,9 @@ export class TempleSetpiece {
     this.rushFx.dispose();
     this.fireSea.dispose();
     this.fieldSmoke.dispose();
+    this.hallSmoke.dispose();
+    this.hallFireTex?.dispose();
+    this.hallFireTex = null;
     this.fieldSparks.dispose();
     this.burnWood.dispose();
     this.bellSolid.on = false;
