@@ -48,16 +48,23 @@ const smooth = (t: number) => {
   return c * c * (3 - 2 * c);
 };
 
-// ------------------------------------------------------------------ Beat 4 Exact Timeline (matches templeT2Runner Shot 6A)
-export const B4_START = 12.38;         // Shi Lei runs in (2 strides)
-export const B4_CROUCH_START = 12.76;  // 0.38s run-up -> 0.17s deep crouch anticipation (hipDrop >= 0.30m, knees >= 90 deg)
-export const B4_LEAP_START = 12.93;    // 0.62s true parabolic leap (knees tucked >= 100 deg at apex, torso arch -> curl chop)
+// ------------------------------------------------------------------ Beat 4 Exact Timeline (matches templeT2Runner Shot 6A — ~30% faster tempo, identical approved shapes!)
+export const B4_START = 12.72;         // Shi Lei runs in (2 explosive strides from +3.55 -> +1.26)
+export const B4_CROUCH_START = 12.95;  // 0.23s run-up -> 0.10s deep crouch anticipation (hipDrop >= 0.30m, knees >= 90 deg)
+export const B4_LEAP_START = 13.05;    // 0.50s true parabolic leap (knees tucked >= 100 deg at apex, torso arch -> curl chop)
 export const B4_CONTACT = 13.55;       // Exact contact frame (matches temple_clash_mash QTE trigger at 13.55s!)
-export const B4_HITSTOP_SIM = 0.030;   // 0.030s sim @ 0.30x slowScale = 0.10s real = 3.0 frames @ 30fps (zero freeze-gate false positive!)
-export const B4_CLASH_END = 13.825;    // End of 5x clash struggle (captures Mash 5 peak cleanly before explosive deflect!)
-export const B4_KNEEL_AT = 14.12;      // End of 2.4m flight/skid -> single right knee hits flagstones + halberd head planted
-export const B4_RISE_START = 14.24;    // Begin 0.41s head-first push-up leaning on planted halberd
+export const B4_HITSTOP_SIM = 0.045;   // 0.045s sim @ 0.50x slowScale = 0.09s real = 2.7 frames @ 30fps
+export const B4_CLASH_END = 13.855;    // End of 5x clash struggle (~0.55s real at 0.50x slowmo, 5 mashes ~0.10s each!)
+export const B4_KNEEL_AT = 14.08;      // End of 2.4m flight/skid (~0.225s, ~25% faster) -> single right knee + halberd plant
+export const B4_RISE_START = 14.18;    // Begin head-first push-up leaning on planted halberd (~0.32s to erect)
 export const B4_END = 14.65;           // Hand off seamlessly to Shot 6B Freeze Frame (T_FREEZE_START = 14.65s)
+
+const B4_REACT_START = 12.95;
+const B4_REACT_END = 13.25;
+const B4_HERO_STEP_START = 13.94;
+const B4_HERO_STEP_END = 14.24;
+const B4_MISS_STAG_END = 14.08;
+const B4_MISS_REC_END = 14.48;
 
 /** Declarative contact record for Temple Beat 4 blade-vs-halberd clash. */
 export const TEMPLE_BEAT4_CONTACT: FightContactRecord = {
@@ -297,38 +304,36 @@ export class TempleBeat4Choreo {
     let bAirborne = false;
 
     // ---- HERO ROOT TRAJECTORY ----
-    if (t < B4_CROUCH_START) {
-      // Settle into alert forward stance watching Shi Lei charge in
-      const u = clamp01((t - B4_START) / 0.24);
-      const s = smooth(u);
-      hx = lerp(-1.92, HERO_PRE_X, s);
-      hz = lerp(0.32, HERO_PRE_Z, s);
-      hSpeed = u < 1 ? 1.1 : 0;
-    } else if (t < B4_LEAP_START + 0.34) {
-      // Step 3: THE MOMENT he crouches & launches (12.76..13.27, ~0.35s reaction!), left foot steps back half a step!
-      const reactU = smooth(clamp01((t - (B4_CROUCH_START + 0.08)) / 0.36));
+    if (t < B4_REACT_START) {
+      // Planted alert stance watching Shi Lei's 2-stride run-up
+      hx = HERO_PRE_X;
+      hz = HERO_PRE_Z;
+      hSpeed = 0;
+    } else if (t < B4_REACT_END) {
+      // Fast 0.30s step-back reaction as Shi Lei crouches & launches!
+      const reactU = smooth(clamp01((t - B4_REACT_START) / (B4_REACT_END - B4_REACT_START)));
       hx = lerp(HERO_PRE_X, HERO_GUARD_X, reactU);
       hz = lerp(HERO_PRE_Z, HERO_GUARD_Z, reactU);
-      hSpeed = reactU > 0.02 && reactU < 0.98 ? 0.9 : 0;
+      hSpeed = reactU > 0.02 && reactU < 0.98 ? 1.0 : 0;
     } else if (t < B4_CONTACT) {
       hx = HERO_GUARD_X;
       hz = HERO_GUARD_Z;
       hSpeed = 0;
     } else if (t < B4_CLASH_END) {
-      // Heavy impact absorption: crisp 0.14m backward skid finishes by 13.615, then planted ROCK-SOLID!
+      // Heavy impact absorption: crisp 0.14m backward skid, then planted ROCK-SOLID!
       const skidU = cState.inHitstop ? 0 : smooth(clamp01((t - (B4_CONTACT + B4_HITSTOP_SIM)) / 0.032));
       hx = lerp(HERO_GUARD_X, HERO_SKID_X, skidU);
       hz = lerp(HERO_GUARD_Z, HERO_SKID_Z, skidU);
       hSpeed = 0;
-    } else if (t < 13.94) {
+    } else if (t < B4_HERO_STEP_START) {
       hx = HERO_SKID_X;
       hz = HERO_SKID_Z;
       hSpeed = 0;
-    } else if (t < 14.28) {
-      const u = smooth(clamp01((t - 13.94) / 0.34));
+    } else if (t < B4_HERO_STEP_END) {
+      const u = smooth(clamp01((t - B4_HERO_STEP_START) / (B4_HERO_STEP_END - B4_HERO_STEP_START)));
       hx = lerp(HERO_SKID_X, HERO_STAND_X, u);
       hz = lerp(HERO_SKID_Z, HERO_STAND_Z, u);
-      hSpeed = 1.6;
+      hSpeed = 1.8;
     } else {
       hx = HERO_STAND_X;
       hz = HERO_STAND_Z;
@@ -388,21 +393,21 @@ export class TempleBeat4Choreo {
       }
     } else {
       // Miss path: ~1.55m stagger back, stays standing (no kneel!), recovers smoothly
-      if (t < 14.12) {
-        const u = clamp01((t - B4_CLASH_END) / 0.32);
+      if (t < B4_MISS_STAG_END) {
+        const u = clamp01((t - B4_CLASH_END) / (B4_MISS_STAG_END - B4_CLASH_END));
         const s = 1 - Math.pow(1 - u, 2.2);
         bx = lerp(BOSS_LAND_X, BOSS_MISS_BACK_X, s);
         bz = lerp(BOSS_LAND_Z, BOSS_MISS_BACK_Z, s);
-        bSpeed = 4.6 * (1 - u);
+        bSpeed = 5.4 * (1 - u);
         if (!instant && u >= 0.55 && !(this.skidDustMask & 4)) {
           this.skidDustMask |= 4;
           dustBlocks(new THREE.Vector3(bx, 0.06, bz), 8);
         }
-      } else if (t < 14.56) {
-        const u = smooth(clamp01((t - 14.12) / 0.44));
+      } else if (t < B4_MISS_REC_END) {
+        const u = smooth(clamp01((t - B4_MISS_STAG_END) / (B4_MISS_REC_END - B4_MISS_STAG_END)));
         bx = lerp(BOSS_MISS_BACK_X, BOSS_KNEEL_X, u);
         bz = lerp(BOSS_MISS_BACK_Z, BOSS_KNEEL_Z, u);
-        bSpeed = 2.6;
+        bSpeed = 3.2;
       } else {
         bx = BOSS_KNEEL_X;
         bz = BOSS_KNEEL_Z;
@@ -431,7 +436,7 @@ export class TempleBeat4Choreo {
     this.buildBossBodyPose(boss, t, cState, clashMashCount, clashMashAge, realT, isMissPath, bSpeed);
 
     // 3. Apply via CineActorController
-    const heroPlantedTight = (t >= B4_CONTACT + B4_HITSTOP_SIM + 0.032 && t < 13.94) || t >= 14.28;
+    const heroPlantedTight = (t >= B4_CONTACT + B4_HITSTOP_SIM + 0.032 && t < B4_HERO_STEP_START) || t >= B4_HERO_STEP_END;
     const bossPlantedTight = (t >= B4_CONTACT && t < B4_CLASH_END);
     heroCtrl.apply(hero, t < B4_CONTACT ? 'b4_h_guard' : t < B4_CLASH_END ? 'b4_h_clash' : 'b4_h_deflect', this.heroWork, t, {
       blendDur: (cState.inHitstop || heroPlantedTight) ? 0.001 : 0.045,
@@ -491,23 +496,16 @@ export class TempleBeat4Choreo {
   ) {
     const p = this.heroWork;
 
-    // 12.38..12.84: Watching Shi Lei charge in — low alert stance (76_04 guard base) with live weight transfer
-    if (t < B4_CROUCH_START + 0.08) {
-      const u = clamp01((t - B4_START) / 0.24);
-      if (u < 0.85) {
-        sampleZeroSlipSprint(hero, 23.6 + u * 0.4, 1.8, { strideM: 1.55, duty: 0.36, curv: 0 }, p);
-        p.yaw = FACE_BOSS_YAW;
-        this.heroFootLock.reset();
-        return;
-      }
+    // 12.72..12.95: Watching Shi Lei charge in — upright alert stance with live weight transfer (hipDrop <= 0.11m!)
+    if (t < B4_REACT_START) {
       const sway = Math.sin(t * 9.5);
       sampleCineTrack(hero, {
         keys: [{
           t: 0,
           pose: {
             ground: {
-              hipDrop: 0.12 + sway * 0.015,
-              hipZ: 0.03 + sway * 0.02,
+              hipDrop: 0.095 + sway * 0.012,
+              hipZ: 0.02 + sway * 0.02,
               footLZ: 0.24, footRZ: -0.22,
               splayL: 0.14, splayR: -0.14,
             },
@@ -522,31 +520,27 @@ export class TempleBeat4Choreo {
         }],
       }, 0, p);
       p.yaw = FACE_BOSS_YAW;
-      this.heroFootLock.reset();
+      this.heroFootLock.apply(hero, p, true, true, { splayL: 0.14, splayR: -0.14 });
       return;
     }
 
-    // 12.84..13.55: STEP 3 — Active reaction (0.36s step-back + hip sink 0.16m + overhead guard from 76_04 & 02_07)
-    // followed by living anticipation (weight shift + breathing + tracking Shi Lei's descent — ZERO freeze!)
+    // 12.95..13.55: Active reaction (step-back + overhead guard hoist, upright until final pre-impact brace!)
     if (t < B4_CONTACT) {
-      const reactRaw = clamp01((t - (B4_CROUCH_START + 0.08)) / 0.36); // 12.84..13.20 (0.36s!)
+      const reactRaw = clamp01((t - B4_REACT_START) / (B4_REACT_END - B4_REACT_START));
       const reactU = smooth(reactRaw);
-      const waitU = clamp01((t - 13.20) / (B4_CONTACT - 13.20));       // 13.20..13.55 (0.35s!)
+      const waitU = clamp01((t - B4_REACT_END) / (B4_CONTACT - B4_REACT_END));
 
-      // Left foot lifts & steps back half a step during reactRaw in (0..1)!
       const liftL = reactRaw > 0.02 && reactRaw < 0.98 ? Math.sin(reactRaw * Math.PI) * 0.12 : 0;
-      // Weight shift + chest breath during wait frames so she NEVER freezes!
-      const shiftOsc = Math.sin(waitU * Math.PI * 2.2) * 0.042 + Math.sin(realT * 6.5) * 0.012;
+      const shiftOsc = Math.sin(waitU * Math.PI * 2.2) * 0.036 + Math.sin(realT * 6.5) * 0.010;
       const breathOsc = Math.sin(realT * 5.2);
-      const braceDip = smooth(clamp01((waitU - 0.65) / 0.35)) * 0.06;
+      const braceDip = smooth(clamp01((waitU - 0.72) / 0.28)) * 0.16;
 
-      // Hip drops 0.16m during reaction (0.12 -> 0.28m) and breathes/braces while waiting!
-      const hipDrop = lerp(0.12, 0.28, reactU) + breathOsc * 0.016 + braceDip;
-      const hipZ = lerp(0.03, -0.02, reactU) + shiftOsc;
-      const footLZ = lerp(0.24, -0.34, reactU); // Left foot steps BACK behind her!
-      const footRZ = lerp(-0.22, 0.32, reactU); // Right foot anchors forward!
+      // Keep upright <= 0.11m while hoisting guard, dipping into impact brace right before contact!
+      const hipDrop = lerp(0.085, 0.100, reactU) + breathOsc * 0.006 + braceDip;
+      const hipZ = lerp(0.02, -0.01, reactU) + shiftOsc;
+      const footLZ = lerp(0.24, -0.32, reactU);
+      const footRZ = lerp(-0.22, 0.30, reactU);
 
-      // Blend upper torso angle toward 76_04 / 02_07 guard + track boss elevation with neck/head!
       const lookUp = -0.18 - bossY * 0.38 - waitU * 0.14;
       const spinePitch = lerp(0.10, 0.14, reactU) - waitU * 0.08 + breathOsc * 0.035;
       const spineYaw = lerp(-0.10, -0.22, reactU) + Math.sin(waitU * Math.PI * 2.0) * 0.10;
@@ -562,11 +556,11 @@ export class TempleBeat4Choreo {
               footLZ,
               footRZ,
               liftL,
-              splayL: lerp(0.14, 0.20, reactU),
-              splayR: lerp(-0.14, -0.20, reactU),
+              splayL: lerp(0.14, 0.18, reactU),
+              splayR: lerp(-0.14, -0.18, reactU),
             },
             rot: {
-              hips: [lerp(0.04, 0.08, reactU), lerp(-0.12, -0.20, reactU) + shiftOsc * 1.4, 0],
+              hips: [lerp(0.04, 0.06, reactU), lerp(-0.12, -0.18, reactU) + shiftOsc * 1.2, 0],
               spine: [spinePitch, spineYaw, Math.sin(waitU * Math.PI * 2.5) * 0.04],
               chest: [chestPitch, spineYaw * 0.7, 0],
               neck: [lookUp * 0.45, -spineYaw * 0.55, 0],
@@ -576,9 +570,8 @@ export class TempleBeat4Choreo {
         }],
       }, 0, p);
       p.yaw = FACE_BOSS_YAW;
-      // Only lock feet once step-back lands (after reactRaw >= 1) — wait, keep subtle weight shift active without sliding soles!
       if (reactRaw >= 0.98) {
-        this.heroFootLock.apply(hero, p, true, true, { splayL: 0.20, splayR: -0.20 });
+        this.heroFootLock.apply(hero, p, true, true, { splayL: 0.18, splayR: -0.18 });
       } else {
         this.heroFootLock.reset();
       }
@@ -671,30 +664,30 @@ export class TempleBeat4Choreo {
       return;
     }
 
-    // 13.80..14.65: Explosive waist-driven deflect -> 1 step to heroStand -> rock-solid ready for Freeze Frame!
+    // 13.855..14.65: Explosive waist-driven deflect -> 1 step to heroStand -> rock-solid ready for Freeze Frame!
     const defU = clamp01((t - B4_CLASH_END) / (B4_END - B4_CLASH_END));
     sampleCineTrack(hero, HERO_B4_UPPER_DEFLECT, defU, p);
 
-    if (t < 13.94) {
+    if (t < B4_HERO_STEP_START) {
       sampleCineTrack(hero, {
         keys: [{
           t: 0,
           pose: {
-            ground: { hipDrop: 0.16, hipZ: 0.02, footLZ: -0.34, footRZ: 0.34, splayL: 0.05, splayR: -0.05 },
+            ground: { hipDrop: 0.12, hipZ: 0.02, footLZ: -0.32, footRZ: 0.32, splayL: 0.05, splayR: -0.05 },
             rot: { hips: [0.04, 0, 0] },
           },
         }],
       }, 0, this.scratchPose);
       this.copyLowerBody(p, this.scratchPose);
       this.heroFootLock.apply(hero, p, true, true, { splayL: 0.05, splayR: -0.05 });
-    } else if (t < 14.28) {
-      const stepU = smooth(clamp01((t - 13.94) / 0.34));
+    } else if (t < B4_HERO_STEP_END) {
+      const stepU = smooth(clamp01((t - B4_HERO_STEP_START) / (B4_HERO_STEP_END - B4_HERO_STEP_START)));
       const liftR = Math.sin(stepU * Math.PI) * 0.14;
       sampleCineTrack(hero, {
         keys: [{
           t: 0,
           pose: {
-            ground: { hipDrop: lerp(0.16, 0.14, stepU), hipZ: lerp(0.02, 0.04, stepU), footLZ: lerp(-0.34, 0.30, stepU), footRZ: lerp(0.34, -0.28, stepU), liftR, splayL: 0.16, splayR: -0.16 },
+            ground: { hipDrop: lerp(0.12, 0.11, stepU), hipZ: lerp(0.02, 0.04, stepU), footLZ: lerp(-0.32, 0.30, stepU), footRZ: lerp(0.32, -0.28, stepU), liftR, splayL: 0.16, splayR: -0.16 },
             rot: { hips: [0.04, lerp(0, 0.16, stepU), 0] },
           },
         }],
@@ -706,7 +699,7 @@ export class TempleBeat4Choreo {
         keys: [{
           t: 0,
           pose: {
-            ground: { hipDrop: 0.14, hipZ: 0.04, footLZ: 0.30, footRZ: -0.28, splayL: 0.16, splayR: -0.16 },
+            ground: { hipDrop: 0.11, hipZ: 0.04, footLZ: 0.30, footRZ: -0.28, splayL: 0.16, splayR: -0.16 },
             rot: { hips: [0.04, 0.16, 0] },
           },
         }],
@@ -1076,10 +1069,10 @@ export class TempleBeat4Choreo {
         return;
       }
 
-      // 14.24..14.65: Head lifts FIRST, then pushes himself up leaning on the planted halberd!
-      const riseU = clamp01((t - B4_RISE_START) / (B4_END - B4_RISE_START));
-      const headLeadU = smooth(clamp01(riseU / 0.32));
-      const bodyRiseU = smooth(clamp01((riseU - 0.14) / 0.86));
+      // 14.18..14.65: Head lifts FIRST, then pushes himself up leaning on the planted halberd (~0.32s fast rise -> poised settle)!
+      const riseU = clamp01((t - B4_RISE_START) / 0.34);
+      const headLeadU = smooth(clamp01(riseU / 0.30));
+      const bodyRiseU = smooth(clamp01((riseU - 0.12) / 0.88));
       const hipDrop = lerp(0.42, 0.10, bodyRiseU);
 
       sampleCineTrack(boss, {
@@ -1109,8 +1102,8 @@ export class TempleBeat4Choreo {
     }
 
     // MISS PATH: 1.55m stagger WITHOUT kneeling -> recovers inside frame
-    if (t < 14.12) {
-      const u = clamp01((t - B4_CLASH_END) / 0.32);
+    if (t < B4_MISS_STAG_END) {
+      const u = clamp01((t - B4_CLASH_END) / (B4_MISS_STAG_END - B4_CLASH_END));
       const stagK = Math.sin(u * Math.PI);
       sampleCineTrack(boss, {
         keys: [{
@@ -1129,9 +1122,9 @@ export class TempleBeat4Choreo {
       applyWeightedHitOverlay(p, t - B4_CLASH_END, 0.65);
       p.yaw = FACE_HERO_YAW;
       this.bossFootLock.reset();
-    } else if (t < 14.56) {
-      const u = clamp01((t - 14.12) / 0.44);
-      sampleZeroSlipSprint(boss, 15.0 + u * 1.4, 3.0, { strideM: 1.65, duty: 0.38, curv: 0 }, p);
+    } else if (t < B4_MISS_REC_END) {
+      const u = clamp01((t - B4_MISS_STAG_END) / (B4_MISS_REC_END - B4_MISS_STAG_END));
+      sampleZeroSlipSprint(boss, 15.0 + u * 1.4, 3.2, { strideM: 1.65, duty: 0.38, curv: 0 }, p);
       p.yaw = FACE_HERO_YAW;
       this.bossFootLock.reset();
     } else {
@@ -1169,28 +1162,23 @@ export class TempleBeat4Choreo {
     const bossPoleL = new THREE.Vector3(0.32, -0.64, 0.72).normalize();
 
     // ==================== 1. LIU BAI (HERO) WEAPON & HANDS ====================
-    if (t < B4_CROUCH_START + 0.08) {
+    if (t < B4_REACT_START) {
       // Alert low-forward guard watching him run in
-      const u = clamp01((t - B4_START) / 0.24);
-      if (u >= 0.80) {
-        const w = smooth((u - 0.80) / 0.20);
-        const hPos = hero.root.position;
-        const bob = Math.sin(realT * 6.5) * 0.03;
-        const readyPt = new THREE.Vector3(hPos.x + 0.60, 1.06 + bob, hPos.z + 0.05);
-        const bladeAxis = new THREE.Vector3(0.54, 0.24, -0.80).normalize();
-        placeWeaponPointAtWorld(hero, WEAPON_ANCHORS.liubaiBladeMid, readyPt, bladeAxis, {
-          elbowPoleWorld: heroPoleR,
-          upHintWorld: new THREE.Vector3(0.25, 0.96, 0.1),
-          offhandAnchor: WEAPON_ANCHORS.liubaiBladeBrace,
-          offhandPoleWorld: heroPoleL,
-          weight: w,
-        });
-      }
+      const hPos = hero.root.position;
+      const bob = Math.sin(realT * 6.5) * 0.03;
+      const readyPt = new THREE.Vector3(hPos.x + 0.60, 1.06 + bob, hPos.z + 0.05);
+      const bladeAxis = new THREE.Vector3(0.54, 0.24, -0.80).normalize();
+      placeWeaponPointAtWorld(hero, WEAPON_ANCHORS.liubaiBladeMid, readyPt, bladeAxis, {
+        elbowPoleWorld: heroPoleR,
+        upHintWorld: new THREE.Vector3(0.25, 0.96, 0.1),
+        offhandAnchor: WEAPON_ANCHORS.liubaiBladeBrace,
+        offhandPoleWorld: heroPoleL,
+        weight: 1.0,
+      });
     } else if (t < B4_CONTACT) {
-      // STEP 3: Fast 0.36s hoist overhead (blade horizontal/angled edge-UP, left palm bracing spine, BOTH hands above head!)
-      // then active tracking of Shi Lei's descending halberd arc!
-      const reactU = smooth(clamp01((t - (B4_CROUCH_START + 0.08)) / 0.36)); // 12.84..13.20
-      const waitU = clamp01((t - 13.20) / (B4_CONTACT - 13.20));            // 13.20..13.55
+      // Fast 0.30s hoist overhead (blade horizontal/angled edge-UP, left palm bracing spine, BOTH hands above head!)
+      const reactU = smooth(clamp01((t - B4_REACT_START) / (B4_REACT_END - B4_REACT_START)));
+      const waitU = clamp01((t - B4_REACT_END) / (B4_CONTACT - B4_REACT_END));
       const hPos = hero.root.position;
 
       const startPt = new THREE.Vector3(hPos.x + 0.60, 1.06, hPos.z + 0.05);
@@ -1244,22 +1232,16 @@ export class TempleBeat4Choreo {
 
     if (t < B4_CROUCH_START) {
       const u = clamp01((t - B4_START) / (B4_CROUCH_START - B4_START));
-      const ikIn = smooth(clamp01((t - B4_START) / 0.14)); // Smooth 4-frame blend-in -> eliminates 113 m/s entry snap!
       const strideBob = Math.sin(u * Math.PI * 4.0) * 0.10;
       const carryPt = new THREE.Vector3(bPos.x - 0.98, 1.44 + strideBob, bPos.z + 0.50);
       const halberdAxis = new THREE.Vector3(-0.82, 0.22 + strideBob * 0.3, 0.52).normalize();
       placeWeaponPointAtWorld(boss, WEAPON_ANCHORS.shileiHalberdClash, carryPt, halberdAxis, {
         elbowPoleWorld: bossPoleR,
         upHintWorld: new THREE.Vector3(0, 1, 0),
-        weight: ikIn,
+        weight: 1.0,
       });
-      if (ikIn > 0.05) {
-        boss.root.updateMatrixWorld(true);
-        const armL = boss.bones.armL, foreL = boss.bones.foreL, handL = boss.bones.handL, weapon = boss.bones.weapon;
-        if (armL && foreL && handL && weapon) {
-          lockOffhandToWeapon(boss, { bone: 'weapon', local: [0, 0, 0.44] }, bossPoleL, { weight: ikIn, alignHandToWeapon: true });
-        }
-      }
+      boss.root.updateMatrixWorld(true);
+      lockBossTwoHandShaft(boss, bossPoleL, 0.44);
       return;
     }
 

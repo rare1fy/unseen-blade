@@ -58,8 +58,9 @@ import { cue, bindSetpieceAudioClock, syncSetpieceAudioEpoch } from '../../audio
 import { audio } from '../../audio/audio';
 import { saySetpieceVoice } from '../../audio/voice';
 import { TUNE } from './tune';
-import { TempleBeat4Choreo, getTempleBeat4ClashPoint } from './templeBeat4Choreo';
-import { measureFightGateFrame, type FightGateFrameSample } from './fightChoreo';
+import { TempleBeat4Choreo, getTempleBeat4ClashPoint, B4_START, B4_CONTACT, B4_CLASH_END } from './templeBeat4Choreo';
+import { TempleFastFight, type FastFightFrameInfo } from './templeFastFight';
+import { WEAPON_ANCHORS, getWeaponAnchorWorld, measureFightGateFrame, type FightGateFrameSample } from './fightChoreo';
 
 export type TempleBranchChoice = 'left' | 'right';
 
@@ -993,6 +994,9 @@ export class TempleT2Runner {
   private heroWork: CinePose = createZeroPose();
   private bossWork: CinePose = createZeroPose();
   private beat4 = new TempleBeat4Choreo();
+  private fastFight = new TempleFastFight();
+  private beat1Missed = false;
+  private lastFastInfo: FastFightFrameInfo | null = null;
   private savedBloomThreshold: number | null = null;
 
   active = false;
@@ -1559,43 +1563,44 @@ export class TempleT2Runner {
   private evalChaseCamFrame(t: number): { base: [number, number, number]; look: [number, number, number]; fov: number } {
     const sk = this.slowCamK;
 
-    // Shot 0 (0.00..2.00s): 3.5m behind Hero's left shoulder, low; generous headroom (>15%), Hero foreground-right, Shi Lei 8m away, burning hall behind!
+    // Shot 0 (0.00..2.00s): Behind Hero's left shoulder looking North toward burning Main Hall — both close-quarters fighters + burning hall cleanly framed!
     if (t < T_LIFTOFF) {
       const u = smooth(t / T_LIFTOFF);
       return {
-        base: [lerp(-3.95, -4.10, u), lerp(1.38, 1.44, u), lerp(6.65, 6.85, u)],
-        look: [lerp(-0.05, 0.05, u), lerp(1.46, 1.75, u), lerp(-3.2, -4.4, u)],
-        fov: lerp(48, 52, u),
+        base: [lerp(-4.35, -4.55, u), lerp(1.52, 1.56, u), lerp(5.95, 6.25, u)],
+        look: [lerp(-0.55, -0.65, u), lerp(1.38, 1.55, u), lerp(0.50, -1.80, u)],
+        fov: lerp(50, 52, u),
       };
     }
 
-    // Shot 1A (2.00..2.98s): UNCHANGED — burning hall roof ridge sinks frame-by-frame cleanly out of frame!
+    // Shot 1A (2.00..2.98s): Outside SW rim, burning hall roof sinks frame-by-frame while Hero sprints in & clashes #3!
     if (t < 2.98) {
-      const u = smooth((t - T_LIFTOFF) / (T_SHOT3_START - T_LIFTOFF));
+      const u = smooth((t - T_LIFTOFF) / (2.98 - T_LIFTOFF));
       return {
-        base: [lerp(-5.35, -4.85, u), lerp(1.52, 1.46, u), lerp(6.25, 5.85, u)],
-        look: [lerp(-0.05, 0.75, u), lerp(1.42, 1.05, u), lerp(-4.8, -6.5, u)],
-        fov: lerp(48, 47, u) - sk * 1.5,
+        base: [lerp(-5.15, -4.65, u), lerp(1.52, 1.44, u), lerp(6.15, 5.55, u)],
+        look: [lerp(-0.15, 0.15, u), lerp(1.36, 1.15, u), lerp(-2.20, -3.60, u)],
+        fov: lerp(49, 48, u) - sk * 1.2,
       };
     }
 
-    // Shot 1B (2.98..3.78s): South waist-high front-3/4 looking NORTH toward sinking burning Main Hall — BOTH Hero & Shi Lei 100% in frame (>=6% margins), Shi Lei's halberd sweeps visibly across above Hero's ducking head!
+    // Shot 1B (2.98..3.78s): South waist-high front-3/4 close-up looking NORTH toward sinking Main Hall — Hero slides visibly IN FRONT of Shi Lei while his halberd sweeps over her head!
     if (t < 3.78) {
       const u = smooth((t - 2.98) / 0.80);
+      const missShiftX = this.beat1Missed ? -0.65 * smooth(clamp01((t - 3.22) / 0.35)) : 0;
       return {
-        base: [lerp(0.32, 0.48, u), lerp(1.12, 1.10, u), lerp(5.55, 5.25, u)],
-        look: [lerp(0.22, 0.32, u), lerp(1.22, 1.24, u), lerp(-3.50, -3.50, u)],
-        fov: lerp(49, 47, u) - sk * 1.5,
+        base: [lerp(0.10, 0.70, u) + missShiftX, lerp(1.18, 1.15, u), lerp(4.10, 3.65, u)],
+        look: [lerp(0.15, 0.78, u) + missShiftX, lerp(1.18, 1.18, u), lerp(-1.20, -1.60, u)],
+        fov: lerp(50, 49, u) - sk * 1.2,
       };
     }
 
-    // Shot 1C (3.78..4.50s): Wide separation framing (4.0..4.6s clear separation UNCHANGED!)
+    // Shot 1C (3.78..4.50s): Wide separation framing catching Clash #4 side-by-side (Hero right, Shi Lei left-center — ZERO occlusion!)
     if (t < T_SHOT3_START) {
-      const u = smooth((t - T_LIFTOFF) / (T_SHOT3_START - T_LIFTOFF));
+      const u = smooth((t - 3.78) / (T_SHOT3_START - 3.78));
       return {
-        base: [lerp(-5.35, -4.85, u), lerp(1.52, 1.46, u), lerp(6.25, 5.85, u)],
-        look: [lerp(-0.05, 0.75, u), lerp(1.42, 1.05, u), lerp(-4.8, -6.5, u)],
-        fov: lerp(48, 47, u) - sk * 1.5,
+        base: [lerp(-2.85, -2.60, u), lerp(1.52, 1.48, u), lerp(5.15, 5.05, u)],
+        look: [lerp(0.95, 1.05, u), lerp(1.26, 1.22, u), lerp(-1.05, -1.20, u)],
+        fov: lerp(51, 51, u),
       };
     }
 
@@ -1610,13 +1615,13 @@ export class TempleT2Runner {
       };
     }
 
-    // Shot 3 (6.15..7.55s): Close-up cut for Beat 2 (飞镖 ×3) — UNCHANGED!
+    // Shot 3 (6.15..7.55s): Close-up Beat 2 (飞镖 ×3) — tracks Hero running nonstop past 3 bells while Shi Lei staggers back step-by-step!
     if (t < T_SHOT3_WIDE2) {
       const u = smooth((t - T_SHOT3_CLOSE) / (T_SHOT3_WIDE2 - T_SHOT3_CLOSE));
       return {
-        base: [lerp(-2.75, -2.55, u), lerp(1.82, 1.74, u), lerp(0.25, -0.15, u)],
-        look: [lerp(3.15, 3.35, u), lerp(1.36, 1.30, u), lerp(-4.6, -5.2, u)],
-        fov: lerp(46, 45, u) - sk * 1.5,
+        base: [lerp(-2.25, -2.15, u), lerp(1.76, 1.68, u), lerp(0.85, -4.10, u)],
+        look: [lerp(2.85, 2.95, u), lerp(1.32, 1.26, u), lerp(-3.10, -7.20, u)],
+        fov: lerp(47, 46, u) - sk * 1.2,
       };
     }
 
@@ -1630,37 +1635,44 @@ export class TempleT2Runner {
       };
     }
 
-    // Shot 5 (8.50..12.00s): Waist-high front-3/4 inside 70..95m thundercloud — Hero feet >= 21% from bottom (clears 14% QTE bar!), height >= 26%, full body + blade visible on 11.8s cleave!
+    // Shot 5 (8.50..12.00s): Waist-high front-3/4 inside 70..95m thundercloud — rapid exchanges (8.5..10.2), gentle push-in keeping BOTH Hero & Shi Lei >= 10% inside edges!
     if (t < T_CLOUD_EXIT) {
       const u = smooth((t - T_CLOUD_ENTER) / (T_CLOUD_EXIT - T_CLOUD_ENTER));
+      const pushIn = smooth(clamp01((t - 10.35) / 0.45)) * (1 - smooth(clamp01((t - 11.45) / 0.35)));
       return {
-        base: [lerp(0.35, 0.45, u), lerp(0.98, 0.96, u), lerp(4.45, 4.30, u)],
-        look: [lerp(0.15, 0.22, u), lerp(1.44, 1.50, u), lerp(-1.50, -1.45, u)],
-        fov: lerp(50, 49, u) - sk * 1.5,
+        base: [
+          lerp(0.25, 0.35, u) - pushIn * 0.10,
+          lerp(1.06, 1.04, u),
+          lerp(4.65, 4.75, u) - pushIn * 0.30,
+        ],
+        look: [
+          lerp(0.20, 0.32, u) - pushIn * 0.08,
+          lerp(1.40, 1.42, u),
+          lerp(-1.20, -1.20, u),
+        ],
+        fov: lerp(52, 51, u) - pushIn * 1.2 - sk * 1.0,
       };
     }
 
     // Shot 6A (12.00..14.65s): Low side-profile above moonlit cloud sea.
-    // Beats 1..3 (t < 12.38) 100% unchanged; during Beat 4 (12.38..14.65) gently pan/open Shot 6A (no new cut!)
-    // so both Shi Lei's full leap chop AND 2.4m knockback/kneel/rise stay >= 6% inside all four edges!
+    // Smoothly frames 12.00..12.72 sprint + Clash #13 + retreat, then flows seamlessly into Beat 4 (12.72..14.65)!
     if (t < T_FREEZE_START) {
-      const u = smooth((t - T_CLOUD_EXIT) / (T_FREEZE_START - T_CLOUD_EXIT));
-      if (t < 12.38) {
-        return {
-          base: [lerp(-0.45, -1.08, u), lerp(1.16, 1.08, u), lerp(7.05, 6.15, u) - sk * 0.30],
-          look: [lerp(0.25, -0.08, u), lerp(1.56, 1.48, u), lerp(-0.8, -2.5, u)],
-          fov: lerp(47, 46, u) - sk * 2.5,
-        };
-      }
-      const b4In = smooth(clamp01((t - 12.38) / 0.28));
-      const panKnock = smooth(clamp01((t - 13.78) / 0.36));
-      const baseX = lerp(lerp(-0.45, -1.08, u), lerp(-0.22, -0.04, panKnock), b4In);
-      const baseY = lerp(lerp(1.16, 1.08, u), lerp(1.32, 1.24, panKnock), b4In);
-      const baseZ = lerp(lerp(7.05, 6.15, u) - sk * 0.30, lerp(7.55, 7.65, panKnock) - sk * 0.15, b4In);
-      const lookX = lerp(lerp(0.25, -0.08, u), lerp(-0.18, 0.10, panKnock), b4In);
-      const lookY = lerp(lerp(1.56, 1.48, u), lerp(1.58, 1.44, panKnock), b4In);
-      const lookZ = lerp(lerp(-0.8, -2.5, u), -0.65, b4In);
-      const fov = lerp(lerp(47, 46, u) - sk * 2.5, 48.0 - sk * 1.0, b4In);
+      const b4In = smooth(clamp01((t - (B4_START - 0.16)) / 0.32));
+      const panKnock = smooth(clamp01((t - 13.80) / 0.32));
+      const preU = smooth(clamp01((t - T_CLOUD_EXIT) / (B4_START - T_CLOUD_EXIT)));
+      const preBaseX = lerp(-0.35, -0.22, preU);
+      const preBaseY = lerp(1.26, 1.32, preU);
+      const preBaseZ = lerp(7.75, 7.55, preU);
+      const preLookX = lerp(-0.20, -0.18, preU);
+      const preLookY = lerp(1.52, 1.58, preU);
+      const preLookZ = -0.65;
+      const baseX = lerp(preBaseX, lerp(-0.22, -0.04, panKnock), b4In);
+      const baseY = lerp(preBaseY, lerp(1.32, 1.24, panKnock), b4In);
+      const baseZ = lerp(preBaseZ, lerp(7.55, 7.65, panKnock) - sk * 0.12, b4In);
+      const lookX = lerp(preLookX, lerp(-0.18, 0.10, panKnock), b4In);
+      const lookY = lerp(preLookY, lerp(1.58, 1.44, panKnock), b4In);
+      const lookZ = preLookZ;
+      const fov = lerp(49.0, 48.0 - sk * 1.0, b4In);
       return {
         base: [baseX, baseY, baseZ],
         look: [lookX, lookY, lookZ],
@@ -1740,6 +1752,9 @@ export class TempleT2Runner {
     this.heroCtrl.reset();
     this.bossCtrl.reset();
     this.beat4.reset();
+    this.fastFight.reset();
+    this.beat1Missed = false;
+    this.lastFastInfo = null;
     if (this.savedBloomThreshold !== null) {
       GRADE.bloomThreshold = this.savedBloomThreshold;
       this.savedBloomThreshold = null;
@@ -1758,11 +1773,11 @@ export class TempleT2Runner {
     this.host.onShiftStart?.();
     this.host.setHeroInv(35);
 
-    // 4-Beat QTE Chain (missDamage = 6 -> full miss = 100 - 6*4 = 76 HP):
-    //   1. ~3.2s Dash (tap): low slide under sweeping hall beam
-    //   2. ~6.5s Special ×3 (mash 3): shatter 3 bronze bells, each recoiling Shi Lei
-    //   3. ~11.0s Attack (hold_release): cleave vertical lightning pillar back into storm clouds
-    //   4. ~13.6s Attack ×5 (mash 5): catch Shi Lei's leaping slam & blast him back 3m onto one knee
+    // 4-Beat QTE Chain (missDamage = 6 -> full miss = 100 - 6*4 = 76 HP; slowScale 0.50..0.54 matching Baimen; real reaction >= 0.95s):
+    //   1. 3.15s Dash (tap): low slide under Shi Lei's neck-high horizontal sweep, slashing his waist
+    //   2. 6.45s Special ×3 (mash 3): run-and-throw darts shattering 3 bronze bells, each recoiling Shi Lei 1 full step
+    //   3. 10.95s Attack (hold_release): cleave vertical lightning pillar back into storm clouds
+    //   4. 13.55s Attack ×5 (mash 5): catch Shi Lei's leaping slam & blast him back onto one knee
     if (this.qte) {
       this.qte.start(
         [
@@ -1771,11 +1786,14 @@ export class TempleT2Runner {
             at: 3.15,
             btn: 'dash',
             kind: 'tap',
-            slowScale: 0.38,
-            window: 0.85,
+            slowScale: 0.54,
+            window: 0.95,
             color: 0x74d8ff,
             onHit: () => this.quickHitFx('dash'),
-            onMiss: () => this.triggerMissHurt(),
+            onMiss: () => {
+              this.beat1Missed = true;
+              this.triggerMissHurt();
+            },
           },
           {
             id: 'temple_dart_chimes',
@@ -1783,20 +1801,20 @@ export class TempleT2Runner {
             btn: 'special',
             kind: 'mash',
             mashTarget: 3,
-            slowScale: 0.34,
-            window: 1.35,
+            slowScale: 0.52,
+            window: 1.25,
             color: 0xffe478,
             onMashStep: (step) => this.onChimeDartStep(step),
             onMiss: () => this.triggerMissHurt(),
           },
           {
             id: 'temple_cleave_bolt',
-            prepAt: 10.35,
+            prepAt: 10.45,
             at: 10.95,
             btn: 'attack',
             kind: 'hold_release',
-            slowScale: 0.32,
-            window: 1.15,
+            slowScale: 0.52,
+            window: 1.05,
             color: 0xd0e4ff,
             onHit: () => this.onCleaveBoltHit(),
             onMiss: () => this.triggerMissHurt(),
@@ -1807,8 +1825,8 @@ export class TempleT2Runner {
             btn: 'attack',
             kind: 'mash',
             mashTarget: 5,
-            slowScale: 0.30,
-            window: 1.35,
+            slowScale: 0.50,
+            window: 0.95,
             color: 0xffe478,
             onMashStep: (step) => this.onClashMashStep(step),
             onMiss: () => this.triggerMissHurt(),
@@ -1816,9 +1834,9 @@ export class TempleT2Runner {
         ],
         {
           seenKey: 'temple_t2_rise_v3',
-          slowScale: 0.34,
+          slowScale: 0.52,
           hitstopDur: 0,
-          defaultWindow: 1.0,
+          defaultWindow: 0.95,
           firstWindow: 1.25,
           skipAfter: 0.45,
           missDamage: 6,
@@ -1892,11 +1910,13 @@ export class TempleT2Runner {
       });
     }
     if (this.chaseWorld?.bianzhongBells[idx]) this.chaseWorld.bianzhongBells[idx].visible = false;
-    // Backlash lightning snapping from shattered bell into Shi Lei (mid-air: groundArcs=false, conduct=false!)
-    const bp = evalBossT2Route(this.shiftT, this.chimesCleared, 0);
+    // Backlash lightning snapping from shattered bell into Shi Lei's live position (mid-air: groundArcs=false, conduct=false!)
+    const bpLive = this.host.bossPos();
+    const bx = bpLive ? bpLive.x : 3.0;
+    const bz = bpLive ? bpLive.z : -5.8;
     this.lightning.strike({
       from: tgt,
-      to: V3(bp.x, 1.45, bp.z),
+      to: V3(bx, 1.45, bz),
       thickness: 0.11,
       branches: 2,
       restrikes: 1,
@@ -1950,9 +1970,9 @@ export class TempleT2Runner {
       lightIntensity: 14,
       seed: 1102,
     });
-    // THE SINGLE FLASH OF THE ENTIRE SETPIECE (<= 3 frames, lights up the whole thundercloud!)
+    // Crisp restrained lightning flash (<= 3 frames, lights up thundercloud without washing out fighters!)
     GRADE.flashCol.setHex(0xeaf4ff);
-    GRADE.flash = 0.42;
+    GRADE.flash = 0.16;
     this.volClouds.flashAt(0, 14.0, -18.0, 5.2, 68.0, 0.28);
     slashArc.scaledLine({
       a: hp.clone().add(V3(-0.9, -0.6, 0.2)),
@@ -2265,12 +2285,12 @@ export class TempleT2Runner {
     }
     // Keep ground clean during cloud punch (no opaque tan flat rectangle on floor; vertical lightning illuminates real stone flagstones naturally!)
     if (this.boltTele) this.boltTele.g.visible = false;
-    // Descending vertical thin jagged thunderbolt (10.55s & 10.88s) — NO mid-air horizontal groundArcs!
-    if (t >= 10.55 && !(this.fxMask & 4)) {
+    // Descending vertical thin jagged thunderbolt telegraph targeting Hero's charge mark (-1.55, -1.00) (>0.3s before 10.95!)
+    if (t >= 10.60 && !(this.fxMask & 4)) {
       this.fxMask |= 4;
       this.lightning.strike({
-        from: V3(-1.95, 24.0, -1.05),
-        to: V3(-1.95, 1.45, -1.05),
+        from: V3(-1.55, 24.0, -1.00),
+        to: V3(-1.55, 1.45, -1.00),
         thickness: 0.18,
         branches: 3,
         restrikes: 3,
@@ -2287,8 +2307,8 @@ export class TempleT2Runner {
     if (t >= 10.88 && !(this.fxMask & 16)) {
       this.fxMask |= 16;
       this.lightning.strike({
-        from: V3(-1.85, 24.0, -1.05),
-        to: V3(-1.90, 1.35, -1.05),
+        from: V3(-1.50, 24.0, -1.00),
+        to: V3(-1.55, 1.35, -1.00),
         thickness: 0.20,
         branches: 3,
         restrikes: 3,
@@ -2597,7 +2617,54 @@ export class TempleT2Runner {
     const bp = this.host.bossPos();
     const hp = this.host.heroPos();
 
-    if (ha && ba && this.beat4.owns(t)) {
+    if (ha && ba && this.fastFight.owns(t)) {
+      const ff = this.fastFight.apply(
+        ha, ba, this.heroCtrl, this.bossCtrl, t, this.realElapsedT,
+        this.chimesCleared, this.dartThrowTimer, this.hurtTimer, this.beat1Missed,
+        this.frozenShiftT !== null,
+        {
+          onClashImpact: (clashId, pt) => {
+            this.emitClashSparkCluster(pt.clone().add(V3(0, 0.04, 0.14)), clashId === 8 || clashId === 13, clashId);
+            cue('parry', 0.92);
+            shake(0.18 * TUNE.shake);
+          },
+          onGroundSlam: (pt) => {
+            fxChips(pt, [0x6e6a62, 0x4c4842, 0x8a7e6e], 18);
+            dustBlocks(pt, 10);
+            fxSparks(pt.clone().add(V3(0, 0.12, 0)), 0xffe078, 14, 5.2, { life: 0.30 });
+            cue('spBrake', 0.90);
+            shake(0.28 * TUNE.shake);
+          },
+          onLowSweepCrack: (pt) => {
+            fxChips(pt, [0x6a645a, 0x8c5024, 0x3a3834], 16);
+            fxSparks(pt, 0xffaa40, 14, 4.8, { life: 0.32 });
+            cue('spArcZap', 0.88);
+            shake(0.22 * TUNE.shake);
+          },
+          onSlideSlash: (pt) => {
+            this.emitClashSparkCluster(pt, false, 15);
+            cue('parry', 0.90);
+            shake(0.16 * TUNE.shake);
+          },
+          onCloudFlash: (clashId) => {
+            const side = clashId % 2 === 0 ? 1 : -1;
+            this.volClouds.flashAt(side * 16.0, 12.0, -18.0, 4.4, 62.0, 0.24);
+          },
+        },
+      );
+      this.lastFastInfo = ff;
+      this.camHeroAnchor.set(ff.heroX, ff.heroY, ff.heroZ);
+      this.lastHeroSample = {
+        x: ff.heroX, y: ff.heroY, z: ff.heroZ, yaw: ff.heroYaw,
+        speed: ff.heroSpeed, dist: 0, airborne: ff.heroAirborne,
+        zone: ff.heroZone, mode: ff.heroIsRunning ? 'sprint' : 'clash_guard', modeU: 0,
+      };
+      hp.set(ff.heroX, 0, ff.heroZ);
+      if (bp) bp.set(ff.bossX, 0, ff.bossZ);
+      followShadow(ff.heroX, ff.heroZ);
+      lightFocus.set(ff.heroX, ff.heroY, ff.heroZ);
+    } else if (ha && ba && this.beat4.owns(t)) {
+      this.lastFastInfo = null;
       const mashAge = this.lastClashMashRealT >= 0 ? Math.max(0, this.realElapsedT - this.lastClashMashRealT) : 99;
       const b4 = this.beat4.apply(
         ha, ba, this.heroCtrl, this.bossCtrl, t,
@@ -2613,6 +2680,7 @@ export class TempleT2Runner {
       followShadow(b4.heroX, b4.heroZ);
       lightFocus.set(b4.heroX, b4.heroY, b4.heroZ);
     } else {
+      this.lastFastInfo = null;
       this.beat4.releaseShoulders(ha, ba);
       const hr = evalHeroT2Route(t);
       this.lastHeroSample = hr;
@@ -2698,6 +2766,9 @@ export class TempleT2Runner {
     this.heroCtrl.reset();
     this.bossCtrl.reset();
     this.beat4.reset();
+    this.fastFight.reset();
+    this.beat1Missed = false;
+    this.lastFastInfo = null;
     if (this.savedBloomThreshold !== null) {
       GRADE.bloomThreshold = this.savedBloomThreshold;
       this.savedBloomThreshold = null;
@@ -2789,16 +2860,57 @@ export class TempleT2Runner {
     return this.active && this.qte?.active ? this.qte.hudState() : null;
   }
 
-  /** Measure exact world-space Beat 4 fight choreography gates for the current frame. */
-  measureFightGate(t: number): FightGateFrameSample | null {
+  /** Measure exact world-space fight choreography gates (Shots 0..6B) for the current frame. */
+  measureFightGate(t: number): (FightGateFrameSample & {
+    shotId: number;
+    heroIsRunning: boolean;
+    heroAnimSpeed: number;
+    heroPlanted: boolean;
+    heroAirborne: boolean;
+    bossPlanted: boolean;
+    bossAttackId: string | null;
+    activeClashId: number;
+    inHitstop: boolean;
+    heroBladeTipWorld: [number, number, number];
+    heroRootPos: [number, number, number];
+    bossRootPos: [number, number, number];
+    heroBossDistM: number;
+    qteTargetBtn: string | null;
+    qteRemainFrac: number;
+  }) | null {
     const ha = this.host.heroActor();
     const ba = this.host.bossActor();
     if (!ha || !ba) return null;
     const clashMashAge = this.lastClashMashRealT >= 0 ? +(Math.max(0, this.realElapsedT - this.lastClashMashRealT)).toFixed(4) : 99;
-    return measureFightGateFrame(t, this.shiftT, ha, ba, worldCamera, {
+    const base = measureFightGateFrame(t, this.shiftT, ha, ba, worldCamera, {
       clashMashCount: this.clashMashCount,
       clashMashAge,
     });
+    const ff = this.lastFastInfo;
+    const hTip = getWeaponAnchorWorld(ha, WEAPON_ANCHORS.liubaiBladeTip, new THREE.Vector3());
+    const inB4 = this.beat4.owns(this.shiftT);
+    const b4BossAtk = inB4 && this.shiftT < 14.08 ? 'atk21_b4_leap_slam' : null;
+    const b4Clash = inB4 && this.shiftT >= B4_CONTACT && this.shiftT < B4_CLASH_END ? 14 : 0;
+    const qHud = this.qteHudState();
+    const hDist = Math.hypot(ha.root.position.x - ba.root.position.x, ha.root.position.z - ba.root.position.z);
+    return {
+      ...base,
+      shotId: this.resolveShotId(this.shiftT),
+      heroIsRunning: ff ? ff.heroIsRunning : false,
+      heroAnimSpeed: ff ? +ff.heroAnimSpeed.toFixed(3) : 0,
+      heroPlanted: ff ? ff.heroPlanted : (inB4 ? this.shiftT >= 13.64 && this.shiftT < 13.94 : this.shiftT >= T_FREEZE_START),
+      heroAirborne: ff ? ff.heroAirborne : false,
+      bossPlanted: ff ? ff.bossPlanted : (inB4 ? this.shiftT >= 13.61 && this.shiftT < B4_CLASH_END : this.shiftT >= T_FREEZE_START),
+      bossAttackId: ff ? ff.bossAttackId : b4BossAtk,
+      activeClashId: ff ? ff.activeClashId : b4Clash,
+      inHitstop: ff ? ff.inHitstop : (inB4 && this.shiftT >= B4_CONTACT && this.shiftT <= B4_CONTACT + 0.045),
+      heroBladeTipWorld: [+hTip.x.toFixed(4), +hTip.y.toFixed(4), +hTip.z.toFixed(4)],
+      heroRootPos: [+ha.root.position.x.toFixed(4), +ha.root.position.y.toFixed(4), +ha.root.position.z.toFixed(4)],
+      bossRootPos: [+ba.root.position.x.toFixed(4), +ba.root.position.y.toFixed(4), +ba.root.position.z.toFixed(4)],
+      heroBossDistM: +hDist.toFixed(4),
+      qteTargetBtn: qHud?.targetBtn ?? null,
+      qteRemainFrac: qHud?.remainFrac ?? -1,
+    };
   }
 
   measureState() {
