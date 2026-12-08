@@ -1242,22 +1242,22 @@ export class TempleBeat4Choreo {
       let dU = 0;
       if (airU < 0.54) {
         const wU = smooth(airU / 0.54);
-        swingAngle = lerp(2.48, 3.20, wU); // 142 deg -> 183 deg cocked smoothly behind his head!
+        swingAngle = lerp(2.48, 3.12, wU); // 142 deg -> 179 deg cocked smoothly behind his head!
       } else {
         dU = clamp01((airU - 0.54) / 0.46);
-        // C1-smooth accelerating ("先慢后快") sweep over ~8 frames, total ~197 deg, max single-frame step <= 36 deg!
+        // C1-smooth accelerating ("先慢后快") sweep over ~8 frames, total ~193 deg, max single-frame step <= 36 deg!
         const arcProg = Math.pow(dU, 1.88);
-        swingAngle = lerp(3.20, -0.24, arcProg);
+        swingAngle = lerp(3.12, -0.24, arcProg);
       }
 
-      // Live dual-shoulder-relative overhead hand pivot: <= 0.69m from shR (ZERO sphere-projection flip!)
-      // AND close enough to shL that BOTH hands lock onto the shaft (0.00m) AND clear headTopY at apex!
+      // Live dual-shoulder-relative overhead hand pivot: <= 0.72m from shR & shL (ZERO sphere-projection flip!)
+      // AND BOTH hands lock onto the shaft (~0.00m) AND clear headTopY at apex!
       boss.root.updateMatrixWorld(true);
       const shRW = (boss.bones.armR ?? boss.bones.chest ?? boss.body).getWorldPosition(new THREE.Vector3());
       const shLW = (boss.bones.armL ?? boss.bones.chest ?? boss.body).getWorldPosition(new THREE.Vector3());
       const shMidY = 0.5 * (shRW.y + shLW.y);
-      const liftIn = smooth(clamp01((airU - 0.06) / 0.30));
-      const apexK = Math.sin(clamp01((airU - 0.04) / 0.68) * Math.PI);
+      const liftIn = smooth(clamp01((airU - 0.14) / 0.36));
+      const apexK = Math.sin(clamp01((airU - 0.12) / 0.62) * Math.PI);
       const zComp = airU < 0.54 ? lerp(0.58, 0.56, smooth(airU / 0.54)) : lerp(0.56, 0.58, dU);
       const xyScale = Math.sqrt(Math.max(0.15, 1.0 - zComp * zComp));
       const axisArc = new THREE.Vector3(
@@ -1269,9 +1269,9 @@ export class TempleBeat4Choreo {
       const scale = boss.root.scale.x || 1.0;
       const bindHandPivot = clashPt.clone().addScaledVector(axisArc, -1.10 * scale);
       const overheadPivot = new THREE.Vector3(
-        shRW.x - 0.10 * (1 - liftIn) + 0.04 * apexK - dU * 0.16,
-        shMidY + lerp(0.26, 0.56, liftIn) + apexK * 0.05,
-        lerp(shRW.z, shLW.z, 0.44),
+        shRW.x - 0.05 - dU * 0.14,
+        shMidY + lerp(0.28, 0.66, liftIn) + apexK * 0.05,
+        lerp(shRW.z, shLW.z, 0.37),
       );
       const handPivot = overheadPivot.lerp(bindHandPivot, Math.pow(dU, 1.75));
       const arcPt = handPivot.clone().addScaledVector(axisArc, 1.10 * scale);
@@ -1284,7 +1284,7 @@ export class TempleBeat4Choreo {
         elbowPoleWorld: poleOutR,
         upHintWorld: new THREE.Vector3(0.25, 0.96, -0.10),
       });
-      lockBossTwoHandShaft(boss, poleOutL, 0.38);
+      lockBossTwoHandShaft(boss, poleOutL, lerp(0.16, 0.38, dU));
       return;
     }
 
