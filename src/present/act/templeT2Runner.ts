@@ -55,6 +55,8 @@ import { cue, bindSetpieceAudioClock, syncSetpieceAudioEpoch } from '../../audio
 import { audio } from '../../audio/audio';
 import { saySetpieceVoice } from '../../audio/voice';
 import { TUNE } from './tune';
+import { TempleBeat4Choreo, getTempleBeat4ClashPoint } from './templeBeat4Choreo';
+import { measureFightGateFrame, type FightGateFrameSample } from './fightChoreo';
 
 export type TempleBranchChoice = 'left' | 'right';
 
@@ -987,6 +989,7 @@ export class TempleT2Runner {
   private bossCtrl = new CineActorController();
   private heroWork: CinePose = createZeroPose();
   private bossWork: CinePose = createZeroPose();
+  private beat4 = new TempleBeat4Choreo();
 
   active = false;
   shifted = false;
@@ -1706,6 +1709,7 @@ export class TempleT2Runner {
     this.debrisChunks = [];
     this.heroCtrl.reset();
     this.bossCtrl.reset();
+    this.beat4.reset();
     this.ensureWorldBuilt();
     this.passByGroup.visible = true;
     this.qte?.setBranchPrompt(null);
@@ -1934,9 +1938,8 @@ export class TempleT2Runner {
     this.actionSlashTimer = 0.22;
     const isFinal = step >= 5;
     if (isFinal) this.bossStaggerTimer = 0.75;
-    const hp = this.camHeroAnchor.clone().add(V3(0.65, 1.25, -0.10));
-    const bp = evalBossT2Route(this.shiftT, this.chimesCleared, this.clashMashCount);
-    const clashPt = V3((hp.x + bp.x) * 0.5, 1.32, (hp.z + bp.z) * 0.5);
+    const clashPt = getTempleBeat4ClashPoint(this.shiftT, this.clashMashCount, V3());
+    const bp = this.host.bossPos() ?? V3(-0.36, 0, -0.10);
 
     fxSparks(clashPt, isFinal ? 0xfff0a8 : 0xdce8ff, isFinal ? 30 : 14, isFinal ? 7.8 : 5.2, { life: isFinal ? 0.46 : 0.24 });
     fxRing(clashPt, isFinal ? 0xffe478 : 0xc8dcff, isFinal ? 4.4 : 2.2, { life: isFinal ? 0.38 : 0.22, width: 0.22, fill: 0.08 });
@@ -2208,11 +2211,13 @@ export class TempleT2Runner {
       });
     }
 
-    // 5) Shi Lei landing impact dust ring at 13.55s!
+    // 5) Shi Lei landing impact dust ring & exact contact-point spark burst at 13.55s!
     if (t >= 13.55 && !(this.fxMask & 8)) {
       this.fxMask |= 8;
-      dustBlocks(V3(-0.35, 0.08, 0.05), 14);
-      fxRing(V3(-0.35, 0.10, 0.05), 0xffe478, 3.8, { life: 0.36, width: 0.22, fill: 0.08 });
+      const clashPt = getTempleBeat4ClashPoint(t, this.clashMashCount, V3());
+      dustBlocks(V3(-0.36, 0.08, -0.10), 14);
+      fxSparks(clashPt, 0xfff0a8, 26, 6.8, { life: 0.38 });
+      fxRing(clashPt, 0xffe478, 3.2, { life: 0.30, width: 0.20, fill: 0.08 });
       cue('parry', 0.96);
       shake(0.34 * TUNE.shake);
     }
@@ -2479,34 +2484,51 @@ export class TempleT2Runner {
       dt,
     });
 
-    const hr = evalHeroT2Route(t);
-    this.lastHeroSample = hr;
-    this.camHeroAnchor.set(hr.x, hr.y, hr.z);
-
-    followShadow(hr.x, hr.z);
-    lightFocus.set(hr.x, hr.y, hr.z);
-
-    const hp = this.host.heroPos();
-    hp.set(hr.x, 0, hr.z);
     const ha = this.host.heroActor();
-    if (ha) {
-      if (ha.act) { ha.act.cancel(); ha.act = null; }
-      ha.body.scale.set(1, 1, 1);
-      ha.off.set(0, 0, 0);
-      ha.root.visible = true;
-      ha.home.set(hr.x, 0, hr.z);
-      ha.root.position.set(hr.x, 0, hr.z);
-      ha.yaw = hr.yaw;
-      ha.root.rotation.y = hr.yaw;
-      this.applyHeroPose(ha, hr, t, this.frozenShiftT !== null);
-    }
-
-    const br = evalBossT2Route(t, this.chimesCleared, this.clashMashCount);
-    const bp = this.host.bossPos();
-    if (bp) bp.set(br.x, 0, br.z);
     const ba = this.host.bossActor();
-    if (ba) {
-      this.applyBossPose(ba, br, t, this.frozenShiftT !== null);
+    const bp = this.host.bossPos();
+    const hp = this.host.heroPos();
+
+    if (ha && ba && this.beat4.owns(t)) {
+      const b4 = this.beat4.apply(
+        ha, ba, this.heroCtrl, this.bossCtrl, t,
+        this.clashMashCount, this.hurtTimer, this.frozenShiftT !== null,
+        this.camHeroAnchor, bp,
+      );
+      this.lastHeroSample = {
+        x: b4.heroX, y: b4.heroY, z: b4.heroZ, yaw: b4.heroYaw,
+        speed: b4.heroSpeed, dist: 24.5, airborne: b4.heroAirborne,
+        zone: 4, mode: 'clash_guard', modeU: clamp01((t - 13.20) / 0.80),
+      };
+      hp.set(b4.heroX, 0, b4.heroZ);
+      followShadow(b4.heroX, b4.heroZ);
+      lightFocus.set(b4.heroX, b4.heroY, b4.heroZ);
+    } else {
+      const hr = evalHeroT2Route(t);
+      this.lastHeroSample = hr;
+      this.camHeroAnchor.set(hr.x, hr.y, hr.z);
+
+      followShadow(hr.x, hr.z);
+      lightFocus.set(hr.x, hr.y, hr.z);
+
+      hp.set(hr.x, 0, hr.z);
+      if (ha) {
+        if (ha.act) { ha.act.cancel(); ha.act = null; }
+        ha.body.scale.set(1, 1, 1);
+        ha.off.set(0, 0, 0);
+        ha.root.visible = true;
+        ha.home.set(hr.x, 0, hr.z);
+        ha.root.position.set(hr.x, 0, hr.z);
+        ha.yaw = hr.yaw;
+        ha.root.rotation.y = hr.yaw;
+        this.applyHeroPose(ha, hr, t, this.frozenShiftT !== null);
+      }
+
+      const br = evalBossT2Route(t, this.chimesCleared, this.clashMashCount);
+      if (bp) bp.set(br.x, 0, br.z);
+      if (ba) {
+        this.applyBossPose(ba, br, t, this.frozenShiftT !== null);
+      }
     }
 
     this.updateDynamicHazardsAndFx(t, dt);
@@ -2563,6 +2585,7 @@ export class TempleT2Runner {
     this.host.setHeroScriptPose(null);
     this.heroCtrl.reset();
     this.bossCtrl.reset();
+    this.beat4.reset();
 
     this.lockPermanentPhase2Arena();
     this.host.refreshNav();
@@ -2644,6 +2667,14 @@ export class TempleT2Runner {
 
   qteHudState(): SetpieceQteHudState | null {
     return this.active && this.qte?.active ? this.qte.hudState() : null;
+  }
+
+  /** Measure exact world-space Beat 4 fight choreography gates for the current frame. */
+  measureFightGate(t: number): FightGateFrameSample | null {
+    const ha = this.host.heroActor();
+    const ba = this.host.bossActor();
+    if (!ha || !ba) return null;
+    return measureFightGateFrame(t, this.shiftT, ha, ba);
   }
 
   measureState() {

@@ -240,6 +240,13 @@ export function lockOffhandToWeapon(
     handQuat = new THREE.Quaternion();
     actor.bones.weapon.getWorldQuaternion(handQuat);
   }
+  // Offset wrist target so the palm/fist (`offhand` bone center) wraps directly around the shaft!
+  const off = actor.bones.offhand;
+  if (off && handQuat) {
+    const scale = actor.root.scale.x || 1.0;
+    const pOff = (off.rest ? off.rest.p : off.position).clone().multiplyScalar(scale).applyQuaternion(handQuat);
+    tgt.sub(pOff);
+  }
   return solveArmIKWorld(actor, 'L', tgt, elbowPoleWorld, {
     weight: opts?.weight ?? 1.0,
     handWorldQuat: handQuat,
@@ -915,8 +922,8 @@ export function measureFightGateFrame(
   const wb = boss.bones.weapon ?? boss.bones.handR ?? boss.body;
   const shaftA = wb.localToWorld(new THREE.Vector3(0, 0, -0.66));
   const shaftB = wb.localToWorld(new THREE.Vector3(0, 0, 1.47));
-  const bossHandL = (boss.bones.handL ?? boss.body).getWorldPosition(new THREE.Vector3());
-  const bossHandR = (boss.bones.handR ?? boss.body).getWorldPosition(new THREE.Vector3());
+  const bossHandL = (boss.bones.offhand ?? boss.bones.handL ?? boss.body).getWorldPosition(new THREE.Vector3());
+  const bossHandR = (boss.bones.weapon ?? boss.bones.handR ?? boss.body).getWorldPosition(new THREE.Vector3());
   const bossHandLToShaftM = +distPointToSegment(bossHandL, shaftA, shaftB).toFixed(4);
   const bossHandRToShaftM = +distPointToSegment(bossHandR, shaftA, shaftB).toFixed(4);
 

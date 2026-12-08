@@ -6045,6 +6045,11 @@ export class TempleSetpiece {
 
   private frozenShiftT: number | null = null;
 
+  /** Measure exact world-space Beat 4 fight choreography gate metrics for the current frame. */
+  measureFightGate(t: number) {
+    return this.t2Runner.measureFightGate(t);
+  }
+
   private measureActorScreenPct(a: BattleActor | null): {
     pct: number;
     topY: number;

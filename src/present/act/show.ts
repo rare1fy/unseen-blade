@@ -163,6 +163,8 @@ import { HeardOpening, heardOpeningOn, HEARD_AHEAD, HEARD_PROPS, setHeardOpening
 import { GiantHandSequence, GiantHandRig, giantHandOn, setGiantHand } from './giantHand';
 import { MintSetpiece } from './mintSetpiece';
 import { TempleSetpiece } from './templeSetpiece';
+import { MOCAP_POSES, type MocapPoseId } from './fightPoses';
+import { resolvePoseInput, applyCinePoseToActor } from './cineActing';
 import type { SetpieceQteInputSnap, SetpieceQteMode } from './setpieceQte';
 import { isLightningOwningGrade, getActiveLightning, AdvancingFireFront, BuoyantSparks, SmokePlumeField } from './elementFx';
 import { BaimenSetpiece } from './baimenSetpiece';
@@ -5673,6 +5675,21 @@ export class ActShow {
       templeCloudFlash: (x: number, y: number, z: number, pow = 2.4, rad = 64, life = 0.24) => { this.templeSetpiece?.triggerCloudFlash(x, y, z, pow, rad, life); },
       templeP2Bolt: (x = -10.5, z = -22.0) => { this.templeSetpiece?.triggerP2CloudBolt(x, z); },
       templeFreeze: (t: number | null) => { this.templeSetpiece?.freezeShiftAt(t); return this.templeSetpiece?.state() ?? null; },
+      templeGate: (t = 0) => this.templeSetpiece?.measureFightGate(t) ?? null,
+      poseMocap: (id: MocapPoseId | null, yaw = 0) => {
+        const h = this.hero; if (!h) return null;
+        if (!id) { h.scriptPose = null; return null; }
+        const spec = MOCAP_POSES[id]; if (!spec) return null;
+        const resolved = resolvePoseInput(h.a, spec);
+        resolved.yaw = yaw;
+        h.scriptPose = () => {
+          h.a.body.scale.set(1, 1, 1);
+          h.a.off.set(0, 0, 0);
+          applyCinePoseToActor(h.a, resolved, 1);
+        };
+        h.scriptPose();
+        return id;
+      },
       templeFireStep: (sec = 6) => { this.templeSetpiece?.fireSea.advanceSeconds(sec); },
       templeFireIgnite: (x: number, z: number, r = 12) => { this.templeSetpiece?.fireSea.igniteAt(x, z, r); },
       templeCardAtlas: () => this.templeSetpiece?.skyCards.exportAtlas2xDataUrl() ?? null,
