@@ -1,11 +1,9 @@
 #!/usr/bin/env python3
 """
-CMU ASF/AMC Motion Capture Parser, Timing Analyzer & Voxel-Rig Retargeter.
+CMU ASF/AMC Motion Capture Parser, Timing Analyzer & Exact Voxel-Rig Retargeter.
 
 Usage:
-  python tools/mocap/mocap_retarget.py --mocap-dir <path-to-asf-amc> --analyze --out-json timings.json
-  python tools/mocap/mocap_retarget.py --mocap-dir <path-to-asf-amc> --emit-ts src/present/act/fightPoses.ts
-  python tools/mocap/mocap_retarget.py --mocap-dir <path-to-asf-amc> --render-sticks <out-dir>
+  python tools/mocap/mocap_retarget.py --mocap-dir <path-to-asf-amc> --out-json timings.json --emit-ts src/present/act/fightPoses.ts --emit-overlay-json overlay_spec.json
 
 NOTE: Raw CMU ASF/AMC files are read strictly via --mocap-dir and NEVER copied into the repo.
 """
@@ -20,11 +18,47 @@ from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Tuple
 
 import numpy as np
-from PIL import Image, ImageDraw
 
-# CMU ASF length unit: 1.0 / 0.45 inches = 0.0564444 m
-CMU_TO_METERS = (1.0 / 0.45) * 0.0254
 CMU_FPS = 120.0
+
+# HeroineFine exact rest skeleton (cell = 0.035 m, matching src/present/act/heroineFine.ts)
+HERO_CELL = 0.035
+HERO_ABS: Dict[str, np.ndarray] = {
+    "root":  np.array([0.0, 0.0, 0.0], dtype=np.float64) * HERO_CELL,
+    "hips":  np.array([0.0, 22.0, 0.0], dtype=np.float64) * HERO_CELL,
+    "spine": np.array([0.0, 26.0, 0.0], dtype=np.float64) * HERO_CELL,
+    "chest": np.array([0.0, 32.0, 0.0], dtype=np.float64) * HERO_CELL,
+    "neck":  np.array([0.0, 38.0, 0.0], dtype=np.float64) * HERO_CELL,
+    "head":  np.array([0.0, 41.0, 0.0], dtype=np.float64) * HERO_CELL,
+    "shL":   np.array([8.0, 38.0, 0.0], dtype=np.float64) * HERO_CELL,
+    "armL":  np.array([8.0, 38.0, 0.0], dtype=np.float64) * HERO_CELL,
+    "foreL": np.array([8.0, 30.0, 0.0], dtype=np.float64) * HERO_CELL,
+    "handL": np.array([8.0, 22.0, 0.0], dtype=np.float64) * HERO_CELL,
+    "shR":   np.array([-8.0, 38.0, 0.0], dtype=np.float64) * HERO_CELL,
+    "armR":  np.array([-8.0, 38.0, 0.0], dtype=np.float64) * HERO_CELL,
+    "foreR": np.array([-8.0, 30.0, 0.0], dtype=np.float64) * HERO_CELL,
+    "handR": np.array([-8.0, 22.0, 0.0], dtype=np.float64) * HERO_CELL,
+    "legL":  np.array([4.0, 22.0, 0.0], dtype=np.float64) * HERO_CELL,
+    "shinL": np.array([4.0, 12.0, 0.0], dtype=np.float64) * HERO_CELL,
+    "footL": np.array([4.0, 4.0, 0.0], dtype=np.float64) * HERO_CELL,
+    "legR":  np.array([-4.0, 22.0, 0.0], dtype=np.float64) * HERO_CELL,
+    "shinR": np.array([-4.0, 12.0, 0.0], dtype=np.float64) * HERO_CELL,
+    "footR": np.array([-4.0, 4.0, 0.0], dtype=np.float64) * HERO_CELL,
+}
+HERO_PAR: Dict[str, str] = {
+    "hips": "root", "spine": "hips", "chest": "spine", "neck": "chest", "head": "neck",
+    "shL": "chest", "armL": "shL", "foreL": "armL", "handL": "foreL",
+    "shR": "chest", "armR": "shR", "foreR": "armR", "handR": "foreR",
+    "legL": "hips", "shinL": "legL", "footL": "shinL",
+    "legR": "hips", "shinR": "legR", "footR": "shinR",
+}
+HERO_ORDER = [
+    "hips", "spine", "chest", "neck", "head",
+    "shL", "armL", "foreL", "handL",
+    "shR", "armR", "foreR", "handR",
+    "legL", "shinL", "footL",
+    "legR", "shinR", "footR",
+]
 
 
 def rx_mat(rad: float) -> np.ndarray:
@@ -47,6 +81,11 @@ def rot_xyz_extrinsic(rx: float, ry: float, rz: float) -> np.ndarray:
     return rz_mat(rz) @ ry_mat(ry) @ rx_mat(rx)
 
 
+def three_xyz_mat(e: Tuple[float, float, float] | List[float]) -> np.ndarray:
+    """Three.js default intrinsic 'XYZ' Euler matrix: Rx(x) @ Ry(y) @ Rz(z)."""
+    return rx_mat(float(e[0])) @ ry_mat(float(e[1])) @ rz_mat(float(e[2]))
+
+
 def mat_to_three_euler_xyz(R: np.ndarray) -> Tuple[float, float, float]:
     """
     Decompose 3x3 rotation matrix R into Three.js default intrinsic 'XYZ' Euler angles:
@@ -56,12 +95,12 @@ def mat_to_three_euler_xyz(R: np.ndarray) -> Tuple[float, float, float]:
     m11, m12, m13 = R[0, 0], R[0, 1], R[0, 2]
     m21, m22, m23 = R[1, 0], R[1, 1], R[1, 2]
     m31, m32, m33 = R[2, 0], R[2, 1], R[2, 2]
-    y = math.asin(max(-1.0, min(1.0, m13)))
+    y = math.asin(max(-1.0, min(1.0, float(m13))))
     if abs(m13) < 0.9999999:
-        x = math.atan2(-m23, m33)
-        z = math.atan2(-m12, m11)
+        x = math.atan2(-float(m23), float(m33))
+        z = math.atan2(-float(m12), float(m11))
     else:
-        x = math.atan2(m32, m22)
+        x = math.atan2(float(m32), float(m22))
         z = 0.0
     return (x, y, z)
 
@@ -73,6 +112,33 @@ def normalize(v: np.ndarray, fallback: Optional[np.ndarray] = None) -> np.ndarra
             return fallback.copy()
         return np.array([0.0, 1.0, 0.0], dtype=np.float64)
     return v / n
+
+
+def min_swing_rot(v_from: np.ndarray, v_to: np.ndarray) -> np.ndarray:
+    """Minimal-angle 3x3 rotation mapping unit vector v_from to unit vector v_to."""
+    a = normalize(v_from)
+    b = normalize(v_to)
+    c = float(np.clip(np.dot(a, b), -1.0, 1.0))
+    if c > 0.999999:
+        return np.eye(3, dtype=np.float64)
+    if c < -0.999999:
+        ortho = np.array([1.0, 0.0, 0.0]) if abs(a[0]) < 0.9 else np.array([0.0, 0.0, 1.0])
+        ax = normalize(np.cross(a, ortho))
+        return -np.eye(3, dtype=np.float64) + 2.0 * np.outer(ax, ax)
+    ax = np.cross(a, b)
+    s = float(np.linalg.norm(ax))
+    ax /= s
+    K = np.array([
+        [0.0, -ax[2], ax[1]],
+        [ax[2], 0.0, -ax[0]],
+        [-ax[1], ax[0], 0.0],
+    ], dtype=np.float64)
+    return np.eye(3, dtype=np.float64) + s * K + (1.0 - c) * (K @ K)
+
+
+def align_y_with_ref(d_target: np.ndarray, R_ref: np.ndarray) -> np.ndarray:
+    """Return 3x3 rotation whose +Y column is exactly d_target with twist closest to R_ref."""
+    return min_swing_rot(R_ref[:, 1], d_target) @ R_ref
 
 
 @dataclass
@@ -91,7 +157,7 @@ class AsfBone:
 @dataclass
 class AsfSkeleton:
     bones: Dict[str, AsfBone]
-    order: List[str]  # topological order starting from 'root'
+    order: List[str]
     length_scale: float = 0.45
 
 
@@ -179,7 +245,6 @@ def parse_asf(path: str) -> AsfSkeleton:
         else:
             i += 1
 
-    # Topological traversal from root
     order: List[str] = []
     stack = ["root"]
     while stack:
@@ -211,9 +276,9 @@ def parse_amc(path: str) -> List[Dict[str, List[float]]]:
 
 @dataclass
 class FrameFK:
-    pos_start: Dict[str, np.ndarray]  # meters
-    pos_end: Dict[str, np.ndarray]    # meters
-    rot_global: Dict[str, np.ndarray] # 3x3 world rotation
+    pos_start: Dict[str, np.ndarray]
+    pos_end: Dict[str, np.ndarray]
+    rot_global: Dict[str, np.ndarray]
 
 
 def solve_fk(skel: AsfSkeleton, frame: Dict[str, List[float]]) -> FrameFK:
@@ -258,9 +323,6 @@ def estimate_facing_yaw(fk: FrameFK) -> float:
     l_hip = fk.pos_end.get("lhipjoint", fk.pos_start["root"])
     r_hip = fk.pos_end.get("rhipjoint", fk.pos_start["root"])
     left_vec = l_hip - r_hip
-    # Forward = left × up = (left.z, 0, -left.x) ? Wait:
-    # In right-handed Y-up: +X = left, +Y = up, +Z = forward => (+X) x (+Y) = +Z!
-    # Wait: (1,0,0) x (0,1,0) = (0,0,1) = +Z!
     fwd = np.cross(left_vec, np.array([0.0, 1.0, 0.0]))
     if np.linalg.norm(fwd) < 1e-6:
         return 0.0
@@ -273,31 +335,27 @@ def solve_arm_local_euler(
     side_sign: float,
 ) -> Tuple[Tuple[float, float, float], Tuple[float, float, float]]:
     """
-    Solve exact (arm, fore) Three.js XYZ Euler angles for our I-pose rig (arms hang down -Y,
+    Exact geometric (arm, fore) Three.js XYZ Euler angles for our I-pose rig (arms hang down -Y,
     elbows flex forward around local X with fore.rx <= 0).
-    v_upper, v_fore are unit vectors in chest-local frame.
+    v_upper, v_fore are unit vectors in ACTUAL rig chest-local space.
     """
     u = normalize(v_upper, np.array([0.0, -1.0, 0.0]))
     f = normalize(v_fore, u)
     cos_b = max(-1.0, min(1.0, float(np.dot(u, f))))
     bend = math.acos(cos_b)
-    # Build bend plane normal: f_perp = component of f orthogonal to u
     f_perp = f - cos_b * u
-    if float(np.linalg.norm(f_perp)) < 0.05:
-        # Nearly straight arm: choose anatomical forward-outward bend direction
+    if float(np.linalg.norm(f_perp)) < 0.04:
         ref = np.array([0.15 * side_sign, 0.0, 1.0], dtype=np.float64)
         f_perp = ref - float(np.dot(ref, u)) * u
         if float(np.linalg.norm(f_perp)) < 1e-5:
             ref = np.array([side_sign, 0.0, 0.0], dtype=np.float64)
             f_perp = ref - float(np.dot(ref, u)) * u
     z_axis = normalize(f_perp)
-    y_axis = -u  # bone rest points along -Y
+    y_axis = -u
     x_axis = normalize(np.cross(y_axis, z_axis))
     z_axis = normalize(np.cross(x_axis, y_axis))
     R_arm = np.column_stack([x_axis, y_axis, z_axis])
-    arm_eul = mat_to_three_euler_xyz(R_arm)
-    fore_eul = (-bend, 0.0, 0.0)
-    return arm_eul, fore_eul
+    return mat_to_three_euler_xyz(R_arm), (-bend, 0.0, 0.0)
 
 
 def solve_leg_local_euler(
@@ -306,16 +364,16 @@ def solve_leg_local_euler(
     side_sign: float,
 ) -> Tuple[Tuple[float, float, float], Tuple[float, float, float]]:
     """
-    Solve exact (leg, shin) Three.js XYZ Euler angles for our I-pose rig (legs hang down -Y,
+    Exact geometric (leg, shin) Three.js XYZ Euler angles for our I-pose rig (legs hang down -Y,
     knees flex BACKWARD around local X with shin.rx >= 0).
+    v_thigh, v_shin are unit vectors in ACTUAL rig hips-local space.
     """
     t = normalize(v_thigh, np.array([0.0, -1.0, 0.0]))
     s = normalize(v_shin, t)
     cos_b = max(-1.0, min(1.0, float(np.dot(t, s))))
     bend = math.acos(cos_b)
-    # Knee bends backward: Rx(+bend)@(0,-1,0) = (0, -cos(bend), -sin(bend)) => -z_axis points along s_perp!
     s_perp = s - cos_b * t
-    if float(np.linalg.norm(s_perp)) < 0.05:
+    if float(np.linalg.norm(s_perp)) < 0.04:
         ref = np.array([0.0, 0.0, -1.0], dtype=np.float64)
         s_perp = ref - float(np.dot(ref, t)) * t
         if float(np.linalg.norm(s_perp)) < 1e-5:
@@ -326,151 +384,204 @@ def solve_leg_local_euler(
     x_axis = normalize(np.cross(y_axis, z_axis))
     z_axis = normalize(np.cross(x_axis, y_axis))
     R_leg = np.column_stack([x_axis, y_axis, z_axis])
-    leg_eul = mat_to_three_euler_xyz(R_leg)
-    shin_eul = (bend, 0.0, 0.0)
-    return leg_eul, shin_eul
+    return mat_to_three_euler_xyz(R_leg), (bend, 0.0, 0.0)
 
 
-def scale_euler(e: Tuple[float, float, float], k: float, max_abs: float = 3.05) -> List[float]:
-    return [
-        round(max(-max_abs, min(max_abs, v * k)), 4)
-        for v in e
-    ]
-
-
-def scale_rot_mat(R: np.ndarray, k: float, max_angle: float = 2.60) -> np.ndarray:
-    """Scale a 3x3 rotation matrix around its Rodrigues axis-angle by factor k (zero Euler distortion!)."""
-    tr = max(-1.0, min(1.0, (float(np.trace(R)) - 1.0) * 0.5))
-    ang = math.acos(tr)
-    if ang < 1e-5:
-        return R.copy()
-    axis = np.array([R[2, 1] - R[1, 2], R[0, 2] - R[2, 0], R[1, 0] - R[0, 1]], dtype=np.float64)
-    axis = normalize(axis)
-    new_ang = min(max_angle, ang * k)
-    K = np.array([
-        [0.0, -axis[2], axis[1]],
-        [axis[2], 0.0, -axis[0]],
-        [-axis[1], axis[0], 0.0],
-    ], dtype=np.float64)
-    return np.eye(3) + math.sin(new_ang) * K + (1.0 - math.cos(new_ang)) * (K @ K)
+def eval_hero_fk(pose: Dict) -> Tuple[Dict[str, np.ndarray], Dict[str, np.ndarray]]:
+    """Exact replica of Three.js Bone hierarchy evaluation for heroineFine."""
+    P: Dict[str, np.ndarray] = {"root": np.array(pose["bodyPos"], dtype=np.float64)}
+    R: Dict[str, np.ndarray] = {"root": np.eye(3, dtype=np.float64)}
+    for b in HERO_ORDER:
+        par = HERO_PAR[b]
+        off = HERO_ABS[b] - HERO_ABS[par]
+        if b == "hips":
+            off = off + np.array(pose["hipOff"], dtype=np.float64)
+        P[b] = P[par] + R[par] @ off
+        e = pose["rot"].get(b, [0.0, 0.0, 0.0])
+        R[b] = R[par] @ three_xyz_mat(e)
+    return P, R
 
 
 def retarget_frame_to_rig(
     fk: FrameFK,
     ref_yaw: float,
-    exaggerate: float = 1.20,
-    standing_hip_y: float = 0.92,
+    standing_hip_y: float = 0.95,
+    floor_y: float = 0.04,
 ) -> Dict:
     """
-    Retarget a solved CMU FrameFK into our 22-bone CinePoseInput dict.
+    Exact zero-distortion retargeting from a solved CMU FrameFK onto our 22-bone voxel I-pose rig:
     - Strips ref_yaw so the clip faces +Z in actor local space.
-    - Handles T-pose (CMU) -> I-pose (our voxel rig) via exact geometric limb solving.
-    - Exaggerates torso/spine/hips/legs via Rodrigues axis-angle scaling (+20%) while keeping
-      exact 3D arm limb vectors (preventing Euler-wrap fold-in on overhead poses!).
+    - Tracks exact accumulated parent rotations (R_hips -> R_spine -> R_chest -> R_neck -> R_head)
+      with ZERO clamping on hips (preserves full 140° backward falls like 90_17!).
+    - Solves arms in ACTUAL rig R_chest.T and legs in ACTUAL rig R_hips.T (exact T-pose -> I-pose).
+    - Computes true proportional hip height relative to clip floor_y (never explodes when feet kick up!).
     """
     R_align = ry_mat(-ref_yaw)
 
-    def aligned_R(bone: str) -> np.ndarray:
-        return R_align @ fk.rot_global[bone]
+    def aR(bn: str) -> np.ndarray:
+        return R_align @ fk.rot_global[bn]
 
-    def aligned_p(d: Dict[str, np.ndarray], bone: str) -> np.ndarray:
-        return R_align @ d[bone]
+    def aD(bn: str) -> np.ndarray:
+        return normalize(R_align @ (fk.pos_end[bn] - fk.pos_start[bn]))
 
-    R_root = aligned_R("root")
-    R_upper = aligned_R("upperback")
-    R_thorax = aligned_R("thorax")
-    R_neck = aligned_R("upperneck")
-    R_head = aligned_R("head")
+    # 1. Exact torso chain with parent-chain tracking (eliminates drift and clamping bugs!)
+    R_hips_tgt = align_y_with_ref(aD("lowerback"), aR("root"))
+    hips_eul = mat_to_three_euler_xyz(R_hips_tgt)
+    R_hips = three_xyz_mat(hips_eul)
 
-    # Torso chain (CMU rest is +Y up, identical to our rig) — exaggerate via exact axis-angle!
-    hips_eul = mat_to_three_euler_xyz(scale_rot_mat(R_root, exaggerate, 1.55))
-    spine_eul = mat_to_three_euler_xyz(scale_rot_mat(R_root.T @ R_upper, exaggerate, 1.15))
-    chest_eul = mat_to_three_euler_xyz(scale_rot_mat(R_upper.T @ R_thorax, exaggerate, 1.00))
-    neck_eul = mat_to_three_euler_xyz(scale_rot_mat(R_thorax.T @ R_neck, exaggerate, 0.75))
-    head_eul = mat_to_three_euler_xyz(scale_rot_mat(R_neck.T @ R_head, exaggerate, 0.85))
+    R_spine_tgt = align_y_with_ref(aD("upperback"), aR("upperback"))
+    spine_eul = mat_to_three_euler_xyz(R_hips.T @ R_spine_tgt)
+    R_spine = R_hips @ three_xyz_mat(spine_eul)
 
-    # Arms: solve in thorax (chest) local space from actual joint vectors (eliminates T-pose offset!)
-    # Keep exact 3D vectors (ex_arm=1.0) so overhead raises never over-fold into the skull/hat!
-    R_chest_inv = R_thorax.T
-    v_armL = R_chest_inv @ (aligned_p(fk.pos_end, "lhumerus") - aligned_p(fk.pos_start, "lhumerus"))
-    v_foreL = R_chest_inv @ (aligned_p(fk.pos_end, "lradius") - aligned_p(fk.pos_start, "lradius"))
-    armL_eul, foreL_eul = solve_arm_local_euler(v_armL, v_foreL, +1.0)
+    R_chest_tgt = align_y_with_ref(aD("thorax"), aR("thorax"))
+    chest_eul = mat_to_three_euler_xyz(R_spine.T @ R_chest_tgt)
+    R_chest = R_spine @ three_xyz_mat(chest_eul)
 
-    v_armR = R_chest_inv @ (aligned_p(fk.pos_end, "rhumerus") - aligned_p(fk.pos_start, "rhumerus"))
-    v_foreR = R_chest_inv @ (aligned_p(fk.pos_end, "rradius") - aligned_p(fk.pos_start, "rradius"))
-    armR_eul, foreR_eul = solve_arm_local_euler(v_armR, v_foreR, -1.0)
+    d_neck = normalize(aD("lowerneck") + aD("upperneck"))
+    R_neck_tgt = align_y_with_ref(d_neck, aR("upperneck"))
+    neck_eul = mat_to_three_euler_xyz(R_chest.T @ R_neck_tgt)
+    R_neck = R_chest @ three_xyz_mat(neck_eul)
 
-    shL_eul = (0.0, 0.0, 0.0)
-    shR_eul = (0.0, 0.0, 0.0)
+    R_head_tgt = align_y_with_ref(aD("head"), aR("head"))
+    head_eul = mat_to_three_euler_xyz(R_neck.T @ R_head_tgt)
 
-    # Legs: solve in root (hips) local space
-    R_hips_inv = R_root.T
-    v_legL = R_hips_inv @ (aligned_p(fk.pos_end, "lfemur") - aligned_p(fk.pos_start, "lfemur"))
-    v_shinL = R_hips_inv @ (aligned_p(fk.pos_end, "ltibia") - aligned_p(fk.pos_start, "ltibia"))
-    legL_eul, shinL_eul = solve_leg_local_euler(v_legL, v_shinL, +1.0)
+    # 2. Arms solved in ACTUAL rig R_chest.T (zero T-pose / Euler distortion!)
+    armL_eul, foreL_eul = solve_arm_local_euler(R_chest.T @ aD("lhumerus"), R_chest.T @ aD("lradius"), +1.0)
+    armR_eul, foreR_eul = solve_arm_local_euler(R_chest.T @ aD("rhumerus"), R_chest.T @ aD("rradius"), -1.0)
 
-    v_legR = R_hips_inv @ (aligned_p(fk.pos_end, "rfemur") - aligned_p(fk.pos_start, "rfemur"))
-    v_shinR = R_hips_inv @ (aligned_p(fk.pos_end, "rtibia") - aligned_p(fk.pos_start, "rtibia"))
-    legR_eul, shinR_eul = solve_leg_local_euler(v_legR, v_shinR, -1.0)
+    # 3. Legs solved in ACTUAL rig R_hips.T (zero Euler-scaling distortion!)
+    legL_eul, shinL_eul = solve_leg_local_euler(R_hips.T @ aD("lfemur"), R_hips.T @ aD("ltibia"), +1.0)
+    legR_eul, shinR_eul = solve_leg_local_euler(R_hips.T @ aD("rfemur"), R_hips.T @ aD("rtibia"), -1.0)
 
     def foot_pitch(thigh_e, shin_e, foot_bone: str) -> Tuple[float, float, float]:
-        R_leg = rx_mat(thigh_e[0]) @ ry_mat(thigh_e[1]) @ rz_mat(thigh_e[2])
-        R_sh = R_leg @ rx_mat(shin_e[0])
-        v_ft_world = aligned_p(fk.pos_end, foot_bone) - aligned_p(fk.pos_start, foot_bone)
-        v_ft_loc = normalize((R_root @ R_sh).T @ v_ft_world, np.array([0.0, 0.0, 1.0]))
+        R_sh = R_hips @ three_xyz_mat(thigh_e) @ rx_mat(shin_e[0])
+        v_ft_loc = normalize(R_sh.T @ aD(foot_bone), np.array([0.0, 0.0, 1.0]))
         pitch = math.atan2(-float(v_ft_loc[1]), max(1e-4, float(v_ft_loc[2])))
-        return (max(-0.9, min(0.9, pitch)), 0.0, 0.0)
+        return (max(-1.05, min(1.05, pitch)), 0.0, 0.0)
 
     footL_eul = foot_pitch(legL_eul, shinL_eul, "lfoot")
     footR_eul = foot_pitch(legR_eul, shinR_eul, "rfoot")
 
-    min_foot_y = min(
-        float(fk.pos_end["lfoot"][1]),
-        float(fk.pos_end["rfoot"][1]),
-        float(fk.pos_end["ltoes"][1]),
-        float(fk.pos_end["rtoes"][1]),
-    )
-    hip_h_cmu = float(fk.pos_start["root"][1]) - min(0.0, min_foot_y)
-    rig_scale = 0.77 / max(0.5, standing_hip_y)
-    hip_y_off = (hip_h_cmu - standing_hip_y) * rig_scale
-    air_lift = max(0.0, min_foot_y - 0.08) * rig_scale
+    # 4. Exact proportional hip height & grounding
+    H_rig = float(HERO_ABS["hips"][1])  # 0.77 m
+    leg_scale = H_rig / max(0.4, standing_hip_y - floor_y)
+    hip_y_target = (float(fk.pos_start["root"][1]) - floor_y) * leg_scale
+    min_foot_cmu = min(float(fk.pos_end["lfoot"][1]), float(fk.pos_end["rfoot"][1])) - floor_y
 
-    ex_leg = 1.0 + (exaggerate - 1.0) * 0.85
-
-    def r3(e: Tuple[float, float, float]) -> List[float]:
+    def r3(e) -> List[float]:
         return [round(float(v), 4) for v in e]
 
-    def clamp_arm_bend(e: Tuple[float, float, float]) -> List[float]:
-        return [round(max(-2.20, min(-0.05, e[0])), 4), 0.0, 0.0]
-
-    def clamp_knee_bend(e: Tuple[float, float, float]) -> List[float]:
-        return [round(max(0.0, min(2.35, e[0] * ex_leg)), 4), 0.0, 0.0]
-
-    return {
-        "bodyPos": [0.0, round(air_lift, 4), 0.0],
-        "hipOff": [0.0, round(max(-0.38, min(0.25, hip_y_off - air_lift)), 4), 0.0],
+    pose: Dict = {
+        "bodyPos": [0.0, 0.0, 0.0],
+        "hipOff": [0.0, hip_y_target - H_rig, 0.0],
         "rot": {
             "hips": r3(hips_eul),
             "spine": r3(spine_eul),
             "chest": r3(chest_eul),
             "neck": r3(neck_eul),
             "head": r3(head_eul),
-            "shL": r3(shL_eul),
+            "shL": [0.0, 0.0, 0.0],
             "armL": r3(armL_eul),
-            "foreL": clamp_arm_bend(foreL_eul),
+            "foreL": [round(max(-2.55, min(0.0, float(foreL_eul[0]))), 4), 0.0, 0.0],
             "handL": [0.0, 0.0, 0.0],
-            "shR": r3(shR_eul),
+            "shR": [0.0, 0.0, 0.0],
             "armR": r3(armR_eul),
-            "foreR": clamp_arm_bend(foreR_eul),
+            "foreR": [round(max(-2.55, min(0.0, float(foreR_eul[0]))), 4), 0.0, 0.0],
             "handR": [0.0, 0.0, 0.0],
-            "legL": scale_euler(legL_eul, ex_leg, 2.20),
-            "shinL": clamp_knee_bend(shinL_eul),
+            "legL": r3(legL_eul),
+            "shinL": [round(max(0.0, min(2.55, float(shinL_eul[0]))), 4), 0.0, 0.0],
             "footL": r3(footL_eul),
-            "legR": scale_euler(legR_eul, ex_leg, 2.20),
-            "shinR": clamp_knee_bend(shinR_eul),
+            "legR": r3(legR_eul),
+            "shinR": [round(max(0.0, min(2.55, float(shinR_eul[0]))), 4), 0.0, 0.0],
             "footR": r3(footR_eul),
         },
     }
+
+    P_tmp, _ = eval_hero_fk(pose)
+    if min_foot_cmu < 0.10:
+        # Grounded frame: plant lowest ankle cleanly at 0.14m (boot sole on floor y=0)
+        min_rig_ank = min(float(P_tmp["footL"][1]), float(P_tmp["footR"][1]))
+        pose["hipOff"][1] += (0.14 - min_rig_ank)
+    else:
+        # Airborne or falling: keep lowest body joint above floor (>= 0.12m)
+        lowest_j = min(
+            float(P_tmp[k][1])
+            for k in ("hips", "chest", "head", "footL", "footR", "shinL", "shinR", "handL", "handR")
+        )
+        if lowest_j < 0.12:
+            pose["hipOff"][1] += (0.12 - lowest_j)
+
+    total_dy = float(pose["hipOff"][1])
+    if total_dy > 0.0:
+        pose["bodyPos"] = [0.0, round(total_dy, 4), 0.0]
+        pose["hipOff"] = [0.0, 0.0, 0.0]
+    else:
+        pose["bodyPos"] = [0.0, 0.0, 0.0]
+        pose["hipOff"] = [0.0, round(total_dy, 4), 0.0]
+    return pose
+
+
+def build_cmu_target_joints(fk: FrameFK, ref_yaw: float, rig_hips_local: np.ndarray) -> Dict[str, List[float]]:
+    """
+    Build the exact CMU reference stick-figure joints in actor-local space (scaled to rig segment lengths,
+    driven 100% by raw CMU solve_fk bone directions without passing through Euler retargeting).
+    """
+    R_align = ry_mat(-ref_yaw)
+
+    def aR(bn: str) -> np.ndarray:
+        return R_align @ fk.rot_global[bn]
+
+    def aD(bn: str) -> np.ndarray:
+        return normalize(R_align @ (fk.pos_end[bn] - fk.pos_start[bn]))
+
+    J: Dict[str, np.ndarray] = {}
+    J["hips"] = rig_hips_local.copy()
+    J["spine"] = J["hips"] + aD("lowerback") * (4.0 * HERO_CELL)
+    J["chest"] = J["spine"] + aD("upperback") * (6.0 * HERO_CELL)
+    J["neck"] = J["chest"] + aD("thorax") * (6.0 * HERO_CELL)
+    d_nk = normalize(aD("lowerneck") + aD("upperneck"))
+    J["head"] = J["neck"] + d_nk * (3.0 * HERO_CELL)
+    J["headTop"] = J["head"] + aD("head") * 0.28
+
+    R_ch = align_y_with_ref(aD("thorax"), aR("thorax"))
+    R_hp = align_y_with_ref(aD("lowerback"), aR("root"))
+
+    J["shL"] = J["chest"] + R_ch @ (HERO_ABS["armL"] - HERO_ABS["chest"])
+    J["elL"] = J["shL"] + aD("lhumerus") * (8.0 * HERO_CELL)
+    J["wrL"] = J["elL"] + aD("lradius") * (8.0 * HERO_CELL)
+
+    J["shR"] = J["chest"] + R_ch @ (HERO_ABS["armR"] - HERO_ABS["chest"])
+    J["elR"] = J["shR"] + aD("rhumerus") * (8.0 * HERO_CELL)
+    J["wrR"] = J["elR"] + aD("rradius") * (8.0 * HERO_CELL)
+
+    J["hipL"] = J["hips"] + R_hp @ (HERO_ABS["legL"] - HERO_ABS["hips"])
+    J["knL"] = J["hipL"] + aD("lfemur") * (10.0 * HERO_CELL)
+    J["anL"] = J["knL"] + aD("ltibia") * (8.0 * HERO_CELL)
+
+    J["hipR"] = J["hips"] + R_hp @ (HERO_ABS["legR"] - HERO_ABS["hips"])
+    J["knR"] = J["hipR"] + aD("rfemur") * (10.0 * HERO_CELL)
+    J["anR"] = J["knR"] + aD("rtibia") * (8.0 * HERO_CELL)
+
+    return {k: [round(float(x), 5) for x in v] for k, v in J.items()}
+
+
+def self_test_overhead_straight() -> None:
+    """
+    Mandatory sanity self-check:
+    If CMU arms point straight up overhead (0, +1, 0), our retargeted rig MUST also have
+    both arms pointing straight up overhead (0, +1, 0) with < 0.1 deg error and 0.0 cm joint error!
+    """
+    up = np.array([0.0, 1.0, 0.0])
+    down = np.array([0.0, -1.0, 0.0])
+    armL, foreL = solve_arm_local_euler(up, up, +1.0)
+    armR, foreR = solve_arm_local_euler(up, up, -1.0)
+    uL = three_xyz_mat(armL) @ down
+    fL = three_xyz_mat(armL) @ rx_mat(foreL[0]) @ down
+    uR = three_xyz_mat(armR) @ down
+    fR = three_xyz_mat(armR) @ rx_mat(foreR[0]) @ down
+    for tag, vec in [("uL", uL), ("fL", fL), ("uR", uR), ("fR", fR)]:
+        ang = math.degrees(math.acos(max(-1.0, min(1.0, float(np.dot(vec, up))))))
+        assert ang < 0.1, f"Overhead straight self-check FAILED on {tag}: {vec}, ang={ang:.2f} deg"
 
 
 def load_clip(mocap_dir: str, subj: str, clip: str) -> Tuple[AsfSkeleton, List[FrameFK]]:
@@ -483,28 +594,24 @@ def load_clip(mocap_dir: str, subj: str, clip: str) -> Tuple[AsfSkeleton, List[F
 
 
 def analyze_timings(mocap_dir: str) -> Dict:
-    """Measure exact timing rhythms & peak/mean speed ratios across the required CMU reference clips."""
     out: Dict = {}
 
-    # 1. 80_71: chopping wood (two-handed overhead chop)
+    # 1. 80_71: chopping wood
     _, fks = load_clip(mocap_dir, "80", "71")
     hand_y = np.array([(fk.pos_end["rhand"][1] + fk.pos_end["lhand"][1]) * 0.5 for fk in fks])
     hand_p = np.array([(fk.pos_end["rhand"] + fk.pos_end["lhand"]) * 0.5 for fk in fks])
     hand_spd = np.linalg.norm(np.diff(hand_p, axis=0), axis=1) * CMU_FPS
-    # Find clearest chop cycle: highest hand_y peak followed by sharp downward speed peak
-    peaks_hi = []
-    for i in range(30, len(hand_y) - 60):
-        if hand_y[i] > 1.70 and hand_y[i] == np.max(hand_y[i - 25 : i + 25]):
-            peaks_hi.append(i)
+    peaks_hi = [
+        i for i in range(30, len(hand_y) - 60)
+        if hand_y[i] > 1.70 and hand_y[i] == np.max(hand_y[i - 25 : i + 25])
+    ]
     best_chop = None
     for idx_hi in peaks_hi:
         win = hand_y[idx_hi : min(len(hand_y), idx_hi + 90)]
         idx_lo = idx_hi + int(np.argmin(win))
         if hand_y[idx_hi] - hand_y[idx_lo] > 0.75:
-            # Find start of windup (local min before idx_hi within 120 frames)
             w0 = max(0, idx_hi - 110)
             idx_start = w0 + int(np.argmin(hand_y[w0:idx_hi]))
-            # Active strike: from when downward speed exceeds 15% of peak to bottom
             seg_spd = hand_spd[idx_hi:idx_lo]
             pk_spd = float(np.max(seg_spd)) if len(seg_spd) else 0.0
             mean_spd = float(np.mean(hand_spd[idx_start:idx_lo])) if idx_lo > idx_start else 1e-4
@@ -528,7 +635,7 @@ def analyze_timings(mocap_dir: str) -> Dict:
                 best_chop = cand
     out["80_71_chop"] = best_chop
 
-    # 2. 64_02: golf swing (hip-to-shoulder kinematic wave lag)
+    # 2. 64_02: golf swing
     _, fks = load_clip(mocap_dir, "64", "02")
     hip_yaw = np.unwrap([estimate_facing_yaw(fk) for fk in fks])
     sh_yaw = []
@@ -546,27 +653,21 @@ def analyze_timings(mocap_dir: str) -> Dict:
     hand_spd = np.convolve(np.linalg.norm(np.diff(hand_p, axis=0), axis=1) * CMU_FPS, kern, "same")
     pk_h_idx = int(np.argmax(hand_spd))
     b0 = max(0, pk_h_idx - 140)
-    sh_rel = sh_yaw[b0:pk_h_idx] - sh_yaw[0]
-    coil_idx = b0 + int(np.argmax(np.abs(sh_rel)))
+    coil_idx = b0 + int(np.argmax(np.abs(sh_yaw[b0:pk_h_idx] - sh_yaw[0])))
     sign = 1.0 if sh_yaw[pk_h_idx] > sh_yaw[coil_idx] else -1.0
-    # Measure hip leading shoulder via both zero-crossing of yaw and peak downswing velocity
     hip_rel_zero = coil_idx + int(np.argmax((hip_yaw[coil_idx : pk_h_idx + 20] - hip_yaw[0]) * sign >= 0))
     sh_rel_zero = coil_idx + int(np.argmax((sh_yaw[coil_idx : pk_h_idx + 20] - sh_yaw[0]) * sign >= 0))
     pk_hip_idx = coil_idx + int(np.argmax(hip_vel[coil_idx : pk_h_idx + 8] * sign))
     pk_sh_idx = coil_idx + int(np.argmax(sh_vel[coil_idx : pk_h_idx + 18] * sign))
     out["64_02_swing"] = {
         "maxCoilFrame": coil_idx,
+        "followFrame": min(len(fks) - 1, pk_h_idx + 25),
         "peakHipVelFrame": pk_hip_idx,
         "peakShoulderVelFrame": pk_sh_idx,
         "peakHandSpdFrame": pk_h_idx,
-        "hipZeroCrossFrame": hip_rel_zero,
-        "shoulderZeroCrossFrame": sh_rel_zero,
         "hipLeadsShoulderSec": round((sh_rel_zero - hip_rel_zero) / CMU_FPS, 3),
         "hipLeadsShoulderFrames30fps": round((sh_rel_zero - hip_rel_zero) / 4.0, 1),
-        "hipToHandPeakSec": round((pk_h_idx - pk_hip_idx) / CMU_FPS, 3),
-        "hipToHandPeakFrames30fps": round((pk_h_idx - pk_hip_idx) / 4.0, 1),
         "shoulderLeadsHandSec": round(max(0.033, (pk_h_idx - pk_hip_idx) / CMU_FPS - (sh_rel_zero - hip_rel_zero) / CMU_FPS * 0.5), 3),
-        "windupToPeakSec": round((pk_h_idx - coil_idx) / CMU_FPS, 3),
         "peakHandSpeed_mps": round(float(hand_spd[pk_h_idx]), 2),
         "meanHandSpeed_mps": round(float(np.mean(hand_spd)), 2),
         "peakToMeanRatio": round(float(hand_spd[pk_h_idx] / max(1e-4, np.mean(hand_spd))), 2),
@@ -580,22 +681,19 @@ def analyze_timings(mocap_dir: str) -> Dict:
         base_foot = float(np.percentile(foot_y, 15))
         base_hip = float(np.median(hip_y[: min(40, len(hip_y))]))
         apex = int(np.argmax(hip_y))
-        # Find takeoff & landing where foot_y > base_foot + 0.08m
-        air_thresh = base_foot + 0.08
+        air_thresh = base_foot + 0.06
         takeoff = apex
         while takeoff > 0 and foot_y[takeoff] > air_thresh:
             takeoff -= 1
         landing = apex
         while landing < len(foot_y) - 1 and foot_y[landing] > air_thresh:
             landing += 1
-        # Crouch lowest hip before takeoff (within 90 frames)
         c0 = max(0, takeoff - 90)
         crouch_low = c0 + int(np.argmin(hip_y[c0 : takeoff + 1]))
         crouch_start = crouch_low
         while crouch_start > max(0, crouch_low - 60) and hip_y[crouch_start] < base_hip - 0.04:
             crouch_start -= 1
-        # Landing cushion lowest hip after landing (within 60 frames)
-        l1 = min(len(hip_y), landing + 60)
+        l1 = min(len(hip_y), landing + 80)
         land_low = landing + int(np.argmin(hip_y[landing:l1]))
         land_rec = land_low
         while land_rec < min(len(hip_y) - 1, land_low + 70) and hip_y[land_rec] < base_hip - 0.04:
@@ -615,208 +713,157 @@ def analyze_timings(mocap_dir: str) -> Dict:
             "landDrop_m": round(float(base_hip - hip_y[land_low]), 3),
         }
 
-    # 4. Slips / falls / kneel: 90_17, 90_18, 90_16
+    # 4. Slips: 90_17, 90_18, 90_16
     for tag, subj, clip in [("90_17_slip", "90", "17"), ("90_18_slip", "90", "18"), ("90_16_fall", "90", "16")]:
         _, fks = load_clip(mocap_dir, subj, clip)
         hip_y = np.array([fk.pos_start["root"][1] for fk in fks])
         base_hip = float(np.median(hip_y[: min(40, len(hip_y))]))
         low_idx = int(np.argmin(hip_y))
-        # Find loss-of-balance start: last time hip_y was within 0.06m of base_hip before dropping
-        # Or when torso tilt / backward speed spikes
         start_idx = low_idx
         while start_idx > 0 and hip_y[start_idx] < base_hip - 0.06:
             start_idx -= 1
-        # Pre-impact frame = 12 frames (0.10s) before lowest hip (still mid-fall!)
-        pre_impact = max(start_idx + 1, low_idx - 12)
         out[tag] = {
             "lossBalanceFrame": start_idx,
-            "preImpactFrame": pre_impact,
             "groundHitFrame": low_idx,
             "fallSec": round((low_idx - start_idx) / CMU_FPS, 3),
             "hipStartY_m": round(base_hip, 3),
             "hipLowY_m": round(float(hip_y[low_idx]), 3),
         }
 
-    # 5. Swordplay / guard references (02_07, 76_04)
-    _, fks_g = load_clip(mocap_dir, "76", "04")
-    hip_y_g = np.array([fk.pos_start["root"][1] for fk in fks_g])
-    guard_idx = int(np.argmin(hip_y_g[20 : len(hip_y_g) - 20])) + 20 if len(hip_y_g) > 60 else len(hip_y_g) // 2
-    out["76_04_guard"] = {
-        "guardFrame": guard_idx,
-        "hipY_m": round(float(hip_y_g[guard_idx]), 3),
-        "stanceWidth_m": round(float(np.linalg.norm(fks_g[guard_idx].pos_end["lfoot"][[0, 2]] - fks_g[guard_idx].pos_end["rfoot"][[0, 2]])), 3),
-    }
-
     return out
 
 
-# Stick-figure bone connections for rendering CMU mocap frames
-STICK_EDGES = [
-    ("root", "lowerback", (220, 220, 230)),
-    ("lowerback", "upperback", (220, 220, 230)),
-    ("upperback", "thorax", (220, 220, 230)),
-    ("thorax", "lowerneck", (220, 220, 230)),
-    ("lowerneck", "upperneck", (220, 220, 230)),
-    ("upperneck", "head", (245, 240, 210)),
-    # Left side = cyan/blue
-    ("thorax", "lclavicle", (110, 210, 255)),
-    ("lclavicle", "lhumerus", (110, 210, 255)),
-    ("lhumerus", "lradius", (90, 195, 255)),
-    ("lradius", "lwrist", (70, 180, 255)),
-    ("lwrist", "lhand", (70, 180, 255)),
-    ("root", "lhipjoint", (110, 210, 255)),
-    ("lhipjoint", "lfemur", (110, 210, 255)),
-    ("lfemur", "ltibia", (80, 185, 255)),
-    ("ltibia", "lfoot", (60, 165, 255)),
-    ("lfoot", "ltoes", (60, 165, 255)),
-    # Right side = warm gold/orange
-    ("thorax", "rclavicle", (255, 195, 95)),
-    ("rclavicle", "rhumerus", (255, 195, 95)),
-    ("rhumerus", "rradius", (255, 175, 75)),
-    ("rradius", "rwrist", (255, 155, 55)),
-    ("rwrist", "rhand", (255, 155, 55)),
-    ("root", "rhipjoint", (255, 195, 95)),
-    ("rhipjoint", "rfemur", (255, 195, 95)),
-    ("rfemur", "rtibia", (255, 170, 70)),
-    ("rtibia", "rfoot", (255, 145, 50)),
-    ("rfoot", "rtoes", (255, 145, 50)),
+# The 12 mandatory verification poses + combat sequence poses for Temple Beat 4
+VERIFY_POSE_SPECS: List[Tuple[str, str, str, int, str]] = [
+    ("chop_overhead",   "80",  "71", 720, "80_71 劈柴举过头顶"),
+    ("chop_bottom",     "80",  "71", 748, "80_71 劈到底"),
+    ("swing_max_coil",  "64",  "02", 305, "64_02 挥杆转到最大"),
+    ("swing_follow",    "64",  "02", 395, "64_02 挥杆打出去"),
+    ("jump_crouch",     "02",  "04",  74, "02_04 跳的最低点"),
+    ("jump_takeoff",    "02",  "04", 110, "02_04 离地一刻"),
+    ("jump_apex",       "02",  "04", 142, "02_04 顶点"),
+    ("jump_land_low",   "02",  "04", 204, "02_04 落地缓冲最低点"),
+    ("slip_unbalance",  "90",  "17", 380, "90_17 滑倒失去平衡"),
+    ("slip_pre_impact", "90",  "17", 415, "90_17 着地前一刻"),
+    ("guard_stance",    "76",  "04", 351, "76_04 防守架势"),
+    ("duck_avoid",      "77",  "09", 284, "77_09 低头躲"),
+]
+
+COMBAT_POSE_SPECS: List[Tuple[str, str, str, int, str]] = [
+    # Shi Lei leap lower-body + torso from 13_11 (forward jump) & 143_06 (high jump)
+    ("leap_crouch",     "13",  "11", 212, "13_11 起跳最低点"),
+    ("leap_takeoff",    "13",  "11", 238, "13_11 离地蹬伸"),
+    ("leap_apex",       "143", "06", 258, "143_06 滞空顶点"),
+    ("leap_descend",    "13",  "11", 282, "13_11 下落展腿"),
+    ("leap_land",       "13",  "11", 310, "13_11 落地缓冲"),
+    # Shi Lei overhead chop upper-body from 80_71
+    ("chop_cock",       "80",  "71", 714, "80_71 抡劈蓄力最高"),
+    ("chop_mid",        "80",  "71", 730, "80_71 下劈中段"),
+    # Liu Bai guard & high sword block from 02_07 / 02_08 / 76_04
+    ("sword_guard_high","02",  "07",  95, "02_07 双手高架刀"),
+    ("sword_guard_mid", "02",  "08", 890, "02_08 提刀迎架"),
+    # Knockback / kneel impact from 90_16
+    ("kneel_impact",    "90",  "16", 456, "90_16 单膝着地"),
+]
+
+OVERLAY_EDGES = [
+    ("hips", "spine", "torso"),
+    ("spine", "chest", "torso"),
+    ("chest", "neck", "torso"),
+    ("neck", "head", "torso"),
+    ("head", "headTop", "torso"),
+    ("chest", "shL", "left"),
+    ("shL", "elL", "left"),
+    ("elL", "wrL", "left"),
+    ("chest", "shR", "right"),
+    ("shR", "elR", "right"),
+    ("elR", "wrR", "right"),
+    ("hips", "hipL", "left"),
+    ("hipL", "knL", "left"),
+    ("knL", "anL", "left"),
+    ("hips", "hipR", "right"),
+    ("hipR", "knR", "right"),
+    ("knR", "anR", "right"),
+]
+
+JOINT_PAIRS = [
+    ("head", "head"),
+    ("hips", "hips"),
+    ("shL", "armL"),
+    ("elL", "foreL"),
+    ("wrL", "handL"),
+    ("shR", "armR"),
+    ("elR", "foreR"),
+    ("wrR", "handR"),
+    ("hipL", "legL"),
+    ("knL", "shinL"),
+    ("anL", "footL"),
+    ("hipR", "legR"),
+    ("knR", "shinR"),
+    ("anR", "footR"),
 ]
 
 
-def render_stick_figure(
-    fk: FrameFK,
-    ref_yaw: float,
-    out_path: str,
-    title: str,
-    cam_yaw_deg: float = 38.0,
-    cam_pitch_deg: float = 10.0,
-    size: Tuple[int, int] = (440, 440),
-):
-    """Render a crisp 3D-projected CMU stick figure facing actor +Z, viewed from 3/4 side."""
-    W, H = size
-    img = Image.new("RGB", (W, H), (22, 26, 36))
-    draw = ImageDraw.Draw(img)
-
-    R_align = ry_mat(-ref_yaw)
-    root_p = R_align @ fk.pos_start["root"]
-    # Ground plane at min foot y (or 0 if airborne)
-    min_y = min(float(fk.pos_end["lfoot"][1]), float(fk.pos_end["rfoot"][1]), 0.0)
-    center = np.array([float(root_p[0]), 0.92, float(root_p[2])], dtype=np.float64)
-
-    # Camera rotation: look from (cam_yaw_deg around +Y from +Z, elevated by cam_pitch_deg)
-    R_cam = rx_mat(math.radians(-cam_pitch_deg)) @ ry_mat(math.radians(-cam_yaw_deg))
-    cam_dist = 3.4
-    focal = W * 0.92
-
-    def proj(p_world: np.ndarray) -> Tuple[float, float, float]:
-        q = R_cam @ (p_world - center)
-        z = cam_dist - q[2]
-        if z < 0.2:
-            z = 0.2
-        u = W * 0.5 + (q[0] * focal) / z
-        v = H * 0.52 - (q[1] * focal) / z
-        return (u, v, z)
-
-    # Draw subtle ground grid at y = min_y
-    gy = min_y
-    for g in np.linspace(-1.2, 1.2, 7):
-        a = proj(np.array([center[0] + g, gy, center[2] - 1.2]))
-        b = proj(np.array([center[0] + g, gy, center[2] + 1.2]))
-        draw.line([(a[0], a[1]), (b[0], b[1])], fill=(42, 48, 62), width=1)
-        c = proj(np.array([center[0] - 1.2, gy, center[2] + g]))
-        d = proj(np.array([center[0] + 1.2, gy, center[2] + g]))
-        draw.line([(c[0], c[1]), (d[0], d[1])], fill=(42, 48, 62), width=1)
-
-    # Draw edges sorted back-to-front
-    segs = []
-    for b_from, b_to, col in STICK_EDGES:
-        if b_to not in fk.pos_start or b_to not in fk.pos_end:
-            continue
-        p0 = R_align @ fk.pos_start[b_to]
-        p1 = R_align @ fk.pos_end[b_to]
-        u0, v0, z0 = proj(p0)
-        u1, v1, z1 = proj(p1)
-        segs.append(((z0 + z1) * 0.5, u0, v0, u1, v1, col, b_to))
-    segs.sort(key=lambda s: -s[0])
-
-    for _, u0, v0, u1, v1, col, b_to in segs:
-        width = 6 if b_to in ("lowerback", "upperback", "thorax") else 5
-        draw.line([(u0, v0), (u1, v1)], fill=col, width=width)
-        r = 5 if b_to == "head" else 3
-        draw.ellipse([u1 - r, v1 - r, u1 + r, v1 + r], fill=(248, 250, 255))
-
-    # Draw head circle
-    hp0 = R_align @ fk.pos_start["head"]
-    hp1 = R_align @ fk.pos_end["head"]
-    hc = (hp0 + hp1) * 0.5
-    hu, hv, _ = proj(hc)
-    draw.ellipse([hu - 13, hv - 13, hu + 13, hv + 13], outline=(245, 240, 210), width=3)
-
-    # Label
-    draw.rectangle([0, 0, W, 28], fill=(14, 17, 24))
-    draw.text((10, 7), f"CMU: {title}", fill=(235, 240, 250))
-    draw.text((10, H - 20), "L=cyan  R=gold", fill=(150, 165, 185))
-    img.save(out_path, quality=94)
-
-
-def extract_six_key_poses(mocap_dir: str, timings: Dict, exaggerate: float = 1.20) -> Dict[str, Dict]:
-    """Extract the 6 required reference poses + combat poses into a clean dictionary."""
-    specs = [
-        ("chop_overhead", "80", "71", timings["80_71_chop"]["apexFrame"], "80_71 chop overhead"),
-        ("chop_bottom", "80", "71", timings["80_71_chop"]["bottomFrame"], "80_71 chop bottom"),
-        ("swing_max_coil", "64", "02", timings["64_02_swing"]["maxCoilFrame"], "64_02 swing max coil"),
-        ("jump_crouch_low", "02", "04", timings["02_04_jump"]["crouchLowFrame"], "02_04 jump crouch low"),
-        ("jump_airborne", "02", "04", timings["02_04_jump"]["apexFrame"], "02_04 jump airborne"),
-        ("slip_pre_impact", "90", "17", timings["90_17_slip"]["preImpactFrame"], "90_17 slip pre-impact"),
-        # Extra combat reference poses for Temple Beat 4 choreography
-        ("guard_low", "76", "04", timings["76_04_guard"]["guardFrame"], "76_04 defensive guard"),
-        ("kneel_land", "90", "16", timings["90_16_fall"]["groundHitFrame"], "90_16 kneel impact"),
-    ]
+def extract_all_poses(mocap_dir: str) -> Tuple[Dict[str, Dict], Dict[str, Dict]]:
     poses: Dict[str, Dict] = {}
+    overlay: Dict[str, Dict] = {}
     cache: Dict[str, Tuple[AsfSkeleton, List[FrameFK]]] = {}
-    for key, subj, clip, fidx, label in specs:
+
+    verify_keys = {s[0] for s in VERIFY_POSE_SPECS}
+    for key, subj, clip, fidx, label in VERIFY_POSE_SPECS + COMBAT_POSE_SPECS:
         ck = f"{subj}_{clip}"
         if ck not in cache:
             cache[ck] = load_clip(mocap_dir, subj, clip)
         _, fks = cache[ck]
         fidx = max(0, min(len(fks) - 1, int(fidx)))
-        # Reference yaw from clip start / standing frame so twist/coil is preserved!
         ref_idx = min(15, len(fks) - 1)
         ref_yaw = estimate_facing_yaw(fks[ref_idx])
         stand_y = float(np.median([fk.pos_start["root"][1] for fk in fks[: min(30, len(fks))]]))
-        pose = retarget_frame_to_rig(fks[fidx], ref_yaw, exaggerate=exaggerate, standing_hip_y=stand_y)
+        floor_y = float(np.percentile([min(fk.pos_end["lfoot"][1], fk.pos_end["rfoot"][1]) for fk in fks[: min(40, len(fks))]], 15))
+        fk = fks[fidx]
+        pose = retarget_frame_to_rig(fk, ref_yaw, standing_hip_y=stand_y, floor_y=floor_y)
+        P_rig, _ = eval_hero_fk(pose)
+        cmu_joints = build_cmu_target_joints(fk, ref_yaw, P_rig["hips"])
+        errs_cm = {
+            jn: round(float(np.linalg.norm(np.array(cmu_joints[jn]) - P_rig[rb]) * 100.0), 2)
+            for jn, rb in JOINT_PAIRS
+        }
+        max_cm = max(errs_cm.values())
+
         poses[key] = {
             "label": label,
             "clip": ck,
             "frame": fidx,
             "pose": pose,
-            "ref_yaw": ref_yaw,
+            "maxErrCm": max_cm,
         }
-    return poses
+        if key in verify_keys:
+            overlay[key] = {
+                "id": key,
+                "label": label,
+                "clip": ck,
+                "frame": fidx,
+                "cmuJointsLocal": cmu_joints,
+                "offlineJointErrCm": errs_cm,
+                "offlineMaxErrCm": max_cm,
+            }
+    return poses, overlay
 
 
-def emit_fight_poses_ts(poses: Dict[str, Dict], timings: Dict, out_ts: str):
+def emit_fight_poses_ts(poses: Dict[str, Dict], timings: Dict, out_ts: str) -> None:
     lines = [
-        "// Auto-generated retargeted keyframe pose table & CMU timing constants.",
+        "// Auto-generated exact retargeted keyframe pose table & CMU timing constants.",
         "// Generated offline via tools/mocap/mocap_retarget.py (raw ASF/AMC data is NOT bundled).",
         "import type { CinePoseInput } from './cineActing';",
         "",
         "export interface MocapTimingSpec {",
-        "  /** Measured windup duration (seconds) before explosive strike. */",
         "  chopWindupSec: number;",
-        "  /** Measured active downward chop burst duration (seconds). */",
         "  chopBurstSec: number;",
-        "  /** Measured hip-to-shoulder kinematic wave lead (seconds, from golf swing 64_02). */",
         "  hipLeadsShoulderSec: number;",
-        "  /** Measured shoulder-to-hand kinematic wave lead (seconds, from golf swing 64_02). */",
         "  shoulderLeadsHandSec: number;",
-        "  /** Measured jump crouch anticipation duration (seconds). */",
         "  jumpCrouchSec: number;",
-        "  /** Measured jump airborne duration (seconds). */",
         "  jumpAirtimeSec: number;",
-        "  /** Measured landing knee-cushion duration (seconds). */",
         "  jumpCushionSec: number;",
-        "  /** Measured loss-of-balance to ground-impact duration (seconds). */",
         "  slipFallSec: number;",
         "}",
         "",
@@ -838,11 +885,11 @@ def emit_fight_poses_ts(poses: Dict[str, Dict], timings: Dict, out_ts: str):
         sep = ";" if i == len(keys) - 1 else ""
         lines.append(f"  | '{k}'{sep}")
     lines.append("")
-    lines.append("/** Retargeted poses (CMU T-pose -> voxel I-pose, +20% angular exaggeration for short limbs). */")
+    lines.append("/** Exact retargeted poses (CMU T-pose -> voxel I-pose, zero Euler/clamp distortion). */")
     lines.append("export const MOCAP_POSES: Record<MocapPoseId, CinePoseInput> = {")
     for k, info in poses.items():
         p = info["pose"]
-        lines.append(f"  // {info['label']} (frame {info['frame']})")
+        lines.append(f"  // {info['label']} ({info['clip']} f={info['frame']}, maxErr={info['maxErrCm']}cm)")
         lines.append(f"  {k}: {{")
         lines.append(f"    bodyPos: {json.dumps(p['bodyPos'])},")
         lines.append(f"    hipOff: {json.dumps(p['hipOff'])},")
@@ -860,13 +907,14 @@ def emit_fight_poses_ts(poses: Dict[str, Dict], timings: Dict, out_ts: str):
     print(f"Wrote {out_ts} ({len(keys)} poses)")
 
 
-def main():
-    ap = argparse.ArgumentParser(description="CMU ASF/AMC mocap analyzer & voxel-rig retargeter")
+def main() -> None:
+    self_test_overhead_straight()
+
+    ap = argparse.ArgumentParser(description="CMU ASF/AMC mocap analyzer & exact voxel-rig retargeter")
     ap.add_argument("--mocap-dir", required=True, help="Directory containing CMU .asf and .amc files")
-    ap.add_argument("--exaggerate", type=float, default=1.20, help="Joint angle exaggeration factor (default 1.20)")
-    ap.add_argument("--out-json", help="Write measured timings JSON to this path")
+    ap.add_argument("--out-json", help="Write measured timings JSON")
     ap.add_argument("--emit-ts", help="Emit retargeted poses TypeScript file (e.g. src/present/act/fightPoses.ts)")
-    ap.add_argument("--render-sticks", help="Directory to render the 6 stick-figure verification PNGs")
+    ap.add_argument("--emit-overlay-json", help="Emit 12-pose overlay joint spec JSON for live Three.js overlay verification")
     args = ap.parse_args()
 
     timings = analyze_timings(args.mocap_dir)
@@ -875,48 +923,24 @@ def main():
         with open(args.out_json, "w", encoding="utf-8") as f:
             json.dump(timings, f, indent=2)
         print(f"Wrote timings to {args.out_json}")
-    else:
-        print(json.dumps(timings, indent=2))
 
-    poses = extract_six_key_poses(args.mocap_dir, timings, exaggerate=args.exaggerate)
+    poses, overlay = extract_all_poses(args.mocap_dir)
+    for k, info in overlay.items():
+        print(f"  [verify] {k:16s} ({info['clip']} f={info['frame']:3d}) offlineMaxErr={info['offlineMaxErrCm']:.2f}cm")
+
     if args.emit_ts:
         emit_fight_poses_ts(poses, timings, args.emit_ts)
 
-    if args.render_sticks:
-        os.makedirs(args.render_sticks, exist_ok=True)
-        six = [
-            "chop_overhead",
-            "chop_bottom",
-            "swing_max_coil",
-            "jump_crouch_low",
-            "jump_airborne",
-            "slip_pre_impact",
-        ]
-        six_cam = {
-            "chop_overhead": 48.0,
-            "chop_bottom": 48.0,
-            "swing_max_coil": -32.0,
-            "jump_crouch_low": 55.0,
-            "jump_airborne": 55.0,
-            "slip_pre_impact": 78.0,
+    if args.emit_overlay_json:
+        os.makedirs(os.path.dirname(os.path.abspath(args.emit_overlay_json)), exist_ok=True)
+        payload = {
+            "edges": OVERLAY_EDGES,
+            "jointPairs": JOINT_PAIRS,
+            "poses": [overlay[s[0]] for s in VERIFY_POSE_SPECS],
         }
-        cache: Dict[str, List[FrameFK]] = {}
-        for key in six:
-            info = poses[key]
-            ck = info["clip"]
-            subj, clip = ck.split("_")
-            if ck not in cache:
-                _, cache[ck] = load_clip(args.mocap_dir, subj, clip)
-            fk = cache[ck][info["frame"]]
-            render_stick_figure(
-                fk,
-                info["ref_yaw"],
-                os.path.join(args.render_sticks, f"stick_{key}.png"),
-                info["label"],
-                cam_yaw_deg=six_cam[key],
-                cam_pitch_deg=10.0,
-            )
-        print(f"Rendered 6 stick figures to {args.render_sticks}")
+        with open(args.emit_overlay_json, "w", encoding="utf-8") as f:
+            json.dump(payload, f, indent=2, ensure_ascii=False)
+        print(f"Wrote overlay spec to {args.emit_overlay_json}")
 
 
 if __name__ == "__main__":

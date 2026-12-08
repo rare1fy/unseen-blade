@@ -1003,6 +1003,8 @@ export class TempleT2Runner {
   private slowCamK = 0;
   private chimesCleared = 0;
   private clashMashCount = 0;
+  private realElapsedT = 0;
+  private lastClashMashRealT = -99;
   private boltCleaved = false;
   private hurtTimer = 0;
   private actionSlashTimer = 0;
@@ -1628,13 +1630,31 @@ export class TempleT2Runner {
       };
     }
 
-    // Shot 6A (12.00..14.65s): Low side-profile above moonlit cloud sea — UNCHANGED (Shi Lei leap, Beat 4 clash, 0.85s knockback/kneel/rise)!
+    // Shot 6A (12.00..14.65s): Low side-profile above moonlit cloud sea.
+    // Beats 1..3 (t < 12.38) 100% unchanged; during Beat 4 (12.38..14.65) gently pan/open Shot 6A (no new cut!)
+    // so both Shi Lei's full leap chop AND 2.4m knockback/kneel/rise stay >= 6% inside all four edges!
     if (t < T_FREEZE_START) {
       const u = smooth((t - T_CLOUD_EXIT) / (T_FREEZE_START - T_CLOUD_EXIT));
+      if (t < 12.38) {
+        return {
+          base: [lerp(-0.45, -1.08, u), lerp(1.16, 1.08, u), lerp(7.05, 6.15, u) - sk * 0.30],
+          look: [lerp(0.25, -0.08, u), lerp(1.56, 1.48, u), lerp(-0.8, -2.5, u)],
+          fov: lerp(47, 46, u) - sk * 2.5,
+        };
+      }
+      const b4In = smooth(clamp01((t - 12.38) / 0.28));
+      const panKnock = smooth(clamp01((t - 13.78) / 0.36));
+      const baseX = lerp(lerp(-0.45, -1.08, u), lerp(-0.22, -0.04, panKnock), b4In);
+      const baseY = lerp(lerp(1.16, 1.08, u), lerp(1.32, 1.24, panKnock), b4In);
+      const baseZ = lerp(lerp(7.05, 6.15, u) - sk * 0.30, lerp(7.55, 7.65, panKnock) - sk * 0.15, b4In);
+      const lookX = lerp(lerp(0.25, -0.08, u), lerp(-0.18, 0.10, panKnock), b4In);
+      const lookY = lerp(lerp(1.56, 1.48, u), lerp(1.58, 1.44, panKnock), b4In);
+      const lookZ = lerp(lerp(-0.8, -2.5, u), -0.65, b4In);
+      const fov = lerp(lerp(47, 46, u) - sk * 2.5, 48.0 - sk * 1.0, b4In);
       return {
-        base: [lerp(-0.45, -1.08, u), lerp(1.16, 1.08, u), lerp(7.05, 6.15, u) - sk * 0.30],
-        look: [lerp(0.25, -0.08, u), lerp(1.56, 1.48, u), lerp(-0.8, -2.5, u)],
-        fov: lerp(47, 46, u) - sk * 2.5,
+        base: [baseX, baseY, baseZ],
+        look: [lookX, lookY, lookZ],
+        fov,
       };
     }
 
@@ -1710,6 +1730,8 @@ export class TempleT2Runner {
     this.heroCtrl.reset();
     this.bossCtrl.reset();
     this.beat4.reset();
+    this.realElapsedT = 0;
+    this.lastClashMashRealT = -99;
     this.ensureWorldBuilt();
     this.passByGroup.visible = true;
     this.qte?.setBranchPrompt(null);
@@ -1935,10 +1957,11 @@ export class TempleT2Runner {
 
   private onClashMashStep(step: number) {
     this.clashMashCount = Math.max(this.clashMashCount, step);
+    this.lastClashMashRealT = this.realElapsedT;
     this.actionSlashTimer = 0.22;
     const isFinal = step >= 5;
     if (isFinal) this.bossStaggerTimer = 0.75;
-    const clashPt = getTempleBeat4ClashPoint(this.shiftT, this.clashMashCount, V3());
+    const clashPt = getTempleBeat4ClashPoint(this.shiftT, this.clashMashCount, V3(), 0, this.realElapsedT);
     const bp = this.host.bossPos() ?? V3(-0.36, 0, -0.10);
 
     fxSparks(clashPt, isFinal ? 0xfff0a8 : 0xdce8ff, isFinal ? 30 : 14, isFinal ? 7.8 : 5.2, { life: isFinal ? 0.46 : 0.24 });
@@ -2490,9 +2513,10 @@ export class TempleT2Runner {
     const hp = this.host.heroPos();
 
     if (ha && ba && this.beat4.owns(t)) {
+      const mashAge = this.lastClashMashRealT >= 0 ? Math.max(0, this.realElapsedT - this.lastClashMashRealT) : 99;
       const b4 = this.beat4.apply(
         ha, ba, this.heroCtrl, this.bossCtrl, t,
-        this.clashMashCount, this.hurtTimer, this.frozenShiftT !== null,
+        this.clashMashCount, mashAge, this.realElapsedT, this.hurtTimer, this.frozenShiftT !== null,
         this.camHeroAnchor, bp,
       );
       this.lastHeroSample = {
@@ -2544,6 +2568,7 @@ export class TempleT2Runner {
       this.shiftT = this.frozenShiftT;
       simDt = 0;
     } else if (this.qte?.active && qteInput) {
+      this.realElapsedT += dt;
       const st = this.qte.step(realDt, this.shiftT, qteInput);
       if (st.skipped) {
         this.skip();
@@ -2552,6 +2577,7 @@ export class TempleT2Runner {
       simDt = st.simDt;
       this.shiftT += simDt;
     } else {
+      this.realElapsedT += dt;
       if (qteInput?.skipHeld && this.shiftT > 0.45) {
         this.skip();
         return true;
@@ -2587,6 +2613,8 @@ export class TempleT2Runner {
     this.heroCtrl.reset();
     this.bossCtrl.reset();
     this.beat4.reset();
+    this.realElapsedT = 0;
+    this.lastClashMashRealT = -99;
 
     this.lockPermanentPhase2Arena();
     this.host.refreshNav();
@@ -2675,7 +2703,7 @@ export class TempleT2Runner {
     const ha = this.host.heroActor();
     const ba = this.host.bossActor();
     if (!ha || !ba) return null;
-    return measureFightGateFrame(t, this.shiftT, ha, ba);
+    return measureFightGateFrame(t, this.shiftT, ha, ba, worldCamera);
   }
 
   measureState() {

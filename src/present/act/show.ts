@@ -5676,9 +5676,14 @@ export class ActShow {
       templeP2Bolt: (x = -10.5, z = -22.0) => { this.templeSetpiece?.triggerP2CloudBolt(x, z); },
       templeFreeze: (t: number | null) => { this.templeSetpiece?.freezeShiftAt(t); return this.templeSetpiece?.state() ?? null; },
       templeGate: (t = 0) => this.templeSetpiece?.measureFightGate(t) ?? null,
-      poseMocap: (id: MocapPoseId | null, yaw = 0) => {
+      poseMocap: (id: MocapPoseId | null, yaw = 0, view?: 'side' | '3q', dist = 4.0) => {
         const h = this.hero; if (!h) return null;
-        if (!id) { h.scriptPose = null; return null; }
+        if (!id) {
+          h.scriptPose = null;
+          this.hud.on = true;
+          shot('act', () => this.camPose(), { cut: true, speed: 8 });
+          return null;
+        }
         const spec = MOCAP_POSES[id]; if (!spec) return null;
         const resolved = resolvePoseInput(h.a, spec);
         resolved.yaw = yaw;
@@ -5688,7 +5693,73 @@ export class ActShow {
           applyCinePoseToActor(h.a, resolved, 1);
         };
         h.scriptPose();
+        h.a.root.updateMatrixWorld(true);
+        if (view) {
+          this.hud.on = false;
+          this.banner.hide();
+          // Center camera vertically on actor's hips..head bbox so hero occupies ~70% of height and hat never blocks body!
+          const pH = new THREE.Vector3();
+          const pHead = new THREE.Vector3();
+          const pFL = new THREE.Vector3();
+          const pFR = new THREE.Vector3();
+          (h.a.bones.hips ?? h.a.body).getWorldPosition(pH);
+          (h.a.bones.head ?? h.a.body).getWorldPosition(pHead);
+          (h.a.bones.footL ?? h.a.body).getWorldPosition(pFL);
+          (h.a.bones.footR ?? h.a.body).getWorldPosition(pFR);
+          const minY = Math.min(0, pH.y - 0.15, pHead.y - 0.15, pFL.y - 0.14, pFR.y - 0.14);
+          const maxY = Math.max(1.85, pH.y + 0.35, pHead.y + 0.45, pFL.y + 0.2, pFR.y + 0.2);
+          const midY = 0.5 * (minY + maxY);
+          const cx = h.pos.x;
+          const cz = h.pos.z;
+          // Actor faces +Z (when yaw=0). Side view looks from +X (profile), 3/4 view from +X/+Z at level height so hat stays above head!
+          const ang = view === 'side' ? Math.PI * 0.5 : (52 * Math.PI) / 180;
+          const camX = cx + Math.sin(yaw + ang) * dist;
+          const camZ = cz + Math.cos(yaw + ang) * dist;
+          const camY = midY + (view === 'side' ? 0.04 : 0.08);
+          const pos = V3(camX, camY, camZ);
+          const look = V3(cx, midY, cz);
+          shot('mocapPreview', () => ({ base: pos, look, fov: 41 }), { cut: true });
+          camera.position.copy(pos);
+          camera.fov = 41;
+          camera.lookAt(look);
+          camera.updateProjectionMatrix();
+          camera.updateMatrixWorld(true);
+        }
         return id;
+      },
+      /** Live Three.js bone world positions & camera-projected 2D pixel coords for mocap retarget overlay verification. */
+      mocapOverlayMetrics: (cmuLocalPts: Record<string, [number, number, number]>) => {
+        const h = this.hero; if (!h) return null;
+        h.a.root.updateMatrixWorld(true);
+        camera.updateMatrixWorld(true);
+        const W = window.innerWidth;
+        const H = window.innerHeight;
+        const proj = (w: THREE.Vector3): [number, number, number] => {
+          const p = w.clone().project(camera);
+          return [(p.x * 0.5 + 0.5) * W, (-p.y * 0.5 + 0.5) * H, p.z];
+        };
+        const rigBones = ['hips', 'spine', 'chest', 'neck', 'head', 'armL', 'foreL', 'handL', 'armR', 'foreR', 'handR', 'legL', 'shinL', 'footL', 'legR', 'shinR', 'footR'];
+        const rigWorld: Record<string, [number, number, number]> = {};
+        const rigPx: Record<string, [number, number, number]> = {};
+        const v = new THREE.Vector3();
+        for (const bn of rigBones) {
+          const b = h.a.bones[bn];
+          if (!b) continue;
+          b.getWorldPosition(v);
+          rigWorld[bn] = [v.x, v.y, v.z];
+          rigPx[bn] = proj(v);
+        }
+        // Transform CMU actor-local points into world space using actor's root position & yaw (exact same transform as Three.js!)
+        const qYaw = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), h.a.root.rotation.y);
+        const rootPos = h.a.root.position;
+        const cmuWorld: Record<string, [number, number, number]> = {};
+        const cmuPx: Record<string, [number, number, number]> = {};
+        for (const [k, pt] of Object.entries(cmuLocalPts)) {
+          v.set(pt[0], pt[1], pt[2]).applyQuaternion(qYaw).add(rootPos);
+          cmuWorld[k] = [v.x, v.y, v.z];
+          cmuPx[k] = proj(v);
+        }
+        return { width: W, height: H, rigWorld, rigPx, cmuWorld, cmuPx };
       },
       templeFireStep: (sec = 6) => { this.templeSetpiece?.fireSea.advanceSeconds(sec); },
       templeFireIgnite: (x: number, z: number, r = 12) => { this.templeSetpiece?.fireSea.igniteAt(x, z, r); },

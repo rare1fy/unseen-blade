@@ -901,6 +901,7 @@ export interface FightGateFrameSample {
   shiftT: number;
   torsoCapsuleDistM: number;
   weaponContactDistM: number;
+  headToHeadDistM: number;
   heroBladeMidWorld: [number, number, number];
   bossHalberdClashWorld: [number, number, number];
   bossHalberdTipWorld: [number, number, number];
@@ -910,6 +911,76 @@ export interface FightGateFrameSample {
   heroFootRWorld: [number, number, number];
   bossFootLWorld: [number, number, number];
   bossFootRWorld: [number, number, number];
+  /** Posture measurements for Beat 4 pose gates. */
+  bossHipY: number;
+  bossHipDropM: number;
+  bossKneeLDeg: number;
+  bossKneeRDeg: number;
+  bossHandLAboveHeadM: number;
+  bossHandRAboveHeadM: number;
+  heroHipY: number;
+  heroHipDropM: number;
+  heroHandLAboveHeadM: number;
+  heroHandRAboveHeadM: number;
+  /** Minimum distance (%) from head top/center to any of the 4 viewport edges (-1 if behind camera). */
+  heroHeadMinEdgePct: number;
+  bossHeadMinEdgePct: number;
+  /** Local bone quaternions [x,y,z,w] for freeze detection (sum of per-bone angle deltas across frames). */
+  heroBoneQuats: Record<string, [number, number, number, number]>;
+  bossBoneQuats: Record<string, [number, number, number, number]>;
+}
+
+const FREEZE_TRACK_BONES = [
+  'hips', 'spine', 'chest', 'neck', 'head',
+  'armL', 'foreL', 'handL', 'armR', 'foreR', 'handR',
+  'legL', 'shinL', 'footL', 'legR', 'shinR', 'footR',
+] as const;
+
+function captureBoneQuats(actor: BattleActor): Record<string, [number, number, number, number]> {
+  const out: Record<string, [number, number, number, number]> = {};
+  for (const bn of FREEZE_TRACK_BONES) {
+    const b = actor.bones[bn];
+    if (!b) continue;
+    const q = b.quaternion;
+    out[bn] = [+q.x.toFixed(5), +q.y.toFixed(5), +q.z.toFixed(5), +q.w.toFixed(5)];
+  }
+  return out;
+}
+
+function measureKneeBendDeg(actor: BattleActor, side: 'L' | 'R'): number {
+  const leg = actor.bones[`leg${side}`];
+  const shin = actor.bones[`shin${side}`];
+  const foot = actor.bones[`foot${side}`];
+  if (!leg || !shin || !foot) return 0;
+  const pH = leg.getWorldPosition(_v0);
+  const pK = shin.getWorldPosition(_v1);
+  const pA = foot.getWorldPosition(_v2);
+  const v1 = _v3.copy(pK).sub(pH).normalize();
+  const v2 = _v4.copy(pA).sub(pK).normalize();
+  const c = clamp(v1.dot(v2), -1, 1);
+  return +(Math.acos(c) * (180 / Math.PI)).toFixed(1);
+}
+
+function measureHeadTopY(actor: BattleActor): number {
+  // Measure actual skull/head top (Hero hat pivot sits above skull at y=55; Boss hat/turban base sits at y=64)
+  const hb = actor.bones.hat ?? actor.bones.head ?? actor.body;
+  const p = hb.getWorldPosition(_v0);
+  if (actor.bones.hat) {
+    // Hero hat is a wide conical bamboo hat perched above the head; skull crown is ~0.04m below hat pivot.
+    // Boss (scale > 1.02) turban starts at skull crown (hat pivot).
+    const isBoss = (actor.root.scale.x || 1.0) > 1.03;
+    return isBoss ? p.y : p.y - 0.04;
+  }
+  return p.y + 0.28;
+}
+
+function minEdgePctForPoint(p: THREE.Vector3, cam?: THREE.Camera): number {
+  if (!cam) return -1;
+  const ndc = _v5.copy(p).project(cam);
+  if (ndc.z <= -1 || ndc.z >= 1) return -1;
+  const px = (ndc.x + 1) * 50;
+  const py = (ndc.y + 1) * 50;
+  return +Math.min(px, 100 - px, py, 100 - py).toFixed(2);
 }
 
 /** Point-to-segment distance in 3D (used to verify both hands stay glued to the halberd shaft!). */
@@ -929,9 +1000,11 @@ export function measureFightGateFrame(
   shiftT: number,
   hero: BattleActor,
   boss: BattleActor,
+  cam?: THREE.Camera,
 ): FightGateFrameSample {
   hero.root.updateMatrixWorld(true);
   boss.root.updateMatrixWorld(true);
+  if (cam) cam.updateMatrixWorld(true);
 
   const r3 = (v: THREE.Vector3): [number, number, number] => [
     +v.x.toFixed(4),
@@ -959,11 +1032,41 @@ export function measureFightGateFrame(
   const bFL = (boss.bones.footL ?? boss.body).getWorldPosition(new THREE.Vector3());
   const bFR = (boss.bones.footR ?? boss.body).getWorldPosition(new THREE.Vector3());
 
+  // Head-to-head distance & posture measurements
+  const hHeadW = (hero.bones.head ?? hero.body).getWorldPosition(new THREE.Vector3());
+  const bHeadW = (boss.bones.head ?? boss.body).getWorldPosition(new THREE.Vector3());
+  hHeadW.y += 0.22;
+  bHeadW.y += 0.26;
+  const headToHeadDistM = +hHeadW.distanceTo(bHeadW).toFixed(4);
+
+  const bScale = boss.root.scale.x || 1.0;
+  const hScale = hero.root.scale.x || 1.0;
+  const bossStandHipY = (boss.bones.hips?.rest?.p.y ?? 0.70) * bScale;
+  const heroStandHipY = (hero.bones.hips?.rest?.p.y ?? 0.77) * hScale;
+  const bossHipY = +((boss.bones.hips ?? boss.body).getWorldPosition(new THREE.Vector3()).y).toFixed(4);
+  const heroHipY = +((hero.bones.hips ?? hero.body).getWorldPosition(new THREE.Vector3()).y).toFixed(4);
+  const bossHipDropM = +(bossStandHipY - bossHipY).toFixed(4);
+  const heroHipDropM = +(heroStandHipY - heroHipY).toFixed(4);
+
+  const bossHeadTopY = measureHeadTopY(boss);
+  const heroHeadTopY = measureHeadTopY(hero);
+  const heroHandLW = (hero.bones.offhand ?? hero.bones.handL ?? hero.body).getWorldPosition(new THREE.Vector3());
+  const heroHandRW = (hero.bones.handR ?? hero.body).getWorldPosition(new THREE.Vector3());
+
+  // Check both head center & head top for screen margin so turban/hat stays inside frame
+  const heroHeadTopPt = (hero.bones.hat ?? hero.bones.head ?? hero.body).getWorldPosition(new THREE.Vector3());
+  heroHeadTopPt.y += 0.08;
+  const bossHeadTopPt = (boss.bones.hat ?? boss.bones.head ?? boss.body).getWorldPosition(new THREE.Vector3());
+  bossHeadTopPt.y += 0.08;
+  const heroHeadMinEdgePct = Math.min(minEdgePctForPoint(hHeadW, cam), minEdgePctForPoint(heroHeadTopPt, cam));
+  const bossHeadMinEdgePct = Math.min(minEdgePctForPoint(bHeadW, cam), minEdgePctForPoint(bossHeadTopPt, cam));
+
   return {
     t: +t.toFixed(4),
     shiftT: +shiftT.toFixed(4),
     torsoCapsuleDistM,
     weaponContactDistM,
+    headToHeadDistM,
     heroBladeMidWorld: r3(heroMid),
     bossHalberdClashWorld: r3(bossClash),
     bossHalberdTipWorld: r3(bossTip),
@@ -973,5 +1076,19 @@ export function measureFightGateFrame(
     heroFootRWorld: r3(hFR),
     bossFootLWorld: r3(bFL),
     bossFootRWorld: r3(bFR),
+    bossHipY,
+    bossHipDropM,
+    bossKneeLDeg: measureKneeBendDeg(boss, 'L'),
+    bossKneeRDeg: measureKneeBendDeg(boss, 'R'),
+    bossHandLAboveHeadM: +(bossHandL.y - bossHeadTopY).toFixed(4),
+    bossHandRAboveHeadM: +(bossHandR.y - bossHeadTopY).toFixed(4),
+    heroHipY,
+    heroHipDropM,
+    heroHandLAboveHeadM: +(heroHandLW.y - heroHeadTopY).toFixed(4),
+    heroHandRAboveHeadM: +(heroHandRW.y - heroHeadTopY).toFixed(4),
+    heroHeadMinEdgePct,
+    bossHeadMinEdgePct,
+    heroBoneQuats: captureBoneQuats(hero),
+    bossBoneQuats: captureBoneQuats(boss),
   };
 }
