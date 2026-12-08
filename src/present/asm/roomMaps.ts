@@ -16,6 +16,7 @@ import { PLAY, GRID, setStage } from '../scenes/props';
 import type { Rect, TimeId, WeatherId } from './types';
 import { LOW_PLAT_H, PLAT_H, type BumpRect, type EncounterDef, type EstablishKnot, type FixedPlan, type IndoorDef, type PitKind, type PlatformRect, type RampDir, type RampRect, type ShapePlan } from './roomShape';
 import { buildIndoorPlan } from './indoorPlan';
+import type { WaterSpec } from './waterBodyLogic';
 import type { CoverKind } from './arena';
 import type { RegionDef } from '../act/regionDef';
 
@@ -59,6 +60,8 @@ export interface RoomMap {
   indoor?: IndoorDef;
   /** 水面样板按图开关（未填 = 老水，行为不变） */
   waterLook?: 'natural';
+  /** 真水按水类声明（river / canal / pond；未填则沿用 waterLook 或老水） */
+  water?: WaterSpec;
   /** the room's own decoration seed, time of day and weather */
   seed: number; time?: TimeId; weather?: WeatherId;
 }
@@ -1905,6 +1908,7 @@ export function mapShape(m: RoomMap): ShapePlan {
   }
   if (m.establish?.length) fixed.establish = m.establish;
   if (m.waterLook) fixed.waterLook = m.waterLook;
+  if (m.water) fixed.water = m.water;
   if (m.indoor) {
     const lampMarks = fixed.marks.filter(mk => mk.kind === 'lamp');
     fixed.indoor = buildIndoorPlan(m.indoor, box, MAP_CELL, enter, fixed.exits, lampMarks, m.pit);

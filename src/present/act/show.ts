@@ -170,7 +170,7 @@ import { GRADE } from '../look/post';
 import { camSouthLimit, southFloorEdge, CAM_SOUTH } from './camBounds';
 import { setWaterWeather } from '../look/water';
 import { getActiveNaturalWater, updateNaturalWater, waterRipple } from '../look/waterNatural';
-import { effectiveWaterLook, findNaturalRiverSpan, getWaterLookOverride, setWaterLookOverride, usesNewRiverBank, waterLevelAt, type EffectiveWaterLook } from '../asm/riverBankLogic';
+import { effectiveWaterLook, findNaturalRiverSpan, getWaterLookOverride, resolveWaterSpec, setWaterLookOverride, usesNewRiverBank, waterLevelAt, type EffectiveWaterLook } from '../asm/riverBankLogic';
 import { NaturalWaterFx, tintSubmergedActor } from './waterFx';
 import { blood } from './blood';
 import { slashArc } from './slashArc';
@@ -6087,7 +6087,7 @@ export class ActShow {
         const curId = sp?.fixed?.id ?? null;
         if (opts && 'look' in opts && opts.look !== undefined) {
           setWaterLookOverride(opts.look);
-          if (curId && sp?.fixed?.waterLook) {
+          if (curId && resolveWaterSpec(sp)) {
             this.forceMap = curId;
             void Promise.resolve(this.buildRoom(false)).finally(() => { this.forceMap = null; });
           }
@@ -6109,7 +6109,8 @@ export class ActShow {
         return {
           roomId: curId,
           look,
-          defaultLook: sp?.fixed?.waterLook ?? 'old',
+          defaultLook: resolveWaterSpec(sp)?.look ?? 'old',
+          kind: resolveWaterSpec(sp)?.kind ?? null,
           level: waterLevelAt(this.arena?.shape, 0, span ? (span.z0 + span.z1) * 0.5 : 0),
           flowDir: nwInfo?.flowDir ?? (span ? span.flowDir : null),
           flowSpeed: nwInfo?.flowSpeed ?? (span ? span.flowSpeed : 0),
@@ -13578,8 +13579,9 @@ export class ActShow {
         q.driftT = (q.driftT ?? 0) + dt;
         const DRIFT_DUR = 1.48;
         const k = Math.min(1, q.driftT / DRIFT_DUR);
-        const nwInfo = getActiveNaturalWater()?.info();
-        const fDir = nwInfo?.flowDir ?? [1, 0];
+        const nw = getActiveNaturalWater();
+        const nwInfo = nw?.info();
+        const fDir = nw?.flowAt?.(f.pos.x, f.pos.z) ?? nwInfo?.flowDir ?? [1, 0];
         const fSpd = Math.max(1.85, (nwInfo?.flowSpeed ?? 1.6) * 1.18);
         // Sweep downstream along river current, gently centering away from bank steps
         const span = findNaturalRiverSpan(this.arena?.shape);

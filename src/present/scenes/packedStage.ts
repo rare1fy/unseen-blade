@@ -9,6 +9,7 @@ import { shadowTiles, restoreShadowTiles, type ShadowLayout } from '../engine/sh
 import { smoke as templeSmoke } from '../asm/hanmo/hj_temple_kit';
 import { smoke as villageSmoke } from '../asm/ninja/village_kit';
 import { mountPackedNaturalRiver, type SerializedNaturalRiver } from '../asm/riverBank';
+import { mountPackedNaturalWaterBody, type SerializedNaturalWaterBody } from '../asm/canalBank';
 import type { Ctx } from './stage';
 import { mobileMemorySaverEnabled } from '../../platform/edition';
 
@@ -492,6 +493,8 @@ export function* unpackStage(
       );
     else if (name === 'naturalRiver')
       mountPackedNaturalRiver(ctx, args[0] as SerializedNaturalRiver);
+    else if (name === 'naturalWaterBody')
+      mountPackedNaturalWaterBody(ctx, args[0] as SerializedNaturalWaterBody);
     else if (['light', 'flame', 'water', 'earthHole', 'rune', 'cutEaves', 'ambient', 'shaft'].includes(name))
       (ctx[name as keyof Ctx] as (...a: unknown[]) => void)(...args);
     else throw new Error('Unknown scenery operation ' + name);

@@ -22,6 +22,8 @@ import { cue } from '../../audio/cues';
 import { M } from '../scenes/props';
 import { FloorGrid, FLOOR, OUT, type ShapePlan } from '../asm/roomShape';
 import { wallPiece, WALL, wallHOf, type WallStyle } from '../asm/arena';
+import { usesNewRiverBank } from '../asm/riverBankLogic';
+import { setNaturalWaterDrain, waterRipple } from '../look/waterNatural';
 import { barricade } from './gates';
 import { LiquidCopper } from '../asm/luoyang/molten';
 import { LampSystem, type LampChangeListener } from './lamps';
@@ -800,15 +802,16 @@ export class RoomPieces {
   private causeway(rect: Rect): Causeway {
     const w = rect.x1 - rect.x0, d = rect.z1 - rect.z0;
     const isPoison = this.sp.pits.some(p => p.kind === 'poison');
+    const natural = usesNewRiverBank(this.sp);
     const water = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshLambertMaterial({
       color: isPoison ? 0x28984c : 0x385668, emissive: isPoison ? 0x165a2a : 0x0b202c, transparent: true, opacity: 0.9, depthWrite: false,
     }));
     water.rotation.x = -Math.PI / 2; water.position.set(rect.x0 + w / 2, -0.2, rect.z0 + d / 2);
-    water.renderOrder = 2; this.root.add(water);
+    water.renderOrder = 2; water.visible = !natural; this.root.add(water);
     const stone = new VoxWorld(CELL), W = M(w), D = M(d);
     stone.box(0, -2, 0, W - 1, -1, D - 1, COL.stoneD);
     for (let x = 1; x < W - 1; x += 12) stone.box(x, -1, 1, Math.min(W - 2, x + 10), -1, D - 2, COL.stone);
-    const deck = mesh(stone); deck.position.set(rect.x0, -0.42, rect.z0); this.root.add(deck);
+    const deck = mesh(stone); deck.position.set(rect.x0, natural ? -0.58 : -0.42, rect.z0); this.root.add(deck);
     return { rect, water, deck };
   }
   private reward(x: number, z: number, tier: RewardTier, zone = -1): Reward {
@@ -1139,16 +1142,27 @@ export class RoomPieces {
       w.drain = Math.min(1.5, w.drain + dt);
       w.rim.rotation.z = Math.PI / 2 + Math.PI * w.drain;
     }
+    const natural = usesNewRiverBank(this.sp);
     for (const path of w.paths) {
       const { water, deck, rect } = path;
       const k = Math.max(0, w.drain / 1.5);
-      water.position.y = -0.2 - 0.32 * k; water.material.opacity = 0.9 * (1 - k);
-      deck.position.y = -0.42 * (1 - k);
-      if (w.bubbles <= 0) {
-        for (const a of [-0.22, 0, 0.22]) PALPHA.emit({
-          p: V3(water.position.x + a, water.position.y + 0.02, water.position.z + a * 0.5),
-          v: V3(0, 0.45 + a, 0), tile: TILE.ring, c0: BUBBLE, s0: 0.08, s1: 0.17, life: 0.85,
-        });
+      if (natural) {
+        water.visible = false;
+        if (w.drain >= 0) setNaturalWaterDrain(rect, k);
+        deck.position.y = -0.58 * (1 - k);
+        if (w.bubbles <= 0 && w.drain >= 0 && k < 0.92) {
+          const cx = (rect.x0 + rect.x1) * 0.5, cz = (rect.z0 + rect.z1) * 0.5;
+          waterRipple(cx + (Math.random() - 0.5) * 2.2, cz + (Math.random() - 0.5) * 0.6, 0.72 * (1 - k * 0.5));
+        }
+      } else {
+        water.position.y = -0.2 - 0.32 * k; water.material.opacity = 0.9 * (1 - k);
+        deck.position.y = -0.42 * (1 - k);
+        if (w.bubbles <= 0) {
+          for (const a of [-0.22, 0, 0.22]) PALPHA.emit({
+            p: V3(water.position.x + a, water.position.y + 0.02, water.position.z + a * 0.5),
+            v: V3(0, 0.45 + a, 0), tile: TILE.ring, c0: BUBBLE, s0: 0.08, s1: 0.17, life: 0.85,
+          });
+        }
       }
       if (k === 1) { water.visible = false; if (!path.passable) { path.passable = true; this.grid.set(rect, FLOOR); } }
     }

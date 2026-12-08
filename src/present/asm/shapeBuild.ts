@@ -16,8 +16,9 @@ import { alleyPlatform, alleyRamp } from './hanmo/hj_infill';
 import { millCanalAndCulvert, millHeadracePit, millPostBuild } from './hanmo/hj_mill_set';
 import { buildIndoorShell, type IndoorShellPalette } from './indoorShell';
 import { buildGranaryNorthLadders, buildGrainPit, granaryShellPal } from './hanmo/hj_granary_set';
-import { usesNewRiverBank } from './riverBankLogic';
+import { resolveWaterSpec, usesNaturalCanal, usesNaturalRiver } from './riverBankLogic';
 import { buildNaturalRiver } from './riverBank';
+import { buildNaturalCanal } from './canalBank';
 
 /** Map `indoor.look` names to their shell palette factory (keeps indoorShell.ts independent of hanmo/*). */
 const INDOOR_LOOK_PAL: Record<string, () => IndoorShellPalette> = {
@@ -340,7 +341,8 @@ export function buildShape(c: Ctx, sp: ShapePlan, plan: ArenaPlan, seed: number)
     } else if (sp.fixed?.id === 'fallen_hall' && p.kind === 'ditch') collapsedFloor(c, box, p, flood);
     else if (sp.fixed?.id === 'hj_ridge' && p.kind === 'ditch') ridgeTrench(c, box, p, sp);
     else if (sp.fixed?.id === 'hj_mill' && p.kind === 'water') millHeadracePit(c, box, p, sp);
-    else if (usesNewRiverBank(sp) && p.kind === 'water') { /* handled as one continuous river by buildNaturalRiver */ }
+    else if (usesNaturalRiver(sp) && p.kind === 'water') { /* handled as one continuous river by buildNaturalRiver */ }
+    else if (usesNaturalCanal(sp) && !resolveWaterSpec(sp)?.customSurface && (p.kind === 'water' || p.kind === 'flood')) { /* handled as one continuous canal by buildNaturalCanal */ }
     else if (p.kind === 'grain') buildGrainPit(c, p);
     else pit(c, box, p, p.kind, sp.box, moltenPits, waterPits, poisonPits, poisonSurfRects);
   }
@@ -380,8 +382,10 @@ export function buildShape(c: Ctx, sp: ShapePlan, plan: ArenaPlan, seed: number)
   if (sp.fixed?.indoor?.look === 'granary') {
     buildGranaryNorthLadders(c, sp);
   }
-  if (usesNewRiverBank(sp)) {
+  if (usesNaturalRiver(sp)) {
     buildNaturalRiver(c, box, sp, plan, seed);
+  } else if (usesNaturalCanal(sp)) {
+    buildNaturalCanal(c, box, sp, plan, seed);
   }
 }
 

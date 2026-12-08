@@ -14,7 +14,8 @@ import { moodFor, lampFor, weatherAmbient } from './sky';
 import { attachFarHorizon, themeForLocale } from '../scenes/farHorizon';
 import { ridgeHorizonInner } from './hanmo/hj_ridge_set';
 import { millHorizonInner } from './hanmo/hj_mill_set';
-import { naturalRiverClearRect, naturalRiverHorizonInner } from './riverBankLogic';
+import { naturalRiverClearRect, naturalRiverHorizonInner, naturalWaterClearRects } from './riverBankLogic';
+import { postFarNaturalCanal } from './canalBank';
 import { buildGranaryFloorAndYard, buildGranaryInfill, indoorMoodFor } from './hanmo/hj_granary_set';
 import { snowPass } from './season';
 import { withExits } from './exits';
@@ -238,7 +239,8 @@ export function assemble(spec: Spec, reg: Registry): { def: SceneDef; report: Re
       const pool = indoor ? [] : [...loc.groups, ...(loc.borrow ?? []).flatMap(t => reg.groupsByTag(t))];
       const slots = indoor ? [] : [...layout.slots].sort((a, b) => SIZE_RANK[b.size] - SIZE_RANK[a.size] || a.id.localeCompare(b.id));
       const riverClear = naturalRiverClearRect(spec.arena?.shape, 2.2);
-      const hitsRiver = (x: number, z: number, hw = 0, hd = 0) => !!riverClear && x + hw > riverClear.x0 && x - hw < riverClear.x1 && z + hd > riverClear.z0 && z - hd < riverClear.z1;
+      const waterClears = naturalWaterClearRects(spec.arena?.shape, 2.2);
+      const hitsRiver = (x: number, z: number, hw = 0, hd = 0) => waterClears.some(rc => x + hw > rc.x0 && x - hw < rc.x1 && z + hd > rc.z0 && z - hd < rc.z1);
       for (const [si, sl] of slots.entries()) {
         yield;
         if (openNorthBoss && sl.z - sl.d * 0.5 < PLAY.z0 + 0.5) continue;
@@ -303,10 +305,12 @@ export function assemble(spec: Spec, reg: Registry): { def: SceneDef; report: Re
           }
           for (const q of [...sh.pits, ...sh.bridges]) arenaClear.push({ x0: q.x0 - 0.2, x1: q.x1 + 0.2, z0: q.z0 - 0.2, z1: q.z1 + 0.2 });
           if (riverClear) arenaClear.push(riverClear);
+          else for (const wc of waterClears) arenaClear.push(wc);
         }
       }
       yield;
       if (!indoor) loc.far?.(c, { layout, p: place(0, 0, 0, 3), arena: spec.arena });
+      if (!indoor) postFarNaturalCanal(c, spec.arena?.shape, spec.arena);
       if (!indoor) southForegroundPass(c, spec);
       if (spec.season === 'winter' && !loc.noSnow && !indoor) snowPass(c, walk);
       yield;
