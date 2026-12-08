@@ -254,37 +254,54 @@ function summonAdd(w: FoeWorld, kind: string, at: THREE.Vector3, smokeCol = 0x5a
 // ------------------------------------------------------------------ 注册 8 种全新北道敌兵 + 4 位全新北道首领
 export const NORTH_BOSS_ORDER = ['nr1_boss', 'nr2_boss', 'nr3_boss', 'nr4_boss'] as const;
 
+const BARK_NR1 = [
+  '抓流民没说要抓拿刀的啊！', '套索甩准点，别套着我脖子！', '这盲女比逃兵难缠十倍！', '厉百夫长在后头看着呢，装个样子先！', '谁把滚木放早了，差点碾着咱！',
+  '就问个收尸人的下落，至于砍人吗？', '别挡我退路，驿站后门在哪？', '手冻僵了，锁链甩不出去！', '官驿风大，我先回屋烤烤火——喂别砍！', '她那眼神——哦她蒙着眼，更吓人了！',
+];
+const BARK_NR2 = [
+  '殷主事，这毒雾吹回咱这边了！', '吹箭别含太猛，刚呛着自己了！', '别打碎药鼎，味儿太冲咱先熏晕了！', '她闭着眼咋知道我躲雾里？！', '试药的跑了咱顶数，拼了吧！',
+  '谁把解药藏哪儿了，我也头晕！', '这疯子连毒球都能一刀斩回来？！', '早说过抓那缺指头汉子要出事！', '站高台上去，雾漫过来了！', '别挤我！再挤掉毒沟里了！',
+];
+const BARK_NR3 = [
+  '穿这么沉铁甲，转身还没她闪得快！', '铁校尉冲起来连自己人都撞，快闪开！', '百辟刀卫在前头顶着，我喊两声助威！', '她怎么专往盾后头钻？！', '营门外喊杀声咋回事，援兵呢？',
+  '这刀法哪路教的，根本不讲武德！', '我这重戟举起来手酸，能歇一拍吗？', '谁说盲女好对付，站出来我保证不打你！', '头盔歪了挡视线，等等再砍！', '军饷拖了三个月，演两下得了！',
+];
+const BARK_NR4 = [
+  '太尉摆这大棋盘，咱站哪格不算违令？', '别踩白线！刚才老李踩错格被雷劈了！', '黑棋卫往左，白棋卫往右——哎谁撞我！', '太尉在台上摇扇子，咱在底下挨刀子！', '连灯都灭了，咱自己也看不见啊！',
+  '她蒙着眼本来就黑，灭灯图啥？！', '外关援军咋还不来？夏侯将军拦门了？！', '退一步算弃子，进一步也是弃子！', '这棋局太烧脑，我还是直接跑吧！', '她连飞棋都能弹回去，谁爱挡谁挡！',
+];
+
 addFoes({
   // 北一：荒驿官道
-  nr_jailer: { model: 'nr_jailer', elite: 'nr_jailer_e', hp: 88, r: 0.48, speed: 2.35, mass: 1.2, poise: 26, gold: 8, name: '捉夫押差', role: 'ext' },
-  nr_lasso:  { model: 'nr_lasso',  elite: 'nr_lasso_e',  hp: 72, r: 0.44, speed: 2.45, mass: 1.0, poise: 18, gold: 9, name: '官驿套索手', role: 'ext' },
+  nr_jailer: { model: 'nr_jailer', elite: 'nr_jailer_e', hp: 52, r: 0.48, speed: 2.35, mass: 1.2, poise: 26, gold: 8, name: '捉夫押差', role: 'ext', barks: BARK_NR1 },
+  nr_lasso:  { model: 'nr_lasso',  elite: 'nr_lasso_e',  hp: 42, r: 0.44, speed: 2.45, mass: 1.0, poise: 18, gold: 9, name: '官驿套索手', role: 'ext', barks: BARK_NR1 },
   // 北二：毒雾药坞
-  nr_potter:   { model: 'nr_potter',   elite: 'nr_potter_e',   hp: 96, r: 0.50, speed: 2.30, mass: 1.3, poise: 28, gold: 10, name: '毒鼎试药夫', role: 'ext' },
-  nr_blowdart: { model: 'nr_blowdart', elite: 'nr_blowdart_e', hp: 68, r: 0.42, speed: 2.55, mass: 0.9, poise: 16, gold: 10, name: '毒雾吹箭手', role: 'ext' },
+  nr_potter:   { model: 'nr_potter',   elite: 'nr_potter_e',   hp: 56, r: 0.50, speed: 2.30, mass: 1.3, poise: 28, gold: 10, name: '毒鼎试药夫', role: 'ext', barks: BARK_NR2 },
+  nr_blowdart: { model: 'nr_blowdart', elite: 'nr_blowdart_e', hp: 38, r: 0.42, speed: 2.55, mass: 0.9, poise: 16, gold: 10, name: '毒雾吹箭手', role: 'ext', barks: BARK_NR2 },
   // 北三：铁甲军寨
-  nr_baipi:   { model: 'nr_baipi',   elite: 'nr_baipi_e',   hp: 118, r: 0.48, speed: 2.50, mass: 1.4, poise: 34, gold: 12, name: '百辟刀卫', role: 'ext' },
-  nr_halberd: { model: 'nr_halberd', elite: 'nr_halberd_e', hp: 146, r: 0.54, speed: 2.15, mass: 1.9, poise: 46, gold: 13, name: '虎贲重戟手', role: 'ext' },
+  nr_baipi:   { model: 'nr_baipi',   elite: 'nr_baipi_e',   hp: 66, r: 0.48, speed: 2.50, mass: 1.4, poise: 34, gold: 12, name: '百辟刀卫', role: 'ext', barks: BARK_NR3 },
+  nr_halberd: { model: 'nr_halberd', elite: 'nr_halberd_e', hp: 82, r: 0.54, speed: 2.15, mass: 1.9, poise: 46, gold: 13, name: '虎贲重戟手', role: 'ext', barks: BARK_NR3 },
   // 北四：函谷玄台
-  nr_chess_w: { model: 'nr_chess_w', elite: 'nr_chess_w_e', hp: 112, r: 0.45, speed: 3.05, mass: 1.1, poise: 30, gold: 14, name: '玄台白棋卫', role: 'ext' },
-  nr_chess_b: { model: 'nr_chess_b', elite: 'nr_chess_b_e', hp: 158, r: 0.54, speed: 2.10, mass: 2.0, poise: 52, gold: 15, name: '玄台黑棋卫', role: 'ext' },
+  nr_chess_w: { model: 'nr_chess_w', elite: 'nr_chess_w_e', hp: 62, r: 0.45, speed: 3.05, mass: 1.1, poise: 30, gold: 14, name: '玄台白棋卫', role: 'ext', barks: BARK_NR4 },
+  nr_chess_b: { model: 'nr_chess_b', elite: 'nr_chess_b_e', hp: 88, r: 0.54, speed: 2.10, mass: 2.0, poise: 52, gold: 15, name: '玄台黑棋卫', role: 'ext', barks: BARK_NR4 },
   // 四位全新原创北道首领
   nr1_boss: {
-    model: 'nr1_boss', hp: 620, r: 0.68, speed: 2.55, mass: 3.4, poise: 115, gold: 36,
+    model: 'nr1_boss', hp: 740, r: 0.68, speed: 2.55, mass: 3.4, poise: 115, gold: 36,
     name: '镇驿百夫长 · 厉锋', role: 'ext', boss: true, tag: '铁索抓捕 · 格挡反制 · 滚木火阵',
     intro: '荒驿捉夫令在此！蒙眼的瞎子也敢冲关？',
   },
   nr2_boss: {
-    model: 'nr2_boss', hp: 800, r: 0.60, speed: 2.65, mass: 2.8, poise: 128, gold: 40,
+    model: 'nr2_boss', hp: 960, r: 0.60, speed: 2.65, mass: 2.8, poise: 128, gold: 40,
     name: '毒雾药主 · 殷毒', role: 'ext', boss: true, tag: '斩回毒丹 · 毒雾听声 · 登台避潮',
     intro: '凭一把破刀，也敢闯老夫的百草丹坞？',
   },
   nr3_boss: {
-    model: 'nr3_boss', hp: 980, r: 0.68, speed: 2.40, mass: 3.6, poise: 150, gold: 44,
+    model: 'nr3_boss', hp: 1180, r: 0.68, speed: 2.40, mass: 3.6, poise: 150, gold: 44,
     name: '虎贲校尉 · 铁镇', role: 'ext', boss: true, tag: '虎盾御前 · 诱撞破势 · 百辟十字',
     intro: '寒山坞的百辟刀果然好使！你便是那个漏网的文家丫头？',
   },
   nr4_boss: {
-    model: 'nr4_boss', hp: 1320, r: 0.60, speed: 2.75, mass: 3.2, poise: 180, gold: 54,
+    model: 'nr4_boss', hp: 1600, r: 0.60, speed: 2.75, mass: 3.2, poise: 180, gold: 54,
     name: '监军太尉 · 谢渊', role: 'ext', boss: true, tag: '黑白棋局 · 天元气眼 · 灭灯收官',
     intro: '区区铁匠之女，竟从南门杀到函谷玄台……',
   },

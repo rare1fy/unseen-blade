@@ -63,19 +63,20 @@ export function entryOfManual(m: Manual): SkillEntry {
   return { id: m.id, kind: 'manual', name: m.name, tag: '新招式', badge, tier: 0, icon, steps: manualSteps(m), effect: m.desc[0], num: m.desc[1], col, target: manualTarget(m), lit: col };
 }
 export function entryOfBoon(b: SkillBoon, tier: number, archHave?: Partial<Record<Archetype, number>>, fromTier?: number): SkillEntry {
-  const t = boonTier(tier), ai = ARCH_INFO[b.arch];
+  const t = boonTier(tier), ai = ARCH_INFO[b.arch], ai2 = b.arch2 ? ARCH_INFO[b.arch2] : null;
+  const schoolLabel = ai && ai2 ? `${ai.name}×${ai2.name}` : ai?.name;
   const slotBtn: BtnName | null = b.slot === 'attack' || b.slot === 'stance' ? 'attack' : b.slot === 'dash' ? 'dash' : b.slot === 'dart' ? 'special' : b.slot === 'jump' ? 'jump' : null;
   if (fromTier != null) {
     const f = boonTier(fromTier);
     const upTag = f === 0 ? '凡→珍' : '珍→绝';
-    const slotLabel = b.slot ? `强化·${SLOT_NAMES[b.slot]}` : '全招通用';
+    const slotLabel = b.slot ? `强化·${SLOT_NAMES[b.slot]}` : ai2 ? '合璧秘传' : '全招通用';
     const curArchCnt = archHave?.[b.arch] ?? 0;
     const activeSyn = ai && curArchCnt >= 3 ? `${ai.name} · 叁重极势` : ai && curArchCnt >= 2 ? `${ai.name} · 贰重成势` : undefined;
     const activeResNote = ai && curArchCnt >= 3 ? `极势 · ${ai.b3}` : ai && curArchCnt >= 2 ? `成势 · ${ai.b2}` : undefined;
     return {
       id: b.id, kind: 'boon', name: b.name, tag: upTag,
       badge: { text: '品阶精进', col: '#86f6b8', hot: true },
-      archName: activeSyn ?? ai?.name,
+      archName: activeSyn ?? schoolLabel,
       slotBtn,
       resNote: activeResNote,
       accentHex: ai?.hex ?? TIER_GLOW[t], tier: t, icon: b.id,
@@ -83,19 +84,20 @@ export function entryOfBoon(b: SkillBoon, tier: number, archHave?: Partial<Recor
       steps: null, effect: b.eff, num: '', col: TIER_GLOW[t], target: boonTarget(b), lit: null,
     };
   }
-  const n = archHave?.[b.arch];
-  const nextN = n != null ? n + 1 : null;
-  const hit2 = nextN === 2, hit3 = nextN === 3;
+  const n1 = archHave?.[b.arch], n2 = b.arch2 ? archHave?.[b.arch2] : undefined;
+  const next1 = n1 != null ? n1 + 1 : null, next2 = n2 != null ? n2 + 1 : null;
+  const resAi = next1 === 3 ? ai : next2 === 3 ? ai2 : next1 === 2 ? ai : next2 === 2 ? ai2 : null;
+  const resLv = next1 === 3 || next2 === 3 ? 3 : next1 === 2 || next2 === 2 ? 2 : 0;
   const badge = ai
     ? {
-        text: hit3 ? `${ai.name} · 叁重极势` : hit2 ? `${ai.name} · 贰重成势` : ai.name,
-        col: hit2 || hit3 ? '#ffe878' : ai.col,
-        hot: hit2 || hit3,
+        text: resLv === 3 && resAi ? `${resAi.name} · 叁重极势` : resLv === 2 && resAi ? `${resAi.name} · 贰重成势` : (schoolLabel ?? ai.name),
+        col: resLv >= 2 || ai2 ? '#ffe878' : ai.col,
+        hot: resLv >= 2 || !!ai2,
       }
     : undefined;
-  const resNote = ai && hit3 ? `极势 · ${ai.b3}` : ai && hit2 ? `成势 · ${ai.b2}` : undefined;
+  const resNote = resAi && resLv === 3 ? `极势 · ${resAi.b3}` : resAi && resLv === 2 ? `成势 · ${resAi.b2}` : ai2 ? `合璧 · 兼计${ai.name}与${ai2.name}` : undefined;
   const tierShort = t === 0 ? '强化·凡' : t === 1 ? '强化·珍' : '强化·绝';
-  return { id: b.id, kind: 'boon', name: b.name, tag: tierShort, badge, archName: ai?.name, slotBtn, resNote, accentHex: ai?.hex, tier: t, icon: b.id, steps: boonSteps(b), effect: b.eff, num: fillVals(b.note, b, t), col: TIER_GLOW[t], target: boonTarget(b), lit: null };
+  return { id: b.id, kind: 'boon', name: b.name, tag: tierShort, badge, archName: schoolLabel, slotBtn, resNote, accentHex: ai?.hex, tier: t, icon: b.id, steps: boonSteps(b), effect: b.eff, num: fillVals(b.note, b, t), col: TIER_GLOW[t], target: boonTarget(b), lit: null };
 }
 export function entryOfBase(s: BaseSkill, attached?: AttachedBoon[]): SkillEntry {
   const icon = s.icon;

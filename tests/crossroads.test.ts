@@ -50,8 +50,11 @@ import { shopPriceMul, roomsIn } from '../src/present/act/flow';
 import { doorsFrom, firstRoom, freshRewardBag, RUN_ROOMS, type RoomType } from '../src/present/act/run';
 import { HIDEOUT, hideoutScene, hideoutSolids } from '../src/present/act/hideout';
 import {
-  HIDEOUT_TRAILS, HideoutTrailAtmosphere, buildTrailStateMesh, hideoutTrailLockSolids, isOnHideoutTrail,
+  HIDEOUT_TRAILS, HideoutTrailAtmosphere, TrailMistVeil, buildTrailStateMesh, hideoutTrailLockSolids, isOnHideoutTrail,
 } from '../src/present/act/hideoutTrails';
+import { GROUND_FOG } from '../src/present/look/groundFog';
+import { clampWithDoors } from '../src/present/act/doorClamp';
+import { Solids, type Solid } from '../src/present/act/solids';
 import { LOCALES } from '../src/present/asm/registry';
 import type { Locale } from '../src/present/asm/types';
 import font from '../ui/font.js';
@@ -203,11 +206,18 @@ describe('断碑古窑无缝自然分岔山道（hideout.ts + hideoutTrails.ts�
     } as never;
   }
 
-  it('11 条自然分岔山道（南 6 + 北 5）全部位于拓宽古窑边界内，且与主院无重叠', () => {
+  it('11 条自然分岔山道（嵩南 4 + 东岸药田水路 2 + 北出 5）全部位于拓宽古窑边界内，且首章拉近、互不重叠', () => {
     expect(HIDEOUT_TRAILS.length).toBe(11);
     expect(HIDEOUT_TRAILS.filter(t => t.route === 'south').length).toBe(6);
     expect(HIDEOUT_TRAILS.filter(t => t.route === 'north').length).toBe(5);
+    expect(HIDEOUT_TRAILS.filter(t => t.wing === 'south').length).toBe(4);
+    expect(HIDEOUT_TRAILS.filter(t => t.wing === 'east').length).toBe(2);
+    expect(HIDEOUT_TRAILS.filter(t => t.wing === 'north').length).toBe(5);
     expect(new Set(HIDEOUT_TRAILS.map(t => t.id)).size).toBe(11);
+
+    // Chapter 1 (s0) exit must sit close outside South Gate (~10m) so players spot it immediately!
+    const s0 = HIDEOUT_TRAILS.find(t => t.id === 's0')!;
+    expect(Math.hypot(s0.exitPos[0] - 0.4, s0.exitPos[1] - 11.4)).toBeLessThan(11.5);
 
     for (const t of HIDEOUT_TRAILS) {
       const cx = (t.corridor.x0 + t.corridor.x1) * 0.5;
@@ -217,6 +227,8 @@ describe('断碑古窑无缝自然分岔山道（hideout.ts + hideoutTrails.ts�
       expect(cx).toBeLessThanOrEqual(HIDEOUT.floor.x1);
       expect(cz).toBeGreaterThanOrEqual(HIDEOUT.floor.z0);
       expect(cz).toBeLessThanOrEqual(HIDEOUT.floor.z1);
+      expect(t.mistBounds.x1).toBeGreaterThan(t.mistBounds.x0 + 2);
+      expect(t.mistBounds.z1).toBeGreaterThan(t.mistBounds.z0 + 2);
       // Native GateGlow exit center must lie inside floor bounds and trigger box so stepping onto the glow triggers departure
       const [ex, ez] = t.exitPos;
       expect(ex).toBeGreaterThanOrEqual(HIDEOUT.floor.x0);
@@ -239,6 +251,29 @@ describe('断碑古窑无缝自然分岔山道（hideout.ts + hideoutTrails.ts�
       }
     }
 
+    // Walk smoothly from Herb Garden (20.0, 0.4) through opened East Garden Gateway (x=23.5) onto BOTH East Waterway exits (s2 & s3)!
+    const solids = new Solids();
+    for (const so of hideoutSolids({ rackBuilt: true, forgeBuilt: true, gardenBuilt: true })) solids.add({ kind: 'prop', ...so });
+    const wallSolid: Solid = { id: 0, kind: 'wall', shape: 'box', x: 0, z: 0, hx: 0, hz: 0, r: 0, on: true, slam: true };
+    const walk = (from: [number, number], to: [number, number]) => {
+      const p = { x: from[0], z: from[1] };
+      const steps = Math.max(1, Math.ceil(Math.hypot(to[0] - from[0], to[1] - from[1]) / 0.12));
+      for (let i = 0; i < steps; i++) {
+        p.x += (to[0] - from[0]) / steps;
+        p.z += (to[1] - from[1]) / steps;
+        clampWithDoors(p, 0.38, { play: HIDEOUT.floor, pad: { x: 0, z0: 0, z1: 0 }, doors: [], grid: null, overPit: false, solids, wallSolid });
+      }
+      return p;
+    };
+    const bank = walk([20.0, 0.4], [25.6, 0.4]);
+    expect(bank.x).toBeGreaterThan(25.4);
+    const s2Approach = walk([bank.x, bank.z], [25.6, -4.8]);
+    const s2End = walk([s2Approach.x, s2Approach.z], [35.4, -4.8]);
+    expect(s2End.x).toBeGreaterThan(35.0);
+    const s3Approach = walk([bank.x, bank.z], [25.6, 4.8]);
+    const s3End = walk([s3Approach.x, s3Approach.z], [34.6, 4.8]);
+    expect(s3End.x).toBeGreaterThan(34.2);
+
     // Expanded Hideout builds cleanly into VoxWorld with zero errors
     const w = new VoxWorld(CELL);
     hideoutScene({ time: 'dusk', weather: 'clear' }).build(mockCtx(w));
@@ -247,18 +282,27 @@ describe('断碑古窑无缝自然分岔山道（hideout.ts + hideoutTrails.ts�
     expect(hideoutSolids().length).toBeGreaterThan(20);
   });
 
-  it('实体环境路障仅阻挡未解锁岔路，三态路障/里碑/战旗模型均可正常构建', () => {
+  it('实体环境路障仅阻挡未解锁岔路，三态地景叠加与多层像素山雾遮罩（TrailMistVeil）均可正常构建与销毁', () => {
     const lockedIds = new Set(HIDEOUT_TRAILS.filter(t => t.id !== 's0').map(t => t.id));
     const locks = hideoutTrailLockSolids(lockedIds);
     expect(locks.length).toBe(lockedIds.size);
     expect(hideoutTrailLockSolids(new Set()).length).toBe(0);
 
+    const parent = new THREE.Group();
     for (const t of HIDEOUT_TRAILS) {
       for (const st of ['locked', 'active', 'cleared'] as const) {
         const grp = buildTrailStateMesh(t, st);
         expect(grp.children.length).toBeGreaterThan(0);
       }
+      const mist = new TrailMistVeil(parent, t, 0x8c7b6c);
+      expect(GROUND_FOG.activeCount()).toBe(1);
+      mist.update(0.16);
+      mist.setDissolve(0.5);
+      expect(GROUND_FOG.activeCount()).toBe(1);
+      mist.dispose();
+      expect(GROUND_FOG.activeCount()).toBe(0);
     }
+    expect(parent.children.length).toBe(0);
   });
 
   it('院内保持古窑原本氛围，走入南/北任意分岔山道后平滑切换对应气候且无 NaN，折返进院柔和回暖', () => {
@@ -296,7 +340,7 @@ describe('断碑古窑无缝自然分岔山道（hideout.ts + hideoutTrails.ts�
     const missing: string[] = [];
     const texts = [
       ...HIDEOUT_TRAILS.flatMap(t => [t.title, t.boss, t.sub, t.lockHint]),
-      '嵩南古道', '前路受阻', '未开放', '顺路出征', '顺路重温', '顺路连战', '千里独行', '本章破关', '破章首斩',
+      '嵩南古道', '药田水路', '浓雾锁道', '雾深难行', '顺路出征', '顺路重温', '顺路连战', '千里独行', '本章破关', '破章首斩',
     ];
     for (const txt of texts) {
       if (EN[txt as keyof typeof EN] !== undefined) expect(EN[txt as keyof typeof EN]).toBeTruthy();

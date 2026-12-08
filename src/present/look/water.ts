@@ -509,11 +509,23 @@ export function bindStageWaterShoreMaps(root: THREE.Object3D, surfaces: THREE.Me
   });
   if (!waters.length || !surfaces.length) return;
 
-  // Compute world XZ bounds around playable stage + visible surrounding canals/ships (256x256 -> ~0.26m texel precision!)
+  // Compute world XZ bounds covering at least [-34, 34] and auto-expanding for wider valley rivers (e.g. Hideout East Waterway x=27..44)
   const N = 256;
-  const x0 = -34, x1 = 34, z0 = -34, z1 = 34;
+  let x0 = -34, x1 = 34, z0 = -34, z1 = 34;
+  for (const w of waters) {
+    const hw = (w.meta.width || 0) * 0.5 + 2;
+    const hd = (w.meta.depth || 0) * 0.5 + 2;
+    x0 = Math.min(x0, Math.max(-56, Math.floor(w.mesh.position.x - hw)));
+    x1 = Math.max(x1, Math.min(56, Math.ceil(w.mesh.position.x + hw)));
+    z0 = Math.min(z0, Math.max(-56, Math.floor(w.mesh.position.z - hd)));
+    z1 = Math.max(z1, Math.min(56, Math.ceil(w.mesh.position.z + hd)));
+  }
+  const span = Math.max(x1 - x0, z1 - z0);
+  const cx = (x0 + x1) * 0.5, cz = (z0 + z1) * 0.5;
+  x0 = cx - span * 0.5; x1 = cx + span * 0.5;
+  z0 = cz - span * 0.5; z1 = cz + span * 0.5;
   const invW = 1 / (x1 - x0), invD = 1 / (z1 - z0);
-  const cellM = (x1 - x0) / N; // ~0.265 m per texel
+  const cellM = (x1 - x0) / N;
 
   // Use highest canal/river waterY (typically -0.56 .. -0.05) as solid embankment threshold
   let waterY = waters[0].y;

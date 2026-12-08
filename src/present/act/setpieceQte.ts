@@ -22,7 +22,7 @@ import { makeCanvas, markPersistentCanvas } from '../../platform/index';
 import { uiScale, uiSafeInsets } from './uiScale';
 import { paintPixelSkipRing } from './timeline';
 
-export type SetpieceQteKind = 'tap' | 'hold_release';
+export type SetpieceQteKind = 'tap' | 'hold_release' | 'mash';
 export type SetpieceQteMode = null | 'auto' | 'miss';
 export type SetpieceBeatOutcome = 'pending' | 'hit' | 'miss';
 
@@ -47,18 +47,24 @@ export interface SetpieceQteBeat {
   prepAt?: number;
   /** Which real action button ('attack' | 'dash' | 'jump' | 'special'). */
   btn: BtnName;
-  /** 'tap' = press in window (default); 'hold_release' = hold to charge -> flash white at `at` -> release! */
+  /** 'tap' = press in window (default); 'hold_release' = hold to charge -> flash white at `at` -> release; 'mash' = rapid multi-tap until mashTarget! */
   kind?: SetpieceQteKind;
+  /** Number of rapid taps required when kind === 'mash' (default 3). */
+  mashTarget?: number;
   /** Accent hex color for the lit real button on this beat. */
   color: number;
   /** Real-time window duration in seconds (defaults to chain defaultWindow = 1.1s, or 1.6s on first encounter). */
   window?: number;
+  /** Optional per-beat slow-motion timeline speed multiplier (e.g. 0.35 for in-motion chase prompts; defaults to opts.slowScale). */
+  slowScale?: number;
   /** Fired once when entering prep phase (if prepAt is defined). */
   onPrep?: () => void;
   /** Fired once when the beat opens its slowmo window. */
   onEnter?: () => void;
   /** Fired every frame during prep/active hold with hold progress 0..1 and whether release-now white flash is live. */
   onHoldProgress?: (charge: number, readyToRelease: boolean) => void;
+  /** Fired on each intermediate/final tap during a 'mash' beat (step = 1..target). */
+  onMashStep?: (step: number, target: number, move: { x: number; y: number }) => void;
   /** Fired once when the player hits the beat! Receives player's live move stick/WASD vector. */
   onHit?: (move: { x: number; y: number }) => void;
   /** Fired once when the window expires without hitting. */
@@ -77,7 +83,13 @@ export interface SetpieceQteHudState {
   remainFrac: number;
   /** True when the prompted button is in hold-to-charge mode (Beat 4). */
   holdMode: boolean;
-  /** 0..1 bottom-to-top gold fill on the prompted button (藏锋). */
+  /** True when the prompted button is in rapid multi-tap (mash) mode. */
+  mashMode: boolean;
+  /** Current completed taps inside a 'mash' beat. */
+  mashCount: number;
+  /** Total required taps for a 'mash' beat. */
+  mashTarget: number;
+  /** 0..1 bottom-to-top gold fill on the prompted button (藏锋 or 连击槽). */
   charge: number;
   /** True when the button should flash pure white ("release now" / 破势). */
   flashWhite: boolean;
@@ -89,6 +101,16 @@ export interface SetpieceQteHudState {
   hpFlashT: number;
   /** 0..1 long-press skip progress. */
   skipFrac: number;
+}
+
+export interface SetpieceBranchPromptState {
+  active: boolean;
+  selected: 'left' | 'right';
+  remainFrac: number;
+  leftTitle: string;
+  leftSub: string;
+  rightTitle: string;
+  rightSub: string;
 }
 
 export interface SetpieceQteResult {
@@ -239,10 +261,12 @@ export class SetpieceQteChain {
   private skipHoldT = 0;
   private lastTimelineT = 0;
 
-  // Hold-release (Beat 4) tracking
+  // Hold-release & multi-tap mash tracking
   private charge = 0;
   private holdEngaged = false;
   private readyToRelease = false;
+  private mashCount = 0;
+  private mashFlashT = 0;
   /** Prevents a button still held down from the previous beat (e.g. Beat 3 Attack) from counting as Beat 4's fresh hold. */
   private mustRelease: Partial<Record<BtnName, boolean>> = {};
   private preHeld: Partial<Record<BtnName, boolean>> = {};
@@ -252,12 +276,23 @@ export class SetpieceQteChain {
   private diamondKey = '';
   private timerPlane: PixPlane | null = null;
   private timerKey = '';
+  private branchPlane: PixPlane | null = null;
+  private branchKey = '';
+  private branchPrompt: SetpieceBranchPromptState | null = null;
   private skipMesh: THREE.Mesh | null = null;
   private skipCanvas: HTMLCanvasElement | null = null;
   private skipTex: THREE.CanvasTexture | null = null;
   private skipStep = -1;
 
   constructor(private L: UiLayer) {}
+
+  get slowAmount(): number {
+    return this.slowK;
+  }
+
+  setBranchPrompt(p: SetpieceBranchPromptState | null) {
+    this.branchPrompt = p;
+  }
 
   setDebugMode(mode: SetpieceQteMode) {
     this.debugMode = mode;
@@ -296,6 +331,8 @@ export class SetpieceQteChain {
     this.charge = 0;
     this.holdEngaged = false;
     this.readyToRelease = false;
+    this.mashCount = 0;
+    this.mashFlashT = 0;
     this.mustRelease = {};
     this.preHeld = {};
     this.diamondKey = '';
@@ -352,8 +389,11 @@ export class SetpieceQteChain {
     const beat = this.idx < this.beats.length ? this.beats[this.idx] : null;
     const prompted = !!(this.active && beat && (this.stage === 'prep' || this.stage === 'active'));
     const promptStart = beat ? (beat.prepAt ?? beat.at) : 9999;
-    const inLead = !!(this.active && beat && this.stage === 'idle' && this.lastTimelineT >= promptStart - 0.14);
+    const inLead = !!(this.active && beat && this.stage === 'idle' && this.lastTimelineT >= promptStart - 0.18);
     const barShow = prompted || inLead;
+    const kind: SetpieceQteKind = beat?.kind ?? 'tap';
+    const isMash = !!prompted && kind === 'mash';
+    const mashTarget = isMash ? Math.max(2, beat?.mashTarget ?? 3) : 0;
     return {
       active: this.active,
       barShow,
@@ -361,9 +401,15 @@ export class SetpieceQteChain {
       targetBtn: prompted && beat ? beat.btn : null,
       accentColor: barShow && beat ? beat.color : 0xffe070,
       remainFrac: this.active && this.stage === 'active' ? Math.max(0, 1 - this.winElapsed / Math.max(0.05, this.winDur)) : -1,
-      holdMode: !!prompted && (beat.kind ?? 'tap') === 'hold_release',
+      holdMode: !!prompted && kind === 'hold_release',
+      mashMode: isMash,
+      mashCount: isMash ? this.mashCount : 0,
+      mashTarget,
       charge: prompted ? this.charge : 0,
-      flashWhite: !!prompted && this.stage === 'active' && (beat.kind ?? 'tap') === 'hold_release' && this.readyToRelease,
+      flashWhite: !!prompted && this.stage === 'active' && (
+        (kind === 'hold_release' && this.readyToRelease)
+        || (isMash && this.mashFlashT > 0)
+      ),
       wrongPulse: this.wrongPulse,
       hitPulse: this.hitPulse,
       hpFlashT: this.hpFlashT,
@@ -403,6 +449,7 @@ export class SetpieceQteChain {
     }
 
     if (this.wrongCd > 0) this.wrongCd = Math.max(0, this.wrongCd - rdt);
+    if (this.mashFlashT > 0) this.mashFlashT = Math.max(0, this.mashFlashT - rdt);
 
     // 3. Post-hit crisp 0.06s hitstop freeze (shared clock holds at 0!)
     if (this.hitstopLeft > 0) {
@@ -460,6 +507,8 @@ export class SetpieceQteChain {
         this.charge = 0;
         this.holdEngaged = false;
         this.readyToRelease = false;
+        this.mashCount = 0;
+        this.mashFlashT = 0;
       }
       if (kind === 'hold_release') {
         const bs = snap.b[beat.btn];
@@ -486,7 +535,7 @@ export class SetpieceQteChain {
 
       if (kind === 'tap') {
         if (isAuto) {
-          if (this.winElapsed >= 0.28) {
+          if (this.winElapsed >= Math.min(0.24, this.winDur * 0.36)) {
             hitNow = true;
             moveVec = { x: 1, y: 0 };
           }
@@ -500,6 +549,39 @@ export class SetpieceQteChain {
               this.wrongPulse++;
               cue('deny', 0.45);
             }
+          }
+        }
+      } else if (kind === 'mash') {
+        const target = Math.max(2, beat.mashTarget ?? 3);
+        let tapNow = false;
+        if (isAuto) {
+          const stepGap = Math.min(0.16, (this.winDur * 0.56) / target);
+          const nextAt = 0.12 + this.mashCount * stepGap;
+          if (this.winElapsed >= nextAt) {
+            tapNow = true;
+            moveVec = { x: 1, y: 0 };
+          }
+        } else if (!isMiss) {
+          if (bs.pressed) {
+            tapNow = true;
+          } else if (this.wrongCd <= 0) {
+            const wrong = ACTION_BTNS.some(n => n !== beat.btn && snap.b[n].pressed);
+            if (wrong) {
+              this.wrongCd = WRONG_DEBOUNCE;
+              this.wrongPulse++;
+              cue('deny', 0.45);
+            }
+          }
+        }
+        if (tapNow) {
+          this.mashCount++;
+          this.charge = Math.min(1, this.mashCount / target);
+          this.mashFlashT = 0.08;
+          this.hitPulse++;
+          this.opts.onVibrate?.('light');
+          beat.onMashStep?.(this.mashCount, target, moveVec);
+          if (this.mashCount >= target) {
+            hitNow = true;
           }
         }
       } else {
@@ -558,19 +640,21 @@ export class SetpieceQteChain {
         this.charge = 0;
         this.holdEngaged = false;
         this.readyToRelease = false;
+        this.mashCount = 0;
+        this.mashFlashT = 0;
         this.slowK = 0;
         audio.slowBand(0);
         audio.setSetpieceSlowRate(1);
         this.hitstopLeft = this.opts.hitstopDur;
-        hitstop(this.opts.hitstopDur);
+        if (this.opts.hitstopDur > 0) hitstop(this.opts.hitstopDur);
         const isClimax = kind === 'hold_release';
         // Crisp restrained micro-flash (NEVER a milky 0.42 grey-white screen wash!)
         GRADE.flashCol.setHex(isClimax ? 0xfff4d8 : 0xeef6ff);
         GRADE.flash = Math.max(GRADE.flash, isClimax ? 0.06 : 0.04);
         this.opts.onVibrate?.(isClimax ? 'heavy' : 'medium');
         beat.onHit?.(moveVec);
-        // Immediate 0.06s hitstop starts this frame -> return 0 simDt now, then resume 1.0x!
-        return { simDt: 0, skipped: false, slowK: 0 };
+        // Immediate hitstop starts this frame when hitstopDur > 0; when hitstopDur === 0 (fluid chase QTE), resume 1.0x immediately with ZERO frozen frames!
+        return { simDt: this.opts.hitstopDur > 0 ? 0 : rdt, skipped: false, slowK: 0 };
       }
 
       if (this.winElapsed >= this.winDur) {
@@ -580,6 +664,8 @@ export class SetpieceQteChain {
         this.charge = 0;
         this.holdEngaged = false;
         this.readyToRelease = false;
+        this.mashCount = 0;
+        this.mashFlashT = 0;
         this.slowK = 0;
         audio.slowBand(0);
         audio.setSetpieceSlowRate(1);
@@ -590,7 +676,8 @@ export class SetpieceQteChain {
         return { simDt: rdt, skipped: false, slowK: 0 };
       }
 
-      return { simDt: rdt * this.opts.slowScale, skipped: false, slowK: this.slowK };
+      const beatSlow = beat.slowScale ?? this.opts.slowScale;
+      return { simDt: rdt * beatSlow, skipped: false, slowK: this.slowK };
     }
 
     this.slowK = Math.max(0, this.slowK - rdt * 14);
@@ -632,9 +719,10 @@ export class SetpieceQteChain {
     p.mesh.visible = true;
   }
 
-  private hideOverlays() {
+  hideOverlays() {
     if (this.diamondPlane) this.diamondPlane.mesh.visible = false;
     if (this.timerPlane) this.timerPlane.mesh.visible = false;
+    if (this.branchPlane) this.branchPlane.mesh.visible = false;
     if (this.skipMesh) this.skipMesh.visible = false;
   }
 
@@ -652,17 +740,18 @@ export class SetpieceQteChain {
     // 1. Top-center row of sculpted pixel diamonds (drawn strictly ABOVE top cinema letterbox bar, ZERO text!)
     const n = this.outcomes.length;
     if (n > 0) {
-      const W = Math.max(120, n * 30 + 24);
+      const gap = n > 6 ? 20 : 26;
+      const dr = n > 6 ? 6 : 8;
+      const W = Math.max(120, n * (gap + 4) + 22);
       const H = 28;
       const dp = this.diamondPlane = this.ensurePlane(this.diamondPlane, W, H, 62);
       const curIdx = this.stage === 'prep' || this.stage === 'active' ? this.idx : -1;
       const hot = this.stage === 'active';
-      const key = `${n}|${curIdx}|${hot ? 1 : 0}|${this.outcomes.join(',')}`;
+      const key = `${n}|${curIdx}|${hot ? 1 : 0}|${this.mashCount}|${this.outcomes.join(',')}`;
       if (key !== this.diamondKey || !dp.mesh.visible) {
         this.diamondKey = key;
         const g = dp.ctx;
         g.clearRect(0, 0, W, H);
-        const gap = 26;
         const startX = W * 0.5 - ((n - 1) * gap) * 0.5;
         const cy = Math.round(H * 0.5);
         for (let i = 0; i < n; i++) {
@@ -670,16 +759,16 @@ export class SetpieceQteChain {
           const st = this.outcomes[i];
           if (st === 'hit') {
             // Hit: gleaming forged gold
-            drawPixDiamond(g, nx, cy, 8, '#e8b63e', '#fff6c4', '#ffffff', '#946218');
+            drawPixDiamond(g, nx, cy, dr, '#e8b63e', '#fff6c4', '#ffffff', '#946218');
           } else if (st === 'miss') {
             // Missed: dark dull iron
-            drawPixDiamond(g, nx, cy, 7, '#2d272c', '#5e5258', '#443a40', '#161216');
+            drawPixDiamond(g, nx, cy, Math.max(5, dr - 1), '#2d272c', '#5e5258', '#443a40', '#161216');
           } else if (i === curIdx) {
             // Current beat: bright white-gold (slightly larger when active)
-            drawPixDiamond(g, nx, cy, hot ? 9 : 8, '#fff2c2', '#ffffff', '#ffffff', '#d8b256');
+            drawPixDiamond(g, nx, cy, hot ? dr + 1 : dr, '#fff2c2', '#ffffff', '#ffffff', '#d8b256');
           } else {
             // Upcoming pending: quiet dark slate-iron
-            drawPixDiamond(g, nx, cy, 7, '#1f2330', '#5a6278', '#333a4e', '#10121a');
+            drawPixDiamond(g, nx, cy, Math.max(5, dr - 1), '#1f2330', '#5a6278', '#333a4e', '#10121a');
           }
         }
         dp.tex.needsUpdate = true;
@@ -697,7 +786,7 @@ export class SetpieceQteChain {
       const anchor = btnAnchors[st.targetBtn];
       const tp = this.timerPlane = this.ensurePlane(this.timerPlane, 64, 64, 63);
       const steps = Math.max(0, Math.min(OCT_PTS.length, Math.round(st.remainFrac * OCT_PTS.length)));
-      const tKey = `${steps}|${st.flashWhite ? 1 : 0}`;
+      const tKey = `${steps}|${st.flashWhite ? 1 : 0}|${st.mashMode ? st.mashCount : -1}|${st.mashTarget}`;
       if (tKey !== this.timerKey || !tp.mesh.visible) {
         this.timerKey = tKey;
         const g = tp.ctx;
@@ -713,7 +802,7 @@ export class SetpieceQteChain {
           const [px, py] = OCT_PTS[i];
           g.fillRect(px - 1, py - 1, 3, 3);
         }
-        // Remaining gold perimeter arc (clockwise from 12 o'clock; pure white flash when Beat 4 is ready to release!)
+        // Remaining gold perimeter arc (clockwise from 12 o'clock; pure white flash when Beat 4 is ready to release or on mash tap!)
         const mainCol = st.flashWhite ? '#ffffff' : '#ffe078';
         const tipCol = '#ffffff';
         const bodyCol = st.flashWhite ? '#fff8d8' : '#e8b038';
@@ -723,6 +812,24 @@ export class SetpieceQteChain {
           g.fillStyle = isHead ? tipCol : (i % 2 === 0 ? mainCol : bodyCol);
           g.fillRect(px - 1, py - 1, 3, 3);
         }
+        // Rapid multi-tap ('mash') pip row across top rim (ZERO text — unmistakably signals rapid repeated presses!)
+        if (st.mashMode && st.mashTarget > 1) {
+          const mGap = st.mashTarget > 4 ? 10 : 12;
+          const mX0 = 32 - ((st.mashTarget - 1) * mGap) * 0.5;
+          for (let i = 0; i < st.mashTarget; i++) {
+            const filled = i < st.mashCount;
+            drawPixDiamond(
+              g,
+              mX0 + i * mGap,
+              5,
+              filled ? 4 : 3,
+              filled ? '#ffe26a' : '#1b1d26',
+              filled ? '#ffffff' : '#7a849c',
+              filled ? '#ffffff' : '#353c4f',
+              filled ? '#a86e18' : '#0e1016',
+            );
+          }
+        }
         tp.tex.needsUpdate = true;
       }
       // Fixed diameter hugging the button's outer rim (1.30x button size so the octagonal gold border frames the armor plates crisply!)
@@ -730,6 +837,66 @@ export class SetpieceQteChain {
       this.placePlane(tp, anchor.x, anchor.y, sz, sz);
     } else if (this.timerPlane) {
       this.timerPlane.mesh.visible = false;
+    }
+
+    // 2.5 Unmistakable Split-Branch Decision Prompt Overlay (Left A vs Right D wings + center countdown bar!)
+    const bp = this.branchPrompt;
+    if (bp && bp.active) {
+      const BW = 540, BH = 86;
+      const bpl = this.branchPlane = this.ensurePlane(this.branchPlane, BW, BH, 63);
+      const stepQ = Math.max(0, Math.min(24, Math.round(bp.remainFrac * 24)));
+      const bKey = `${bp.selected}|${stepQ}|${bp.leftTitle}|${bp.rightTitle}`;
+      if (bKey !== this.branchKey || !bpl.mesh.visible) {
+        this.branchKey = bKey;
+        const g = bpl.ctx;
+        g.clearRect(0, 0, BW, BH);
+        const drawCard = (x: number, y: number, w: number, h: number, sel: boolean, accent: string, bg: string, title: string, sub: string, alignLeft: boolean) => {
+          g.fillStyle = sel ? 'rgba(18, 14, 10, 0.90)' : 'rgba(12, 13, 18, 0.72)';
+          g.fillRect(x, y, w, h);
+          g.strokeStyle = sel ? accent : 'rgba(140, 148, 168, 0.45)';
+          g.lineWidth = sel ? 3 : 2;
+          g.strokeRect(x + 1.5, y + 1.5, w - 3, h - 3);
+          if (sel) {
+            g.fillStyle = bg;
+            g.fillRect(x + 3, y + 3, w - 6, 4);
+            g.fillRect(x + 3, y + h - 7, w - 6, 4);
+          }
+          g.textAlign = alignLeft ? 'left' : 'right';
+          g.textBaseline = 'middle';
+          const tx = alignLeft ? x + 16 : x + w - 16;
+          g.font = 'bold 20px "Microsoft YaHei", "SimHei", sans-serif';
+          g.fillStyle = sel ? '#fff8d8' : '#b8c0d4';
+          g.fillText(title, tx, y + 25);
+          g.font = 'bold 13px "Microsoft YaHei", "SimHei", sans-serif';
+          g.fillStyle = sel ? accent : '#8690a8';
+          g.fillText(sub, tx, y + 48);
+        };
+        drawCard(4, 4, 224, 62, bp.selected === 'left', '#ffd85c', 'rgba(255, 216, 92, 0.35)', bp.leftTitle, bp.leftSub, true);
+        drawCard(BW - 228, 4, 224, 62, bp.selected === 'right', '#c8a8ff', 'rgba(200, 168, 255, 0.35)', bp.rightTitle, bp.rightSub, false);
+        // Center "择路" emblem + shrinking gold bar
+        g.fillStyle = 'rgba(14, 14, 20, 0.85)';
+        g.fillRect(BW * 0.5 - 38, 14, 76, 42);
+        g.strokeStyle = '#ffd85c';
+        g.lineWidth = 2;
+        g.strokeRect(BW * 0.5 - 37, 15, 74, 40);
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.font = 'bold 16px "Microsoft YaHei", "SimHei", sans-serif';
+        g.fillStyle = '#ffe896';
+        g.fillText('A / D', BW * 0.5, 35);
+        // Bottom countdown bar
+        const barW = 280, barX = (BW - barW) * 0.5, barY = 74;
+        g.fillStyle = 'rgba(12, 12, 18, 0.80)';
+        g.fillRect(barX, barY, barW, 8);
+        const fillW = Math.max(2, Math.round(barW * Math.max(0, Math.min(1, bp.remainFrac))));
+        g.fillStyle = bp.selected === 'left' ? '#ffd85c' : '#c8a8ff';
+        g.fillRect(barX + (barW - fillW) * 0.5, barY + 1, fillW, 6);
+        bpl.tex.needsUpdate = true;
+      }
+      const sc = Math.max(0.85, Math.min(1.45, k * 1.15));
+      this.placePlane(bpl, L.w * 0.5, Math.round(L.h * 0.23), Math.round(BW * sc), Math.round(BH * sc));
+    } else if (this.branchPlane) {
+      this.branchPlane.mesh.visible = false;
     }
 
     // 3. Long-press pixel skip square ring (top-right corner, only shown while player holds skip!)
@@ -770,7 +937,7 @@ export class SetpieceQteChain {
 
   dispose() {
     this.stop();
-    for (const p of [this.diamondPlane, this.timerPlane]) {
+    for (const p of [this.diamondPlane, this.timerPlane, this.branchPlane]) {
       if (!p) continue;
       p.mesh.parent?.remove(p.mesh);
       p.mesh.geometry.dispose();
@@ -779,6 +946,7 @@ export class SetpieceQteChain {
     }
     this.diamondPlane = null;
     this.timerPlane = null;
+    this.branchPlane = null;
     if (this.skipMesh) {
       this.skipMesh.parent?.remove(this.skipMesh);
       this.skipMesh.geometry.dispose();

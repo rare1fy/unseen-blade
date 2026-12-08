@@ -115,7 +115,7 @@ export class BreakLogic {
           }
           p.x = nx; p.z = nz;
           p.slideDist = (p.slideDist ?? 0) + stepD;
-          const drag = Math.exp(-dt * 2.1);
+          const drag = Math.exp(-dt * (p.slideMax && p.slideMax > 7.5 ? 1.35 : 1.45));
           p.vx = (p.vx ?? 0) * drag; p.vz = (p.vz ?? 0) * drag;
         }
       }
@@ -154,14 +154,14 @@ export class BreakLogic {
       p.state = 'fuse';
       const launch = !!(o.slide || (o.src === 'hero' && o.heavy) || o.src === 'slam');
       if (launch) {
-        // Kinetic bowling launch: travels ~5.0–5.8 m (hopping cleanly across 1-tile ditches) and detonates on striking a barricade, wall, or foe!
+        // Kinetic bowling launch: glides ~7.0m (light) to ~8.6m (heavy) across lanes/ditches & detonates on striking a barricade, wall, or foe!
         const strong = !!(o.heavy || o.src === 'slam');
-        p.fuse = strong ? 0.82 : 0.78;
-        const spd = strong ? 11.2 : 10.2;
+        p.fuse = strong ? 1.05 : 0.96;
+        const spd = strong ? 15.2 : 13.5;
         p.vx = dir[0] * spd;
         p.vz = dir[1] * spd;
         p.slideDist = 0;
-        p.slideMax = strong ? 5.8 : 5.2;
+        p.slideMax = strong ? 8.6 : 7.0;
       } else {
         p.fuse = o.src === 'blast' ? BTUNE.chainFuse : o.src === 'dart' ? 0.42 : BTUNE.fuse;
       }

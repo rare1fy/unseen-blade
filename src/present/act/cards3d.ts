@@ -269,6 +269,11 @@ export class CardPick3D {
   }
 
   open(boons: BoonPick[], o: CardOpenOpts = {}): Promise<number> {
+    if (this.done) {
+      const prev = this.done;
+      this.done = null;
+      prev(-2);
+    }
     this.lastOpenOpts = o;
     return new Promise(res => {
       this.done = res;

@@ -36,6 +36,20 @@ import type { Input, Btn } from './input';
 import type { ActHud } from './hud';
 
 export type QteKind = 'clash' | 'chain' | 'arrow';
+const CLASH_HOLD_KEY = 'ub.clashHold';
+let clashHoldCached: boolean | null = null;
+/** B6 无障碍选项：开启后拼刀 QTE 按住攻击/跳键即可按稳定角力节奏推条，免连点伤手 */
+export function getClashHold(): boolean {
+  if (clashHoldCached === null) {
+    try { clashHoldCached = profileStorage.getItem(CLASH_HOLD_KEY) === '1'; } catch { clashHoldCached = false; }
+  }
+  return clashHoldCached;
+}
+export function setClashHold(on: boolean): boolean {
+  clashHoldCached = !!on;
+  try { profileStorage.setItem(CLASH_HOLD_KEY, clashHoldCached ? '1' : '0'); } catch { /* private mode */ }
+  return clashHoldCached;
+}
 /** what the duel needs from the show (show.ts builds it; its fields are private, the closures reach them) */
 export interface DuelHost {
   L: UiLayer; hud: () => ActHud; inp: Input;
@@ -48,6 +62,8 @@ export interface DuelHost {
   deflectArrow?(a: Arrow, yaw: number, boosted?: boolean): void;
   /** a fight is on and nothing else owns the moment (not the prologue, not 不见刀's ring, not the cards…); forced = __dh.qte (the yard too) */
   canRun(forced?: boolean): boolean;
+  /** whether 操作提示 is enabled (controls first-time QTE teaching slow-motion) */
+  tutEnabled?(): boolean;
   /** a line in the game's log (the bot's result.json) */
   log(s: string): void;
   /** the floor's obstacles (cover, props, posts): the camera picks the side with nothing tall between it and the two */
@@ -68,11 +84,11 @@ export interface DuelHost {
 // ---------------------------------------------------------------- which blows & rhythm patterns
 const CLASH_ATK = new Set(['cut', 'slam', 'sweep', 'lunge', 'thrust', 'sweepH', 'bash', 'cutS', 'chop', 'stab', 'whirl', 'slamC', 'snip', 'reap']);
 type Move = [name: string, at: number, data?: Record<string, unknown>];
+// B6: 三类 QTE 按场景分流 —— 连环接刀专留给快刀/终局首领（封寒 / 崔玄 / 谢渊）二阶段招牌杀招，普/精英近战主拼刀，箭阵主听弦断箭
 const CHAIN_BOSS: Record<string, { atk: string; p2?: boolean; combo?: number; moves: Move[] }> = {
-  hj_boss: { atk: 'sweep', p2: true, moves: [['hjSweep', 0.56], ['hjThrust', 0.5], ['hjSweep', 0.56]] },
-  ly_boss: { atk: 'sweep', p2: true, moves: [['axeSweep', 0.62, { dist: 0.4 }], ['axeSweep', 0.62, { dist: 0.4 }], ['axeChop', 0.55]] },
   xp_boss: { atk: 'snip', p2: true, moves: [['snip', 0.6], ['snip', 0.6], ['snip', 0.6]] },
   cx_boss: { atk: 'cut', combo: 2, moves: [['attack', 0.5, { atk: 'cut', dist: 0.4 }], ['attack', 0.5, { atk: 'cut', dist: 0.4 }], ['attack', 0.5, { atk: 'cut', dist: 0.4 }]] },
+  nr4_boss: { atk: 'cut', p2: true, moves: [['attack', 0.52, { atk: 'cut', dist: 0.4 }], ['attack', 0.48, { atk: 'cut', dist: 0.4 }], ['attack', 0.56, { atk: 'cut', dist: 0.4 }]] },
 };
 const RANGED_ATK = /^(shoot|lob|pull|burst|cast|fan|sow|blow|thunder|axeThrow|iron|ride|ram)$/;
 const NOT_MELEE = /^(cast|lob|hjLob|aimXbow|paw|charge|blow|sow|needleFan|hjThunder|appear|drink|rip|kick|axeThrow|ram|ramRun)$/;
@@ -84,35 +100,35 @@ function meleeMoves(f: Foe): Move[] {
 
 type TempoCurve = 'lin' | 'rush' | 'delay';
 interface PatternStep { gap: number; curve: TempoCurve; heavy?: boolean }
-/** Varied rhythmic patterns for Chain Parry (fast-fast-delayed heavy / delayed-double rush / 4-beat syncopated boss!) */
+/** Varied cinematic rhythm patterns for Chain Parry (readable cadence with dramatic pause beats — atmosphere first, never frantic!) */
 const CHAIN_PATTERNS_3: PatternStep[][] = [
-  [{ gap: 0.72, curve: 'lin' }, { gap: 0.50, curve: 'rush' }, { gap: 0.96, curve: 'delay', heavy: true }],
-  [{ gap: 0.90, curve: 'delay', heavy: true }, { gap: 0.50, curve: 'rush' }, { gap: 0.48, curve: 'rush' }],
-  [{ gap: 0.62, curve: 'rush' }, { gap: 0.92, curve: 'delay', heavy: true }, { gap: 0.52, curve: 'rush' }],
+  [{ gap: 0.90, curve: 'lin' }, { gap: 0.72, curve: 'rush' }, { gap: 1.08, curve: 'delay', heavy: true }],
+  [{ gap: 1.02, curve: 'delay', heavy: true }, { gap: 0.72, curve: 'rush' }, { gap: 0.70, curve: 'rush' }],
+  [{ gap: 0.80, curve: 'rush' }, { gap: 1.04, curve: 'delay', heavy: true }, { gap: 0.74, curve: 'rush' }],
 ];
 const CHAIN_PATTERNS_4: PatternStep[][] = [
-  [{ gap: 0.66, curve: 'lin' }, { gap: 0.46, curve: 'rush' }, { gap: 0.98, curve: 'delay', heavy: true }, { gap: 0.50, curve: 'rush' }],
-  [{ gap: 0.88, curve: 'delay', heavy: true }, { gap: 0.48, curve: 'rush' }, { gap: 0.46, curve: 'rush' }, { gap: 0.94, curve: 'delay', heavy: true }],
+  [{ gap: 0.84, curve: 'lin' }, { gap: 0.70, curve: 'rush' }, { gap: 1.08, curve: 'delay', heavy: true }, { gap: 0.74, curve: 'rush' }],
+  [{ gap: 1.00, curve: 'delay', heavy: true }, { gap: 0.72, curve: 'rush' }, { gap: 0.70, curve: 'rush' }, { gap: 1.04, curve: 'delay', heavy: true }],
 ];
 
-/** Map linear beat progress `k` (0..1) through the beat's tempo curve so delay-beats visibly pause & snap! */
+/** Map linear beat progress `k` (0..1) through the beat's tempo curve so delay-beats have dramatic poise without jarring whip-snaps */
 function tempoProgress(k: number, curve: TempoCurve): number {
   const u = Math.max(0, Math.min(1, k));
-  if (curve === 'rush') return Math.pow(u, 0.82);
+  if (curve === 'rush') return Math.pow(u, 0.90);
   if (curve === 'delay') {
-    // Smooth windup to 0.54, tense hesitation hold around 0.54..0.64, then fierce snap to 1.0!
-    if (u < 0.36) return (u / 0.36) * 0.54;
-    if (u < 0.72) return 0.54 + ((u - 0.36) / 0.36) * 0.10;
-    const w = (u - 0.72) / 0.28;
-    return 0.64 + 0.36 * (w * w);
+    // Smooth windup to 0.48, dramatic hesitation poise around 0.48..0.58, then readable swing over the remaining 40%
+    if (u < 0.34) return (u / 0.34) * 0.48;
+    if (u < 0.60) return 0.48 + ((u - 0.34) / 0.26) * 0.10;
+    const w = (u - 0.60) / 0.40;
+    return 0.58 + 0.42 * (w * (0.35 + 0.65 * w));
   }
   return u;
 }
 
 const TELE_DUR_MELEE = 0.42;
-const TELE_DUR_ARROW = 0.72;
-const ARROW_WIN_MIN = 0.22;
-const CLASH_WIN_LINE = 0.28;
+const TELE_DUR_ARROW = 0.82;
+const ARROW_WIN_MIN = 0.36;
+const CLASH_WIN_LINE = 0.08;
 const HOLD_K = 0.52;
 
 const easeIn = (k: number) => { const c = 0.9, u = k - 1; return 1 + (c + 1) * u * u * u + c * u * u; };
@@ -606,12 +622,14 @@ class DuelUi {
         drawPixBold(g, '接', midX, midY + 5, 1, { topCol: '#f2e4c4', botCol: '#c8a870', outline: '#120608', shadowDepth: 0 });
       }
 
-      // 5. Crisp bottom callout
+      // 5. Crisp bottom callout (also shines during first-time teaching slow-motion inside the hot window!)
       if (earlyWarn) {
         const jx = Math.round(Math.sin(this.t * 64) * 3);
         drawPixBold(g, '太早', midX + jx, 96, 1, { topCol: '#ffd8cc', botCol: '#f07864', outline: '#180608', shadowCol: '#0a0304', shadowDepth: 1, eightWay: true });
       } else if (holdCue) {
         drawPixBold(g, '蓄势...', midX, 96, 1, { topCol: '#ffe8b8', botCol: '#e89640', outline: '#140908', shadowDepth: 1 });
+      } else if (keyHint && hot) {
+        drawPixBold(g, keyHint, midX, 96, 1, { topCol: '#ffffff', botCol: '#ffe47c', outline: '#140806', shadowDepth: 1, eightWay: true });
       } else if (keyHint && !hot) {
         drawPixBold(g, keyHint, midX, 96, 1, { topCol: '#e4dac2', botCol: '#b6a88c', outline: '#120c10', shadowDepth: 0 });
       }
@@ -851,7 +869,8 @@ export class Duel {
   private teleDur = TELE_DUR_MELEE;
   private ui: DuelUi; private cool = 0; private arrowCool = 0; private arrowRoomN = 0;
   // the clash
-  private m = 0; private presses = 0; private dur = 2.35; private first = false; private pushKick = 0;
+  private m = 0; private presses = 0; private dur = 2.35; private first = false; private firstSlow = false; private teachSlowK = 0; private pushKick = 0;
+  private holdAcc = 0;
   private surgeIdx = 0;
   private hero0 = V3(); private foe0 = V3(); private u = V3(0, 0, 1); private contact = V3(); private sparkT = 0; private dustT = 0; private downT = 0;
   // the chain / arrow beats
@@ -961,7 +980,6 @@ export class Duel {
       const B = CHAIN_BOSS[f.kind];
       let go = false;
       if (isBoss(f) && B) { if (f.atk === B.atk && (!B.p2 || f.phase > 1) && (B.combo == null || f.combo >= B.combo)) go = (f.mem.qChain ?? 0) === 0 || Math.random() < 0.75; }
-      else if (!isBoss(f) && f.combo > 0 && CLASH_ATK.has(f.atk)) go = Math.random() < 0.75;
       if (go) { this.pend = { f, kind: 'chain', force: false }; return; }
     }
   }
@@ -990,11 +1008,16 @@ export class Duel {
   }
 
   // ---------------------------------------------------------------- every frame
-  private lastDown = false; private forced = false; private roomN = 0;
+  private lastA = false; private lastJ = false; private forced = false; private roomN = 0;
+  private syncDown(A: Btn, J?: Btn) {
+    this.lastA = A.down;
+    this.lastJ = !!J?.down;
+  }
   private edge(A: Btn, J?: Btn) {
-    const now = A.down || !!J?.down;
-    const e = now && !this.lastDown;
-    this.lastDown = now;
+    const aDown = A.down, jDown = !!J?.down;
+    const e = (aDown && !this.lastA) || (jDown && !this.lastJ);
+    this.lastA = aDown;
+    this.lastJ = jDown;
     return e;
   }
   frame(rdt: number) {
@@ -1002,7 +1025,7 @@ export class Duel {
     this.arrowCool = Math.max(0, this.arrowCool - rdt);
     this.flush();
     if (!this.mode) {
-      this.lastDown = this.host.inp.b.attack.down || this.host.inp.b.jump.down;
+      this.syncDown(this.host.inp.b.attack, this.host.inp.b.jump);
       this.watchChains();
       if (!this.pend) this.watchArrows();
       this.camStep(rdt);
@@ -1022,16 +1045,32 @@ export class Duel {
     this.camStep(rdt);
   }
 
+  private setTeachSlow(k: number) {
+    if (k > 0) {
+      this.firstSlow = true;
+      this.teachSlowK = k;
+      audio.slowBand(k);
+    } else if (this.firstSlow) {
+      this.firstSlow = false;
+      this.teachSlowK = 0;
+      audio.slowBand(0);
+    }
+  }
   private begin(f: Foe | null, kind: QteKind, arrows?: Arrow[]) {
     const h = this.host.hero()!;
     this.mode = kind; this.f = f; this.stage = 'telegraph'; this.t = 0; this.camT = 0; this.camIn = true;
-    this.first = this.firstTime(kind);
-    this.teleDur = kind === 'arrow' ? TELE_DUR_ARROW : TELE_DUR_MELEE;
+    this.first = this.firstTime(kind) && (this.host.tutEnabled?.() ?? true);
+    this.teachSlowK = 0;
+    this.teleDur = kind === 'arrow'
+      ? (this.first ? 1.20 : TELE_DUR_ARROW)
+      : kind === 'chain'
+        ? (this.first ? 1.00 : TELE_DUR_MELEE)
+        : (this.first ? 0.95 : TELE_DUR_MELEE);
     if (kind === 'clash' && f) f.mem.qClash = (f.mem.qClash ?? 0) + 1;
     else if (kind === 'chain' && f) f.mem.qChain = (f.mem.qChain ?? 0) + 1;
     else if (kind === 'arrow') { this.arrowRoomN++; this.arrowCool = 15; }
     if (f && !isBoss(f)) this.roomN++;
-    this.seen(kind); this.lastDown = this.host.inp.b.attack.down || this.host.inp.b.jump.down;
+    this.seen(kind); this.syncDown(this.host.inp.b.attack, this.host.inp.b.jump);
     this.host.log('qte ' + kind + (f ? ' ' + f.kind + (f.elite ? ' elite ' : ' ') + f.atk : ' volley:' + (arrows?.length ?? 0)));
     h.forceFree(); h.parryT = 0; h.iaiBonus = false; h.clearInput(); h.inv = 30;
     if (f) {
@@ -1061,8 +1100,8 @@ export class Duel {
 
   // ---------------------------------------------------------------- 拼刀（高张力角力 + 预兆 + 敌方发力波 + 金线门槛）
   private prepClash(h: Hero, f: Foe) {
-    this.m = 0; this.presses = 0; this.pushKick = 0; this.surgeIdx = 0; this.stats.clash.n++;
-    this.dur = TUNE.clashTime * (this.first ? 1.15 : 1);
+    this.m = 0; this.presses = 0; this.pushKick = 0; this.holdAcc = 0; this.surgeIdx = 0; this.stats.clash.n++;
+    this.dur = TUNE.clashTime * (this.first ? 1.35 : 1);
     const D = h.r + f.d.r + 0.78;
     this.foe0.copy(f.pos); this.hero0.copy(f.pos).addScaledVector(this.u, -D); this.host.clamp(this.hero0, h.r);
     { const a = new Action('rel', 1, 0.3); a.t = HOLD_K; h.a.play(a); }
@@ -1076,7 +1115,7 @@ export class Duel {
   }
   private startClashLive(h: Hero, f: Foe) {
     this.stage = 'run'; this.t = 0;
-    this.lastDown = this.host.inp.b.attack.down || this.host.inp.b.jump.down;
+    this.syncDown(this.host.inp.b.attack, this.host.inp.b.jump);
     this.contactAt(h);
     const crossSide = V3(this.u.z, 0, -this.u.x);
     slashArc.clashCross(this.contact, crossSide, 0.62, 'iai', 0.16, 0.88);
@@ -1109,7 +1148,8 @@ export class Duel {
   private clashFrame(rdt: number, h: Hero, f: Foe) {
     const inp = this.host.inp, A = inp.b.attack, J = inp.b.jump;
     if (this.stage === 'telegraph') {
-      slowmo(0.14, 0.1);
+      slowmo(0.14, this.first ? 0.06 : 0.1);
+      if (this.first) this.setTeachSlow(0.45);
       const ent = Math.min(1, this.t / 0.22);
       h.pos.lerp(this.hero0, ent); f.pos.copy(this.foe0);
       h.vel.set(0, 0, 0); h.a.yaw = Math.atan2(this.u.x, this.u.z); f.yaw = Math.atan2(-this.u.x, -this.u.z); f.a.yaw = f.yaw;
@@ -1117,19 +1157,41 @@ export class Duel {
       this.contactAt(h);
       const L = this.host.L, dev = inp.lastDevice;
       const scale = this.qteScale();
-      const sub = dev === 'pad' ? msg`准备连点 ${actPad('attack')}` : dev === 'key' ? msg`准备连点 ${localize(actKey('attack'))}` : '准备连点角力';
+      const holdMode = getClashHold();
+      const sub = holdMode
+        ? (dev === 'pad' ? msg`准备按住 ${actPad('attack')}` : dev === 'key' ? msg`准备按住 ${localize(actKey('attack'))}` : '准备按住角力')
+        : this.first
+          ? (dev === 'pad' ? msg`首次拼刀 · 连续快点 ${actPad('attack')}` : dev === 'key' ? msg`首次拼刀 · 连续快点 ${localize(actKey('attack'))}` : '首次拼刀 · 连续快点攻击')
+          : (dev === 'pad' ? msg`准备连点 ${actPad('attack')}` : dev === 'key' ? msg`准备连点 ${localize(actKey('attack'))}` : '准备连点角力');
       this.ui.showTelegraph(L.w * 0.5, this.topHudY(43, scale), scale, this.t / this.teleDur, '拼刀将至', sub, '#f0bc4e', '拼', rdt);
       if (this.t >= this.teleDur) this.startClashLive(h, f);
       return;
     }
     if (this.stage === 'run') {
       slowmo(0.05, 0.1);
-      if (this.edge(A, J)) this.onPress(f);
+      if (this.edge(A, J)) {
+        this.onPress(f);
+        this.holdAcc = 0;
+      } else if (A.down || J.down) {
+        // Atmosphere-first blade lock: explicit Hold mode pushes briskly (0.105s), and even without the toggle holding steadily assists (0.175s) so locking blades never feels punishing!
+        const step = getClashHold() ? 0.105 : 0.175;
+        this.holdAcc += rdt;
+        while (this.holdAcc >= step) {
+          this.holdAcc -= step;
+          this.onPress(f);
+        }
+      } else {
+        this.holdAcc = 0;
+      }
       this.pushKick = Math.max(0, this.pushKick - rdt * 6.5);
-      // Two enemy surge bursts at t ≈ 0.85..1.20s and 1.60..1.94s that force genuine frantic tapping!
-      const surge1 = this.t >= 0.85 && this.t <= 1.20;
-      const surge2 = this.t >= 1.60 && this.t <= 1.94;
-      const surging = surge1 || surge2;
+      // First-time clash teaching crawl: hold pushback gentle until the player starts tapping (never bulldoze a confused first-timer!)
+      const teachCrawl = this.first && this.presses < 2 && this.t < 1.35;
+      this.setTeachSlow(teachCrawl ? 0.45 : 0);
+      // Two dramatic enemy surge pulses (visual + audio tension spikes with gentle pushback bump so atmosphere shines without unfair bar drain!)
+      const surgeShift = this.first ? 0.55 : 0;
+      const surge1 = this.t >= 0.80 + surgeShift && this.t <= 1.12 + surgeShift;
+      const surge2 = this.t >= 1.48 + surgeShift && this.t <= 1.78 + surgeShift;
+      const surging = !teachCrawl && (surge1 || surge2);
       if (surge1 && this.surgeIdx < 1) {
         this.surgeIdx = 1; cue('foeHeavy', 0.72); shake(0.16 * TUNE.shake); this.host.vibrate('medium');
         this.spawnPixelGlint(this.contact, 0xffd0b8, 0xd83222);
@@ -1137,10 +1199,11 @@ export class Duel {
         this.surgeIdx = 2; cue('foeHeavy', 0.85); shake(0.20 * TUNE.shake); this.host.vibrate('medium');
         this.spawnPixelGlint(this.contact, 0xffd0b8, 0xd83222);
       }
-      const base = (isBoss(f) ? TUNE.clashBoss * (f.phase > 1 ? 1.12 : 1) : TUNE.clashElite) * (this.first ? 0.82 : 1);
-      const surgeMul = surging ? 1.48 : 1.0;
-      // Shorter 0.16s grace (telegraph already gave 0.42s preparation!) + steadily escalating pressure
-      if (this.t > 0.16) this.m -= base * surgeMul * (1 + 0.28 * Math.min(1, this.t / this.dur)) * rdt;
+      const base = (isBoss(f) ? TUNE.clashBoss * (f.phase > 1 ? 1.06 : 1) : TUNE.clashElite) * (this.first ? 0.65 : 1);
+      const surgeMul = surging ? 1.18 : 1.0;
+      const grace = this.first ? 0.70 : 0.28;
+      const crawlMul = teachCrawl ? 0.12 : 1.0;
+      if (this.t > grace) this.m -= base * surgeMul * crawlMul * (1 + 0.14 * Math.min(1, this.t / this.dur)) * rdt;
       this.m = Math.max(-1, Math.min(1, this.m));
       const k = this.tension();
       const slide = this.m * 0.46 + this.pushKick * 0.12;
@@ -1161,7 +1224,7 @@ export class Duel {
       if (this.downT <= 0 && btn.pid == null && inp.lastDevice !== 'touch') btn.down = false;
       this.drawClashUi(h, f, rdt, k, surging);
       if (this.m >= 1 || (this.t >= this.dur && this.m >= CLASH_WIN_LINE)) this.clashWin(h, f);
-      else if (this.m <= -1 || (this.t >= this.dur && this.m < -0.10)) this.clashLose(h, f);
+      else if (this.m <= -1 || (this.t >= this.dur && this.m < -0.35)) this.clashLose(h, f);
       else if (this.t >= this.dur) this.clashDraw(h, f);
       return;
     }
@@ -1171,9 +1234,7 @@ export class Duel {
   }
   private onPress(f: Foe) {
     const k = this.tension(), inp = this.host.inp;
-    // Authentic resistance curve: pushing deep into enemy territory takes slightly firmer taps!
-    const resist = this.m > 0.45 ? 0.88 : 1.0;
-    this.m = Math.min(1, this.m + TUNE.clashPush * resist);
+    this.m = Math.min(1, this.m + TUNE.clashPush);
     this.presses++; this.stats.clash.presses++;
     this.pushKick = 1.0;
     this.ui.press();
@@ -1196,13 +1257,18 @@ export class Duel {
     // Upper safe band: strictly inside the top letterbox bar and clear of both full-body medium-shot combatants and bottom dock
     const cy = this.topHudY(48, scale);
     const herLeft = worldToUi(h.pos).x <= worldToUi(f.pos).x;
+    const holdMode = getClashHold();
     const title = surging
-      ? '敌方发力 · 速连点!'
-      : dev === 'pad'
-        ? msg`拼刀 · 连点 ${actPad('attack')}`
-        : dev === 'key'
-          ? msg`拼刀 · 连点 ${localize(actKey('attack'))}`
-          : '拼刀 连点';
+      ? (holdMode ? '敌方发力 · 按住不放!' : '敌方发力 · 速连点!')
+      : holdMode
+        ? (dev === 'pad' ? msg`拼刀 · 按住 ${actPad('attack')}` : dev === 'key' ? msg`拼刀 · 按住 ${localize(actKey('attack'))}` : '拼刀 按住')
+        : this.first && this.presses < 3
+          ? (dev === 'pad' ? msg`首次拼刀 · 快连点 ${actPad('attack')}!` : dev === 'key' ? msg`首次拼刀 · 快连点 ${localize(actKey('attack'))}!` : '首次拼刀 · 疯狂连点!')
+          : (dev === 'pad'
+            ? msg`拼刀 · 连点 ${actPad('attack')}`
+            : dev === 'key'
+              ? msg`拼刀 · 连点 ${localize(actKey('attack'))}`
+              : '拼刀 连点');
     this.ui.showClash(cx, cy, scale, this.m, herLeft, k, surging, rdt, title, touch);
   }
   private pulseVictoryInk() {
@@ -1213,6 +1279,7 @@ export class Duel {
     }, () => { GRADE.cinemaInk = prev; }, { real: true });
   }
   private clashWin(h: Hero, f: Foe) {
+    this.setTeachSlow(0);
     this.stage = 'win'; this.stats.clash.win++; this.host.log('qte clash win ' + this.presses);
     this.stats.clash.rate = this.presses / Math.max(0.3, this.t); this.stats.last = 'clash win';
     this.endT = this.t + 0.44; FX.slowmo = 0; this.hum = -1; this.ui.hideAll();
@@ -1243,6 +1310,7 @@ export class Duel {
   }
   /** Even stalemate when timer expires between -0.10 and +0.28: both slide back cleanly (no free execution!). */
   private clashDraw(h: Hero, f: Foe) {
+    this.setTeachSlow(0);
     this.stage = 'out'; this.stats.clash.draw++; this.host.log('qte clash draw ' + this.presses);
     this.stats.clash.rate = this.presses / Math.max(0.3, this.t); this.stats.last = 'clash draw';
     FX.slowmo = 0; this.hum = -1; this.ui.hideAll();
@@ -1256,13 +1324,14 @@ export class Duel {
     this.camIn = false; this.camT = 0; this.cool = 5;
   }
   private clashLose(h: Hero, f: Foe) {
+    this.setTeachSlow(0);
     this.stage = 'lose'; this.stats.clash.lose++; this.host.log('qte clash lose ' + this.presses);
     this.stats.clash.rate = this.presses / Math.max(0.3, this.t); this.stats.last = 'clash lose';
     FX.slowmo = 0; this.hum = -1; this.ui.hideAll();
     this.releaseFoe(f, 0); setFoeState(f, 'recover', 0.55); f.attacking = false; markCalm();
     h.scriptPose = null; h.inv = 0; h.a.act = null; this.host.inp.latch(false);
     cue('parry', 0.8); fxSparks(this.contact, 0xffc890, 14, 5.5, { life: 0.30 }); shake(0.35 * TUNE.shake); this.host.vibrate('heavy');
-    this.host.hurtHero(Math.max(4, Math.round(8 * TUNE.enemyDmg * (isBoss(f) ? 1.4 : 1))), f.pos.clone(), f);
+    this.host.hurtHero(Math.max(3, Math.round(5 * TUNE.enemyDmg * (isBoss(f) ? 1.25 : 1))), f.pos.clone(), f);
     this.host.camKick(this.u.clone().multiplyScalar(-1), 0.14 * TUNE.shake / 2);
     this.stage = 'out'; this.camIn = false; this.camT = 0; this.cool = 5;
   }
@@ -1275,8 +1344,8 @@ export class Duel {
     const use4 = isBoss(f) && f.phase > 1;
     const pool = use4 ? CHAIN_PATTERNS_4 : CHAIN_PATTERNS_3;
     const pat = pool[Math.floor(Math.random() * pool.length)];
-    const slow = this.first ? 1.18 : 1;
-    this.win = TUNE.chainWin * (this.first ? 1.22 : 1);
+    const slow = this.first ? 1.42 : 1;
+    this.win = TUNE.chainWin * (this.first ? 1.45 : 1);
     this.beats = []; let T = 0, start = 0;
     for (let i = 0; i < pat.length; i++) {
       const step = pat[i];
@@ -1303,24 +1372,54 @@ export class Duel {
   private chainFrame(rdt: number, h: Hero, f: Foe) {
     const inp = this.host.inp, A = inp.b.attack, J = inp.b.jump;
     if (this.stage === 'telegraph') {
-      slowmo(0.18, 0.1);
+      slowmo(0.18, this.first ? 0.08 : 0.1);
+      if (this.first) this.setTeachSlow(0.45);
       const ent = Math.min(1, this.t / 0.22);
       h.pos.lerp(this.hero0, ent); h.vel.set(0, 0, 0); h.a.yaw = Math.atan2(f.pos.x - h.pos.x, f.pos.z - h.pos.z);
       f.pos.copy(this.foe0); f.yaw = Math.atan2(h.pos.x - f.pos.x, h.pos.z - f.pos.z); f.a.yaw = f.yaw;
-      const L = this.host.L;
+      const L = this.host.L, dev = inp.lastDevice;
       const scale = this.qteScale();
-      const sub = msg`${this.beats.length} 连变速斩 · 撞心即按`;
+      const sub = this.first
+        ? (dev === 'pad' ? msg`首次连斩 · 撞心瞬间按 ${actPad('attack')}` : dev === 'key' ? msg`首次连斩 · 撞心瞬间按 ${localize(actKey('attack'))}` : '首次连斩 · 撞心瞬间点按')
+        : msg`${this.beats.length} 连变速斩 · 撞心即按`;
       this.ui.showTelegraph(L.w * 0.5, this.topHudY(43, scale), scale, this.t / this.teleDur, '连斩来袭', sub, '#e85840', '接', rdt);
       if (this.t >= this.teleDur) {
         this.stage = 'run'; this.t = 0; this.ct = 0;
-        this.lastDown = A.down || J.down;
+        this.syncDown(A, J);
         FX.slowmo = 0;
+        this.setTeachSlow(0);
         cue('swish', 0.6, 1.15);
       }
       return;
     }
     if (this.stage === 'run' || this.stage === 'tail') {
-      this.ct += rdt;
+      const bPre = this.beats[this.bi];
+      let beatRate = 1;
+      if (this.stage === 'run' && bPre) {
+        const toHit = bPre.T - this.ct;
+        if (bPre.pressed && bPre.ok) {
+          // Briskly snap pre-buffered parries right into the steel impact for razor-crisp responsiveness
+          beatRate = 1.85;
+          this.setTeachSlow(0);
+        } else if (this.first && this.bi === 0 && toHit <= this.win * 1.35 && toHit >= -this.win) {
+          // Dramatic bullet-time teaching slowdown right as beat 1 converges on the center seal!
+          beatRate = 0.22;
+          slowmo(0.14, 0.12);
+          this.setTeachSlow(0.55);
+        } else if (this.first && this.bi === 1 && Math.abs(toHit) <= this.win) {
+          beatRate = 0.48;
+          this.setTeachSlow(0.28);
+        } else if (Math.abs(toHit) <= this.win) {
+          // Subtle cinematic breath right inside the clash sweet-spot on every encounter (atmosphere & readable feel!)
+          beatRate = 0.52;
+          this.setTeachSlow(0);
+        } else {
+          this.setTeachSlow(0);
+        }
+      } else {
+        this.setTeachSlow(0);
+      }
+      this.ct += rdt * beatRate;
       this.earlyWarnT = Math.max(0, this.earlyWarnT - rdt);
       const b = this.beats[this.bi];
       const beatSpan = Math.max(0.05, b.T - b.start);
@@ -1339,9 +1438,9 @@ export class Duel {
       if (this.stage === 'run') {
         h.pos.copy(this.hero0); h.vel.set(0, 0, 0); h.a.yaw = Math.atan2(f.pos.x - h.pos.x, f.pos.z - h.pos.z);
         f.pos.copy(this.foe0);
-        b.earlyCd = Math.max(0, b.earlyCd - rdt);
+        b.earlyCd = 0;
 
-        const holdCue = b.curve === 'delay' && rawK >= 0.34 && rawK <= 0.72;
+        const holdCue = b.curve === 'delay' && rawK >= 0.34 && rawK <= 0.60;
         if (holdCue && !b.holdGlinted) {
           b.holdGlinted = true;
           this.spawnPixelGlint(f.a.chest().add(V3(0, 0.42, 0)), 0xffe4a0, 0xdc7828);
@@ -1356,16 +1455,15 @@ export class Duel {
         }
 
         const pressed = this.edge(A, J);
-        if (pressed && !b.pressed && b.earlyCd <= 0) {
-          if (hot) {
+        if (pressed && !b.pressed) {
+          // Generous acceptance: inside hot window OR smoothly pre-buffered once blade is closing in (zero early lockout!)
+          if (hot || easedProg >= 0.56 || this.ct >= b.T - this.win * 1.35) {
             b.pressed = true; b.pressAt = this.ct; b.ok = true;
             this.ui.press();
             this.host.hud().btnKick('attack', 0.42, 0xfff4c0);
-          } else if (this.ct >= b.T - 0.46 && this.ct < b.T - this.win) {
-            // Brief early-press penalty cooldown (0.20s) prevents mindless mashing through delay feints!
-            b.earlyCd = 0.20;
-            this.earlyWarnT = 0.34;
-            cue('swish', 0.45);
+          } else {
+            this.earlyWarnT = 0.24;
+            cue('swish', 0.35);
           }
         }
 
@@ -1374,10 +1472,12 @@ export class Duel {
         const scale = this.qteScale();
         const cx = L.w * 0.5;
         const cy = this.topHudY(56, scale);
-        const keyHint = dev === 'pad' ? msg`按 ${actPad('attack')}` : dev === 'key' ? msg`按 ${localize(actKey('attack'))}` : '';
+        const keyHint = this.first && this.bi === 0 && hot
+          ? (dev === 'pad' ? msg`此时按 ${actPad('attack')} 格挡!` : dev === 'key' ? msg`此时按 ${localize(actKey('attack'))} 格挡!` : '此时点按格挡!')
+          : (dev === 'pad' ? msg`按 ${actPad('attack')}` : dev === 'key' ? msg`按 ${localize(actKey('attack'))}` : '');
         this.ui.showChain(cx, cy, scale, easedProg, hot, this.beats.length, this.beats.map(x => x.res), this.bi, this.earlyWarnT > 0, holdCue, keyHint, rdt, touch);
 
-        if (b.pressed && b.ok && this.ct >= Math.max(b.T - 0.02, b.pressAt)) this.catchBeat(h, f, b);
+        if (b.pressed && b.ok && this.ct >= Math.max(b.T - 0.08, b.pressAt)) this.catchBeat(h, f, b);
         else if (!b.pressed && this.ct > b.T + this.win) this.missBeat(h, f, b);
       } else {
         if (this.ct >= b.T) {
@@ -1386,7 +1486,7 @@ export class Duel {
           while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2;
           cue('foeHeavy', 0.8);
           if (h.alive && d < f.d.r + 2.0 && Math.abs(a) < 1.1) {
-            this.host.hurtHero(Math.max(3, Math.round(9 * TUNE.enemyDmg * (isBoss(f) ? 1.3 : 1))), f.pos.clone(), f);
+            this.host.hurtHero(Math.max(2, Math.round(5 * TUNE.enemyDmg * (isBoss(f) ? 1.2 : 1))), f.pos.clone(), f);
           }
           this.bi++;
           if (this.bi >= this.beats.length) {
@@ -1420,17 +1520,19 @@ export class Duel {
     if (this.bi >= this.beats.length) this.chainWin(h, f);
   }
   private missBeat(h: Hero, f: Foe, b: Beat) {
+    this.setTeachSlow(0);
     b.res = -1; this.stats.chain.missed++; this.stats.last = 'chain miss';
     this.host.log('qte chain miss ' + (this.bi + 1) + '/' + this.beats.length);
     this.ui.hideAll();
     h.inv = 0; h.scriptPose = null; this.stage = 'tail'; this.camIn = false; this.camT = 0; this.cool = 5; this.host.inp.latch(false);
-    this.host.hurtHero(Math.max(3, Math.round(9 * TUNE.enemyDmg * (isBoss(f) ? 1.3 : 1))), f.pos.clone(), f);
+    this.host.hurtHero(Math.max(2, Math.round(5 * TUNE.enemyDmg * (isBoss(f) ? 1.2 : 1))), f.pos.clone(), f);
     this.bi++;
     if (this.bi >= this.beats.length) {
       this.releaseFoe(f, 0); setFoeState(f, 'recover', 0.6); f.attacking = false; markCalm(); this.stage = 'out';
     }
   }
   private chainWin(h: Hero, f: Foe) {
+    this.setTeachSlow(0);
     this.stage = 'win'; this.stats.chain.full++; this.host.log('qte chain full ' + this.beats.length);
     this.stats.last = 'chain full'; this.endT = this.t + 0.55;
     this.ui.hideAll();
@@ -1465,9 +1567,9 @@ export class Duel {
     this.arrowList = arrows.slice(0, 3);
     this.arrowTrailT = 0;
     this.savedInk = GRADE.cinemaInk;
-    const slow = this.first ? 1.18 : 1;
-    this.win = Math.max(0.19, TUNE.chainWin * 1.05) * (this.first ? 1.2 : 1);
-    const arrowGaps = [1.05, 0.86, 0.82];
+    const slow = this.first ? 1.30 : 1;
+    this.win = Math.max(ARROW_WIN_MIN, TUNE.chainWin * 1.12) * (this.first ? 1.30 : 1);
+    const arrowGaps = [1.18, 1.00, 0.96];
     this.beats = []; let T = 0, start = 0;
     for (let i = 0; i < this.arrowList.length; i++) {
       const a = this.arrowList[i];
@@ -1506,13 +1608,16 @@ export class Duel {
     const L = this.host.L, dev = inp.lastDevice, touch = isTouchLayout() || dev === 'touch';
     const scale = this.qteScale();
     const keyName = dev === 'pad' ? actPad('attack') : dev === 'key' ? localize(actKey('attack')) : '';
-    const arrowWin = Math.max(this.win, ARROW_WIN_MIN);
+    const arrowWin = Math.max(this.win, ARROW_WIN_MIN * (this.first ? 1.35 : 1));
 
     if (this.stage === 'telegraph') {
       slowmo(0.05, 0.12);
+      if (this.first) this.setTeachSlow(0.55);
       GRADE.cinemaInk = Math.max(this.savedInk, 0.42 * Math.min(1, this.t / 0.24));
       h.pos.copy(this.hero0); h.vel.set(0, 0, 0); h.a.yaw = Math.atan2(this.u.x, this.u.z);
-      const sub = keyName ? msg`白框缩进红框时 按 ${keyName} 斩箭` : '白框缩进红框时 点按斩箭';
+      const sub = this.first
+        ? (keyName ? msg`首次断箭 · 合框瞬间按 ${keyName}` : '首次断箭 · 合框瞬间点按')
+        : (keyName ? msg`白框缩进红框时 按 ${keyName} 斩箭` : '白框缩进红框时 点按斩箭');
       this.ui.showTelegraph(L.w * 0.5, this.topHudY(43, scale), scale, this.t / this.teleDur, '听弦 · 断箭', sub, '#9ad8f4', '箭', rdt);
       // Pre-lock the dual-frame reticle ON the arrow + drift silver trajectory particles during telegraph so the player's eyes lock onto the arrow BEFORE it moves!
       const a0 = this.beats[0]?.arrow;
@@ -1534,14 +1639,39 @@ export class Duel {
       }
       if (this.t >= this.teleDur) {
         this.stage = 'run'; this.t = 0; this.ct = 0;
-        this.lastDown = A.down || J.down;
+        this.setTeachSlow(0);
+        this.syncDown(A, J);
       }
       return;
     }
     if (this.stage === 'run') {
       slowmo(0.05, 0.12);
       GRADE.cinemaInk = Math.max(this.savedInk, 0.46);
-      this.ct += rdt;
+      const bPre = this.beats[this.bi];
+      let beatRate = 1;
+      if (bPre) {
+        const toHit = bPre.T - this.ct;
+        if (bPre.pressed && bPre.ok) {
+          beatRate = 1.9;
+          this.setTeachSlow(0);
+        } else if (this.first && this.bi === 0 && toHit <= arrowWin * 1.15 && toHit >= -arrowWin) {
+          // First-time arrow snap teaching slow-motion: hold the converging frame clearly inside the red box!
+          beatRate = 0.20;
+          this.setTeachSlow(0.55);
+        } else if (this.first && this.bi === 1 && Math.abs(toHit) <= arrowWin) {
+          beatRate = 0.48;
+          this.setTeachSlow(0.28);
+        } else if (Math.abs(toHit) <= arrowWin) {
+          // Cinematic bullet-time breath inside the red lock box on EVERY arrow QTE — pure wuxia satisfaction!
+          beatRate = 0.45;
+          this.setTeachSlow(0);
+        } else {
+          this.setTeachSlow(0);
+        }
+      } else {
+        this.setTeachSlow(0);
+      }
+      this.ct += rdt * beatRate;
       this.earlyWarnT = Math.max(0, this.earlyWarnT - rdt);
       h.pos.copy(this.hero0); h.vel.set(0, 0, 0);
       const b = this.beats[this.bi];
@@ -1566,7 +1696,7 @@ export class Duel {
         });
       }
 
-      b.earlyCd = Math.max(0, b.earlyCd - rdt);
+      b.earlyCd = 0;
       const hot = Math.abs(this.ct - b.T) <= arrowWin;
       if (hot && !b.glinted) {
         b.glinted = true;
@@ -1576,24 +1706,26 @@ export class Duel {
       }
 
       const pressed = this.edge(A, J);
-      if (pressed && !b.pressed && b.earlyCd <= 0) {
-        if (hot) {
+      if (pressed && !b.pressed) {
+        // Generous lock-on: pressing anytime inside hot window OR once the outer white brackets are clearly closing in (prog >= 0.52) cleaves cleanly with ZERO lockout!
+        if (hot || prog >= 0.52) {
           b.pressed = true; b.pressAt = this.ct; b.ok = true;
           this.ui.press();
           this.host.hud().btnKick('attack', 0.45, 0xfff4c0);
-        } else if (this.ct >= b.T - 0.56 && this.ct < b.T - arrowWin) {
-          b.earlyCd = 0.14;
-          this.earlyWarnT = 0.30;
-          cue('swish', 0.45);
+        } else {
+          this.earlyWarnT = 0.24;
+          cue('swish', 0.35);
         }
       }
 
       const waitLabel = keyName ? msg`合框按 ${keyName}` : '合框即斩';
-      const slashLabel = keyName ? msg`斩! ${keyName}` : '立即斩!';
+      const slashLabel = this.first && this.bi === 0
+        ? (keyName ? msg`合框! 按 ${keyName} 斩` : '合框! 立即斩')
+        : (keyName ? msg`斩! ${keyName}` : '立即斩!');
       const sp = worldToUi(a.p);
       this.ui.showArrowWorld(sp.x, sp.y, L.w * 0.5, this.topHudY(14, scale), scale, prog, hot, this.beats.length, this.beats.map(x => x.res), this.bi, this.earlyWarnT > 0, waitLabel, slashLabel, rdt, touch, false);
 
-      if (b.pressed && b.ok && this.ct >= Math.max(b.T - 0.04, b.pressAt)) this.catchArrow(h, b);
+      if (b.pressed && b.ok && (prog >= 0.72 || this.ct >= Math.max(b.T - 0.12, b.pressAt))) this.catchArrow(h, b);
       else if (!b.pressed && this.ct > b.T + arrowWin) this.missArrow(h, b);
       return;
     }
@@ -1632,6 +1764,7 @@ export class Duel {
     if (this.bi >= this.beats.length) this.arrowWin(h);
   }
   private missArrow(h: Hero, b: Beat) {
+    this.setTeachSlow(0);
     b.res = -1; this.stats.arrow.missed++; this.stats.last = 'arrow miss';
     this.host.log('qte arrow miss ' + (this.bi + 1) + '/' + this.beats.length);
     this.ui.hideAll();
@@ -1639,13 +1772,14 @@ export class Duel {
     h.inv = 0; h.scriptPose = null; this.host.inp.latch(false);
     const a = b.arrow;
     if (a && !a.dead) {
-      this.host.hurtHero(a.dmg, a.p.clone());
+      this.host.hurtHero(Math.max(2, Math.round(a.dmg * 0.5)), a.p.clone());
       a.kill();
     }
     this.arrowList = [];
     this.stage = 'out'; this.camIn = false; this.camT = 0; this.cool = 3.5;
   }
   private arrowWin(h: Hero) {
+    this.setTeachSlow(0);
     this.stage = 'win'; this.stats.arrow.full++; this.stats.last = 'arrow full';
     this.host.log('qte arrow full ' + this.beats.length);
     this.endT = this.t + 0.42;
@@ -1674,10 +1808,12 @@ export class Duel {
     if (this.gain) { this.gain = false; this.host.addIntent(); }
   }
   private finish() {
+    this.setTeachSlow(0);
     if (this.mode === 'arrow') GRADE.cinemaInk = this.savedInk;
     this.mode = null; this.f = null; this.arrowList = []; this.stage = 'run'; this.hum = -1; this.gain = false; this.ui.hideAll();
   }
   abort() {
+    this.setTeachSlow(0);
     const h = this.host.hero();
     if (h && this.mode) { h.scriptPose = null; if (h.inv > 20) h.inv = 0; }
     if (this.f && this.f.st === 'stagger' && this.f.dur > 50) { setFoeState(this.f, 'move', 0); this.f.attacking = false; }
@@ -1810,6 +1946,7 @@ export class Duel {
     return {
       mode: this.mode, stage: this.stage, m: +this.m.toFixed(3), t: +this.t.toFixed(3),
       beat: this.bi, beats: this.beats.length,
+      first: this.first, teachSlow: +this.teachSlowK.toFixed(2),
       toBeat: b && !b.pressed ? +(b.T - this.ct).toFixed(3) : null,
       camK: +this.camK.toFixed(3), stats: this.stats,
     };

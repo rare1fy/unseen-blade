@@ -31,8 +31,29 @@ export const VOICE_LINES: Record<string, string> = {
   death: '不……你以为这就结束了？',
 };
 
+export type AudioBus = 'master' | 'music' | 'sfx' | 'voice';
+
 class AudioEngine {
   ctx: AudioContext | null = null; master!: GainNode; sfx!: GainNode; music!: GainNode; voice!: GainNode; lp?: BiquadFilterNode; private noFilter = false; duck!: GainNode; private bandHi?: BiquadFilterNode; private bandLo?: BiquadFilterNode; private bandK = 0;
+  /** D1: user volume stages in series with duck/fade/recover nodes so settings always multiply and never get overwritten */
+  volMaster?: GainNode; volMusic?: GainNode; volSfx?: GainNode; volVoice?: GainNode;
+  readonly vols: Record<AudioBus, number> = { master: 1, music: 1, sfx: 1, voice: 1 };
+  getVolume(bus: AudioBus): number { return this.vols[bus]; }
+  setVolume(bus: AudioBus, v: number): number {
+    const clamped = Math.max(0, Math.min(1, Number.isFinite(v) ? v : 1));
+    this.vols[bus] = clamped;
+    const node = bus === 'master' ? this.volMaster : bus === 'music' ? this.volMusic : bus === 'sfx' ? this.volSfx : this.volVoice;
+    if (node && this.ctx) {
+      const t = this.now();
+      try {
+        node.gain.cancelScheduledValues(t);
+        node.gain.setTargetAtTime(clamped, t, 0.015);
+      } catch {
+        node.gain.value = clamped;
+      }
+    }
+    return clamped;
+  }
   /** 11-18 混音 (用户：「音效……听起来很乱」): the hero's own sounds (her blade, her steps) on their own bus; the world's (foes, props,
    *  ambience) under `hush`, which dips when her blow lands; both send a little into a room reverb (setRoom) that glues them */
   /** act-50: the win / lose stings, whole (the user's own files run ~13 s) — on their own bus so the next scene's music can fade them */
@@ -182,12 +203,15 @@ class AudioEngine {
     // act-129: on WeChat mini-game (noFilter), route master directly into glue.js's native outGate without DynamicsCompressorNode
     // (whose lookahead buffer causes sharp electrical pops when closing the mini-game!)
     this.master = ctx.createGain();
+    this.volMaster = ctx.createGain();
+    this.volMaster.gain.value = this.vols.master;
     if (noFilter) {
       this.master.gain.value = 0.85;
-      this.master.connect(ctx.destination);
+      this.master.connect(this.volMaster);
+      this.volMaster.connect(ctx.destination);
     } else {
       const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -2.5; comp.knee.value = 0; comp.ratio.value = 20; comp.attack.value = 0.001; comp.release.value = 0.12;
-      this.master.gain.value = 0.9; this.master.connect(comp); comp.connect(ctx.destination);
+      this.master.gain.value = 0.9; this.master.connect(this.volMaster); this.volMaster.connect(comp); comp.connect(ctx.destination);
     }
     this.duck = ctx.createGain();
     if (noFilter) this.duck.connect(this.master);
@@ -196,22 +220,25 @@ class AudioEngine {
       this.bandLo = ctx.createBiquadFilter(); this.bandLo.type = 'lowpass'; this.bandLo.frequency.value = 20000; this.bandLo.Q.value = 0.7;
       this.bandHi.connect(this.bandLo); this.bandLo.connect(this.master); this.duck.connect(this.bandHi);
     }
-    this.hush = ctx.createGain(); this.hush.connect(this.duck);
+    this.volSfx = ctx.createGain(); this.volSfx.gain.value = this.vols.sfx; this.volSfx.connect(this.duck);
+    this.volMusic = ctx.createGain(); this.volMusic.gain.value = this.vols.music; this.volMusic.connect(this.duck);
+    this.hush = ctx.createGain(); this.hush.connect(this.volSfx);
     this.sfx = ctx.createGain(); this.sfx.gain.value = 0.72; this.sfx.connect(this.hush);
-    this.hero = ctx.createGain(); this.hero.gain.value = 0.85; this.hero.connect(this.duck);
-    this.sting = ctx.createGain(); this.sting.connect(this.duck);
-    // Dedicated setpiece long-SFX & ambient loop bus (bypasses combat 12-voice cap & 0.05s cooldown!)
-    this.amb = ctx.createGain(); this.amb.gain.value = 0.88; this.amb.connect(this.duck);
+    this.hero = ctx.createGain(); this.hero.gain.value = 0.85; this.hero.connect(this.volSfx);
+    this.sting = ctx.createGain(); this.sting.connect(this.volMusic);
+    // Dedicated setpiece long-SFX & ambient loop bus (bypasses combat 12-voice cap & 0.05s cooldown!); follows the SFX volume setting
+    this.amb = ctx.createGain(); this.amb.gain.value = 0.88; this.amb.connect(this.volSfx);
     this.conv = ctx.createConvolver(); this.send = ctx.createGain(); this.wet = ctx.createGain(); this.wet.gain.value = 0;
-    this.sfx.connect(this.send); this.hero.connect(this.send); this.send.connect(this.conv); this.conv.connect(this.wet); this.wet.connect(this.duck);
-    this.musicHush = ctx.createGain(); this.musicHush.connect(this.duck);
+    this.sfx.connect(this.send); this.hero.connect(this.send); this.send.connect(this.conv); this.conv.connect(this.wet); this.wet.connect(this.volSfx);
+    this.musicHush = ctx.createGain(); this.musicHush.connect(this.volMusic);
     this.musicSetpiece = ctx.createGain(); this.musicSetpiece.gain.value = 1; this.musicSetpiece.connect(this.musicHush);
     // (act-43 反馈：「BGM要降低一点音量」: 0.42 → 0.3, about −3 dB)
     this.music = ctx.createGain(); this.music.gain.value = MUSIC_BASE;
     if (noFilter) this.music.connect(this.musicSetpiece);
     else { this.lp = ctx.createBiquadFilter(); this.lp.type = 'lowpass'; this.lp.frequency.value = 18000; this.lp.Q.value = 0.7; this.music.connect(this.lp); this.lp.connect(this.musicSetpiece); }
     this.setRoom(this.room);
-    this.voice = ctx.createGain(); this.voice.gain.value = 1.0; this.voice.connect(this.master);
+    this.volVoice = ctx.createGain(); this.volVoice.gain.value = this.vols.voice; this.volVoice.connect(this.master);
+    this.voice = ctx.createGain(); this.voice.gain.value = 1.0; this.voice.connect(this.volVoice);
     void Promise.all((o.warm ?? []).map(n => this.warm(n))).then(() => firstSoundsIn());
     // Defer bulk SFX decoding on mini-games until well after cold-start & first-screen stabilization (2600ms),
     // then trickle strictly 1 sample at a time so Android/iOS CPUs register 0% launch jank while still keeping
@@ -219,17 +246,21 @@ class AudioEngine {
     const isMini = typeof GameGlobal !== 'undefined';
     const isSinglePkg = isMini && !!(GameGlobal as { __ubSinglePkg?: boolean }).__ubSinglePkg;
     const isTap = isMini && !!(GameGlobal as { __ubTapMiniGame?: boolean }).__ubTapMiniGame;
-    const runBg = () => this.loadSamples(isMini, isTap).then(() => {
-      if (!isMini && o.prefetch && !isSinglePkg) return this.prefetch();
-      if (isSteamEdition() && !OPT.singleMusic) void this.warmSteamMusic();
-      return undefined;
-    });
+    const runBg = () => this.loadSamples(isMini, isTap).then(() => this.runBgPrefetch(isMini, isSinglePkg, o));
     if (isMini) {
       onMiniMemoryWarning(() => this.purgeIdleMemory());
       this.loading = new Promise<void>(res => setTimeout(() => void runBg().then(res), isTap ? 2800 : 2200));
     } else {
       this.loading = runBg();
     }
+  }
+  private lowMemMode = false;
+  private musicFading = new Set<AudioBufferSourceNode>();
+  private runBgPrefetch(isMini: boolean, isSinglePkg: boolean, o: { prefetch?: boolean }) {
+    if (!isMini && o.prefetch && !isSinglePkg) return this.prefetch();
+    if (isMini && !isSinglePkg) return this.prefetchMusicSubpacks();
+    if (isSteamEdition() && !OPT.singleMusic) void this.warmSteamMusic();
+    return undefined;
   }
   private pruneSfxCache() {
     // Only evict 13-second sting buffers if needed; never evict short (<1s) combat/UI/foe SFX (~7.5 MB total across all 164 clips).
@@ -239,6 +270,12 @@ class AudioEngine {
     }
   }
   purgeIdleMemory() {
+    this.lowMemMode = true;
+    for (const old of [...this.musicFading]) {
+      this.musicFading.delete(old);
+      const og = (old as unknown as { _g?: GainNode })._g;
+      try { old.onended = null; old.stop(); old.disconnect(); og?.disconnect(); old.buffer = null; } catch { /* ended */ }
+    }
     if (!mobileMemorySaverEnabled()) return;
     for (const k of [...this.vo.keys()]) {
       if (k !== this.voUrl && k !== this.loopUrl) this.vo.delete(k);
@@ -855,6 +892,23 @@ class AudioEngine {
       try { await fetch(url); } catch { /* fetched again when the track is wanted */ }
     }
   }
+  /** act-264: On WeChat mini-games, gently download ONLY the 2–3 BGM subpackages to local disk via __ubPreloadSubpack
+   *  (0 MB decoded PCM RAM, zero voice packages!) so BGM crossfades never stall for 2–4 s downloading over the network. */
+  private async prefetchMusicSubpacks() {
+    const preload = (globalThis as unknown as { __ubPreloadSubpack?: (name: string) => Promise<void> }).__ubPreloadSubpack;
+    if (!preload) return;
+    const pkgs = new Set<string>();
+    for (const [name, url] of Object.entries(byName)) {
+      if (!name.startsWith('bgm_') || /^(data|https?):/.test(url)) continue;
+      const top = url.replace(/^\.?\//, '').split('/')[0];
+      if (top && top !== 'assets') pkgs.add(top);
+    }
+    const num = (k: string) => +(/\d+$/.exec(k)?.[0] ?? 1e9);
+    for (const pkg of [...pkgs].sort((a, b) => num(a) - num(b))) {
+      await new Promise(r => setTimeout(r, 450));
+      try { await preload(pkg); } catch { /* retried on demand */ }
+    }
+  }
   /** Steam PC: gently pre-decode primary BGM tracks in the background (1 at a time) so room/boss transitions crossfade with 0ms decode hitch. */
   private async warmSteamMusic() {
     const tracks = ['bgm_yard', 'bgm_battle', 'bgm_elite', 'bgm_boss', 'bgm_calm', 'bgm_kiln'];
@@ -864,42 +918,107 @@ class AudioEngine {
       await new Promise(r => setTimeout(r, 120));
     }
   }
+  private async fetchAudioBytes(n: string): Promise<ArrayBuffer | null> {
+    const url = byName[n]; if (!url) return null;
+    try {
+      if (!url.startsWith('data:')) return await (await fetch(url)).arrayBuffer();
+      const b64 = url.slice(url.indexOf(',') + 1), bin = atob(b64), arr = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+      return arr.buffer;
+    } catch (e) {
+      console.warn('[audio] can\'t load', n, e);
+      return null;
+    }
+  }
   private decodeName(n: string) {
-    const ctx = this.ctx, url = byName[n]; if (!ctx || !url) return Promise.resolve(null);
-    if (!url.startsWith('data:')) return fetch(url).then(r => r.arrayBuffer()).then(ab => ctx.decodeAudioData(ab)).catch(e => { console.warn('[audio] can\'t load', n, e); return null; });   // the dev server / a mini-game package file
-    const b64 = url.slice(url.indexOf(',') + 1), bin = atob(b64), arr = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
-    return ctx.decodeAudioData(arr.buffer).catch(() => null);
+    const ctx = this.ctx; if (!ctx || !byName[n]) return Promise.resolve(null);
+    return this.fetchAudioBytes(n).then(ab => (ab ? ctx.decodeAudioData(ab) : null)).catch(e => { console.warn('[audio] can\'t decode', n, e); return null; });
+  }
+  private fadeOutMusicSource(old: AudioBufferSourceNode, fade: number) {
+    const og = (old as unknown as { _g?: GainNode })._g;
+    const t = this.now();
+    const outDur = Math.max(0.05, fade);
+    this.musicFading.add(old);
+    let cleaned = false;
+    const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
+      this.musicFading.delete(old);
+      try { old.onended = null; old.disconnect(); og?.disconnect(); old.buffer = null; } catch { /* ended */ }
+    };
+    old.onended = cleanup;
+    try {
+      if (og) {
+        const cur = Math.max(0, Math.min(1, og.gain.value));
+        og.gain.cancelScheduledValues(t);
+        og.gain.setValueAtTime(cur, t);
+        // Gentle equal-power-like curve: holds presence through first 45% then glides smoothly to 0
+        og.gain.linearRampToValueAtTime(cur * 0.68, t + outDur * 0.45);
+        og.gain.linearRampToValueAtTime(0, t + outDur);
+      }
+      old.stop(t + outDur + 0.06);
+    } catch {
+      cleanup();
+    }
+    // Safety release in case mini-game WebAudio drops onended so old PCM buffer never lingers
+    setTimeout(cleanup, Math.ceil((outDur + 0.25) * 1000));
   }
   private musicWant = '';
-  /** cross-fade to a music track (decoded now if needed; only the playing and the last one stay decoded). Same track: nothing. */
+  /** cross-fade to a music track (decoded while the outgoing track keeps playing so there is NEVER a multi-second dead-air gap). Same track: nothing. */
   async playMusic(name: string, fade = 1.6, offset = 0) {
     const ctx = this.ctx; if (!ctx || (this.musicWant === name && !this.musicEnded)) return; this.musicWant = name; this.stopSting(1.8);
-    // On mini-games (`GameGlobal`), release the old ~44 MB stereo BGM AudioBuffer BEFORE decoding the next track so two
-    // full-length uncompressed Float32 tracks never overlap at ~88 MB right during room-transition scene builds!
-    if (typeof GameGlobal !== 'undefined' && !this.buf.has(name)) {
-      if (this.musicSrc) {
-        const old = this.musicSrc, og = (old as any)._g as GainNode | undefined;
-        this.musicSrc = null;
-        try { old.onended = null; old.stop(); old.disconnect(); og?.disconnect(); old.buffer = null; } catch { /* ended */ }
-      }
-      for (const k of [...this.buf.keys()]) if (k.startsWith('bgm_') && k !== name) this.buf.delete(k);
-      this.musicPrev = '';
-    }
+    const isMini = typeof GameGlobal !== 'undefined';
     let b = this.buf.get(name);
-    if (!b) { const d = await this.warm(name); if (!d) return; b = d; }
+    if (!b) {
+      if (isMini && this.lowMemMode) {
+        // Low-memory fallback (only after OS memory warning): keep old BGM playing during compressed file fetch (<1 MB),
+        // then smoothly fade out (0.28 s) and release PCM before decoding next track so two 42 MB tracks never overlap!
+        const ab = await this.fetchAudioBytes(name);
+        if (!ab || this.musicWant !== name) return;
+        if (this.musicSrc) {
+          const old = this.musicSrc; this.musicSrc = null;
+          this.fadeOutMusicSource(old, 0.28);
+          await new Promise(r => setTimeout(r, 310));
+          if (this.musicWant !== name) return;
+        }
+        for (const k of [...this.buf.keys()]) if (k.startsWith('bgm_') && k !== name) this.buf.delete(k);
+        this.musicPrev = '';
+        try {
+          b = await ctx.decodeAudioData(ab);
+          this.buf.set(name, b);
+        } catch (e) { console.warn('[audio] can\'t decode', name, e); return; }
+      } else {
+        // Normal path (Web, Steam & WeChat): keep old track playing smoothly while fetching & decoding the next track!
+        const d = await this.warm(name);
+        if (!d) return;
+        b = d;
+      }
+    }
     if (this.musicWant !== name) { if (OPT.singleMusic && this.musicName !== name) this.buf.delete(name); return; }   // asked for another while decoding
     const t = this.now();
-    if (this.musicSrc) { const old = this.musicSrc, og = (old as any)._g as GainNode; og.gain.cancelScheduledValues(t); og.gain.setValueAtTime(og.gain.value, t); og.gain.linearRampToValueAtTime(0, t + fade); old.onended = () => { old.disconnect(); og.disconnect(); old.buffer = null; }; old.stop(t + fade + 0.05); }
+    // On WeChat, cap crossfade to <= 1.15 s so overlapping PCM frees promptly while feeling silky-smooth with zero silence hole
+    const xfade = isMini ? Math.min(Math.max(fade, 0.35), 1.15) : Math.max(fade, 0.08);
+    const hadPrev = !!this.musicSrc;
+    if (this.musicSrc) {
+      const old = this.musicSrc; this.musicSrc = null;
+      this.fadeOutMusicSource(old, xfade);
+    }
     const src = ctx.createBufferSource(); src.buffer = b; src.loop = !MUSIC_ONCE.has(name);
     const lp = MUSIC_LOOPS[name]; if (lp) { src.loopStart = lp[0]; src.loopEnd = Math.min(lp[1], b.duration); }
-    const g = ctx.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(1, t + fade); (src as any)._g = g;
+    const g = ctx.createGain();
+    // Rise briskly into the mix (0.68x of fade when overlapping, 0.42s when entering from silence) with equal-power midpoint
+    const inDur = hadPrev ? Math.max(0.24, xfade * 0.68) : Math.min(Math.max(0.22, xfade * 0.55), 0.75);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.76, t + inDur * 0.45);
+    g.gain.linearRampToValueAtTime(1, t + inDur);
+    (src as unknown as { _g?: GainNode })._g = g;
     const startOff = Math.min(offset, Math.max(0, b.duration - 1));
     src.connect(g); g.connect(this.music); src.start(t, startOff);
     this.musicSrc = src; this.musicName = name; this.musicEnded = false; this.musicStartedAt = performance.now() / 1000; this.musicOffset = startOff;
     src.onended = () => { if (this.musicSrc === src) { this.musicSrc = null; this.musicEnded = true; } };
-    // The fading source owns the old buffer until onended. On Steam/PC with abundant RAM, keep all decoded BGM tracks resident for 0ms crossfades.
+    // The fading source owns the old buffer until onended/safety timeout (~<= 1.2s). Evict non-playing BGM keys immediately on mobile!
     if (mobileMemorySaverEnabled()) {
-      for (const k of [...this.buf.keys()]) if (k.startsWith('bgm_') && k !== name && (OPT.singleMusic || k !== this.musicPrev)) this.buf.delete(k);
+      for (const k of [...this.buf.keys()]) if (k.startsWith('bgm_') && k !== name && (OPT.singleMusic || isMini || k !== this.musicPrev)) this.buf.delete(k);
     }
     this.musicPrev = name;
   }
@@ -907,10 +1026,11 @@ class AudioEngine {
   /** fade the music out (a death, the end of a run); the next playMusic brings it back */
   stopMusic(fade = 1.5) {
     this.musicWant = '';
-    if (!this.ctx || !this.musicSrc) return; const t = this.now(), old = this.musicSrc, og = (old as any)._g as GainNode;
-    og.gain.cancelScheduledValues(t); og.gain.setValueAtTime(og.gain.value, t); og.gain.linearRampToValueAtTime(0, t + fade); old.stop(t + fade + 0.05);
+    if (!this.ctx || !this.musicSrc) return;
+    const old = this.musicSrc; this.musicSrc = null;
+    this.fadeOutMusicSource(old, fade);
     if (OPT.singleMusic) this.buf.delete(this.musicName);
-    this.musicSrc = null; this.musicName = ''; this.musicWant = '';
+    this.musicName = ''; this.musicWant = '';
   }
   /** dip the music under a stinger for a while (k = level, 0..1) */
   duckMusic(k: number, hold: number, back = 0.8) {
@@ -1053,7 +1173,7 @@ function foeVoice(kind: 'pain' | 'death' | 'cry', who: number, k: number) {
 /** 11-18: the same sound twice within this (s) is played once (default 0.05) */
 const COOLDOWN: Partial<Record<Cue, number>> = {
   flurry: 0.03, count: 0, coin: 0.03, tick: 0, swingLight: 0.04, hitLight: 0.04, hitStab: 0.03, bodyFall: 0.08, dartHit: 0.04, foeSwing: 0.08, foeHeavy: 0.1, arrow: 0.06, dangerOff: 0.48, bloodBurst: 0.08, guardBreak: 0.12,
-  spThunderFar: 0, spThunderMid: 0, spThunderNear: 0, spArcZap: 0, spRockTear: 0, spRumbleLoop: 0, spRoofCrash: 0, spBeamSweep: 0, spWindRise: 0, spCloudIn: 0, spCloudOut: 0, spBrake: 0, spFireseaLoop: 0, spHighWindLoop: 0, spBoltSplit: 0, spSlashGiant: 0, spQteCue: 0, spRockDescend: 0,
+  spThunderFar: 0, spThunderMid: 0, spThunderNear: 0, spArcZap: 0, spRockTear: 0, spRumbleLoop: 0, spRoofCrash: 0, spBeamSweep: 0, spWindRise: 0, spCloudIn: 0, spCloudOut: 0, spBrake: 0, spFireseaLoop: 0, spHighWindLoop: 0, spBoltSplit: 0, spSlashGiant: 0, spQteCue: 0, spRockDescend: 0, spBellShatter: 0,
 };
 const lastCue: Partial<Record<Cue, number>> = {};
 // The first blade arrives before the mixer is ready. Its two samples live in
@@ -1068,7 +1188,7 @@ function loadingSound(sample: string, volume: number) {
     const player = wx.createInnerAudioContext();
     const release = () => player.destroy();
     player.onEnded?.(release); player.onError?.(release);
-    player.volume = volume;
+    player.volume = volume * audio.vols.master * audio.vols.sfx;
     player.src = byName[sample];
     player.play();
   } catch (error) { console.warn('[audio] loading blade', error); }
@@ -1241,6 +1361,7 @@ const H: Partial<Record<Cue, (k: number, x?: number) => void>> = {
   spSlashGiant: k => { audio.playSetpiece('ub_sp_slash_giant_', { gain: 0.96 * k, jitter: 0.01 }); },
   spQteCue: k => { audio.playSetpiece('ub_sp_qte_cue_', { gain: 0.72 * k, jitter: 0.02 }); },
   spRockDescend: k => { audio.playSetpiece('ub_sp_rock_descend_', { gain: 0.88 * k, jitter: 0.01 }); },
+  spBellShatter: (k, x) => { audio.playSetpiece('ub_sp_bell_shatter_', { gain: 0.88 * k, rate: 0.94 + ((x ?? 0) % 3) * 0.08, jitter: 0.02 }); },
 };
 setCueHandler((name, k, x) => {
   const now = performance.now() / 1000, cd = COOLDOWN[name] ?? 0.05;

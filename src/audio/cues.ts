@@ -35,7 +35,7 @@ export type Cue =
   | 'spRockTear' | 'spRumbleLoop' | 'spRoofCrash' | 'spBeamSweep'
   | 'spWindRise' | 'spCloudIn' | 'spCloudOut' | 'spBrake'
   | 'spFireseaLoop' | 'spHighWindLoop' | 'spBoltSplit' | 'spSlashGiant'
-  | 'spQteCue' | 'spRockDescend';
+  | 'spQteCue' | 'spRockDescend' | 'spBellShatter';
 
 type Handler = (name: Cue, intensity: number, extra?: number) => void;
 let handler: Handler | null = null;

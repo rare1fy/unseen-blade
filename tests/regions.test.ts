@@ -94,9 +94,9 @@ describe('一局五关', () => {
     const last = REGIONS.length - 1, all = REGIONS.reduce((n, _r, i) => n + roomsIn(i) * W[i], 0);
     expect(roomsWorth(last, roomsIn(last) - 1, true, 'south', 'gauntlet')).toBeCloseTo(all, 6);
   });
-  it('难度：分章曲线适配局外养成，千里独行曲线更陡峭以匹配滚雪球', () => {
-    expect(regionScale(0, 'chapter')).toEqual({ hp: 1.20, dmg: 1.10, quick: 0.98, calm: 0, attackers: 2 });
-    expect(regionScale(0, 'gauntlet')).toEqual({ hp: 1.25, dmg: 1.15, quick: 0.98, calm: 0, attackers: 2 });
+  it('难度：单章与乘胜追击曲线随关递进，杂兵去海绵化同时维持节奏压力', () => {
+    expect(regionScale(0, 'chapter')).toEqual({ hp: 1.00, dmg: 1.10, quick: 1.00, calm: -0.04, attackers: 2 });
+    expect(regionScale(0, 'gauntlet')).toEqual({ hp: 1.05, dmg: 1.14, quick: 1.00, calm: -0.06, attackers: 2 });
     for (let i = 1; i < 5; i++) {
       for (const mode of ['chapter', 'gauntlet'] as const) {
         const a = regionScale(i - 1, mode), b = regionScale(i, mode);

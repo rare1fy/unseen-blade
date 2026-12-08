@@ -678,4 +678,122 @@ describe('drawn rooms', () => {
     expect(ind!.openings.some(o => o.side === 'north' && o.moon)).toBe(true);
     expect(ind!.openings.filter(o => o.side !== 'north').every(o => !o.moon)).toBe(true);
   });
+
+  it('guarantees 100% of barricades are destroyable by a single light oil-jar slash, and all ropes/wheels/plates stay within comfortable interactive distances', () => {
+    let barricadeCount = 0, dropCount = 0, wheelCount = 0, twinPlateRooms = 0;
+    for (const m of ROOM_MAPS) {
+      mapStage(m);
+      const sp = mapShape(m), fx = sp.fixed!;
+      const pieces = piecesFor(m.id);
+      const grid = pieces.grid;
+
+      // 1) Barricades (X): real BreakLogic light-slash simulation from nearest oil jar must destroy EVERY barricade with clean unobstructed lane!
+      const oils = fx.props.filter(q => q.kind === 'oil');
+      for (const bar of pieces.pieces) {
+        if (bar.kind !== 'barricade') continue;
+        barricadeCount++;
+        const bx = (bar.rect.x0 + bar.rect.x1) * 0.5, bz = (bar.rect.z0 + bar.rect.z1) * 0.5;
+        expect(oils.length, `${m.id} barricade has oil jar`).toBeGreaterThan(0);
+        const oil = oils.slice().sort((a, b) => Math.hypot(a.x - bx, a.z - bz) - Math.hypot(b.x - bx, b.z - bz))[0];
+        const dist = Math.hypot(oil.x - bx, oil.z - bz);
+        expect(dist, `${m.id} oil->barricade center dist <= 9.0m (was ${dist.toFixed(2)}m)`).toBeLessThanOrEqual(9.0);
+
+        // Clear unobstructed bowling LOS from oil jar straight to barricade front face (zero intervening OUT wall cells!)
+        const abx = bx - oil.x, abz = bz - oil.z, L2 = Math.max(1e-4, abx * abx + abz * abz), L = Math.sqrt(L2);
+        const ux = abx / L, uz = abz / L;
+        for (let d = 0.5; d < L - 1.25; d += 0.35) {
+          expect(grid.at(oil.x + ux * d, oil.z + uz * d), `${m.id} clear LOS at d=${d.toFixed(2)}m before barricade`).not.toBe(OUT);
+        }
+        // No obstructing prop sitting right in the bowling lane segment
+        for (const pr of fx.props) {
+          if (pr === oil) continue;
+          const t = ((pr.x - oil.x) * abx + (pr.z - oil.z) * abz) / L2;
+          if (t > 0.08 && t < 0.92) {
+            const perp = Math.hypot(pr.x - (oil.x + abx * t), pr.z - (oil.z + abz * t));
+            expect(perp, `${m.id} prop ${pr.kind} blocks bomb lane`).toBeGreaterThan(0.85);
+          }
+        }
+
+        // Simulate actual light hero slash (`heavy: false, slide: true`) using real FloorGrid OUT blocking
+        const logic = new BreakLogic();
+        const jar = logic.add('oil', oil.x, oil.z);
+        logic.hit(jar, { src: 'hero', heavy: false, slide: true, dir: [abx, abz] }, []);
+        let boomEv: { x: number; z: number; r: number } | null = null;
+        for (let step = 0; step < 120 && !boomEv; step++) {
+          const r = logic.update(1 / 60, [], (nx, nz) => grid.at(nx, nz) === OUT);
+          const ev = r.events.find(e => e.k === 'boom');
+          if (ev && ev.k === 'boom') boomEv = { x: ev.x, z: ev.z, r: ev.r };
+        }
+        expect(boomEv, `${m.id} oil jar explodes`).not.toBeNull();
+        pieces.boom(boomEv!.x, boomEv!.z, boomEv!.r);
+        expect(bar.open || bar.t >= 0, `${m.id} single light slash destroys barricade X`).toBe(true);
+      }
+
+      // 2) Drawbridges (-- + r): must span two distinct walkable zones, rope post <= 5.0m from bridge center & within dartRange from opposite shore
+      for (const dr of pieces.drops) {
+        dropCount++;
+        const cx = (dr.rect.x0 + dr.rect.x1) * 0.5, cz = (dr.rect.z0 + dr.rect.z1) * 0.5;
+        const dBridge = Math.hypot(dr.post[0] - cx, dr.post[1] - cz);
+        // long bridges (麦坡断壕 five-cell trench, user 12-06) keep the post at the bridge head: near = within 5 m of the centre
+        // or within 3 m of the bridge itself
+        const dRect = Math.hypot(Math.max(dr.rect.x0 - dr.post[0], 0, dr.post[0] - dr.rect.x1), Math.max(dr.rect.z0 - dr.post[1], 0, dr.post[1] - dr.rect.z1));
+        expect(Math.min(dBridge, dRect + 2.0), `${m.id} rope post near drawbridge (centre ${dBridge.toFixed(2)}m, bridge ${dRect.toFixed(2)}m)`).toBeLessThanOrEqual(5.0);
+        const adjZones = new Set<number>();
+        for (let x = dr.rect.x0 + 0.25; x < dr.rect.x1; x += 0.49) {
+          for (const z of [dr.rect.z0 - 0.35, dr.rect.z1 + 0.35]) { const zn = pieces.zoneAt(x, z); if (zn >= 0) adjZones.add(zn); }
+        }
+        for (let z = dr.rect.z0 + 0.25; z < dr.rect.z1; z += 0.49) {
+          for (const x of [dr.rect.x0 - 0.35, dr.rect.x1 + 0.35]) { const zn = pieces.zoneAt(x, z); if (zn >= 0) adjZones.add(zn); }
+        }
+        expect(adjZones.size, `${m.id} drawbridge connects 2 distinct shores`).toBeGreaterThanOrEqual(2);
+        // any of the bridge's rope posts counts: on 麦坡断壕 the north-bank post is the enemies' and her dart takes the
+        // trench-pier post (third draft, user 12-06)
+        let minOppositeShore = Infinity;
+        for (const post of (dr.posts?.length ? dr.posts.map(p => p.pos) : [dr.post])) {
+          const ropeZone = pieces.zoneAt(post[0], post[1]);
+          for (let j = 0; j < grid.nz; j++) for (let i = 0; i < grid.nx; i++) {
+            if (grid.kind(i, j) !== FLOOR) continue;
+            const x = grid.cx(i), z = grid.cz(j);
+            const zn = pieces.zoneAt(x, z);
+            if (zn >= 0 && zn !== ropeZone) {
+              minOppositeShore = Math.min(minOppositeShore, Math.hypot(x - post[0], z - post[1]));
+            }
+          }
+        }
+        expect(minOppositeShore, `${m.id} rope reachable by dart from opposite shore (${minOppositeShore.toFixed(2)}m)`).toBeLessThanOrEqual(TUNE.dartRange - 1.5);
+      }
+
+      // 3) Sluice wheels (W -> www): wheel must overlook its flooded causeway within same-screen <= 9.0m
+      for (const w of pieces.wheels) {
+        wheelCount++;
+        for (const path of w.paths) {
+          const px = (path.rect.x0 + path.rect.x1) * 0.5, pz = (path.rect.z0 + path.rect.z1) * 0.5;
+          const d = Math.hypot(w.x - px, w.z - pz);
+          expect(d, `${m.id} sluice wheel same-screen distance (${d.toFixed(2)}m)`).toBeLessThanOrEqual(9.0);
+        }
+      }
+
+      // 4) Twin pressure plates linked to the same gate must sit within <= 12.0m
+      const byGate = new Map<unknown, Array<{ x: number; z: number }>>();
+      for (const pl of pieces.plates) {
+        const list = byGate.get(pl.gate) ?? [];
+        list.push({ x: pl.x, z: pl.z });
+        byGate.set(pl.gate, list);
+      }
+      for (const list of byGate.values()) {
+        if (list.length < 2) continue;
+        twinPlateRooms++;
+        for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+          const d = Math.hypot(list[i].x - list[j].x, list[i].z - list[j].z);
+          expect(d, `${m.id} twin plate span (${d.toFixed(2)}m)`).toBeLessThanOrEqual(12.0);
+        }
+      }
+
+      pieces.dispose();
+    }
+    expect(barricadeCount).toBeGreaterThanOrEqual(8);
+    expect(dropCount).toBeGreaterThanOrEqual(4);
+    expect(wheelCount).toBeGreaterThanOrEqual(5);
+    expect(twinPlateRooms).toBeGreaterThanOrEqual(3);
+  });
 });

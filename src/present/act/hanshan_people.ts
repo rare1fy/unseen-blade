@@ -54,7 +54,7 @@ const ease = (cur: number, tgt: number, k: number) => cur + (tgt - cur) * Math.m
 const CH = {
   SKIN: 0xe6bea0, SKIN_D: 0xc89c7e, HAIR: 0x1c1a20, HAIR_D: 0x2c2a32, EYE: 0x1a1216, MOUTH: 0xb06e60,
   JK: 0xc6b694, JK_D: 0xa69676, JK_L: 0xd8cbac, TROU: 0x988a70, TROU_D: 0x7e725c, SASH: 0x8a7e66, SASH_D: 0x6c6250,
-  SHOE: 0x2c2828, SOLE: 0xd8d0c0, CORD: 0x9a3a30, CORD_D: 0x76281f,
+  SHOE: 0x2c2828, SOLE: 0xd8d0c0, CORD: 0xb4161e, CORD_D: 0x821016,
 };
 function buildChild(): V {
   const v = fine(), C = CH;

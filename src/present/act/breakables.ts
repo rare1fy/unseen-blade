@@ -186,6 +186,28 @@ interface Vis { p: BProp; g: THREE.Group; tilt: THREE.Group; solid: Solid; baseY
   /** the model's own turn about y inside g (a fence / rack laid along z) */ yawIn?: number; /** a blade went through it: what stands is the lower part */ cut?: boolean }
 interface FireVis { id: number; x: number; z: number; y: number; r: number; t: number; disc: THREE.Mesh; emit: number }
 
+export interface BombAimTarget { x: number; z: number; prio: number }
+const AIM_CHEV_GEO = (() => {
+  const g = new THREE.BufferGeometry();
+  // Crisp voxel-blocky forward-pointing amber chevron (points toward +z, zero smooth curves!)
+  const pos = new Float32Array([
+    0, 0, 0.28,  -0.24, 0, -0.04,  -0.12, 0, -0.14,  0, 0, 0.04,
+    0.12, 0, -0.14,  0.24, 0, -0.04,
+  ]);
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setIndex([0, 1, 3, 1, 2, 3, 0, 3, 5, 3, 4, 5]);
+  return g;
+})();
+/** Crisp voxel-style square target frame on the ground (matches puzzles.ts CUE_GEO, strictly flat-edged!) */
+const AIM_RING_GEO = (() => {
+  const g = new THREE.BufferGeometry(), o = 0.56, i = 0.42;
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([
+    -o, 0, -o,  o, 0, -o,  o, 0, o,  -o, 0, o,
+    -i, 0, -i,  i, 0, -i,  i, 0, i,  -i, 0, i,
+  ]), 3));
+  g.setIndex([0, 5, 1, 0, 4, 5, 1, 6, 2, 1, 5, 6, 2, 7, 3, 2, 6, 7, 3, 4, 0, 3, 7, 4]);
+  return g;
+})();
 // ------------------------------------------------------------------ 12-05 一闪切景 / 撞穿
 /** how a blade went through the props it felled in one call: its line on the floor (through (ox, oz) along (dx, dz)), its height there,
  *  the lean of its plane, which side of the line the plane falls to (± the line's left), and how fast the cut runs along it (0 = at once) */
@@ -222,6 +244,18 @@ export class Breakables {
   logic = new BreakLogic(); root = new THREE.Group(); private vis = new Map<number, Vis>(); private fires: FireVis[] = [];
   groundAt: ((x: number, z: number) => number) | null = null;
   slideBlocked: ((x: number, z: number, r: number) => boolean) | null = null;
+  /** Optional priority aim-assist targets (sealed barricades prio=2, foes prio=1) for intuitive bowling bomb launches. */
+  bombAimTargets: (() => BombAimTarget[]) | null = null;
+  /** Optional unpinned pressure-plate targets so chopping a pillar beside a plate snaps cleanly across it. */
+  pillarSnapTargets: (() => Array<{ x: number; z: number }>) | null = null;
+  private aimGroup: THREE.Group | null = null;
+  private aimChevs: THREE.Mesh[] = [];
+  private aimRing: THREE.Mesh | null = null;
+  private aimT = 0;
+  /** IDs of foreground props temporarily hidden during a close cutscene camera shot so banners/lamps/pillars never photobomb dialogue. */
+  private cineHidden = new Set<number>();
+  /** Active bomb currently showing an aim preview (and whether it is magnetically locked onto a sealed barricade). */
+  aimedBomb: { prop: BProp; lockedBarricade: boolean; dir: [number, number] } | null = null;
   constructor(parent: THREE.Object3D, private solids: Solids) { parent.add(this.root); }
   /** act-125: spawn an extra breakable prop at runtime (e.g. 陆逊江东火折 extra oil jars) */
   add(kind: PropKind, x: number, z: number) {
@@ -261,6 +295,49 @@ export class Breakables {
     this.root.userData.propBatch = true;
     if (!detached) batchActor(this.root);
   }
+  /** Temporarily hide tall foreground breakable props (war banners, lanterns, pillars, tall covers) crossing the camera-to-subject cone during cutscenes. */
+  setCutsceneClear(camPos: THREE.Vector3, subjects: THREE.Vector3[]) {
+    this.restoreCutsceneClear();
+    if (!subjects.length) return;
+    for (const [id, v] of this.vis) {
+      if (v.p.state !== 'idle' || !v.g.parent || !v.g.visible) continue;
+      const maxY = (v.solid.maxY ?? 1.0) + v.baseY;
+      if (maxY < 0.78) continue;
+      const px = v.g.position.x, pz = v.g.position.z;
+      const pr = Math.max(v.solid.r || 0, v.solid.hx || 0, v.solid.hz || 0, 0.35);
+      let blocks = false;
+      for (const tgt of subjects) {
+        const abx = tgt.x - camPos.x, abz = tgt.z - camPos.z;
+        const len2 = abx * abx + abz * abz;
+        if (len2 < 0.25) continue;
+        const u = ((px - camPos.x) * abx + (pz - camPos.z) * abz) / len2;
+        if (u < -0.08 || u > 0.92) continue;
+        const uc = Math.max(0, Math.min(1, u));
+        const qx = camPos.x + abx * uc, qz = camPos.z + abz * uc;
+        const lat = Math.hypot(px - qx, pz - qz);
+        const rayY = camPos.y + ((tgt.y || 1.05) - camPos.y) * uc;
+        // Near-lens foreground gets wider clearance because objects right in front of the camera fill the entire viewport!
+        const conePad = pr + (uc < 0.45 ? 1.15 : 0.72);
+        if (lat < conePad && maxY >= Math.min(rayY, 1.05) - 0.18) {
+          blocks = true;
+          break;
+        }
+      }
+      if (blocks) {
+        v.g.visible = false;
+        this.cineHidden.add(id);
+      }
+    }
+  }
+  /** Restore any foreground breakables hidden by setCutsceneClear(). */
+  restoreCutsceneClear() {
+    if (!this.cineHidden.size) return;
+    for (const id of this.cineHidden) {
+      const v = this.vis.get(id);
+      if (v && v.p.state === 'idle' && v.g.parent) v.g.visible = true;
+    }
+    this.cineHidden.clear();
+  }
   contacts(batch: ContactBatch) {
     for (const v of this.vis.values()) {
       if (!v.g.parent || !v.g.visible) continue;
@@ -276,7 +353,168 @@ export class Breakables {
     if (v.fuseRing) { this.root.remove(v.fuseRing); v.fuseRing.geometry.dispose(); (v.fuseRing.material as THREE.Material).dispose(); v.fuseRing = undefined; }
     if (v.fuseDisc) { this.root.remove(v.fuseDisc); v.fuseDisc.geometry.dispose(); (v.fuseDisc.material as THREE.Material).dispose(); v.fuseDisc = undefined; }
   }
+  private clearBombAim() {
+    if (this.aimGroup) {
+      for (const m of this.aimChevs) (m.material as THREE.Material).dispose();
+      if (this.aimRing) (this.aimRing.material as THREE.Material).dispose();
+      this.root.remove(this.aimGroup);
+      this.aimGroup = null;
+      this.aimChevs = [];
+      this.aimRing = null;
+    }
+    this.aimedBomb = null;
+  }
+  /** Compute intuitive bowling launch direction for an oil jar: blends hero→jar billiard line with hero facing,
+   *  then smoothly magnet-snaps onto any sealed wooden barricade (within ±38° & 10.5m) or foe (within ±22° & 9m) with clear sightline! */
+  computeBombLaunchDir(p: BProp, heroX: number, heroZ: number, heroYaw: number): { dir: [number, number]; lockedBarricade: boolean; impactDist: number } {
+    const fx = Math.sin(heroYaw), fz = Math.cos(heroYaw);
+    let dx = p.x - heroX, dz = p.z - heroZ;
+    const dl = Math.hypot(dx, dz);
+    let bx = fx, bz = fz;
+    if (dl > 0.25) {
+      dx /= dl; dz /= dl;
+      // When hero stands behind/beside the jar looking roughly toward it, blend billiard vector (65%) + facing (35%)!
+      if (dx * fx + dz * fz > -0.25) {
+        bx = dx * 0.65 + fx * 0.35;
+        bz = dz * 0.65 + fz * 0.35;
+        const bl = Math.hypot(bx, bz);
+        if (bl > 1e-4) { bx /= bl; bz /= bl; } else { bx = fx; bz = fz; }
+      }
+    }
+    let lockedBarricade = false;
+    let lockedDist = 7.0;
+    const tgts = this.bombAimTargets?.() ?? [];
+    let bestScore = Infinity;
+    let bestDir: [number, number] | null = null;
+    for (const t of tgts) {
+      const tx = t.x - p.x, tz = t.z - p.z;
+      const dist = Math.hypot(tx, tz);
+      const maxD = t.prio >= 2 ? 10.5 : 8.5;
+      if (dist < 0.6 || dist > maxD) continue;
+      const ux = tx / dist, uz = tz / dist;
+      const dot = Math.max(-1, Math.min(1, ux * bx + uz * bz));
+      const ang = Math.acos(dot);
+      const maxAng = t.prio >= 2 ? 0.68 : 0.38; // ±39° generous snap onto sealed barricades X, ±22° onto foes
+      if (ang > maxAng) continue;
+      // Ensure clear line of sight up to ~1.4m before target center so we never magnet-snap into a solid room wall
+      let blocked = false;
+      if (this.slideBlocked && dist > 1.8) {
+        const steps = Math.max(2, Math.floor((dist - 1.35) / 0.55));
+        for (let i = 1; i <= steps; i++) {
+          const u = (i / steps) * (dist - 1.35);
+          if (this.slideBlocked(p.x + ux * u, p.z + uz * u, p.r * 0.7)) { blocked = true; break; }
+        }
+      }
+      if (blocked) continue;
+      const score = (t.prio >= 2 ? 0 : 100) + ang * 4.5 + dist * 0.25;
+      if (score < bestScore) {
+        bestScore = score;
+        bestDir = [ux, uz];
+        lockedBarricade = t.prio >= 2;
+        lockedDist = dist;
+      }
+    }
+    const dir: [number, number] = bestDir ?? [bx, bz];
+    // Trace actual travel/impact distance for the live ground trajectory preview
+    let impactDist = lockedBarricade ? Math.min(7.2, lockedDist) : 7.0;
+    if (this.slideBlocked) {
+      for (let d = 0.6; d <= 7.2; d += 0.35) {
+        if (this.slideBlocked(p.x + dir[0] * d, p.z + dir[1] * d, p.r * 0.85)) {
+          impactDist = Math.max(0.8, d);
+          break;
+        }
+      }
+    }
+    return { dir, lockedBarricade, impactDist };
+  }
+  /** Live ground aim-arrow & landing ring when standing near an idle oil jar so players immediately know HOW & WHERE a slash launches it! */
+  updateBombAim(heroPos: THREE.Vector3, heroYaw: number, dt: number, active: boolean) {
+    this.aimT += dt;
+    if (!active) {
+      if (this.aimGroup) this.aimGroup.visible = false;
+      this.aimedBomb = null;
+      return;
+    }
+    let nearestOil: BProp | null = null;
+    let bestD = 3.5;
+    for (const p of this.logic.props) {
+      if (p.kind !== 'oil' || p.state !== 'idle') continue;
+      const d = Math.hypot(p.x - heroPos.x, p.z - heroPos.z);
+      if (d < bestD) { bestD = d; nearestOil = p; }
+    }
+    if (!nearestOil) {
+      if (this.aimGroup) this.aimGroup.visible = false;
+      this.aimedBomb = null;
+      return;
+    }
+    const { dir, lockedBarricade, impactDist } = this.computeBombLaunchDir(nearestOil, heroPos.x, heroPos.z, heroYaw);
+    this.aimedBomb = { prop: nearestOil, lockedBarricade, dir };
+    if (!this.aimGroup) {
+      this.aimGroup = new THREE.Group();
+      this.aimChevs = [];
+      for (let i = 0; i < 5; i++) {
+        const m = new THREE.Mesh(AIM_CHEV_GEO, new THREE.MeshBasicMaterial({ color: 0xffa83c, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+        m.renderOrder = 4;
+        this.aimGroup.add(m);
+        this.aimChevs.push(m);
+      }
+      this.aimRing = new THREE.Mesh(AIM_RING_GEO, new THREE.MeshBasicMaterial({ color: 0xffc848, transparent: true, opacity: 0.78, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+      this.aimRing.renderOrder = 4;
+      this.aimGroup.add(this.aimRing);
+      this.root.add(this.aimGroup);
+    }
+    this.aimGroup.visible = true;
+    const yaw = Math.atan2(dir[0], dir[1]);
+    const col = lockedBarricade ? 0xffd258 : 0xff9a3c;
+    const span = Math.max(1.2, impactDist - 0.35);
+    for (let i = 0; i < this.aimChevs.length; i++) {
+      const m = this.aimChevs[i];
+      const u = ((i / this.aimChevs.length) + this.aimT * 0.95) % 1;
+      const d = 0.55 + u * span;
+      const px = nearestOil.x + dir[0] * d, pz = nearestOil.z + dir[1] * d;
+      const gy = this.groundAt ? this.groundAt(px, pz) : 0;
+      m.position.set(px, gy + 0.065, pz);
+      m.rotation.y = yaw;
+      const fade = Math.sin(u * Math.PI);
+      const sc = (lockedBarricade ? 1.15 : 0.92) * (0.75 + 0.35 * fade);
+      m.scale.set(sc, 1, sc);
+      const mat = m.material as THREE.MeshBasicMaterial;
+      mat.color.setHex(col);
+      mat.opacity = Math.min(0.95, 0.25 + 0.7 * fade);
+    }
+    if (this.aimRing) {
+      const rx = nearestOil.x + dir[0] * impactDist, rz = nearestOil.z + dir[1] * impactDist;
+      const gy = this.groundAt ? this.groundAt(rx, rz) : 0;
+      this.aimRing.position.set(rx, gy + 0.06, rz);
+      const pulse = 0.92 + 0.14 * Math.sin(this.aimT * (lockedBarricade ? 8 : 5));
+      const baseSc = lockedBarricade ? 1.45 : 1.05;
+      this.aimRing.scale.set(baseSc * pulse, 1, baseSc * pulse);
+      const rm = this.aimRing.material as THREE.MeshBasicMaterial;
+      rm.color.setHex(lockedBarricade ? 0xffe068 : 0xff8a2c);
+      rm.opacity = lockedBarricade ? 0.88 : 0.58;
+    }
+  }
+  private snapPillarDir(p: BProp, dir: [number, number]): [number, number] {
+    if (p.kind !== 'pillar') return dir;
+    const plates = this.pillarSnapTargets?.() ?? [];
+    if (!plates.length) return dir;
+    const dl = Math.hypot(dir[0], dir[1]) || 1;
+    const ux = dir[0] / dl, uz = dir[1] / dl;
+    let bestAng = 0.74; // ±42° magnetic topple snap onto an adjacent unpinned pressure plate!
+    let snap: [number, number] | null = null;
+    for (const pl of plates) {
+      const tx = pl.x - p.x, tz = pl.z - p.z;
+      const dist = Math.hypot(tx, tz);
+      if (dist < 0.4 || dist > BTUNE.toppleLen + 0.55) continue;
+      const px = tx / dist, pz = tz / dist;
+      const ang = Math.acos(Math.max(-1, Math.min(1, px * ux + pz * uz)));
+      if (ang < bestAng) { bestAng = ang; snap = [px, pz]; }
+    }
+    return snap ?? dir;
+  }
   clear() {
+    this.cineHidden.clear();
+    this.clearBombAim();
     for (const v of this.vis.values()) { this.clearFuseVis(v); this.root.remove(v.g); if (v.stump) { this.root.remove(v.stump); v.stump = undefined; } } this.vis.clear();
     for (const f of this.fires) { this.root.remove(f.disc); (f.disc.material as THREE.Material).dispose(); } this.fires = [];
     this.logic.clear();
@@ -294,9 +532,12 @@ export class Breakables {
       if (p.state !== 'idle') continue;
       const dx = p.x - from.x, dz = p.z - from.z, l = Math.hypot(dx, dz), ang = Math.abs(Math.atan2(dx * fz - dz * fx, dx * fx + dz * fz));
       if (l > p.r + 0.4 && ang > half) continue;
-      // Any hero melee slash launches an oil jar forward toward the aimed direction so players never accidentally pop a puzzle oil jar in place!
+      // Any hero melee slash launches an oil jar cleanly along the intuitive billiard/magnetic-aim vector!
       const slide = o.src === 'hero' && p.kind === 'oil' ? true : undefined;
-      const res = this.logic.hit(p, { src: o.src, heavy: o.heavy, slide, cleave: o.cleave || (!!blade && !!o.heavy && THIN.has(p.kind)), dir: [fx, fz] }, targets);
+      const dir: [number, number] = o.src === 'hero' && p.kind === 'oil'
+        ? this.computeBombLaunchDir(p, from.x, from.z, yaw).dir
+        : this.snapPillarDir(p, [fx, fz]);
+      const res = this.logic.hit(p, { src: o.src, heavy: o.heavy, slide, cleave: o.cleave || (!!blade && !!o.heavy && THIN.has(p.kind)), dir }, targets);
       if (blade) this.tag(res.events, p, blade);
       this.merge(out, res);
     }
@@ -310,7 +551,11 @@ export class Breakables {
       if (p.state !== 'idle') continue;
       if (o.skipHeavy && (p.kind === 'pillar' || p.kind === 'cover')) continue;
       const slide = o.slide ?? (o.src === 'hero' && p.kind === 'oil' ? true : undefined);
-      this.merge(out, this.logic.hit(p, { ...o, slide }, targets));
+      const yaw = Math.atan2(o.dir[0], o.dir[1]);
+      const dir: [number, number] = o.src === 'hero' && p.kind === 'oil'
+        ? this.computeBombLaunchDir(p, x, z, yaw).dir
+        : this.snapPillarDir(p, o.dir);
+      this.merge(out, this.logic.hit(p, { ...o, slide, dir }, targets));
     }
     return out;
   }
@@ -318,6 +563,7 @@ export class Breakables {
   hitSeg(a: THREE.Vector3, b: THREE.Vector3, r: number, o: { src: BSrc; heavy?: boolean; slide?: boolean; /** 12-05 一闪: the blade goes clean through everything but cover */ cleave?: boolean }, targets: BTarget[]) {
     if (o.src === 'hero') this.onStrike?.({ k: 'seg', ax: a.x, az: a.z, bx: b.x, bz: b.z, r });
     const out = { events: [] as BEvent[], damage: [] as BDamage[] }, abx = b.x - a.x, abz = b.z - a.z, L2 = Math.max(1e-4, abx * abx + abz * abz), L = Math.sqrt(L2);
+    const segYaw = Math.atan2(abx, abz);
     // (12-05: one plane for the whole stroke — everything it fells is cut along it, one after the other along the blade's way)
     const blade: Blade | null = o.src === 'hero' ? { dx: abx / L, dz: abz / L, ox: a.x, oz: a.z, y: 1.0, tilt: 0.6, side: 1, wave: 14, hold: 0.1 } : null;
     let left = 0, right = 0;
@@ -325,7 +571,10 @@ export class Breakables {
       if (p.state !== 'idle') continue;
       const t = Math.max(0, Math.min(1, ((p.x - a.x) * abx + (p.z - a.z) * abz) / L2)), qx = a.x + abx * t, qz = a.z + abz * t;
       if (Math.hypot(p.x - qx, p.z - qz) > r + p.r) continue;
-      const res = this.logic.hit(p, { src: o.src, heavy: o.heavy, slide: o.slide ?? (o.src === 'hero' && p.kind === 'oil' ? true : o.heavy), cleave: o.cleave || (!!blade && !!o.heavy && THIN.has(p.kind)), dir: [abx / L, abz / L] }, targets);
+      const dir: [number, number] = o.src === 'hero' && p.kind === 'oil'
+        ? this.computeBombLaunchDir(p, a.x, a.z, segYaw).dir
+        : this.snapPillarDir(p, [abx / L, abz / L]);
+      const res = this.logic.hit(p, { src: o.src, heavy: o.heavy, slide: o.slide ?? (o.src === 'hero' && p.kind === 'oil' ? true : o.heavy), cleave: o.cleave || (!!blade && !!o.heavy && THIN.has(p.kind)), dir }, targets);
       if (blade && this.tag(res.events, p, blade)) { const lat = (p.x - a.x) * -blade.dz + (p.z - a.z) * blade.dx; if (lat > 0.12) left++; else if (lat < -0.12) right++; }
       this.merge(out, res);
     }

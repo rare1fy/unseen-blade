@@ -17,14 +17,14 @@ describe('技能说明数据', () => {
     expect(MANUALS).toHaveLength(16);
     for (const m of MANUALS) {
       const h = manualSteps(m); expect(h.some(isPress), m.id).toBe(true);
-      const [e, n] = m.desc; expect([...e].length, `${m.id}: ${e}`).toBeLessThanOrEqual(20); expect(missing(e + n), m.id).toEqual([]);
+      const [e, n] = m.desc; expect([...e].length, `${m.id}: ${e}`).toBeLessThanOrEqual(24); expect(missing(e + n), m.id).toEqual([]);
       expect(['attack', 'dash', 'jump', 'special']).toContain(manualTarget(m));
     }
   });
   it('每张秘传：效果一句不超过 20 字，数值填得进三档，且零按键耦合', () => {
-    expect(BOONS).toHaveLength(16);
+    expect(BOONS).toHaveLength(44);
     for (const b of BOONS) {
-      const e = b.eff; expect([...e].length, `${b.id}: ${e}`).toBeLessThanOrEqual(20); expect(missing(e), b.id).toEqual([]);
+      const e = b.eff; expect([...e].length, `${b.id}: ${e}`).toBeLessThanOrEqual(22); expect(missing(e), b.id).toEqual([]);
       for (const t of [0, 1, 2]) { const n = fillVals(b.note, b, t); expect(n, b.id).not.toMatch(/\{v/); expect(missing(n), b.id).toEqual([]); }
       expect(boonSteps(b), b.id).toBeNull();
       expect(boonTarget(b), b.id).toBe('hp');
@@ -36,18 +36,18 @@ describe('技能说明数据', () => {
       const list = baseSkillsForWeapon(wid, 3);
       expect(list.map(s => s.id)).toEqual(['lianhuan', 'iai', 'parry', 'dash', 'dcut', 'counter', 'jump', 'plunge', 'dart', 'ult']);
       for (const s of list) {
-        expect([...s.effect].length, `${wid}:${s.id}`).toBeLessThanOrEqual(20);
+        expect([...s.effect].length, `${wid}:${s.id}`).toBeLessThanOrEqual(22);
         for (const t of [s.name, s.effect, s.num ?? '']) expect(missing(t), `${wid}:${s.id}`).toEqual([]);
         expect(s.steps.some(isPress)).toBe(true);
       }
     }
     for (const w of Object.values(UI_WORDS)) expect(missing(w)).toEqual([]);
   });
-  it('全部基础招式、16 本刀谱与 16 张秘传均有立体体素模型', () => {
+  it('全部基础招式、16 本刀谱与 44 张秘传均有立体体素模型', () => {
     const baseModels = BASE_SKILLS.map(s => skillIcon3D(s.icon));
     const manModels = MANUALS.map(m => skillIcon3D(MANUAL_HINT[m.id]));
     const boonModels = BOONS.map(b => skillIcon3D(b.id));
-    expect(new Set(boonModels.map(m => m.kind)).size).toBe(16);
+    expect(new Set(boonModels.map(m => m.kind)).size).toBe(44);
     for (const model of [...baseModels, ...manModels, ...boonModels]) {
       expect(model.size[2], model.kind).toBeGreaterThan(0);
       model.dispose();

@@ -321,14 +321,13 @@ describe('combat wave 2: poise break & staggered cadence (act-113)', () => {
     expect(archTier(p, 'blood')).toBe(3);
   });
 
-  it('onboarding & QTE readability invariants (act-125 / act-246): balanced QTE windows with real clash pressure', () => {
-    expect(TUNE.qteTime).toBeGreaterThanOrEqual(1.4);
+  it('onboarding & QTE readability invariants (act-125 / act-265): atmosphere-first forgiving QTE windows & accessible clash balance', () => {
+    expect(TUNE.qteTime).toBeGreaterThanOrEqual(1.8);
     expect(TUNE.clashTime).toBeGreaterThanOrEqual(1.6);
     expect(TUNE.clashTime).toBeLessThanOrEqual(2.5);
-    expect(TUNE.chainWin).toBeGreaterThanOrEqual(0.18);
-    expect(TUNE.clashPush).toBeGreaterThanOrEqual(0.095);
-    expect(TUNE.clashPush).toBeLessThanOrEqual(0.13);
-    expect(TUNE.clashBoss).toBeGreaterThanOrEqual(0.65);
+    expect(TUNE.chainWin).toBeGreaterThanOrEqual(0.30);
+    expect(TUNE.clashPush).toBeGreaterThanOrEqual(0.14);
+    expect(TUNE.clashBoss).toBeLessThanOrEqual(0.45);
   });
 
   it('console polish invariants (act-126): conical hat default with full under-hat hair crown, shader bloodVig, and zombie-voice audio recovery', () => {
@@ -729,9 +728,10 @@ describe('combat wave 2: poise break & staggered cadence (act-113)', () => {
     expect(showSrc).toContain('compoundColdOpenShots(');
     expect(dlgSrc).toContain('private flashLeft = 0');
 
-    // 9. act-223 polish: chunky upright pixel-art Blaze + Bayer smoke + Option E shadowplay memory + open-south slow rear-tracking prologue walk (no face cut)
+    // 9. act-223 / act-256 polish: chunky upright pixel-art Blaze + Bayer smoke + pure Sumi-ink memory edge fade (softDream) + open-south slow rear-tracking prologue walk
     expect(titleSrc).toContain('function flamePlumeMat(');
     expect(titleSrc).toContain('float bayer4(');
+    expect(postSrc).toContain('softDream');
     expect(postSrc).not.toContain('uMemoryStyle');
     expect(showSrc).toContain("pack: 'pro-village', openFront: true");
     expect(showSrc).not.toContain('Reverse front-3/4 angle');
@@ -949,5 +949,278 @@ describe('combat wave 2: poise break & staggered cadence (act-113)', () => {
     expect(cruiseYawErrMax).toBeLessThan(5);   // aligned straight forward during cruise
     expect(cruiseAvgSlipCmS).toBeLessThan(12); // planted-foot slip < 12 cm/s (was 400-573 cm/s!)
     heroActor.dispose();
+  });
+
+  it('streamlined tutorial skips attack/dash freezes, requires clear ranged-interruptible target for dart, and prevents stance/parry whiffs', async () => {
+    const THREE = await import('three');
+    const { Tutorial } = await import('../src/present/act/tutorial');
+
+    const mkUi = () => ({
+      scene: new THREE.Scene(),
+      w: 1280, h: 720, dpr: 1,
+      px: (n: number) => n * 0.01,
+      at: () => {},
+      text: { set: () => {}, hide: () => {} },
+    }) as any;
+    const mkInp = () => ({
+      move: { x: 0, y: 0 },
+      b: {
+        attack: { pressed: false, down: false, released: false, held: 0, last: 0 },
+        dash: { pressed: false, down: false, released: false, held: 0, last: 0 },
+        special: { pressed: false, down: false, released: false, held: 0, last: 0 },
+        jump: { pressed: false, down: false, released: false, held: 0, last: 0 },
+        ult: { pressed: false, down: false, released: false, held: 0, last: 0 },
+      },
+    }) as any;
+    const mkHero = () => ({
+      alive: true, airborne: false, st: 'free', qi: 2, dartAmmo: 3, dartCd: 0,
+      pos: new THREE.Vector3(0, 0, 0),
+      a: { yaw: 0 },
+      tutReadyDash: () => {},
+      tutHoldBreath: () => {},
+      tutFullCharge: () => {},
+    }) as any;
+
+    const tut = new Tutorial(mkUi());
+    tut.enabled = true;
+    tut.reset();
+
+    // 1. Prologue Room 1: close melee foe & imminent threat must NEVER freeze for attack or dash!
+    const h = mkHero();
+    const inp = mkInp();
+    const grunt = fakeFoe({
+      kind: 'hj_blade', role: 'blade', st: 'windup', t: 0.4, dur: 0.5,
+      pos: new THREE.Vector3(0, 0, -1.6), // too close for dart (< 2.4m), prime old attack/dash trigger
+      d: { ...EDEFS.hj_blade },
+    });
+    for (let i = 0; i < 40; i++) {
+      tut.frame(0.1, { phase: 'fight', prologue: 1, hero: h, inp, foes: [grunt], threats: () => 1 }, false);
+      expect(tut.cur).toBeNull();
+    }
+
+    // 2. Dart tutorial MUST NOT trigger on a boss, nor when obstructed, nor when foe is not winding up
+    const bossWind = fakeFoe({
+      kind: 'cx_boss', role: 'ext', st: 'windup', t: 0.1, dur: 0.9,
+      pos: new THREE.Vector3(0, 0, -5.0),
+      d: { ...EDEFS.cx_boss },
+    });
+    tut.frame(0.1, { phase: 'fight', prologue: 1, hero: h, inp, foes: [bossWind], threats: () => 0, hasClearShot: () => true }, false);
+    expect(tut.cur).toBeNull();
+
+    const archer = fakeFoe({
+      kind: 'hj_archer', role: 'archer', st: 'windup', t: 0.1, dur: 0.9,
+      pos: new THREE.Vector3(0, 0, -5.4),
+      d: { ...EDEFS.hj_archer },
+    });
+    // Obstructed line of sight -> must NOT trigger
+    tut.frame(0.1, { phase: 'fight', prologue: 1, hero: h, inp, foes: [archer], threats: () => 0, hasClearShot: () => false }, false);
+    expect(tut.cur).toBeNull();
+
+    // Clear line of sight on winding-up ranged enemy -> triggers 'dart' & guarantees exact target on press!
+    let guaranteed: Array<{ id: string; target: Foe | null }> = [];
+    tut.frame(0.1, {
+      phase: 'fight', prologue: 1, hero: h, inp, foes: [archer],
+      threats: () => 0, hasClearShot: () => true,
+      onGuarantee: (id, target) => guaranteed.push({ id, target }),
+    }, false);
+    expect(tut.cur).toBe('dart');
+
+    inp.b.special.pressed = true;
+    tut.frame(0.05, {
+      phase: 'fight', prologue: 1, hero: h, inp, foes: [archer],
+      threats: () => 0, hasClearShot: () => true,
+      onGuarantee: (id, target) => guaranteed.push({ id, target }),
+    }, false);
+    inp.b.special.pressed = false;
+    expect(tut.cur).toBeNull();
+    expect(guaranteed).toEqual([{ id: 'dart', target: archer }]);
+
+    // 3. Stance/Parry tutorial in Room 4 (Cui Xuan): NEVER triggers while Cui Xuan is merely pacing ('move') or out of reach!
+    const cui = fakeFoe({
+      kind: 'cx_boss', role: 'ext', st: 'move', t: 0, dur: 0,
+      pos: new THREE.Vector3(0, 0, -3.2),
+      shape: { k: 'cone', r: 3.0, half: 0.9 } as any,
+      d: { ...EDEFS.cx_boss },
+    });
+    for (let i = 0; i < 30; i++) {
+      tut.frame(0.1, { phase: 'fight', prologue: 4, hero: h, inp, foes: [cui], threats: () => 0, inThreat: () => true }, false);
+      expect(tut.cur).toBeNull();
+    }
+
+    // Once Cui Xuan actually commits a telegraphed windup within reach aimed at Liu Bai -> triggers 'stance'
+    cui.st = 'windup'; cui.t = 0.1; cui.dur = 0.96;
+    tut.frame(0.1, {
+      phase: 'fight', prologue: 4, hero: h, inp, foes: [cui],
+      threats: () => 0, inThreat: () => true,
+    }, false);
+    expect(tut.cur).toBe('stance');
+
+    // Player holds Attack -> enters charge, breath stays held while waiting for Cui Xuan's strike
+    let breathHeld = 0;
+    h.tutHoldBreath = () => { breathHeld++; };
+    h.st = 'charge';
+    inp.b.attack.down = true;
+    tut.frame(0.05, {
+      phase: 'fight', prologue: 4, hero: h, inp, foes: [cui],
+      threats: () => 0, inThreat: () => true,
+    }, false);
+    expect(tut.cur).toBeNull();
+    expect(tut.awaitingParry).toBe(true);
+
+    // Next frame while waiting in charge -> breath is actively protected in Room 4 (fixing stale prologue===3 bug!)
+    cui.t = 0.72; // 0.24s left -> inside parry window!
+    tut.frame(0.05, {
+      phase: 'fight', prologue: 4, hero: h, inp, foes: [cui],
+      threats: () => 1, inThreat: () => true,
+    }, false);
+    expect(breathHeld).toBeGreaterThan(0);
+    expect(tut.cur).toBe('parry');
+
+    // Player releases Attack -> synchronous onGuarantee('parry', cui) with zero whiff!
+    guaranteed = [];
+    inp.b.attack.down = false;
+    inp.b.attack.released = true;
+    tut.frame(0.05, {
+      phase: 'fight', prologue: 4, hero: h, inp, foes: [cui],
+      threats: () => 1, inThreat: () => true,
+      onGuarantee: (id, target) => guaranteed.push({ id, target }),
+    }, false);
+    expect(tut.cur).toBeNull();
+    expect(guaranteed).toEqual([{ id: 'parry', target: cui }]);
+  });
+
+  it('first-time QTE triggers teaching slowdown & extended telegraph, then runs full speed on repeat encounters', async () => {
+    const THREE = await import('three');
+    const { Duel } = await import('../src/present/act/qte');
+    const { profileStorage } = await import('../src/platform/crazygames');
+    const prevStorage = (globalThis as any).localStorage;
+    const store = new Map<string, string>();
+    if (!prevStorage) {
+      (globalThis as any).localStorage = {
+        getItem: (k: string) => store.get(k) ?? null,
+        setItem: (k: string, v: string) => { store.set(k, String(v)); },
+        removeItem: (k: string) => { store.delete(k); },
+      };
+    }
+    profileStorage.removeItem('ub.qte');
+
+    const fakeCanvas = () => ({
+      width: 300, height: 120,
+      getContext: () => ({
+        imageSmoothingEnabled: false,
+        clearRect: () => {}, fillRect: () => {}, strokeRect: () => {},
+        fillStyle: '', strokeStyle: '', lineWidth: 1,
+        beginPath: () => {}, moveTo: () => {}, lineTo: () => {}, stroke: () => {}, fill: () => {},
+        save: () => {}, restore: () => {}, translate: () => {}, scale: () => {},
+      }),
+    });
+    const prevDoc = (globalThis as any).document;
+    if (!prevDoc) (globalThis as any).document = { createElement: () => fakeCanvas() };
+
+    try {
+      const inp = {
+        lastDevice: 'key' as const,
+        latch: () => {},
+        b: {
+          attack: { pressed: false, down: false, released: false, held: 0, last: 0 },
+          jump: { pressed: false, down: false, released: false, held: 0, last: 0 },
+        },
+      } as any;
+      const hero = {
+        alive: true, r: 0.38, y: 0, st: 'free', qi: 1, inv: 0, parryT: 0, iaiBonus: false,
+        pos: new THREE.Vector3(0, 0, 0), vel: new THREE.Vector3(),
+        a: { yaw: 0, act: null, play: () => {}, chest: () => new THREE.Vector3(0, 1, 0), head: () => new THREE.Vector3(0, 1.8, 0), fwd: () => new THREE.Vector3(0, 0, -1) },
+        forceFree: () => {}, clearInput: () => {}, scriptPose: null as any,
+      } as any;
+      const foe = fakeFoe({
+        kind: 'hj_blade', role: 'blade', elite: true, st: 'move',
+        pos: new THREE.Vector3(0, 0, -2.0),
+        a: {
+          yaw: 0, act: null, root: { visible: true },
+          play: () => {}, setRunning: () => {},
+          chest: () => new THREE.Vector3(0, 1, -2), head: () => new THREE.Vector3(0, 1.8, -2),
+        } as any,
+        d: { ...EDEFS.hj_blade },
+      });
+      const host = {
+        L: { w: 1280, h: 720, dpr: 1, text: { scene: new THREE.Scene(), hide: () => {} } },
+        hud: () => ({ k: 1, btnKick: () => {}, btns: { attack: { down: false, pid: null } } }),
+        inp,
+        hero: () => hero,
+        foes: () => [foe],
+        grid: () => null,
+        canRun: () => true,
+        tutEnabled: () => true,
+        log: () => {},
+        solids: () => [],
+        bannerY: () => 0,
+        clamp: () => {},
+        hitFoe: () => {},
+        feel: () => {},
+        hurtHero: () => {},
+        addIntent: () => {},
+        camKick: () => {}, camPunch: () => {}, vibrate: () => {},
+      } as any;
+
+      const duel = new Duel(host);
+
+      // First chain QTE: telegraph stays active past normal 0.42s (extended to 1.00s), then slows down on Beat 0!
+      expect(duel.force('chain')).toBe(true);
+      duel.frame(0.016);
+      expect(duel.state.first).toBe(true);
+      expect(duel.state.stage).toBe('telegraph');
+      duel.frame(0.55); // past normal 0.42s, still in extended 1.00s first-time telegraph!
+      expect(duel.state.stage).toBe('telegraph');
+      expect(duel.state.teachSlow).toBeGreaterThan(0);
+
+      // Advance into run and up to beat 0 convergence zone -> teaching slowmo engages (teachSlow > 0)!
+      duel.frame(0.50);
+      expect(duel.state.stage).toBe('run');
+      let sawRunSlow = false;
+      for (let i = 0; i < 60; i++) {
+        duel.frame(0.04);
+        if (duel.state.stage === 'run' && duel.state.teachSlow > 0) { sawRunSlow = true; break; }
+      }
+      expect(sawRunSlow).toBe(true);
+      duel.abort();
+
+      // Second chain QTE: NOT first-time -> normal crisp 0.42s telegraph & zero teaching slowdown!
+      expect(duel.force('chain')).toBe(true);
+      duel.frame(0.016);
+      expect(duel.state.first).toBe(false);
+      expect(duel.state.teachSlow).toBe(0);
+      duel.frame(0.45); // already past 0.42s -> immediately live in 'run'!
+      expect(duel.state.stage).toBe('run');
+
+      // Atmosphere-first QTE forgiveness: pressing slightly early during the approach buffers cleanly (no early-press lockout!)
+      for (let i = 0; i < 40; i++) {
+        duel.frame(0.03);
+        const toB = duel.state.toBeat;
+        if (toB != null && toB < 0.36 && toB > 0.20) {
+          inp.b.attack.down = true;
+          duel.frame(0.03);
+          inp.b.attack.down = false;
+          break;
+        }
+      }
+      for (let i = 0; i < 20 && duel.state.beat === 0 && duel.state.stage === 'run'; i++) duel.frame(0.03);
+      expect(duel.state.stats.chain.caught).toBeGreaterThanOrEqual(1);
+      duel.abort();
+
+      // Atmosphere-first Clash forgiveness: simply holding attack (even with clashHold off) comfortably wins a clash!
+      expect(duel.force('clash')).toBe(true);
+      duel.frame(0.016);
+      duel.frame(1.10); // past first-time telegraph into 'run'
+      expect(duel.state.stage).toBe('run');
+      inp.b.attack.down = true;
+      for (let i = 0; i < 120 && duel.state.stage === 'run'; i++) duel.frame(0.03);
+      inp.b.attack.down = false;
+      expect(duel.state.stats.clash.win).toBe(1);
+      duel.abort();
+    } finally {
+      profileStorage.removeItem('ub.qte');
+      if (!prevDoc) delete (globalThis as any).document;
+      if (!prevStorage) delete (globalThis as any).localStorage;
+    }
   });
 });

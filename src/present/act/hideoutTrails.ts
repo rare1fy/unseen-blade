@@ -1,10 +1,10 @@
-// 断碑古窑无缝外拓 · 嵩山南麓山谷大地图（feat/chapter-crossroads v4）：
-//   · 野外彻底去「室内地板」：嵩南/嵩西岔口与各条山路采用自然黄土泥地与草皮渐变过渡，仅沿官道中轴零星铺设错落旧青石踏步；
-//   · 醒目路间实体地貌分割：拉宽相邻岔路间距至 2.8m–6.2m（成片抬高梯级麦田+木篱、礁石芦苇岬角+渔棚、4.8m 山石分水岭、
-//     石岸深涧小溪、夯土军营木栅高坎、4.0m 岩崖山脊，以及南北谷间高耸山石分水脊）；东西河岸修出自然凹凸河湾；
-//   · 北谷登山石阶劈开真实 V 形山口峡谷，背后层层垒起高耸嵩山岩峰、苍松与竹海，绝无楼梯撞平墙；
-//   · 原生切图特效 + 醒目封关锁态：所有已开放岔路尽头统一复用游戏原生的 GateGlow（淡金光幕 + 地面淡金色声纹波纹 + 柔光漫射）；
-//     未开放岔路满路宽竖起高对比交叉原木拒马栅栏与朱红封关横木，岔口远视即清晰展示未开放锁标与解锁条件。
+// 断碑古窑无缝外拓 · 三翼均衡山谷大地图（嵩南陆道 + 东翼药田水路 + 西翼北出山谷）与像素山雾遮罩：
+//   · 东翼药田水路（wing: 'east'）：打开药圃东侧竹篱，跨过竹溪木桥穿药田直抵嵩溪东河岸，分设水碓跨河桥（s2 下邳寒沼）与松溪木渡口帆船（s3 锁江乌林），
+//     中隔 5.6m 礁石芦苇岬角与草顶渔棚；卢昭竹溪南出弯折东汇入宽河；
+//   · 嵩南陆道（wing: 'south'）：卸压为 4 条清朗陆路，首章 s0 颍川残村大幅拉近至南门外左侧麦田近道（约 9–10m，出门即入画），原东南河区化作静谧嵩南竹丘农田；
+//   · 西翼北出山谷（wing: 'north'）：保留深涧小溪、军营木栅、4m 岩崖山脊、双 14 级峡谷登山石阶与嵩山峰林；
+//   · 像素山雾锁道（TrailMistVeil）：未解锁支路用 4×4 Bayer 有序抖动多层像素云雾严密遮蔽整段路段与后景地标，取消刺眼朱红封关牌与远景锁标，
+//     仅走近雾边（<3.5m）轻语提示「浓雾锁道」；所有已开放岔路统一复用游戏原生 GateGlow 切图光幕。
 import * as THREE from 'three';
 import { VoxWorld } from '../look/voxkit';
 import { CELL } from '../bestiary/kit';
@@ -12,6 +12,7 @@ import { M, hash, mix as mixC, type W } from '../scenes/props';
 import { applyMood, type Ctx, type Mood } from '../scenes/stage';
 import { ambientTick, type Ambient } from '../scenes/cards';
 import { GRADE } from '../look/post';
+import { GROUND_FOG, type FogExclusionRect, type GroundFogHandle } from '../look/groundFog';
 import { K, lantern, stoneCluster, brickAt, recolor } from './hideout_kit';
 import { HV, smoke } from '../asm/hanmo/hj_village_kit';
 import { HC, STUBBLE, cropOf, wheatBed, rick, stook, thatch, sack, wheelV, frame, ring } from '../asm/hanmo/hj_field_kit';
@@ -26,24 +27,28 @@ import type { HideoutSolid } from './hideout';
 const C = (m: number) => M(m);
 
 export interface TrailRect { x0: number; x1: number; z0: number; z1: number }
+export type TrailWing = 'south' | 'east' | 'north';
 
 export interface HideoutTrail {
   id: string;
   route: RouteId;
+  wing: TrailWing;
   region: number;
   mode: RunMode;
   dir: 'w' | 'e' | 's' | 'n';
   /** Roadside stone milepost & lantern position (metres) */
   signPos: [number, number];
-  /** Physical environmental roadblock center when locked (metres) */
+  /** Physical mist-edge blocker center when locked (metres) */
   blockPos: [number, number];
   blockHalf: [number, number];
+  /** Full valley mist footprint covering road + landmarks so locked content stays hidden until unlocked */
+  mistBounds: TrailRect;
   /** Native GateGlow departure threshold center & width when unlocked (metres, reuses gates.ts GateGlow!) */
   exitPos: [number, number];
   exitWidth: number;
   /** Walkable road segment belonging to this trail */
   corridor: TrailRect;
-  /** Trail-end trigger box: walking into the departure ring departs straight into this chapter! */
+  /** Trail-end trigger box: walking into the departure glow departs straight into this chapter! */
   trigger: TrailRect;
   departYaw: number;
   title: string;
@@ -59,123 +64,135 @@ export interface HideoutTrail {
   soundMotif: { cue: Cue; vol: number; minGap: number; maxGap: number };
 }
 
-// ------------------------------------------------------------------ 11 Well-Separated Natural Roads (6 South + 5 North)
-export const SOUTH_FORK_HUB = { x0: -4.8, x1: 5.2, z0: 11.4, z1: 27.6 };
+// ------------------------------------------------------------------ 11 Well-Balanced Roads across 3 Wings (4 South + 2 East Waterway + 5 North)
+export const SOUTH_FORK_HUB = { x0: -4.4, x1: 5.0, z0: 11.4, z1: 25.0 };
+export const EAST_FORK_HUB  = { x0: 23.6, x1: 27.6, z0: -6.8, z1: 6.6 };
 export const NORTH_FORK_HUB = { x0: -23.0, x1: -15.2, z0: -6.4, z1: 10.6 };
 
 export const HIDEOUT_TRAILS: readonly HideoutTrail[] = [
-  // ---- SOUTH VALLEY ROADS (walk seamlessly out of Hideout South Gate z = 10.6 into 嵩南古驿岔口) ----
+  // ---- SOUTH LAND VALLEY (walk seamlessly out of South Gate z = 10.6 into spacious 嵩南陆道; Ch1 right outside!) ----
   {
-    id: 's0', route: 'south', region: 0, mode: 'chapter', dir: 'w',
-    signPos: [-7.2, 13.1],
-    blockPos: [-8.4, 15.3], blockHalf: [0.95, 1.85],
-    exitPos: [-21.8, 15.3], exitWidth: 3.1,
-    corridor: { x0: -23.5, x1: -4.8, z0: 13.6, z1: 17.0 },
-    trigger: { x0: -24.5, x1: -20.2, z0: 13.4, z1: 17.2 },
+    id: 's0', route: 'south', wing: 'south', region: 0, mode: 'chapter', dir: 'w',
+    signPos: [-4.6, 12.1],
+    blockPos: [-5.6, 14.2], blockHalf: [0.85, 1.75],
+    mistBounds: { x0: -13.0, x1: -4.8, z0: 12.2, z1: 16.2 },
+    exitPos: [-7.2, 14.2], exitWidth: 3.0,
+    corridor: { x0: -9.2, x1: -4.4, z0: 12.6, z1: 15.8 },
+    trigger: { x0: -9.6, x1: -5.8, z0: 12.4, z1: 16.0 },
     departYaw: -Math.PI * 0.5,
     title: '一 · 颍川残村', boss: '雷公渠帅 · 石雷', sub: '焦土雷雨 · 麦田破庙',
     lockHint: '此路已通', gateColor: 0xffd268, accentHex: '#f4c058',
     mistBoost: 0.0, warmShift: 0.04,
     localParticles: [
-      { kind: 'leaves', color: 0xd0a852, rate: 2.6, area: { x0: -23.0, z0: 12.8, x1: -5.5, z1: 17.6 } },
-      { kind: 'dust', color: 0xd8c292, rate: 3.4, area: { x0: -23.0, z0: 12.8, x1: -5.5, z1: 17.6 } },
+      { kind: 'leaves', color: 0xd0a852, rate: 2.6, area: { x0: -11.5, z0: 12.2, x1: -4.4, z1: 16.4 } },
+      { kind: 'dust', color: 0xd8c292, rate: 3.2, area: { x0: -11.5, z0: 12.2, x1: -4.4, z1: 16.4 } },
     ],
     weatherSound: 'none',
     soundMotif: { cue: 'whoosh', vol: 0.12, minGap: 7.5, maxGap: 12.5 },
   },
   {
-    id: 's1', route: 'south', region: 1, mode: 'chapter', dir: 'w',
-    signPos: [-6.0, 23.5],
-    blockPos: [-8.4, 25.7], blockHalf: [0.95, 1.85],
-    exitPos: [-21.8, 25.7], exitWidth: 3.1,
-    corridor: { x0: -23.5, x1: -4.8, z0: 24.0, z1: 27.4 },
-    trigger: { x0: -24.5, x1: -20.2, z0: 23.8, z1: 27.6 },
+    id: 's1', route: 'south', wing: 'south', region: 1, mode: 'chapter', dir: 'w',
+    signPos: [-5.8, 21.2],
+    blockPos: [-7.6, 23.4], blockHalf: [0.95, 1.75],
+    mistBounds: { x0: -23.5, x1: -6.8, z0: 21.2, z1: 26.0 },
+    exitPos: [-20.2, 23.4], exitWidth: 3.0,
+    corridor: { x0: -21.8, x1: -4.4, z0: 21.8, z1: 25.0 },
+    trigger: { x0: -22.6, x1: -18.6, z0: 21.6, z1: 25.2 },
     departYaw: -Math.PI * 0.5,
     title: '二 · 洛阳余烬', boss: '飞熊铁屠 · 阎虎', sub: '焦柱生烟 · 烈火铸钱',
     lockHint: '先斩石雷 · 开洛阳道', gateColor: 0xffa852, accentHex: '#f2a04e',
     mistBoost: 0.01, warmShift: 0.06,
     localParticles: [
-      { kind: 'embers', color: 0xff8a38, rate: 2.2, area: { x0: -13.8, z0: 22.8, x1: -9.0, z1: 26.8 }, y: [0.3, 2.2] },
-      { kind: 'dust', color: 0xc8b294, rate: 2.8, area: { x0: -23.0, z0: 23.4, x1: -6.0, z1: 27.8 } },
+      { kind: 'embers', color: 0xff8a38, rate: 2.2, area: { x0: -13.8, z0: 20.8, x1: -9.0, z1: 24.8 }, y: [0.3, 2.2] },
+      { kind: 'dust', color: 0xc8b294, rate: 2.8, area: { x0: -21.8, z0: 21.4, x1: -5.6, z1: 25.4 } },
     ],
     weatherSound: 'none',
     soundMotif: { cue: 'fire', vol: 0.14, minGap: 6.8, maxGap: 11.5 },
   },
+
+  // ---- EAST HERB-GARDEN WATERWAY (cross Bamboo Stream Bridge -> through Herb Garden -> East Gateway x=23.5 -> East River!) ----
   {
-    id: 's2', route: 'south', region: 2, mode: 'chapter', dir: 'e',
-    signPos: [6.4, 13.1],
-    blockPos: [8.8, 15.3], blockHalf: [0.95, 1.85],
-    exitPos: [22.4, 15.3], exitWidth: 2.8,
-    corridor: { x0: 5.2, x1: 23.6, z0: 13.6, z1: 17.0 },
-    trigger: { x0: 20.8, x1: 24.6, z0: 13.4, z1: 17.2 },
+    id: 's2', route: 'south', wing: 'east', region: 2, mode: 'chapter', dir: 'e',
+    signPos: [27.4, -7.0],
+    blockPos: [29.0, -4.8], blockHalf: [0.95, 1.75],
+    mistBounds: { x0: 27.8, x1: 42.6, z0: -11.4, z1: -2.8 },
+    exitPos: [35.6, -4.8], exitWidth: 2.8,
+    corridor: { x0: 27.6, x1: 37.0, z0: -6.4, z1: -3.2 },
+    trigger: { x0: 33.8, x1: 37.4, z0: -6.6, z1: -3.0 },
     departYaw: Math.PI * 0.5,
     title: '三 · 下邳寒沼', boss: '泣血医官 · 封寒', sub: '泗水灌城 · 冬雾浸骨',
     lockHint: '先斩阎虎 · 开下邳水路', gateColor: 0x9ce2f2, accentHex: '#92d8ea',
     mistBoost: 0.025, warmShift: -0.03,
     localParticles: [
-      { kind: 'leaves', color: 0x7ca258, rate: 2.4, area: { x0: 12.0, z0: 12.2, x1: 24.5, z1: 17.8 } },
-      { kind: 'fireflies', color: 0xcce8b0, rate: 2.2, area: { x0: 13.0, z0: 12.8, x1: 23.5, z1: 17.6 }, y: [0.25, 1.9] },
+      { kind: 'leaves', color: 0x7ca258, rate: 2.4, area: { x0: 26.8, z0: -7.2, x1: 37.5, z1: -2.4 } },
+      { kind: 'fireflies', color: 0xcce8b0, rate: 2.2, area: { x0: 27.5, z0: -6.8, x1: 37.2, z1: -2.6 }, y: [0.25, 1.9] },
     ],
     weatherSound: 'none',
     soundMotif: { cue: 'splash', vol: 0.14, minGap: 6.5, maxGap: 11.0 },
   },
   {
-    id: 's3', route: 'south', region: 3, mode: 'chapter', dir: 'e',
-    signPos: [6.4, 23.5],
-    blockPos: [8.8, 25.7], blockHalf: [0.95, 1.85],
-    exitPos: [21.8, 25.7], exitWidth: 2.9,
-    corridor: { x0: 5.2, x1: 22.8, z0: 24.0, z1: 27.4 },
-    trigger: { x0: 20.0, x1: 23.6, z0: 23.8, z1: 27.6 },
+    id: 's3', route: 'south', wing: 'east', region: 3, mode: 'chapter', dir: 'e',
+    signPos: [27.4, 2.5],
+    blockPos: [29.0, 4.8], blockHalf: [0.95, 1.75],
+    mistBounds: { x0: 28.0, x1: 42.2, z0: 2.9, z1: 10.6 },
+    exitPos: [34.8, 4.8], exitWidth: 2.8,
+    corridor: { x0: 27.6, x1: 36.2, z0: 3.2, z1: 6.4 },
+    trigger: { x0: 33.0, x1: 36.8, z0: 3.0, z1: 6.6 },
     departYaw: Math.PI * 0.5,
     title: '四 · 锁江乌林', boss: '水师督军 · 周默', sub: '铁索连环 · 一江烈火',
     lockHint: '先斩封寒 · 开乌林渡口', gateColor: 0xffbe68, accentHex: '#f4b460',
     mistBoost: 0.02, warmShift: 0.02,
     localParticles: [
-      { kind: 'fireflies', color: 0xe6d496, rate: 2.4, area: { x0: 12.5, z0: 23.5, x1: 23.0, z1: 28.4 }, y: [0.25, 2.0] },
+      { kind: 'fireflies', color: 0xe6d496, rate: 2.4, area: { x0: 27.5, z0: 2.8, x1: 37.2, z1: 7.4 }, y: [0.25, 2.0] },
     ],
     weatherSound: 'none',
     soundMotif: { cue: 'splash', vol: 0.13, minGap: 7.0, maxGap: 11.5 },
   },
+
+  // ---- DEEP SOUTH VALLEY ENDGAME ROADS (flanking the 4.8m mossy lantern island) ----
   {
-    id: 's4', route: 'south', region: 4, mode: 'chapter', dir: 's',
-    signPos: [-6.8, 28.8],
-    blockPos: [-4.6, 29.0], blockHalf: [1.9, 0.9],
-    exitPos: [-4.6, 32.6], exitWidth: 3.2,
-    corridor: { x0: -6.4, x1: -2.8, z0: 28.0, z1: 33.2 },
-    trigger: { x0: -6.6, x1: -2.6, z0: 31.0, z1: 34.2 },
+    id: 's4', route: 'south', wing: 'south', region: 4, mode: 'chapter', dir: 's',
+    signPos: [-6.8, 26.2],
+    blockPos: [-4.6, 26.6], blockHalf: [1.85, 0.9],
+    mistBounds: { x0: -11.6, x1: -2.4, z0: 25.8, z1: 33.2 },
+    exitPos: [-4.6, 29.8], exitWidth: 3.1,
+    corridor: { x0: -6.4, x1: -2.8, z0: 25.4, z1: 30.6 },
+    trigger: { x0: -6.6, x1: -2.6, z0: 28.4, z1: 31.2 },
     departYaw: 0,
     title: '五 · 许都深雪', boss: '司空长史 · 崔玄', sub: '深宅落雪 · 终局听刀',
     lockHint: '先斩周默 · 赴许都雪夜', gateColor: 0xeef0e4, accentHex: '#e4e6d8',
     mistBoost: 0.015, warmShift: -0.02,
     localParticles: [
-      { kind: 'leaves', color: 0xc8a458, rate: 2.2, area: { x0: -8.2, z0: 27.0, x1: -1.6, z1: 34.0 } },
+      { kind: 'leaves', color: 0xc8a458, rate: 2.2, area: { x0: -8.2, z0: 24.8, x1: -1.6, z1: 31.4 } },
     ],
     weatherSound: 'none',
     soundMotif: { cue: 'whoosh', vol: 0.12, minGap: 7.5, maxGap: 12.0 },
   },
   {
-    id: 's_gauntlet', route: 'south', region: 0, mode: 'gauntlet', dir: 's',
-    signPos: [6.8, 28.8],
-    blockPos: [4.6, 29.0], blockHalf: [1.9, 0.9],
-    exitPos: [4.6, 32.6], exitWidth: 3.2,
-    corridor: { x0: 2.8, x1: 6.4, z0: 28.0, z1: 33.2 },
-    trigger: { x0: 2.6, x1: 6.6, z0: 31.0, z1: 34.2 },
+    id: 's_gauntlet', route: 'south', wing: 'south', region: 0, mode: 'gauntlet', dir: 's',
+    signPos: [6.8, 26.2],
+    blockPos: [4.6, 26.6], blockHalf: [1.85, 0.9],
+    mistBounds: { x0: 2.4, x1: 11.0, z0: 25.8, z1: 33.2 },
+    exitPos: [4.6, 29.8], exitWidth: 3.1,
+    corridor: { x0: 2.8, x1: 6.4, z0: 25.4, z1: 30.6 },
+    trigger: { x0: 2.6, x1: 6.6, z0: 28.4, z1: 31.2 },
     departYaw: 0,
     title: '终 · 千里独行', boss: '南道五关 · 一命连战', sub: '孤刃贯五关 · 硬核滚雪球',
     lockHint: '斩尽南道五首领解封', gateColor: 0xffd86e, accentHex: '#ffdc76',
     mistBoost: 0.01, warmShift: 0.03,
     localParticles: [
-      { kind: 'dust', color: 0xe0c48a, rate: 2.6, area: { x0: 2.0, z0: 27.0, x1: 8.0, z1: 34.0 } },
+      { kind: 'dust', color: 0xe0c48a, rate: 2.6, area: { x0: 2.0, z0: 24.8, x1: 8.0, z1: 31.4 } },
     ],
     weatherSound: 'none',
     soundMotif: { cue: 'exitChime', vol: 0.14, minGap: 8.5, maxGap: 13.0 },
   },
 
-  // ---- NORTH VALLEY ROADS (walk seamlessly west through Hideout West Fence x = -15.0 into 嵩西竹林山谷) ----
+  // ---- WEST NORTH-VALLEY ROADS (walk seamlessly west through Hideout West Fence x = -15.0 into 嵩西竹林山谷) ----
   {
-    id: 'n0', route: 'north', region: 0, mode: 'chapter', dir: 'w',
+    id: 'n0', route: 'north', wing: 'north', region: 0, mode: 'chapter', dir: 'w',
     signPos: [-28.8, -6.6],
     blockPos: [-25.2, -4.6], blockHalf: [0.95, 1.65],
+    mistBounds: { x0: -37.0, x1: -23.6, z0: -6.8, z1: -2.4 },
     exitPos: [-33.6, -4.6], exitWidth: 3.0,
     corridor: { x0: -35.0, x1: -23.0, z0: -6.2, z1: -3.0 },
     trigger: { x0: -36.0, x1: -32.0, z0: -6.4, z1: -2.8 },
@@ -190,9 +207,10 @@ export const HIDEOUT_TRAILS: readonly HideoutTrail[] = [
     soundMotif: { cue: 'whoosh', vol: 0.12, minGap: 7.5, maxGap: 12.0 },
   },
   {
-    id: 'n1', route: 'north', region: 1, mode: 'chapter', dir: 'w',
+    id: 'n1', route: 'north', wing: 'north', region: 1, mode: 'chapter', dir: 'w',
     signPos: [-26.8, 0.7],
     blockPos: [-25.2, 2.7], blockHalf: [0.95, 1.6],
+    mistBounds: { x0: -37.0, x1: -24.4, z0: 0.7, z1: 4.8 },
     exitPos: [-33.6, 2.7], exitWidth: 2.8,
     corridor: { x0: -35.0, x1: -23.0, z0: 1.2, z1: 4.2 },
     trigger: { x0: -36.0, x1: -32.0, z0: 1.0, z1: 4.4 },
@@ -208,9 +226,10 @@ export const HIDEOUT_TRAILS: readonly HideoutTrail[] = [
     soundMotif: { cue: 'splash', vol: 0.12, minGap: 7.0, maxGap: 11.5 },
   },
   {
-    id: 'n2', route: 'north', region: 2, mode: 'chapter', dir: 'w',
+    id: 'n2', route: 'north', wing: 'north', region: 2, mode: 'chapter', dir: 'w',
     signPos: [-26.8, 7.2],
     blockPos: [-25.2, 9.2], blockHalf: [0.95, 1.5],
+    mistBounds: { x0: -37.0, x1: -23.6, z0: 5.8, z1: 11.2 },
     exitPos: [-33.6, 9.2], exitWidth: 2.6,
     corridor: { x0: -35.0, x1: -23.0, z0: 7.8, z1: 10.6 },
     trigger: { x0: -36.0, x1: -32.0, z0: 7.6, z1: 10.8 },
@@ -225,9 +244,10 @@ export const HIDEOUT_TRAILS: readonly HideoutTrail[] = [
     soundMotif: { cue: 'bladeRing', vol: 0.12, minGap: 7.5, maxGap: 12.0 },
   },
   {
-    id: 'n3', route: 'north', region: 3, mode: 'chapter', dir: 'n',
+    id: 'n3', route: 'north', wing: 'north', region: 3, mode: 'chapter', dir: 'n',
     signPos: [-15.9, -8.6],
     blockPos: [-18.2, -7.2], blockHalf: [1.65, 0.85],
+    mistBounds: { x0: -20.6, x1: -15.8, z0: -25.4, z1: -6.4 },
     exitPos: [-18.2, -13.6], exitWidth: 3.1,
     corridor: { x0: -19.8, x1: -16.6, z0: -14.0, z1: -6.4 },
     trigger: { x0: -20.0, x1: -16.4, z0: -14.8, z1: -11.9 },
@@ -242,9 +262,10 @@ export const HIDEOUT_TRAILS: readonly HideoutTrail[] = [
     soundMotif: { cue: 'whoosh', vol: 0.12, minGap: 7.5, maxGap: 12.0 },
   },
   {
-    id: 'n_gauntlet', route: 'north', region: 0, mode: 'gauntlet', dir: 'n',
+    id: 'n_gauntlet', route: 'north', wing: 'north', region: 0, mode: 'gauntlet', dir: 'n',
     signPos: [-28.0, -9.2],
     blockPos: [-26.0, -7.2], blockHalf: [1.65, 0.85],
+    mistBounds: { x0: -28.6, x1: -23.6, z0: -25.4, z1: -6.4 },
     exitPos: [-26.0, -13.6], exitWidth: 3.1,
     corridor: { x0: -27.6, x1: -24.4, z0: -14.0, z1: -6.4 },
     trigger: { x0: -27.8, x1: -24.2, z0: -14.8, z1: -11.9 },
@@ -262,18 +283,40 @@ export const HIDEOUT_TRAILS: readonly HideoutTrail[] = [
 
 export const trailById = (id: string) => HIDEOUT_TRAILS.find(t => t.id === id);
 
-/** Whether (x, z) lies inside walkable roads, river, wheat plots, or landmark footprints (keeps stray weeds clean). */
+/** Smoothly curving organic East Waterway riverbanks (east of Herb Garden, with central headland jutting to x≈31.5 at z=0!). */
+export function eastRiverWestX(z: number): number {
+  const a = z / 2.2, b = (z - 5.0) / 2.8;
+  const headland = Math.exp(-(a * a)) * 3.8;
+  const cove = -Math.exp(-(b * b)) * 0.45;
+  const meander = Math.sin((z + 4.0) * 0.17) * 0.55;
+  return 27.4 + headland + cove + meander;
+}
+export function eastRiverEastX(z: number): number {
+  const a = z / 3.0, b = (z - 5.2) / 3.4;
+  const promontory = -Math.exp(-(a * a)) * 1.3;
+  const bay = Math.exp(-(b * b)) * 1.5;
+  const meander = Math.cos((z + 4.0) * 0.15) * 0.7;
+  return 41.8 + promontory + bay + meander;
+}
+/** Smoothly curving brook center Z connecting Hideout Bamboo Channel (x=15.3, z=7.4) east into the East Waterway River (x=27.6, z=8.6). */
+export function brookCenterZ(x: number): number {
+  const t = Math.max(0, Math.min(1, (x - 15.0) / 13.0));
+  return 7.6 + t * 1.1 + Math.sin(t * Math.PI) * 0.65;
+}
+
+/** Whether (x, z) lies inside walkable roads, river, brook, wheat plots, or landmark footprints (keeps stray weeds clean). */
 export function isOnHideoutTrail(x: number, z: number): boolean {
   if (x >= SOUTH_FORK_HUB.x0 - 0.5 && x <= SOUTH_FORK_HUB.x1 + 0.5 && z >= SOUTH_FORK_HUB.z0 - 0.5 && z <= SOUTH_FORK_HUB.z1 + 0.5) return true;
+  if (x >= EAST_FORK_HUB.x0 - 0.5 && x <= EAST_FORK_HUB.x1 + 0.5 && z >= EAST_FORK_HUB.z0 - 0.5 && z <= EAST_FORK_HUB.z1 + 0.5) return true;
   if (x >= NORTH_FORK_HUB.x0 - 0.5 && x <= NORTH_FORK_HUB.x1 + 0.5 && z >= NORTH_FORK_HUB.z0 - 0.5 && z <= NORTH_FORK_HUB.z1 + 0.5) return true;
-  if (x >= 12.6 && x <= 30.8 && z >= 12.4) return true; // broad meandering river
-  if (x >= -46.0 && x <= -5.0 && z >= 17.2 && z <= 23.8) return true; // standing golden wheat terraces
-  if (x >= -46.0 && x <= -23.5 && z >= 11.2 && z <= 40.0) return true; // far-west wheat sea
-  if (x >= -11.0 && x <= -7.2 && z >= 28.0 && z <= 32.0) return true; // farewell pavilion footprint
-  if (x >= 15.2 && x <= 20.8 && z >= 9.4 && z <= 13.2) return true; // waterwheel mill roof footprint
-  if (x >= -13.4 && x <= -10.4 && z >= 22.6 && z <= 28.6) return true; // brick road-arch footprint
+  if (x >= 26.8 && x <= 44.0 && z >= -18.0 && z <= 28.0) return true; // broad meandering East Waterway River & banks
+  if (x >= 14.4 && x <= 28.5 && z >= 6.8 && z <= 10.6) return true;   // bamboo stream confluence brook
+  if (x >= -46.0 && x <= -4.6 && z >= 16.0 && z <= 21.6) return true; // standing golden wheat terraces
+  if (x >= -46.0 && x <= -11.4 && z >= 11.4 && z <= 16.2) return true; // far-west wheatfield continuation along s0
+  if (x >= -46.0 && x <= -22.0 && z >= 21.0 && z <= 38.0) return true; // far-west wheat sea
+  if (x >= -11.4 && x <= -7.0 && z >= 25.8 && z <= 30.8) return true; // farewell pavilion footprint
+  if (x >= -13.4 && x <= -10.4 && z >= 20.6 && z <= 26.2) return true; // brick road-arch footprint
   if (x >= -28.4 && x <= -16.0 && z >= -26.0 && z <= -13.0) return true; // Hangu & North Gauntlet cliff stairs
-  if (x >= 7.0 && x <= 12.4 && z >= 18.2 && z <= 22.6) return true; // riverside fisherman shed
   for (const t of HIDEOUT_TRAILS) {
     if (x >= t.corridor.x0 - 0.6 && x <= t.corridor.x1 + 0.6 && z >= t.corridor.z0 - 0.6 && z <= t.corridor.z1 + 0.6) return true;
   }
@@ -295,7 +338,7 @@ const V = {
   gold: 0xc89a44, goldL: 0xe8c068, ember: 0xe86420, emberL: 0xffa842,
 };
 
-/** Fast batched voxel prism via flora.plot(w).masses — zero cell-map bloat for towering peaks & +24m horizon scenery! */
+/** Fast batched voxel prism via flora.plot(w).masses — zero cell-map bloat for towering peaks & horizon scenery! */
 function farMass(w: W, x0m: number, y0: number, z0m: number, x1m: number, y1: number, z1m: number, side: number, top?: number, low?: number, band = 2) {
   const m: Mass = {
     x0: C(Math.min(x0m, x1m)), x1: C(Math.max(x0m, x1m)),
@@ -323,7 +366,7 @@ function paveWildEarth(w: VoxWorld, x0m: number, z0m: number, x1m: number, z1m: 
     for (let z = Z0; z <= Z1; z++) {
       const edge = Math.min(x - X0, X1 - x, z - Z0, Z1 - z);
       const ne = wildNoise(x * 1.6, z * 1.6, seed + 5);
-      if (edge < 3 + Math.floor(ne * 8)) continue; // organic curved grass transition
+      if (edge < 3 + Math.floor(ne * 8)) continue;
       const n = wildNoise(x, z, seed);
       const col = n < 0.32 ? K.earthD : n < 0.74 ? K.earth : n < 0.90 ? V.track : K.earthL;
       w.set(x, -1, z, col);
@@ -331,7 +374,7 @@ function paveWildEarth(w: VoxWorld, x0m: number, z0m: number, x1m: number, z1m: 
   }
 }
 
-/** Sparse, weathered earth-blended sandstone stepping slabs along main imperial roads (subtle edges, NEVER harsh tiled squares!). */
+/** Sparse, weathered earth-blended sandstone stepping slabs along main roads. */
 function laySteppingStonesZ(w: VoxWorld, xc: number, z0m: number, z1m: number, hw = 7, seed = 11) {
   const Xc = C(xc), Z0 = C(z0m), Z1 = C(z1m);
   const slabA = mixC(V.pave, K.earthL, 0.38);
@@ -380,7 +423,7 @@ function laySteppingStonesX(w: VoxWorld, zc: number, x0m: number, x1m: number, h
   }
 }
 
-/** Packed loess dirt country road with authentic twin cart-wheel ruts & organic curved grassy shoulders (ZERO square grids!). */
+/** Packed loess dirt country road with authentic twin cart-wheel ruts & organic curved grassy shoulders. */
 function paveDirtRoad(w: VoxWorld, x0m: number, z0m: number, x1m: number, z1m: number, alongX = true, ruts = true) {
   const X0 = C(x0m), X1 = C(x1m), Z0 = C(z0m), Z1 = C(z1m);
   const mid = alongX ? Math.round((Z0 + Z1) / 2) : Math.round((X0 + X1) / 2);
@@ -413,22 +456,6 @@ function paveStubble(w: VoxWorld, x0m: number, z0m: number, x1m: number, z1m: nu
   }
 }
 
-/** Smoothly curving organic Mount Song riverbanks (continuous gentle bends — ZERO 90-degree canal steps!). */
-export function riverWestX(z: number): number {
-  const a = (z - 20.5) / 2.9, b = (z - 25.8) / 2.6;
-  const headland = Math.exp(-(a * a)) * 2.2;
-  const cove = -Math.exp(-(b * b)) * 1.0;
-  const meander = Math.sin((z - 14.0) * 0.22) * 0.65;
-  return 13.4 + headland + cove + meander;
-}
-export function riverEastX(z: number): number {
-  const a = (z - 20.8) / 2.8, b = (z - 26.2) / 3.2;
-  const promontory = -Math.exp(-(a * a)) * 1.8;
-  const bay = Math.exp(-(b * b)) * 1.4;
-  const meander = Math.cos((z - 14.0) * 0.20) * 0.75;
-  return 28.8 + promontory + bay + meander;
-}
-
 /** Substantial stepped Mount Song terrain ridge / headland / field terrace matching a static solid box (ZERO phantom airwalls!). */
 function mountBank(
   w: VoxWorld,
@@ -441,7 +468,6 @@ function mountBank(
   const W = Math.max(1, X1 - X0), D = Math.max(1, Z1 - Z0);
   const hCap = Math.max(2, maxH);
 
-  // Raised golden wheatfield terrace with chunky rammed-earth 田埂 retaining wall!
   if (style === 'field') {
     w.box(X0, 0, Z0, X1, 3, Z1, V.ramD);
     w.box(X0 + 3, 1, Z0 + 3, X1 - 3, 3, Z1 - 3, V.soilD);
@@ -452,12 +478,10 @@ function mountBank(
     return;
   }
 
-  // Military stone-faced rammed-earth parapet ridge between n1 & n2!
   if (style === 'camp') {
     w.box(X0, 0, Z0, X1, 4, Z1, V.stoneD);
     w.box(X0 + 2, 5, Z0 + 2, X1 - 2, 7, Z1 - 2, V.ram);
     w.box(X0 + 3, 8, Z0 + 3, X1 - 3, 8, Z1 - 3, K.grass[1]);
-    // Low timber palisade stakes along north crest (clear military divider!)
     for (let x = X0 + 8; x <= X1 - 8; x += 9) {
       w.box(x, 8, Z0 + 3, x + 2, 13, Z0 + 4, V.post);
       w.box(x, 14, Z0 + 3, x + 2, 14, Z0 + 4, V.woodL);
@@ -508,7 +532,7 @@ function mountBank(
   }
 }
 
-/** Jagged, sculptural Mount Song stepped granite crag peak (multi-spire silhouette, NEVER flat wide wedding-cake boxes!). */
+/** Jagged, sculptural Mount Song stepped granite crag peak. */
 function buildMountainPeak(w: W, cx: number, cz: number, rx: number, rz: number, baseY: number, peakH: number, seed: number) {
   const spires = [
     { ox: 0, oz: 0, s: 1.0, h: 1.0 },
@@ -545,7 +569,6 @@ function buildMountainPassArch(w: VoxWorld, cxm: number, zm: number, baseY: numb
     w.box(X + dx - 3, baseY + 5, Z - 3, X + dx + 3, baseY + 34, Z + 3, V.stone);
     w.box(X + dx - 3, baseY + 18, Z - 4, X + dx + 3, baseY + 20, Z + 4, V.stoneL);
   }
-  // Crossbeam & tiered charcoal-tile pass roof
   w.box(X - 28, baseY + 30, Z - 4, X + 28, baseY + 35, Z + 4, V.woodD);
   w.box(X - 10, baseY + 28, Z + 4, X + 10, baseY + 34, Z + 5, 0x2a2622);
   w.box(X - 6, baseY + 30, Z + 5, X + 6, baseY + 32, Z + 5, V.goldL);
@@ -622,17 +645,18 @@ function buildWaterwheelMill(c: Ctx, xm: number, zm: number, lit: boolean) {
   sack(B, -12, 5, HC.hemp);
   sack(B, -6, 6, HC.hempD, true);
   thatch(B, -24, 22, -17, 16, 27, [[0, 5], [6, 5], [6, 4]]);
-  const wx = C(xm) - 24, wz = C(zm) + 6;
+  // Timber waterwheel turning directly in the East Waterway river beside the mill!
+  const wx = C(xm) + 22, wz = C(zm) + 4;
   c.w.box(wx - 4, -4, wz - 6, wx + 4, 12, wz - 4, V.stoneD);
-  c.w.box(wx - 2, 11, wz - 1, wx + 10, 13, wz + 1, K.iron);
+  c.w.box(wx - 10, 11, wz - 1, wx + 2, 13, wz + 1, K.iron);
   wheelV(c.w, wx, 12, wz, 16, 'z', V.woodD, V.wood, K.iron, 3, 3);
   if (lit) {
-    lantern(c, C(xm) + 16, 22, C(zm) + 12, true);
-    c.light([xm + 1.1, 1.6, zm + 1.0], 0xffb860, 1.35, 5.8);
+    lantern(c, C(xm) - 16, 22, C(zm) + 12, true);
+    c.light([xm - 1.1, 1.6, zm + 1.0], 0xffb860, 1.35, 5.8);
   }
 }
 
-/** Rustic thatched riverside fisherman's shed sitting on the protruding headland between s2 bridge & s3 pier (strong visual divider!). */
+/** Rustic thatched riverside fisherman's shed sitting on the protruding rocky headland between s2 bridge & s3 pier. */
 function buildRiverShed(c: Ctx, xm: number, zm: number) {
   const B = frame(c.w, xm, zm, 0);
   B(-16, 0, -10, 16, 4, 10, V.stoneD);
@@ -706,103 +730,111 @@ function buildFarmCart(w: VoxWorld, xm: number, zm: number) {
   wheelV(w, X, 7, Z + 7, 7, 'z', V.woodD, V.woodL, K.iron, 2, 0);
 }
 
-// ------------------------------------------------------------------ Natural Earth Wilderness Ground, Meandering River & Roads
+// ------------------------------------------------------------------ Natural Earth Ground, East Waterway River & Three-Wing Roads
 export function buildHideoutTrailsGround(c: Ctx) {
   const w = c.w;
 
-  // 1. Central South Crossroads Clearing — NATURAL WARM LOESS EARTH + SPARSE STEPPING STONES (ZERO bathroom-tile floor!)
-  paveWildEarth(w, SOUTH_FORK_HUB.x0 - 0.6, 10.6, SOUTH_FORK_HUB.x1 + 0.6, 28.4, 17);
-  // Natural earth approach shoulders curving into s4 (SW) and s_gauntlet (SE) around the bold central promontory!
-  paveWildEarth(w, -6.6, 26.8, -2.4, 41.0, 29);
-  paveWildEarth(w, 2.4, 26.8, 6.6, 41.0, 37);
-  // Sparse weathered stepping stones leading naturally out of South Gate & down Xudu post road (authentic countryside feel!)
-  laySteppingStonesZ(w, 0.4, 10.6, 25.0, 8, 11);
-  laySteppingStonesZ(w, -4.6, 27.6, 39.5, 7, 19);
-  laySteppingStonesZ(w, 4.6, 28.0, 39.5, 5, 23);
+  // 1. Central South Land Valley Clearing (嵩南陆道 — spacious 4-road layout, Ch1 right outside South Gate!)
+  paveWildEarth(w, SOUTH_FORK_HUB.x0 - 0.6, 10.6, SOUTH_FORK_HUB.x1 + 0.6, 26.0, 17);
+  paveWildEarth(w, -6.6, 24.4, -2.4, 38.5, 29);
+  paveWildEarth(w, 2.4, 24.4, 6.6, 38.5, 37);
+  laySteppingStonesZ(w, 0.4, 10.6, 23.8, 8, 11);
+  laySteppingStonesZ(w, -4.6, 25.0, 36.5, 7, 19);
+  laySteppingStonesZ(w, 4.6, 25.2, 36.5, 5, 23);
 
-  // 2. Southwest Harvested Wheat Stubble & Natural Country Roads (s0 dirt cart track + s1 earth & stepping-stone arch road)
-  paveStubble(w, -46.0, 28.0, -7.0, 40.5, true);
-  paveStubble(w, -46.0, 11.4, -23.8, 13.4, false);
-  paveDirtRoad(w, -46.0, 13.6, -4.4, 17.0, true, true);     // s0: rutted loess dirt farm track
-  paveDirtRoad(w, -46.0, 24.0, -4.4, 27.4, true, false);    // s1: worn imperial earth post road...
-  laySteppingStonesX(w, 25.7, -34.0, -4.8, 6, 31);          // ...accented by weathered stepping stones through the brick arch!
+  // 2. Southwest Harvested Wheat Stubble & Natural Country Roads (close s0 wheatfield cart track + s1 imperial brick-arch road)
+  paveStubble(w, -46.0, 25.6, -7.0, 39.0, true);
+  paveStubble(w, -46.0, 11.2, -16.0, 12.6, false);
+  paveDirtRoad(w, -46.0, 12.6, -4.2, 15.8, true, true);      // s0: close golden wheatfield dirt track!
+  paveDirtRoad(w, -46.0, 21.8, -4.2, 25.0, true, false);     // s1: worn earth post road...
+  laySteppingStonesX(w, 23.4, -34.0, -4.6, 6, 31);           // ...accented by stepping stones through the brick arch!
+  // Quiet SE harvested farm plots tucked along the southern hillside (replaces old SE river!)
+  paveStubble(w, 6.8, 25.8, 21.0, 38.5, false);
 
-  // 3. Broad Meandering Turquoise Mount Song River (organic curving banks via riverWestX / riverEastX — ZERO straight canal walls!)
-  for (let Z = C(12.6); Z <= C(40.5); Z++) {
+  // 3. EAST HERB-GARDEN WATERWAY (cross Herb Garden -> East Riverbank -> Broad Meandering Turquoise River -> s2 Bridge & s3 Ferry Pier!)
+  // Natural earth walkway continuing straight out of Herb Garden East Gateway (x=23.5) onto the broad East Riverbank
+  paveWildEarth(w, 22.8, -7.2, 28.2, 7.0, 61);
+  laySteppingStonesX(w, 0.4, 20.2, 26.8, 6, 63);
+  laySteppingStonesZ(w, 25.6, -5.6, 5.6, 6, 65);
+
+  // Curving natural hillside brook feeding east from Hideout Bamboo Channel (x=15.3, z=7.4) straight into the East River!
+  // Carved 5 voxels deep (bed top = -0.28m < water SDF solidY - 0.12 = -0.23m) so water gets crisp shoreline foam ONLY at real banks!
+  for (let X = C(14.8); X <= C(28.4); X++) {
+    const xm = (X + 0.5) * CELL;
+    const cz = brookCenterZ(xm);
+    const z0 = C(cz - 0.85), z1 = C(cz + 0.85);
+    w.box(X, -5, z0, X, -1, z1, null);
+    w.box(X, -6, z0, X, -5, z1, V.bed);
+  }
+  c.water(14.6, 6.8, 27.2, 10.6, V.water, -0.07);
+
+  // Broad Meandering Turquoise East Waterway River (z = -17.5..+28.0, deep bed -6..-5 so water reads deep teal with crisp shore ripples!)
+  for (let Z = C(-17.5); Z <= C(28.0); Z++) {
     const zm = (Z + 0.5) * CELL;
-    const x0 = C(riverWestX(zm)), x1 = C(riverEastX(zm));
-    w.box(x0, -4, Z, x1, -1, Z, null);
-    w.box(x0, -5, Z, x1, -4, Z, V.bed);
+    const x0 = C(eastRiverWestX(zm)), x1 = C(eastRiverEastX(zm));
+    w.box(x0, -5, Z, x1, -1, Z, null);
+    w.box(x0, -6, Z, x1, -5, Z, V.bed);
   }
-  c.water(12.4, 12.6, 30.8, 49.0, V.water, -0.07);
+  c.water(27.2, -17.5, 44.5, 29.0, V.water, -0.07);
 
-  // s2: 下邳竹溪渡 — worn earth approach + chunky timber plank river bridge + eastern forest dirt trail!
-  paveDirtRoad(w, 4.6, 13.6, 13.4, 17.0, true, false);
-  laySteppingStonesX(w, 15.3, 5.4, 12.6, 6, 41);
-  for (let X = C(12.8); X <= C(29.6); X++) {
-    if (X > C(24.0)) continue;
+  // s2 (East Waterway North Branch): Waterwheel Timber River Bridge spanning x = 27.0..42.8, z = -6.2..-3.4!
+  paveDirtRoad(w, 25.2, -6.4, 27.8, -3.2, true, false);
+  for (let X = C(27.0); X <= C(42.8); X++) {
     const seam = (X + 2000) % 5 === 0;
-    w.box(X, -1, C(13.9), X, -1, C(16.7), seam ? V.woodD : (X % 2 === 0 ? V.plank : V.woodL));
+    w.box(X, -1, C(-6.1), X, -1, C(-3.5), seam ? V.woodD : (X % 2 === 0 ? V.plank : V.woodL));
   }
-  // Bridge cross-beams & timber bridge posts
-  for (const bz of [C(13.8), C(16.8)]) {
-    w.box(C(12.8), 0, bz, C(24.0), 1, bz, V.woodD);
-    for (let x = C(13.2); x <= C(23.6); x += 28) {
+  for (const bz of [C(-6.2), C(-3.4)]) {
+    w.box(C(27.0), 0, bz, C(42.8), 1, bz, V.woodD);
+    for (let x = C(27.4); x <= C(42.4); x += 28) {
       w.box(x - 1, -4, bz - 1, x + 1, 6, bz + 1, V.post);
       w.box(x - 1, 7, bz - 1, x + 1, 7, bz + 1, V.woodL);
     }
   }
-  // East river bank bridgehead landing & dirt trail vanishing into the eastern bamboo hills!
-  w.box(C(23.8), -3, C(13.4), C(30.6), -1, C(17.2), K.earth);
-  paveDirtRoad(w, 23.8, 13.8, 42.0, 16.8, true, false);
-  laySteppingStonesX(w, 15.3, 24.2, 34.0, 5, 43);
-  for (const [rx, rz] of [[15.2, 13.2], [19.4, 17.6], [16.8, 17.8], [22.2, 13.3]] as const) {
+  // Far-east bridgehead landing & dirt trail disappearing into the eastern bamboo hills!
+  w.box(C(42.2), -3, C(-6.6), C(46.0), -1, C(-3.0), K.earth);
+  paveDirtRoad(w, 42.4, -6.2, 55.0, -3.4, true, false);
+  laySteppingStonesX(w, -4.8, 42.8, 50.0, 5, 43);
+  for (const [rx, rz] of [[29.2, -6.8], [33.4, -2.8], [31.2, -2.7], [36.2, -6.8]] as const) {
     w.box(C(rx) - 4, -4, C(rz) - 3, C(rx) + 4, 0, C(rz) + 3, V.stoneD);
     w.box(C(rx) - 3, 1, C(rz) - 2, C(rx) + 3, 1, C(rz) + 2, V.stoneL);
   }
 
-  // s3: 乌林江渡 — worn riverside path stepping onto 松溪木渡口 (weathered timber ferry pier over the calm cove!)
-  paveDirtRoad(w, 4.6, 24.0, 13.0, 27.4, true, false);
-  laySteppingStonesX(w, 25.7, 5.4, 12.2, 5, 47);
-  for (let X = C(12.4); X <= C(22.4); X++) {
+  // s3 (East Waterway South Branch): 松溪木渡口 weathered timber ferry pier over the calm southern cove (x = 27.0..36.4, z = 3.4..6.2)!
+  paveDirtRoad(w, 25.2, 3.2, 27.6, 6.4, true, false);
+  for (let X = C(27.0); X <= C(36.4); X++) {
     const seam = (X + 2000) % 5 === 0;
-    w.box(X, -1, C(24.2), X, -1, C(27.2), seam ? V.woodD : (X % 2 === 0 ? V.plank : V.woodL));
+    w.box(X, -1, C(3.4), X, -1, C(6.2), seam ? V.woodD : (X % 2 === 0 ? V.plank : V.woodL));
   }
-  for (const pz of [C(24.1), C(27.3)]) {
-    for (let x = C(13.2); x <= C(22.2); x += 22) {
+  for (const pz of [C(3.3), C(6.3)]) {
+    for (let x = C(27.6); x <= C(36.2); x += 22) {
       w.box(x - 1, -4, pz - 1, x + 1, 4, pz + 1, V.post);
       w.box(x - 1, 5, pz - 1, x + 1, 5, pz + 1, HC.rope);
     }
   }
-  paveStubble(w, 6.8, 28.0, 12.4, 40.5, false);
 
-  // 4. North Valley Natural Mountain Clearing & 5 Widely-Separated Wilderness Trails (ZERO floor tiles!)
+  // 4. North Valley Natural Mountain Clearing & 5 Widely-Separated Wilderness Trails
   paveWildEarth(w, NORTH_FORK_HUB.x0 - 0.6, -6.6, -14.2, 10.6, 53);
-  paveWildEarth(w, -27.8, -6.6, -22.4, -2.8, 59); // smooth earth junction to n0 & n_gauntlet
-  laySteppingStonesX(w, -0.7, -21.8, -14.8, 6, 61); // stepping stones out of Hideout West Fence
+  paveWildEarth(w, -27.8, -6.6, -22.4, -2.8, 59);
+  laySteppingStonesX(w, -0.7, -21.8, -14.8, 6, 61);
 
-  // n0: 西北荒驿山道 (rutted loess dirt mountain road continuing west into rolling hills)
   paveDirtRoad(w, -46.0, -6.2, -22.8, -3.0, true, true);
 
-  // Deep Shaded Mount Song Mountain Brook (西谷深涧) cleanly dividing n0 & n1!
+  // Deep Shaded Mount Song Mountain Brook (西谷深涧) cleanly dividing n0 & n1
   w.box(C(-45.0), -3, C(-1.6), C(-23.4), -1, C(-0.2), null);
   w.box(C(-45.0), -4, C(-1.6), C(-23.4), -3, C(-0.2), V.bed);
   c.water(-45.0, -1.6, -23.4, -0.2, V.water, -0.07);
 
-  // n1: 正西药涧幽径 (mossy mountain earth footpath + sparse natural stepping stones + wooden creek footbridge!)
   paveDirtRoad(w, -46.0, 1.2, -22.8, 4.2, true, false);
   laySteppingStonesX(w, 2.7, -38.0, -23.2, 5, 67);
   for (let Z = C(-1.9); Z <= C(0.1); Z++) w.box(C(-29.2), -1, Z, C(-27.4), -1, Z, Z % 3 === 0 ? V.woodD : V.plank);
   for (const bx of [C(-29.2), C(-27.4)]) w.box(bx, 0, C(-1.8), bx, 3, C(0.0), V.post);
 
-  // n2: 西南军寨运道 (beaten mountain earth inlaid with weathered heavy wooden corduroy planks)
   paveDirtRoad(w, -46.0, 7.8, -22.8, 10.6, true, false);
   for (let X = C(-42.0); X <= C(-23.6); X += 9) {
     w.box(X, -1, C(8.2), X + 3, -1, C(10.2), V.woodD);
     w.box(X + 1, -1, C(8.3), X + 2, -1, C(10.1), V.wood);
   }
 
-  // n3: 北四·函谷山阶 (natural earth mountain approach + Xuan-stone Go lookout terrace + canyon cliff stairway!)
   paveWildEarth(w, -20.0, -14.2, -16.4, -6.2, 71);
   laySteppingStonesZ(w, -18.2, -7.6, -5.8, 6, 73);
   const gx0 = C(-19.6), gx1 = C(-16.8), gz0 = C(-10.8), gz1 = C(-7.8);
@@ -813,12 +845,11 @@ export function buildHideoutTrailsGround(c: Ctx) {
       w.set(x, -1, z, border ? V.goTrim : grid ? V.goLine : V.goBoard);
     }
   }
-  // n_gauntlet: 西北孤岭古道 (mountain dirt + stepping stones leading up into northwest canyon!)
   paveWildEarth(w, -27.8, -14.2, -24.2, -6.2, 79);
   laySteppingStonesZ(w, -26.0, -13.6, -6.0, 5, 83);
 }
 
-// ------------------------------------------------------------------ Static Solids (100% Backed by Visible Voxels or Real Water!)
+// ------------------------------------------------------------------ Static Solids (100% Backed by Visible Voxels or Real Carved Water!)
 export function hideoutTrailStaticSolids(): HideoutSolid[] {
   const mbox = (x0: number, x1: number, z0: number, z1: number, maxY?: number): HideoutSolid => ({
     shape: 'box',
@@ -829,16 +860,20 @@ export function hideoutTrailStaticSolids(): HideoutSolid[] {
     ...(maxY != null ? { maxY } : {}),
   });
   return [
-    // South Valley BOLD Physical Separators (4.8m - 6.2m wide!)
-    mbox(-24.0, -5.2, 17.4, 23.6, 1.2),   // 6.2m raised golden wheatfield terrace between s0 & s1
-    mbox(5.6, 23.8, 17.4, 23.6, 1.2),     // 6.2m rocky river headland + fisherman shed + river bay between s2 & s3
-    mbox(-24.0, -6.8, 27.8, 34.0, 1.0),   // Farewell pavilion bank & south harvested wheatfields (s1 south / s4 west)
-    mbox(6.8, 23.8, 27.8, 34.0, 0.9),     // Solitary blade stele ridge & turquoise river cove (s3 south / s_gauntlet east)
-    mbox(-2.4, 2.4, 27.8, 34.0, 1.0),     // 4.8m bold Mount Song rocky promontory splitting s4 & s_gauntlet!
-    mbox(16.4, 23.8, 6.2, 13.0, 1.2),     // Waterwheel Mill & north bamboo riverbank separating Herb Garden from s2 bridge
-    // Sculpted limestone hillside wall separating North Valley (z <= 10.6) from South Wheatfields (z >= 13.6)
-    mbox(-35.8, -15.4, 11.0, 13.2, 1.2),
-    // North Valley BOLD Physical Separators (2.8m - 4.0m wide!)
+    // South Land Valley BOLD Physical Separators
+    mbox(-24.0, -4.8, 16.2, 21.4, 1.2),   // 5.2m raised golden wheatfield terrace between close s0 & s1
+    mbox(5.4, 24.5, 11.4, 24.4, 1.2),     // Serene SE Mount Song bamboo/oak foothills framing right side of South Valley!
+    mbox(-24.0, -6.8, 25.4, 32.0, 1.0),   // Farewell pavilion bank & south harvested wheatfields (s1 south / s4 west)
+    mbox(6.8, 24.5, 25.4, 32.0, 1.0),     // Solitary blade stele ridge & SE harvested terraces (s_gauntlet east)
+    mbox(-2.4, 2.4, 25.4, 32.0, 1.0),     // 4.8m lush mossy hillside island splitting s4 & s_gauntlet!
+    // East Herb-Garden Waterway BOLD Physical Separators
+    mbox(16.4, 23.6, 6.0, 11.2, 1.2),     // Mossy bamboo-stream confluence brook bank sealing south edge of Herb Garden
+    mbox(23.8, 37.4, -14.0, -6.8, 1.2),   // North East-Riverbank & Waterwheel Mill bounding s2 bridge north
+    mbox(27.8, 37.4, -2.8, 2.8, 1.2),     // 5.6m rocky reed headland + Fisherman Shed + river bay dividing s2 bridge & s3 pier!
+    mbox(23.8, 37.4, 6.8, 13.6, 1.2),     // South East-Riverbank & brook mouth bounding s3 ferry pier south
+    // Sculpted limestone ridge wall separating North Valley (z <= 10.6) from South Wheatfields (z >= 12.6)
+    mbox(-35.8, -15.4, 11.0, 12.2, 1.2),
+    // North Valley BOLD Physical Separators
     mbox(-35.4, -23.4, -2.6, 0.8, 1.0),   // 3.4m rushing mountain brook & high mossy stone banks between n0 & n1
     mbox(-35.4, -23.4, 4.6, 7.4, 1.1),    // 2.8m elevated stone-faced military earthwork & timber palisade between n1 & n2
     mbox(-35.8, -28.0, -14.4, -6.6, 1.4), // Towering NW Mount Song cliff framing n0 north & n_gauntlet west
@@ -857,75 +892,78 @@ export function hideoutTrailLockSolids(lockedIds: ReadonlySet<string>): HideoutS
       z: t.blockPos[1],
       hx: t.blockHalf[0],
       hz: t.blockHalf[1],
-      maxY: 1.8,
+      maxY: 99,
     });
   }
   return out;
 }
 
-// ------------------------------------------------------------------ Full Unified Mount Song Valley Build + Real Mountain Passes + Anti-Void Ring
+// ------------------------------------------------------------------ Full Unified Mount Song Three-Wing Valley Build + Anti-Void Ring
 export function buildHideoutTrails(c: Ctx, lit: boolean) {
   const w = c.w;
   const goldCrop = cropOf('summer', 0);
   const warmCrop = cropOf('summer', 1);
 
   // 1. BOLD Physical Terrain Dividers Matching Every Static Solid Box (ZERO phantom airwalls!)
-  mountBank(w, -24.0, 17.4, -5.2, 23.6, 4, 'field', 11);       // 6.2m raised golden wheatfield terrace between s0 & s1
-  mountBank(w, 5.6, 17.4, 14.6, 23.6, 8, 'river', 19);         // 6.2m protruding rocky headland between s2 & s3!
-  mountBank(w, -24.0, 27.8, -6.8, 34.0, 4, 'grass', 23);       // SW pavilion bank & wheat stubble
-  mountBank(w, 6.8, 27.8, 13.4, 34.0, 5, 'river', 29);         // SE stele river-cove bank
-  mountBank(w, -2.4, 27.8, 2.4, 34.0, 8, 'grass', 31);         // 4.8m lush mossy hillside island dividing s4 & s_gauntlet!
-  mountBank(w, 16.4, 6.2, 23.8, 13.0, 6, 'river', 37);         // North riverbank hosting Waterwheel Mill
-  mountBank(w, -35.8, 11.0, -15.4, 13.2, 10, 'cliff', 41);     // Solid limestone ridge wall cleanly dividing North & South valleys!
-  // North Valley physical dividers (brook + banks, military palisade ridge, towering 4m limestone cliff spur!)
-  mountBank(w, -35.4, -2.6, -23.4, -1.7, 7, 'river', 43);      // High mossy north bank of mountain brook
-  mountBank(w, -35.4, -0.1, -23.4, 0.8, 6, 'river', 44);       // Mossy south bank of mountain brook
-  mountBank(w, -35.4, 4.6, -23.4, 7.4, 8, 'camp', 47);         // Elevated military stone-faced earthwork & wooden palisade (n1/n2)
-  mountBank(w, -35.8, -14.4, -28.0, -6.6, 18, 'cliff', 53);    // Towering NW Mount Song cliff wall
-  mountBank(w, -24.0, -14.4, -20.2, -6.6, 20, 'cliff', 59);    // 4.0m towering limestone mountain spur splitting n3 & n_gauntlet!
-  mountBank(w, -16.2, -14.4, -15.0, -6.6, 16, 'cliff', 61);    // Cliff shoulder east of n3
+  mountBank(w, -24.0, 16.2, -4.8, 21.4, 4, 'field', 11);       // 5.2m raised golden wheatfield terrace between s0 & s1
+  mountBank(w, 5.4, 11.4, 24.5, 24.4, 7, 'grass', 19);         // Serene SE Mount Song bamboo/oak foothills!
+  mountBank(w, -24.0, 25.4, -6.8, 32.0, 4, 'grass', 23);       // SW pavilion bank & wheat stubble
+  mountBank(w, 6.8, 25.4, 24.5, 32.0, 6, 'grass', 29);         // SE blade stele ridge & terraced hillside
+  mountBank(w, -2.4, 25.4, 2.4, 32.0, 8, 'grass', 31);         // 4.8m lush mossy hillside island dividing s4 & s_gauntlet!
+  // East Herb-Garden Waterway banks & central fisherman headland
+  mountBank(w, 16.4, 6.0, 23.6, 7.2, 5, 'river', 33);          // North bank of bamboo-stream confluence brook
+  mountBank(w, 16.4, 9.6, 23.6, 11.2, 6, 'river', 34);         // South bank of bamboo-stream confluence brook
+  mountBank(w, 23.8, -14.0, 27.6, -6.8, 6, 'river', 37);       // North bank hosting Waterwheel Mill approach
+  mountBank(w, 27.8, -12.6, 33.4, -7.2, 5, 'river', 39);       // Mill riverbank plinth
+  mountBank(w, 27.8, -2.8, 31.2, 2.8, 7, 'river', 35);         // 5.6m protruding rocky headland between s2 bridge & s3 pier!
+  mountBank(w, 23.8, 6.8, 27.4, 7.8, 5, 'river', 38);          // South bank west of brook mouth
+  mountBank(w, 23.8, 10.2, 27.4, 13.6, 6, 'river', 40);        // South bank south of brook mouth
+  // North/South valley limestone ridge wall & North Valley dividers
+  mountBank(w, -35.8, 11.0, -15.4, 12.2, 10, 'cliff', 41);
+  mountBank(w, -35.4, -2.6, -23.4, -1.7, 7, 'river', 43);
+  mountBank(w, -35.4, -0.1, -23.4, 0.8, 6, 'river', 44);
+  mountBank(w, -35.4, 4.6, -23.4, 7.4, 8, 'camp', 47);
+  mountBank(w, -35.8, -14.4, -28.0, -6.6, 18, 'cliff', 53);
+  mountBank(w, -24.0, -14.4, -20.2, -6.6, 20, 'cliff', 59);
+  mountBank(w, -16.2, -14.4, -15.0, -6.6, 16, 'cliff', 61);
 
-  // Scenic wayside shrine, lantern, wild bushes & wooden crossroads fingerpost crowning the 4.8m wooded divider between s4 & s_gauntlet!
+  // Scenic wayside lantern shrine, bushes & crossroads fingerpost crowning the 4.8m island between s4 & s_gauntlet
   {
-    const px = C(0.0), pz = C(28.6);
-    // Low drystone retaining curb on north nose of the mossy island
+    const px = C(0.0), pz = C(26.2);
     w.box(px - 22, 0, pz - 4, px + 22, 4, pz - 2, V.stoneD);
     w.box(px - 20, 5, pz - 4, px + 20, 5, pz - 2, V.stoneL);
-    // Chunky wooden crossroads fingerpost pointing West (许都) & East (千里独行)
     w.box(px - 1, 5, pz + 4, px + 1, 24, pz + 6, V.post);
     w.box(px - 12, 19, pz + 4, px - 1, 22, pz + 6, V.woodL);
     w.box(px + 1, 16, pz + 4, px + 12, 19, pz + 6, V.wood);
-    // Stone wayside lantern shrine & lush green mountain bushes (zero camera occlusion, warm scenic focal point!)
-    const sx = C(0.0), sz = C(31.2);
+    const sx = C(0.0), sz = C(28.8);
     w.box(sx - 5, 5, sz - 5, sx + 5, 8, sz + 5, V.stoneD);
     w.box(sx - 3, 9, sz - 3, sx + 3, 18, sz + 3, V.stone);
     w.box(sx - 2, 19, sz - 2, sx + 2, 23, sz + 2, 0xffd280, 1);
     w.box(sx - 6, 24, sz - 6, sx + 6, 26, sz + 6, HV.tileD);
     w.box(sx - 4, 27, sz - 4, sx + 4, 28, sz + 4, HV.tileL);
-    c.light([0.0, 1.85, 31.2], 0xffbe68, 1.35, 6.5);
-    for (const [bx, bz, r2] of [[-1.5, 30.2, 6], [1.6, 29.8, 6], [-1.2, 32.6, 5], [1.4, 32.4, 5]] as const) {
+    c.light([0.0, 1.85, 28.8], 0xffbe68, 1.35, 6.5);
+    for (const [bx, bz, r2] of [[-1.5, 27.8, 6], [1.6, 27.4, 6], [-1.2, 30.2, 5], [1.4, 30.0, 5]] as const) {
       const BX = C(bx), BZ = C(bz);
       w.box(BX - r2, 4, BZ - r2, BX + r2, 8, BZ + r2, 0x4b6232);
       w.box(BX - r2 + 2, 9, BZ - r2 + 2, BX + r2 - 2, 11, BZ + r2 - 2, 0x627c40);
     }
-    stoneCluster(c, C(-1.6), C(28.8));
-    stoneCluster(c, C(1.7), C(31.4));
+    stoneCluster(c, C(-1.6), C(26.4));
+    stoneCluster(c, C(1.7), C(29.0));
   }
 
-  // 2. REAL SWAYING GOLDEN WHEATFIELDS (between s0 & s1 — full 6.2m wide towering golden sea!)
-  wheatBed(c, C(-23.2), C(18.0), C(-14.6), C(22.9), 11, goldCrop, ['+z', '+x', '-x'], 4);
-  wheatBed(c, C(-13.8), C(18.0), C(-5.8), C(22.9), 10, warmCrop, ['+z', '+x', '-x'], 4);
-  // Continuous sturdy wooden split-rail farm fence along north edge of wheat terrace (y=0..8)
-  for (let x = C(-23.4); x <= C(-5.6); x += 14) w.box(x, 4, C(17.5), x + 1, 10, C(17.5), V.post);
-  w.box(C(-23.4), 7, C(17.5), C(-5.6), 7, C(17.5), V.woodL);
-  w.box(C(-23.4), 9, C(17.5), C(-5.6), 9, C(17.5), V.wood);
-  // North farmyard along s0 (straw rick, stooks, sacks & wooden ox-cart)
-  rick(frame(c.w, -15.2, 12.1, 0), 0, 0, 15, 8, 20);
-  stook(frame(c.w, -18.8, 12.4, 0), 0, 0, goldCrop);
-  buildFarmCart(w, -11.8, 12.0);
-  sack(frame(c.w, -13.4, 12.7, 0), 0, 0, HC.hemp);
+  // 2. REAL SWAYING GOLDEN WHEATFIELDS (between close s0 & s1 — golden hillside sea right outside South Gate!)
+  wheatBed(c, C(-23.2), C(16.7), C(-14.2), C(20.9), 11, goldCrop, ['+z', '+x', '-x'], 4);
+  wheatBed(c, C(-13.4), C(16.7), C(-5.4), C(20.9), 10, warmCrop, ['+z', '+x', '-x'], 4);
+  for (let x = C(-23.4); x <= C(-5.2); x += 14) w.box(x, 4, C(16.3), x + 1, 10, C(16.3), V.post);
+  w.box(C(-23.4), 7, C(16.3), C(-5.2), 7, C(16.3), V.woodL);
+  w.box(C(-23.4), 9, C(16.3), C(-5.2), 9, C(16.3), V.wood);
+  // North farmyard dressing along close s0 road (cart, straw rick, golden stooks, grain sacks)
+  buildFarmCart(w, -13.0, 11.7);
+  rick(frame(c.w, -17.2, 11.8, 0), 0, 0, 15, 8, 20);
+  stook(frame(c.w, -20.8, 12.1, 0), 0, 0, goldCrop);
+  sack(frame(c.w, -10.8, 11.9, 0), 0, 0, HC.hemp);
 
-  // 3. Central South Crossroads Landmark (嵩南古驿岔口: Twin Blooming Oaks + Warm Hanging Lantern + Gate Bollards)
+  // 3. Central South Gate Crossroads & Serene SE Bamboo/Oak Foothills
   for (const bx of [-1.8, 2.6]) {
     const X = C(bx), Z = C(12.0);
     w.box(X - 3, 0, Z - 3, X + 3, 9, Z + 3, V.stone);
@@ -933,59 +971,79 @@ export function buildHideoutTrails(c: Ctx, lit: boolean) {
     lantern(c, X, 13, Z, lit);
   }
   c.light([0.4, 1.7, 12.8], 0xffc470, lit ? 2.0 : 1.0, 8.0);
-  oak(w, 4.7, 12.5, 5.4, { seed: 89, bark: 0x4a3c30, dark: 0x30261e, leaf: 0x6f7c34, leafTop: 0x98a248, low: 0.44, width: 0.95, vines: 0 });
-  oak(w, -6.4, 12.4, 5.3, { seed: 83, bark: 0x4a3c30, dark: 0x30261e, leaf: 0x8e6f2e, leafTop: 0xb6903e, low: 0.44, width: 0.92, vines: 0 });
+  oak(w, 6.2, 13.0, 5.6, { seed: 89, bark: 0x4a3c30, dark: 0x30261e, leaf: 0x6f7c34, leafTop: 0x98a248, low: 0.44, width: 0.98, vines: 0 });
+  oak(w, 12.8, 16.5, 6.6, { seed: 97, bark: 0x4a3c30, dark: 0x30261e, leaf: 0xa47a2e, leafTop: 0xc89a3e, low: 0.42, width: 1.08, vines: 0 });
+  oak(w, 18.6, 21.8, 6.2, { seed: 98, bark: 0x4a3c30, dark: 0x30261e, leaf: 0x687e38, leafTop: 0x8aa24a, low: 0.42, width: 1.0, vines: 0 });
+  grove(c, 7.6, 12.2, 23.5, 23.6, 54, 44, [5.0, 7.8]);
+  oak(w, -7.8, 11.7, 5.1, { seed: 83, bark: 0x4a3c30, dark: 0x30261e, leaf: 0x8e6f2e, leafTop: 0xb6903e, low: 0.44, width: 0.90, vines: 0 });
   {
-    const lx = C(-3.0), lz = C(12.8);
+    const lx = C(-3.0), lz = C(12.6);
     w.box(lx - 2, 0, lz - 2, lx + 2, 2, lz + 2, V.stoneD);
     w.box(lx - 1, 3, lz - 1, lx + 1, 28, lz + 1, V.post);
     w.box(lx, 26, lz - 1, lx + 9, 27, lz + 1, V.woodD);
     lantern(c, lx + 8, 22, lz, true);
-    c.light([-2.4, 1.9, 12.9], 0xffb858, 1.55, 6.8);
+    c.light([-2.4, 1.9, 12.7], 0xffb858, 1.55, 6.8);
   }
 
-  // 4. Signature Valley Landmarks
-  milepost(w, -7.2, 13.1);
-  buildBrickRoadArch(c, -12.0, 24.0, 27.4);
-  milepost(w, -6.0, 23.5);
-  buildWaterwheelMill(c, 18.0, 11.2, lit);
-  milepost(w, 6.4, 13.1);
-  // Protruding rocky headland between s2 bridge & s3 pier: rustic fisherman shed, golden stooks & mossy boulders!
-  buildRiverShed(c, 9.6, 20.2);
-  stook(frame(c.w, 6.8, 20.8, 0), 0, 0, goldCrop);
-  stoneCluster(c, C(13.2), C(20.6));
-  // s3: 松溪木渡口 lanterns, coiled ropes, gangplank + moored Han wooden riverboat!
-  milepost(w, 6.4, 23.5);
-  for (const [lx, lz] of [[15.2, 23.8], [20.6, 23.8]] as const) {
+  // 4. South Valley Landmarks
+  milepost(w, -4.6, 12.1);
+  buildBrickRoadArch(c, -12.0, 21.8, 25.0);
+  milepost(w, -5.8, 21.2);
+  buildFarewellPavilion(c, -9.2, 28.0, lit);
+  milepost(w, -6.8, 26.2);
+  milepost(w, 6.8, 26.2);
+  {
+    const sx = C(8.4), sz = C(28.2);
+    w.box(sx - 5, 0, sz - 5, sx + 5, 4, sz + 5, V.stoneD);
+    w.box(sx - 3, 5, sz - 2, sx + 3, 28, sz + 2, V.stone);
+    w.box(sx - 2, 29, sz - 2, sx + 2, 30, sz + 2, V.stoneL);
+    w.box(sx, 11, sz + 2, sx, 25, sz + 2, V.goldL);
+    stoneCluster(c, C(10.2), C(28.6));
+  }
+
+  // 5. EAST HERB-GARDEN WATERWAY LANDMARKS (Waterwheel Mill + s2 Bridge / Rocky Headland + Fisherman Shed / s3 Ferry Pier + Han Sailboat!)
+  // Warm riverside lamp welcoming players stepping out of the Herb Garden East Gateway
+  {
+    const lx = C(25.8), lz = C(-2.2);
+    w.box(lx - 2, 0, lz - 2, lx + 2, 2, lz + 2, V.stoneD);
+    w.box(lx - 1, 3, lz - 1, lx + 1, 25, lz + 1, V.post);
+    w.box(lx, 23, lz - 1, lx + 7, 24, lz + 1, V.woodD);
+    lantern(c, lx + 6, 19, lz, true);
+    c.light([26.2, 1.75, -2.2], 0xffbe68, 1.35, 6.2);
+  }
+  // s2: Waterwheel Mill & Milepost overlooking the Timber River Bridge
+  buildWaterwheelMill(c, 30.8, -9.2, lit);
+  milepost(w, 27.4, -7.0);
+  // Central rocky headland separating s2 bridge & s3 pier: thatched Fisherman Shed, golden stooks & mossy river boulders!
+  buildRiverShed(c, 29.4, 0.0);
+  stook(frame(c.w, 28.0, -1.7, 0), 0, 0, goldCrop);
+  stoneCluster(c, C(31.2), C(1.4));
+  stoneCluster(c, C(28.4), C(1.9));
+  // s3: 松溪木渡口 milepost, pier lanterns, coiled ropes, gangplank + Moored Han Wooden Sailboat & downstream skiff!
+  milepost(w, 27.4, 2.5);
+  for (const [lx, lz] of [[30.0, 2.9], [34.4, 2.9]] as const) {
     const X = C(lx), Z = C(lz);
     w.box(X - 1, 0, Z - 1, X + 1, 24, Z + 1, V.post);
     w.box(X - 1, 22, Z, X + 1, 23, Z + 5, V.woodD);
     lantern(c, X, 18, Z + 4, true);
     c.light([lx, 1.6, lz + 0.4], 0xffb858, 1.25, 5.5);
   }
-  for (const [cx, cz] of [[14.0, 23.8], [17.8, 23.8]] as const) {
+  for (const [cx, cz] of [[28.8, 3.0], [32.2, 3.0]] as const) {
     w.box(C(cx) - 3, 0, C(cz) - 3, C(cx) + 3, 2, C(cz) + 3, HC.rope);
     w.box(C(cx) - 1, 1, C(cz) - 1, C(cx) + 1, 2, C(cz) + 1, V.woodD);
   }
-  w.box(C(22.0), 1, C(25.2), C(23.8), 2, C(26.2), V.plank);
-  w.box(C(22.0), 2, C(24.2), C(23.6), 2, C(24.4), HC.rope);
-  buildMooredRiverboat(c, 24.8, 26.2, 1.0);
-  buildMooredRiverboat(c, 26.2, 35.0, 0.72);
-  // s4: Open Wooden Roadside Farewell Pavilion (送客长亭) & milepost
-  buildFarewellPavilion(c, -9.2, 30.0, lit);
-  milepost(w, -6.8, 28.8);
-  // s_gauntlet: Solitary Sword-Scarred Stone Monument (孤刃古碑) & milepost
-  milepost(w, 6.8, 28.8);
-  {
-    const sx = C(8.4), sz = C(30.2);
-    w.box(sx - 5, 0, sz - 5, sx + 5, 4, sz + 5, V.stoneD);
-    w.box(sx - 3, 5, sz - 2, sx + 3, 28, sz + 2, V.stone);
-    w.box(sx - 2, 29, sz - 2, sx + 2, 30, sz + 2, V.stoneL);
-    w.box(sx, 11, sz + 2, sx, 25, sz + 2, V.goldL);
-    stoneCluster(c, C(10.2), C(30.6));
-  }
+  w.box(C(36.0), 1, C(4.3), C(37.6), 2, C(5.3), V.plank);
+  w.box(C(36.0), 2, C(3.4), C(37.4), 2, C(3.6), HC.rope);
+  buildMooredRiverboat(c, 38.6, 5.2, 1.0);
+  buildMooredRiverboat(c, 36.8, 14.2, 0.72);
+  // River-mouth mossy boulders & oaks framing north & south banks of the East Waterway
+  oak(w, 25.0, -9.6, 6.2, { seed: 61, bark: 0x4a3c30, dark: 0x30261e, leaf: 0x62783a, leafTop: 0x829c4c, low: 0.40, width: 0.98, vines: 0 });
+  oak(w, 24.8, 11.4, 6.0, { seed: 47, bark: 0x4a3c30, dark: 0x30261e, leaf: 0x7c6834, leafTop: 0xa28842, low: 0.42, width: 0.94, vines: 0 });
+  stoneCluster(c, C(25.2), C(7.4));
+  stoneCluster(c, C(19.6), C(7.1));
+  stoneCluster(c, C(22.2), C(10.0));
 
-  // 5. North Valley Landmarks + REAL V-SHAPED MOUNTAIN CANYON STAIRS & TOWERING MOUNT SONG PEAKS BEHIND THEM!
+  // 6. North Valley Landmarks + REAL V-SHAPED MOUNTAIN CANYON STAIRS & TOWERING MOUNT SONG PEAKS
   {
     const lx = C(-17.8), lz = C(-4.8);
     w.box(lx - 1, 0, lz - 1, lx + 1, 25, lz + 1, V.post);
@@ -993,11 +1051,9 @@ export function buildHideoutTrails(c: Ctx, lit: boolean) {
     lantern(c, lx - 5, 19, lz, true);
     c.light([-18.2, 1.75, -4.8], 0xffbc68, 1.4, 6.4);
   }
-  // n0: Post road milepost & split-rail fence
   milepost(w, -28.8, -6.6);
   for (let x = C(-34.6); x <= C(-29.8); x += 12) w.box(x, 0, C(-6.6), x + 1, 6, C(-6.6), V.post);
   w.box(C(-34.6), 4, C(-6.6), C(-29.8), 4, C(-6.6), V.wood);
-  // n1: Bamboo creek path — milepost + Du Wu's stacked stone cairn with charcoal arrow & torn sleeve + herbal stone mortar!
   milepost(w, -26.8, 0.7);
   {
     const dx = C(-29.8), dz = C(0.4);
@@ -1011,7 +1067,6 @@ export function buildHideoutTrails(c: Ctx, lit: boolean) {
     w.box(mx - 2, 9, mz - 2, mx + 2, 10, mz + 2, null);
     w.box(mx, 9, mz, mx + 1, 14, mz + 1, V.woodL);
   }
-  // n2: Military camp road — milepost, stacked timber logs & warm iron beacon brazier atop camp ridge
   milepost(w, -26.8, 7.2);
   {
     const lx = C(-29.6), lz = C(6.4);
@@ -1022,7 +1077,6 @@ export function buildHideoutTrails(c: Ctx, lit: boolean) {
     w.box(fx - 2, 19, fz - 2, fx + 2, 20, fz + 2, V.ember, 1);
     c.flame?.([-31.8, 1.58, 6.4], 0xff9438, 0.15);
   }
-  // n3: Hangu Cliff Lookout Terrace (Go board) + 14-step GRAND CANYON STAIRWAY climbing DEEP into the carved mountain gorge!
   milepost(w, -15.9, -8.6);
   for (const [gx, gz, white] of [
     [-19.2, -10.3, false], [-18.6, -10.3, true], [-18.6, -9.6, false], [-19.2, -9.0, true],
@@ -1032,7 +1086,6 @@ export function buildHideoutTrails(c: Ctx, lit: boolean) {
     const X = C(gx), Z = C(gz);
     w.box(X - 1, 0, Z - 1, X + 1, 1, Z + 1, white ? V.goWhite : V.goBlack);
   }
-  // 14 broad climbing stone steps rising smoothly UP the carved gorge from z = -13.8 to z = -24.6 (Y=0..42, ZERO flat wall!)
   for (let st = 0; st < 14; st++) {
     const z0 = C(-13.8 - st * 0.78), z1 = C(-13.8 - (st + 1) * 0.78);
     const topY = st * 3 + 2;
@@ -1041,10 +1094,8 @@ export function buildHideoutTrails(c: Ctx, lit: boolean) {
     w.box(C(-20.2), topY, z1, C(-19.8), topY + 5, z0, V.stoneD);
     w.box(C(-16.6), topY, z1, C(-16.2), topY + 5, z0, V.stoneD);
   }
-  // n_gauntlet: Lone Mountain Pine + Ancient Blade Stele + 14-step canyon ridge stairs climbing into NW mountain pass!
   milepost(w, -28.0, -9.2);
   pine(w, -29.2, -10.4, 7.2, 0x46382c, 0x324c32, 0x486a44, { seed: 51 });
-  // Towering pine perched proudly atop the 4.0m limestone cliff spur between n3 & n_gauntlet!
   pine(w, -22.2, -11.2, 7.4, 0x46382c, 0x304a30, 0x466842, { seed: 57 });
   {
     const sx = C(-28.4), sz = C(-12.4);
@@ -1060,19 +1111,15 @@ export function buildHideoutTrails(c: Ctx, lit: boolean) {
     w.box(C(-28.0), topY, z1, C(-27.6), topY + 4, z0, V.cliffD);
     w.box(C(-24.4), topY, z1, C(-24.0), topY + 4, z0, V.cliffD);
   }
-
-  // Summit mountain-pass stone archways crowning the TOP of both 14-step canyon stairways (Y=42, z=-24.8)!
   buildMountainPassArch(w, -18.2, -24.8, 41, true);
   buildMountainPassArch(w, -26.0, -24.8, 41, false);
 
-  // TOWERING JAGGED MOUNT SONG PEAKS — strictly flanking the two open canyon stairways (x∈[-28,-24] & [-20.2,-16.2] stay 100% OPEN!) and soaring high BEHIND z <= -27.5!
-  buildMountainPeak(w, -22.1, -20.5, 1.5, 4.2, 24, 58, 101);  // narrow jagged central cliff pinnacle strictly between n3 & n_gauntlet!
-  buildMountainPeak(w, -33.6, -21.0, 4.4, 5.4, 24, 78, 103);  // towering NW crag wall strictly west of n_gauntlet (x <= -28.4)!
-  buildMountainPeak(w, -11.2, -21.8, 3.8, 5.0, 24, 70, 113);  // eastern shoulder crag strictly east of n3 (x >= -15.6)!
-  buildMountainPeak(w, -18.2, -33.2, 7.6, 5.4, 42, 92, 107);  // majestic distant Mount Song summit soaring BEHIND n3 pass archway!
-  buildMountainPeak(w, -27.4, -33.8, 7.6, 5.4, 42, 96, 109);  // majestic distant summit soaring BEHIND n_gauntlet archway!
-  buildMountainPeak(w, -42.5, -18.5, 6.2, 6.8, 18, 76, 117);  // far-west jagged mountain range!
-  // Alpine pines & highland bamboo crowning the cliff rims flanking the carved canyon gorges (zero overhang over stairs!)
+  buildMountainPeak(w, -22.1, -20.5, 1.5, 4.2, 24, 58, 101);
+  buildMountainPeak(w, -33.6, -21.0, 4.4, 5.4, 24, 78, 103);
+  buildMountainPeak(w, -11.2, -21.8, 3.8, 5.0, 24, 70, 113);
+  buildMountainPeak(w, -18.2, -33.2, 7.6, 5.4, 42, 92, 107);
+  buildMountainPeak(w, -27.4, -33.8, 7.6, 5.4, 42, 96, 109);
+  buildMountainPeak(w, -42.5, -18.5, 6.2, 6.8, 18, 76, 117);
   pine(w, -22.1, -17.6, 7.8, 0x46382c, 0x2e482e, 0x446440, { seed: 121 });
   pine(w, -22.1, -24.2, 8.6, 0x46382c, 0x2a442a, 0x40603c, { seed: 125 });
   pine(w, -30.4, -17.4, 8.6, 0x46382c, 0x2c462c, 0x42623e, { seed: 123 });
@@ -1080,36 +1127,36 @@ export function buildHideoutTrails(c: Ctx, lit: boolean) {
   grove(c, -23.5, -23.0, -20.8, -15.0, 14, 35, [5.6, 8.4]);
   grove(c, -35.8, -22.5, -28.8, -14.8, 28, 36, [5.8, 8.8]);
 
-  // 6. OUTER +22m ANTI-VOID HORIZON RING (ZERO Map Edges EVER!)
-  // ---- A. Far-East Organic Wooded Riverbank (steps cleanly behind smooth riverEastX without 90° Lego corners!) ----
-  farMass(w, 30.8, -2, 6.0, 54.0, 2, 48.0, V.stoneD, K.grass[0], V.cliffD, 2);
-  farMass(w, 33.8, 3, 6.0, 54.0, 8, 46.0, V.ramD, K.grass[1], V.stoneD, 2);
-  farMass(w, 39.0, 9, 6.0, 54.0, 16, 42.0, V.cliff, K.grass[2], V.cliffD, 3);
-  // Smoothly tapered rocky shoreline shelves following the eastern river meander
-  for (let z = 14.0; z <= 40.0; z += 2.2) {
-    const ex = riverEastX(z);
-    farMass(w, ex + 0.1, -2, z - 1.2, ex + 3.2, 1 + (Math.round(z) % 2), z + 1.2, V.stoneD, K.grass[1], V.cliffD, 2);
+  // 7. OUTER +24m ANTI-VOID HORIZON RING (ZERO Map Edges EVER from any wing!)
+  // ---- A. Far-East Organic Wooded Riverbank & Hills (x = 42.5..64.0, z = -22..+38) ----
+  farMass(w, 43.2, -2, -22.0, 66.0, 2, 38.0, V.stoneD, K.grass[0], V.cliffD, 2);
+  farMass(w, 46.8, 3, -22.0, 66.0, 9, 36.0, V.ramD, K.grass[1], V.stoneD, 2);
+  farMass(w, 52.0, 10, -22.0, 66.0, 18, 34.0, V.cliff, K.grass[2], V.cliffD, 3);
+  for (let z = -15.5; z <= 27.0; z += 2.2) {
+    if (z > -6.6 && z < -3.0) continue; // keep s2 bridge landing clear!
+    const ex = eastRiverEastX(z);
+    farMass(w, ex + 0.1, -2, z - 1.2, ex + 3.2, 1 + (Math.abs(Math.round(z)) % 2), z + 1.2, V.stoneD, K.grass[1], V.cliffD, 2);
   }
-  grove(c, 30.0, 18.0, 44.0, 39.0, 72, 41, [5.4, 8.6]);
-  grove(c, 30.0, 6.5, 44.0, 13.4, 38, 42, [5.0, 7.8]);
-  grove(c, 17.6, 6.6, 28.5, 11.4, 26, 28, [4.6, 6.6]);
-  oak(w, 32.2, 11.0, 7.2, { seed: 91, bark: 0x4a3c30, dark: 0x30261e, leaf: 0xb2842e, leafTop: 0xd8a640, low: 0.42, width: 1.15, vines: 0 });
-  oak(w, 34.5, 22.8, 7.0, { seed: 92, bark: 0x4a3c30, dark: 0x30261e, leaf: 0x647a36, leafTop: 0x869e48, low: 0.42, width: 1.1, vines: 0 });
-  oak(w, 33.8, 35.2, 6.6, { seed: 93, bark: 0x4a3c30, dark: 0x30261e, leaf: 0x9c7630, leafTop: 0xc29842, low: 0.42, width: 1.05, vines: 0 });
+  grove(c, 44.0, -16.0, 56.0, -7.2, 46, 41, [5.4, 8.6]);
+  grove(c, 44.0, -2.4, 56.0, 26.0, 82, 42, [5.4, 8.8]);
+  oak(w, 45.4, -8.8, 7.2, { seed: 91, bark: 0x4a3c30, dark: 0x30261e, leaf: 0xb2842e, leafTop: 0xd8a640, low: 0.42, width: 1.15, vines: 0 });
+  oak(w, 46.5, 1.8, 7.0, { seed: 92, bark: 0x4a3c30, dark: 0x30261e, leaf: 0x647a36, leafTop: 0x869e48, low: 0.42, width: 1.1, vines: 0 });
+  oak(w, 46.8, 13.5, 6.8, { seed: 93, bark: 0x4a3c30, dark: 0x30261e, leaf: 0x9c7630, leafTop: 0xc29842, low: 0.42, width: 1.05, vines: 0 });
+  // Southern horizon grassy hills extending behind s4 / s_gauntlet & SE foothills
+  farMass(w, -56.0, -2, 38.5, 58.0, -1, 52.0, HC.earthD, STUBBLE.summer[0], HC.earthD, 1);
 
   // ---- B. Far-West & Southwest Endless Terraced Golden Wheat Sea ----
   farMass(w, -56.0, -2, 11.0, -45.5, 0, 46.0, V.earthD, K.grass[0], V.earthD, 1);
-  wheatBed(c, C(-44.5), C(17.8), C(-34.0), C(23.0), 11, goldCrop, ['+z', '+x'], 2);
-  wheatBed(c, C(-33.0), C(17.8), C(-24.4), C(23.0), 10, warmCrop, ['+z', '+x'], 2);
-  wheatBed(c, C(-44.5), C(11.4), C(-34.2), C(13.2), 9, warmCrop, ['+z', '+x'], 1);
-  wheatBed(c, C(-33.2), C(11.4), C(-24.4), C(13.2), 8, goldCrop, ['+z', '+x'], 1);
-  wheatBed(c, C(-44.5), C(28.4), C(-33.0), C(33.5), 7, goldCrop, ['+z', '+x'], 0);
-  wheatBed(c, C(-31.8), C(28.4), C(-24.0), C(33.5), 7, warmCrop, ['+z', '+x'], 0);
-  wheatBed(c, C(-22.8), C(34.2), C(-11.0), C(39.0), 6, goldCrop, ['+z', '+x'], 0);
-  farMass(w, -56.0, -2, 40.4, 13.0, -1, 52.0, HC.earthD, STUBBLE.summer[0], HC.earthD, 1);
+  wheatBed(c, C(-44.5), C(16.6), C(-34.0), C(21.2), 11, goldCrop, ['+z', '+x'], 2);
+  wheatBed(c, C(-33.0), C(16.6), C(-24.4), C(21.2), 10, warmCrop, ['+z', '+x'], 2);
+  wheatBed(c, C(-44.5), C(11.2), C(-34.2), C(12.5), 9, warmCrop, ['+z', '+x'], 1);
+  wheatBed(c, C(-33.2), C(11.2), C(-24.4), C(12.5), 8, goldCrop, ['+z', '+x'], 1);
+  wheatBed(c, C(-44.5), C(26.2), C(-33.0), C(31.5), 7, goldCrop, ['+z', '+x'], 0);
+  wheatBed(c, C(-31.8), C(26.2), C(-24.0), C(31.5), 7, warmCrop, ['+z', '+x'], 0);
+  wheatBed(c, C(-22.8), C(32.2), C(-11.0), C(37.5), 6, goldCrop, ['+z', '+x'], 0);
   farMass(w, -56.0, 0, 9.0, -45.5, 10, 28.0, V.ramD, K.grass[1], V.earthD, 2);
   oak(w, -36.5, 11.2, 6.4, { seed: 94, bark: 0x4a3c30, dark: 0x30261e, leaf: 0xa27c30, leafTop: 0xc89e40, low: 0.42, width: 1.05, vines: 0 });
-  rick(frame(c.w, -28.6, 20.4, 0), 0, 0, 14, 8, 20);
+  rick(frame(c.w, -28.6, 18.8, 0), 0, 0, 14, 8, 20);
 
   // ---- C. Far-West Mount Song Bamboo Foothills ----
   farMass(w, -56.0, -2, -26.0, -45.5, 0, 12.0, V.cliffD, K.grass[0], V.cliffD, 1);
@@ -1119,11 +1166,136 @@ export function buildHideoutTrails(c: Ctx, lit: boolean) {
   grove(c, -45.5, -5.8, -36.5, 10.5, 42, 31, [5.0, 8.0]);
   oak(w, -37.0, -8.5, 6.8, { seed: 95, bark: 0x4a3c30, dark: 0x30261e, leaf: 0x8e6e2c, leafTop: 0xb6923c, low: 0.42, width: 1.05, vines: 0 });
   pine(w, -41.0, -13.0, 7.8, 0x46382c, 0x324c32, 0x486a44, { seed: 96 });
-  stoneCluster(c, C(-20.4), C(12.0));
-  stoneCluster(c, C(-28.0), C(12.0));
+  stoneCluster(c, C(-20.4), C(11.6));
+  stoneCluster(c, C(-28.0), C(11.6));
 }
 
-// ------------------------------------------------------------------ Dynamic 3-State Physical Barricades, Departure Rings & Banners
+/** Static + dynamic no-cover exclusion zones for Hideout mountain mist:
+ *  main south road, central small altar, hideout walkable courtyard/garden/hubs, headland shed,
+ *  and all currently unlocked exits & GateGlow portals (strictly 0 mist inside, ~1m soft outward fade). */
+export function hideoutMistExclusions(unlockedIds: ReadonlySet<string>): FogExclusionRect[] {
+  const out: FogExclusionRect[] = [
+    { x0: -15.4, x1: 27.4, z0: -12.0, z1: 11.4 }, // Hideout courtyard, kiln, herb garden, NPCs & facilities
+    { x0: -4.6, x1: 5.0, z0: 10.6, z1: 25.4 },    // Main south road & south fork hub
+    { x0: -2.4, x1: 2.4, z0: 24.8, z1: 31.8 },    // Central small altar / lantern shrine island
+    { x0: 26.8, x1: 32.6, z0: -2.5, z1: 2.5 },    // East rocky headland & fisherman shed
+    { x0: -23.4, x1: -15.0, z0: -6.4, z1: 10.8 }, // North fork hub
+  ];
+  for (const t of HIDEOUT_TRAILS) {
+    if (!unlockedIds.has(t.id)) continue;
+    const hw = Math.max(1.6, t.exitWidth * 0.55);
+    out.push({
+      x0: Math.min(t.corridor.x0, t.exitPos[0] - hw),
+      x1: Math.max(t.corridor.x1, t.exitPos[0] + hw),
+      z0: Math.min(t.corridor.z0, t.exitPos[1] - hw),
+      z1: Math.max(t.corridor.z1, t.exitPos[1] + hw),
+    });
+  }
+  return out;
+}
+
+// ------------------------------------------------------------------ Natural Volumetric Mountain Mist Veil (backed by look/groundFog.ts)
+/** Natural volumetric ground mist blanketing a locked trail & its landmarks.
+ *  Uses screen-space 3D raymarching on High/Ultra tiers and soft layered cloud puffs on Mid/Low/WebGL1. */
+export class TrailMistVeil {
+  root = new THREE.Group();
+  readonly trail: HideoutTrail;
+  private handle: GroundFogHandle;
+  private unlocking = false;
+
+  constructor(parent: THREE.Object3D, trail: HideoutTrail, _fogHex: number) {
+    this.trail = trail;
+    const b = trail.mistBounds;
+    const dir: [number, number] = trail.dir === 'w' ? [-1, 0]
+      : trail.dir === 'e' ? [1, 0]
+      : trail.dir === 's' ? [0, 1]
+      : [0, -1];
+    const isWater = trail.wing === 'east';
+    const isStairs = trail.id === 'n3' || trail.id === 'n_gauntlet';
+    // Landmark-matched heights with ~1.5m soft vertical top fade:
+    //   - Locked landmarks inside dense core remain 100% hidden (incl. ink outlines)
+    //   - Edge bamboo tips, trees, wooden stakes & east riverbank reeds rise cleanly out of the mist
+    //   - East Waterway (s2, s3) spreads lower, thinner & flatter along the water surface
+    const yBase = isWater ? -0.22 : -0.25;
+    const height = trail.id === 's3' ? 1.75
+      : trail.id === 's2' ? 3.25
+      : trail.id === 's1' ? 4.55
+      : trail.id === 's4' ? 4.10
+      : trail.id === 's_gauntlet' ? 3.55
+      : trail.id === 'n2' ? 3.15
+      : trail.id === 'n1' ? 2.95
+      : isStairs ? 2.95
+      : 2.80;
+    const slopeHeight = isStairs ? 4.55
+      : trail.id === 's3' ? 2.95
+      : trail.id === 's2' ? 0.65
+      : 0;
+    // Slight shore/mouth insets keep east reeds peeking out & default-camera screen share cleanly <= 30% while veiling all landmarks
+    const x0 = isWater ? b.x0 + 0.65 : b.x0;
+    const x1 = (trail.id === 'n1' || trail.id === 'n2') ? b.x1 - 0.80
+      : trail.id === 's1' ? b.x1 - 0.55
+      : b.x1;
+    const z0 = (trail.id === 's4' || trail.id === 's_gauntlet') ? b.z0 + 0.70 : b.z0;
+    const edgeWidth = (trail.id === 'n1' || trail.id === 'n2') ? 1.30
+      : (trail.id === 's4' || trail.id === 's_gauntlet') ? 1.38
+      : 1.50;
+    const seed = trail.id.split('').reduce((acc, ch) => acc + ch.charCodeAt(0) * 0.37, 0);
+
+    this.handle = GROUND_FOG.addVolume({
+      x0,
+      x1,
+      z0,
+      z1: b.z1,
+      yBase,
+      height,
+      slopeHeight,
+      density: isWater ? 2.65 : 3.25,
+      edgeWidth,
+      tint: isWater ? 0x8ea2a6 : 0x989896,
+      tintMix: isWater ? 0.04 : 0.0,
+      flowDir: dir,
+      // 70% of Round 1 flow speed (R1: 0.24 water / 0.19 land)
+      flowSpeed: isWater ? 0.17 : 0.13,
+      seed,
+      albedoScale: 1.0,
+      flatness: isWater ? 0.85 : 0.0,
+    });
+
+    parent.add(this.root);
+  }
+
+  get isUnlocking(): boolean {
+    return this.unlocking;
+  }
+
+  setEnabled(on: boolean) {
+    this.handle.setEnabled(on);
+  }
+
+  setDissolve(k: number) {
+    this.handle.setDissolve(k);
+  }
+
+  startUnlock(durationSec = 2.5, onDone?: () => void) {
+    if (this.unlocking) return;
+    this.unlocking = true;
+    this.handle.startDissolve(durationSec, () => {
+      this.dispose();
+      onDone?.();
+    });
+  }
+
+  update(_dt: number) {
+    // Shared GROUND_FOG clock & dissolve timelines advance once per frame in show.ts
+  }
+
+  dispose() {
+    this.handle.dispose();
+    this.root.parent?.remove(this.root);
+  }
+}
+
+// ------------------------------------------------------------------ Dynamic 3-State Roadside Banners, Lanterns & Calm Mist-Edge Stones
 function bannerPalette(trailId: string): { cloth: number; trim: number } {
   switch (trailId) {
     case 's0': return { cloth: 0xc89a38, trim: 0x6e4a18 };
@@ -1140,7 +1312,7 @@ function bannerPalette(trailId: string): { cloth: number; trim: number } {
 }
 
 /** Build the runtime 3-state physical overlay for one natural trail:
- *  - 'locked': Unmistakable high-contrast full-width crossed timber barricade + cinnabar-red official seal crossbeam + piled rocks/logs (NO GateGlow!)
+ *  - 'locked': Quiet, low natural mossy stones/driftwood tucked inside the TrailMistVeil mouth (ZERO loud red barricades or tall attention-grabbing banners!)
  *  - 'active': Open road (native GateGlow mounted in show.ts) + warm lit milepost lantern + standing faction banner
  *  - 'cleared': Open road (native GateGlow mounted in show.ts) + warm lantern + diagonally cleaved banner stump & fallen cloth! */
 export function buildTrailStateMesh(trail: HideoutTrail, state: ChapterState): THREE.Group {
@@ -1148,68 +1320,43 @@ export function buildTrailStateMesh(trail: HideoutTrail, state: ChapterState): T
   const pal = bannerPalette(trail.id);
   const g = new THREE.Group();
 
-  // 1. UNMISTAKABLE High-Contrast Full-Width Road-Closure Barricade (ONLY when locked!)
   if (state === 'locked') {
+    // Low, natural, understated weathered boulders / river driftwood resting quietly inside the mountain mist edge
     const bx = C(trail.blockPos[0]), bz = C(trail.blockPos[1]);
     const alongZ = trail.dir === 'w' || trail.dir === 'e';
-    const span = alongZ ? 23 : 22;
-
-    // Twin stout end gate-posts spanning full road width (Y = 0..22 = 1.54m tall -> impossible to miss!)
-    for (const s of [-1, 1]) {
-      const px = alongZ ? bx : bx + s * (span - 2);
-      const pz = alongZ ? bz + s * (span - 2) : bz;
-      vw.box(px - 3, 0, pz - 3, px + 3, 4, pz + 3, V.stoneD);
-      vw.box(px - 2, 5, pz - 2, px + 2, 22, pz + 2, V.post);
-      vw.box(px - 2, 23, pz - 2, px + 2, 23, pz + 2, V.woodL);
+    const isWater = trail.wing === 'east';
+    for (const off of [-12, 0, 11]) {
+      const ox = alongZ ? 0 : off, oz = alongZ ? off : 0;
+      const h = off === 0 ? 6 : 4;
+      vw.box(bx + ox - 4, 0, bz + oz - 4, bx + ox + 4, h, bz + oz + 4, isWater ? V.woodD : V.cliffD);
+      vw.box(bx + ox - 3, h + 1, bz + oz - 3, bx + ox + 3, h + 1, bz + oz + 3, isWater ? V.wood : V.moss);
     }
-
-    // Two bright pale-timber horizontal crossbeams lashed with cream hemp rope
-    const rx = alongZ ? 2 : span, rz = alongZ ? span : 2;
-    vw.box(bx - rx, 7, bz - rz, bx + rx, 9, bz + rz, V.woodL);
-    vw.box(bx - rx, 15, bz - rz, bx + rx, 17, bz + rz, V.woodL);
-
-    // Bold high-contrast CINNABAR-RED wooden封关横木 (prohibition seal plaque centered across the barricade!)
-    const srx = alongZ ? 3 : 11, srz = alongZ ? 11 : 3;
-    vw.box(bx - srx, 10, bz - srz, bx + srx, 15, bz + srz, 0xb82c22);
-    vw.box(bx - (alongZ ? 3 : 6), 12, bz - (alongZ ? 6 : 3), bx + (alongZ ? 3 : 6), 13, bz + (alongZ ? 6 : 3), 0xf2dba4);
-
-    // Sturdy military chevaux-de-frise stakes (拒马尖桩) with bright steel tips + cream hemp rope lashings!
-    for (let i = -3; i <= 3; i += 2) {
-      const ox = alongZ ? 0 : i * 5, oz = alongZ ? i * 5 : 0;
-      vw.box(bx + ox - 2, 0, bz + oz - 2, bx + ox + 2, 18, bz + oz + 2, V.wood);
-      vw.box(bx + ox - 2, 15, bz + oz - 2, bx + ox + 2, 16, bz + oz + 2, HC.hemp);
-      vw.box(bx + ox - 1, 19, bz + oz - 1, bx + ox + 1, 22, bz + oz + 1, 0xc2ccd6);
-    }
-
-    // Grounded boulders / crates piled at the foot of the barricade
-    const frx = alongZ ? 6 : 16, frz = alongZ ? 16 : 6;
-    vw.box(bx - frx, 0, bz - frz, bx + frx, 5, bz + frz, trail.id === 's3' ? V.woodD : V.cliffD);
-    vw.box(bx - frx + 3, 6, bz - frz + 3, bx + frx - 3, 7, bz + frz - 3, trail.id === 's3' ? HC.hemp : V.cliffL);
-  }
-
-  // 2. Roadside Milepost Lantern + Faction Banner beside signPos
-  const sx = C(trail.signPos[0]), sz = C(trail.signPos[1]);
-  const fx = sx + (trail.dir === 'w' ? -10 : 10), fz = sz;
-  const lanCol = state === 'active' ? 0xffd888 : state === 'cleared' ? 0xded8c8 : 0x423d38;
-  vw.box(sx - 2, 17, sz - 2, sx + 2, 22, sz + 2, lanCol, state === 'locked' ? 0 : 1);
-  vw.box(sx - 3, 23, sz - 3, sx + 3, 24, sz + 3, V.woodD);
-
-  vw.box(fx - 3, 0, fz - 3, fx + 3, 3, fz + 3, V.stoneD);
-  if (state === 'cleared') {
-    vw.box(fx - 1, 4, fz - 1, fx + 1, 11, fz + 1, V.woodD);
-    vw.box(fx, 12, fz - 1, fx + 1, 13, fz + 1, V.woodL);
-    vw.box(fx - 1, 8, fz - 2, fx + 2, 9, fz + 2, 0xa82a24);
-    vw.box(fx + 4, 0, fz + 2, fx + 14, 1, fz + 4, V.woodD);
-    vw.box(fx + 6, 0, fz + 4, fx + 13, 1, fz + 8, pal.cloth);
-    vw.box(fx + 8, 1, fz + 5, fx + 11, 1, fz + 7, pal.trim);
+    // Weathered unlit stone cap on milepost (recessive, never draws player's eye away from active road)
+    const sx = C(trail.signPos[0]), sz = C(trail.signPos[1]);
+    vw.box(sx - 2, 17, sz - 2, sx + 2, 19, sz + 2, V.stoneD);
   } else {
-    const clothCol = state === 'locked' ? mixC(pal.cloth, 0x36322e, 0.65) : pal.cloth;
-    const trimCol = state === 'locked' ? mixC(pal.trim, 0x36322e, 0.65) : pal.trim;
-    vw.box(fx - 1, 4, fz - 1, fx + 1, 29, fz + 1, V.post);
-    vw.box(fx - 5, 26, fz, fx + 5, 28, fz + 1, V.woodD);
-    vw.box(fx - 4, 14, fz + 1, fx + 4, 25, fz + 1, clothCol);
-    vw.box(fx - 4, 14, fz + 1, fx + 4, 16, fz + 1, trimCol);
-    vw.box(fx - 1, 18, fz + 2, fx + 1, 22, fz + 2, trimCol);
+    // Unlocked ('active' or 'cleared'): warm lit milepost lantern + standing or cleaved faction banner
+    const sx = C(trail.signPos[0]), sz = C(trail.signPos[1]);
+    const fx = sx + (trail.dir === 'w' ? -10 : 10), fz = sz;
+    const lanCol = state === 'active' ? 0xffd888 : 0xded8c8;
+    vw.box(sx - 2, 17, sz - 2, sx + 2, 22, sz + 2, lanCol, 1);
+    vw.box(sx - 3, 23, sz - 3, sx + 3, 24, sz + 3, V.woodD);
+
+    vw.box(fx - 3, 0, fz - 3, fx + 3, 3, fz + 3, V.stoneD);
+    if (state === 'cleared') {
+      vw.box(fx - 1, 4, fz - 1, fx + 1, 11, fz + 1, V.woodD);
+      vw.box(fx, 12, fz - 1, fx + 1, 13, fz + 1, V.woodL);
+      vw.box(fx - 1, 8, fz - 2, fx + 2, 9, fz + 2, 0xa82a24);
+      vw.box(fx + 4, 0, fz + 2, fx + 14, 1, fz + 4, V.woodD);
+      vw.box(fx + 6, 0, fz + 4, fx + 13, 1, fz + 8, pal.cloth);
+      vw.box(fx + 8, 1, fz + 5, fx + 11, 1, fz + 7, pal.trim);
+    } else {
+      vw.box(fx - 1, 4, fz - 1, fx + 1, 29, fz + 1, V.post);
+      vw.box(fx - 5, 26, fz, fx + 5, 28, fz + 1, V.woodD);
+      vw.box(fx - 4, 14, fz + 1, fx + 4, 25, fz + 1, pal.cloth);
+      vw.box(fx - 4, 14, fz + 1, fx + 4, 16, fz + 1, pal.trim);
+      vw.box(fx - 1, 18, fz + 2, fx + 1, 22, fz + 2, pal.trim);
+    }
   }
 
   for (const m of vw.build({ rim: 0.22, edge: 0.14, ground: true })) {
@@ -1218,7 +1365,6 @@ export function buildTrailStateMesh(trail: HideoutTrail, state: ChapterState): T
     g.add(m);
   }
 
-  // 3. When UNLOCKED ('active' or 'cleared'): warm milepost light (departure exit glow itself reuses native gates.ts GateGlow in show.ts!)
   if (state !== 'locked') {
     const l = new THREE.PointLight(
       state === 'active' ? 0xffc670 : 0xdec89c,
@@ -1233,7 +1379,7 @@ export function buildTrailStateMesh(trail: HideoutTrail, state: ChapterState): T
   return g;
 }
 
-// ------------------------------------------------------------------ Cohesive Valley Atmosphere & Subtle Local Life Controller
+// ------------------------------------------------------------------ Cohesive 3-Wing Valley Atmosphere Controller
 function lerpHex(a: number, b: number, k: number): number {
   const ar = (a >> 16) & 255, ag = (a >> 8) & 255, ab = a & 255;
   const br = (b >> 16) & 255, bg = (b >> 8) & 255, bb = b & 255;
@@ -1280,14 +1426,16 @@ export class HideoutTrailAtmosphere {
 
   update(heroX: number, heroZ: number, dt: number, unlockedIds: ReadonlySet<string>, instant = false) {
     const inSouthValley = heroZ > 11.4;
+    const inEastValley = heroX > 23.2 && heroZ > -8.6 && heroZ < 8.6;
     const inNorthValley = heroX < -15.2 && heroZ < 11.0;
     const outBlend = inSouthValley
       ? Math.max(0, Math.min(1, (heroZ - 11.4) / 3.2))
-      : inNorthValley
-        ? Math.max(0, Math.min(1, (-15.2 - heroX) / 3.4))
-        : 0;
+      : inEastValley
+        ? Math.max(0, Math.min(1, (heroX - 23.2) / 3.2))
+        : inNorthValley
+          ? Math.max(0, Math.min(1, (-15.2 - heroX) / 3.4))
+          : 0;
 
-    // Gentle valley micro-life particles (leaves, dust, fireflies)
     if (outBlend > 0.05) {
       for (const t of HIDEOUT_TRAILS) {
         if (distToRect(heroX, heroZ, t.corridor) > 16) continue;
@@ -1303,11 +1451,11 @@ export class HideoutTrailAtmosphere {
     let bestW = 0;
     let bestTrail: HideoutTrail | null = null;
     if (outBlend > 0.001) {
+      const wing: TrailWing = inNorthValley ? 'north' : inEastValley ? 'east' : 'south';
       let sum = 0;
       const raw: number[] = [];
       for (const t of HIDEOUT_TRAILS) {
-        if (inSouthValley && t.route !== 'south') { raw.push(0); continue; }
-        if (inNorthValley && t.route !== 'north') { raw.push(0); continue; }
+        if (t.wing !== wing) { raw.push(0); continue; }
         const d = distToRect(heroX, heroZ, t.corridor);
         const w = Math.exp(-(d * d) / (4.4 * 4.4));
         raw.push(w);
@@ -1345,7 +1493,7 @@ export class HideoutTrailAtmosphere {
       this.motifT -= dt;
       if (this.motifT <= 0) {
         const m = bestTrail.soundMotif;
-        cue(m.cue, m.vol * (unlockedIds.has(bestTrail.id) ? 1 : 0.5));
+        cue(m.cue, m.vol * (unlockedIds.has(bestTrail.id) ? 1 : 0.45));
         this.motifT = m.minGap + Math.random() * (m.maxGap - m.minGap);
       }
     } else {

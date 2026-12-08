@@ -181,14 +181,62 @@ export const NORTH_AFTER: Line[][] = [
   withAct('north_after_4', 99, { verb: '一刀落定', swipe: 'right', dur: 0.30, custom: true, postBeat: 1.0, echo: '斩执棋太尉，焚尽黑棋卷宗', echoSeal: '决', echoTone: 'blade' }),
 ];
 export const NORTH_ENDING: Line[] = noAct('north_ending', []);
+/** C2: 北道通关兜底（若南线已结且显式播北道单线结局，不再提「司空府还有一笔旧账」） */
+export const NORTH_ENDING_CLEARED: Line[] = NORTH_ENDING.map((l, i, arr) =>
+  i === arr.length - 1 && l.who === 'jiangjin' ? { ...l, text: '清了。炉子还烧着。' } : l,
+);
 export const TRUE_ENDING: Line[] = withAct('true_ending', 2, {
   verb: '摘下蒙眼布', swipe: 'right', dur: 0.36, sfx: 'reach', postBeat: 0.85,
-  echo: '孤刃照雪，长夜有火', echoSeal: '明', echoTone: 'warm',
+  echo: '摘布见火，汤尚微温', echoSeal: '明', echoTone: 'warm',
 });
 export const DUWU_MEMORIAL_INTRO: Line[] = noAct('duwu_memorial_intro', []);
-export const DEATH_SUNAO_AFTER_DUWU: string[] = pool('death_sunao_after_duwu', []);
+/** C8.1: 杜五死后窑墙炭印不再增加，孙婆婆对着窑墙的戳心台词 */
+export const DEATH_SUNAO_WALL_LINES: string[] = [
+  '窑墙上他替你划的那排炭印，往后再没人往上添一道了。别死在外头。',
+  '灰驴把你驮回来，直拿脑袋蹭那面画满炭道的泥墙。……傻小子走了，你得替他多喘两口气。',
+];
+export const DEATH_SUNAO_AFTER_DUWU: string[] = [...pool('death_sunao_after_duwu', []), ...DEATH_SUNAO_WALL_LINES];
+/** C8.1: 杜五记账 —— 每次被灰驴驮回窑，杜五在窑墙上划一道焦炭损一句（按 profile.deaths 轮换；杜五死后永不再加） */
+export const DUWU_TALLY_LINES: string[] = [
+  '墙上先替你划第一道炭印。别瞪俺，以后好跟孙婆婆结驴草钱。',
+  '两道了！灰驴今儿背你回来，半道上直打喷嚏，嫌你一身血腥味呛鼻子。',
+  '三道！俺那根焦炭快磨秃了，白哥你下回能不能挑个离窑近点的沟躺着？',
+  '四道了啊。死人堆里那么多尸首，独你每次摔得最板正，怀里还死箍着刀。',
+  '五道，凑够一巴掌！俺左手才三根指头，再多俺可数不过来了。',
+  '六道！刚拖你进门，孙婆婆白眼都快翻上房梁了，让俺先给你灌黑汤。',
+  '七道。前儿城外乱兵都传开了，说有个白毛杀神，砍死了明儿还来，吓得哨兵换了三茬。',
+  '八道了白哥！灰驴如今不用俺牵绳，听见刀响自己就往乱葬沟里溜达。',
+  '九道。袄子补丁摞补丁，快比人家铁甲还厚了，咱下回绕着那帮拎大锤的走成不？',
+  '十道！墙根这一排快画满啦，回头俺得搬个矮凳垫脚，往高处划去。',
+  '十一道。行吧，反正躺沟里又不要钱，锅里米汤还热着，喝完歇会儿再去。',
+  '又多一道！白哥你这命比俺那头倔灰驴还硬，阎王爷八成嫌你话少，懒得收。',
+];
+export function duwuDeathTallyLine(deaths: number): Line[] {
+  const idx = Math.max(0, (Math.max(1, Math.floor(deaths)) - 1) % DUWU_TALLY_LINES.length);
+  return [L('duwu', DUWU_TALLY_LINES[idx])];
+}
+/** C8.2（12-05 用户拍板：大字「卒」+ 8 句小字随机轮换，画面由美术分支接入渲染） */
+export const DEATH_BIG_CHAR = '卒';
+export const DEATH_SUBTITLE_NO_DUWU_WALL = '窑墙上，再没人划炭印了。';
+export const DEATH_SUBTITLES_ALIVE: string[] = [
+  '灰驴已在沟口候着。',
+  '刀没松手，人先躺了。',
+  '窑墙上，又多一道炭印。',
+  '再偏半寸，孙婆婆就真拿草席卷了。',
+  '过河卒子，这回没迈过去。',
+  '阎王爷嫌你话太少，退货了。',
+  '这趟亏了半锅热汤。',
+  '天冷，先回窑烤烤火。',
+];
+export function pickDeathSubtitle(duwuDead: boolean, rnd = Math.random): string {
+  const list = duwuDead
+    ? DEATH_SUBTITLES_ALIVE.map(s => (s === '窑墙上，又多一道炭印。' ? DEATH_SUBTITLE_NO_DUWU_WALL : s))
+    : DEATH_SUBTITLES_ALIVE;
+  return list[Math.floor(rnd() * list.length) % list.length];
+}
 export const ENDING_PICK: string[] = pool('ending_pick', ['挥刀封喉，独入风雪', '留刀阁内，抽身而去', '斩断恩仇，抱刀归窑']);
 export const ENDING_DESC: string[] = ['一刀封喉，孤身没入风雪', '留他性命，只带阿爹旧刀', '斩尽血仇，抱三十刀归窑'];
+export const ENDING_DESC_WARM_C = '记下那碗汤，斩尽血仇抱刀归窑';
 /** act-114 / act-255 三国名将客串（一～四关：赵云 / 吕布 / 夏侯惇 / 陆逊 — 已彻底去旁白） */
 export const GEN_BEFORE: Line[][] = [1, 2, 3, 4].map(n => noAct(`gen${n}_before`, []));
 export const GEN_AFTER: Line[][] = [1, 2, 3, 4].map(n => noAct(`gen${n}_after`, []));
@@ -370,7 +418,7 @@ export const PRO_WAKE: Line[] = [
         reply: [
           { who: 'jiangjin', text: '……这碗汤，连同救命的账，我一并记着。', mood: 'calm' },
           { who: 'sunao', text: '红炭烫烂的眼，熬成雪的头发……好重的仇。', mood: 'soft' },
-          { who: 'duwu', text: '兄弟肯喝就行！那个……不知恩公怎么称呼？', mood: 'grin' },
+          { who: 'duwu', text: '肯喝就行！哎，小兄弟怎么称呼？', mood: 'grin' },
           { who: 'jiangjin', text: '……刘白。', mood: 'calm' },
           { who: 'duwu', text: '刘兄弟，外头风雪大，这是城外破瓦窑，你先将就养着。', mood: 'calm' },
         ],
@@ -698,7 +746,20 @@ export function npcBondTier(id: 'duwu' | 'sunao' | 'fengtiebi' | 'luzhao' | 'hua
   if (down >= 2) return 1;
   return 0;
 }
-/** act-246: Pick a hideout NPC line strictly matching their current relationship tier AND prologue choice memory */
+/** C6: 早期态度选择（喝热汤 / 补袄默许 / 嘱咐添衣 / 洛阳接胡饼）决定结局菜单是否解锁「抱刀归窑」(C) */
+export function availableEndings(p: Profile): Array<'a' | 'b' | 'c'> {
+  const seen = p.seen ?? {};
+  const refusedPrologue = !!seen['choice_wake_refuse'];
+  const openedUp = !!(seen['choice_wake_drink'] || seen['choice_bond1_warm'] || seen['choice_bond2_care'] || seen['duwu_road_2']);
+  if (refusedPrologue && !openedUp) return ['a', 'b'];
+  return ['a', 'b', 'c'];
+}
+/** C6: 序章喝汤且后续仍展露暖意时，结局 C 副标题给出呼应 */
+export function hasDeepWarmth(p: Profile): boolean {
+  const seen = p.seen ?? {};
+  return !!seen['choice_wake_drink'] && !!(seen['choice_bond1_warm'] || seen['choice_bond2_care'] || seen['duwu_road_2']);
+}
+/** act-246 / C4 / C7: Pick a hideout NPC line strictly matching their current relationship tier AND prologue choice memory */
 export function pickNpcLine(id: string, p: Profile, rnd = Math.random): string {
   const known = id as keyof typeof NPC_TIER_LINES;
   if (!(known in NPC_TIER_LINES)) {

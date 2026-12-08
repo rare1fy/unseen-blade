@@ -9,6 +9,17 @@ declare const __CG__: boolean;
 declare const __STEAM__: boolean;
 declare const __LANG__: 'zh' | 'en';
 
+interface SteamErrorReport {
+  kind: 'error' | 'unhandledrejection' | 'boot' | 'mini';
+  message: string;
+  source?: string;
+  line?: number;
+  col?: number;
+  stack?: string;
+  build?: string;
+  at?: string;
+}
+
 interface SteamBridgeApi {
   readonly isElectron: boolean;
   readonly steamReady: boolean;
@@ -24,6 +35,8 @@ interface SteamBridgeApi {
   setDisplayMode(mode: 'borderless' | 'fullscreen' | 'windowed'): Promise<'borderless' | 'fullscreen' | 'windowed'>;
   getDisplayMode(): Promise<'borderless' | 'fullscreen' | 'windowed'>;
   onBeforeQuit(cb: () => void): () => void;
+  reportError?(payload: SteamErrorReport): void;
+  openLogDir?(): Promise<boolean>;
   quit(): void;
 }
 

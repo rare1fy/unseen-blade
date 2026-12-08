@@ -136,6 +136,8 @@ export interface HeroWorld {
   foes: Foe[];
   /** act-27: the aim of a held dart in the world (the dart button dragged, or the stick), or null */
   aimWorld?(): THREE.Vector3 | null;
+  /** Scene puzzle dart targets (far-shore drawbridge ropes, unsolved bells, undrained sluice wheels) for fallback auto-aim when no foe is targeted. */
+  puzzleDartTargets?(): Array<{ x: number; y: number; z: number }>;
   /** act-19 挑空斩: a rising cut — the light foes in the arc go up into the air */
   launch?(o: { from: THREE.Vector3; yaw: number; range: number; half: number; dmg: number }): number;
   /** act-19 飞踢: the kick lands — the first foe in front is sent flying along dir */
@@ -200,7 +202,7 @@ export interface HeroWorld {
   stompable?(from: THREE.Vector3, y: number): Foe | null;
   /** 踏顶: her foot lands on his head — he goes flat on the ground */
   stomp?(o: { foe: Foe; from: THREE.Vector3; dmg: number }): number;
-  clamp(p: THREE.Vector3, r: number, o?: { overPit?: boolean; footY?: number; fromY?: number; stepUp?: number }): void;
+  clamp(p: THREE.Vector3, r: number, o?: { overPit?: boolean; footY?: number; fromY?: number; stepUp?: number; prevX?: number; prevZ?: number }): void;
   /** Deck or steppable-platform elevation (m) at (x, z) reachable from world foot height curY */
   groundAt?(x: number, z: number, curY?: number): number;
   /** Resolve landing on shore ledges, pits, steppable small platforms, or low obstacles the hero vaulted over */
@@ -375,10 +377,17 @@ export class Hero {
   }
   /** 0..1 while holding a charge (the HUD and the ring under the hero show it), else 0 */
   get charge() { return this.st === 'charge' ? this.chargeK : 0; }
-  /** act-125 tutorial helpers: prevent running out of breath, ensure full charge on parry tutorial, clear dash cd */
+  /** act-125 tutorial helpers: prevent running out of breath, ensure full charge on parry tutorial, clear dash cd, lock dart target */
+  private tutDartTarget: Foe | null = null;
   tutHoldBreath() { this.heldFull = 0; }
   tutFullCharge() { this.heldFull = 0; if (this.st === 'charge') this.chargeK = 1; }
   tutReadyDash() { this.dashCd = 0; }
+  tutLockDart(target: Foe) {
+    this.tutDartTarget = target;
+    this.dartCd = 0;
+    if (this.dartAmmo < 1) this.dartAmmo = 1;
+    if (/^k[1-5]$/.test(this.st)) { this.next = null; this.pendT = 0; this.set('free', 0); }
+  }
   get airborne() { return this.y > 0.01; }
   get iframe() { return this.inv > 0 || (this.st === 'dash' && this.t < TUNE.dashIframe) || (this.st === 'rel' && this.t < this.dur * 0.55) || (this.st === 'dcut' && this.t < DCUT_MOVE)
     // 11-18: 掠地's dive and 牵红 pulling her to a big one pass through blows like a dash (no blinking inv for them)
@@ -548,10 +557,14 @@ export class Hero {
     // goes on release. Free on the ground or in the air, it never stops the hero. (Holding no longer rapid-fires.)
     const SP = B.special, dartOk = (this.st === 'free' || this.st === 'air') && this.dartAmmo > 0;
     if (SP.pressed) { this.spUsed = false; this.aimDir.copy(this.a.fwd().setY(0).normalize()); }
+    // Tutorial dart guarantee: fire immediately on press locked onto the verified interruptible target (never misread as manual-aim hold!)
+    if (this.tutDartTarget && SP.pressed && dartOk && !this.spUsed && this.dartCd <= 0) {
+      this.spUsed = true; this.buf.sp = 0; this.startDart(w, null);
+    }
     // 牵红 (刀谱): a dart already in someone a way off + the dart button = the red cord yanks him in (a heavy one: she goes to him);
     // this press throws nothing
-    if (SP.pressed && this.reelTgt) { this.spUsed = true; this.buf.sp = 0; this.startReel(this.reelTgt, w); }
-    else if (SP.pressed && this.dartAmmo <= 0 && this.dartDenyCd <= 0 && this.st !== 'hurt') {
+    if (!this.spUsed && SP.pressed && this.reelTgt) { this.spUsed = true; this.buf.sp = 0; this.startReel(this.reelTgt, w); }
+    else if (!this.spUsed && SP.pressed && this.dartAmmo <= 0 && this.dartDenyCd <= 0 && this.st !== 'hurt') {
       this.dartDenied = true; this.dartDenyCd = 0.65;
     }
     this.aiming = dartOk && SP.down && SP.held >= AIM_T && !this.spUsed;
@@ -869,7 +882,8 @@ export class Hero {
           if (caught) { const d = caught.clone().sub(this.pos).setY(0); this.a.yaw = Math.atan2(d.x, d.z); len = Math.max(0.3, Math.min(len, d.length() - 1.0)); }
           else this.aim(w, 6.5);
           const dir = this.a.fwd();
-          this.relFrom.copy(this.pos); this.relTo.copy(this.pos).addScaledVector(dir, len); w.clamp(this.relTo, this.r);
+          this.relFrom.copy(this.pos); this.relTo.copy(this.pos).addScaledVector(dir, len);
+          this.clampStepPath(this.relFrom, this.relTo, w, { footY: this.pos.y, fromY: this.pos.y, stepUp: 0.38 }, true);
           const dur = wdef.stanceMode === 'cleave' ? 0.48 : 0.42;
           this.set('rel', dur); this.relSecond = false;
           this.relMode = usingFreeFlash ? 'flash' : wdef.stanceMode;
@@ -1025,6 +1039,10 @@ export class Hero {
    *    T1: 中远距离(>2.6m)的远程/施法兵种，或近身蓄力敌兵
    *    T2: 普通近战杂兵(若场上有中远距目标且未刻意朝贴脸杂兵推摇杆，给贴脸杂兵加惩罚，避免飞镖总砸在眼前杂兵身上) */
   private dartPick(w: HeroWorld, from: THREE.Vector3, aim: THREE.Vector3 | null = null): { dir: THREE.Vector3; target: Foe | null } {
+    if (!aim && this.tutDartTarget && this.tutDartTarget.st !== 'dead') {
+      const t = this.tutDartTarget;
+      return { dir: t.a.chest().sub(from).normalize(), target: t };
+    }
     const s = w.stickWorld(), stickPush = s.lengthSq() > 0.09;
     const want = aim ? aim.clone().setY(0).normalize() : stickPush ? s.clone().normalize() : this.a.fwd().setY(0).normalize();
     // 遭遇断绳规则：面朝（或瞄准线对着）未断绳桩 ±12° 以内、且该线上没有更近的活敌时，允许飞镖直接命中绳桩
@@ -1070,6 +1088,21 @@ export class Hero {
       }
       if (score < bd) { bd = score; best = f; }
     }
+    if (!best && w.puzzleDartTargets) {
+      let bestPuz: { x: number; y: number; z: number } | null = null, bp = 1e9;
+      const maxAng = aim ? 0.30 : 0.72;
+      for (const pt of w.puzzleDartTargets()) {
+        const dx = pt.x - this.pos.x, dz = pt.z - this.pos.z, l = Math.hypot(dx, dz);
+        if (l > TUNE.dartRange || l < 0.5) continue;
+        const ang = Math.acos(Math.max(-1, Math.min(1, (dx * want.x + dz * want.z) / l)));
+        if (ang > maxAng) continue;
+        const score = ang * 4.0 + l * 0.2;
+        if (score < bp) { bp = score; bestPuz = pt; }
+      }
+      if (bestPuz) {
+        return { dir: V3(bestPuz.x - from.x, bestPuz.y - from.y, bestPuz.z - from.z).normalize(), target: null };
+      }
+    }
     return { dir: best ? best.a.chest().sub(from).normalize() : want.clone().setY(-0.03).normalize(), target: best };
   }
   private dartAim(w: HeroWorld, from: THREE.Vector3, aim: THREE.Vector3 | null = null) {
@@ -1083,6 +1116,7 @@ export class Hero {
     // standing still, the hero turns to the throw; running or in the air it keeps its way
     const from = this.pos.clone().add(V3(0, 1.3 + this.y, 0));
     const picked = this.dartPick(w, from, aim);
+    this.tutDartTarget = null;
     this.dartDir.copy(picked.dir);
     this.dartTarget = picked.target;
     if (Math.hypot(this.vel.x, this.vel.z) < 1 && !this.airborne) this.a.yaw = Math.atan2(this.dartDir.x, this.dartDir.z);
@@ -1113,6 +1147,7 @@ export class Hero {
   private startChase(f: Foe, w: HeroWorld) {
     const from = this.pos.clone(), d = f.pos.clone().sub(from).setY(0), l = d.length() || 1; d.divideScalar(l);
     const to = f.pos.clone().addScaledVector(d, -(f.d.r + 0.85)); to.y = f.pos.y;
+    this.clampStepPath(from, to, w, { overPit: true, footY: Math.max(f.pos.y + 0.1, this.pos.y), fromY: this.pos.y }, true);
     w.clamp(to, this.r, { overPit: false, footY: Math.max(f.pos.y + 0.1, this.pos.y), fromY: f.pos.y });
     to.y = w.groundAt ? w.groundAt(to.x, to.z) : f.pos.y;
     w.chase({ from, to, foe: f });
@@ -1166,7 +1201,7 @@ export class Hero {
     this.dashDir.copy(dir); this.a.yaw = Math.atan2(dir.x, dir.z);
     this.swoopFrom.copy(this.pos);
     this.swoopTo.copy(this.pos).addScaledVector(dir, len);
-    w.clamp(this.swoopTo, this.r, { overPit: true, footY: Math.max(this.pos.y + this.y, 1.2), fromY: this.pos.y });
+    this.clampStepPath(this.swoopFrom, this.swoopTo, w, { overPit: true, footY: Math.max(this.pos.y + this.y, 1.2), fromY: this.pos.y }, true);
     this.swoopTo.y = w.groundAt ? w.groundAt(this.swoopTo.x, this.swoopTo.z) : 0;
     this.swoopY0 = this.pos.y + this.y;
     this.set('swoop', SWOOP_T); this.a.play(new Action('swoop', SWOOP_T, SWOOP_MOVE / SWOOP_T)); this.ghostT = 0; this.vy = 0; this.next = null; this.pendT = 0;
@@ -1195,6 +1230,7 @@ export class Hero {
     this.reelSelf = t.heavy; this.reelFrom.copy(this.pos);
     if (t.heavy) {
       this.reelTo.copy(f.pos).addScaledVector(d, -(f.d.r + 0.75));
+      this.clampStepPath(this.reelFrom, this.reelTo, w, { overPit: true, footY: Math.max(f.pos.y + 0.1, this.pos.y), fromY: this.pos.y }, true);
       w.clamp(this.reelTo, this.r, { overPit: false, footY: Math.max(f.pos.y + 0.1, this.pos.y), fromY: f.pos.y });
       this.reelTo.y = w.groundAt ? w.groundAt(this.reelTo.x, this.reelTo.z) : f.pos.y;
     }
@@ -1264,16 +1300,50 @@ export class Hero {
     if (!best) return false;
     const d = best.pos.clone().sub(this.pos).setY(0), len = Math.max(0.8, Math.min(this.has('bl_flash2') ? 6.5 : TUNE.relDist * 0.85, d.length() + 1.1));
     this.a.yaw = Math.atan2(d.x, d.z);
-    this.relFrom.copy(this.pos); this.relTo.copy(this.pos).addScaledVector(this.a.fwd(), len); w.clamp(this.relTo, this.r);
+    this.relFrom.copy(this.pos); this.relTo.copy(this.pos).addScaledVector(this.a.fwd(), len);
+    this.clampStepPath(this.relFrom, this.relTo, w, { footY: this.pos.y, fromY: this.pos.y, stepUp: 0.38 }, true);
     const dur = 0.36; this.set('rel', dur); this.relSecond = true; this.a.play(new Action('rel', dur, 0.3)); cue('draw', 0.8); cue('swishHeavy', 0.8);
     w.iaiGo?.({ from: this.relFrom.clone(), to: this.relTo.clone(), r: 1.05, soft: true });
     return true;
   }
   /** where the left hand is now (the dart's start) */
   private handL() { const b = this.a.bones?.offhand ?? this.a.bones?.foreL; return b ? b.localToWorld(V3(0, 0, 0)) : this.pos.clone().add(V3(0, 1.25 + this.y, 0)).addScaledVector(V3(Math.cos(this.a.yaw), 0, -Math.sin(this.a.yaw)), 0.3); }
+  /** Continuously sweep movement in <= 0.22 m substeps so dashes, 藏锋拔刀 (rel), 追步, 掠地 (swoop), and hitch frames never tunnel through closed doors, walls, or thin barriers. */
+  private clampStepPath(
+    from: THREE.Vector3,
+    target: THREE.Vector3,
+    w: HeroWorld,
+    opts: { overPit?: boolean; footY?: number; fromY?: number; stepUp?: number } = {},
+    stopOnBlock = false,
+  ) {
+    const dx = target.x - from.x, dz = target.z - from.z;
+    const total = Math.hypot(dx, dz);
+    const cur = from.clone();
+    if (total < 1e-5) {
+      w.clamp(cur, this.r, { ...opts, prevX: from.x, prevZ: from.z });
+      target.x = cur.x; target.z = cur.z;
+      return;
+    }
+    const MAX_STEP = 0.22;
+    const steps = Math.max(1, Math.ceil(total / MAX_STEP));
+    const sx = dx / steps, sz = dz / steps;
+    const dirX = dx / total, dirZ = dz / total;
+    const stepLen = total / steps;
+    for (let i = 0; i < steps; i++) {
+      const px = cur.x, pz = cur.z;
+      cur.x += sx; cur.z += sz;
+      w.clamp(cur, this.r, { ...opts, prevX: px, prevZ: pz });
+      if (stopOnBlock) {
+        const fwd = (cur.x - px) * dirX + (cur.z - pz) * dirZ;
+        if (fwd < stepLen * 0.22) break;
+      }
+    }
+    target.x = cur.x; target.z = cur.z;
+  }
   private move(dt: number, w: HeroWorld) {
     const oldGroundY = this.pos.y;
     const oldWorldY = oldGroundY + this.y;
+    const prevPos = this.pos.clone();
     if (this.airborne) this.peakWorldY = Math.max(this.peakWorldY, oldWorldY);
     this.pos.x += this.vel.x * dt;
     this.pos.z += this.vel.z * dt;
@@ -1287,8 +1357,9 @@ export class Hero {
     }
     // Keep overPit true for the entire airborne trajectory until landed() -> onHeroLand() resolves pit fall / ledge-grab
     // (previously `this.y > 0.06` flipped overPit false on the last descending frame, letting grid.clamp teleport across wide pits!)
-    const overPit = this.y > 0 || this.st === 'air' || this.st === 'swoop' || this.st === 'acut' || this.st === 'acutF' || this.st === 'stomp';
-    w.clamp(this.pos, this.r, { overPit, footY: oldWorldY, fromY: oldGroundY, stepUp: 0.38 });
+    // main (act-264): the step is clamped along its path so a fast dash cannot pass through a closed door
+    const overPit = this.y > 0 || this.st === 'air' || this.st === 'swoop' || this.st === 'acut' || this.st === 'acutF' || this.st === 'stomp' || (this.st === 'dash' && this.airborne);
+    this.clampStepPath(prevPos, this.pos, w, { overPit, footY: oldWorldY, fromY: oldGroundY, stepUp: 0.38 }, false);
     const newGroundY = w.groundAt ? w.groundAt(this.pos.x, this.pos.z, oldWorldY) : 0;
     if (this.st === 'reel' && this.reelSelf) {
       this.pos.y = newGroundY;
