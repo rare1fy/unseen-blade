@@ -496,55 +496,57 @@ export class TempleBeat4Choreo {
   ) {
     const p = this.heroWork;
 
-    // 12.72..12.95: Watching Shi Lei charge in — upright alert stance with live weight transfer (hipDrop <= 0.11m!)
+    // 12.72..12.95: Watching Shi Lei charge in — live weight-transfer, shoulder breath & micro blade adjustment (never static!)
     if (t < B4_REACT_START) {
-      const sway = Math.sin(t * 9.5);
+      const preU = clamp01((t - B4_START) / (B4_REACT_START - B4_START));
+      const sway = Math.sin(preU * Math.PI * 1.4);
+      const breath = Math.sin(realT * 7.5);
       sampleCineTrack(hero, {
         keys: [{
           t: 0,
           pose: {
             ground: {
-              hipDrop: 0.095 + sway * 0.012,
-              hipZ: 0.02 + sway * 0.02,
-              footLZ: 0.24, footRZ: -0.22,
-              splayL: 0.14, splayR: -0.14,
+              hipDrop: 0.088 + 0.024 * Math.abs(sway),
+              hipZ: lerp(0.05, -0.04, smooth(preU)),
+              footLZ: 0.25, footRZ: -0.23,
+              splayL: 0.15, splayR: -0.15,
             },
             rot: {
-              hips: [0.04, -0.12 + sway * 0.04, 0],
-              spine: [0.10, -0.10 + sway * 0.05, 0],
-              chest: [0.06, -0.06, 0],
-              neck: [-0.08, 0.12, 0],
-              head: [-0.10 - sway * 0.04, 0.14, 0],
+              hips: [0.04 + breath * 0.025, -0.12 + sway * 0.08, sway * 0.03],
+              spine: [0.10 + breath * 0.055, -0.10 + sway * 0.14, sway * 0.04],
+              chest: [0.06 + breath * 0.045, -0.06 + sway * 0.10, -sway * 0.03],
+              neck: [-0.08 - breath * 0.03, 0.12 - sway * 0.08, 0],
+              head: [-0.10 - breath * 0.04, 0.14 - sway * 0.08, 0],
             },
           },
         }],
       }, 0, p);
       p.yaw = FACE_BOSS_YAW;
-      this.heroFootLock.apply(hero, p, true, true, { splayL: 0.14, splayR: -0.14 });
+      this.heroFootLock.apply(hero, p, true, true, { splayL: 0.15, splayR: -0.15 });
       return;
     }
 
-    // 12.95..13.55: Active reaction (step-back + overhead guard hoist, upright until final pre-impact brace!)
+    // 12.95..13.55: Active reaction (step-back + overhead guard hoist, live weight shift & shoulder breathing tracking his leap!)
     if (t < B4_CONTACT) {
       const reactRaw = clamp01((t - B4_REACT_START) / (B4_REACT_END - B4_REACT_START));
       const reactU = smooth(reactRaw);
       const waitU = clamp01((t - B4_REACT_END) / (B4_CONTACT - B4_REACT_END));
 
       const liftL = reactRaw > 0.02 && reactRaw < 0.98 ? Math.sin(reactRaw * Math.PI) * 0.12 : 0;
-      const shiftOsc = Math.sin(waitU * Math.PI * 2.2) * 0.036 + Math.sin(realT * 6.5) * 0.010;
-      const breathOsc = Math.sin(realT * 5.2);
+      const shiftOsc = Math.sin(waitU * Math.PI * 2.0) * 0.055 + Math.sin(realT * 7.2) * 0.018;
+      const breathOsc = Math.sin(realT * 6.8);
       const braceDip = smooth(clamp01((waitU - 0.72) / 0.28)) * 0.16;
 
-      // Keep upright <= 0.11m while hoisting guard, dipping into impact brace right before contact!
-      const hipDrop = lerp(0.085, 0.100, reactU) + breathOsc * 0.006 + braceDip;
-      const hipZ = lerp(0.02, -0.01, reactU) + shiftOsc;
-      const footLZ = lerp(0.24, -0.32, reactU);
-      const footRZ = lerp(-0.22, 0.30, reactU);
+      // Keep upright <= 0.115m while hoisting guard & shifting weight, dipping into impact brace right before contact!
+      const hipDrop = lerp(0.085, 0.102, reactU) + breathOsc * 0.012 + braceDip;
+      const hipZ = lerp(0.03, -0.02, reactU) + shiftOsc;
+      const footLZ = lerp(0.25, -0.32, reactU);
+      const footRZ = lerp(-0.23, 0.30, reactU);
 
-      const lookUp = -0.18 - bossY * 0.38 - waitU * 0.14;
-      const spinePitch = lerp(0.10, 0.14, reactU) - waitU * 0.08 + breathOsc * 0.035;
-      const spineYaw = lerp(-0.10, -0.22, reactU) + Math.sin(waitU * Math.PI * 2.0) * 0.10;
-      const chestPitch = lerp(0.06, -0.04, reactU) + breathOsc * 0.030;
+      const lookUp = -0.18 - bossY * 0.42 - waitU * 0.16;
+      const spinePitch = lerp(0.10, 0.14, reactU) - waitU * 0.09 + breathOsc * 0.060;
+      const spineYaw = lerp(-0.10, -0.22, reactU) + Math.sin(waitU * Math.PI * 2.0) * 0.15;
+      const chestPitch = lerp(0.06, -0.04, reactU) + breathOsc * 0.050;
 
       sampleCineTrack(hero, {
         keys: [{
@@ -556,13 +558,13 @@ export class TempleBeat4Choreo {
               footLZ,
               footRZ,
               liftL,
-              splayL: lerp(0.14, 0.18, reactU),
-              splayR: lerp(-0.14, -0.18, reactU),
+              splayL: lerp(0.15, 0.18, reactU),
+              splayR: lerp(-0.15, -0.18, reactU),
             },
             rot: {
-              hips: [lerp(0.04, 0.06, reactU), lerp(-0.12, -0.18, reactU) + shiftOsc * 1.2, 0],
-              spine: [spinePitch, spineYaw, Math.sin(waitU * Math.PI * 2.5) * 0.04],
-              chest: [chestPitch, spineYaw * 0.7, 0],
+              hips: [lerp(0.04, 0.06, reactU), lerp(-0.12, -0.18, reactU) + shiftOsc * 1.1, 0],
+              spine: [spinePitch, spineYaw, Math.sin(waitU * Math.PI * 2.5) * 0.065],
+              chest: [chestPitch, spineYaw * 0.72, -Math.sin(waitU * Math.PI * 2.5) * 0.04],
               neck: [lookUp * 0.45, -spineYaw * 0.55, 0],
               head: [lookUp * 0.55, -spineYaw * 0.65, 0],
             },
@@ -1163,11 +1165,13 @@ export class TempleBeat4Choreo {
 
     // ==================== 1. LIU BAI (HERO) WEAPON & HANDS ====================
     if (t < B4_REACT_START) {
-      // Alert low-forward guard watching him run in
+      // Alert low-forward guard with visible combat micro-adjustment as she tracks Shi Lei's run-up
       const hPos = hero.root.position;
-      const bob = Math.sin(realT * 6.5) * 0.03;
-      const readyPt = new THREE.Vector3(hPos.x + 0.60, 1.06 + bob, hPos.z + 0.05);
-      const bladeAxis = new THREE.Vector3(0.54, 0.24, -0.80).normalize();
+      const preU = clamp01((t - B4_START) / (B4_REACT_START - B4_START));
+      const bob = Math.sin(realT * 7.5) * 0.065;
+      const sweep = Math.sin(preU * Math.PI) * 0.09;
+      const readyPt = new THREE.Vector3(hPos.x + 0.58 + sweep, 1.06 + bob + preU * 0.08, hPos.z + 0.05 - sweep * 0.5);
+      const bladeAxis = new THREE.Vector3(0.54 + sweep * 0.8, 0.24 + bob * 1.4, -0.80).normalize();
       placeWeaponPointAtWorld(hero, WEAPON_ANCHORS.liubaiBladeMid, readyPt, bladeAxis, {
         elbowPoleWorld: heroPoleR,
         upHintWorld: new THREE.Vector3(0.25, 0.96, 0.1),
@@ -1181,21 +1185,21 @@ export class TempleBeat4Choreo {
       const waitU = clamp01((t - B4_REACT_END) / (B4_CONTACT - B4_REACT_END));
       const hPos = hero.root.position;
 
-      const startPt = new THREE.Vector3(hPos.x + 0.60, 1.06, hPos.z + 0.05);
-      // High horizontal overhead guard directly ABOVE her head crown (both hands > headTopY + 0.04m, blade edge UP!)
+      const startPt = new THREE.Vector3(hPos.x + 0.62, 1.12, hPos.z + 0.03);
+      // High horizontal overhead guard directly ABOVE her head crown, visibly tracking Shi Lei's leap arc!
       const highGuardPt = new THREE.Vector3(
-        hPos.x + 0.12 + Math.sin(waitU * Math.PI * 2.0) * 0.04,
-        2.06 + Math.sin(realT * 5.8) * 0.022 - waitU * 0.015,
-        hPos.z + 0.02,
+        hPos.x + 0.12 + Math.sin(waitU * Math.PI * 2.0) * 0.075,
+        2.06 + Math.sin(realT * 6.8) * 0.045 + clamp01(bossY / 0.80) * 0.055 - waitU * 0.03,
+        hPos.z + 0.02 + Math.cos(waitU * Math.PI * 2.0) * 0.04,
       );
       const tgtPt = startPt.lerp(highGuardPt, reactU).lerp(clashPt, smooth(clamp01((waitU - 0.80) / 0.20)));
 
       // Horizontal overhead blade directly over both shoulders (edge facing UP, left palm bracing spine!)
-      const trackLift = clamp01(bossY / 0.80) * 0.04;
+      const trackLift = clamp01(bossY / 0.80) * 0.06;
       const axisStart = new THREE.Vector3(0.54, 0.24, -0.80).normalize();
       const axisGuard = new THREE.Vector3(
-        0.34 + waitU * 0.14,
-        0.0 + trackLift + Math.sin(realT * 7.2) * 0.025,
+        0.34 + waitU * 0.18 + Math.sin(realT * 6.8) * 0.05,
+        0.0 + trackLift + Math.sin(realT * 7.2) * 0.055,
         -0.93,
       ).normalize();
       const bladeAxis = axisStart.lerp(axisGuard, reactU).normalize();

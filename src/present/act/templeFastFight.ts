@@ -80,6 +80,7 @@ export interface FastFightCallbacks {
   onGroundSlam?: (pt: THREE.Vector3) => void;
   onLowSweepCrack?: (pt: THREE.Vector3) => void;
   onSlideSlash?: (pt: THREE.Vector3) => void;
+  onBeat1MissImpact?: (pt: THREE.Vector3) => void;
   onCloudFlash?: (clashId: number) => void;
 }
 
@@ -333,16 +334,17 @@ function lockBossShaft(boss: BattleActor, poleL: THREE.Vector3, preferredZ = 0.4
   const maxReach = (foreL.position.length() + handL.position.length() + 0.16) * scale;
   const shW = armL.getWorldPosition(new THREE.Vector3());
 
-  let bestZ = clamp(preferredZ, minZ, 1.05);
+  let bestZ = clamp(preferredZ, minZ, 1.38);
   let bestScore = 1e9;
   const tmp = new THREE.Vector3();
-  for (let z = minZ; z <= 1.05; z += 0.04) {
-    if (Math.abs(z) < 0.16) continue;
+  for (let z = minZ; z <= 1.38; z += 0.04) {
     tmp.set(0, 0, z);
     weapon.localToWorld(tmp);
     const d = tmp.distanceTo(shW);
     const over = Math.max(0, d - maxReach);
-    const score = over * 45.0 + Math.abs(z - preferredZ) * 0.18;
+    // Prefer gripping away from right hand (|z| >= 0.16), but still allow closer z if needed to stay <= 0.12m from shaft!
+    const closePen = Math.abs(z) < 0.16 ? 0.25 : 0;
+    const score = over * 80.0 + Math.abs(z - preferredZ) * 0.14 + closePen;
     if (score < bestScore) {
       bestScore = score;
       bestZ = z;
@@ -351,183 +353,315 @@ function lockBossShaft(boss: BattleActor, poleL: THREE.Vector3, preferredZ = 0.4
   lockOffhandToWeapon(boss, { bone: 'weapon', local: [0, 0, bestZ] }, poleL, { weight: 1.0, alignHandToWeapon: true });
 }
 
+/**
+ * Place Shi Lei's halberd clash point at `tgt` with two-handed grip guarantee:
+ * if the resulting shaft lies beyond left-arm reach, smoothly re-aims the shaft axis toward left shoulder
+ * (keeping `tgt` exact when `lockTarget` is true, or pulling `tgt` slightly inward on non-clash windups)
+ * so left hand stays <= 0.15m from the shaft on 100% of attack frames!
+ */
+function placeBossHalberdTwoHand(
+  boss: BattleActor,
+  tgt: THREE.Vector3,
+  desiredAxis: THREE.Vector3,
+  poleR: THREE.Vector3,
+  poleL: THREE.Vector3,
+  upHint: THREE.Vector3,
+  preferredZ = 0.40,
+  lockTarget = false,
+) {
+  placeWeaponPointAtWorld(boss, WEAPON_ANCHORS.shileiHalberdClash, tgt, desiredAxis, {
+    elbowPoleWorld: poleR,
+    upHintWorld: upHint,
+  });
+  lockBossShaft(boss, poleL, preferredZ);
+
+  // Verify actual left-hand distance to shaft segment [-0.66, +1.47]
+  boss.root.updateMatrixWorld(true);
+  const wb = boss.bones.weapon;
+  const armL = boss.bones.armL;
+  const foreL = boss.bones.foreL;
+  const handL = boss.bones.handL;
+  const off = boss.bones.offhand ?? handL;
+  if (!wb || !armL || !foreL || !handL || !off) return;
+
+  const sA = wb.localToWorld(new THREE.Vector3(0, 0, -0.66));
+  const sB = wb.localToWorld(new THREE.Vector3(0, 0, 1.47));
+  const handLP = off.getWorldPosition(new THREE.Vector3());
+  const ab = sB.clone().sub(sA);
+  const abLenSq = Math.max(1e-6, ab.lengthSq());
+  const projT = clamp01(handLP.clone().sub(sA).dot(ab) / abLenSq);
+  const closest = sA.clone().addScaledVector(ab, projT);
+  if (handLP.distanceTo(closest) <= 0.12) return;
+
+  // Re-aim shaft axis around `tgt` so shaft passes well inside left-shoulder reach sphere!
+  const scale = boss.root.scale.x || 1.0;
+  const maxReachL = (foreL.position.length() + handL.position.length() + 0.14) * scale * 0.90;
+  const shL = armL.getWorldPosition(new THREE.Vector3());
+  const shR = (boss.bones.armR ?? armL).getWorldPosition(new THREE.Vector3());
+  const shMid = shL.clone().lerp(shR, 0.35);
+
+  let useTgt = tgt.clone();
+  if (!lockTarget) {
+    // Clamp non-clash windup target so it stays comfortably reachable by both shoulders
+    const toTgt = useTgt.clone().sub(shMid);
+    const max2H = maxReachL + 1.05 * scale;
+    if (toTgt.length() > max2H) {
+      useTgt.copy(shMid).addScaledVector(toTgt.normalize(), max2H);
+    }
+  }
+
+  // Axis pointing from left-shoulder-biased hand pivot toward `useTgt` guarantees the shaft intersects shL's reach sphere!
+  const toTgtFromL = useTgt.clone().sub(shL);
+  const dL = toTgtFromL.length();
+  let newAxis = desiredAxis.clone().normalize();
+  const checkHandLDist = () => {
+    boss.root.updateMatrixWorld(true);
+    const a2 = wb.localToWorld(new THREE.Vector3(0, 0, -0.66));
+    const b2 = wb.localToWorld(new THREE.Vector3(0, 0, 1.47));
+    const h2 = off.getWorldPosition(new THREE.Vector3());
+    const ab2 = b2.clone().sub(a2);
+    const t2 = clamp01(h2.clone().sub(a2).dot(ab2) / Math.max(1e-6, ab2.lengthSq()));
+    return h2.distanceTo(a2.addScaledVector(ab2, t2));
+  };
+  if (dL > 0.15) {
+    const dirL = toTgtFromL.clone().multiplyScalar(1 / dL);
+    for (const blend of [0.35, 0.60, 0.85, 1.0]) {
+      newAxis = desiredAxis.clone().normalize().lerp(dirL, blend).normalize();
+      placeWeaponPointAtWorld(boss, WEAPON_ANCHORS.shileiHalberdClash, useTgt, newAxis, {
+        elbowPoleWorld: poleR,
+        upHintWorld: upHint,
+      });
+      lockBossShaft(boss, poleL, preferredZ);
+      if (checkHandLDist() <= 0.13) return;
+    }
+  }
+  // Final guaranteed two-hand clamp on non-contact windup/follow frames: place target directly along axis ahead of chest!
+  if (!lockTarget && checkHandLDist() > 0.13) {
+    const chestCenter = shL.clone().lerp(shR, 0.5);
+    const safeTgt = chestCenter.clone().addScaledVector(newAxis, 1.02 * scale);
+    placeWeaponPointAtWorld(boss, WEAPON_ANCHORS.shileiHalberdClash, safeTgt, newAxis, {
+      elbowPoleWorld: poleR,
+      upHintWorld: upHint,
+    });
+    lockBossShaft(boss, poleL, preferredZ);
+  }
+}
+
 // ------------------------------------------------------------------ Trajectory Evaluators (0.00..12.72s)
 
-export function evalFastHeroRoute(t: number, beat1Missed: boolean): SegOut & { zone: 1 | 2 | 3 | 4; action: string; actionU: number } {
-  // ---- SHOT 0: Burning Main Hall (0.00..2.00s) ----
-  // 0.00..0.18: Alert upright stance watching Shi Lei rush in
+export type Beat1State = 'pending' | 'hit' | 'miss';
+
+export function evalFastHeroRoute(
+  t: number,
+  beat1State: Beat1State,
+  beat1EventT = 3.09,
+): SegOut & { zone: 1 | 2 | 3 | 4; action: string; actionU: number } {
+  const faceTo = (hx: number, hz: number, bx: number, bz: number) => Math.atan2(bx - hx, bz - hz);
+
+  // ---- SHOT 0: Burning Main Hall (0.00..2.00s) — Lateral Left/Right staging (angle >= 65 deg to camera!) ----
+  // 0.00..0.18: Alert upright stance on LEFT watching Shi Lei rush in from RIGHT
   if (t < 0.18) {
-    return { ...evalPlanted(-0.90, 2.30, Math.atan2(0.1 - (-0.9), 0.8 - 2.3), 0), zone: 1, action: 'ready', actionU: t / 0.18 };
+    return { ...evalPlanted(-0.70, 1.90, faceTo(-0.70, 1.90, 1.40, 0.90), 0), zone: 1, action: 'ready', actionU: t / 0.18 };
   }
-  // 0.18..0.44: Sharp 1.15m sidestep LEFT (-X) evading overhead ground slam
+  // 0.18..0.44: Sharp 1.17m sidestep LEFT (-X) evading overhead ground slam
   if (t < 0.44) {
     const u = clamp01((t - 0.18) / 0.26);
     const s = smooth(u);
     const y = 4.0 * 0.14 * u * (1 - u);
     return {
-      x: lerp(-0.90, -2.05, s), y, z: lerp(2.30, 2.05, s),
-      vx: (-1.15 / 0.26) * 6 * u * (1 - u), vz: (-0.25 / 0.26) * 6 * u * (1 - u),
-      speed: (1.18 / 0.26) * 6 * u * (1 - u), dist: 0,
-      yaw: Math.atan2(-0.15 - (-1.6), 1.35 - 2.1),
+      x: lerp(-0.70, -1.85, s), y, z: lerp(1.90, 1.70, s),
+      vx: (-1.15 / 0.26) * 6 * u * (1 - u), vz: (-0.20 / 0.26) * 6 * u * (1 - u),
+      speed: (1.17 / 0.26) * 6 * u * (1 - u), dist: 0,
+      yaw: faceTo(-1.35, 1.80, 0.72, 1.35),
       running: false, planted: false, airborne: y > 0.03, zone: 1, action: 'dodge_l', actionU: u,
     };
   }
-  // 0.44..0.54: Explosive lunge-step in to clash range (-1.20, 1.85)
+  // 0.44..0.54: Explosive lunge-step in to clash range (-1.00, 1.45) side-by-side with Shi Lei (0.72, 1.35)!
   if (t < 0.54) {
     const u = clamp01((t - 0.44) / 0.10);
     const s = smooth(u);
     return {
-      x: lerp(-2.05, -1.25, s), y: 0, z: lerp(2.05, 1.85, s),
-      vx: 0.80 / 0.10, vz: -0.20 / 0.10, speed: 8.2, dist: 0,
-      yaw: Math.atan2(-0.10 - (-1.25), 1.20 - 1.85),
+      x: lerp(-1.85, -1.00, s), y: 0, z: lerp(1.70, 1.45, s),
+      vx: 0.85 / 0.10, vz: -0.25 / 0.10, speed: 8.8, dist: 0,
+      yaw: faceTo(-1.00, 1.45, 0.72, 1.35),
       running: false, planted: false, airborne: false, zone: 1, action: 'step_in', actionU: u,
     };
   }
-  // 0.54..1.12: Planted close-quarters double slash (Clashes #1 @ 0.62, #2 @ 0.87)
+  // 0.54..1.12: Planted close-quarters double slash across screen (Clashes #1 @ 0.62, #2 @ 0.87)
   if (t < 1.12) {
-    return { ...evalPlanted(-1.25, 1.85, Math.atan2(-0.10 - (-1.25), 1.20 - 1.85), 0), zone: 1, action: 'combat', actionU: (t - 0.54) / 0.58 };
+    return { ...evalPlanted(-1.00, 1.45, faceTo(-1.00, 1.45, 0.72, 1.35), 0), zone: 1, action: 'combat', actionU: (t - 0.54) / 0.58 };
   }
-  // 1.12..1.48: Athletic 1.65m parabolic back-jump over Shi Lei's low ankle sweep!
+  // 1.12..1.48: Athletic 1.62m parabolic back-jump LEFT over Shi Lei's low ankle sweep!
   if (t < 1.48) {
     return {
-      ...evalHop(t, 1.12, 1.48, -1.25, 1.85, -2.15, 3.20, 0.66, Math.atan2(0.0 - (-1.8), 1.0 - 2.8), 0),
+      ...evalHop(t, 1.12, 1.48, -1.00, 1.45, -2.35, 2.35, 0.66, faceTo(-1.80, 2.00, 0.72, 1.35), 0),
       zone: 1, action: 'back_jump', actionU: (t - 1.12) / 0.36,
     };
   }
   // 1.48..1.72: Crisp landing buffer & hall-split tremor brace (1.55 hall splits!)
   if (t < 1.72) {
-    return { ...evalPlanted(-2.15, 3.20, Math.atan2(0.3 - (-2.15), 0.6 - 3.20), 0), zone: 1, action: 'land_brace', actionU: (t - 1.48) / 0.24 };
+    return { ...evalPlanted(-2.35, 2.35, faceTo(-2.35, 2.35, 1.10, 0.85), 0), zone: 1, action: 'land_brace', actionU: (t - 1.48) / 0.24 };
   }
 
-  // ---- SHOT 1: Rising (2.00..4.50s) ----
-  // 1.72..2.26: Real 3.25m high-speed sprint into rising uppercut (Clash #3 @ 2.38)! Peak ~7.1 m/s!
+  // ---- SHOT 1: Rising (2.00..4.50s) — Lateral Left/Right staging so Boss is 100% visible through Clash #3 & sweep telegraph! ----
+  // 1.72..2.26: Real 3.23m high-speed sprint into rising uppercut (Clash #3 @ 2.38)! Peak ~7.0 m/s!
   if (t < 2.26) {
-    return { ...evalBurstMove(t, 1.72, 2.26, -2.15, 3.20, -0.58, 0.35, 0.0), zone: 1, action: 'sprint', actionU: (t - 1.72) / 0.54 };
+    return { ...evalBurstMove(t, 1.72, 2.26, -2.35, 2.35, -1.15, -0.65, 0.0), zone: 1, action: 'sprint', actionU: (t - 1.72) / 0.54 };
   }
-  // 2.26..2.54: Planted rising uppercut -> Clash #3 @ 2.38 -> deflected recoil!
+  // 2.26..2.54: Planted rising uppercut -> Clash #3 @ 2.38 on LEFT (-1.15, -0.65) vs Boss on RIGHT (0.55, -0.95)!
   if (t < 2.54) {
-    return { ...evalPlanted(-0.58, 0.35, Math.atan2(0.35 - (-0.58), -0.95 - 0.35), 3.25), zone: 1, action: 'combat', actionU: (t - 2.26) / 0.28 };
+    return { ...evalPlanted(-1.15, -0.65, faceTo(-1.15, -0.65, 0.55, -0.95), 3.23), zone: 1, action: 'combat', actionU: (t - 2.26) / 0.28 };
   }
-  // 2.54..2.72: Quick hop-back reset (~0.9m) to open clean camera-side charge line
-  if (t < 2.72) {
+  // 2.54..2.74: Crisp hop-back LEFT (~1.38m) opening huge unoccluded view of Boss spinning & winding up neck-high sweep!
+  if (t < 2.74) {
     return {
-      ...evalHop(t, 2.54, 2.72, -0.58, 0.35, -1.55, 1.15, 0.16, Math.atan2(0.35 - (-1.55), -1.15 - 1.15), 3.25),
-      zone: 1, action: 'reset_hop', actionU: (t - 2.54) / 0.18,
+      ...evalHop(t, 2.54, 2.74, -1.15, -0.65, -2.15, 0.30, 0.16, faceTo(-2.15, 0.30, 0.55, -0.95), 3.23),
+      zone: 1, action: 'reset_hop', actionU: (t - 2.54) / 0.20,
     };
   }
-  // 2.72..3.15: Full-speed sprint diagonally across foreground toward Shi Lei's telegraphed neck-high sweep!
-  if (t < 3.15) {
-    return { ...evalBurstMove(t, 2.72, 3.15, -1.55, 1.15, -0.55, 0.45, 3.25), zone: 1, action: 'sprint', actionU: (t - 2.72) / 0.43 };
+  // 2.74..3.09: Full-speed sprint across LEFT foreground toward Shi Lei's telegraphed neck-high sweep!
+  if (t < 3.09) {
+    return { ...evalBurstMove(t, 2.74, 3.09, -2.15, 0.30, -0.65, 0.38, 3.23), zone: 1, action: 'sprint', actionU: (t - 2.74) / 0.35 };
   }
-  // 3.15..3.72: BEAT 1 (Dash tap @ 3.15) — CAMERA-SIDE FOREGROUND SLIDE (NEVER occluded behind Shi Lei!)
-  //   Hit: 2.60m low slide right in front of Shi Lei's flank ((-0.55, +0.45) -> (+1.90, -0.40)), slashing his waist!
-  //   Miss: clipped on shoulder -> 1.55m tumble roll -> scramble up!
-  if (t < 3.72) {
-    const u = clamp01((t - 3.15) / 0.57);
-    if (!beat1Missed) {
-      const su = clamp01(u / 0.82);
-      const s = 0.55 * su + 0.45 * smooth(su);
-      const ds = su < 1 ? (0.55 + 2.7 * su * (1 - su)) / (0.57 * 0.82) : 0;
-      const x0 = -0.55, z0 = 0.45, x1 = 1.90, z1 = -0.40;
-      const dx = x1 - x0, dz = z1 - z0;
-      const len = Math.hypot(dx, dz); // 2.59m!
-      const yaw = u < 0.80 ? Math.atan2(dx, dz) : lerp(Math.atan2(dx, dz), Math.atan2(0.35 - x1, -1.20 - z1), smooth((u - 0.80) / 0.20));
+  // 3.09..3.88: BEAT 1 (Dash tap @ 2.96, window 0.92s @ 0.54x):
+  //   - HIT ('hit', auto fires ~3.09): 2.71m low foreground slide under sweep, slashing waist, popping up at 3.66!
+  //   - PENDING ('pending', 3.09..3.46 before hit or miss): stays UPRIGHT charging straight into the sweep path!
+  //   - MISS ('miss', fires ~3.46): halberd smacks her shoulder (2-3f hitstop + sparks/dust) -> blasted sideways 1.62m -> tumble roll -> stands up by 3.88!
+  if (t < 3.88) {
+    if (beat1State === 'hit') {
+      const t0 = clamp(beat1EventT, 3.04, 3.16);
+      const dur = 0.58;
+      if (t < t0 + dur) {
+        const u = clamp01((t - t0) / dur);
+        const su = clamp01(u / 0.78);
+        const s = 0.58 * su + 0.42 * smooth(su);
+        const ds = su < 1 ? (0.58 + 2.52 * su * (1 - su)) / (dur * 0.78) : 0;
+        const x0 = -0.65, z0 = 0.38, x1 = 1.95, z1 = -0.40;
+        const dx = x1 - x0, dz = z1 - z0;
+        const len = Math.hypot(dx, dz); // 2.71m!
+        const yaw = u < 0.78 ? Math.atan2(dx, dz) : lerp(Math.atan2(dx, dz), faceTo(x1, z1, 0.55, -0.95), smooth((u - 0.78) / 0.22));
+        return {
+          x: lerp(x0, x1, s), y: 0, z: lerp(z0, z1, s),
+          vx: dx * ds, vz: dz * ds, speed: len * ds, dist: 4.73 + s * len,
+          yaw, running: false, planted: false, airborne: false, zone: 1, action: 'slide_slash', actionU: u,
+        };
+      }
+      return { ...evalPlanted(1.95, -0.40, faceTo(1.95, -0.40, 0.55, -0.95), 7.44), zone: 1, action: 'combat', actionU: (t - (t0 + dur)) / 0.22 };
+    } else if (beat1State === 'pending') {
+      // Charging upright toward Boss while QTE window is still open (active forward lunge stride, zero stall!)
+      const u = clamp01((t - 3.09) / 0.37);
+      const s = 0.65 * u + 0.35 * smooth(u);
+      const hx = lerp(-0.65, -0.18, s);
+      const hz = lerp(0.38, -0.20, s);
       return {
-        x: lerp(x0, x1, s), y: 0, z: lerp(z0, z1, s),
-        vx: dx * ds, vz: dz * ds, speed: len * ds, dist: 5.05 + s * len,
-        yaw, running: false, planted: false, airborne: false, zone: 1, action: 'slide_slash', actionU: u,
+        x: hx, y: 0, z: hz,
+        vx: 1.27, vz: -1.56, speed: 2.02, dist: 4.73 + s * 0.75,
+        yaw: faceTo(hx, hz, 0.55, -0.95),
+        running: false, planted: false, airborne: false, zone: 1, action: 'charge_brace', actionU: u,
       };
     } else {
-      const ru = clamp01(u / 0.78);
-      const s = smooth(ru);
-      const x0 = -0.55, z0 = 0.45, x1 = -1.75, z1 = 1.45;
+      // MISS PATH: 2-3f shoulder impact hitstop -> blasted sideways 1.78m along sweep -> clean above-ground tumble -> upright by 3.88!
+      const tHit = clamp(beat1EventT, 3.38, 3.50);
+      const hitStop = 0.072;
+      const xStart = -0.18, zStart = -0.20;
+      const xEnd = -1.78, zEnd = 0.62; // 1.80m sideways knockback in sweep direction!
+      if (t < tHit + hitStop) {
+        return {
+          x: xStart, y: 0, z: zStart, vx: 0, vz: 0, speed: 0, dist: 5.48,
+          yaw: faceTo(xStart, zStart, 0.55, -0.95),
+          running: false, planted: false, airborne: false, zone: 1, action: 'miss_hitstop', actionU: clamp01((t - tHit) / hitStop),
+        };
+      }
+      const rollDur = Math.max(0.24, 3.88 - (tHit + hitStop));
+      const u = clamp01((t - (tHit + hitStop)) / rollDur);
+      const moveU = clamp01(u / 0.72);
+      const s = 1 - Math.pow(1 - moveU, 2.1);
+      const hx = lerp(xStart, xEnd, s);
+      const hz = lerp(zStart, zEnd, s);
+      // Lift center of mass cleanly during tumble so head/hat NEVER dip into flagstones!
+      const hy = moveU < 1 ? Math.sin(moveU * Math.PI) * 0.48 : 0;
       return {
-        x: lerp(x0, x1, s), y: Math.sin(ru * Math.PI) * 0.22, z: lerp(z0, z1, s),
-        vx: -2.4, vz: 2.0, speed: 3.1 * Math.sin(ru * Math.PI), dist: 5.05,
-        yaw: Math.atan2(0.35 - x1, -1.20 - z1),
-        running: false, planted: false, airborne: false, zone: 1, action: 'miss_roll', actionU: u,
+        x: hx, y: hy, z: hz,
+        vx: (xEnd - xStart) / rollDur, vz: (zEnd - zStart) / rollDur,
+        speed: moveU < 1 ? 5.6 * (1 - moveU * 0.5) : 0, dist: 5.48,
+        yaw: faceTo(hx, hz, 0.55, -0.95),
+        running: false, planted: u >= 0.85, airborne: hy > 0.04, zone: 1, action: 'miss_roll', actionU: u,
       };
     }
   }
-  // 3.72..4.18: Planted side-by-side in Shot 1C facing Shi Lei (0.35, -1.20) for Clash #4 (@ 4.08) — ZERO occlusion!
-  const hx4 = beat1Missed ? -1.45 : 1.90;
-  const hz4 = beat1Missed ? 1.05 : -0.40;
-  const yaw4 = Math.atan2(0.35 - hx4, -1.20 - hz4);
+  // 3.88..4.18: Planted side-by-side in Shot 1C facing Shi Lei (0.55, -0.95) for Clash #4 (@ 4.08) — ZERO teleport!
+  const hx4 = beat1State === 'miss' ? -1.78 : 1.95;
+  const hz4 = beat1State === 'miss' ? 0.62 : -0.40;
+  const yaw4 = faceTo(hx4, hz4, 0.55, -0.95);
   if (t < 4.18) {
-    return { ...evalPlanted(hx4, hz4, yaw4, 7.64), zone: 1, action: 'combat', actionU: (t - 3.72) / 0.46 };
+    return { ...evalPlanted(hx4, hz4, yaw4, 7.44), zone: 1, action: 'combat', actionU: (t - 3.88) / 0.30 };
   }
-  // 4.18..4.50: Knocked back ~1.1m on Clash #4 rebound
+  // 4.18..4.50: Knocked back ~1.05m on Clash #4 rebound
   if (t < 4.50) {
     const u = clamp01((t - 4.18) / 0.32);
     const s = 1 - Math.pow(1 - u, 2.2);
-    const bx4 = beat1Missed ? -2.35 : 2.85;
-    const bz4 = beat1Missed ? 1.65 : 0.05;
+    const bx4 = beat1State === 'miss' ? -2.65 : 2.85;
+    const bz4 = beat1State === 'miss' ? 1.15 : 0.05;
     return {
       x: lerp(hx4, bx4, s), y: Math.sin(clamp01(u / 0.55) * Math.PI) * 0.14, z: lerp(hz4, bz4, s),
-      vx: (bx4 - hx4) / 0.32, vz: (bz4 - hz4) / 0.32, speed: 3.5 * (1 - u), dist: 7.64,
+      vx: (bx4 - hx4) / 0.32, vz: (bz4 - hz4) / 0.32, speed: 3.5 * (1 - u), dist: 7.44,
       yaw: yaw4, running: false, planted: false, airborne: false, zone: 1, action: 'rebound', actionU: u,
     };
   }
 
-  // ---- SHOT 2: North Promontory Cliff Rim (4.50..6.15s) ----
-  // 3 rapid parries while retreating step-by-step along cliff rim (z = -12.1), then spin-sprint around his flank!
-  const faceWest = -Math.PI * 0.5;
+  // ---- SHOT 2: North Promontory Cliff Rim (4.50..6.15s) — Close East rim, lateral Left/Right across cliff! ----
+  // Hero on LEFT (z=-11.00), Boss on RIGHT cliff edge (z=-12.60) -> >= 30% screen height, >= 20% sep, 0% overlap, >= 40% world below!
   if (t < 4.88) {
     // Planted for Clash #5 @ 4.78
-    return { ...evalPlanted(1.00, -12.10, faceWest, 7.61), zone: 2, action: 'combat', actionU: (t - 4.50) / 0.38 };
+    return { ...evalPlanted(2.85, -11.00, faceTo(2.85, -11.00, 2.20, -12.60), 7.44), zone: 2, action: 'combat', actionU: (t - 4.50) / 0.38 };
   }
   if (t < 5.04) {
-    // Quick crisp 0.75m backstep to (1.75, -12.10)
     const u = clamp01((t - 4.88) / 0.16);
-    return { ...evalHop(t, 4.88, 5.04, 1.00, -12.10, 1.75, -12.10, 0.12, faceWest, 7.61), zone: 2, action: 'backstep', actionU: u };
+    return { ...evalHop(t, 4.88, 5.04, 2.85, -11.00, 2.15, -11.00, 0.12, faceTo(2.50, -11.00, 1.85, -12.60), 7.44), zone: 2, action: 'backstep', actionU: u };
   }
   if (t < 5.28) {
     // Planted for Clash #6 @ 5.18
-    return { ...evalPlanted(1.75, -12.10, faceWest, 7.61), zone: 2, action: 'combat', actionU: (t - 5.04) / 0.24 };
+    return { ...evalPlanted(2.15, -11.00, faceTo(2.15, -11.00, 1.50, -12.60), 7.44), zone: 2, action: 'combat', actionU: (t - 5.04) / 0.24 };
   }
   if (t < 5.44) {
-    // Quick crisp 0.75m backstep to (2.50, -12.10)
     const u = clamp01((t - 5.28) / 0.16);
-    return { ...evalHop(t, 5.28, 5.44, 1.75, -12.10, 2.50, -12.10, 0.12, faceWest, 7.61), zone: 2, action: 'backstep', actionU: u };
+    return { ...evalHop(t, 5.28, 5.44, 2.15, -11.00, 1.45, -11.00, 0.12, faceTo(1.80, -11.00, 1.15, -12.60), 7.44), zone: 2, action: 'backstep', actionU: u };
   }
   if (t < 5.70) {
     // Planted for Clash #7 @ 5.58 (upward deflect!)
-    return { ...evalPlanted(2.50, -12.10, faceWest, 7.61), zone: 2, action: 'combat', actionU: (t - 5.44) / 0.26 };
+    return { ...evalPlanted(1.45, -11.00, faceTo(1.45, -11.00, 0.80, -12.60), 7.44), zone: 2, action: 'combat', actionU: (t - 5.44) / 0.26 };
   }
   if (t < 6.15) {
-    // Explosive 3.3m flank sprint sweeping around Shi Lei along the North Promontory! Peak ~8.8 m/s!
+    // Explosive 2.56m flank sprint sweeping around Shi Lei along inner cliff rim while he leaps back along outer rim!
     return {
-      ...evalBurstMove(t, 5.70, 6.15, 2.50, -12.10, -0.65, -11.35, 7.61),
+      ...evalBurstMove(t, 5.70, 6.15, 1.45, -11.00, -1.10, -10.75, 7.44),
       zone: 2, action: 'sprint', actionU: (t - 5.70) / 0.45,
     };
   }
 
   // ---- SHOT 3: Bell Rack Close-Up & Beat 2 Darts ×3 (6.15..7.55s) ----
-  // 6.15..7.55: Continuous high-speed 7.6m sprint past the Bianzhong bell rack (x=5.4, z=-2.6..-5.4)!
-  //   6.15..6.45: sprints in (0.4, -1.2) -> (1.6, -2.6), ducks head under Shi Lei's slash at 6.32..6.44 WITHOUT stopping!
-  //   6.45..7.55: keeps sprinting at ~5.8..7.0 m/s from (1.6, -2.6) -> (1.7, -7.8) throwing 1 dart per bell!
+  // Runs RIGHT -> LEFT (+Z -> -Z) across foreground throwing darts East at 3 bells while Boss staggers further LEFT!
   if (t < 6.45) {
-    const seg = evalBurstMove(t, 6.15, 6.45, 0.35, -0.85, 1.55, -2.45, 10.90);
+    const seg = evalBurstMove(t, 6.15, 6.45, 2.20, 1.70, 2.30, -0.10, 10.00);
     return { ...seg, zone: 2, action: t >= 6.26 ? 'sprint_duck' : 'sprint', actionU: clamp01((t - 6.26) / 0.19) };
   }
   if (t < 7.55) {
-    const seg = evalBurstMove(t, 6.45, 7.55, 1.55, -2.45, 1.35, -8.35, 12.90);
-    // Keep body sprinting north while torso/head/left arm twist East toward bells!
+    const seg = evalBurstMove(t, 6.45, 7.55, 2.30, -0.10, 2.00, -5.85, 11.80);
     return { ...seg, zone: 2, action: 'sprint_dart', actionU: (t - 6.45) / 1.10 };
   }
 
-  // ---- SHOT 4: North Promontory Height Shot 2 (7.55..8.50s) ----
-  // 7.55..7.94: Full 2.75m sprint West across cliff rim into Shi Lei's downward cleave! Peak ~8.3 m/s!
+  // ---- SHOT 4: North Promontory Height Shot 2 (7.55..8.50s) — Close East rim, large & separated! ----
+  // 7.55..7.94: Full 2.51m sprint West across inner cliff rim into Shi Lei's downward cleave! Peak ~7.6 m/s!
   if (t < 7.94) {
-    return { ...evalBurstMove(t, 7.55, 7.94, 3.05, -12.10, 0.30, -12.10, 18.80), zone: 2, action: 'sprint', actionU: (t - 7.55) / 0.39 };
+    return { ...evalBurstMove(t, 7.55, 7.94, 3.35, -11.15, 0.85, -10.95, 17.56), zone: 2, action: 'sprint', actionU: (t - 7.55) / 0.39 };
   }
   // 7.94..8.26: Planted catching downward cleave (Clash #8 @ 8.00) + 0.20s lock & push!
   if (t < 8.26) {
-    return { ...evalPlanted(0.30, -12.10, faceWest, 21.55), zone: 2, action: 'combat_lock', actionU: (t - 7.94) / 0.32 };
+    return { ...evalPlanted(0.85, -10.95, faceTo(0.85, -10.95, 0.25, -12.55), 20.07), zone: 2, action: 'combat_lock', actionU: (t - 7.94) / 0.32 };
   }
-  // 8.26..8.50: Pushes off sharply (~1.2m) as storm clouds swallow them
+  // 8.26..8.50: Pushes off sharply (~1.0m) as storm clouds swallow them
   if (t < 8.50) {
-    return { ...evalHop(t, 8.26, 8.50, 0.30, -12.10, 1.50, -12.10, 0.18, faceWest, 21.55), zone: 2, action: 'rebound', actionU: (t - 8.26) / 0.24 };
+    return { ...evalHop(t, 8.26, 8.50, 0.85, -10.95, 1.85, -11.05, 0.16, faceTo(1.35, -11.00, -0.25, -12.60), 20.07), zone: 2, action: 'rebound', actionU: (t - 8.26) / 0.24 };
   }
 
   // ---- SHOT 5: Inside Thundercloud (8.50..12.00s) ----
@@ -623,116 +757,115 @@ export function evalFastHeroRoute(t: number, beat1Missed: boolean): SegOut & { z
 export function evalFastBossRoute(
   t: number,
   chimesCleared: number,
-  beat1Missed: boolean,
+  beat1State: Beat1State,
+  beat1EventT = 3.09,
 ): SegOut & { attackId: string | null; action: string; actionU: number } {
   const faceTo = (bx: number, bz: number, hx: number, hz: number) => Math.atan2(hx - bx, hz - bz);
 
-  // ---- SHOT 0: Burning Main Hall (0.00..2.00s) ----
-  // 0.00..0.32: Two explosive strides charging forward + overhead two-handed slam! (Attack #1)
+  // ---- SHOT 0: Burning Main Hall (0.00..2.00s) — RIGHT side of frame, lateral East-West combat! ----
+  // 0.00..0.30: Two explosive strides charging in from East-North (2.25, 0.35) -> (0.72, 1.35) (Attack #1)
   if (t < 0.30) {
-    return { ...evalBurstMove(t, 0.00, 0.30, 0.65, -0.75, -0.10, 1.20, 0.0), attackId: 'atk01_overhead_slam', action: 'sprint_slam', actionU: t / 0.30 };
+    return { ...evalBurstMove(t, 0.00, 0.30, 2.25, 0.35, 0.72, 1.35, 0.0), attackId: 'atk01_overhead_slam', action: 'sprint_slam', actionU: t / 0.30 };
   }
   if (t < 0.48) {
-    return { ...evalPlanted(-0.10, 1.20, faceTo(-0.10, 1.20, -1.0, 2.2), 2.1), planted: false, attackId: 'atk01_overhead_slam', action: 'ground_slam', actionU: (t - 0.30) / 0.18 };
+    return { ...evalPlanted(0.72, 1.35, faceTo(0.72, 1.35, -0.70, 1.90), 1.8), planted: false, attackId: 'atk01_overhead_slam', action: 'ground_slam', actionU: (t - 0.30) / 0.18 };
   }
   // 0.48..1.02: Vertical shaft double-parry against Hero's 2 slashes (Clashes #1 @ 0.62, #2 @ 0.87) (Attacks #2, #3)
   if (t < 0.76) {
-    return { ...evalPlanted(-0.10, 1.20, faceTo(-0.10, 1.20, -1.25, 1.85), 2.1), planted: t >= 0.54, attackId: 'atk02_vert_block1', action: 'combat', actionU: (t - 0.48) / 0.28 };
+    return { ...evalPlanted(0.72, 1.35, faceTo(0.72, 1.35, -1.00, 1.45), 1.8), planted: t >= 0.54, attackId: 'atk02_vert_block1', action: 'combat', actionU: (t - 0.48) / 0.28 };
   }
   if (t < 1.02) {
-    return { ...evalPlanted(-0.10, 1.20, faceTo(-0.10, 1.20, -1.25, 1.85), 2.1), attackId: 'atk03_vert_block2', action: 'combat', actionU: (t - 0.76) / 0.26 };
+    return { ...evalPlanted(0.72, 1.35, faceTo(0.72, 1.35, -1.00, 1.45), 1.8), attackId: 'atk03_vert_block2', action: 'combat', actionU: (t - 0.76) / 0.26 };
   }
   // 1.02..1.52: Low ankle sweep carving cracking floor line into 1.55 hall split! (Attack #4)
   if (t < 1.52) {
-    return { ...evalPlanted(-0.10, 1.20, faceTo(-0.10, 1.20, -1.5, 2.3), 2.1), planted: false, attackId: 'atk04_low_sweep', action: 'low_sweep', actionU: (t - 1.02) / 0.50 };
+    return { ...evalPlanted(0.72, 1.35, faceTo(0.72, 1.35, -1.50, 1.85), 1.8), planted: false, attackId: 'atk04_low_sweep', action: 'low_sweep', actionU: (t - 1.02) / 0.50 };
   }
-  // 1.52..2.00: Hall splits -> half-step stagger, plants halberd butt into stone to steady himself (Action #5)
+  // 1.52..2.00: Hall splits -> half-step stagger right, plants halberd butt into stone to steady himself (Action #5)
   if (t < 1.72) {
-    return { ...evalHop(t, 1.52, 1.72, -0.10, 1.20, 0.30, 0.65, 0.08, faceTo(0.30, 0.65, -2.15, 3.20), 2.1), attackId: 'atk05_butt_brace', action: 'tremor_brace', actionU: (t - 1.52) / 0.20 };
+    return { ...evalHop(t, 1.52, 1.72, 0.72, 1.35, 1.10, 0.85, 0.08, faceTo(1.10, 0.85, -2.35, 2.35), 1.8), attackId: 'atk05_butt_brace', action: 'tremor_brace', actionU: (t - 1.52) / 0.20 };
   }
   if (t < 2.00) {
-    return { ...evalPlanted(0.30, 0.65, faceTo(0.30, 0.65, -1.4, 1.8), 2.1), attackId: 'atk05_butt_brace', action: 'butt_plant', actionU: (t - 1.72) / 0.28 };
+    return { ...evalPlanted(1.10, 0.85, faceTo(1.10, 0.85, -1.80, 1.60), 1.8), attackId: 'atk05_butt_brace', action: 'butt_plant', actionU: (t - 1.72) / 0.28 };
   }
 
-  // ---- SHOT 1: Rising (2.00..4.50s) ----
-  // 2.00..2.26: Steps into intercept position (0.35, -1.15) — slightly north so Hero slides cleanly IN FRONT of him!
+  // ---- SHOT 1: Rising (2.00..4.50s) — Unoccluded RIGHT side through Clash #3, full >= 0.45s sweep telegraph & rapid miss recovery! ----
+  // 2.00..2.26: Steps into intercept position (0.55, -0.95)
   if (t < 2.26) {
-    return { ...evalBurstMove(t, 2.00, 2.26, 0.30, 0.65, 0.35, -1.15, 2.1, faceTo(0.35, -1.15, -0.58, 0.35)), attackId: 'atk06_deflect_spin', action: 'step_in', actionU: (t - 2.00) / 0.26 };
+    return { ...evalBurstMove(t, 2.00, 2.26, 1.10, 0.85, 0.55, -0.95, 1.8, faceTo(0.55, -0.95, -1.15, -0.65)), attackId: 'atk06_deflect_spin', action: 'step_in', actionU: (t - 2.00) / 0.26 };
   }
-  // 2.26..2.80: Deflects Clash #3 (@ 2.38) -> spins smoothly into neck-high horizontal sweep windup!
-  if (t < 2.80) {
-    return { ...evalPlanted(0.35, -1.15, faceTo(0.35, -1.15, -0.58, 0.35), 3.1), planted: t >= 2.30 && t < 2.74, attackId: 'atk06_deflect_spin', action: 'combat', actionU: (t - 2.26) / 0.54 };
+  // 2.26..2.60: Deflects Clash #3 (@ 2.38) -> spins cleanly into neck-high horizontal sweep windup!
+  if (t < 2.60) {
+    return { ...evalPlanted(0.55, -0.95, faceTo(0.55, -0.95, -1.15, -0.65), 3.6), planted: t >= 2.30 && t < 2.56, attackId: 'atk06_deflect_spin', action: 'combat', actionU: (t - 2.26) / 0.34 };
   }
-  // 2.80..3.62: Clear 0.35s windup -> explosive neck-high horizontal halberd sweep at 3.15 right above Hero's foreground slide!
-  if (t < 3.62) {
-    return { ...evalPlanted(0.35, -1.15, faceTo(0.35, -1.15, 0.35, 0.15), 3.1), planted: t >= 2.86 && t < 3.56, attackId: 'atk07_neck_sweep', action: 'neck_sweep', actionU: (t - 2.80) / 0.82 };
+  // 2.60..3.66: Unoccluded 0.55s windup (2.60..3.15) -> blazing neck-high horizontal sweep (3.15..3.46) -> quick <= 0.20s retract into backhand thrust!
+  const sweepEnd = beat1State === 'miss' ? Math.min(3.68, clamp(beat1EventT, 3.38, 3.50) + 0.20) : 3.62;
+  if (t < sweepEnd) {
+    return { ...evalPlanted(0.55, -0.95, faceTo(0.55, -0.95, -0.35, 0.20), 3.6), planted: t >= 2.66 && t < sweepEnd - 0.04, attackId: 'atk07_neck_sweep', action: 'neck_sweep', actionU: clamp01((t - 2.60) / (sweepEnd - 2.60)) };
   }
-  // 3.62..4.18: Pivots to face Hero side-by-side at (+1.90, -0.40) -> rapid backhand thrust -> Clash #4 @ 4.08!
-  const tgtHx4 = beat1Missed ? -1.45 : 1.90;
-  const tgtHz4 = beat1Missed ? 1.05 : -0.40;
+  // sweepEnd..4.18: Immediately retracts halberd & pivots into rapid backhand thrust -> Clash #4 @ 4.08!
+  const tgtHx4 = beat1State === 'miss' ? -1.78 : 1.95;
+  const tgtHz4 = beat1State === 'miss' ? 0.62 : -0.40;
   if (t < 4.18) {
-    return { ...evalPlanted(0.35, -1.15, faceTo(0.35, -1.15, tgtHx4, tgtHz4), 3.1), planted: t >= 3.70, attackId: 'atk08_backhand_thrust', action: 'combat', actionU: (t - 3.62) / 0.56 };
+    return { ...evalPlanted(0.55, -0.95, faceTo(0.55, -0.95, tgtHx4, tgtHz4), 3.6), planted: t >= sweepEnd + 0.08, attackId: 'atk08_backhand_thrust', action: 'combat', actionU: (t - sweepEnd) / Math.max(0.1, 4.18 - sweepEnd) };
   }
   // 4.18..4.50: Rebound step back ~1.0m
   if (t < 4.50) {
-    const rbX = beat1Missed ? 1.15 : -0.65;
-    const rbZ = beat1Missed ? -1.85 : -1.70;
-    return { ...evalHop(t, 4.18, 4.50, 0.35, -1.20, rbX, rbZ, 0.14, faceTo(rbX, rbZ, tgtHx4, tgtHz4), 3.1), attackId: 'atk08_backhand_thrust', action: 'rebound', actionU: (t - 4.18) / 0.32 };
+    const rbX = beat1State === 'miss' ? 1.35 : -0.55;
+    const rbZ = beat1State === 'miss' ? -1.65 : -1.65;
+    return { ...evalHop(t, 4.18, 4.50, 0.55, -0.95, rbX, rbZ, 0.14, faceTo(rbX, rbZ, tgtHx4, tgtHz4), 3.6), attackId: 'atk08_backhand_thrust', action: 'rebound', actionU: (t - 4.18) / 0.32 };
   }
 
-  // ---- SHOT 2: North Promontory Cliff Rim (4.50..6.15s) ----
-  const faceEast = Math.PI * 0.5;
-  // 3 rapid advancing thrusts (0.40s spacing: Clashes #5 @ 4.78, #6 @ 5.18, #7 @ 5.58), then back-leap!
+  // ---- SHOT 2: North Promontory Cliff Rim (4.50..6.15s) — Close East rim, RIGHT cliff edge! ----
+  // 3 rapid advancing thrusts (0.40s spacing: Clashes #5 @ 4.78, #6 @ 5.18, #7 @ 5.58), then back-leap along outer rim!
   if (t < 4.88) {
-    return { ...evalPlanted(-0.65, -12.10, faceEast, 3.1), attackId: 'atk09_cliff_thrust1', action: 'combat', actionU: (t - 4.50) / 0.38 };
+    return { ...evalPlanted(2.20, -12.60, faceTo(2.20, -12.60, 2.85, -11.00), 3.6), attackId: 'atk09_cliff_thrust1', action: 'combat', actionU: (t - 4.50) / 0.38 };
   }
   if (t < 5.04) {
-    return { ...evalHop(t, 4.88, 5.04, -0.65, -12.10, 0.10, -12.10, 0.10, faceEast, 3.1), attackId: 'atk10_cliff_thrust2', action: 'advance', actionU: (t - 4.88) / 0.16 };
+    return { ...evalHop(t, 4.88, 5.04, 2.20, -12.60, 1.50, -12.60, 0.10, faceTo(1.85, -12.60, 2.50, -11.00), 3.6), attackId: 'atk10_cliff_thrust2', action: 'advance', actionU: (t - 4.88) / 0.16 };
   }
   if (t < 5.28) {
-    return { ...evalPlanted(0.10, -12.10, faceEast, 3.1), attackId: 'atk10_cliff_thrust2', action: 'combat', actionU: (t - 5.04) / 0.24 };
+    return { ...evalPlanted(1.50, -12.60, faceTo(1.50, -12.60, 2.15, -11.00), 3.6), attackId: 'atk10_cliff_thrust2', action: 'combat', actionU: (t - 5.04) / 0.24 };
   }
   if (t < 5.44) {
-    return { ...evalHop(t, 5.28, 5.44, 0.10, -12.10, 0.85, -12.10, 0.10, faceEast, 3.1), attackId: 'atk11_cliff_thrust3', action: 'advance', actionU: (t - 5.28) / 0.16 };
+    return { ...evalHop(t, 5.28, 5.44, 1.50, -12.60, 0.80, -12.60, 0.10, faceTo(1.15, -12.60, 1.80, -11.00), 3.6), attackId: 'atk11_cliff_thrust3', action: 'advance', actionU: (t - 5.28) / 0.16 };
   }
   if (t < 5.72) {
-    return { ...evalPlanted(0.85, -12.10, faceEast, 3.1), attackId: 'atk11_cliff_thrust3', action: 'combat', actionU: (t - 5.44) / 0.28 };
+    return { ...evalPlanted(0.80, -12.60, faceTo(0.80, -12.60, 1.45, -11.00), 3.6), attackId: 'atk11_cliff_thrust3', action: 'combat', actionU: (t - 5.44) / 0.28 };
   }
-  // 5.72..6.15: Deflected upward -> parabolic back-leap ~3.1m retreating toward bell rack!
+  // 5.72..6.15: Deflected upward -> parabolic back-leap ~2.45m along outer cliff rim toward bell rack!
   if (t < 6.15) {
-    return { ...evalHop(t, 5.72, 6.15, 0.85, -12.10, -2.25, -12.15, 0.56, faceEast, 3.1), attackId: 'atk11_cliff_thrust3', action: 'back_leap', actionU: (t - 5.72) / 0.43 };
+    return { ...evalHop(t, 5.72, 6.15, 0.80, -12.60, -1.65, -12.75, 0.36, faceTo(-0.50, -12.65, 0.20, -10.85), 3.6), attackId: 'atk11_cliff_thrust3', action: 'back_leap', actionU: (t - 5.72) / 0.43 };
   }
 
-  // ---- SHOT 3: Bell Rack Close-Up & Beat 2 (6.15..7.55s) ----
-  // 6.15..6.45: Raises halberd briefly (<= 0.3s) to summon bell thunder AND whips a horizontal slash at Hero! (Attack #12)
+  // ---- SHOT 3: Bell Rack Close-Up & Beat 2 (6.15..7.55s) — Clearly on LEFT side of bells, 3 big visible stagger steps! ----
   if (t < 6.45) {
-    return { ...evalPlanted(3.45, -4.60, faceTo(3.45, -4.60, 1.35, -2.10), 3.1), attackId: 'atk12_rack_slash', action: 'rack_summon_slash', actionU: (t - 6.15) / 0.30 };
+    return { ...evalPlanted(3.55, -2.80, faceTo(3.55, -2.80, 2.25, 0.60), 3.6), attackId: 'atk12_rack_slash', action: 'rack_summon_slash', actionU: (t - 6.15) / 0.30 };
   }
-  // 6.45..7.55: Each shattered bell knocks him a real full step backward (smoothed dynamically by TempleFastFight, NOT planted!)
   if (t < 7.55) {
     const u = clamp01((t - 6.45) / 1.10);
     const k = Math.min(3, chimesCleared);
-    const rx = 3.45 - k * 0.30;
-    const rz = -4.60 - k * 1.05;
-    const heroZApprox = lerp(-2.45, -8.35, u);
+    const rx = 3.55;
+    const rz = -2.80 - k * 1.68; // -4.48, -6.16, -7.84 — 3 bold unmistakable backward steps!
+    const heroZApprox = lerp(-0.10, -5.85, u);
     const atkId = k > 0 ? `atk12_bell_recoil_${k}` : 'atk13_rack_channel_swing';
     return {
-      x: rx, y: 0, z: rz, vx: 0, vz: 0, speed: 2.2, dist: 3.1,
-      yaw: faceTo(rx, rz, 1.45, heroZApprox),
+      x: rx, y: 0, z: rz, vx: 0, vz: 0, speed: 2.2, dist: 3.6,
+      yaw: faceTo(rx, rz, 2.15, heroZApprox),
       running: false, planted: false, airborne: false,
       attackId: atkId, action: k > 0 ? 'bell_recoil' : 'rack_follow_swing', actionU: u,
     };
   }
 
-  // ---- SHOT 4: North Promontory Height Shot 2 (7.55..8.50s) ----
+  // ---- SHOT 4: North Promontory Height Shot 2 (7.55..8.50s) — Close East rim! ----
   if (t < 7.82) {
-    return { ...evalBurstMove(t, 7.55, 7.82, -2.65, -12.10, -1.30, -12.10, 3.1, faceEast), attackId: 'atk14_cliff_cleave', action: 'advance', actionU: (t - 7.55) / 0.27 };
+    return { ...evalBurstMove(t, 7.55, 7.82, -0.35, -12.65, 0.25, -12.55, 3.6, faceTo(0.25, -12.55, 1.50, -11.00)), attackId: 'atk14_cliff_cleave', action: 'advance', actionU: (t - 7.55) / 0.27 };
   }
   if (t < 8.26) {
-    return { ...evalPlanted(-1.30, -12.10, faceEast, 4.45), attackId: 'atk14_cliff_cleave', action: 'combat_lock', actionU: (t - 7.82) / 0.44 };
+    return { ...evalPlanted(0.25, -12.55, faceTo(0.25, -12.55, 0.85, -10.95), 4.25), attackId: 'atk14_cliff_cleave', action: 'combat_lock', actionU: (t - 7.82) / 0.44 };
   }
   if (t < 8.50) {
-    return { ...evalHop(t, 8.26, 8.50, -1.30, -12.10, -2.55, -12.10, 0.18, faceEast, 4.45), attackId: 'atk14_cliff_cleave', action: 'rebound', actionU: (t - 8.26) / 0.24 };
+    return { ...evalHop(t, 8.26, 8.50, 0.25, -12.55, -0.80, -12.65, 0.16, faceTo(-0.30, -12.60, 1.35, -11.00), 4.25), attackId: 'atk14_cliff_cleave', action: 'rebound', actionU: (t - 8.26) / 0.24 };
   }
 
   // ---- SHOT 5: Inside Thundercloud (8.50..12.00s) ----
@@ -823,10 +956,10 @@ export class TempleFastFight {
   private lastBellStep = 0;
   private bellStepAge = 99;
   private lastBellT = -99;
-  private bossBellCurX = 3.45;
-  private bossBellCurZ = -4.60;
-  private bossBellFromX = 3.45;
-  private bossBellFromZ = -4.60;
+  private bossBellCurX = 3.55;
+  private bossBellCurZ = -2.80;
+  private bossBellFromX = 3.55;
+  private bossBellFromZ = -2.80;
 
   reset() {
     this.heroFootLock.reset();
@@ -836,10 +969,10 @@ export class TempleFastFight {
     this.lastBellStep = 0;
     this.bellStepAge = 99;
     this.lastBellT = -99;
-    this.bossBellCurX = 3.45;
-    this.bossBellCurZ = -4.60;
-    this.bossBellFromX = 3.45;
-    this.bossBellFromZ = -4.60;
+    this.bossBellCurX = 3.55;
+    this.bossBellCurZ = -2.80;
+    this.bossBellFromX = 3.55;
+    this.bossBellFromZ = -2.80;
   }
 
   owns(shiftT: number): boolean {
@@ -864,7 +997,8 @@ export class TempleFastFight {
     chimesCleared: number,
     dartThrowTimer: number,
     hurtTimer: number,
-    beat1Missed: boolean,
+    beat1State: Beat1State,
+    beat1EventT: number,
     instant: boolean,
     cbs?: FastFightCallbacks,
   ): FastFightFrameInfo {
@@ -879,8 +1013,8 @@ export class TempleFastFight {
     }
     this.bellStepAge = this.lastBellT >= 0 ? Math.max(0, t - this.lastBellT) : 99;
 
-    const hr = evalFastHeroRoute(t, beat1Missed);
-    const br = evalFastBossRoute(t, chimesCleared, beat1Missed);
+    const hr = evalFastHeroRoute(t, beat1State, beat1EventT);
+    const br = evalFastBossRoute(t, chimesCleared, beat1State, beat1EventT);
     // Smooth real stagger step on each shattered bell (0.24s physical back-step instead of 1-frame snap!)
     if (br.action === 'bell_recoil') {
       const su = smooth(clamp01(this.bellStepAge / 0.24));
@@ -889,12 +1023,13 @@ export class TempleFastFight {
       this.bossBellCurX = br.x;
       this.bossBellCurZ = br.z;
     } else if (t < 6.45) {
-      this.bossBellCurX = 3.45;
-      this.bossBellCurZ = -4.60;
+      this.bossBellCurX = 3.55;
+      this.bossBellCurZ = -2.80;
     }
     const clash = this.findClash(t);
-    const inHitstop = !!(clash && t >= clash.tContact && t <= clash.tContact + clash.hitstop);
-    const activeClashId = inHitstop && clash ? clash.id : 0;
+    const inMissHitstop = hr.action === 'miss_hitstop';
+    const inHitstop = inMissHitstop || !!(clash && t >= clash.tContact && t <= clash.tContact + clash.hitstop);
+    const activeClashId = !inMissHitstop && inHitstop && clash ? clash.id : 0;
 
     // 1. Place roots
     if (hero.act) { hero.act.cancel(); hero.act = null; }
@@ -956,7 +1091,7 @@ export class TempleFastFight {
     const bz = boss.root.position.z;
 
     // 5. World-space 2-Bone Arm IK for ALL 13 Clashes + ALL Shi Lei Two-Handed Attacks + Hero Strikes!
-    const clashWorld = this.solveAllWeaponsIK(hero, boss, hr, br, clash, t, realT, inHitstop, beat1Missed, instant, cbs);
+    const clashWorld = this.solveAllWeaponsIK(hero, boss, hr, br, clash, t, realT, inHitstop, beat1State, beat1EventT, instant, cbs);
 
     return {
       heroX: hx,
@@ -1048,24 +1183,112 @@ export class TempleFastFight {
       return;
     }
 
-    // C) Beat 1 Miss tumble roll -> scramble up
+    // C) Beat 1 Pending upright charge (before player presses dash or misses)
+    if (hr.action === 'charge_brace') {
+      this.heroFootLock.reset();
+      const u = hr.actionU;
+      resolvePoseInput(hero, {
+        ground: {
+          hipDrop: lerp(0.09, 0.11, u),
+          hipZ: 0.04,
+          footLZ: 0.30,
+          footRZ: -0.28,
+          splayL: 0.15,
+          splayR: -0.15,
+        },
+        rot: {
+          hips: [0.08, -0.12, 0],
+          spine: [0.18, -0.14 + u * 0.18, 0],
+          chest: [0.10, -0.10, 0],
+          neck: [-0.14, 0.10, 0],
+          head: [-0.16, 0.12, 0],
+          armL: [-0.62, 0.28, 0.34], foreL: [-0.88, 0, 0],
+          armR: [0.34, 0.18, -0.34], foreR: [-0.48, 0, 0],
+        },
+        bladeAim: [-0.42, -0.78, 0.14],
+      }, p);
+      p.yaw = hr.yaw;
+      return;
+    }
+
+    // C2) Beat 1 Miss: exact shoulder-impact hitstop -> blasted sideways 1.6m -> crisp tumble roll -> upright before 3.90!
+    if (hr.action === 'miss_hitstop') {
+      this.heroFootLock.reset();
+      const u = hr.actionU;
+      // Sharp impact recoil on right shoulder: torso jolts sideways (-Z roll), head snaps away from shaft!
+      resolvePoseInput(hero, {
+        ground: {
+          hipDrop: 0.14,
+          hipZ: -0.04,
+          footLZ: 0.24,
+          footRZ: -0.24,
+          splayL: 0.16,
+          splayR: -0.16,
+        },
+        bodyRot: [-0.10, 0, -0.34 - u * 0.08],
+        rot: {
+          hips: [-0.12, -0.26, -0.16],
+          spine: [-0.22, -0.34, -0.28],
+          chest: [-0.18, -0.26, -0.22],
+          neck: [0.22, 0.30, 0.18],
+          head: [0.30, 0.38, 0.24],
+          armL: [-0.95, 0.42, 0.62], foreL: [-0.55, 0, 0],
+          armR: [-0.72, -0.38, -0.58], foreR: [-0.65, 0, 0],
+        },
+        bladeAim: [-0.20, -1.10, 0.35],
+      }, p);
+      p.yaw = hr.yaw;
+      return;
+    }
     if (hr.action === 'miss_roll') {
       this.heroFootLock.reset();
       const u = hr.actionU;
-      const rollK = Math.sin(clamp01(u / 0.78) * Math.PI);
-      resolvePoseInput(hero, {
-        hipOff: [0, -lerp(0.10, 0.38, rollK), 0],
-        bodyRot: [lerp(0, Math.PI * 1.1, clamp01(u / 0.68)) * (u < 0.68 ? 1 : 0), 0, -0.22 * rollK],
-        rot: {
-          hips: [0.22 * rollK, 0, 0],
-          spine: [0.42 * rollK, 0.18 * rollK, 0],
-          chest: [0.28 * rollK, 0, 0],
-          legL: [-1.10 * rollK - 0.25, 0, 0.14], shinL: [1.55 * rollK + 0.35, 0, 0],
-          legR: [-0.85 * rollK + 0.20, 0, -0.14], shinR: [1.45 * rollK + 0.30, 0, 0],
-          armL: [-0.80, 0.22, 0.36], foreL: [-0.95, 0, 0],
-          armR: [-0.65, -0.22, -0.36], foreR: [-0.85, 0, 0],
-        },
-      }, p);
+      // 0..0.72: blasted sideways in athletic horizontal tumble cleanly ABOVE flagstones (zero floor clip!); 0.72..1.00: springs upright!
+      if (u < 0.72) {
+        const ru = clamp01(u / 0.72);
+        const tuckK = Math.sin(ru * Math.PI);
+        // Controlled sideways stagger-roll (banked <= 75 deg so hat/head NEVER dip under floor!)
+        const rollBank = -lerp(0.45, 1.18, tuckK);
+        resolvePoseInput(hero, {
+          bodyPos: [0, 0.24 * tuckK, 0],
+          hipOff: [0, -0.14 * tuckK, 0],
+          bodyRot: [0.32 * tuckK, -0.45 * tuckK, rollBank],
+          rot: {
+            hips: [0.22 * tuckK, -0.25 * tuckK, 0],
+            spine: [0.34 * tuckK, -0.18 * tuckK, -0.20 * tuckK],
+            chest: [0.22 * tuckK, -0.12 * tuckK, -0.14 * tuckK],
+            neck: [0.16 * tuckK, 0.24 * tuckK, 0],
+            head: [0.20 * tuckK, 0.28 * tuckK, 0],
+            legL: [-1.15 * tuckK - 0.24, 0, 0.18], shinL: [1.65 * tuckK + 0.36, 0, 0],
+            legR: [-0.75 * tuckK + 0.20, 0, -0.18], shinR: [1.45 * tuckK + 0.32, 0, 0],
+            armL: [-0.82, 0.28, 0.46], foreL: [-0.88, 0, 0],
+            armR: [-0.64, -0.28, -0.46], foreR: [-0.78, 0, 0],
+          },
+          bladeAim: [-0.28, -0.95, 0.24],
+        }, p);
+      } else {
+        const su = smooth(clamp01((u - 0.72) / 0.28));
+        resolvePoseInput(hero, {
+          ground: {
+            hipDrop: lerp(0.24, 0.095, su),
+            hipZ: 0.02,
+            footLZ: 0.26,
+            footRZ: -0.24,
+            splayL: 0.14,
+            splayR: -0.14,
+          },
+          rot: {
+            hips: [lerp(0.14, 0.05, su), 0, 0],
+            spine: [lerp(0.26, 0.10, su), 0, 0],
+            chest: [lerp(0.14, 0.06, su), 0, 0],
+            neck: [-0.10, 0, 0],
+            head: [-0.12, 0, 0],
+            armL: [-0.52, 0.24, 0.28], foreL: [-0.84, 0, 0],
+            armR: [-0.36, 0.18, -0.30], foreR: [-0.62, 0, 0],
+          },
+          bladeAim: [-0.32, 0.24, 0.08],
+        }, p);
+      }
       p.yaw = hr.yaw;
       return;
     }
@@ -1289,11 +1512,20 @@ export class TempleFastFight {
       spinePitch = 0.28;
       hipDrop = 0.20;
     } else if (br.action === 'neck_sweep') {
-      // Clear 0.35s windup (u: 0..0.42), explosive horizontal sweep across u: 0.42..0.64!
-      const wU = smooth(clamp01(br.actionU / 0.40));
-      const swU = Math.pow(clamp01((br.actionU - 0.40) / 0.26), 2.1);
-      spineYaw = br.actionU < 0.40 ? lerp(0.10, -0.74, wU) : lerp(-0.74, 0.72, swU);
-      spinePitch = 0.14;
+      // Clear 0.55s unoccluded windup (2.60..3.15), blazing horizontal sweep (3.15..3.46), rapid <= 0.18s retract into thrust!
+      if (t < 3.15) {
+        const wU = smooth(clamp01((t - 2.60) / 0.55));
+        spineYaw = lerp(0.18, -0.82, wU);
+        spinePitch = 0.14;
+      } else if (t < 3.46) {
+        const swU = Math.pow(clamp01((t - 3.15) / 0.31), 2.1);
+        spineYaw = lerp(-0.82, 0.72, swU);
+        spinePitch = 0.16;
+      } else {
+        const recU = smooth(clamp01((t - 3.46) / 0.18));
+        spineYaw = lerp(0.72, -0.18, recU);
+        spinePitch = 0.14;
+      }
       hipDrop = 0.12;
     } else if (br.action === 'summon_pillar') {
       const upU = smooth(clamp01(br.actionU / 0.45));
@@ -1351,7 +1583,8 @@ export class TempleFastFight {
     t: number,
     realT: number,
     inHitstop: boolean,
-    beat1Missed: boolean,
+    beat1State: Beat1State,
+    beat1EventT: number,
     instant: boolean,
     cbs?: FastFightCallbacks,
   ): [number, number, number] | null {
@@ -1402,15 +1635,12 @@ export class TempleFastFight {
       }
 
       // During contact & hitstop, snap Boss halberd clash point directly onto Hero's ACTUAL world mid-blade!
-      const bossTgt = (t >= clash.tContact - 0.012 && t <= clash.tContact + clash.hitstop + 0.012)
+      const isContactFrame = t >= clash.tContact - 0.012 && t <= clash.tContact + clash.hitstop + 0.012;
+      const bossTgt = isContactFrame
         ? getWeaponAnchorWorld(hero, WEAPON_ANCHORS.liubaiBladeMid, new THREE.Vector3())
         : stageBoss.pt;
 
-      placeWeaponPointAtWorld(boss, WEAPON_ANCHORS.shileiHalberdClash, bossTgt, stageBoss.axis, {
-        elbowPoleWorld: bossPoleR,
-        upHintWorld: up,
-      });
-      lockBossShaft(boss, bossPoleL, 0.40);
+      placeBossHalberdTwoHand(boss, bossTgt, stageBoss.axis, bossPoleR, bossPoleL, up, 0.40, isContactFrame);
 
       // Fire clash sparks & cloud lightning flash ONCE at contact!
       const bit = 1 << clash.id;
@@ -1434,27 +1664,26 @@ export class TempleFastFight {
     const scale = boss.root.scale.x || 1.0;
 
     if (br.action === 'sprint_slam' || br.action === 'ground_slam') {
-      // Row 1 (0.00..0.48): Raises halberd high behind head while charging -> smashes flagstones right next to Hero's original spot!
-      const slamPt = new THREE.Vector3(-0.92, 0.10, 2.15);
+      // Row 1 (0.00..0.48): Raises halberd high behind head while charging -> smashes flagstones right where Hero stood!
+      const slamPt = new THREE.Vector3(-0.60, 0.10, 1.85);
       let tgt: THREE.Vector3;
       let axis: THREE.Vector3;
       if (br.action === 'sprint_slam') {
         const u = smooth(br.actionU);
-        tgt = new THREE.Vector3(bPos.x - 0.25, lerp(2.15, 2.85, u), bPos.z - 0.15);
+        tgt = new THREE.Vector3(bPos.x - 0.25, lerp(2.15, 2.75, u), bPos.z - 0.15);
         axis = new THREE.Vector3(-0.35, lerp(0.85, 0.94, u), 0.25).normalize();
       } else {
         // Explosive 3-frame downward chop (u: 0..0.45), holds impact in cracked stone (0.45..1.0)!
         const dropU = Math.pow(clamp01(br.actionU / 0.44), 2.4);
-        const startPt = new THREE.Vector3(bPos.x - 0.25, 2.85, bPos.z - 0.15);
+        const startPt = new THREE.Vector3(bPos.x - 0.25, 2.75, bPos.z - 0.15);
         tgt = startPt.lerp(slamPt, dropU);
-        axis = new THREE.Vector3(-0.35, 0.94, 0.25).lerp(new THREE.Vector3(-0.55, -0.76, 0.48), dropU).normalize();
+        axis = new THREE.Vector3(-0.35, 0.94, 0.25).lerp(new THREE.Vector3(-0.68, -0.68, 0.26), dropU).normalize();
         if (!instant && br.actionU >= 0.42 && !(this.firedEventMask & 1)) {
           this.firedEventMask |= 1;
           cbs?.onGroundSlam?.(slamPt.clone());
         }
       }
-      placeWeaponPointAtWorld(boss, WEAPON_ANCHORS.shileiHalberdClash, tgt, axis, { elbowPoleWorld: bossPoleR, upHintWorld: up });
-      lockBossShaft(boss, bossPoleL, 0.38);
+      placeBossHalberdTwoHand(boss, tgt, axis, bossPoleR, bossPoleL, up, 0.38, false);
       return null;
     }
 
@@ -1467,8 +1696,7 @@ export class TempleFastFight {
       const dir = fwd.clone().multiplyScalar(-Math.cos(sweepAng)).addScaledVector(right, -Math.sin(sweepAng));
       const axis = new THREE.Vector3(dir.x, -0.22, dir.z).normalize();
       const tgt = new THREE.Vector3(bPos.x + dir.x * 1.45, 0.34, bPos.z + dir.z * 1.45);
-      placeWeaponPointAtWorld(boss, WEAPON_ANCHORS.shileiHalberdClash, tgt, axis, { elbowPoleWorld: bossPoleR, upHintWorld: up });
-      lockBossShaft(boss, bossPoleL, 0.40);
+      placeBossHalberdTwoHand(boss, tgt, axis, bossPoleR, bossPoleL, up, 0.40, false);
       if (!instant && u >= 0.48 && !(this.firedEventMask & 2)) {
         this.firedEventMask |= 2;
         cbs?.onLowSweepCrack?.(tgt.clone());
@@ -1480,24 +1708,53 @@ export class TempleFastFight {
       // Row 4 (1.52..2.00): Plants halberd shaft vertically into flagstones to steady himself during hall-split tremor!
       const tgt = new THREE.Vector3(bPos.x - fwd.x * 0.55 - right.x * 0.35, 1.35, bPos.z - fwd.z * 0.55 - right.z * 0.35);
       const axis = new THREE.Vector3(-fwd.x * 0.15, 0.98, -fwd.z * 0.15).normalize();
-      placeWeaponPointAtWorld(boss, WEAPON_ANCHORS.shileiHalberdClash, tgt, axis, { elbowPoleWorld: bossPoleR, upHintWorld: fwd });
-      lockBossShaft(boss, bossPoleL, 0.36);
+      placeBossHalberdTwoHand(boss, tgt, axis, bossPoleR, bossPoleL, fwd, 0.36, false);
       return null;
     }
 
     if (br.action === 'neck_sweep') {
-      // Row 6 & Beat 1 (2.80..3.62): Clear 0.35s windup -> blazing neck-high horizontal sweep right over Hero's slide!
-      const u = br.actionU;
-      const sweepAng = u < 0.40
-        ? lerp(-0.6, -1.55, smooth(u / 0.40))
-        : lerp(-1.55, 1.55, Math.pow(clamp01((u - 0.40) / 0.30), 2.2));
-      const dir = fwd.clone().multiplyScalar(-Math.cos(sweepAng)).addScaledVector(right, -Math.sin(sweepAng));
-      const axis = new THREE.Vector3(dir.x, 0.04, dir.z).normalize();
-      const tgt = new THREE.Vector3(bPos.x + dir.x * 1.48, 1.48, bPos.z + dir.z * 1.48);
-      placeWeaponPointAtWorld(boss, WEAPON_ANCHORS.shileiHalberdClash, tgt, axis, { elbowPoleWorld: bossPoleR, upHintWorld: up });
-      lockBossShaft(boss, bossPoleL, 0.40);
-      // Fire Hero waist-slash spark as she slides underneath at t ~ 3.36 (Hit path only!)
-      if (!instant && !beat1Missed && t >= 3.34 && !(this.firedEventMask & 4)) {
+      // Row 6 & Beat 1 (2.60..3.66):
+      //   - 2.60..3.15 (0.55s >= 0.30s): Full unoccluded telegraph pulling halberd far back behind his right shoulder!
+      //   - 3.15..3.46: Blazing neck-high horizontal sweep across Hero's path!
+      //   - On MISS hitstop (hr.action === 'miss_hitstop'): halberd shaft LOCKED directly on Hero's shoulder + sparks/dust!
+      //   - 3.46..3.66 (<= 0.20s): Rapid retract & pivot into backhand thrust (NO >=0.3s frozen follow-through)!
+      if (hr.action === 'miss_hitstop') {
+        hero.root.updateMatrixWorld(true);
+        const shPt = (hero.bones.armR ?? hero.bones.chest ?? hero.body).getWorldPosition(new THREE.Vector3());
+        const axis = shPt.clone().sub(new THREE.Vector3(bPos.x, shPt.y, bPos.z)).normalize();
+        placeBossHalberdTwoHand(boss, shPt, axis, bossPoleR, bossPoleL, up, 0.40, true);
+        if (!instant && !(this.firedEventMask & 8)) {
+          this.firedEventMask |= 8;
+          cbs?.onBeat1MissImpact?.(shPt.clone());
+        }
+        return null;
+      }
+      let tgt: THREE.Vector3;
+      let axis: THREE.Vector3;
+      if (t < 3.15) {
+        const wU = smooth(clamp01((t - 2.60) / 0.55));
+        const sweepAng = lerp(-0.55, -1.62, wU);
+        const dir = fwd.clone().multiplyScalar(-Math.cos(sweepAng)).addScaledVector(right, -Math.sin(sweepAng));
+        axis = new THREE.Vector3(dir.x, 0.08, dir.z).normalize();
+        tgt = new THREE.Vector3(bPos.x + dir.x * 1.48, 1.50, bPos.z + dir.z * 1.48);
+      } else if (t < 3.46) {
+        const swU = Math.pow(clamp01((t - 3.15) / 0.31), 2.1);
+        const sweepAng = lerp(-1.62, 1.48, swU);
+        const dir = fwd.clone().multiplyScalar(-Math.cos(sweepAng)).addScaledVector(right, -Math.sin(sweepAng));
+        axis = new THREE.Vector3(dir.x, 0.02, dir.z).normalize();
+        tgt = new THREE.Vector3(bPos.x + dir.x * 1.48, 1.46, bPos.z + dir.z * 1.48);
+      } else {
+        // Rapid retract back to ready thrust coil (<= 0.20s!)
+        const recU = smooth(clamp01((t - Math.max(3.46, beat1EventT + 0.06)) / 0.16));
+        const endDir = fwd.clone().multiplyScalar(-Math.cos(1.48)).addScaledVector(right, -Math.sin(1.48));
+        const endPt = new THREE.Vector3(bPos.x + endDir.x * 1.45, 1.44, bPos.z + endDir.z * 1.45);
+        const readyPt = new THREE.Vector3(bPos.x - fwd.x * 0.72 - right.x * 0.38, 1.38, bPos.z - fwd.z * 0.72 - right.z * 0.38);
+        tgt = endPt.lerp(readyPt, recU);
+        axis = new THREE.Vector3(endDir.x, 0.02, endDir.z).lerp(new THREE.Vector3(-fwd.x * 0.90, 0.12, -fwd.z * 0.90), recU).normalize();
+      }
+      placeBossHalberdTwoHand(boss, tgt, axis, bossPoleR, bossPoleL, up, 0.40, false);
+      // Fire Hero waist-slash spark as she slides underneath at t ~ 3.34 (Hit path only!)
+      if (!instant && beat1State === 'hit' && t >= 3.34 && !(this.firedEventMask & 4)) {
         this.firedEventMask |= 4;
         cbs?.onSlideSlash?.(new THREE.Vector3(bPos.x, 0.92, bPos.z));
       }
@@ -1505,31 +1762,31 @@ export class TempleFastFight {
     }
 
     if (br.action === 'rack_summon_slash') {
-      // Row 10 (6.15..6.45): Brief sky raise (0..0.45) -> quick slashing cut at charging Hero (0.45..1.0)!
+      // Row 10 (6.15..6.45): Brief sky raise (0..0.42) -> quick slashing cut at charging Hero (0.42..1.0)!
       const u = br.actionU;
+      let tgt: THREE.Vector3;
+      let axis: THREE.Vector3;
       if (u < 0.42) {
         const upU = smooth(u / 0.42);
-        const tgt = new THREE.Vector3(bPos.x + 0.15, lerp(1.90, 2.75, upU), bPos.z - 0.10);
-        const axis = new THREE.Vector3(0.25, 0.96, -0.10).normalize();
-        placeWeaponPointAtWorld(boss, WEAPON_ANCHORS.shileiHalberdClash, tgt, axis, { elbowPoleWorld: bossPoleR, upHintWorld: up });
+        tgt = new THREE.Vector3(bPos.x + 0.15, lerp(1.90, 2.70, upU), bPos.z - 0.10);
+        axis = new THREE.Vector3(0.25, 0.96, -0.10).normalize();
       } else {
         const swU = Math.pow(clamp01((u - 0.42) / 0.48), 2.1);
         const ang = lerp(-1.15, 1.25, swU);
         const dir = fwd.clone().multiplyScalar(-Math.cos(ang)).addScaledVector(right, -Math.sin(ang));
-        const tgt = new THREE.Vector3(bPos.x + dir.x * 1.42, 1.56, bPos.z + dir.z * 1.42);
-        placeWeaponPointAtWorld(boss, WEAPON_ANCHORS.shileiHalberdClash, tgt, new THREE.Vector3(dir.x, -0.05, dir.z).normalize(), { elbowPoleWorld: bossPoleR, upHintWorld: up });
+        tgt = new THREE.Vector3(bPos.x + dir.x * 1.42, 1.56, bPos.z + dir.z * 1.42);
+        axis = new THREE.Vector3(dir.x, -0.05, dir.z).normalize();
       }
-      lockBossShaft(boss, bossPoleL, 0.38);
+      placeBossHalberdTwoHand(boss, tgt, axis, bossPoleR, bossPoleL, up, 0.38, false);
       return null;
     }
 
     if (br.action === 'summon_pillar') {
       // Row 14 (10.56..11.20): Raises halberd overhead summoning descending lightning pillar!
       const u = smooth(clamp01(br.actionU / 0.45));
-      const tgt = new THREE.Vector3(bPos.x - fwd.x * 0.25, lerp(1.95, 2.82, u), bPos.z - fwd.z * 0.25);
+      const tgt = new THREE.Vector3(bPos.x - fwd.x * 0.25, lerp(1.95, 2.75, u), bPos.z - fwd.z * 0.25);
       const axis = new THREE.Vector3(-fwd.x * 0.22, 0.97, -fwd.z * 0.22).normalize();
-      placeWeaponPointAtWorld(boss, WEAPON_ANCHORS.shileiHalberdClash, tgt, axis, { elbowPoleWorld: bossPoleR, upHintWorld: up });
-      lockBossShaft(boss, bossPoleL, 0.36);
+      placeBossHalberdTwoHand(boss, tgt, axis, bossPoleR, bossPoleL, up, 0.36, false);
       return null;
     }
 
@@ -1543,8 +1800,7 @@ export class TempleFastFight {
       bPos.z + fwd.z * carryFwd + right.z * 0.42,
     );
     const axis = new THREE.Vector3(-fwd.x * 0.76 + right.x * 0.38, 0.32 + bob, -fwd.z * 0.76 + right.z * 0.38).normalize();
-    placeWeaponPointAtWorld(boss, WEAPON_ANCHORS.shileiHalberdClash, tgt, axis, { elbowPoleWorld: bossPoleR, upHintWorld: up });
-    lockBossShaft(boss, bossPoleL, 0.42);
+    placeBossHalberdTwoHand(boss, tgt, axis, bossPoleR, bossPoleL, up, 0.42, false);
     void scale;
     return null;
   }
@@ -1628,9 +1884,9 @@ export class TempleFastFight {
         followPt = rootPos.clone().addScaledVector(fwd, -0.35).addScaledVector(right, 0.95).addScaledVector(up, 1.48);
         followAxis = right.clone().multiplyScalar(0.90).addScaledVector(fwd, -0.25).addScaledVector(up, 0.12).normalize();
       } else if (s === 'thrust') {
-        // Pull halberd back behind right flank, then spear straight forward to clashPt!
-        windPt = rootPos.clone().addScaledVector(fwd, 0.25).addScaledVector(right, -0.52).addScaledVector(up, 1.32);
-        windAxis = fwd.clone().multiplyScalar(-0.92).addScaledVector(right, 0.24).addScaledVector(up, 0.06).normalize();
+        // Coil halberd two-handed in front of chest/right flank (clash point ahead of torso so BOTH hands grip shaft cleanly!), then spear straight forward!
+        windPt = rootPos.clone().addScaledVector(fwd, -0.78).addScaledVector(right, -0.24).addScaledVector(up, 1.34);
+        windAxis = fwd.clone().multiplyScalar(-0.92).addScaledVector(right, 0.22).addScaledVector(up, 0.06).normalize();
         contactAxis = fwd.clone().multiplyScalar(-0.94).addScaledVector(right, 0.18).addScaledVector(up, 0.04).normalize();
         followPt = clashPt.clone().addScaledVector(fwd, 0.22).addScaledVector(up, 0.28);
         followAxis = fwd.clone().multiplyScalar(-0.82).addScaledVector(up, 0.52).normalize();

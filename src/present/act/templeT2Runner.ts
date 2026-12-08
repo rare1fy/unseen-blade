@@ -59,7 +59,7 @@ import { audio } from '../../audio/audio';
 import { saySetpieceVoice } from '../../audio/voice';
 import { TUNE } from './tune';
 import { TempleBeat4Choreo, getTempleBeat4ClashPoint, B4_START, B4_CONTACT, B4_CLASH_END } from './templeBeat4Choreo';
-import { TempleFastFight, type FastFightFrameInfo } from './templeFastFight';
+import { TempleFastFight, type Beat1State, type FastFightFrameInfo } from './templeFastFight';
 import { WEAPON_ANCHORS, getWeaponAnchorWorld, measureFightGateFrame, type FightGateFrameSample } from './fightChoreo';
 
 export type TempleBranchChoice = 'left' | 'right';
@@ -995,7 +995,8 @@ export class TempleT2Runner {
   private bossWork: CinePose = createZeroPose();
   private beat4 = new TempleBeat4Choreo();
   private fastFight = new TempleFastFight();
-  private beat1Missed = false;
+  private beat1State: Beat1State = 'pending';
+  private beat1EventT = 3.09;
   private lastFastInfo: FastFightFrameInfo | null = null;
   private savedBloomThreshold: number | null = null;
 
@@ -1549,9 +1550,9 @@ export class TempleT2Runner {
 
   private resolveShotId(t: number): number {
     if (t < T_LIFTOFF) return 0;      // 0.0..2.0s: Low behind Hero's left shoulder, both + burning hall in frame
-    if (t < 2.98) return 1;           // 2.0..2.98s: Outside SW rim, hall roof sinks frame-by-frame out of frame
-    if (t < 3.78) return 11;          // 2.98..3.78s: Waist-high front-3/4 Beat 1 Duck (shows body, blindfold & beam overhead!)
-    if (t < T_SHOT3_START) return 12; // 3.78..4.50s: Wide separation framing (4.0..4.6s clear separation!)
+    if (t < 2.96) return 1;           // 2.0..2.96s: Outside SW rim, hall roof sinks frame-by-frame out of frame
+    if (t < 3.78) return 11;          // 2.96..3.78s: Waist-high front-3/4 Beat 1 Slide/Miss close-up
+    if (t < T_SHOT3_START) return 12; // 3.78..4.50s: Wide separation framing (Clash #4)
     if (t < T_SHOT3_CLOSE) return 2;  // 4.5..6.15s: Unobstructed North Promontory downward height shot 1
     if (t < T_SHOT3_WIDE2) return 3;  // 6.15..7.55s: Close-up Beat 2 (飞镖 ×3) on Hero + 3 bells + recoiling Shi Lei
     if (t < T_CLOUD_ENTER) return 4;  // 7.55..8.50s: Unobstructed North Promontory downward height shot 2 (>2x higher & hazier!)
@@ -1563,30 +1564,30 @@ export class TempleT2Runner {
   private evalChaseCamFrame(t: number): { base: [number, number, number]; look: [number, number, number]; fov: number } {
     const sk = this.slowCamK;
 
-    // Shot 0 (0.00..2.00s): Behind Hero's left shoulder looking North toward burning Main Hall — both close-quarters fighters + burning hall cleanly framed!
+    // Shot 0 (0.00..2.00s): South-SW looking North toward burning Main Hall (~22 deg orbit <= 30 deg), lateral Left/Right combat!
     if (t < T_LIFTOFF) {
       const u = smooth(t / T_LIFTOFF);
       return {
-        base: [lerp(-4.35, -4.55, u), lerp(1.52, 1.56, u), lerp(5.95, 6.25, u)],
-        look: [lerp(-0.55, -0.65, u), lerp(1.38, 1.55, u), lerp(0.50, -1.80, u)],
-        fov: lerp(50, 52, u),
+        base: [lerp(-1.95, -2.10, u), lerp(1.52, 1.56, u), lerp(6.35, 6.55, u)],
+        look: [lerp(-0.15, -0.25, u), lerp(1.36, 1.50, u), lerp(0.40, -1.80, u)],
+        fov: lerp(49, 51, u),
       };
     }
 
-    // Shot 1A (2.00..2.98s): Outside SW rim, burning hall roof sinks frame-by-frame while Hero sprints in & clashes #3!
-    if (t < 2.98) {
-      const u = smooth((t - T_LIFTOFF) / (2.98 - T_LIFTOFF));
+    // Shot 1A (2.00..2.96s): Outside SSW rim (~22 deg orbit <= 30 deg), burning hall roof sinks behind lateral Clash #3 & unoccluded sweep windup!
+    if (t < 2.96) {
+      const u = smooth((t - T_LIFTOFF) / (2.96 - T_LIFTOFF));
       return {
-        base: [lerp(-5.15, -4.65, u), lerp(1.52, 1.44, u), lerp(6.15, 5.55, u)],
-        look: [lerp(-0.15, 0.15, u), lerp(1.36, 1.15, u), lerp(-2.20, -3.60, u)],
-        fov: lerp(49, 48, u) - sk * 1.2,
+        base: [lerp(-2.10, -1.60, u), lerp(1.50, 1.44, u), lerp(5.45, 5.05, u)],
+        look: [lerp(-0.20, -0.15, u), lerp(1.30, 1.18, u), lerp(-1.80, -3.10, u)],
+        fov: lerp(48, 47, u) - sk * 1.2,
       };
     }
 
-    // Shot 1B (2.98..3.78s): South waist-high front-3/4 close-up looking NORTH toward sinking Main Hall — Hero slides visibly IN FRONT of Shi Lei while his halberd sweeps over her head!
+    // Shot 1B (2.96..3.78s): South waist-high front-3/4 close-up looking NORTH toward sinking Main Hall
     if (t < 3.78) {
-      const u = smooth((t - 2.98) / 0.80);
-      const missShiftX = this.beat1Missed ? -0.65 * smooth(clamp01((t - 3.22) / 0.35)) : 0;
+      const u = smooth((t - 2.96) / 0.82);
+      const missShiftX = this.beat1State === 'miss' ? -1.05 * smooth(clamp01((t - this.beat1EventT) / 0.28)) : 0;
       return {
         base: [lerp(0.10, 0.70, u) + missShiftX, lerp(1.18, 1.15, u), lerp(4.10, 3.65, u)],
         look: [lerp(0.15, 0.78, u) + missShiftX, lerp(1.18, 1.18, u), lerp(-1.20, -1.60, u)],
@@ -1594,44 +1595,47 @@ export class TempleT2Runner {
       };
     }
 
-    // Shot 1C (3.78..4.50s): Wide separation framing catching Clash #4 side-by-side (Hero right, Shi Lei left-center — ZERO occlusion!)
+    // Shot 1C (3.78..4.50s): Wide separation framing catching Clash #4 side-by-side (approved 9e0d9d3 Hit framing untouched!)
     if (t < T_SHOT3_START) {
       const u = smooth((t - 3.78) / (T_SHOT3_START - 3.78));
+      const missLookX = this.beat1State === 'miss' ? -1.25 : 0;
       return {
         base: [lerp(-2.85, -2.60, u), lerp(1.52, 1.48, u), lerp(5.15, 5.05, u)],
-        look: [lerp(0.95, 1.05, u), lerp(1.26, 1.22, u), lerp(-1.05, -1.20, u)],
+        look: [lerp(0.95, 1.05, u) + missLookX, lerp(1.26, 1.22, u), lerp(-1.05, -1.20, u)],
         fov: lerp(51, 51, u),
       };
     }
 
-    // Shot 2 (4.50..6.15s): UNOBSTRUCTED NORTH PROMONTORY HEIGHT SHOT 1 (~24m altitude, ZERO props between camera & either fighter!)
-    //   Generous headroom (>=6% below letterbox for BOTH heads) + uprooted earthen underside & crooked roots + open valley wrapped around temple hill!
+    // Shot 2 (4.50..6.15s): NORTH PROMONTORY HEIGHT SHOT 1 — pushed forward along exact same cliff sightline (~0.6 deg delta!),
+    //   tracking fighters laterally across East cliff rim (~36-40% screen height >= 28%, >= 12% headroom, >= 42% shrinking world below!).
     if (t < T_SHOT3_CLOSE) {
       const u = smooth((t - T_SHOT3_START) / (T_SHOT3_CLOSE - T_SHOT3_START));
       return {
-        base: [lerp(11.3, 11.5, u), lerp(3.55, 3.65, u), lerp(-19.7, -19.9, u)],
-        look: [lerp(-4.3, -4.4, u), lerp(-2.65, -2.95, u), lerp(-16.4, -16.4, u)],
-        fov: lerp(62, 62, u),
+        base: [lerp(7.90, 4.90, u), lerp(2.58, 2.70, u), lerp(-14.95, -14.35, u)],
+        look: [lerp(-1.10, -4.10, u), lerp(-0.46, -0.56, u), lerp(-12.95, -12.35, u)],
+        fov: 53.0,
       };
     }
 
-    // Shot 3 (6.15..7.55s): Close-up Beat 2 (飞镖 ×3) — tracks Hero running nonstop past 3 bells while Shi Lei staggers back step-by-step!
+    // Shot 3 (6.15..7.55s): Close-up Beat 2 (飞镖 ×3) — ~28 deg orbit <= 30 deg looking East at 3 bells;
+    //   Hero sprints RIGHT->LEFT across foreground while Shi Lei staggers 3 bold steps further LEFT (ZERO occlusion!).
     if (t < T_SHOT3_WIDE2) {
       const u = smooth((t - T_SHOT3_CLOSE) / (T_SHOT3_WIDE2 - T_SHOT3_CLOSE));
       return {
-        base: [lerp(-2.25, -2.15, u), lerp(1.76, 1.68, u), lerp(0.85, -4.10, u)],
-        look: [lerp(2.85, 2.95, u), lerp(1.32, 1.26, u), lerp(-3.10, -7.20, u)],
-        fov: lerp(47, 46, u) - sk * 1.2,
+        base: [lerp(-3.45, -3.65, u), lerp(1.68, 1.62, u), lerp(-0.65, -6.15, u)],
+        look: [lerp(3.60, 3.60, u), lerp(1.28, 1.24, u), lerp(-1.50, -7.00, u)],
+        fov: 50.0 - sk * 1.2,
       };
     }
 
-    // Shot 4 (7.55..8.50s): UNOBSTRUCTED NORTH PROMONTORY HEIGHT SHOT 2 (~58..64m altitude -> >2.3x higher, generous headroom >=6% below letterbox!)
+    // Shot 4 (7.55..8.50s): NORTH PROMONTORY HEIGHT SHOT 2 — pushed forward along exact same cliff sightline (~0.4 deg delta!),
+    //   keeping both fighters ~34-38% screen height (>= 28%), >= 12% headroom, >= 18% separated, >= 42% shrinking world below!
     if (t < T_CLOUD_ENTER) {
       const u = smooth((t - T_SHOT3_WIDE2) / (T_CLOUD_ENTER - T_SHOT3_WIDE2));
       return {
-        base: [lerp(11.5, 11.7, u), lerp(3.65, 3.75, u), lerp(-19.9, -20.1, u)],
-        look: [lerp(-4.4, -4.5, u), lerp(-2.95, -3.20, u), lerp(-16.4, -16.4, u)],
-        fov: lerp(63, 63, u),
+        base: [lerp(7.55, 5.85, u), lerp(2.60, 2.68, u), lerp(-14.90, -14.55, u)],
+        look: [lerp(-1.45, -3.15, u), lerp(-0.50, -0.58, u), lerp(-12.90, -12.55, u)],
+        fov: 52.0,
       };
     }
 
@@ -1708,11 +1712,11 @@ export class TempleT2Runner {
       { t: 0.00, cut: true, base: cb, look: cl, fov: 46, lens: { focusBox: focusHeroBox, aperture: 0.20, bgScale: 0.16, exposure: 1.0, halation: 0.14, grain: 0.08, vignette: 0.14, speedBlur: 0, letterbox: 0.5 } },
       { t: 0.35, base: cb, look: cl, fov: 47, lens: { focusBox: focusHeroBox, aperture: 0.22, bgScale: 0.18, exposure: 1.0, halation: 0.14, grain: 0.08, vignette: 0.14, speedBlur: 0.0, letterbox: 1.0 } },
       { t: T_LIFTOFF, cut: true, base: cb, look: cl, fov: 47, lens: { focusBox: focusHeroBox, aperture: 0.18, bgScale: 0.14, exposure: 1.0, halation: 0.14, grain: 0.08, vignette: 0.14, speedBlur: 0.04, letterbox: 1.0 } },
-      { t: 2.98, cut: true, base: cb, look: cl, fov: 48, lens: { focusBox: focusHeroBox, aperture: 0.20, bgScale: 0.14, exposure: 1.0, halation: 0.14, grain: 0.08, vignette: 0.14, speedBlur: 0.04, letterbox: 1.0 } },
-      { t: 3.78, cut: true, base: cb, look: cl, fov: 47, lens: { focusBox: focusHeroBox, aperture: 0.18, bgScale: 0.14, exposure: 1.0, halation: 0.14, grain: 0.08, vignette: 0.14, speedBlur: 0.04, letterbox: 1.0 } },
-      { t: T_SHOT3_START, cut: true, base: cb, look: cl, fov: 60, lens: { focusBox: focusAltarBox, aperture: 0.10, bgScale: 0.08, exposure: 1.0, halation: 0.12, grain: 0.08, vignette: 0.12, speedBlur: 0.04, letterbox: 1.0 } },
-      { t: T_SHOT3_CLOSE, cut: true, base: cb, look: cl, fov: 44, lens: { focusBox: focusHeroBox, aperture: 0.22, bgScale: 0.16, exposure: 1.0, halation: 0.14, grain: 0.08, vignette: 0.14, speedBlur: 0.04, letterbox: 1.0 } },
-      { t: T_SHOT3_WIDE2, cut: true, base: cb, look: cl, fov: 61, lens: { focusBox: focusAltarBox, aperture: 0.10, bgScale: 0.08, exposure: 1.0, halation: 0.12, grain: 0.08, vignette: 0.12, speedBlur: 0.06, letterbox: 1.0 } },
+      { t: 2.96, cut: true, base: cb, look: cl, fov: 49, lens: { focusBox: focusHeroBox, aperture: 0.20, bgScale: 0.14, exposure: 1.0, halation: 0.14, grain: 0.08, vignette: 0.14, speedBlur: 0.04, letterbox: 1.0 } },
+      { t: 3.78, cut: true, base: cb, look: cl, fov: 51, lens: { focusBox: focusHeroBox, aperture: 0.18, bgScale: 0.14, exposure: 1.0, halation: 0.14, grain: 0.08, vignette: 0.14, speedBlur: 0.04, letterbox: 1.0 } },
+      { t: T_SHOT3_START, cut: true, base: cb, look: cl, fov: 52, lens: { focusBox: focusAltarBox, aperture: 0.10, bgScale: 0.08, exposure: 1.0, halation: 0.12, grain: 0.08, vignette: 0.12, speedBlur: 0.04, letterbox: 1.0 } },
+      { t: T_SHOT3_CLOSE, cut: true, base: cb, look: cl, fov: 50, lens: { focusBox: focusHeroBox, aperture: 0.22, bgScale: 0.16, exposure: 1.0, halation: 0.14, grain: 0.08, vignette: 0.14, speedBlur: 0.04, letterbox: 1.0 } },
+      { t: T_SHOT3_WIDE2, cut: true, base: cb, look: cl, fov: 50, lens: { focusBox: focusAltarBox, aperture: 0.10, bgScale: 0.08, exposure: 1.0, halation: 0.12, grain: 0.08, vignette: 0.12, speedBlur: 0.06, letterbox: 1.0 } },
       { t: T_CLOUD_ENTER, cut: true, base: cb, look: cl, fov: 50, lens: { focusBox: focusHeroBox, aperture: 0.18, bgScale: 0.14, exposure: 1.0, halation: 0.16, grain: 0.10, vignette: 0.16, speedBlur: 0.08, letterbox: 1.0 } },
       { t: T_CLOUD_EXIT, cut: true, base: cb, look: cl, fov: 46, lens: { focusBox: focusAltarBox, aperture: 0.16, bgScale: 0.12, exposure: 1.0, halation: 0.0, grain: 0.08, vignette: 0.14, speedBlur: 0.02, letterbox: 1.0 } },
       { t: T_FREEZE_START, cut: true, base: cb, look: cl, fov: 47, hold: true, lens: { focusBox: focusHeroBox, aperture: 0.20, bgScale: 0.14, exposure: 1.0, halation: 0.0, grain: 0.08, vignette: 0.14, speedBlur: 0.0, letterbox: 1.0 } },
@@ -1753,7 +1757,8 @@ export class TempleT2Runner {
     this.bossCtrl.reset();
     this.beat4.reset();
     this.fastFight.reset();
-    this.beat1Missed = false;
+    this.beat1State = 'pending';
+    this.beat1EventT = 3.09;
     this.lastFastInfo = null;
     if (this.savedBloomThreshold !== null) {
       GRADE.bloomThreshold = this.savedBloomThreshold;
@@ -1783,15 +1788,20 @@ export class TempleT2Runner {
         [
           {
             id: 'temple_beam_dash',
-            at: 3.15,
+            at: 2.96,
             btn: 'dash',
             kind: 'tap',
             slowScale: 0.54,
-            window: 0.95,
+            window: 0.92,
             color: 0x74d8ff,
-            onHit: () => this.quickHitFx('dash'),
+            onHit: () => {
+              this.beat1State = 'hit';
+              this.beat1EventT = this.shiftT;
+              this.quickHitFx('dash');
+            },
             onMiss: () => {
-              this.beat1Missed = true;
+              this.beat1State = 'miss';
+              this.beat1EventT = this.shiftT;
               this.triggerMissHurt();
             },
           },
@@ -2620,7 +2630,7 @@ export class TempleT2Runner {
     if (ha && ba && this.fastFight.owns(t)) {
       const ff = this.fastFight.apply(
         ha, ba, this.heroCtrl, this.bossCtrl, t, this.realElapsedT,
-        this.chimesCleared, this.dartThrowTimer, this.hurtTimer, this.beat1Missed,
+        this.chimesCleared, this.dartThrowTimer, this.hurtTimer, this.beat1State, this.beat1EventT,
         this.frozenShiftT !== null,
         {
           onClashImpact: (clashId, pt) => {
@@ -2645,6 +2655,13 @@ export class TempleT2Runner {
             this.emitClashSparkCluster(pt, false, 15);
             cue('parry', 0.90);
             shake(0.16 * TUNE.shake);
+          },
+          onBeat1MissImpact: (pt) => {
+            this.emitClashSparkCluster(pt.clone().add(V3(0, 0.04, 0.16)), false, 19);
+            dustBlocks(pt.clone().add(V3(0, -0.85, 0)), 12);
+            fxSparks(pt, 0xffaa50, 18, 5.6, { life: 0.32 });
+            cue('hurt', 0.92);
+            shake(0.28 * TUNE.shake);
           },
           onCloudFlash: (clashId) => {
             const side = clashId % 2 === 0 ? 1 : -1;
@@ -2767,7 +2784,8 @@ export class TempleT2Runner {
     this.bossCtrl.reset();
     this.beat4.reset();
     this.fastFight.reset();
-    this.beat1Missed = false;
+    this.beat1State = 'pending';
+    this.beat1EventT = 3.09;
     this.lastFastInfo = null;
     if (this.savedBloomThreshold !== null) {
       GRADE.bloomThreshold = this.savedBloomThreshold;
@@ -2860,6 +2878,74 @@ export class TempleT2Runner {
     return this.active && this.qte?.active ? this.qte.hudState() : null;
   }
 
+  /** Project body-only 2D NDC bounding box (head/torso/legs only, excluding weapons & arms) & compute overlap % of smaller box. */
+  private computeBodyScreenMetrics(ha: BattleActor, ba: BattleActor): { bodyOverlapPct: number; heroBossSightAngleDeg: number } {
+    worldCamera.updateMatrixWorld(true);
+    ha.root.updateMatrixWorld(true);
+    ba.root.updateMatrixWorld(true);
+    const camRight = new THREE.Vector3(1, 0, 0).applyQuaternion(worldCamera.quaternion).normalize();
+    const camFwd = new THREE.Vector3(0, 0, -1).applyQuaternion(worldCamera.quaternion).normalize();
+
+    const projectBodyBox = (a: BattleActor, halfW: number, headTopOff: number): [number, number, number, number] | null => {
+      const b = a.bones;
+      const samples: THREE.Vector3[] = [];
+      const addPt = (o: THREE.Object3D | undefined, yOff = 0, wScale = 1.0) => {
+        if (!o) return;
+        const p = new THREE.Vector3();
+        o.getWorldPosition(p);
+        p.y += yOff;
+        samples.push(p.clone().addScaledVector(camRight, -halfW * wScale));
+        samples.push(p.clone().addScaledVector(camRight,  halfW * wScale));
+      };
+      addPt(b.head ?? a.body, headTopOff, 0.72);
+      addPt(b.chest ?? b.spine ?? a.body, 0, 1.0);
+      addPt(b.hips ?? a.body, 0, 0.95);
+      addPt(b.footL ?? a.body, 0, 0.45);
+      addPt(b.footR ?? a.body, 0, 0.45);
+      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+      let anyFront = false;
+      for (const p of samples) {
+        const ndc = p.project(worldCamera);
+        if (ndc.z > -1 && ndc.z < 1) anyFront = true;
+        if (ndc.x < x0) x0 = ndc.x;
+        if (ndc.x > x1) x1 = ndc.x;
+        if (ndc.y < y0) y0 = ndc.y;
+        if (ndc.y > y1) y1 = ndc.y;
+      }
+      if (!anyFront) return null;
+      return [Math.max(-1, x0), Math.min(1, x1), Math.max(-1, y0), Math.min(1, y1)];
+    };
+
+    const hScale = ha.root.scale.x || 1.0;
+    const bScale = ba.root.scale.x || 1.0;
+    const rH = projectBodyBox(ha, 0.24 * hScale, 0.22 * hScale);
+    const rB = projectBodyBox(ba, 0.34 * bScale, 0.28 * bScale);
+    let bodyOverlapPct = 0;
+    if (rH && rB) {
+      const aH = Math.max(0, rH[1] - rH[0]) * Math.max(0, rH[3] - rH[2]);
+      const aB = Math.max(0, rB[1] - rB[0]) * Math.max(0, rB[3] - rB[2]);
+      const minA = Math.min(aH, aB);
+      if (minA > 1e-6) {
+        const ix = Math.max(0, Math.min(rH[1], rB[1]) - Math.max(rH[0], rB[0]));
+        const iy = Math.max(0, Math.min(rH[3], rB[3]) - Math.max(rH[2], rB[2]));
+        bodyOverlapPct = +((ix * iy) / minA * 100.0).toFixed(1);
+      }
+    }
+
+    const hpW = ha.root.position;
+    const bpW = ba.root.position;
+    const dx = bpW.x - hpW.x;
+    const dz = bpW.z - hpW.z;
+    const dLen = Math.hypot(dx, dz);
+    const cfLen = Math.hypot(camFwd.x, camFwd.z);
+    let heroBossSightAngleDeg = 90;
+    if (dLen > 1e-4 && cfLen > 1e-4) {
+      const dot = Math.abs((dx * camFwd.x + dz * camFwd.z) / (dLen * cfLen));
+      heroBossSightAngleDeg = +(Math.acos(Math.min(1, dot)) * (180 / Math.PI)).toFixed(1);
+    }
+    return { bodyOverlapPct, heroBossSightAngleDeg };
+  }
+
   /** Measure exact world-space fight choreography gates (Shots 0..6B) for the current frame. */
   measureFightGate(t: number): (FightGateFrameSample & {
     shotId: number;
@@ -2875,6 +2961,8 @@ export class TempleT2Runner {
     heroRootPos: [number, number, number];
     bossRootPos: [number, number, number];
     heroBossDistM: number;
+    bodyOverlapPct: number;
+    heroBossSightAngleDeg: number;
     qteTargetBtn: string | null;
     qteRemainFrac: number;
   }) | null {
@@ -2889,10 +2977,11 @@ export class TempleT2Runner {
     const ff = this.lastFastInfo;
     const hTip = getWeaponAnchorWorld(ha, WEAPON_ANCHORS.liubaiBladeTip, new THREE.Vector3());
     const inB4 = this.beat4.owns(this.shiftT);
-    const b4BossAtk = inB4 && this.shiftT < 14.08 ? 'atk21_b4_leap_slam' : null;
+    const b4BossAtk = inB4 && this.shiftT < B4_CLASH_END ? 'atk21_b4_leap_slam' : null;
     const b4Clash = inB4 && this.shiftT >= B4_CONTACT && this.shiftT < B4_CLASH_END ? 14 : 0;
     const qHud = this.qteHudState();
     const hDist = Math.hypot(ha.root.position.x - ba.root.position.x, ha.root.position.z - ba.root.position.z);
+    const scrBody = this.computeBodyScreenMetrics(ha, ba);
     return {
       ...base,
       shotId: this.resolveShotId(this.shiftT),
@@ -2908,6 +2997,8 @@ export class TempleT2Runner {
       heroRootPos: [+ha.root.position.x.toFixed(4), +ha.root.position.y.toFixed(4), +ha.root.position.z.toFixed(4)],
       bossRootPos: [+ba.root.position.x.toFixed(4), +ba.root.position.y.toFixed(4), +ba.root.position.z.toFixed(4)],
       heroBossDistM: +hDist.toFixed(4),
+      bodyOverlapPct: scrBody.bodyOverlapPct,
+      heroBossSightAngleDeg: scrBody.heroBossSightAngleDeg,
       qteTargetBtn: qHud?.targetBtn ?? null,
       qteRemainFrac: qHud?.remainFrac ?? -1,
     };
@@ -2992,6 +3083,13 @@ export class TempleT2Runner {
     const hallInView = hallInFront && hallTop.y > -1.0 && hallBot.y < 1.0 && hallTop.x > -1.2 && hallTop.x < 1.2;
     const hallProjHeightPx = +(2 * Math.atan(4.1 / hallDist) / vFovRad * 720).toFixed(1);
 
+    let bodyOverlapPct = 0;
+    let heroBossSightAngleDeg = 90;
+    if (ha && ba) {
+      const bm = this.computeBodyScreenMetrics(ha, ba);
+      bodyOverlapPct = bm.bodyOverlapPct;
+      heroBossSightAngleDeg = bm.heroBossSightAngleDeg;
+    }
     return {
       shiftActive: this.active,
       shifted: this.shifted,
@@ -3025,6 +3123,10 @@ export class TempleT2Runner {
       camHeroDist,
       heroHatWidthPct,
       heroBossScreenSepPct,
+      heroNdcX: +heroNdcX.toFixed(3),
+      bossNdcX: +bossNdcX.toFixed(3),
+      bodyOverlapPct,
+      heroBossSightAngleDeg,
       hallProjHeightPx,
       hallInView,
     };
