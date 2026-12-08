@@ -105,3 +105,14 @@
   - **微信预烘打通**（`riverBank.ts`、`packedStage.ts`、`bake-wechat-stages.ts`、`waterFx.ts`）：补齐 `stageEffect: ['naturalRiver', ...]` 烘焙与还原、为 `waterFx` 水珠补 `CAPS.instancing` 回退、修复 `PointLight` 序列化；`UB_STAGE_ONLY` 预烘 `map-hj_broken_bridge-autumn-2.bin`（0.21 MB）后在微信 WebGL1 模拟器（剥离三项扩展）实测单层自然水渲染正常（`67 calls / 149k tris`，`simErrors=[] / badPrograms=[]`）；注：全图 `npm run wx` 会停在美术线 `hj_boss_temple`（`temple_vista.ts:373` 禁改）。
   - **断桥提示优化**（`show.ts`）：`hj_broken_bridge` 战斗中隐藏 `[空格]+[K] · 飞跃断桥`，仅清场后（`phase==='doors'` 且无活敌）靠近显示；`pro_bridge` 显式放行，河水静物对齐差异 `0.37%`（≤ 0.5%）、战斗中牌子保持原样。
   - **性能与内存**（`dist` @ 严格 CSP 8985）：高 `128 calls / 217,208 tris`（改前 `129 / 212k`，老水对照 `134 / 187,972`）；中 `84 / 162,220`；低 `73 / 156,588`；5 次进出 `g: 100..103..98 / t: 82..88` 无泄漏；清场 `1600 ms`、13/13 敌 `vault` 进场、真按键走出 `room 5→6`、铁匠过场播完。
+- 12-09（W3 水系统铺开第一批完成并过 Round 1 严格自验，`feat/level-water2`）：
+  - **水系统泛化**（`waterBodyLogic.ts`、`waterNaturalBody.ts`、`canalBank.ts`）：支持任意形状水域（南北直渠、L 形连续顺滑拐弯、多段不相连水体）与分类型声明（`RoomMap.water = { look: 'natural', kind: 'river' | 'canal' | 'pond' }`），新增青石条石垂直渠帮（低水位 `-0.35 m`、底部不见底、直行急流）及多句柄水体注册表；`hj_broken_bridge` 样板回归静态差异 `0.4846%`（≤ 0.5%，原样未变）。
+  - **`hj_mill`（水车麦渠）**：常流水碓渠与干渠动态放水均升级为自然渠水（`hj_mill_set.ts`、`hj_mill_rig.ts`），放水浪头改为液态平滑波峰 + 细碎白沫（去方块水柱），被冲落水复用统一水花与顺流漂浮效果；格子、水车、闸轮、`HH` 桥与 `floodCanal` 规则/数值/测试零改动。
+  - **`ly_canal`（宫渠残坊）**：4 格宽南北宫渠换为自然渠水 + 青石条石渠帮，夜雾水面亮度 `44.3` 暗于两岸 `88.9` 并柔和反灯影与月色；南端第 12 行墙内砌筑实心青石拱券涵洞 + 铁水栅栏（独立 `VoxWorld({ cullNorth: false })` 无背面穿帮，纯景物不改格子碰撞）；`W` 放水闸联动 `wwww` 水面顺滑下沉并渐露湿青石板直至可走（未刷密室时同步隐藏老水 `calmW`）。
+  - **`pro_bridge`（序章断桥）**：仅在 `src/present/asm/roomMaps.ts:347` 加单行开关 `water: { look: 'natural', kind: 'river' }`（删掉即 100% 退回老水），夜雪河面亮度 `42.7 < 55.7` 反射冷月光、落雪入水即化无积雪；非水区静态像素差 `0.2156%`（≤ 0.5%）。
+  - **Round 1 严格自验实测**（`dist` @ 严格 CSP 8943，验收单 `%TEMP%\ub_level\w3\review\round1\review.md`）：
+    - 静态与单测：`typecheck` 0 错；`vitest --exclude tests/asm.test.ts` **56/56 文件、753/753 全绿**（新增 `tests/waterBodyLogic.test.ts` 4 条，更新 `tests/waterNatural.test.ts` 校验 `pro_bridge` 单行开关与回退）。
+    - 反光三档全过（上限 `over180 ≤ 1.5% / over140 ≤ 5%`）：`hj_mill` 高/中/低 `0.02%/1.24%`、`0.07%/1.60%`、`0.16%/2.06%`；`ly_canal` `0.00%/0.24%`、`0.00%/0.25%`、`0.00%/0.25%`；`pro_bridge` `0.17%/0.19%`、`0.16%/0.16%`、`0.25%/0.26%`。
+    - 性能与内存（`__dh.perf(90)` 对比基线 `b5f2e99`）：`hj_mill` 高 `71→71 calls (+0) / 1.66 ms`、中 `37→37 (+0) / 2.21 ms`；`ly_canal` 高 `100→98 (-2) / 1.54 ms`、中 `65→64 (-1) / 1.83 ms`；`pro_bridge` 高 `99→96 (-3) / 1.56 ms`、中 `63→60 (-3) / 2.17 ms`；三图 5 次进出几何体数均无增长。
+    - 玩法、全出口与过场：三图 0 报错 / 0 坏着色器，清场均为 `1750 ms`（`13/13` 敌），`hj_mill`（北/西/东）、`ly_canal`（北/西/东）、`pro_bridge`（北）全部 7 个出口真摇杆走出 `exited: true`，封死出口均阻挡且闭合；`hj_mill` 铁匠过场 3 帧确认主角/铁匠/铁砧均在干燥场地。
+    - 微信小游戏：`npm run wx -- --out %TEMP%\ub_level\w3\wx` 总包 **`29.73 MB` ≤ 30 MB**（`pro_bridge` 成功预烘 0.20 MB，`hj_mill` 因 30 MB 限额自动转后台分帧生成，`ly_canal` 由 `bakeOrBuildLive` 回退运行时现场拼）；剥离三项扩展的模拟器三图实测均为真水无老水/双层，`simErrors=[] / badPrograms=[]`。
