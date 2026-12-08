@@ -2,13 +2,14 @@
 // 地面是田埂分开的一块块田：中间那块（战斗区）割完了只剩麦茬，大车道从中间穿过；两翼和远处的田要么麦子还站着（far() 用麦垄块填满
 // 道具组之间剩下的空地），要么割完了是麦茬，要么已经翻耕。后方远处是村子的夯土墙、望楼、冒烟的屋顶和黄土塬。
 // 地标三选一：粮仓（仓 + 两座囷）/ 水碓（渠上的水轮 + 碓房）/ 社树（社坛上的老槐）。道具组在 hj_field_props.ts，地标在 hj_field_lm.ts。
-import type { Ctx, Mood } from '../../scenes/stage';
+import type { Ctx } from '../../scenes/stage';
 import { M, AREA, PLAY, hash, field, SX, SZ, STAGE_BIG } from '../../scenes/props';
 import { CELL } from '../../bestiary/kit';
 import { voxX, voxY, voxZ } from '../../look/worldGrid';
 import { plot, oak, tone, type Mass } from '../../scenes/flora';
 import { ground } from '../../scenes/dress';
 import type { Layout, Locale, Place, Rect, SeasonId } from '../types';
+import { edgeZones } from '../groundZones';
 import { HC, GRASS, STUBBLE, TUFT, ELM, WATER_MARK, cropOf, wheatBed, smoke, type CropPal } from './hj_field_kit';
 import { LANDMARKS } from './hj_field_lm';
 import { GROUPS, FILLER } from './hj_field_props';
@@ -66,6 +67,7 @@ function floorBounds() {
 function floor(c: Ctx, f: Parameters<Locale['floor']>[1]) {
   const w = c.w, se = f.p.season, sd = f.p.seed % 97, paths = f.layout.path, court = f.layout.court, ps = plotsOf(f.p.seed, se), yard = yardOf(f.layout);
   const isThreshing = f.arena?.shape?.fixed?.id === 'threshing';
+  const ez = f.arena?.shape ? edgeZones(f.arena.shape, f.arena.gates, f.p.seed) : null;
   const G = GRASS[se], S = STUBBLE[se], q = (v: number, s: number) => Math.round(v / s) * s;
   const XS = xsOf(), ZS_SIDE = zsSideOf(), ZS_MID = zsMidOf();
   // O(1) plot lookup table indexed by (xi, zi) to keep extended floor fast
@@ -91,7 +93,9 @@ function floor(c: Ctx, f: Parameters<Locale['floor']>[1]) {
   for (let X = X0; X <= X1; X++) for (let Z = Z0; Z <= Z1; Z++) {
     const x = (X + 0.5) * CELL, z = (Z + 0.5) * CELL; let col: number;
     const r = paths.find(p => inR(p, x, z));
-    if (isThreshing && x > PLAY.x0 + 0.4 && x < PLAY.x1 - 0.4 && z > PLAY.z0 + 0.4 && z < PLAY.z1 - 0.4) {
+    if (ez && !r && ez.corner(x, z, 3)) col = S[1];
+    else if (ez && !r && ez.band(x, z, 1, 2, 7)) col = ez.wall(x, z) === 1 ? G[1] : G[0];
+    else if (isThreshing && x > PLAY.x0 + 0.4 && x < PLAY.x1 - 0.4 && z > PLAY.z0 + 0.4 && z < PLAY.z1 - 0.4) {
       // Beaten-earth threshing plaza: central rolled chaff circle + surrounding golden stubble band + cart track leading N/S
       const rad = Math.hypot(x + 1.0, z - 0.6);
       if (rad < 5.6) col = rad > 5.0 ? HC.earthD : (rad < 1.8 ? HC.yard : HC.yardL);
@@ -242,10 +246,7 @@ function far(c: Ctx, f: { layout: Layout; p: Place }) {
     if (Math.abs(hx * 1 - gx * CELL) < 3.4 || Math.abs(hx - tx * CELL) < 2.6) continue;
     farHouse(c, hx, hz, 30 + Math.floor(r(30 + i) * 10), 20, 36 + Math.floor(r(40 + i) * 8), i === burn || (i === (burn + 2) % 4 && r(50) < 0.5), p);
   }
-  // loess terraces (黄土塬) far behind: three wide steps, tan faces, crop or dry grass on the tops
-  const topC = se === 'autumn' ? 0x9a8a50 : 0x7a8a46;
-  for (const [x0, x1, z0, z1, h] of [[-70, 70, -62, -46, 150], [-70, -24, -48, -40, 90], [22, 70, -48, -39, 110], [-44, -14, -42, -36, 50], [12, 46, -42, -36, 64]] as const)
-    mass(c, M(SX(x0)), -1, M(SZ(z0)), M(SX(x1)), h, M(SZ(z1)), 0xb09468, { top: topC, low: 0x8a7050, band: 6 });
+  // (Far loess plateau bluffs now rendered by 3-layer farHorizon.ts without fogged flat wall slabs!)
   // elms and poplars on the far ridges (a little gap where they would stand in front of the gate)
   const lf = ELM[se];
   const trees: Array<[number, number, number]> = [[-17.6, -18.5, 7.5], [16.8, -19.5, 8.5], [-22, -6, 7], [22.5, -9, 8], [-7.5, -23.6, 6.5], [6.8, -23.2, 7], [-21.5, 6, 6.5], [23, 3, 7.5]];
@@ -351,24 +352,12 @@ function dress(c: Ctx, f: { layout: Layout; p: Place; clear: Rect[] }) {
   void tone;
 }
 
-/** Warm sunlit late-autumn golden harvest mood for 麦田 (hj_field): crisp ochre sunlight without midday glare. */
-const HJ_FIELD_MOOD: Mood = {
-  sky: true, bg: 0x58728c, fog: 0x8a9488, fogD: 0.010,
-  hemiSky: 0xa8bcc4, hemiGround: 0x58462a, hemiI: 1.18,
-  moon: 0xffdca0, moonI: 2.02, key: 0xffcc7e, keyI: 0.48,
-  earth: [0x665634, 0x6e5c38, 0x5e4e2e], mist: 0xc8c0a6, mistA: 0.04,
-  skyTop: 0x345c88, skyMid: 0x6e90aa, skyHor: 0xdccaa2,
-  skyDisc: [0.42, 0.48, -1], skyDiscCol: [1.20, 1.08, 0.84], moonPos: [8, 16, -6],
-  exposure: 0.96, bloomT: 1.55, glowK: 1.15,
-};
-
 export const hjField: Locale = {
   id: 'hj_field', name: '麦田', theme: 'hanmo',
   layouts: ['axis', 'offset', 'garden', 'pair', 'ridge'],
   landmarks: LANDMARKS, groups: GROUPS, filler: FILLER,
   seasons: ['summer', 'autumn'],
   weathers: ['clear', 'rain', 'storm', 'mist', 'snow'],
-  mood: HJ_FIELD_MOOD,
   floor, far, dress,
   // 11-18 屋子形态: a corner of standing wheat (曲尺), a field to fight round (回廊), a path through the wheat (窄巷), an irrigation
   // channel or a dry gully with a bridge (过桥), a gully cut into the field (临水)

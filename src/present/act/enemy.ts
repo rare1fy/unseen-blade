@@ -32,6 +32,7 @@ import { shake, clock } from '../engine/clock';
 import { fxSparks, fxSmoke, fxRing, fxGlow, fxEmbers, fxFlare, fxChips, trailSeg } from '../fx/fx';
 import { addBlock } from '../fx/blocks';
 import { fxBolt, fxShock } from '../fx/skillFx';
+import { getActiveLightning } from './elementFx';
 import { ROLE_AI, type ThinkCtx } from './foes/roles';
 
 export type EKind = 'bandit' | 'dog' | 'archer' | 'chief' | 'dummy' | 'hj_blade' | 'hj_brute' | 'hj_taoist' | 'hj_mob' | 'hj_archer' | 'hj_hound' | 'hj_boss'
@@ -162,6 +163,10 @@ export interface FoeWorld {
   clamp(p: THREE.Vector3, r: number): void;
   /** 11-18 屋子形态 (asm/roomShape.ts): a projectile's clamp — the walls stop it, the pits don't (absent = clamp) */
   clampAir?(p: THREE.Vector3, r: number): void;
+  /** 12-05 首领场转阶段回调（如铸钱场阎虎半血触发断链滚首与地面陷落） */
+  onBossPhase2?(f: Foe): void;
+  /** Optional hook when a Thunder bolt strikes (x, z) — used by hj_boss_temple's great bronze bell. */
+  onThunder?(x: number, z: number): void;
   /** a foe's own clamp: knocked back hard or thrown, it can go over a pit's edge (and falls); walking, the edge holds it (absent = clamp) */
   clampFoe?(f: Foe): void;
   /** the way round to the hero over the floor grid: a unit direction to walk, or null = straight at her (absent = always straight) */
@@ -828,6 +833,7 @@ function bossTick(f: Foe, w: FoeWorld, dt: number) {
       spawnThunderFlags(f, w);
       spawnBossSquad(f, w, [{ kind: 'hj_blade' }, { kind: 'hj_mob' }, { kind: 'hj_mob' }]);
       f.summonT = 10; f.thunderCd = Math.min(f.thunderCd, 1.8);
+      w.onBossPhase2?.(f);
     } else {
       f.inv = 0.85; setSt(f, 'roar', 0.95);
     }
@@ -1146,11 +1152,31 @@ export class Thunder extends Arrow {
     if (k >= 1) this.bolt(w);
   }
   private bolt(w: FoeWorld) {
-    const g = V3(this.p.x, 0.1, this.p.z), top = V3(this.p.x + R(-0.7, 0.7), 9, this.p.z + R(-0.7, 0.7));
-    // a crisp bolt, not a white fog (act-17 review): thin, dimmer glow, no flare blob
-    fxBolt(top, g, 0xfff2a0, { jag: 0.5, seg: 10, width: 0.12, life: 0.28, bright: 0.5 }); fxBolt(top.clone().add(V3(R(-0.4, 0.4), 0, R(-0.4, 0.4))), g, 0xc8e0ff, { width: 0.06, life: 0.2, branch: false, bright: 0.45 });
-    fxShock(g, 0xfff0a0, this.r + 0.3, { life: 0.4 }); fxSparks(g.clone().setY(0.3), 0xfff4c0, 18, 6); fxGlow(g.clone().setY(0.5), 0xfff2b0, 0.9, 0.2, 1.4);
-    cue('boom', 0.4); shake(0.22 * TUNE.shake);
+    const g = V3(this.p.x, 0.1, this.p.z), top = V3(this.p.x + R(-1.2, 1.2), 18, this.p.z + R(-1.2, 1.2));
+    // ElementFx v2 orthogonal Han-fretwork lightning (only visuals swapped; timing, radius, damage & telegraph unchanged!)
+    const lx = getActiveLightning();
+    if (lx) {
+      lx.strike({
+        from: top,
+        to: g,
+        thickness: 0.15,
+        branches: 2,
+        restrikes: 2,
+        screenFlash: true,
+        flashStrength: 0.28,
+        sound: true,
+        shakeAmt: 0.24,
+        groundArcs: true,
+        groundArcCount: 3,
+        groundArcReach: 3.6,
+        conduct: true,
+        lightIntensity: 7.5,
+      });
+    } else {
+      fxBolt(top, g, 0xfff2a0, { jag: 0.5, seg: 10, width: 0.12, life: 0.28, bright: 0.5 });
+    }
+    fxShock(g, 0xd8d0ff, this.r + 0.3, { life: 0.4 }); fxSparks(g.clone().setY(0.3), 0xe8e4ff, 14, 5.5);
+    w.onThunder?.(g.x, g.z);
     const d = Math.hypot(g.x - w.heroPos.x, g.z - w.heroPos.z);
     if (w.heroAlive && d <= this.r + w.heroR) { if (w.heroDodge) w.dodged(g); else w.hurtHero(this.dmg, g); }
     else if (w.heroAlive && w.heroDodge && d <= this.r + w.heroR + 0.6) w.dodged(g);

@@ -3,7 +3,7 @@ import { onMiniMemoryWarning } from '../platform/index';
 import { isSteamEdition, mobileMemorySaverEnabled } from '../platform/edition';
 // Audio: Web Audio graph — sfx bus (random pitch / volume per play, layered cues), music bus with a low-pass that closes at low HP,
 // voice bus that ducks music and sfx, a master limiter. Samples are bundled inline (mp3 → base64) and decoded on first unlock.
-import { setCueHandler, type Cue } from './cues';
+import { setCueHandler, recordSetpieceAudio, type Cue } from './cues';
 import { firstSoundsIn } from './firstSounds';
 
 const files = import.meta.glob('../assets/audio/*.mp3', { eager: true, query: '?inline', import: 'default' }) as Record<string, string>;
@@ -58,7 +58,8 @@ class AudioEngine {
    *  ambience) under `hush`, which dips when her blow lands; both send a little into a room reverb (setRoom) that glues them */
   /** act-50: the win / lose stings, whole (the user's own files run ~13 s) — on their own bus so the next scene's music can fade them */
   sting!: GainNode;
-  hero!: GainNode; hush!: GainNode; musicHush!: GainNode; send!: GainNode; wet!: GainNode; conv!: ConvolverNode;
+  amb!: GainNode;
+  hero!: GainNode; hush!: GainNode; musicHush!: GainNode; musicSetpiece!: GainNode; send!: GainNode; wet!: GainNode; conv!: ConvolverNode;
   /** the last samples played (debug: __dh.sfx()) */
   recent: string[] = [];
   buf = new Map<string, AudioBuffer>(); musicSrc: AudioBufferSourceNode | null = null; musicName = ''; ready = false; muted = false;
@@ -107,6 +108,9 @@ class AudioEngine {
         if (!this.voSrc) { this.duck.gain.cancelScheduledValues(t); this.duck.gain.setValueAtTime(1, t); }
         this.hush.gain.cancelScheduledValues(t); this.hush.gain.setValueAtTime(1, t);
         this.musicHush.gain.cancelScheduledValues(t); this.musicHush.gain.setValueAtTime(1, t);
+        if (this.musicSetpiece && this.spLoops.size === 0 && this.spOnes.length === 0) {
+          this.musicSetpiece.gain.cancelScheduledValues(t); this.musicSetpiece.gain.setValueAtTime(1, t);
+        }
         this.music.gain.cancelScheduledValues(t); this.music.gain.setValueAtTime(MUSIC_BASE, t);
         if (this.bandHi && this.bandLo && this.bandK <= 0.02) {
           this.bandHi.frequency.cancelScheduledValues(t); this.bandHi.frequency.setValueAtTime(10, t);
@@ -222,13 +226,16 @@ class AudioEngine {
     this.sfx = ctx.createGain(); this.sfx.gain.value = 0.72; this.sfx.connect(this.hush);
     this.hero = ctx.createGain(); this.hero.gain.value = 0.85; this.hero.connect(this.volSfx);
     this.sting = ctx.createGain(); this.sting.connect(this.volMusic);
+    // Dedicated setpiece long-SFX & ambient loop bus (bypasses combat 12-voice cap & 0.05s cooldown!); follows the SFX volume setting
+    this.amb = ctx.createGain(); this.amb.gain.value = 0.88; this.amb.connect(this.volSfx);
     this.conv = ctx.createConvolver(); this.send = ctx.createGain(); this.wet = ctx.createGain(); this.wet.gain.value = 0;
     this.sfx.connect(this.send); this.hero.connect(this.send); this.send.connect(this.conv); this.conv.connect(this.wet); this.wet.connect(this.volSfx);
     this.musicHush = ctx.createGain(); this.musicHush.connect(this.volMusic);
+    this.musicSetpiece = ctx.createGain(); this.musicSetpiece.gain.value = 1; this.musicSetpiece.connect(this.musicHush);
     // (act-43 反馈：「BGM要降低一点音量」: 0.42 → 0.3, about −3 dB)
     this.music = ctx.createGain(); this.music.gain.value = MUSIC_BASE;
-    if (noFilter) this.music.connect(this.musicHush);
-    else { this.lp = ctx.createBiquadFilter(); this.lp.type = 'lowpass'; this.lp.frequency.value = 18000; this.lp.Q.value = 0.7; this.music.connect(this.lp); this.lp.connect(this.musicHush); }
+    if (noFilter) this.music.connect(this.musicSetpiece);
+    else { this.lp = ctx.createBiquadFilter(); this.lp.type = 'lowpass'; this.lp.frequency.value = 18000; this.lp.Q.value = 0.7; this.music.connect(this.lp); this.lp.connect(this.musicSetpiece); }
     this.setRoom(this.room);
     this.volVoice = ctx.createGain(); this.volVoice.gain.value = this.vols.voice; this.volVoice.connect(this.master);
     this.voice = ctx.createGain(); this.voice.gain.value = 1.0; this.voice.connect(this.volVoice);
@@ -286,6 +293,7 @@ class AudioEngine {
     let failed: unknown = null, tried = 0;
     const entries = Object.entries(byName).filter(([n]) =>
       !n.startsWith('bgm_')
+      && !n.startsWith('ub_sp_')
       && (!throttled || !n.startsWith('ub_sting_')),
     );
     const decodeOne = async ([n, url]: [string, string]) => {
@@ -450,6 +458,326 @@ class AudioEngine {
     if (o.bus !== 'voice') { const e = { src, pri, t: now, endAt: startAt + b.duration / playRate + 0.15 }; this.live.push(e); src.onended = () => { const i = this.live.indexOf(e); if (i >= 0) this.live.splice(i, 1); }; }
     this.recent.push(name); if (this.recent.length > 40) this.recent.shift(); return src;
   }
+  /** Setpiece long-SFX & loop subsystem (room-scoped pre-decode/release, immune to combat voice cap & cooldown). */
+  private spOnes: Array<{ src: AudioBufferSourceNode; gain: GainNode; tag: string; sample: string; endAt: number }> = [];
+  private spLoops = new Map<string, { src: AudioBufferSourceNode; gain: GainNode; baseGain: number; baseRate: number; followSlow: boolean; sample: string; gen: number }>();
+  private spLoopGen = new Map<string, number>();
+  private spRr = new Map<string, number>();
+  private spSlowMul = 1.0;
+
+  /** Pre-decode all samples matching `prefix` (e.g. 'ub_sp_') gently in the background upon entering a boss room. */
+  warmPrefix(prefix: string) {
+    if (!this.ctx) return;
+    const names = Object.keys(byName).filter(n => n.startsWith(prefix)).sort();
+    void (async () => {
+      for (const n of names) {
+        if (!this.ctx) break;
+        if (!this.buf.has(n)) {
+          await this.warm(n);
+          await new Promise(r => setTimeout(r, 12));
+        }
+      }
+    })();
+  }
+
+  /** Stop any active setpiece audio for `prefix` and free its decoded AudioBuffers on room exit. */
+  releasePrefix(prefix: string) {
+    this.stopAllSetpiece(0.12);
+    this.setSetpieceMusicGain(1, 0.4);
+    for (const k of [...this.buf.keys()]) {
+      if (k.startsWith(prefix)) this.buf.delete(k);
+    }
+  }
+
+  private resolveSetpieceSample(prefixOrName: string, pickIdx?: number): string | null {
+    if (byName[prefixOrName]) return prefixOrName;
+    const v = variants(prefixOrName).sort();
+    if (!v.length) return null;
+    if (pickIdx != null) return v[Math.max(0, Math.min(v.length - 1, pickIdx))];
+    const cur = this.spRr.get(prefixOrName) ?? 0;
+    this.spRr.set(prefixOrName, (cur + 1) % v.length);
+    return v[cur];
+  }
+
+  /** Play a long one-shot setpiece SFX on the dedicated `amb` bus (never steals from or gets stolen by combat SFX). */
+  playSetpiece(
+    prefixOrName: string,
+    o: {
+      gain?: number;
+      rate?: number;
+      pan?: number;
+      panTo?: number;
+      panDur?: number;
+      tag?: string;
+      pickIdx?: number;
+      jitter?: number;
+      fadeIn?: number;
+      note?: string;
+    } = {},
+  ): string | null {
+    const sample = this.resolveSetpieceSample(prefixOrName, o.pickIdx);
+    if (!sample) return null;
+    const gainVal = o.gain ?? 0.85;
+    const rateVal = Math.max(0.25, o.rate ?? 1.0);
+    recordSetpieceAudio({
+      kind: 'oneshot',
+      id: prefixOrName,
+      sample,
+      gain: +gainVal.toFixed(3),
+      rate: +rateVal.toFixed(3),
+      pan: o.pan != null ? +o.pan.toFixed(2) : undefined,
+      panTo: o.panTo != null ? +o.panTo.toFixed(2) : undefined,
+      panDur: o.panDur != null ? +o.panDur.toFixed(2) : undefined,
+      fade: o.fadeIn != null ? +o.fadeIn.toFixed(3) : undefined,
+      tag: o.tag,
+      note: o.note,
+    });
+    const ctx = this.ctx;
+    if (!ctx || this.muted || !this.amb) return sample;
+    const fire = (b: AudioBuffer) => {
+      if (!this.ctx || this.muted || !this.amb) return;
+      const st = this.ctx.state as string;
+      if (st === 'suspended' || st === 'interrupted') { this.wasInterrupted = true; void Promise.resolve(this.ctx.resume()).catch(() => {}); }
+      const now = this.now();
+      for (let i = this.spOnes.length - 1; i >= 0; i--) {
+        if (this.spOnes[i].endAt <= now) this.spOnes.splice(i, 1);
+      }
+      const src = this.ctx.createBufferSource();
+      src.buffer = b;
+      const j = o.jitter ?? 0.02;
+      const effRate = Math.max(0.25, rateVal * (1 + (Math.random() * 2 - 1) * j));
+      src.playbackRate.value = effRate;
+      const g = this.ctx.createGain();
+      if (o.fadeIn && o.fadeIn > 0.005) {
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.linearRampToValueAtTime(gainVal, now + o.fadeIn);
+      } else {
+        g.gain.setValueAtTime(gainVal, now);
+      }
+      const hasPan = (o.pan != null && Math.abs(o.pan) > 0.03) || (o.panTo != null && Math.abs(o.panTo) > 0.03);
+      if (hasPan && typeof (this.ctx as unknown as { createStereoPanner?: () => StereoPannerNode }).createStereoPanner === 'function') {
+        const p = (this.ctx as unknown as { createStereoPanner: () => StereoPannerNode }).createStereoPanner();
+        const p0 = Math.max(-0.9, Math.min(0.9, o.pan ?? 0));
+        p.pan.setValueAtTime(p0, now);
+        if (o.panTo != null && o.panDur && o.panDur > 0.01) {
+          const p1 = Math.max(-0.9, Math.min(0.9, o.panTo));
+          p.pan.linearRampToValueAtTime(p1, now + o.panDur);
+        }
+        src.connect(g); g.connect(p); p.connect(this.amb);
+      } else {
+        src.connect(g); g.connect(this.amb);
+      }
+      src.start(now);
+      const entry = { src, gain: g, tag: o.tag ?? '', sample, endAt: now + b.duration / effRate + 0.12 };
+      this.spOnes.push(entry);
+      src.onended = () => {
+        const i = this.spOnes.indexOf(entry);
+        if (i >= 0) this.spOnes.splice(i, 1);
+        try { src.disconnect(); g.disconnect(); src.buffer = null; } catch { /* ended */ }
+      };
+      this.recent.push(sample); if (this.recent.length > 40) this.recent.shift();
+    };
+    const have = this.buf.get(sample);
+    if (have) fire(have);
+    else {
+      const tAsk = performance.now();
+      void this.warm(sample).then(b => { if (b && performance.now() - tAsk < 600) fire(b); });
+    }
+    return sample;
+  }
+
+  /** Fade out and cut all active setpiece one-shots matching `tag` (e.g. severing Beat-4 thunder in 0.1s). */
+  cutSetpieceTag(tag: string, fade = 0.1) {
+    recordSetpieceAudio({ kind: 'cut_tag', id: tag, tag, fade: +fade.toFixed(3) });
+    const ctx = this.ctx; if (!ctx) return;
+    const now = this.now();
+    for (let i = this.spOnes.length - 1; i >= 0; i--) {
+      const e = this.spOnes[i];
+      if (e.tag !== tag) continue;
+      this.spOnes.splice(i, 1);
+      try {
+        e.gain.gain.cancelScheduledValues(now);
+        e.gain.gain.setValueAtTime(e.gain.gain.value, now);
+        e.gain.gain.linearRampToValueAtTime(0.0001, now + Math.max(0.01, fade));
+        e.src.stop(now + Math.max(0.01, fade) + 0.03);
+      } catch { /* ended */ }
+    }
+  }
+
+  /** Start a named looping setpiece / ambient layer (e.g. 'rumble', 'wind_rise', 'high_wind', 'firesea'). */
+  startLoop(
+    key: string,
+    prefixOrName: string,
+    o: { gain?: number; rate?: number; fadeIn?: number; followSlow?: boolean; loop?: boolean } = {},
+  ) {
+    const sample = this.resolveSetpieceSample(prefixOrName, 0);
+    if (!sample) return;
+    const baseGain = o.gain ?? 0.5;
+    const baseRate = Math.max(0.25, o.rate ?? 1.0);
+    const fadeIn = o.fadeIn ?? 0.35;
+    const followSlow = o.followSlow ?? true;
+    recordSetpieceAudio({
+      kind: 'loop_start',
+      id: key,
+      sample,
+      gain: +baseGain.toFixed(3),
+      rate: +baseRate.toFixed(3),
+      fade: +fadeIn.toFixed(3),
+      note: followSlow ? 'followSlow' : 'fixedRate',
+    });
+    const gen = (this.spLoopGen.get(key) ?? 0) + 1;
+    this.spLoopGen.set(key, gen);
+    this.stopLoop(key, 0.03, false);
+    const ctx = this.ctx;
+    if (!ctx || this.muted || !this.amb) return;
+    const fire = (b: AudioBuffer) => {
+      if (!this.ctx || this.muted || !this.amb || this.spLoopGen.get(key) !== gen) return;
+      const now = this.now();
+      const src = this.ctx.createBufferSource();
+      src.buffer = b;
+      src.loop = o.loop ?? true;
+      const effRate = Math.max(0.25, baseRate * (followSlow ? this.spSlowMul : 1));
+      src.playbackRate.value = effRate;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(fadeIn > 0.01 ? 0.0001 : baseGain, now);
+      if (fadeIn > 0.01) g.gain.linearRampToValueAtTime(baseGain, now + fadeIn);
+      src.connect(g); g.connect(this.amb);
+      src.start(now);
+      const entry = { src, gain: g, baseGain, baseRate, followSlow, sample, gen };
+      this.spLoops.set(key, entry);
+      src.onended = () => {
+        if (this.spLoops.get(key) === entry) this.spLoops.delete(key);
+        try { src.disconnect(); g.disconnect(); src.buffer = null; } catch { /* ended */ }
+      };
+    };
+    const have = this.buf.get(sample);
+    if (have) fire(have);
+    else void this.warm(sample).then(b => { if (b) fire(b); });
+  }
+
+  /** Smoothly modulate an active setpiece loop's gain and/or playback rate. */
+  modLoop(key: string, o: { gain?: number; rate?: number; ramp?: number; log?: boolean }) {
+    const ramp = o.ramp ?? 0.12;
+    if (o.log !== false) {
+      recordSetpieceAudio({
+        kind: 'loop_mod',
+        id: key,
+        gain: o.gain != null ? +o.gain.toFixed(3) : undefined,
+        rate: o.rate != null ? +o.rate.toFixed(3) : undefined,
+        fade: +ramp.toFixed(3),
+      });
+    }
+    const e = this.spLoops.get(key);
+    const ctx = this.ctx;
+    if (!e || !ctx) return;
+    const now = this.now();
+    if (o.gain != null) {
+      e.baseGain = o.gain;
+      try {
+        e.gain.gain.cancelScheduledValues(now);
+        e.gain.gain.setValueAtTime(e.gain.gain.value, now);
+        e.gain.gain.linearRampToValueAtTime(Math.max(0.0001, o.gain), now + Math.max(0.015, ramp));
+      } catch { /* mini-game param guard */ }
+    }
+    if (o.rate != null) {
+      e.baseRate = Math.max(0.25, o.rate);
+      const eff = Math.max(0.25, e.baseRate * (e.followSlow ? this.spSlowMul : 1));
+      try {
+        e.src.playbackRate.cancelScheduledValues(now);
+        e.src.playbackRate.setValueAtTime(e.src.playbackRate.value, now);
+        e.src.playbackRate.linearRampToValueAtTime(eff, now + Math.max(0.015, ramp));
+      } catch { e.src.playbackRate.value = eff; }
+    }
+  }
+
+  /** Stop a named setpiece loop (fade <= 0.02s = hard cut, e.g. 8.40s brake). */
+  stopLoop(key: string, fade = 0.2, bump = true) {
+    if (bump) {
+      this.spLoopGen.set(key, (this.spLoopGen.get(key) ?? 0) + 1);
+      recordSetpieceAudio({ kind: 'loop_stop', id: key, fade: +fade.toFixed(3) });
+    }
+    const e = this.spLoops.get(key);
+    if (!e) return;
+    this.spLoops.delete(key);
+    const ctx = this.ctx;
+    if (!ctx) { try { e.src.stop(); } catch { /* ended */ } return; }
+    const now = this.now();
+    const f = Math.max(0.01, fade);
+    try {
+      e.gain.gain.cancelScheduledValues(now);
+      e.gain.gain.setValueAtTime(e.gain.gain.value, now);
+      e.gain.gain.linearRampToValueAtTime(0.0001, now + f);
+      e.src.stop(now + f + 0.03);
+    } catch { /* ended */ }
+  }
+
+  /** Scale playback rate of all slow-following loops during QTE slow-motion (clamped >= 0.5; one-shots stay 1.0x!). */
+  setSetpieceSlowRate(scale: number) {
+    const clamped = Math.max(0.5, Math.min(1.0, scale));
+    if (Math.abs(clamped - this.spSlowMul) < 0.02) return;
+    this.spSlowMul = clamped;
+    recordSetpieceAudio({ kind: 'slow_rate', id: 'loops', rate: +clamped.toFixed(3) });
+    const ctx = this.ctx; if (!ctx) return;
+    const now = this.now();
+    for (const e of this.spLoops.values()) {
+      if (!e.followSlow) continue;
+      const eff = Math.max(0.25, e.baseRate * clamped);
+      try {
+        e.src.playbackRate.cancelScheduledValues(now);
+        e.src.playbackRate.setValueAtTime(e.src.playbackRate.value, now);
+        e.src.playbackRate.linearRampToValueAtTime(eff, now + 0.08);
+      } catch { e.src.playbackRate.value = eff; }
+    }
+  }
+
+  /** Fade out & stop all active setpiece one-shots and loops (optionally preserving named keys like Phase-2 ambience). */
+  stopAllSetpiece(fade = 0.2, keepLoops?: ReadonlySet<string>) {
+    this.spSlowMul = 1.0;
+    const ctx = this.ctx;
+    const now = this.now();
+    const f = Math.max(0.01, fade);
+    for (const [k] of [...this.spLoops.entries()]) {
+      if (keepLoops?.has(k)) continue;
+      this.stopLoop(k, fade, true);
+    }
+    const list = this.spOnes.splice(0, this.spOnes.length);
+    if (ctx) {
+      for (const e of list) {
+        try {
+          e.gain.gain.cancelScheduledValues(now);
+          e.gain.gain.setValueAtTime(e.gain.gain.value, now);
+          e.gain.gain.linearRampToValueAtTime(0.0001, now + f);
+          e.src.stop(now + f + 0.03);
+        } catch { /* ended */ }
+      }
+    }
+  }
+
+  /** Duck, silence, or restore the BGM smoothly for a setpiece without cutting the music track itself. */
+  setSetpieceMusicGain(level: number, fade = 0.6) {
+    const lv = Math.max(0.0001, Math.min(1.0, level));
+    recordSetpieceAudio({ kind: 'music', id: 'bgm', gain: +(level < 0.002 ? 0 : level).toFixed(3), fade: +fade.toFixed(3) });
+    const ctx = this.ctx; if (!ctx || !this.musicSetpiece) return;
+    const now = this.now();
+    try {
+      this.musicSetpiece.gain.cancelScheduledValues(now);
+      this.musicSetpiece.gain.setValueAtTime(this.musicSetpiece.gain.value, now);
+      this.musicSetpiece.gain.linearRampToValueAtTime(lv, now + Math.max(0.015, fade));
+    } catch { this.musicSetpiece.gain.value = lv; }
+  }
+
+  /** Diagnostic snapshot for tests & QA (verify zero stuck loops or leaking one-shots). */
+  setpieceStats() {
+    const now = this.now();
+    const liveOnes = this.spOnes.filter(e => e.endAt > now).map(e => e.sample);
+    return {
+      loops: [...this.spLoops.keys()],
+      oneshots: liveOnes,
+      slowMul: +this.spSlowMul.toFixed(2),
+      decodedSpCount: [...this.buf.keys()].filter(k => k.startsWith('ub_sp_')).length,
+    };
+  }
+
   /** act-50 (用户：「sting_lose.mp3、sting_win.mp3 这两个文件没用上啊，我之前让替换胜利和失败的音效来着」): a sting played whole on its
    *  own bus (never stolen by the voice cap); the next music fades it out (stopSting) */
   private stingSrc: AudioBufferSourceNode[] = [];
@@ -711,10 +1039,24 @@ class AudioEngine {
   }
   /** 0 = open, 1 = muffled (low HP) */
   muffle(k: number) { if (!this.ctx || !this.lp) return; this.lp.frequency.setTargetAtTime(18000 * Math.pow(1 - k * 0.92, 2) + 600 * k, this.now(), 0.4); }
-  /** 11-19 the tutorial's slow motion / freeze: 0 = the full band, 1 = only the mids (≈ 350 Hz – 2.4 kHz); eased */
+  /** 11-19 the tutorial's slow motion / freeze: 0 = the full band, 1 = only the mids (≈ 350 Hz – 2.4 kHz); eased.
+   *  On filter-less hosts (WeChat mini-game), gracefully lowers world/music bus volume instead. */
   slowBand(k: number) {
-    if (!this.ctx || !this.bandHi || !this.bandLo) return; k = Math.max(0, Math.min(1, k)); if (Math.abs(k - this.bandK) < 0.02) return; this.bandK = k;
-    const t = this.now(); this.bandHi.frequency.setTargetAtTime(10 * Math.pow(35, k), t, 0.12); this.bandLo.frequency.setTargetAtTime(20000 * Math.pow(2400 / 20000, k), t, 0.12);
+    if (!this.ctx) return;
+    k = Math.max(0, Math.min(1, k));
+    if (Math.abs(k - this.bandK) < 0.02) return;
+    this.bandK = k;
+    const t = this.now();
+    if (this.bandHi && this.bandLo) {
+      this.bandHi.frequency.setTargetAtTime(10 * Math.pow(35, k), t, 0.12);
+      this.bandLo.frequency.setTargetAtTime(20000 * Math.pow(2400 / 20000, k), t, 0.12);
+    } else if (this.hush && this.musicHush) {
+      const gain = 1 - 0.58 * k;
+      try {
+        this.hush.gain.setTargetAtTime(gain, t, 0.10);
+        this.musicHush.gain.setTargetAtTime(gain, t, 0.10);
+      } catch { /* mini-game param guard */ }
+    }
   }
   /** act-152: continuous pure-PCM rain / storm ambient bed (zero BiquadFilterNode, 100% WeChat / Android safe) */
   private weatherWant: 'none' | 'rain' | 'storm' = 'none';
@@ -829,7 +1171,10 @@ function foeVoice(kind: 'pain' | 'death' | 'cry', who: number, k: number) {
   ub(id, { gain: (kind === 'death' ? 0.62 : kind === 'cry' ? 0.5 : 0.5) * (0.7 + 0.3 * k), rate, jitter: 0.06 });
 }
 /** 11-18: the same sound twice within this (s) is played once (default 0.05) */
-const COOLDOWN: Partial<Record<Cue, number>> = { flurry: 0.03, count: 0, coin: 0.03, tick: 0, swingLight: 0.04, hitLight: 0.04, hitStab: 0.03, bodyFall: 0.08, dartHit: 0.04, foeSwing: 0.08, foeHeavy: 0.1, arrow: 0.06, dangerOff: 0.48, bloodBurst: 0.08, guardBreak: 0.12 };
+const COOLDOWN: Partial<Record<Cue, number>> = {
+  flurry: 0.03, count: 0, coin: 0.03, tick: 0, swingLight: 0.04, hitLight: 0.04, hitStab: 0.03, bodyFall: 0.08, dartHit: 0.04, foeSwing: 0.08, foeHeavy: 0.1, arrow: 0.06, dangerOff: 0.48, bloodBurst: 0.08, guardBreak: 0.12,
+  spThunderFar: 0, spThunderMid: 0, spThunderNear: 0, spArcZap: 0, spRockTear: 0, spRumbleLoop: 0, spRoofCrash: 0, spBeamSweep: 0, spWindRise: 0, spCloudIn: 0, spCloudOut: 0, spBrake: 0, spFireseaLoop: 0, spHighWindLoop: 0, spBoltSplit: 0, spSlashGiant: 0, spQteCue: 0, spRockDescend: 0, spBellShatter: 0,
+};
 const lastCue: Partial<Record<Cue, number>> = {};
 // The first blade arrives before the mixer is ready. Its two samples live in
 // the main WeChat package, so a cold launch can play them at the animation beat.
@@ -995,6 +1340,26 @@ const H: Partial<Record<Cue, (k: number, x?: number) => void>> = {
   // act-214: crisp dry wooden/metallic tap when holding 藏锋 with insufficient Qi (气竭) or pressing empty dart quiver (空匣)
   drySheathe: k => { wood(0.42 * k, 0.92); audio.tone(195, 0.09, { to: 120, gain: 0.16 * k }); ub('sheathe', { gain: 0.24 * k, rate: 0.76, jitter: 0.02, bus: 'hero', pri: 2 }); },
   emptyQuiver: k => { wood(0.38 * k, 1.38); audio.tone(310, 0.06, { to: 210, gain: 0.14 * k }); audio.noise(0.05, { from: 2600, to: 1100, gain: 0.07 * k, type: 'bandpass', q: 1.5 }); },
+  // Temple setpiece 18 dedicated cues (bypass combat polyphony cap & cooldown via audio.playSetpiece)
+  spThunderFar: (k, x) => { audio.playSetpiece('ub_sp_thunder_far_', { gain: 0.85 * k, pickIdx: x, jitter: 0.02 }); },
+  spThunderMid: (k, x) => { audio.playSetpiece('ub_sp_thunder_mid_', { gain: 0.90 * k, pickIdx: x, jitter: 0.02 }); },
+  spThunderNear: (k, x) => { audio.playSetpiece('ub_sp_thunder_near_', { gain: 0.98 * k, pickIdx: x, jitter: 0.01 }); },
+  spArcZap: (k, x) => { audio.playSetpiece('ub_sp_arc_zap_', { gain: 0.72 * k, pickIdx: x, jitter: 0.04 }); },
+  spRockTear: k => { audio.playSetpiece('ub_sp_rock_tear_', { gain: 0.82 * k, jitter: 0.01 }); },
+  spRumbleLoop: k => { audio.startLoop('rumble', 'ub_sp_rumble_loop_', { gain: 0.45 * k, rate: 0.85, fadeIn: 0.5, followSlow: true }); },
+  spRoofCrash: k => { audio.playSetpiece('ub_sp_roof_crash_', { gain: 0.86 * k, jitter: 0.02 }); },
+  spBeamSweep: (k, x) => { audio.playSetpiece('ub_sp_beam_sweep_', { gain: 0.85 * k, pan: x ?? -0.78, panTo: -(x ?? -0.78), panDur: 0.92, jitter: 0.02 }); },
+  spWindRise: k => { audio.startLoop('wind_rise', 'ub_sp_wind_rise_', { gain: 0.50 * k, rate: 1.0, fadeIn: 0.35, followSlow: true, loop: true }); },
+  spCloudIn: k => { audio.playSetpiece('ub_sp_cloud_in_', { gain: 0.82 * k, jitter: 0.01 }); },
+  spCloudOut: k => { audio.playSetpiece('ub_sp_cloud_out_', { gain: 0.84 * k, jitter: 0.01 }); },
+  spBrake: k => { audio.playSetpiece('ub_sp_brake_', { gain: 0.94 * k, jitter: 0.01 }); },
+  spFireseaLoop: k => { audio.startLoop('firesea', 'ub_sp_firesea_loop_', { gain: 0.14 * k, rate: 1.0, fadeIn: 0.9, followSlow: false }); },
+  spHighWindLoop: k => { audio.startLoop('high_wind', 'ub_sp_high_wind_loop_', { gain: 0.24 * k, rate: 1.0, fadeIn: 0.8, followSlow: false }); },
+  spBoltSplit: k => { audio.playSetpiece('ub_sp_bolt_split_', { gain: 0.90 * k, jitter: 0.02 }); },
+  spSlashGiant: k => { audio.playSetpiece('ub_sp_slash_giant_', { gain: 0.96 * k, jitter: 0.01 }); },
+  spQteCue: k => { audio.playSetpiece('ub_sp_qte_cue_', { gain: 0.72 * k, jitter: 0.02 }); },
+  spRockDescend: k => { audio.playSetpiece('ub_sp_rock_descend_', { gain: 0.88 * k, jitter: 0.01 }); },
+  spBellShatter: (k, x) => { audio.playSetpiece('ub_sp_bell_shatter_', { gain: 0.88 * k, rate: 0.94 + ((x ?? 0) % 3) * 0.08, jitter: 0.02 }); },
 };
 setCueHandler((name, k, x) => {
   const now = performance.now() / 1000, cd = COOLDOWN[name] ?? 0.05;

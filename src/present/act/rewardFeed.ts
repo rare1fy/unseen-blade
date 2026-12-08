@@ -5,6 +5,8 @@ import * as THREE from 'three';
 import type { UiLayer } from '../ui3d/layer';
 import { canvasOf } from '../hud/paint';
 import { bodyText, bodyW, BODY_FONT } from '../ui3d/bodyFont';
+import { HUD_FONT } from '../ui3d/pixfont';
+import { drawPixBold, pixW, PIX_H } from '../v2/pix';
 
 export type FeedKind = 'coins' | 'heal' | 'manual' | 'boon' | 'item';
 interface Entry { kind: FeedKind; key: string; n: number; label: (n: number) => string; gold: boolean; t: number; y: number; in: number;
@@ -52,17 +54,19 @@ export class RewardFeed {
   clear() { for (const e of [...this.list]) this.drop(e); }
   private drop(e: Entry) { e.mesh.parent?.remove(e.mesh); e.mesh.geometry.dispose(); e.mat.map?.dispose(); e.mat.dispose(); this.list.splice(this.list.indexOf(e), 1); }
   private paint(e: Entry, fontPx: number, dpr: number, k: number) {
-    const kk = Math.max(0.72, k);
-    const text = e.label(e.n), key = `${text}|${fontPx}|${kk.toFixed(2)}|${e.gold}|${e.kind}|${BODY_FONT.version}`;
+    const kk = Math.max(0.72, k), uni = HUD_FONT.unified ? 1 : 0;
+    const text = e.label(e.n), key = `${text}|${fontPx}|${kk.toFixed(2)}|${e.gold}|${e.kind}|${BODY_FONT.version}|${uni}`;
     if (key === e.texKey) return; e.texKey = key;
-    const tw = Math.ceil(bodyW(text, fontPx));
+    const pScale = Math.max(1, Math.round(fontPx / PIX_H));
+    const tw = uni ? pixW(text) * pScale + pScale * 4 : Math.ceil(bodyW(text, fontPx));
     const iconSz = Math.round(fontPx * 0.88), barW = Math.max(2, Math.round(3 * kk * dpr));
     const padL = barW + Math.round(8 * kk * dpr), iconGap = Math.round(8 * kk * dpr), padR = Math.round(34 * kk * dpr);
     const padY = Math.round(7 * kk * dpr);
     const W = Math.max(8, padL + iconSz + iconGap + tw + padR);
-    const textH = Math.ceil(fontPx * 1.22);
+    const textH = uni ? (PIX_H + 4) * pScale : Math.ceil(fontPx * 1.22);
     const H = Math.max(10, textH + padY * 2);
     const { c, g } = canvasOf(W, H);
+    if (uni) g.imageSmoothingEnabled = false;
     // dark translucent ribbon fading cleanly to the right (console-grade readability without heavy box chrome)
     const grad = g.createLinearGradient(0, 0, W, 0);
     const solid = Math.min(0.88, (padL + iconSz + iconGap + tw + 10 * kk * dpr) / W);
@@ -79,10 +83,15 @@ export class RewardFeed {
       g.fillStyle = gg; g.fillRect(0, 0, W, edgeH); g.fillRect(0, H - edgeH, W, edgeH);
     }
     drawIcon(g, e.kind, padL + iconSz / 2, H / 2, iconSz);
-    const txtCol = e.gold ? '#ffe6a4' : e.kind === 'coins' ? '#ffdfa0' : e.kind === 'heal' ? '#b8ffd0' : '#f4ecd8';
-    bodyText(g, text, padL + iconSz + iconGap, Math.round((H - fontPx * 1.12) / 2), fontPx, txtCol, 'left', '#0b080c');
+    const txtCol = e.gold ? '#fff2b8' : e.kind === 'coins' ? '#ffeaac' : e.kind === 'heal' ? '#c8ffdc' : '#faf2e0';
+    const botCol = e.gold ? '#e4b24c' : e.kind === 'coins' ? '#dfb054' : e.kind === 'heal' ? '#66dc98' : '#d2c2a2';
+    if (uni) {
+      drawPixBold(g, text, padL + iconSz + iconGap + tw / 2, H / 2, pScale, { topCol: txtCol, botCol, outline: '#120a0c', shadowCol: '#090406', shadowDepth: 1, eightWay: false });
+    } else {
+      bodyText(g, text, padL + iconSz + iconGap, Math.round((H - fontPx * 1.12) / 2), fontPx, txtCol, 'left', '#0b080c');
+    }
     e.mat.map?.dispose(); const t = new THREE.CanvasTexture(c as HTMLCanvasElement);
-    t.magFilter = t.minFilter = BODY_FONT.current === 'pixel' ? THREE.NearestFilter : THREE.LinearFilter;
+    t.magFilter = t.minFilter = (uni || BODY_FONT.current === 'pixel') ? THREE.NearestFilter : THREE.LinearFilter;
     t.generateMipmaps = false; t.colorSpace = THREE.SRGBColorSpace;
     e.mat.map = t; e.mat.needsUpdate = true; e.w = W / dpr; e.h = H / dpr;
   }

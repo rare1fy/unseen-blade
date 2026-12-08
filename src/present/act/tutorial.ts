@@ -325,6 +325,16 @@ export class Tutorial {
     const a = Math.min(1, this.k * 1.5); this.face.opacity = a; this.sides.opacity = a;
     void h;
   }
+  /** 12-05 the black walk (heardOpening.ts): the plate alone, no lesson and no slowing — 「WASD 移动」 when she has stood a while.
+   *  Call after post() each frame it should show (post hides the plate when no lesson runs) */
+  hint(id: LessonId, a: number) {
+    if (this.cur || !this.enabled || a <= 0.02) return;
+    this.paint(id);
+    const L = this.L, kHud = uiScale(L.w, L.h, 0.65, 2.8), u = L.px(1);
+    L.at(Math.round(L.w * 0.5), Math.round(L.h - 44 * kHud), 4, this.plate.position);   // (under her feet: she stands in the lower third)
+    this.plate.scale.set(this.pw * u, this.ph * u, Math.max(4, this.ph * 0.12) * u);
+    this.face.opacity = a; this.sides.opacity = a; this.plate.visible = true;
+  }
   private paint(id: LessonId) {
     const dev = PAD.device, dpr = this.L.dpr || 1, k = uiScale(this.L.w, this.L.h, 0.66, 2.8);
     const s = Math.max(1, Math.round(Math.max(19, 22 * k) * dpr / PIX_H)), n = BTN[id];

@@ -96,7 +96,7 @@ export interface Locale {
   /** the far ring beyond the stage (hills, woods, roofs): no checks except the battle floor and the camera */
   far?(c: Ctx, f: { layout: Layout; p: Place; arena?: import('./arena').ArenaPlan }): void;
   /** cards, decals and ambient particles at the end (buildFlora is called by the assembler before this) */
-  dress?(c: Ctx, f: { layout: Layout; p: Place; clear: Rect[] }): void;
+  dress?(c: Ctx, f: { layout: Layout; p: Place; clear: Rect[]; arena?: import('./arena').ArenaPlan }): void;
   /** 11-18 屋子形态 (asm/roomShape.ts): the shapes this place's fight rooms take (one picked per room, never the last two again); absent =
    *  always the plain square floor */
   shapes?: import('./roomShape').ShapeId[];
@@ -111,7 +111,9 @@ export interface Spec { locale: string; layout: string; mirror: boolean; landmar
   /** 浪人篇: the roads out of the scene (asm/exits.ts); absent = none cut in */
   exits?: Array<'left' | 'right' | 'back'>;
   /** act-19 (2x stage): the walls, gates, cover and props of the battle floor (asm/arena.ts); absent = an open floor */
-  arena?: import('./arena').ArenaPlan }
+  arena?: import('./arena').ArenaPlan;
+  /** Task 15: exempt user-locked scenes (title, opening compound, cold open, prologue) from attaching the generic 3-layer far horizon ring */
+  noFarHorizon?: boolean }
 
 export interface Issue { kind: 'play' | 'walk' | 'front' | 'collide' | 'float' | 'foot' | 'los' | 'bounds' | 'error'; detail: string }
 export interface Report {

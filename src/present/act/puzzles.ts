@@ -154,6 +154,10 @@ export class RoomPieces {
   plates: Plate[] = []; wheels: Wheel[] = [];
   private plateGates: Piece[] = [];
   private copper: LiquidCopper[] = [];
+  /** Surge all molten copper basins bright orange-gold (used at the Phase-2 arena collapse climax). */
+  flareCopper(strength = 1.0) { for (const c of this.copper) c.triggerFlare(strength); }
+  /** Drive whole-sheet molten copper rise & crust-fissure cracking during the mint Phase-2 collapse. */
+  setCopperState(rise: number, crack: number) { for (const c of this.copper) c.setSurfaceState(rise, crack); }
   /** the floor's zones with everything shut, as at the start (a door's cells are −1) */
   readonly zone0: Int16Array;
   private order: number[] = []; private got = 0; private seqT = -1; private seqDone = false; private bellsCalm = 0; private replayT = 0;
@@ -225,11 +229,27 @@ export class RoomPieces {
   }
   *buildSteps(style: WallStyle, seed: number) {
     const { sp, grid } = this;
-    for (const p of sp.pits) if (p.kind === 'molten') {
+    const moltenPits = sp.pits.filter(p => p.kind === 'molten');
+    if (moltenPits.length) {
       yield;
-      const liquid = new LiquidCopper(p, sp.bridges, seed);
-      this.root.add(liquid.mesh);
-      this.copper.push(liquid);
+      const primary = new LiquidCopper(moltenPits[0], sp.bridges, seed, {
+        allPits: moltenPits,
+        name: 'moltenSurface',
+        canBubble: (x, z) => grid.pitAt(x, z) === 'molten',
+      });
+      this.root.add(primary.mesh);
+      this.copper.push(primary);
+      if (moltenPits.length > 1) {
+        yield;
+        const sub = new LiquidCopper(moltenPits[1], sp.bridges, seed + 19, {
+          extraPits: moltenPits.slice(2),
+          allPits: moltenPits,
+          name: 'moltenSubSurface',
+          canBubble: (x, z) => grid.pitAt(x, z) === 'molten',
+        });
+        this.root.add(sub.mesh);
+        this.copper.push(sub);
+      }
     }
     const fx = sp.fixed!;
     const zoneAt = (x: number, z: number) => { const i = grid.ix(x), j = grid.iz(z); return i < 0 || j < 0 || i >= grid.nx || j >= grid.nz ? -1 : this.zone0[j * grid.nx + i]; };
@@ -437,11 +457,15 @@ export class RoomPieces {
     p.g.position.set((r.x0 + r.x1) / 2, 0, (r.z0 + r.z1) / 2); p.g.rotation.y = p.run === 'z' ? 0 : Math.PI / 2;
     const edge = (big ? 1 : -1) * (d / 2 - WALL.thick / 2);   // the local z of the bigger side's wall line (local +z = sides[1]'s side)
     if (p.kind === 'door' || p.kind === 'gate') {
-      // two posts on stone plinths, a lintel and a little tiled eave; two plank leaves (a puzzle's gate: red lacquer, a bronze lock)
-      const red = p.kind === 'gate', post = red ? COL.red : COL.woodD, leaf = red ? COL.red : COL.wood, leafD = red ? COL.redD : COL.woodD;
+      // two posts on stone plinths, a lintel and a little tiled eave; two plank leaves (a puzzle's gate or 崔府朱门: vivid red lacquer + bronze knockers)
+      const isCui = style === 'plaster';
+      const red = p.kind === 'gate' || isCui;
+      const post = isCui ? 0xc23026 : red ? COL.red : COL.woodD;
+      const leaf = isCui ? 0xb82c22 : red ? COL.red : COL.wood;
+      const leafD = isCui ? 0x861c16 : red ? COL.redD : COL.woodD;
       const fr = new VoxWorld(CELL), PH = Math.max(38, M(wallHOf(style)) - 1);
       for (const s of [-1, 1]) { const a = s * (half + 1); fr.box(a - 2, 0, -3, a + 1, 3, 2, COL.stoneD); fr.box(a - 1, 4, -2, a, PH, 1, post); }
-      fr.box(-half - 5, PH + 1, -2, half + 4, PH + 3, 1, COL.woodD); fr.box(-half - 7, PH + 4, -5, half + 6, PH + 5, 4, COL.tileD); fr.box(-half - 5, PH + 6, -3, half + 4, PH + 7, 2, COL.tile);
+      fr.box(-half - 5, PH + 1, -2, half + 4, PH + 3, 1, isCui ? 0x9e221c : COL.woodD); fr.box(-half - 7, PH + 4, -5, half + 6, PH + 5, 4, COL.tileD); fr.box(-half - 5, PH + 6, -3, half + 4, PH + 7, 2, isCui ? 0xe0e7f0 : COL.tile);
       p.g.add(mesh(fr));
       p.leaves = [-1, 1].map(s => {
         const lv = new VoxWorld(CELL), n = half - 1;
@@ -451,7 +475,7 @@ export class RoomPieces {
         for (const y of [8, 22, PH - 10]) lv.box(lo, y, -2, hi, y + 1, -2, leafD);
         if (red) {
           const latch = -s * (n - 3);
-          lv.box(latch - 1, 16, -3, latch + 1, 21, 1, COL.bronze);
+          lv.box(latch - 1, 16, -3, latch + 1, 21, 1, isCui ? COL.gold : COL.bronze);
         }
         const piv = new THREE.Group(); piv.position.set(s * (half - 0.5) * CELL, 0, 0); piv.add(mesh(lv)); p.g.add(piv); return piv;
       });

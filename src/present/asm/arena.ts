@@ -15,7 +15,9 @@ export type WallStyle = 'earth' | 'wattle' | 'brick' | 'rail' | 'stockade' | 'pl
 export type CoverKind = 'well' | 'mill' | 'cart' | 'stones' | 'ding' | 'stele' | 'trough' | 'bollard' | 'chains' | 'barrels' | 'rockery' | 'screen' | 'basin' | 'vaultChest'
   // 11-18 第二关「洛阳」(palace) / 第三关「下邳」(sandbag): drawn by their own arena_*.ts ('mooring' = 下邳's mooring stone; 'bollard' is 乌林's iron post)
   | 'camel' | 'streetCamel' | 'bellrack' | 'charpile' | 'beast' | 'mintPress' | 'columnBase' | 'columnStub' | 'boat' | 'mooring' | 'bags' | 'raft';
-export type PropKind = 'pot' | 'crate' | 'hay' | 'oil' | 'pillar' | 'fence' | 'rack' | 'banner' | 'basket' | 'sack' | 'lamp';
+export type PropKind = 'pot' | 'crate' | 'hay' | 'oil' | 'pillar' | 'fence' | 'rack' | 'banner' | 'basket' | 'sack' | 'lamp'
+  // 12-05 一闪切景 (act/breakables.ts): rows of tall slender things along the walls a drawn blade cuts clean through
+  | 'bamboo' | 'plum' | 'stoneLamp' | 'flag' | 'snag';
 /** a box in a wall run's own frame: p along the run, q across it (cells) */
 export type RunBox = (p0: number, y0: number, q0: number, p1: number, y1: number, q1: number, col: number) => void;
 /** a box in a cover piece's own frame, centred on its cell (cells; x = its long side) */
@@ -36,7 +38,7 @@ export const LOCALE_STYLE: Record<string, WallStyle> = {};
 /** a gap in the wall: centre (x, z), along 'x' (the back wall) or 'z' (a side wall), opening width w; open = this room's way out */
 export interface Gate { id: ExitId | 'path'; x: number; z: number; along: 'x' | 'z'; w: number; open: boolean; out: [number, number] }
 export interface Cover { kind: CoverKind; x: number; z: number; hx: number; hz: number; rot: 0 | 1 }
-export interface ArenaPlan { style: WallStyle; gates: Gate[]; covers: Cover[]; props: Array<{ kind: PropKind; x: number; z: number; rot?: 0 | 1; model?: 'palaceColumn' }>;
+export interface ArenaPlan { style: WallStyle; gates: Gate[]; covers: Cover[]; props: Array<{ kind: PropKind; x: number; z: number; rot?: 0 | 1; model?: 'palaceColumn' | 'bambooSnow' }>;
   /** the wall's inner face sits this far outside PLAY (m) and it is this thick / tall */ wall: { gap: number; thick: number; h: number };
   /** 11-18 屋子形态: the room's shape (asm/roomShape.ts) — its walls follow the floor's outline, its pits and bridges; absent = the
    *  act-19 rectangle (the title screens) */
@@ -71,6 +73,40 @@ const coversOf = (st: WallStyle) => ARENA_STYLES[st]?.covers ?? COVERS[st] ?? CO
 const sizeOf = (k: CoverKind): [number, number] => COVER_SIZE[k] ?? Object.values(ARENA_STYLES).find(s => s?.size[k])?.size[k] ?? [0.7, 0.6];
 
 interface WallAnchor { x: number; z: number; along: 'x' | 'z'; nx: number; nz: number }
+const PROP_R0: Record<PropKind, number> = { pot: 0.32, crate: 0.4, hay: 0.55, oil: 0.38, pillar: 0.3, fence: 0.85, rack: 0.5, banner: 0.25, basket: 0.34, sack: 0.34, lamp: 0.25,
+  bamboo: 0.3, plum: 0.3, stoneLamp: 0.3, flag: 0.25, snag: 0.28 };
+/** 12-05 一闪切景 (用户：「体素最大的杀手锏就是破坏感」): what a blade can cut through in this place, stood in rows along the walls
+ *  (n in a row, 0.95 m apart) or singly — so a dash along a wall takes a whole row at one stroke. Placed after everything else from
+ *  its own draws, so the rest of the plan is what it was. Never near the camera-side wall (tall things there would stand in the picture). */
+type CutSet = Array<{ kind: PropKind; n: number; rows: number; gap?: number }>;
+const CUT_SETS: Array<[RegExp, CutSet]> = [
+  [/^hj_/, [{ kind: 'bamboo', n: 4, rows: 2 }, { kind: 'bamboo', n: 2, rows: 1 }]],
+  [/^ly_/, [{ kind: 'flag', n: 3, rows: 1, gap: 1.25 }, { kind: 'snag', n: 2, rows: 2, gap: 1.15 }, { kind: 'flag', n: 1, rows: 1 }]],
+  [/^cx_(court|gallery)/, [{ kind: 'bamboo', n: 4, rows: 1 }, { kind: 'stoneLamp', n: 2, rows: 2, gap: 1.9 }, { kind: 'plum', n: 1, rows: 2 }]],
+  [/^cx_vault/, [{ kind: 'stoneLamp', n: 2, rows: 1, gap: 1.9 }]],
+  [/^nr2_/, [{ kind: 'bamboo', n: 3, rows: 2 }]],
+  [/^nr1_/, [{ kind: 'snag', n: 2, rows: 1, gap: 1.2 }]],
+  [/^xp_/, [{ kind: 'snag', n: 2, rows: 1, gap: 1.2 }]],
+];
+function cutRows(locale: string, kind: 'fight' | 'boss' | 'calm', take: (minGap: number, ok?: (a: WallAnchor) => boolean) => WallAnchor | null, putWall: (a: WallAnchor, k: PropKind, tang?: number, rot?: 0 | 1) => boolean, southZ: number, props: ArenaPlan['props']) {
+  if (kind === 'calm') return;
+  const set = CUT_SETS.find(([re]) => re.test(locale))?.[1]; if (!set) return;
+  for (const s of set) for (let i = 0; i < (kind === 'boss' ? Math.min(1, s.rows) : s.rows); i++) {
+    // a row reads best across the picture (along the back wall or an inner wall running east–west); down a side wall its members
+    // stand one behind the other. So: a station along x first, else any that is not near the camera
+    // (a station is only taken when it suits; the gap to what already stands at the wall gives way before the row does)
+    let a: WallAnchor | null = null;
+    for (const [g, across] of [[4.2, true], [3.0, true], [4.2, false], [3.0, false], [2.0, true], [2.0, false]] as Array<[number, boolean]>) {
+      if (across && s.n === 1) continue;
+      a = take(g, c => c.z < southZ && (!across || c.along === 'x')); if (a) break;
+    }
+    if (!a) continue;
+    const gap = s.gap ?? 0.95;
+    for (let k = 0; k < s.n; k++) putWall(a, s.kind, (k - (s.n - 1) / 2) * gap);
+  }
+  // (the 崔府 is under snow: its bamboo carries it)
+  if (locale.startsWith('cx_')) for (const p of props) if (p.kind === 'bamboo') p.model = 'bambooSnow';
+}
 
 /** Scan clean, wide-facing wall-hugging anchor points (never inside narrow corridors, doorways, or pits). */
 function wallAnchors(grid: FloorGrid | null, box: Rect): WallAnchor[] {
@@ -147,7 +183,7 @@ export function arenaPlan(layout: Layout, exits: ExitId[], seed: number, locale:
     covers.push({ kind: k, x: +x.toFixed(2), z: +z.toFixed(2), hx, hz, rot });
   }
   // props: structured clusters beside cover and snapped flush along walls (never floating in lanes or blocking doors)
-  const props: ArenaPlan['props'] = [], R0: Record<PropKind, number> = { pot: 0.32, crate: 0.4, hay: 0.55, oil: 0.38, pillar: 0.3, fence: 0.85, rack: 0.5, banner: 0.25, basket: 0.34, sack: 0.34, lamp: 0.25 };
+  const props: ArenaPlan['props'] = [], R0 = PROP_R0;
   const free = (x: number, z: number, rr: number) => inFloor(x, z, rr + 0.3) && !inClear(x, z, rr + 0.25) && covers.every(c => Math.abs(c.x - x) > c.hx + rr + 0.35 || Math.abs(c.z - z) > c.hz + rr + 0.35) && props.every(p => Math.hypot(p.x - x, p.z - z) > R0[p.kind] + rr + 0.25);
   const put = (k: PropKind, x: number, z: number, rot?: 0 | 1) => { if (!free(x, z, R0[k])) return false; props.push({ kind: k, x: +x.toFixed(2), z: +z.toFixed(2), ...(rot != null ? { rot } : {}) }); return true; };
   const smalls: PropKind[] = look?.smalls ?? ARENA_STYLES[style]?.smalls ?? (style === 'wattle' ? ['hay', 'pot', 'sack', 'hay', 'basket'] : style === 'brick' ? ['pot', 'pot', 'crate', 'basket'] : ['hay', 'crate', 'pot', 'sack', 'basket']);
@@ -197,6 +233,7 @@ export function arenaPlan(layout: Layout, exits: ExitId[], seed: number, locale:
   for (let i = 0; i < nLamp; i++) { const a = takeAnchor(5.2); if (a) putWall(a, 'lamp', 0); }
   const nFence = look?.fences ?? (kind === 'calm' ? 1 : 2);
   for (let i = 0; i < nFence; i++) { const a = takeAnchor(4.8); if (a) putWall(a, 'fence', 0, a.along === 'z' ? 1 : 0); }
+  cutRows(locale, kind, takeAnchor, putWall, (shape?.box ?? PLAY).z1 - 5.2, props);
   return { style, gates, covers, props, wall: { ...WALL, ...(shape ? { gap: 0 } : {}) }, banners: wantBanners, ...(shape ? { shape } : {}) };
 }
 
@@ -219,7 +256,7 @@ function drawnPlan(layout: Layout, exits: ExitId[], seed: number, locale: string
     const rot = k === 'streetCamel' || k === 'mintPress' || r(i + 1) < 0.5 ? 0 : 1, [a, b] = sizeOf(k);
     return { kind: k, x: c.x, z: c.z, hx: rot ? b : a, hz: rot ? a : b, rot };
   });
-  const props: ArenaPlan['props'] = [], R0: Record<PropKind, number> = { pot: 0.32, crate: 0.4, hay: 0.55, oil: 0.38, pillar: 0.3, fence: 0.85, rack: 0.5, banner: 0.25, basket: 0.34, sack: 0.34, lamp: 0.25 };
+  const props: ArenaPlan['props'] = [], R0 = PROP_R0;
   // strict avoidance zones: doors/hollow walls/barricades (both sides), sunk paths, bridges, puzzle marks, gate funnels, spawn runway
   const clear: Rect[] = [
     ...fx.closed.map(q => ({ x0: q.x0 - 1.85, x1: q.x1 + 1.85, z0: q.z0 - 1.85, z1: q.z1 + 1.85 })),
@@ -253,8 +290,9 @@ function drawnPlan(layout: Layout, exits: ExitId[], seed: number, locale: string
   // 2) ordered wall-snapped dressing along wide courtyard walls (never blocking lanes, doors, or puzzles)
   const anchors = wallAnchors(grid, shape.box).map(a => ({ a, o: r(salt++) })).sort((p, q) => p.o - q.o).map(q => q.a);
   const usedStations: Array<[number, number]> = [];
-  const takeAnchor = (minGap: number) => {
+  const takeAnchor = (minGap: number, ok?: (a: WallAnchor) => boolean) => {
     for (const a of anchors) {
+      if (ok && !ok(a)) continue;
       if (clear.some(c => a.x > c.x0 - 0.6 && a.x < c.x1 + 0.6 && a.z > c.z0 - 0.6 && a.z < c.z1 + 0.6)) continue;
       if (usedStations.some(([ux, uz]) => Math.hypot(ux - a.x, uz - a.z) < minGap)) continue;
       usedStations.push([a.x, a.z]);
@@ -285,6 +323,7 @@ function drawnPlan(layout: Layout, exits: ExitId[], seed: number, locale: string
       putWall(a, side, -1.06);
     }
   }
+  cutRows(locale, kind, takeAnchor, putWall, shape.box.z1 - 5.2, props);
   return { style, gates, covers, props, wall: { ...WALL, gap: 0 }, banners: wantBanners, shape };
 }
 
@@ -503,13 +542,29 @@ export function wallPiece(box: B, st: WallStyle, along: 'x' | 'z', a0: number, a
       for (const y of [5, h - 4]) bx(p0, y, b0, p1, y, b1, P.rope);
     }
   } else {
-    // wp/regB 崔府: a whitewashed garden wall on a dark brick footing, a black tiled coping in two tiers (a stepped eave both sides)
-    const P = PAL.plaster;
+    // wp/regB + T4 返工 崔府: 白粉高墙 + 朱漆廊柱与朱栏腰带 + 黑瓦覆雪压顶（一眼「深宅红白」）
+    const P = PAL.plaster, RED = 0xc23026, REDD = 0x8e1e18, SNOW = 0xe0e7f0;
     for (const [p0, p1, h] of segs) {
       bx(p0, 0, b0, p1, 3, b1, P.foot); for (let a = p0 + 3; a <= p1; a += 6) bx(a, 1, b0, a, 2, b1, P.footD);
       bx(p0, 4, b0, p1, h, b1, P.body); bx(p0, 4, b0, p1, 4, b1, P.bodyD);
-      if (h === H) { bx(p0, h + 1, b0 - 2, p1, h + 1, b1 + 2, P.capD); bx(p0, h + 2, b0 - 1, p1, h + 3, b1 + 1, P.cap); bx(p0, h + 4, b0 + 1, p1, h + 4, b1 - 1, P.capL); for (let a = p0 + 1; a <= p1; a += 3) bx(a, h + 1, b0 - 2, a, h + 1, b0 - 2, P.capL); }
-      else bx(p0, h, b0, p1, h, b1, P.bodyD);
+      // 朱漆腰栏与檐枋（内外立面均可见，战斗屋一眼红白）
+      bx(p0, 5, b0, p1, 6, b1, REDD);
+      bx(p0, 7, b0, p1, 8, b1, RED);
+      if (h >= 24) {
+        bx(p0, h - 2, b0, p1, h, b1, RED);
+        bx(p0, h - 3, b0, p1, h - 3, b1, REDD);
+      }
+      // 韵律朱漆立柱（每隔 22 格一根 3 格宽朱柱）
+      for (let a = p0 + 4; a <= p1 - 4; a += 22) {
+        const a1 = Math.min(p1, a + 2);
+        bx(a, 4, b0, a1, h, b1, RED);
+      }
+      if (h === H) {
+        bx(p0, h + 1, b0 - 2, p1, h + 1, b1 + 2, P.capD);
+        bx(p0, h + 2, b0 - 1, p1, h + 3, b1 + 1, P.cap);
+        bx(p0, h + 4, b0 + 1, p1, h + 4, b1 - 1, SNOW);
+        for (let a = p0 + 1; a <= p1; a += 3) bx(a, h + 1, b0 - 2, a, h + 1, b0 - 2, P.capL);
+      } else bx(p0, h, b0, p1, h, b1, SNOW);
     }
   }
 }
@@ -520,7 +575,7 @@ export function gateFrame(box: B, st: WallStyle, g: Gate, T: number, Gp: number,
   // across the wall: the wall's own band
   const b0 = along === 'x' ? M(PLAY.z0) - Gp - T : (g.out[0] < 0 ? M(PLAY.x0) - Gp - T : M(PLAY.x1) + Gp), b1 = b0 + T - 1;
   const bx = (p0: number, y0: number, q0: number, p1: number, y1: number, q1: number, col: number) => along === 'x' ? box(p0, y0, q0, p1, y1, q1, col) : box(q0, y0, p0, q1, y1, p1, col);
-  const ext = ARENA_STYLES[st]?.post, post = ext?.[0] ?? (st === 'brick' ? PAL.red : st === 'plaster' ? 0x2a2a30 : PAL.wood), postD = ext?.[1] ?? (st === 'brick' ? PAL.redD : st === 'plaster' ? 0x1a1a20 : PAL.woodD), postL = ext?.[2] ?? (st === 'brick' ? PAL.redL : st === 'plaster' ? 0x3e3e46 : PAL.woodL);
+  const ext = ARENA_STYLES[st]?.post, post = ext?.[0] ?? (st === 'brick' ? PAL.red : st === 'plaster' ? 0xc23026 : PAL.wood), postD = ext?.[1] ?? (st === 'brick' ? PAL.redD : st === 'plaster' ? 0x8e1e18 : PAL.woodD), postL = ext?.[2] ?? (st === 'brick' ? PAL.redL : st === 'plaster' ? 0xdc4436 : PAL.woodL);
   const PH = Math.max(35, M(wallHOverride ?? wallHOf(st)) + 7), m0 = Math.floor((b0 + b1) / 2) - 2, m1 = m0 + 4;   // thick Han timber gatehouse
   const warmGate = st === 'earth' || st === 'wattle';
   const stC = warmGate ? PAL.earth.base : PAL.stone, stD = warmGate ? PAL.earth.baseD : PAL.stoneD, stL = warmGate ? PAL.earth.baseL : PAL.stoneL;
@@ -574,13 +629,14 @@ export function gateFrame(box: B, st: WallStyle, g: Gate, T: number, Gp: number,
     bx(cA + 2, PH - 13, qf, cA + 4, PH - 12, qf, 0xa4821e);
     bx(cA, PH - 10, qf, cA, PH - 5, qf, 0xa4821e);
   }
-  if (!g.open) {   // heavy double plank doors with iron cross-straps and bronze knockers
+  if (!g.open) {   // heavy double plank doors with iron cross-straps and bronze knockers (plaster = 崔府朱漆铜钉大门)
     const d0 = cA - half, d1 = cA + half;
-    bx(d0, 0, m0 + 1, d1, PH - 3, m1 - 1, PAL.woodD);
-    for (let a = d0 + 2; a < d1; a += 4) bx(a, 1, m0 + 1, a + 2, PH - 4, m1 - 1, PAL.wood);
-    for (const y of [7, 17, 26]) bx(d0, y, m0, d1, y + 1, m1, PAL.ironD);
-    bx(cA, 1, m0, cA, PH - 4, m1, PAL.woodD);
-    for (const s of [-1, 1]) bx(cA + s * 4, 13, m1, cA + s * 4 + s, 15, m1, PAL.bronzeL);
+    const isCui = st === 'plaster';
+    bx(d0, 0, m0 + 1, d1, PH - 3, m1 - 1, isCui ? 0x8e1e18 : PAL.woodD);
+    for (let a = d0 + 2; a < d1; a += 4) bx(a, 1, m0 + 1, a + 2, PH - 4, m1 - 1, isCui ? 0xc23026 : PAL.wood);
+    for (const y of [7, 17, 26]) bx(d0, y, m0, d1, y + 1, m1, isCui ? 0x8e1e18 : PAL.ironD);
+    bx(cA, 1, m0, cA, PH - 4, m1, isCui ? 0x6e1410 : PAL.woodD);
+    for (const s of [-1, 1]) bx(cA + s * 4, 13, m1, cA + s * 4 + s, 15, m1, isCui ? 0xe0b24a : PAL.bronzeL);
   }
 }
 

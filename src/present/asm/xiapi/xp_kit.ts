@@ -14,9 +14,10 @@ export { frame, up, at, mir, faceOf, orient, shell, smoke };
 
 /** 下邳调色：泡水的青石、淤泥、暗青灰的水、灰木、白灰墙、黑瓦、青灰城砖、湿麻袋、铁、霜雪。每种材料两三档（本体 / 暗 / 亮） */
 export const XP = {
-  slab: 0x50585e, slabB: 0x576066, slabC: 0x4b5358, joint: 0x343a3f, slabW: 0x424a50,
+  // (T4: 冷湿青灰河石——和北四的深靛蓝雪关彻底拉开；石板保持中间明度，深色墙和水压得住地面)
+  slab: 0x627073, slabB: 0x6b7a7d, slabC: 0x5c6a6d, joint: 0x3e494d, slabW: 0x455357,
   mud: 0x3c3e3b, mudD: 0x313330, mudL: 0x484a45,
-  shore: 0x343c40, kerb: 0x737b80, bed: 0x10171b, water: 0x24343c,
+  shore: 0x303c40, kerb: 0x727e80, bed: 0x0e171b, water: 0x1d343c,
   plank: 0x5e5749, plankD: 0x453f36, plankL: 0x736b5b, wood: 0x4e4739, woodD: 0x332f29, woodL: 0x665e4f,
   plaster: 0xbcbdb6, plasterD: 0xa3a59f, plasterL: 0xcfd0ca, damp: 0x7d8280, dampD: 0x626766, line: 0x2a2e30,
   tile: 0x2f3337, tileD: 0x222528, tileL: 0x42464c,
@@ -26,7 +27,7 @@ export const XP = {
   iron: 0x2c2e34, ironL: 0x4a4e56, rust: 0x5c4636,
   rope: 0x86795f, ropeD: 0x6a5f4a, straw: 0x777058, strawD: 0x5c5645, mat: 0x6c6450,
   bark: 0x403c37, barkD: 0x2b2926,
-  frost: 0x9aa6ae, snow: 0xd2dae2, snowD: 0xbac4ce, ice: 0x98aebb, iceL: 0xc0d0da,
+  frost: 0x92a6aa, snow: 0xd0dce0, snowD: 0xb6c4ca, ice: 0x8aaab0, iceL: 0xb8cfd4,
   dark: 0x14171a, red: 0x6a3a30, redD: 0x4e2a24, bronze: 0x4e5e58, bronzeD: 0x36423e,
   ember: 0xd8602a, flame: 0xff9a38, flameL: 0xffc864,
 };

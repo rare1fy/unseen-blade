@@ -58,6 +58,7 @@ export class Timeline {
   private onEnd: ((skipped: boolean) => void) | null = null;
   private cap: THREE.Mesh | null = null; private capT = 0; private capSpec: Caption | null = null;
   private hold = 0; private holding = false;
+  /** a caption shown with no shots playing (card()) */ private capFree = false;
   private ring: THREE.Mesh; private ringCanvas: HTMLCanvasElement; private ringTex: THREE.CanvasTexture; private ringStep = -1;
   /** act-36 (用户：「播timeline的时候给个上下电影那种黑边」): two black bars slide in (0.4 s) while a cutscene plays, out after */
   private bars: THREE.Mesh[] = []; private barK = 0;
@@ -77,6 +78,7 @@ export class Timeline {
   /** play shots; resolves true when skipped, false when played out. onEnd always fires before resolve so skipped cutscenes land cleanly. */
   play(shots: CineShot[], onEnd?: (skipped: boolean) => void): Promise<boolean> {
     this.shots = shots; this.i = -1; this.on = true; this.hold = 0; this.holding = false; this.ringStep = -1;
+    if (this.capFree) this.clearCaption();
     this.onEnd = onEnd ?? null;
     this.next();
     return new Promise(res => { this.done = res; });
@@ -107,6 +109,8 @@ export class Timeline {
     const d = this.done; this.done = null; d?.(skipped);
   }
   private showCaption(c: Caption) { this.clearCaption(); this.capSpec = c; this.capT = -(c.at ?? 0.4); }
+  /** 12-05 the black walk: a place-and-year card over a scene the player is walking — no shots, no bars, no skipping */
+  card(c: Caption) { if (this.on) return; this.showCaption(c); this.capFree = true; }
   private clearCaption() {
     if (this.cap) {
       this.L.scene.remove(this.cap);
@@ -114,7 +118,7 @@ export class Timeline {
       (this.cap.material as THREE.Material).dispose();
       this.cap.geometry.dispose(); this.cap = null;
     }
-    this.capSpec = null;
+    this.capSpec = null; this.capFree = false;
   }
   private paintCaption(c: Caption) {
     // (act-37: a long line steps the scale down until it fits 86% of the width; act-222: refined `bottom` cinema subtitle over feathered dark ink band)
@@ -156,11 +160,24 @@ export class Timeline {
   }
   update(dt: number) {
     this.updateBars(dt);
-    if (!this.on) return;
+    if (!this.on) { if (this.capFree) this.stepCaption(dt); return; }
     const s = this.shots[this.i]; if (!s) return;
     this.t += dt;
     if (s.at) while (this.fired < s.at.length && this.t >= s.at[this.fired][0]) { s.at[this.fired][1](); this.fired++; }
     s.tick?.(this.t, dt);
+    this.stepCaption(dt);
+    // the long press to skip: a pixel square ring fills at the bottom right
+    this.hold = this.holding ? this.hold + dt : Math.max(0, this.hold - dt * 3);
+    this.ring.visible = this.hold > 0.08;
+    if (this.ring.visible) {
+      const L = this.L, step = Math.max(1, Math.min(16, Math.ceil((this.hold / 0.8) * 16)));
+      if (step !== this.ringStep) { this.ringStep = step; paintPixelSkipRing(this.ringCanvas, step); this.ringTex.needsUpdate = true; }
+      L.at(L.w - 34, L.h - 34, 0, this.ring.position); this.ring.scale.setScalar(L.px(32));
+    }
+    if (this.hold >= 0.8) { this.finish(true); return; }
+    if (this.t >= s.dur) this.next();
+  }
+  private stepCaption(dt: number) {
     // the caption: fades in, holds, fades out
     if (this.capSpec) {
       this.capT += dt; const c = this.capSpec, hold = c.hold ?? 2.4;
@@ -175,15 +192,5 @@ export class Timeline {
         if (this.capT > hold + 1.2) this.clearCaption();
       }
     }
-    // the long press to skip: a pixel square ring fills at the bottom right
-    this.hold = this.holding ? this.hold + dt : Math.max(0, this.hold - dt * 3);
-    this.ring.visible = this.hold > 0.08;
-    if (this.ring.visible) {
-      const L = this.L, step = Math.max(1, Math.min(16, Math.ceil((this.hold / 0.8) * 16)));
-      if (step !== this.ringStep) { this.ringStep = step; paintPixelSkipRing(this.ringCanvas, step); this.ringTex.needsUpdate = true; }
-      L.at(L.w - 34, L.h - 34, 0, this.ring.position); this.ring.scale.setScalar(L.px(32));
-    }
-    if (this.hold >= 0.8) { this.finish(true); return; }
-    if (this.t >= s.dur) this.next();
   }
 }

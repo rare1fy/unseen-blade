@@ -20,13 +20,13 @@ export type BoxFn = (
 ) => void;
 
 export const NR = {
-  // 北一 荒驿官道（塞北苍黄秋土 + 官军黑铁红旗）
-  ochre: 0x9b8258, ochreD: 0x7a6440, ochreL: 0xb69c70,
-  earthW: 0x8e7754, earthD: 0x6a573c, earthL: 0xa89068,
-  postWood: 0x5c3e26, postWoodD: 0x3e2818, postWoodL: 0x7c5838,
-  flagRed: 0xa42822, flagRedL: 0xcc3a2e, flagRedD: 0x6e1814,
-  clayTile: 0x484442, clayTileD: 0x302d2c, clayTileL: 0x625d5a,
-  straw: 0xc2a256, strawD: 0x967a3c, strawL: 0xd8bc6e,
+  // 北一 荒驿官道（风沙天灰白黄土 + 深褐木构驿站/拒马 + 官军暗红旗）
+  ochre: 0xaba496, ochreD: 0x868073, ochreL: 0xc4beb1,
+  earthW: 0x9f988a, earthD: 0x767064, earthL: 0xb8b2a5,
+  postWood: 0x543420, postWoodD: 0x362013, postWoodL: 0x70492e,
+  flagRed: 0x9c2620, flagRedL: 0xc2382c, flagRedD: 0x661713,
+  clayTile: 0x46484b, clayTileD: 0x2e3034, clayTileL: 0x606368,
+  straw: 0xb6ad92, strawD: 0x8e866f, strawL: 0xccc5ac,
   // 北二 毒雾药谷（阴冷墨绿青石 + 荧光碧毒 + 青竹）
   mireStone: 0x3b4942, mireStoneD: 0x29342f, mireStoneL: 0x52645b,
   moss: 0x3e5c3c, mossD: 0x284028, mossL: 0x5a7e54,

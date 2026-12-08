@@ -14,7 +14,7 @@ import {
   CARD_H, SKILL_H, TIER_HEX, TIER_TXT, richLine, type CardStyle,
 } from './cardBoard';
 import { UiPlatePool, type DetailSpec, type WorkbenchSpec, type GraspBarSpec, type TabRect, type TermHit, type RichLineOpts } from './uiPlate';
-import { extractGlossaryTerms, type TermId } from './glossary';
+import { extractGlossaryTerms, pickChipTerms, type TermId } from './glossary';
 import type { WeaponId } from './weapons';
 import { BODY_FONT, bodyText, bodyW, onBodyFontChange } from '../ui3d/bodyFont';
 import { language, msg, t as localize } from './i18n';
@@ -1976,8 +1976,10 @@ function drawMineralChop(g: CanvasRenderingContext2D, txt: string, x: number, cy
   g.fillStyle = col;
   g.fillRect(x, y0, sz, b); g.fillRect(x, y0 + sz - b, sz, b);
   g.fillRect(x, y0, b, sz); g.fillRect(x + sz - b, y0, b, sz);
-  const fpx = Math.round(sz * 0.62);
-  bodyText(g, localize(txt), x + Math.round(sz / 2), Math.round(cy - fpx * 0.56), fpx, col, 'center', '#07060a');
+  const disp = language === 'en' && txt === '绝' ? 'III' : localize(txt);
+  let fpx = Math.round(sz * 0.62);
+  while (fpx > 8 && bodyW(disp, fpx) > sz - b * 4) fpx--;
+  bodyText(g, disp, x + Math.round(sz / 2), Math.round(cy - fpx * 0.56), fpx, col, 'center', '#07060a');
   void dpr;
 }
 
@@ -2144,21 +2146,24 @@ function paintEventSlabFace(c: Card, focused: boolean, w: number, h: number, raw
 
   const drawWrappedCenter = (txt: string, topY: number, basePx: number, col: string, numC: string) => {
     const loc = localize(txt);
+    const chipAllow = pickChipTerms([loc], language === 'en', 2);
+    const chipped = new Set<TermId>();
+    const lOpts: RichLineOpts = { ...rOpts, chipAllow, chipped };
     let ep = basePx;
     const minEp = Math.max(Math.round(11 * dpr), Math.round(12.5 * ts * dpr));
-    if (richLine(null, loc, 0, 0, ep, col, numC, !c.locked, false) > maxEffW) {
+    if (richLine(null, loc, 0, 0, ep, col, numC, !c.locked, false, 'left', lOpts) > maxEffW) {
       const splitIdx = loc.search(/[：:，·、 ]/);
       if (splitIdx > 1 && splitIdx < loc.length - 1) {
         const p1 = loc.slice(0, splitIdx + (/[：:，]/.test(loc[splitIdx]) ? 1 : 0)).trim();
         const p2 = loc.slice(splitIdx + 1).trim();
-        while (ep > minEp && (richLine(null, p1, 0, 0, ep, col, numC, !c.locked, false) > maxEffW || richLine(null, p2, 0, 0, ep, col, numC, !c.locked, false) > maxEffW)) ep--;
-        richLine(g, p1, Math.round(W / 2), topY, ep, col, numC, !c.locked, false, 'center', rOpts);
-        richLine(g, p2, Math.round(W / 2), topY + Math.round(ep * 1.34), ep, col, numC, !c.locked, false, 'center', rOpts);
+        while (ep > minEp && (richLine(null, p1, 0, 0, ep, col, numC, !c.locked, false, 'left', lOpts) > maxEffW || richLine(null, p2, 0, 0, ep, col, numC, !c.locked, false, 'left', lOpts) > maxEffW)) ep--;
+        richLine(g, p1, Math.round(W / 2), topY, ep, col, numC, !c.locked, false, 'center', lOpts);
+        richLine(g, p2, Math.round(W / 2), topY + Math.round(ep * 1.34), ep, col, numC, !c.locked, false, 'center', lOpts);
         return;
       }
     }
-    while (ep > minEp && richLine(null, loc, 0, 0, ep, col, numC, !c.locked, false) > maxEffW) ep--;
-    richLine(g, loc, Math.round(W / 2), topY, ep, col, numC, !c.locked, false, 'center', rOpts);
+    while (ep > minEp && richLine(null, loc, 0, 0, ep, col, numC, !c.locked, false, 'left', lOpts) > maxEffW) ep--;
+    richLine(g, loc, Math.round(W / 2), topY, ep, col, numC, !c.locked, false, 'center', lOpts);
   };
 
   if (l1) {
@@ -2360,28 +2365,43 @@ function paintBoonSlabFace(e: SkillEntry, focused: boolean, w: number, h: number
     for (let dy = -dr; dy <= dr; dy++) { const sp = dr - Math.abs(dy); g.fillRect(Math.round(W / 2) - sp, divY + dy, sp * 2 + 1, 1); }
   }
 
-  // 5. Centered Rich-Text Effect (cleanly wraps to 2 lines on narrow slabs if needed so text NEVER shrinks small or clips!)
+  // 5. Centered Rich-Text Effect (cleanly wraps to 2 balanced lines on narrow slabs & English copy so text NEVER overflows!)
   const effStr = localize(e.effect);
+  const effChipAllow = pickChipTerms([effStr], language === 'en', 2);
+  const effChipped = new Set<TermId>();
+  const effOpts: RichLineOpts = { ...rOpts, chipAllow: effChipAllow, chipped: effChipped };
   const maxEffW = W - Math.round((focused ? 28 : 20) * s * dpr);
   let ep = Math.max(Math.round(13 * dpr), Math.round((focused ? 18.5 : 16.5) * ts * dpr));
-  const minEp = Math.max(Math.round(11 * dpr), Math.round(13 * ts * dpr));
-  const commaIdx = richLine(null, effStr, 0, 0, ep, '#eee6d8', '#fff4b8', true, true) > maxEffW
-    ? Math.max(effStr.indexOf('，'), effStr.indexOf(', '))
-    : -1;
+  const minEp = Math.max(Math.round(10 * dpr), Math.round(11.5 * ts * dpr));
+  let splitAt = -1;
+  if (richLine(null, effStr, 0, 0, ep, '#eee6d8', '#fff4b8', true, true, 'left', effOpts) > maxEffW) {
+    const punc = Math.max(effStr.indexOf('，'), effStr.indexOf('; '), effStr.indexOf(', '));
+    if (punc > 0) {
+      splitAt = punc;
+    } else if (language === 'en') {
+      const mid = effStr.length >> 1;
+      let best = -1, bestD = 1e9;
+      for (let i = 1; i < effStr.length - 1; i++) {
+        if (effStr[i] === ' ' && Math.abs(i - mid) < bestD) { best = i; bestD = Math.abs(i - mid); }
+      }
+      splitAt = best;
+    }
+  }
   let wrappedFocusedEff = false;
-  if (commaIdx > 0) {
-    const l1 = effStr.slice(0, commaIdx + 1).trim();
-    const l2 = effStr.slice(commaIdx + 1).trim();
+  if (splitAt > 0) {
+    const keepPunc = /[，,;]/.test(effStr[splitAt]) ? 1 : 0;
+    const l1 = effStr.slice(0, splitAt + keepPunc).trim();
+    const l2 = effStr.slice(splitAt + keepPunc).trim();
     let ep2 = Math.max(Math.round(12.5 * dpr), Math.round((focused ? 17 : 16) * ts * dpr));
-    while (ep2 > minEp && (richLine(null, l1, 0, 0, ep2, '#ebe2d2', '#fff4b8', true, true) > maxEffW || richLine(null, l2, 0, 0, ep2, '#ebe2d2', '#fff4b8', true, true) > maxEffW)) ep2--;
+    while (ep2 > minEp && (richLine(null, l1, 0, 0, ep2, '#ebe2d2', '#fff4b8', true, true, 'left', effOpts) > maxEffW || richLine(null, l2, 0, 0, ep2, '#ebe2d2', '#fff4b8', true, true, 'left', effOpts) > maxEffW)) ep2--;
     const y1 = Math.round(H * (focused ? 0.598 : 0.630));
-    richLine(g, l1, Math.round(W / 2), y1, ep2, focused ? '#f0e8da' : '#ebe2d2', '#fff4b8', true, true, 'center', rOpts);
-    richLine(g, l2, Math.round(W / 2), y1 + Math.round(ep2 * 1.30), ep2, focused ? '#f0e8da' : '#ebe2d2', '#fff4b8', true, true, 'center', rOpts);
+    richLine(g, l1, Math.round(W / 2), y1, ep2, focused ? '#f0e8da' : '#ebe2d2', '#fff4b8', true, true, 'center', effOpts);
+    richLine(g, l2, Math.round(W / 2), y1 + Math.round(ep2 * 1.30), ep2, focused ? '#f0e8da' : '#ebe2d2', '#fff4b8', true, true, 'center', effOpts);
     wrappedFocusedEff = focused;
   } else {
     const effY = Math.round(H * (focused ? 0.612 : 0.646));
-    while (ep > minEp && richLine(null, effStr, 0, 0, ep, '#eee6d8', '#fff4b8', true, true) > maxEffW) ep--;
-    richLine(g, effStr, Math.round(W / 2), effY, ep, '#f0e8da', '#fff4b8', true, true, 'center', rOpts);
+    while (ep > minEp && richLine(null, effStr, 0, 0, ep, '#eee6d8', '#fff4b8', true, true, 'left', effOpts) > maxEffW) ep--;
+    richLine(g, effStr, Math.round(W / 2), effY, ep, '#f0e8da', '#fff4b8', true, true, 'center', effOpts);
   }
 
   // 6. PROGRESSIVE DISCLOSURE: Unfocused slabs leave pure obsidian negative space below! Focused slab unfolds Stat Table + Resonance!

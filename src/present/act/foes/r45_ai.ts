@@ -543,7 +543,7 @@ FOE_AI.wl_boss = {
       f.mem.gate1 = true; dropTeles(f); f.attacking = false; f.phase = 2; f.inv = 99; f.poise = f.d.poise;
       f.mem.barrier = 1; f.mem.fleeT = 6.0; f.mem.barPulseT = 0.5; f.mem.barStep = 0; f.mem.barrierLabel = '无敌 · 躲避全舰齐射';
       setFoeState(f, 'roar', 99); f.a.roar(); cue('roar', 1); shake(0.5 * TUNE.shake);
-      w.say?.(f, '全舰齐射！把她轰下江去！'); w.burnStage?.(1);
+      w.say?.(f, '全舰齐射！把她轰下江去！'); w.burnStage?.(1); w.onBossPhase2?.(f);
       const c = f.pos.clone().setY(0.08); fxRing(c, 0xff8a30, 4, { life: 0.6 } as never); fxShock(c, 0xff9a40, 3.5, { life: 0.55 });
       x.fire = 8; return true;
     }
@@ -676,6 +676,7 @@ FOE_AI.cx_boss = {
       f.mem.barrier = 1; f.mem.fleeT = 6.0; f.mem.barPulseT = 0.5; f.mem.barStep = 0; f.mem.barrierLabel = '无敌 · 走气眼躲棋阵';
       setFoeState(f, 'roar', 99); f.a.play(new Action('cast', 1.2, 0.6)); cue('snowWind', 0.9); shake(0.4 * TUNE.shake);
       w.say?.(f, '天元死局！连环三手，看你往哪逃！');
+      w.onBossPhase2?.(f);
       return true;
     }
     if (f.phase === 2 && f.hp <= f.maxHp / 3 && !f.mem.noHide) {

@@ -11,6 +11,7 @@ import type { Ctx, SceneDef } from '../scenes/stage';
 import type { Cards } from '../scenes/cards';
 import { checkCells, commit, newOcc, floatingCells, type Occ } from './check';
 import { moodFor, lampFor, weatherAmbient } from './sky';
+import { attachFarHorizon, themeForLocale } from '../scenes/farHorizon';
 import { snowPass } from './season';
 import { withExits } from './exits';
 import { buildArena } from './arena';
@@ -131,11 +132,49 @@ export function assemble(spec: Spec, reg: Registry): { def: SceneDef; report: Re
     mood.mistA = 0;
     mood.fogD = 0.009;
   }
+  if (roomId === 'hj_boss_temple') {
+    // Clear golden dusk visibility so the burning wheatfields & smoke columns 35-95m north stay crisp!
+    mood.mistA = 0;
+    mood.fogD = 0.0064;
+  }
+  if (roomId === 'baimen') {
+    // Crisp winter twilight visibility over the 8.5m city-wall drop onto the flooded Xiapi city!
+    mood.mistA = 0;
+    mood.fogD = 0.0068;
+  }
+  if (roomId === 'wl_flagship') {
+    // Crisp Chibi Yangtze river night visibility so the chained armada & burning fleet stretch cleanly to the horizon!
+    mood.mistA = 0;
+    mood.fogD = 0.0065;
+  }
+  if (roomId === 'cx_hall') {
+    // Warm candlelit enclosed hall in Phase 1; snowy midnight Xudu sky sits ready behind the collapsible north wall for Phase 2!
+    mood.sky = true;
+    mood.bg = 0x0e1322;
+    mood.fog = 0x1a2032;
+    mood.fogD = 0.0072;
+    mood.mistA = 0;
+    mood.skyTop = 0x060a18;
+    mood.skyMid = 0x121c38;
+    mood.skyHor = 0x26385c;
+    mood.skyDisc = [0.22, 0.24, -1];
+    mood.skyDiscCol = [1.0, 1.06, 1.16];
+  }
+  const NO_FAR_HORIZON_ROOMS = new Set(['mint', 'hj_boss_temple', 'baimen', 'wl_flagship', 'cx_hall', 'nr2_boss_kiln', 'nr1_boss_yard', 'pro_bridge']);
   const def: SceneDef = {
     id: `asm_${spec.locale}_${spec.seed}`, name, group: '普通', kind: '户外', blurb: '', mood,
     // act-128: attach weather ambient particles in decorate() so baked WeChat packs ALSO get randomized weather particles!
+    // Task 6 / Task 15: attach 3-layer far horizon ring ONLY for regular battle rooms (exempt user-locked title/opening/prologue & custom-vista boss arenas)
     decorate(c) {
-      if (def.mood.sky) for (const a of weatherAmbient(spec.weather, spec.season, spec.time, /^(hj|ly|xp|wl|cx|nr\d|hs)_/.test(spec.locale))) if (!(loc.noLeaves && a.kind === 'leaves')) c.ambient(a);
+      if (def.mood.sky) {
+        for (const a of weatherAmbient(spec.weather, spec.season, spec.time, /^(hj|ly|xp|wl|cx|nr\d|hs)_/.test(spec.locale))) if (!(loc.noLeaves && a.kind === 'leaves')) c.ambient(a);
+        const theme = spec.noFarHorizon || (roomId && NO_FAR_HORIZON_ROOMS.has(roomId))
+          ? null
+          : themeForLocale(spec.locale, { season: spec.season, weather: spec.weather, time: spec.time });
+        if (theme) {
+          attachFarHorizon(c, { theme, mood: def.mood, seed: spec.seed });
+        }
+      }
     },
     build(c) { finishBuild(def.buildSteps!(c)); },
     *buildSteps(c) {
@@ -162,7 +201,9 @@ export function assemble(spec: Spec, reg: Registry): { def: SceneDef; report: Re
         return true;
       };
       // 1) the landmark (its own checks are warnings: a landmark that breaks the rules is a locale bug, still shown so QA sees it)
-      if (layout.landmark && loc.landmarks.length) {
+      // (mint, hj_boss_temple & baimen boss rooms open north onto elevated cliff vistas instead of static north landmarks)
+      const openNorthBoss = roomId === 'mint' || roomId === 'hj_boss_temple' || roomId === 'baimen' || roomId === 'wl_flagship' || roomId === 'cx_hall' || roomId === 'nr2_boss_kiln' || roomId === 'nr1_boss_yard';
+      if (layout.landmark && loc.landmarks.length && !openNorthBoss) {
         const lm = loc.landmarks.find(l => l.id === spec.landmark) ?? loc.landmarks[Math.floor(r(1) * loc.landmarks.length)];
         tryPlace(lm, layout.landmark.x, layout.landmark.z, 0, 2, 'landmark', { strict: false });
       }
@@ -171,6 +212,7 @@ export function assemble(spec: Spec, reg: Registry): { def: SceneDef; report: Re
       const slots = [...layout.slots].sort((a, b) => SIZE_RANK[b.size] - SIZE_RANK[a.size] || a.id.localeCompare(b.id));
       for (const [si, sl] of slots.entries()) {
         yield;
+        if (openNorthBoss && sl.z - sl.d * 0.5 < PLAY.z0 + 0.5) continue;
         const fitK = (g: Group) => { const d = SIZE_RANK[sl.size] - SIZE_RANK[g.size]; return d === 0 ? 3 : d === 1 ? 1 : 0.25; };
         const cand = weightedOrder(pool.map(g => ({ ...g, weight: (g.weight ?? 1) * fitK(g) })), r, 100 + si * 37).filter(g => fits(g, sl, !g.seasons || g.seasons.includes(spec.season)));
         let ok = false;
@@ -196,6 +238,7 @@ export function assemble(spec: Spec, reg: Registry): { def: SceneDef; report: Re
           yield;
           const g = fill[t % fill.length], s: -1 | 1 = r(950 + t) < 0.5 ? -1 : 1;
           const x = s * (PLAY.x1 + (STAGE_BIG.on ? 1.2 : 0.6) + g.foot.w / 2 + r(960 + t) * 4.2), z = SZ(-9.5) + r(970 + t) * (SZ(4.5) - SZ(-9.5));
+          if (openNorthBoss && z < PLAY.z0 + 1.5) continue;
           if ((count.get(g.id) ?? 0) >= (g.max ?? 3)) continue;
           if (tryPlace(g, x, z, s, 300 + t, 'filler', { strict: true })) n++;
           else if (ASM_QA.reports) report.rejected.pop();   // filler misses are expected (it probes for room), keep them out of the report
@@ -233,7 +276,7 @@ export function assemble(spec: Spec, reg: Registry): { def: SceneDef; report: Re
       yield;
       buildFlora(c);
       yield;
-      loc.dress?.(c, { layout, p: place(0, 0, 0, 4), clear: [...walk, ...arenaClear] });
+      loc.dress?.(c, { layout, p: place(0, 0, 0, 4), clear: [...walk, ...arenaClear], arena: spec.arena });
       report.lights = live.lights;
       if (live.lights >= MAX_LIGHTS) report.warnings.push(`light budget reached (${MAX_LIGHTS})`);
       // glow cap (11-15 mixed sheet: some lantern / sign faces bloomed into white glare at dusk): every glowing cell keeps its hue
@@ -262,7 +305,7 @@ function southForegroundPass(c: Ctx, spec: Spec) {
   const isLY = loc.startsWith('ly_');
   const isXP = loc.startsWith('xp_');
   const isWLCamp = loc === 'wl_camp';
-  const isWLWater = loc.startsWith('wl_') && !isWLCamp;
+  const isWLWater = loc.startsWith('wl_') && !isWLCamp && spec.arena?.shape?.fixed?.id !== 'wl_flagship';
   const isCXVault = loc === 'cx_vault';
   const isCX = loc.startsWith('cx_') && !isCXVault;
   const isNR1 = loc.startsWith('nr1_');

@@ -1049,6 +1049,59 @@ export function templeInfill(c: Ctx, f: InfillArg) {
   clearShapeWalls(w, q, wc, dc, adj, ex);
   B(0, -1, 0, wc - 1, -1, dc - 1, TC.groundD);
 
+  // 0) Boss temple (`hj_boss_temple`): rising stone-pillar terrace perimeter!
+  //    The static terrace keeps ONLY ragged knee-to-waist broken stone/brick wall stubs (y = 0..10 => ~0.70m real voxels along collision line)
+  //    so when the terrace rips free and rockets into the thunderclouds in Phase 2, all 4 sides open onto the drifting cloud sea!
+  //    (Upper walls & cloister walls live in TempleSetpiece's nearLayer so they shear off cleanly downward during Liftoff!)
+  if (shape.fixed?.id === 'hj_boss_temple') {
+    const x0 = 0, x1 = wc - 1, z1 = dc - 1;
+    // Weathered dark courtyard stone continuation (NO blank pale-grey slab — flagstone seams + dark edge coping!)
+    B(x0, -1, 0, x1, -1, z1, 0x5c5448);
+    for (let x = x0; x <= x1; x++) {
+      for (let z = 0; z <= z1; z++) {
+        const isJoint = (x % 14 === 0) || (z % 14 === 0);
+        const outerEdge = (touchesW && x < 9) || (touchesE && x > x1 - 9) || (isSouth && z > z1 - 7);
+        const col = isJoint ? 0x4c463c : (outerEdge ? 0x5e564a : 0x6c6355);
+        B(x, 0, z, x, 0, z, col);
+      }
+    }
+
+    if (isSouth) {
+      // Camera-safe ragged knee-high south parapet stub (y = 1..8 => 0.56m)
+      for (let x = 0; x < wc; x++) {
+        const seg = Math.floor(x / 7);
+        const h = 5 + ((seg * 3 + 1) % 4);
+        templeBrickWall(B, x, 1, 1, x, h, Math.min(5, z1));
+      }
+      return;
+    }
+
+    // Ragged sheared knee-to-waist broken grey-brick & stone parapet along the outer west/east cliff edge (y = 1..10)
+    const wallX0 = touchesW ? 0 : Math.max(0, wc - 7);
+    const wallX1 = touchesW ? Math.min(wc - 1, 6) : wc - 1;
+    for (let z = 0; z < dc; z++) {
+      const seg = Math.floor(z / 8);
+      const gap = (seg % 5 === 2) && (z % 8 >= 2 && z % 8 <= 5);
+      const h = gap ? 3 : 6 + ((seg * 5 + (touchesW ? 1 : 3)) % 5);
+      templeBrickWall(B, wallX0, 1, z, wallX1, h, z);
+    }
+    // Weathered stone kerb & sheared cloister column plinth stubs along the inner edge (tells the Phase-1 cloister story!)
+    const innerX = touchesW ? Math.max(wallX1 + 2, wc - 5) : Math.min(wallX0 - 2, 4);
+    for (let z = 4; z < dc - 4; z += 18) {
+      B(innerX - 2, 1, z - 2, innerX + 2, 2, z + 2, TC.stoneD);
+      B(innerX - 1, 3, z - 1, innerX + 1, 3, z + 1, HC.char);
+    }
+    // Corner stone anchor piers at NW/NE shoulders (kept waist-high so Phase 2 clouds & lightning shine over them!)
+    if (touchesN) {
+      const bx = touchesW ? Math.max(10, wc - 14) : Math.min(wc - 11, 13);
+      B(bx - 5, 1, 4, bx + 5, 9, 14, TC.stoneD);
+      B(bx - 4, 10, 5, bx + 4, 10, 13, TC.stoneL);
+      const f = fireBowl(tUp(B, 11), bx, 9, lit, 4);
+      if (lit) c.light([q.x0 + f[0] * CELL, (f[1] + 15) * CELL, q.z0 + f[2] * CELL], 0xff8a30, 1.8 * p.lamp, 8);
+    }
+    return;
+  }
+
   // 1) Camera-safe South-edge temple ruins (strictly y <= 15 = 1.05 m!)
   if (isSouth) {
     const extW = touchesW && !adj.w && !ex.w ? 24 : 0;

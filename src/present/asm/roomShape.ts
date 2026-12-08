@@ -64,6 +64,8 @@ export interface FixedPlan {
   closed: Array<Rect & { kind: 'door' | 'gate' | 'hollow' | 'barricade' }>;
   /** pits at the start that become floor: a drop-bridge (-) / a flooded causeway (w) */
   sunk: Array<Rect & { kind: 'drop' | 'flood' }>;
+  /** floor slabs built over baked pits (','): walkable initially, then sunk via blocks.sink during a boss phase shift */
+  collapsible?: Array<Rect & { kind: PitKind }>;
   /** the ways out on the box's edge (E): which side, the centre of the gap on the edge line */
   exits: Array<{ side: 'left' | 'right' | 'back'; x: number; z: number }>;
   covers: Array<{ x: number; z: number; big: boolean; kind?: CoverKind }>;
@@ -198,7 +200,7 @@ export class FloorGrid {
         if (pl) this.elev[k] = (pl.h ?? PLAT_H) <= LOW_PLAT_H + 0.05 ? 2 : 4;
       }
       if (sp.fixed?.closed.some(q => inR(q, x, z))) { this.c[k] = OUT; continue; }
-      if (sp.bridges.some(q => inR(q, x, z)) || inStone(x, z)) { this.c[k] = FLOOR; continue; }
+      if (sp.bridges.some(q => inR(q, x, z)) || inStone(x, z) || sp.fixed?.collapsible?.some(q => inR(q, x, z))) { this.c[k] = FLOOR; continue; }
       const p = sp.pits.find(q => inR(q, x, z));
       if (p) { this.c[k] = PIT; this.pitTypes[k] = p.kind === 'ditch' ? 0 : p.kind === 'molten' ? 2 : p.kind === 'poison' ? 3 : 1; continue; }
       this.c[k] = sp.solid.some(q => inR(q, x, z)) ? OUT : FLOOR;
@@ -209,6 +211,12 @@ export class FloorGrid {
   set(r: Rect, kind: number) {
     const inR = (x: number, z: number) => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1;
     for (let j = 0; j < this.nz; j++) for (let i = 0; i < this.nx; i++) if (inR(this.cx(i), this.cz(j))) this.c[j * this.nx + i] = kind;
+    this.fields.clear(); this.zl = null;
+  }
+  /** 12-05 积木件: a piece of floor gave way (act/blocks.ts sink / collapse): the cells under r are a pit of this kind from now on */
+  setPit(r: Rect, kind: PitKind) {
+    const t = kind === 'ditch' ? 0 : kind === 'molten' ? 2 : kind === 'poison' ? 3 : 1;
+    for (let j = 0; j < this.nz; j++) for (let i = 0; i < this.nx; i++) { const x = this.cx(i), z = this.cz(j); if (x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1) { this.c[j * this.nx + i] = PIT; this.pitTypes[j * this.nx + i] = t; } }
     this.fields.clear(); this.zl = null;
   }
   private zl: Int16Array | null = null;

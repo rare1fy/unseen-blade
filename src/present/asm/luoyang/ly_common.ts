@@ -7,28 +7,42 @@ import { addCardKind } from '../../scenes/cards';
 import { ground } from '../../scenes/dress';
 import { plot, tone } from '../../scenes/flora';
 import type { Group, Layout, Place, Rect } from '../types';
+import type { ArenaPlan } from '../arena';
+import { edgeZones, spillLight } from '../groundZones';
 import { LY, frame, faceOf, orient, wp, fireLight, smoke, rubble, emberHeap, fireBasin, charPost, palaceWall, hanRoof, earthWall, charTree, up, heap } from './ly_kit';
 
-/** Scorched imperial dusk mood for 铜驼道 (ly_road): blazing vermilion-amber sunset haze & readable ash-charcoal battlefield. */
+/** Scorched imperial dusk mood for 铜驼道 (ly_road): smoky ember horizon & ash-charcoal earth (zero summer green / sunny dawn). */
 export const LY_ROAD_MOOD: Mood = {
-  sky: true, bg: 0x261818, fog: 0x48261e, fogD: 0.013,
-  hemiSky: 0xc88a6e, hemiGround: 0x523428, hemiI: 1.66,
-  moon: 0xffb884, moonI: 2.50, key: 0xff9458, keyI: 0.90,
-  earth: [0x3c332d, 0x423832, 0x322b26], mist: 0x865442, mistA: 0.065,
-  skyTop: 0x1e141a, skyMid: 0x4c2824, skyHor: 0xc4582e,
-  skyDisc: [-0.45, 0.09, -1], skyDiscCol: [1.15, 0.58, 0.30], moonPos: [-10, 12, -8],
-  exposure: 1.54, bloomT: 1.22, glowK: 1.55,
+  sky: true, bg: 0x1b1618, fog: 0x2c2220, fogD: 0.014,
+  hemiSky: 0x9c8276, hemiGround: 0x46342a, hemiI: 1.6,
+  moon: 0xe6aa80, moonI: 2.15, key: 0xffa868, keyI: 2.4,   // T4：满城的火从南面照过来——朝镜头的墙面和人物正面有了暖光
+  earth: [0x36312d, 0x3b3530, 0x2c2825], mist: 0x6c584e, mistA: 0.06,
+  skyTop: 0x120d14, skyMid: 0x361d22, skyHor: 0xb83c20,
+  skyDisc: [-0.45, 0.16, -1], skyDiscCol: [1.05, 0.50, 0.24], moonPos: [-10, 11, -8],
+  skyStyle: {
+    horGlow: 0xf46422, groundCol: 0x281e1c,
+    cloudCol: 0x22181c, cloudTop: 0x342428, cloudLit: 0xe86426,
+    stars: 0, cloudCover: 0.66, discKind: 'none', smokeCanopy: 0.88,
+    glowAz: 0.04, glowFocus: 0.48, drift: 1.25,
+  },
+  exposure: 1.38, bloomT: 1.15, glowK: 1.55,
 };
 
-/** Deeper smoky crimson-ember mood for 焦梁坊 (ly_ward): smouldering ruins under glowing amber-soot sky (high combat legibility). */
+/** Deeper smoky ash-charcoal mood for 焦梁坊 (ly_ward): smouldering ruins under soot-stained sky & ash earth. */
 export const LY_WARD_MOOD: Mood = {
-  sky: true, bg: 0x221516, fog: 0x40231c, fogD: 0.014,
-  hemiSky: 0xba8068, hemiGround: 0x4a2e24, hemiI: 1.62,
-  moon: 0xf4ae7c, moonI: 2.38, key: 0xf88c52, keyI: 0.84,
-  earth: [0x38302a, 0x3e352e, 0x2e2722], mist: 0x7c4c3c, mistA: 0.07,
-  skyTop: 0x1a1218, skyMid: 0x422420, skyHor: 0xb44c28,
-  skyDisc: [0.42, 0.07, -1], skyDiscCol: [1.0, 0.50, 0.26], moonPos: [-8, 13, -9],
-  exposure: 1.52, bloomT: 1.20, glowK: 1.58,
+  sky: true, bg: 0x161214, fog: 0x261e1c, fogD: 0.015,
+  hemiSky: 0x8c7870, hemiGround: 0x40302a, hemiI: 1.55,
+  moon: 0xdca078, moonI: 2.0, key: 0xff9c60, keyI: 2.2,
+  earth: [0x332d28, 0x38312b, 0x292420], mist: 0x62524a, mistA: 0.065,
+  skyTop: 0x100b12, skyMid: 0x301a1e, skyHor: 0xaa361c,
+  skyDisc: [0.42, 0.15, -1], skyDiscCol: [0.95, 0.44, 0.22], moonPos: [-8, 12, -9],
+  skyStyle: {
+    horGlow: 0xec5a20, groundCol: 0x261c1a,
+    cloudCol: 0x1e161a, cloudTop: 0x302226, cloudLit: 0xe05c24,
+    stars: 0, cloudCover: 0.70, discKind: 'none', smokeCanopy: 0.90,
+    glowAz: -0.05, glowFocus: 0.50, drift: 1.3,
+  },
+  exposure: 1.38, bloomT: 1.12, glowK: 1.6,
 };
 
 // Luoyang street-edge micro-cards (broken Han roof tiles & ash-charred stone chips, 16×16 crisp pixel canvases)
@@ -101,11 +115,13 @@ const paveAt = (X: number, Z: number, surface: Surface) => {
   return Z % m === 0 || sx % n === 0 ? joint : body;
 };
 
-export function lyFloor(c: Ctx, f: { layout: Layout }, o: {
+export function lyFloor(c: Ctx, f: { layout: Layout; p?: Place; arena?: ArenaPlan }, o: {
   court: Surface; path: Paving; outer: [number, number, number]; kerb?: number;
-  patches?: Array<{ rect: Rect; surface: Surface }>;
+  patches?: Array<{ rect: Rect; surface: Surface }>; zones?: boolean;
 }) {
   const { path, court } = f.layout, kerbC = o.kerb ?? LY.stoneD;
+  const sp = o.zones ? f.arena?.shape : undefined;
+  const ez = sp ? edgeZones(sp, f.arena?.gates ?? [], f.p?.seed ?? 7) : null;
   const near = (r: Rect, x: number, z: number, pad = 0) => x > r.x0 - pad && x < r.x1 + pad && z > r.z0 - pad && z < r.z1 + pad;
   const apron = { x0: SX(-7.0), x1: SX(7.2), z0: SZ(-9.4), z1: SZ(7.0) };
   // Extended cleanly under far halls, far ward houses, outer palace wall & flank charTrees on W/XL maps
@@ -116,18 +132,32 @@ export function lyFloor(c: Ctx, f: { layout: Layout }, o: {
     let col: number;
     if (path.some(r => near(r, x, z))) col = paveAt(X, Z, o.path);
     else if (path.some(r => near(r, x, z, 0.14)) || (!inCourt && near(apron, x, z, 0.21))) col = kerbC;
+    else if (ez && ez.corner(x, z, 3)) col = 0x3b342f;
+    else if (ez && ez.pit(x, z) === 1) col = 0x42362f;
+    else if (ez && ez.band(x, z, 1, 2, 7)) col = ez.wall(x, z) === 1 ? 0x453d37 : 0x514740;
     else if (patch) col = paveAt(X, Z, patch.surface);
     else if (inCourt) col = paveAt(X, Z, o.court);
     else col = z < apron.z0 ? o.outer[2] : x < apron.x0 - 2.1 || x > apron.x1 + 2.1 ? o.outer[1] : o.outer[0];
     c.w.set(X, -1, Z, col);
   }
+  // T4：墙角贴墙一格高焦灰残砖（不挡路，给焦墙根一条收边；首领场 zones=false 不加）
+  if (ez && sp) {
+    const w = c.w, b = sp.box;
+    for (let X = M(b.x0); X <= M(b.x1); X++) for (let Z = M(b.z0); Z <= M(b.z1); Z++) {
+      const x = (X + 0.5) * CELL, z = (Z + 0.5) * CELL;
+      if (ez.wall(x, z) !== 1 || !ez.corner(x, z, 3) || w.has(X, 0, Z) || !w.has(X, -1, Z)) continue;
+      if (!ez.wall(x - 0.28, z) || !ez.wall(x + 0.28, z) || !ez.wall(x, z - 0.28) || !ez.wall(x, z + 0.28)) w.set(X, 0, Z, 0x3b342f);
+    }
+  }
 }
 
 /** 后排余火上方保留火星和灰尘，并在墙根/宫道沿边铺碎汉瓦、焦炭碎石与低矮残砖，严格避开 clear（通道/坑/桥/掩体）。 */
-export function lyDress(c: Ctx, f: { layout?: Layout; p: Place; clear?: Rect[] }, o: { embers?: number; ashCol?: number; emberArea?: Rect } = {}) {
+export function lyDress(c: Ctx, f: { layout?: Layout; p: Place; clear?: Rect[]; arena?: ArenaPlan }, o: { embers?: number; ashCol?: number; emberArea?: Rect; zones?: boolean } = {}) {
   const night = f.p.time === 'dusk' || f.p.time === 'night';
   const ea = o.emberArea ?? { x0: AREA.x0, z0: AREA.z0 - 6, x1: AREA.x1, z1: AREA.z0 + 6 };
   const w = c.w, sd = f.p.seed;
+  // T4：余火、火盆在焦砖和夯土街面上投出暖橙火光区（画在地面色里，全画质生效；首领场不加）
+  if (o.zones && f.arena?.shape) spillLight(w, edgeZones(f.arena.shape, f.arena.gates, sd), CELL, { yBand: [4, 30], k: [0.54, 0.26], depth: [3, 5], tint: 0xff9a48 });
   const clearList = [...(f.layout?.path ?? []), ...(f.clear ?? [])];
   const hitsClear = (x: number, z: number, pad = 0.15) =>
     clearList.some(q => x > q.x0 - pad && x < q.x1 + pad && z > q.z0 - pad && z < q.z1 + pad);
@@ -204,14 +234,7 @@ export function lyFlankRuins(c: Ctx, f: { layout: Layout; p: Place }, style: 'wa
       if (isRoof) { hw = Math.max(12, Math.round(hw * 0.78)); hd = Math.max(10, Math.round(hd * 0.78)); }
     }
   }
-  // Distant Mangshan Mountain Ridge silhouette (邙山暗影远山) wrapping the smoky horizon
-  for (const [x0, x1, dz0, dz1, h, col] of [
-    [-95, -24, -30, -19, 130, 0x3b3536],
-    [ 22,  95, -32, -20, 148, 0x373234],
-    [-68,  68, -46, -28, 225, 0x2d292c],
-  ] as const) {
-    addMass(M(x0), -1, M(farZ + dz0), M(x1), h, M(farZ + dz1), col, tone(col, 1.1), tone(col, 0.72));
-  }
+  // (Distant Mangshan ridge & burning skyline now rendered by 3-layer farHorizon.ts without fogged flat wall slabs!)
   smoke(c, [-26, 7.5, farZ - 8], { rate: 1.5, col: 0x4c4644 });
   smoke(c, [ 28, 7.2, farZ - 9], { rate: 1.4, col: 0x524b47 });
 

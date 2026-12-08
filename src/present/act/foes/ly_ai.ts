@@ -444,6 +444,7 @@ const yanhu: RoleAI = {
       AI.setSt(f, 'roar', 99); f.a.play(new Action('rip', 1.6, 0.45)); cue('roar', 1); shake(0.45 * TUNE.shake);
       after(0.6, () => { if (f.st !== 'dead') { throwArmour(f); fxShock(f.pos.clone().setY(0.08), 0xff8a40, 3.2, { life: 0.5 }); fxSparks(f.a.chest(), 0xffb060, 30, 7); cue('boom', 0.6); } });
       w.say?.(f, '烫煞老子！炉火狂飙，给老子滚开！');
+      w.onBossPhase2?.(f);
       f.d = { ...f.d, poise: Math.max(100, Math.round(f.d.poise * 0.8)) }; f.poise = f.d.poise;
       f.summonT = 8;
       return;

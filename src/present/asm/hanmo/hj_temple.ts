@@ -1,9 +1,10 @@
 // 黄巾残村 · 破庙（temple 代理）：一座汉代祠庙，被太平道占作法坛；也是本地域头目「黄巾渠帅」的战场。
 // 中庭是方石板铺的庭院（战斗区，碎了几块露出夯土），甬道直通后方。地标三选一：双阙、残殿（半边瓦顶塌了，殿里设坛）、大鼎祭坛。
 // 主色：风化灰石、暗朱漆、焦木、夯土黄褐、汉瓦灰；黄巾黄是唯一的强调色。写法照 ninja/temple.ts 与 village.ts。
-import type { Ctx, Mood } from '../../scenes/stage';
+import type { Ctx } from '../../scenes/stage';
 import { M, AREA, PLAY, field, hash, inPlay, SX, SZ } from '../../scenes/props';
 import { CELL } from '../../bestiary/kit';
+import { voxX, voxZ } from '../../look/worldGrid';
 import { pine, deadTree, plot, tone } from '../../scenes/flora';
 import { addCardKind } from '../../scenes/cards';
 import { ground } from '../../scenes/dress';
@@ -12,6 +13,8 @@ import type { Landmark, Layout, Locale, Place, Rect, SeasonId } from '../types';
 import { HC, frame, up, column, bracket, hanRoof, beamDown, columnDown, tileHeap, bixie, banner, bannerPole, fuRope, fireBowl, que, jiazi, ding, shell, smoke } from './hj_temple_kit';
 import { GROUPS, FILLER } from './hj_temple_props';
 import { templeInfill } from './hj_infill';
+import { buildTempleVista } from './temple_vista';
+import type { ArenaPlan } from '../arena';
 
 const lampLight = (c: Ctx, p: Place, at: [number, number, number], k = 1, d = 5) => { if (p.lamp > 0.3) c.light(at, 0xff9a48, 2.4 * p.lamp * k, d); };
 const wp = (p: Place, lx: number, y: number, lz: number) => locM(M(p.x), M(p.z), 0, lx, y, lz);
@@ -105,7 +108,38 @@ function floorBounds() {
     Z1: Math.max(M(AREA.z1 + 6), M(SZ(14))),
   };
 }
-function floor(c: Ctx, f: { layout: Layout; p: Place }) {
+function floor(c: Ctx, f: { layout: Layout; p: Place; arena?: ArenaPlan }) {
+  if (f.arena?.shape?.fixed?.id === 'hj_boss_temple') {
+    // Elevated temple courtyard terrace slab: clipped cleanly to the terrace perimeter so when it tears free
+    // and rises atop its rock pillar in Phase 2, all four edges drop off sheer into the thunderclouds!
+    // (The outer surrounding earth apron lives in temple_vista.ts nearLayer so it stays grounded in Phase 1 & descends cleanly!)
+    const zMin = M(PLAY.z0) - 8;
+    const zMax = M(PLAY.z1) + 12;
+    const xMin = M(PLAY.x0) - 10, xMax = M(PLAY.x1) + 10;
+    const sd = f.p.seed % 7;
+    const bossSlabs = [0x847a68, 0x7c7260, 0x8b816e];
+    const runnerSlabs = [0x918876, 0x89806e, 0x978e7c];
+    for (let X = xMin; X <= xMax; X++) for (let Z = zMin; Z <= zMax; Z++) {
+      const x = (X + 0.5) * CELL, z = (Z + 0.5) * CELL;
+      const inYard = x >= PLAY.x0 && x <= PLAY.x1 && z >= PLAY.z0 && z <= PLAY.z1;
+      let col: number;
+      if (!inYard) {
+        col = Z < M(PLAY.z0) ? 0x5c5448 : 0x675b48;
+      } else if (Math.abs(x) < 2.15) {
+        // Central weathered ceremonial stone runner leading straight to the Main Hall & north cliff
+        const r = Math.floor(Z / 12), lz = ((Z % 12) + 12) % 12, sx = X + (r & 1 ? 8 : 0), lx = ((sx % 16) + 16) % 16;
+        col = lz === 11 || lx === 15 ? 0x676054 : runnerSlabs[Math.floor(hash(Math.floor(sx / 16), r, 11 + sd) * 3)];
+      } else {
+        // Large calm 18×18 (1.26m) ochre-grey weathered Han courtyard flagstones
+        const gx = Math.floor(X / 18), gz = Math.floor(Z / 18), lx = ((X % 18) + 18) % 18, lz = ((Z % 18) + 18) % 18;
+        const edgeBand = Math.abs(x) > 11.4 || z < PLAY.z0 + 3.8;
+        if (lx === 17 || lz === 17) col = edgeBand ? 0x585146 : 0x635c50;
+        else col = edgeBand ? 0x706758 : bossSlabs[Math.floor(hash(gx, gz, 23 + sd) * 3)];
+      }
+      c.w.set(X, -1, Z, col);
+    }
+    return;
+  }
   const w = c.w, dry = DRY_BY[f.p.season], paths = f.layout.path, court = f.layout.court, sd = f.p.seed % 7;
   const near = (r: Rect, x: number, z: number, m: number) => x > r.x0 - m && x < r.x1 + m && z > r.z0 - m && z < r.z1 + m;
   // the paved court round the battle floor (act-19: through SX / SZ, so it grows with the 2x stage)
@@ -131,7 +165,17 @@ function floor(c: Ctx, f: { layout: Layout; p: Place }) {
   }
 }
 // ------------------------------------------------------------------ the far ring: the compound wall (breached), cypress/dead pines, distant ruins & moody dusk hills
-function far(c: Ctx, f: { layout: Layout; p: Place }) {
+function far(c: Ctx, f: { layout: Layout; p: Place; arena?: ArenaPlan }) {
+  if (f.arena?.shape?.fixed?.id === 'hj_boss_temple') {
+    // Strip any slot-placed trees/flora outside the rising terrace footprint BEFORE buildFlora() runs so nothing floats in mid-air during ascent!
+    const X0 = M(PLAY.x0) - 10, X1 = M(PLAY.x1) + 10;
+    const Z0 = M(PLAY.z0) - 8, Z1 = M(PLAY.z1) + 12;
+    const pl = plot(c.w);
+    pl.masses = pl.masses.filter(m => m.x1 >= X0 && m.x0 <= X1 && m.z1 >= Z0 && m.z0 <= Z1);
+    pl.hangs = pl.hangs.filter(h => M(h.x) >= X0 && M(h.x) <= X1 && M(h.z) >= Z0 && M(h.z) <= Z1);
+    buildTempleVista(c, f.p.seed);
+    return;
+  }
   const w = c.w, r = f.p.rnd, se = f.p.season, B = frame(w, 0, 0, 0);
   const Z0 = M(SZ(-18.4)), Z1 = M(SZ(-17.8)), X0 = M(SX(-17)), X1 = M(SX(17)), gaps: Array<[number, number]> = [[M(SX(-6.2)), M(SX(-4.0))], [M(SX(4.6 + r(1) * 2)), M(SX(6.6 + r(1) * 2))]];
   for (let X = X0; X <= X1; X += 1) {
@@ -204,22 +248,7 @@ function far(c: Ctx, f: { layout: Layout; p: Place }) {
     [SX(9), -14, 66, false], [SX(28), -13, 60, true], [SX(35), -11, 72, false],
   ] as const) pineSilhouette(wx, farZ + dz, h, dead);
 
-  // Moody twilight/dusk receding mountain ridges (layered slate-earth & twilight plum-grey)
-  const moody = f.p.time === 'dusk' || f.p.time === 'night';
-  const r1 = se === 'winter' ? 0x5c6068 : moody ? 0x5c5048 : 0x7a6c5a;
-  const r2 = se === 'winter' ? 0x4c525c : moody ? 0x484248 : 0x625a54;
-  const r3 = se === 'winter' ? 0x3c434e : moody ? 0x36343e : 0x4c4a52;
-  const t1 = se === 'winter' ? 0x868c96 : moody ? 0x6a5c50 : dry[1];
-  for (const [x0, x1, dz0, dz1, h, side, topC] of [
-    [-90, -24, -22, -11,  86, r1, t1],
-    [ 22,  90, -23, -11,  94, r1, t1],
-    [-44,  44, -28, -16,  68, r1, tone(r1, 1.08)],
-    [-96, -14, -38, -24, 152, r2, se === 'winter' ? 0x767d88 : tone(r2, 1.1)],
-    [ 12,  96, -40, -25, 168, r2, se === 'winter' ? 0x727984 : tone(r2, 1.1)],
-    [-66,  66, -54, -36, 224, r3, se === 'winter' ? 0x68707c : tone(r3, 1.12)],
-  ] as const) {
-    addMass(M(x0), -1, M(farZ + dz0), M(x1), h, M(farZ + dz1), side, topC, tone(side, 0.74), 6);
-  }
+  // (Receding horizon mountain ridges now rendered by 3-layer farHorizon.ts without fogged flat wall slabs!)
 }
 // ------------------------------------------------------------------ dressing: dry grass, cracked slabs, dropped talismans
 addCardKind('hjfu', { kind: 'decal', w: 32, h: 32 }, g => {
@@ -229,7 +258,8 @@ addCardKind('hjfu', { kind: 'decal', w: 32, h: 32 }, g => {
   r(17, 9, 11, 6, Y); r(17, 14, 11, 1, D); r(19, 11, 7, 2, I);
   r(9, 20, 6, 10, Y); r(9, 29, 6, 1, D); r(11, 22, 2, 6, I);
 });
-function dress(c: Ctx, f: { layout: Layout; p: Place; clear: Rect[] }) {
+function dress(c: Ctx, f: { layout: Layout; p: Place; clear: Rect[]; arena?: ArenaPlan }) {
+  const isBoss = f.arena?.shape?.fixed?.id === 'hj_boss_temple';
   const sd = f.p.seed, dry = DRY_BY[f.p.season], drySet = new Set<number>([...dry, HC.ground, HC.groundD]);
   const clear = (x: number, z: number) => f.clear.some(r => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1);
   const floorAt = (x: number, z: number) => c.w.get(M(x), -1, M(z))?.c;
@@ -237,7 +267,7 @@ function dress(c: Ctx, f: { layout: Layout; p: Place; clear: Rect[] }) {
   let n = 0, t = 0;
   while (n < 240 && t < 6000) {
     t++; const cx = AREA.x0 - 3 + hash(t, sd, 11) * (AREA.x1 - AREA.x0 + 6), cz = AREA.z0 - 4 + hash(t, sd, 12) * (AREA.z1 - AREA.z0 + 4);
-    if (inPlay(cx, cz) || clear(cx, cz) || !drySet.has(floorAt(cx, cz) ?? 0)) continue;
+    if ((isBoss && cz < PLAY.z0 + 0.5) || inPlay(cx, cz) || clear(cx, cz) || !drySet.has(floorAt(cx, cz) ?? 0)) continue;
     for (let k = 0; k < 5 && n < 240; k++) {
       const x = cx + (hash(t, k, sd + 3) - 0.5) * 1.1, z = cz + (hash(t, k, sd + 4) - 0.5) * 1.1, y = ground(c, x, z);
       if (y == null || y > 0.08 || inPlay(x, z) || clear(x, z)) continue;
@@ -267,23 +297,22 @@ function dress(c: Ctx, f: { layout: Layout; p: Place; clear: Rect[] }) {
   }
   if (f.p.time === 'dusk' || f.p.time === 'night') c.ambient({ kind: 'embers', color: 0xff8a3a, rate: 1.0, area: { x0: SX(-8), z0: SZ(-13), x1: SX(8), z1: SZ(-8) } });
   c.ambient({ kind: 'dust', color: 0xb8b0a4, rate: 1.0 });
+  if (isBoss) {
+    // Trim any wing/filler props placed outside the rising stone terrace footprint so nothing floats in mid-air during the ascent!
+    const X0 = M(PLAY.x0) - 10, X1 = M(PLAY.x1) + 10;
+    const Z0 = M(PLAY.z0) - 8, Z1 = M(PLAY.z1) + 12;
+    const drop: number[] = [];
+    for (const k of c.w.cells.keys()) {
+      const cx = voxX(k), cz = voxZ(k);
+      if (cx < X0 || cx > X1 || cz < Z0 || cz > Z1) drop.push(k);
+    }
+    for (const k of drop) c.w.cells.delete(k);
+  }
 }
-/** Brooding pre-thunderstorm twilight mood for 太平道破庙 (hj_temple boss): dramatic slate-indigo storm clouds & warm brazier glow so Boss Shi Lei's golden lightning pops crisply without flat washed-out stone. */
-const HJ_TEMPLE_MOOD: Mood = {
-  sky: true, bg: 0x162030, fog: 0x28364a, fogD: 0.015,
-  hemiSky: 0x6c88b4, hemiGround: 0x3a3028, hemiI: 1.22,
-  moon: 0xb2ccf2, moonI: 1.75, key: 0xffb868, keyI: 0.68,
-  earth: [0x30332e, 0x343732, 0x2a2d28], mist: 0x5c6e86, mistA: 0.07,
-  skyTop: 0x10182a, skyMid: 0x22324c, skyHor: 0x7a5c4c,
-  skyDisc: [0.46, 0.09, -1], skyDiscCol: [0.80, 0.52, 0.34], moonPos: [-8, 15, -9],
-  exposure: 1.02, bloomT: 1.22, glowK: 1.55,
-};
-
 export const hj_temple: Locale = {
   id: 'hj_temple', name: '破庙', theme: 'hanmo',
   layouts: ['axis', 'offset', 'pair', 'garden'],
   landmarks: LANDMARKS, groups: GROUPS, filler: FILLER,
-  mood: HJ_TEMPLE_MOOD,
   floor, far, dress,
   infill: templeInfill,
 };

@@ -31,6 +31,7 @@ export function wxAssets(root: string): Plugin {
   const rank = (f: string) => {
     const n = path.basename(f, '.mp3');
     if (/\/voice\//.test(f)) return 4;
+    if (n.startsWith('ub_sp_')) return 6;
     if (!n.startsWith('bgm_')) return /sting/.test(n) ? 3 : 0;
     return n === 'bgm_opening' ? 1 : n === 'bgm_yard' ? 2 : n === 'bgm_coldopen' ? 3 : FIGHT_TRACKS.includes(n) ? 5 : 6;
   };

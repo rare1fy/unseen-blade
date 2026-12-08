@@ -212,8 +212,199 @@ export function xiapiInfill(kind: 'lane' | 'wall' | 'gate'): NonNullable<Locale[
 
     // 0) Camera-side south foreground blocks ALWAYS stay low (y <= 15) & face cleanly inward toward the battle arena!
     if (nearS) {
+      if (roomId === 'baimen') {
+        // Low crenellated wet-brick south rampart corner battlements (max y = 13 => 0.91m, zero camera occlusion!)
+        B(0, -1, 0, wc - 1, -1, dc - 1, XP.stoneDD);
+        B(0, 0, 0, wc - 1, 6, dc - 1, XP.stoneD);
+        B(0, 7, 0, wc - 1, 7, dc - 1, XP.brick);
+        for (let x = 2; x <= wc - 6; x += 14) {
+          B(x, 8, 0, Math.min(wc - 2, x + 8), 11, 5, XP.stone);
+          B(x, 12, 0, Math.min(wc - 2, x + 8), 12, 5, cap);
+        }
+        return;
+      }
       southWetQuay(B, wc, dc, cap, kind, !front ? 14 : 0);
       return;
+    }
+
+    // 0b) Baimen Boss City-Wall Architecture:
+    //     - North-Center Monumental White Gate Tower (c6..12, r0..2): TRUE BRIGHT WHITE-LIME WALLS (+2 stops brighter than wall bricks!),
+    //       stark black tiles, warm glowing windows & hanging eaves lanterns — podium & 1st floor clearly visible in 35° battle camera!
+    //     - NE Bastion (c19..20, r0..1): Stone Flood-Sluice Pier flanking the destructible NE Ice-Dam Gate!
+    //     - East 1-cell border strip: Low crenellated city-wall battlements!
+    if (roomId === 'baimen') {
+      // Narrow East parapet wall strip (c20, r2..9 / r11..13)
+      if (W < 2.6 && touchesE) {
+        B(0, -1, 0, wc - 1, -1, dc - 1, XP.stoneDD);
+        B(0, 0, 0, wc - 1, 6, dc - 1, 0x6c7a86);
+        B(0, 7, 0, wc - 1, 7, dc - 1, 0x8695a2);
+        for (let z = 2; z <= dc - 6; z += 14) {
+          B(wc - 6, 8, z, wc - 1, 11, Math.min(dc - 2, z + 8), 0x7c8b98);
+          B(wc - 6, 12, z, wc - 1, 12, Math.min(dc - 2, z + 8), 0xc4d4e0);
+        }
+        return;
+      }
+
+      // NORTH-CENTER MONUMENTAL 3-STOREY WHITE GATE TOWER (白门楼: 真正白灰墙 + 黑瓦重檐 + 暖窗与檐下灯!)
+      if (touchesN && !touchesE && W >= 9.0) {
+        const x0 = 0, x1 = wc - 1, z0 = -36, z1 = dc - 1;
+        // True bright lime-white plaster palette (+2 full stops brighter than medium cool-grey wall bricks!)
+        const WHT   = 0xedf2f6;
+        const WHT_S = 0xdce4ec;
+        const WHT_D = 0xc6d0da;
+        const POST  = 0x1c222a;
+        const TILE  = 0x1c242c;
+        const TILED = 0x121820;
+        const TILEL = 0x2c3640;
+
+        // Helper: bright whitewashed wall shell with crisp dark-timber bays
+        const whiteWall = (ax0: number, ax1: number, az0: number, az1: number, y0: number, y1: number, bay = 22) => {
+          B(ax0, y0, az0, ax1, y1, az1, WHT);
+          B(ax0, y0, az0, ax1, y0 + 2, az1, WHT_S);
+          for (let y = y0 + 10; y < y1; y += 12) {
+            B(ax0, y, az1, ax1, y, az1, WHT_D);
+            B(ax0, y, az0, ax1, y, az0, WHT_D);
+          }
+          // Dark timber corner columns & horizontal lintels framing the luminous white lime-plaster bays
+          for (const px of [ax0, ax1 - 1]) {
+            B(px, y0, az0, px + 1, y1, az0 + 1, POST);
+            B(px, y0, az1 - 1, px + 1, y1, az1, POST);
+          }
+          for (let x = ax0 + bay; x <= ax1 - bay + 4; x += bay) {
+            B(x, y0, az1 - 1, x + 1, y1, az1, POST);
+            B(x, y0, az0, x + 1, y1, az0 + 1, POST);
+          }
+          B(ax0, y1 - 1, az0, ax1, y1, az1, POST);
+          B(ax0, y0, az1, ax1, y0, az1, WHT_D);
+        };
+
+        // Helper: stark charcoal-black Xuzhou pitched roof with subtle frost ridge (high contrast against bright white walls!)
+        const darkTowerRoof = (rx0: number, rx1: number, rz0: number, rz1: number, ry0: number, tiers = 2, th = 4) => {
+          let ya = ry0, a = rx0, b = rx1, c0 = rz0, e = rz1;
+          for (let i = 0; i < tiers; i++) {
+            if (i > 0) { a += 4; b -= 4; c0 += 5; e -= 5; }
+            if (a + 3 >= b || c0 + 3 >= e) break;
+            B(a, ya, c0, b, ya + th - 1, e, TILE);
+            if (i === 0) {
+              B(a, ya, c0, b, ya, c0, TILED); B(a, ya, e, b, ya, e, TILED);
+              B(a, ya, c0, a, ya, e, TILED); B(b, ya, c0, b, ya, e, TILED);
+            }
+            for (let x = a + 2; x <= b - 2; x += 5) B(x, ya + th - 1, c0, x, ya + th - 1, e, TILEL);
+            ya += th;
+          }
+          if (tiers >= 3) {
+            const mz = Math.round((c0 + e) / 2);
+            B(a + 2, ya, mz - 2, b - 2, ya + 2, mz + 2, TILED);
+            B(a + 2, ya + 3, mz - 1, b - 2, ya + 3, mz + 1, 0xcad8e4);
+            B(a, ya, mz - 2, a + 3, ya + 5, mz + 2, TILED);
+            B(b - 3, ya, mz - 2, b, ya + 5, mz + 2, TILED);
+          }
+        };
+
+        // Grounded lower masonry podium extending down the exterior city cliff
+        B(x0, -12, z0, x1, -1, z1, XP.stoneDD);
+        // 1) Raised Carved Stone Tower Podium (台基, y = 0..16, bright limestone courses so podium reads cleanly in 35° combat!)
+        B(x0, 0, z0, x1, 9, z1, 0x768592);
+        for (let y = 3; y <= 9; y += 3) B(x0, y, z0, x1, y, z1, 0x5d6b77);
+        B(x0, 10, z0, x1, 15, z1, 0x9aa9b6);
+        B(x0, 16, z0, x1, 16, z1, 0xc2d0dc);
+        // Low crenellated balustrade framing the podium edge facing south onto the boss plaza
+        for (let x = 2; x <= x1 - 6; x += 14) {
+          if (Math.abs(x - Math.floor(wc * 0.5)) < 16) continue; // open center ceremonial approach!
+          B(x, 17, z1 - 3, Math.min(x1 - 1, x + 7), 20, z1, 0x9aa9b6);
+          B(x, 21, z1 - 3, Math.min(x1 - 1, x + 7), 21, z1, 0xd4e0ea);
+        }
+
+        // 2) First Storey: Broad Luminous WHITE-LIME Gate Hall (白灰墙一层, y = 17..52) — prominently visible in 35° combat camera!
+        const hx0 = x0 + 6, hx1 = x1 - 6, hz0 = z0 + 6, hz1 = z1 - 8;
+        whiteWall(hx0, hx1, hz0, hz1, 17, 52, 24);
+        // Grand recessed dark ceremonial gate portal right at center (y = 17..42)
+        const gx = Math.floor((hx0 + hx1) * 0.5);
+        B(gx - 12, 17, hz1 - 3, gx + 12, 41, hz1, XP.dark);
+        B(gx - 14, 17, hz1 - 1, gx - 12, 43, hz1 + 1, POST);
+        B(gx + 12, 17, hz1 - 1, gx + 14, 43, hz1 + 1, POST);
+        B(gx - 15, 42, hz1 - 1, gx + 15, 44, hz1 + 2, POST);
+        // Warm golden lantern-lit gate plaque & warm amber lattice windows on BOTH sides of the gate!
+        B(gx - 8, 45, hz1 + 1, gx + 8, 50, hz1 + 2, POST);
+        B(gx - 6, 46, hz1 + 2, gx + 6, 49, hz1 + 2, 0xd8a84e);
+        for (const wx of [gx - 42, gx - 24, gx + 24, gx + 42]) {
+          if (wx - 7 > hx0 + 3 && wx + 7 < hx1 - 3) {
+            litLattice(B, wx - 7, wx + 7, hz1, 25, 39, lit, 0xffc048);
+          }
+        }
+        // Side facade glowing windows (west & east white walls)
+        for (const sx of [hx0, hx1]) {
+          const wz = Math.floor((hz0 + hz1) * 0.62);
+          B(sx, 26, wz - 6, sx, 38, wz + 6, XP.dark);
+          B(sx, 27, wz - 5, sx, 37, wz + 5, 0xffbc44, 1);
+          for (let z = wz - 4; z <= wz + 4; z += 3) B(sx, 27, z, sx, 37, z, POST);
+          B(sx, 32, wz - 5, sx, 32, wz + 5, POST);
+        }
+        // First sweeping stark BLACK-TILE eave (一重黑瓦大檐, y = 53..61) + HANGING WARM EAVES LANTERNS (檐下灯!) + nooses!
+        darkTowerRoof(hx0 - 8, hx1 + 8, hz0 - 6, hz1 + 9, 53, 2, 4);
+        // Four warm glowing palace lanterns suspended beneath the front 1st-storey eave overhang!
+        for (const lx of [gx - 52, gx - 18, gx + 18, gx + 52]) {
+          if (lx > hx0 + 2 && lx < hx1 - 2) {
+            B(lx, 50, hz1 + 6, lx, 52, hz1 + 6, POST); // suspension cord
+            B(lx - 2, 44, hz1 + 4, lx + 2, 49, hz1 + 8, 0x8a2418); // red-lacquer lantern frame
+            B(lx - 1, 45, hz1 + 5, lx + 1, 48, hz1 + 8, 0xffc444, 1); // warm glowing lantern core!
+            B(lx - 2, 49, hz1 + 4, lx + 2, 49, hz1 + 8, POST);
+            B(lx - 2, 44, hz1 + 4, lx + 2, 44, hz1 + 8, POST);
+          }
+        }
+        for (const nx of [gx - 32, gx + 32]) {
+          if (nx > hx0 + 6 && nx < hx1 - 6) noose(B, nx, hz1 + 7, 52, 22);
+        }
+
+        // 3) Second Storey: Stepped-In Luminous WHITE-LIME Pavilion (二层白灰重楼, y = 61..87)
+        const s2x0 = hx0 + 16, s2x1 = hx1 - 16, s2z0 = hz0 + 10, s2z1 = hz1 - 8;
+        whiteWall(s2x0, s2x1, s2z0, s2z1, 61, 87, 20);
+        // Dark timber gallery rail + 3 warm glowing lattice windows across the 2nd floor
+        B(s2x0 - 3, 61, s2z1 + 1, s2x1 + 3, 62, s2z1 + 5, POST);
+        B(s2x0 - 3, 67, s2z1 + 4, s2x1 + 3, 67, s2z1 + 5, 0x564638);
+        for (const wx of [gx - 28, gx, gx + 28]) {
+          if (wx - 7 > s2x0 + 3 && wx + 7 < s2x1 - 3) {
+            litLattice(B, wx - 7, wx + 7, s2z1, 69, 81, lit, 0xffc64c);
+          }
+        }
+        darkTowerRoof(s2x0 - 8, s2x1 + 8, s2z0 - 7, s2z1 + 8, 88, 2, 4);
+
+        // 4) Third Storey: Crowning White Belvedere & Stark Black Hip Roof (三层顶阁, top ~9.5m!)
+        const s3x0 = s2x0 + 16, s3x1 = s2x1 - 16, s3z0 = s2z0 + 8, s3z1 = s2z1 - 8;
+        if (s3x1 - s3x0 >= 22 && s3z1 - s3z0 >= 14) {
+          whiteWall(s3x0, s3x1, s3z0, s3z1, 96, 114, 16);
+          litLattice(B, gx - 8, gx + 8, s3z1, 100, 110, lit, 0xffca54);
+          darkTowerRoof(s3x0 - 9, s3x1 + 9, s3z0 - 8, s3z1 + 8, 115, 3, 4);
+        }
+
+        // Flanking crimson war banners & warm braziers on SW & SE corners of the White Gate Tower podium
+        for (const bx of [x0 + 6, x1 - 6]) {
+          const dir = bx < gx ? 1 : -1;
+          B(bx, 17, z1 - 5, bx + 1, 70, z1 - 4, POST);
+          const f0 = Math.min(bx + dir * 2, bx + dir * 10), f1 = Math.max(bx + dir * 2, bx + dir * 10);
+          B(f0, 52, z1 - 4, f1, 68, z1 - 4, XP.redD);
+          B(f0, 66, z1 - 4, f1, 68, z1 - 4, XP.red);
+        }
+        for (const bx of [x0 + 16, x1 - 16]) {
+          const bf = brazier(up(B, 17), bx, z1 - 5, lit, 5);
+          if (lit) tryInfillLight(c, () => fireLight(c, p, [q.x0 + bf[0] * CELL, (17 + bf[1] + 4) * CELL, q.z0 + bf[2] * CELL], 1.25, 10.5));
+        }
+        return;
+      }
+
+      // NE Flood-Sluice Bastion Pier (c19..20, r0..1 — flanks the destructible NE Ice-Dam Sluice Gate!)
+      if (touchesN && touchesE) {
+        const x0 = 0, x1 = wc - 1 + 28, z0 = -24, z1 = dc - 1;
+        B(x0, -12, z0, x1, 0, z1, XP.stoneDD);
+        B(x0, 0, z0, x1, 14, z1, 0x62707c);
+        B(x0, 15, z0, x1, 22, z1, 0x7a8996);
+        B(x0, 23, z0, x1, 23, z1, 0xa8b8c4);
+        B(0, 24, 0, 8, 34, Math.max(4, dc - 6), 0x6c7a86);
+        B(0, 35, 0, 8, 35, Math.max(4, dc - 6), 0xc4d4e0);
+        const bf = brazier(up(B, 24), 14, Math.max(4, dc - 10), lit, 5);
+        if (lit) tryInfillLight(c, () => fireLight(c, p, [q.x0 + bf[0] * CELL, (24 + bf[1] + 3) * CELL, q.z0 + bf[2] * CELL], 0.9, 7.0));
+        return;
+      }
     }
 
     // 1) Narrow 1-cell partition strips: tall grounded wet brick rampart or canal wall (2.4m+, honest wall cap!)
@@ -445,14 +636,7 @@ export function xiapiDistantBackdrop(c: Ctx, f: { layout: Layout; p: Place }, ki
       if (isRoof) { hw = Math.max(12, Math.round(hw * 0.78)); hd = Math.max(10, Math.round(hd * 0.78)); }
     }
   }
-  // 2) Receding snow-dusted Xuzhou winter mountain ridges (grounded to y = -12!)
-  for (const [x0, x1, dz0, dz1, h, col] of [
-    [-95, -24, -30, -19, 132, 0x4a5764],
-    [ 22,  95, -32, -20, 148, 0x465360],
-    [-70,  70, -48, -28, 225, 0x3b4855],
-  ] as const) {
-    addMass(M(x0), -12, M(farZ + dz0), M(x1), h, M(farZ + dz1), col, 0x8a9aa8, tone(col, 0.76));
-  }
+  // 2) (Receding winter mountain ridges & cold floodwater horizon line now built in 3-layer farHorizon.ts!)
 
   // 3) On drawn fixed rooms, populate flanking East & West outer flooded canal houses (farHouse-grade detail, grounded to y = -12!)
   const drawn = f.layout.drawn;

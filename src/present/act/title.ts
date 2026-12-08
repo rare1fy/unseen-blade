@@ -439,7 +439,7 @@ export class Snow {
 class Embers {
   readonly pts: THREE.Points; private n: number; private p: Float32Array; private c: Float32Array; private sz: Float32Array; private life: Float32Array; private age: Float32Array; private ph: Float32Array;
   private pos: THREE.BufferAttribute; private col: THREE.BufferAttribute;
-  constructor(n: number, private box: Box4, private rise?: { at: Array<[number, number, number, number, number]>; wind: number }) {
+  constructor(n: number, private box: Box4, private rise?: { at: Array<[number, number, number, number, number]>; wind: number }, private venom = false) {
     this.n = n; this.p = new Float32Array(n * 3); this.c = new Float32Array(n * 3); this.sz = new Float32Array(n); this.life = new Float32Array(n); this.age = new Float32Array(n); this.ph = new Float32Array(n);
     const g = new THREE.BufferGeometry(); this.pos = new THREE.BufferAttribute(this.p, 3); this.pos.setUsage(THREE.DynamicDrawUsage); g.setAttribute('position', this.pos);
     this.col = new THREE.BufferAttribute(this.c, 3); this.col.setUsage(THREE.DynamicDrawUsage); g.setAttribute('color', this.col);
@@ -497,9 +497,15 @@ class Embers {
       }
       const fl = (0.66 + 0.34 * Math.sin(t * 11 + ph * 7)) * Math.min(1, k * 7) * (1 - k) * (1 - k * 0.55);
       const hot = (1 - k) * (1 - k);
-      C[i3] = (2.10 + 0.40 * hot) * fl;
-      C[i3 + 1] = (0.72 + 0.80 * hot) * fl;
-      C[i3 + 2] = (0.12 + 0.28 * hot) * fl;
+      if (this.venom) {
+        C[i3] = (0.14 + 0.36 * hot) * fl;
+        C[i3 + 1] = (1.65 + 0.55 * hot) * fl;
+        C[i3 + 2] = (0.58 + 0.42 * hot) * fl;
+      } else {
+        C[i3] = (2.10 + 0.40 * hot) * fl;
+        C[i3 + 1] = (0.72 + 0.80 * hot) * fl;
+        C[i3 + 2] = (0.12 + 0.28 * hot) * fl;
+      }
     }
     this.pos.needsUpdate = true; this.col.needsUpdate = true;
   }
@@ -541,9 +547,10 @@ float bayer4(vec2 p) {
 // 100% hard-edged opaque pixel silhouettes with 4 discrete hand-picked fire bands + detached upper 1-pixel embers,
 // split into 2 depth-ordered temperature passes (Pass 0: Crimson+Orange outer flames; Pass 1: Amber+White-Gold inner heart)
 // so overlapping flames fuse seamlessly into one unified hand-pixelled inferno without seam lines or blurry gradients!
-function flamePlumeMat(corePass: boolean) {
+function flamePlumeMat(corePass: boolean, palette: 'fire' | 'venom' | 'title' = 'fire') {
+  const palId = palette === 'venom' ? 1 : palette === 'title' ? 2 : 0;
   return new THREE.ShaderMaterial({
-    uniforms: { ...THREE.UniformsLib.fog, uTime: { value: 0 }, uWind: { value: 0.55 }, uPass: { value: corePass ? 1 : 0 } },
+    uniforms: { ...THREE.UniformsLib.fog, uTime: { value: 0 }, uWind: { value: 0.55 }, uPass: { value: corePass ? 1 : 0 }, uVenom: { value: palId } },
     fog: true, transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide,
     vertexShader: `
       uniform float uTime, uWind;
@@ -579,7 +586,7 @@ function flamePlumeMat(corePass: boolean) {
         #include <fog_vertex>
       }`,
     fragmentShader: `
-      uniform float uTime, uWind, uPass;
+      uniform float uTime, uWind, uPass, uVenom;
       varying vec2 vUv, vGrid;
       varying float vSeed, vSpeed, vFreq, vLean;
       #include <fog_pars_fragment>
@@ -620,11 +627,23 @@ function flamePlumeMat(corePass: boolean) {
         // Tight molten core heat near the bottom center
         float heart = max(0.0, 1.0 - distX * 1.28) * (1.0 - smoothstep(0.06, 0.48, y)) * 0.30;
         float temp = field + heart;
-        // 4 strictly discrete, high-contrast hand-crafted pixel-art fire colors (balanced deep crimson + roaring orange + solar gold + white-gold core)
+        // 4 strictly discrete, high-contrast hand-crafted pixel-art fire colors
+        // uVenom: 0 = default fire, 1 = poison venom, 2 = classic title cream-core / dark-red edge (matches origin/main under clamped ACES)
         vec3 colRed    = vec3(0.86, 0.13, 0.03);
         vec3 colOrange = vec3(1.26, 0.38, 0.04);
         vec3 colGold   = vec3(1.56, 0.86, 0.14);
         vec3 colWhite  = vec3(1.88, 1.48, 0.46);
+        if (uVenom > 1.5) {
+          colRed    = vec3(0.86, 0.13, 0.105);
+          colOrange = vec3(1.26, 0.40, 0.36);
+          colGold   = vec3(1.56, 0.94, 0.72);
+          colWhite  = vec3(1.88, 1.50, 0.74);
+        } else if (uVenom > 0.5) {
+          colRed    = vec3(0.03, 0.52, 0.21);
+          colOrange = vec3(0.06, 1.04, 0.42);
+          colGold   = vec3(0.18, 1.48, 0.64);
+          colWhite  = vec3(0.56, 1.88, 0.98);
+        }
         vec3 col;
         if (uPass < 0.5) {
           // Pass 0 (back): all outer Crimson + Blaze Orange pixels (plus detached red/orange tip flecks)
@@ -650,9 +669,9 @@ function flamePlumeMat(corePass: boolean) {
   });
 }
 
-function fireHaloMat() {
+function fireHaloMat(venom = false) {
   return new THREE.ShaderMaterial({
-    uniforms: { ...THREE.UniformsLib.fog, uTime: { value: 0 } },
+    uniforms: { ...THREE.UniformsLib.fog, uTime: { value: 0 }, uVenom: { value: venom ? 1 : 0 } },
     fog: true, transparent: true, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
     vertexShader: `
       uniform float uTime;
@@ -676,7 +695,7 @@ function fireHaloMat() {
         #include <fog_vertex>
       }`,
     fragmentShader: `
-      uniform float uTime;
+      uniform float uTime, uVenom;
       varying vec2 vUv;
       varying float vInt, vSeed;
       #include <fog_pars_fragment>
@@ -690,7 +709,9 @@ function fireHaloMat() {
         // Quantized glow steps (gentle outer rim + crisp stepped warm halo, zero blurry Photoshop smudge)
         float glow = floor(g0 * 4.0 + 0.35) / 4.0;
         if (glow < 0.02) discard;
-        vec3 col = mix(vec3(0.95, 0.24, 0.03), vec3(1.22, 0.60, 0.10), step(0.48, glow));
+        vec3 c0 = mix(vec3(0.95, 0.24, 0.03), vec3(0.04, 0.72, 0.28), uVenom);
+        vec3 c1 = mix(vec3(1.22, 0.60, 0.10), vec3(0.14, 1.18, 0.50), uVenom);
+        vec3 col = mix(c0, c1, step(0.48, glow));
         float att = 1.0;
         #ifdef USE_FOG
           float fogDepth = vFogDepth;
@@ -706,9 +727,9 @@ function fireHaloMat() {
   });
 }
 
-function smokePlumeMat() {
+export function smokePlumeMat(venom = false) {
   return new THREE.ShaderMaterial({
-    uniforms: { ...THREE.UniformsLib.fog, uTime: { value: 0 } },
+    uniforms: { ...THREE.UniformsLib.fog, uTime: { value: 0 }, uVenom: { value: venom ? 1 : 0 } },
     fog: true, transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide,
     vertexShader: `
       attribute vec4 aPosS;
@@ -732,7 +753,7 @@ function smokePlumeMat() {
         #include <fog_vertex>
       }`,
     fragmentShader: `
-      uniform float uTime;
+      uniform float uTime, uVenom;
       varying vec2 vUv;
       varying vec4 vCol;
       varying vec2 vSeed;
@@ -758,7 +779,7 @@ function smokePlumeMat() {
         float underLit = vCol.r * smoothstep(0.25, -0.58, q.y) * (0.65 + 0.35 * n);
         vec3 darkAsh = vec3(0.068, 0.075, 0.105);
         vec3 midAsh  = vec3(0.135, 0.145, 0.185);
-        vec3 belly   = vec3(0.74, 0.24, 0.06);
+        vec3 belly   = mix(vec3(0.74, 0.24, 0.06), vec3(0.06, 0.62, 0.28), uVenom);
         vec3 col = (n > 0.50 || q.y > 0.25) ? midAsh : darkAsh;
         if (underLit > 0.36) col = belly;
         else if (underLit > 0.18) col = mix(darkAsh, belly, 0.45);
@@ -784,7 +805,8 @@ export class Blaze {
   private spos: THREE.InstancedBufferAttribute;
   private scol: THREE.InstancedBufferAttribute;
   private sseed: THREE.InstancedBufferAttribute;
-  constructor(vents: Vent[], private wind: number, private smokeAt: P3[], sparkBox: Box4, sparks = 170) {
+  constructor(vents: Vent[], private wind: number, private smokeAt: P3[], sparkBox: Box4, sparks = 170, palette: 'fire' | 'venom' | 'title' = 'fire') {
+    const isVenom = palette === 'venom';
     // 1. Shared GPU-animated pixel-art fire geometry rendered in 2 depth-ordered temperature passes
     //    (Pass 0: outer Crimson+Orange pixel tongues; Pass 1: inner Solar-Gold+White-Gold pixel hearts — fuses seamlessly!)
     const plumes: Array<{ x: number; y: number; z: number; w: number; h: number; sp: number; freq: number; seed: number; lean: number }> = [];
@@ -825,14 +847,14 @@ export class Blaze {
     fGeo.instanceCount = plumes.length;
     this.flameGeo = fGeo;
 
-    this.bodyMat = flamePlumeMat(false);
+    this.bodyMat = flamePlumeMat(false, palette);
     this.bodyMat.uniforms.uWind.value = wind;
     this.flameBody = new THREE.Mesh(fGeo, this.bodyMat);
     this.flameBody.frustumCulled = false;
     this.flameBody.renderOrder = 4;
     this.g.add(this.flameBody);
 
-    this.coreMat = flamePlumeMat(true);
+    this.coreMat = flamePlumeMat(true, palette);
     this.coreMat.uniforms.uWind.value = wind;
     this.flameCore = new THREE.Mesh(fGeo, this.coreMat);
     this.flameCore.frustumCulled = false;
@@ -855,7 +877,7 @@ export class Blaze {
     hGeo.setAttribute('aBase', new THREE.InstancedBufferAttribute(hBase, 3));
     hGeo.setAttribute('aDims', new THREE.InstancedBufferAttribute(hDims, 4));
     hGeo.instanceCount = vents.length;
-    this.haloMat = fireHaloMat();
+    this.haloMat = fireHaloMat(isVenom);
     this.halos = new THREE.Mesh(hGeo, this.haloMat);
     this.halos.frustumCulled = false;
     this.halos.renderOrder = 3;
@@ -879,14 +901,14 @@ export class Blaze {
     sGeo.setAttribute('aCol', this.scol);
     sGeo.setAttribute('aSeed', this.sseed);
     sGeo.instanceCount = n;
-    this.smokeMat = smokePlumeMat();
+    this.smokeMat = smokePlumeMat(isVenom);
     this.smoke = new THREE.Mesh(sGeo, this.smokeMat);
     this.smoke.frustumCulled = false;
     this.smoke.renderOrder = 2;
     this.g.add(this.smoke);
 
     // 4. Crisp pixel sparks & cinders (1 draw call)
-    this.sparks = new Embers(sparks, sparkBox, { at: vents.map(v => [v.x, v.y + v.h * 0.35, v.z, v.w, v.d] as [number, number, number, number, number]), wind });
+    this.sparks = new Embers(sparks, sparkBox, { at: vents.map(v => [v.x, v.y + v.h * 0.35, v.z, v.w, v.d] as [number, number, number, number, number]), wind }, isVenom);
     this.g.add(this.sparks.pts);
   }
   level(t: number) { return 1 + 0.1 * Math.sin(t * 1.7) * Math.sin(t * 0.63 + 1) + 0.06 * Math.sin(t * 4.1 + 2) + 0.03 * Math.sin(t * 9.3); }
@@ -1359,7 +1381,7 @@ export function titleDefinition(_index = 1): SceneDef {
   const d = TITLES[0];
   setStage(true);
   const reg = hanshanTitleRegistry(true);
-  const spec: Spec = { layout: 'axis', mirror: false, landmark: null, season: 'autumn', time: 'dusk', weather: 'clear', seed: 7, ...d.spec, exits: d.exits ?? [] };
+  const spec: Spec = { layout: 'axis', mirror: false, landmark: null, season: 'autumn', time: 'dusk', weather: 'clear', seed: 7, ...d.spec, exits: d.exits ?? [], noFarHorizon: true };
   if (d.walls) {
     const lb = reg.layouts[spec.layout] ?? Object.values(LOCALES).flatMap(l => l.extraLayouts ?? []).find(l => l.id === spec.layout)!;
     const layout = withExits(spec.mirror ? mirrorLayout(stageLayout(lb)) : stageLayout(lb), spec.exits ?? []);
@@ -1386,7 +1408,7 @@ export function compoundTitleDefinition(): SceneDef {
   const d = TITLES[0];
   setStage(true);
   const reg = hanshanTitleRegistry(false);
-  const spec: Spec = { layout: 'axis', mirror: false, landmark: null, season: 'autumn', time: 'dusk', weather: 'clear', seed: 7, ...d.spec, exits: d.exits ?? [] };
+  const spec: Spec = { layout: 'axis', mirror: false, landmark: null, season: 'autumn', time: 'dusk', weather: 'clear', seed: 7, ...d.spec, exits: d.exits ?? [], noFarHorizon: true };
   const lb = reg.layouts[spec.layout] ?? Object.values(LOCALES).flatMap(l => l.extraLayouts ?? []).find(l => l.id === spec.layout)!;
   const layout = withExits(spec.mirror ? mirrorLayout(stageLayout(lb)) : stageLayout(lb), spec.exits ?? []);
   const plan = arenaPlan(layout, (spec.exits ?? []) as ExitId[], spec.seed, spec.locale, 'calm');
@@ -1526,7 +1548,7 @@ class Title {
     const swordWarmRim = new THREE.PointLight(0xff8a42, 0.95, 4.2, 1.6);
     swordWarmRim.position.set(this.heroAt.x + 1.15, 1.30, this.heroAt.z - 1.05);
     root.add(swordWarmRim);
-    this.blaze = new Blaze(fx.blaze.vents, wind, fx.blaze.smoke, fx.blaze.sparks, fx.blaze.n); root.add(this.blaze.g);
+    this.blaze = new Blaze(fx.blaze.vents, wind, fx.blaze.smoke, fx.blaze.sparks, fx.blaze.n, 'title'); root.add(this.blaze.g);
     PALPHA.mesh.visible = false;
 
     shot('title', t => this.cam(t), { cut: true });

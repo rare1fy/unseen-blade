@@ -605,7 +605,7 @@ describe('combat wave 2: poise break & staggered cadence (act-113)', () => {
     expect(hudSrc).toContain('const bw = (f.elite ? 92 : 58) * this.k, bh = (f.elite ? 12 : 8) * this.k;');
     expect(hudSrc).toContain("localize('精英')");
     expect(hudSrc).toContain("this.L.text.hide('act.el.' + uid)");
-    expect(hudSrc).toContain('const vis = this.on && p.z < 1 && f.a.root.visible;');
+    expect(hudSrc).toContain('const vis = this.on && !this.inDuel && p.z < 1 && f.a.root.visible;');   // QTE 中景时收起头顶血条（4f1c834）
   });
 
   it('act-137: boss first-kill kneel & mid-dialogue execution, articulated wall-vault, zero-shove dash pass-through, and restrained distinct weapon VFX', () => {

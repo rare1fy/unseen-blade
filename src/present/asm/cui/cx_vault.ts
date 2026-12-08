@@ -8,6 +8,7 @@ import { moodFor } from '../sky';
 import type { Layout, Locale, Place } from '../types';
 import { CX, bladeRack, bronzeLamp, column, frame, paintFloor, planks, up, wp } from './cx_kit';
 import { cuiInfill, vaultDress } from './cx_infill';
+import { buildCxHallVista, cxHallLayout } from './cx_hall_vista';
 
 const TIMBER = 0x4e3528;
 const PANEL = 0x624434;
@@ -87,7 +88,54 @@ function far(c: Ctx, f: { layout: Layout; p: Place; arena?: ArenaPlan }) {
   };
 
   if (sh) {
-    // ===================== 1) DRAWN / SHAPED BOSS VAULT (cx_hall) =====================
+    // ===================== 1A) BOSS BLADE-VAULT OVERHAUL (cx_hall) =====================
+    if (sh.fixed?.id === 'cx_hall') {
+      const L = cxHallLayout(sh.box);
+      // Warm-candlelit tall East/West corridor aprons & open East exit recess (North wall + half-roof are dynamic in CxHallSetpiece!)
+      for (const g of openSides) {
+        const s = g.out[0] < 0 ? -1 : 1;
+        const ex = s < 0 ? M(sh.box.x0) : M(sh.box.x1);
+        const gz = M(g.z), ghw = Math.round(M(g.w) / 2);
+        const xIn = s < 0 ? ex - 40 : ex + 1, xOut = s < 0 ? ex - 1 : ex + 40;
+        B(xIn, -1, gz - ghw - 4, xOut, -1, gz + ghw + 4, 0x483226);
+        B(xIn, 0, gz - ghw - 6, xOut, 34, gz - ghw - 3, TIMBER);
+        B(xIn, 0, gz + ghw + 3, xOut, 34, gz + ghw + 6, TIMBER);
+        const endX = s < 0 ? xIn : xOut - 3;
+        B(endX, 0, gz - ghw - 6, endX + 3, 34, gz + ghw + 6, TIMBER);
+      }
+      // Tall exterior dark-timber side walls behind West & East alcoves so wide intro/shift sweeps never see outside void on flanks!
+      for (const s of [-1, 1] as const) {
+        const ex0 = s < 0 ? M(L.X0) - 22 : M(L.x1) + 4;
+        const ex1 = s < 0 ? M(L.X0) - 4 : M(L.x1) + 22;
+        const zA = M(L.northWallZ) + 4, zB = M(L.southZ) + 6;
+        for (let wz = zA; wz <= zB - 32; wz += 44) {
+          if (openSides.some(g => Math.sign(g.out[0]) === s && Math.abs(M(g.z) - (wz + 14)) < 36)) continue;
+          B(ex0, -1, wz, ex1, -1, wz + 28, 0x221c1d);
+          B(ex0 + 2, 0, wz + 2, ex1 - 2, 34, wz + 26, 0x2b2220);
+          B(ex0 + 1, 35, wz + 1, ex1 - 1, 37, wz + 27, CX.tileD);
+        }
+      }
+      // Standing Han multi-branch bronze candelabra lamps (连枝铜灯) placed right at the foot of all 6 giant vertical blade columns!
+      // (Emissive flame voxels — zero extra point lights, visible in BOTH top-down combat cam & low intro cam!)
+      const northColOff = (L.northOpenX1 - L.northOpenX0) / 6 * 1.5;
+      for (const [lx, lz] of [
+        // 2 North Wall blade column lamps (aligned dead center under bays 1 & 4!)
+        [L.cx - northColOff, L.northWallZ + 1.10],
+        [L.cx + northColOff, L.northWallZ + 1.10],
+        // 2 West Wall blade column lamps
+        [L.westWallX + 0.95, L.Z0 + 6.4 * L.C],
+        [L.westWallX + 0.95, L.Z0 + 12.2 * L.C],
+        // 2 East Wall blade column lamps (cleanly straddling the row-9 East exit)
+        [L.eastWallX - 0.95, L.Z0 + 6.2 * L.C],
+        [L.eastWallX - 0.95, L.Z0 + 12.6 * L.C],
+      ] as const) {
+        bronzeLamp(frame(c.w, lx, lz), 0, 0, 0, 24, true);
+      }
+      // Snowy midnight Xudu layered eaves skyline ready directly behind the collapsible north wall (3 draw calls)!
+      buildCxHallVista(c, f.p.seed, sh.box);
+      return;
+    }
+    // ===================== 1B) OTHER DRAWN / SHAPED VAULTS =====================
     // Side walls & corners are already built inward-facing by cuiInfill('vault')!
     // Build the monumental north weapon-shrine wall strictly in the open span between NW & NE # solids, split cleanly around open north gates!
     const nSolids = sh.solid.filter(s => s.z0 <= PLAY.z0 + 0.5);
@@ -239,8 +287,8 @@ export const cxVault: Locale = {
   id: 'cx_vault', name: '藏刀阁', theme: 'cui',
   layouts: ['axis', 'garden'], landmarks: [], groups: [],
   seasons: ['winter'], times: ['night'], weathers: ['clear'], noSnow: true,
-  mood: { ...night, sky: false, bg: 0x2a1814, fog: 0x42261e, fogD: 0.012, earth: [0x362824, 0x3a2c28, 0x302320],
-    mistA: 0, hemiSky: 0xdca878, hemiGround: 0x7c4e38, hemiI: 1.68,
-    moon: 0xffd69e, moonI: 1.75, key: 0xffa664, keyI: 1.05, exposure: 1.56, bloomT: 1.28 },
+  mood: { ...night, sky: false, bg: 0x1e1614, fog: 0x2a1d18, fogD: 0.015, earth: [0x2a2220, 0x2c2422, 0x261f1d],
+    mistA: 0, hemiSky: 0xb69c84, hemiGround: 0x74584c, hemiI: 1.55,
+    moon: 0xf2d0aa, moonI: 1.25, key: 0xffb878, keyI: 2.6, exposure: 1.28, bloomT: 1.15 },
   floor, far, dress: (c, f) => vaultDress(c, f), infill: cuiInfill('vault'),
 };

@@ -1,5 +1,7 @@
 /** A destructible object on the battle floor. */
-export type BKind = 'pot' | 'crate' | 'hay' | 'oil' | 'pillar' | 'cover' | 'fence' | 'rack' | 'banner' | 'basket' | 'sack' | 'lamp';
+export type BKind = 'pot' | 'crate' | 'hay' | 'oil' | 'pillar' | 'cover' | 'fence' | 'rack' | 'banner' | 'basket' | 'sack' | 'lamp'
+  // 12-05 一闪切景: tall slender things a blade goes clean through (竹丛 / 红梅 / 石灯 / 旗杆 / 焦木)
+  | 'bamboo' | 'plum' | 'stoneLamp' | 'flag' | 'snag';
 /** The attack or environmental effect striking a prop. */
 export type BSrc = 'hero' | 'dart' | 'slam' | 'blast' | 'fire';
 
@@ -7,6 +9,9 @@ export type BSrc = 'hero' | 'dart' | 'slam' | 'blast' | 'fire';
 export interface BProp {
   id: number; kind: BKind; x: number; z: number; r: number; hp: number;
   state: 'idle' | 'fuse' | 'gone' | 'fallen'; fuse: number; fallDir: [number, number] | null;
+  /** 12-05: what is left standing after a blade cut the prop through (act/breakables.ts): one more blow clears it; it drops nothing and
+   *  (a lantern post's stump) spills no fire */
+  stub?: boolean;
   /** Kinetic slide velocity when an oil jar is kicked / heavy-slashed like a bowling bomb. */
   vx?: number; vz?: number; slideDist?: number; slideMax?: number;
 }
@@ -31,8 +36,8 @@ export interface BDamage { target: BTarget; dmg: number; fromX: number; fromZ: n
 /** First-pass sizes, damage, durations, and drop odds for battle props. */
 // act-20 (user: 「场景中的东西尽量都能破坏才爽」): the cover pieces crumble too (to rubble that still stands in the way), and six more small
 // things break: a fence length, a weapon rack, a 黄巾 banner, a basket, a grain sack, a lantern post (it drops its fire)
-export const BTUNE = { radius: { pot: 0.32, crate: 0.4, hay: 0.55, oil: 0.38, pillar: 0.3, cover: 0.8, fence: 0.55, rack: 0.45, banner: 0.22, basket: 0.34, sack: 0.34, lamp: 0.22 },
-  hp: { pot: 1, crate: 1, hay: 2, oil: 1, pillar: 3, cover: 7, fence: 2, rack: 2, banner: 1, basket: 1, sack: 1, lamp: 1 }, lampFireR: 1.0, lampFireT: 2.5, rubbleK: 0.6,
+export const BTUNE = { radius: { pot: 0.32, crate: 0.4, hay: 0.55, oil: 0.38, pillar: 0.3, cover: 0.8, fence: 0.55, rack: 0.45, banner: 0.22, basket: 0.34, sack: 0.34, lamp: 0.22, bamboo: 0.3, plum: 0.3, stoneLamp: 0.3, flag: 0.22, snag: 0.28 },
+  hp: { pot: 1, crate: 1, hay: 2, oil: 1, pillar: 3, cover: 7, fence: 2, rack: 2, banner: 1, basket: 1, sack: 1, lamp: 1, bamboo: 2, plum: 2, stoneLamp: 3, flag: 1, snag: 2 }, lampFireR: 1.0, lampFireT: 2.5, rubbleK: 0.6,
   fuse: 1.0, chainFuse: 0.25, boomR: 2.5, boomFoe: 30, boomHero: 12, boomKnock: 2.0, fireR: 1.6, fireT: 3, fireTick: 0.5, fireDmg: 3,
   toppleLen: 4, toppleW: 1.2, toppleFoe: 40, toppleHero: 10, toppleDown: 1.2, stumpR: 0.3,
   potCoinChance: 0.25, coinsMin: 3, coinsMax: 5, hayHealChance: 0.2, hayHeal: 5 };
@@ -82,7 +87,7 @@ export class BreakLogic {
   }
 
   /** Resolve one blow and any immediate topple effects. */
-  hit(p: BProp, o: { src: BSrc; heavy?: boolean; slide?: boolean; crush?: boolean; dir: [number, number] }, targets: BTarget[] = []): Result {
+  hit(p: BProp, o: { src: BSrc; heavy?: boolean; slide?: boolean; crush?: boolean; /** 12-05: a blade that goes clean through (一闪): fells anything but cover at once */ cleave?: boolean; dir: [number, number] }, targets: BTarget[] = []): Result {
     const result: Result = { events: [], damage: [] };
     this.resolveHit(p, o, targets, result);
     return result;
@@ -142,7 +147,7 @@ export class BreakLogic {
     return result;
   }
 
-  private resolveHit(p: BProp, o: { src: BSrc; heavy?: boolean; slide?: boolean; crush?: boolean; dir: [number, number] }, targets: BTarget[], result: Result): void {
+  private resolveHit(p: BProp, o: { src: BSrc; heavy?: boolean; slide?: boolean; crush?: boolean; cleave?: boolean; dir: [number, number] }, targets: BTarget[], result: Result): void {
     if (p.state !== 'idle') return;
     const dir = direction(...o.dir);
     if (p.kind === 'oil') {
@@ -164,8 +169,8 @@ export class BreakLogic {
       return;
     }
     if ((p.kind === 'pillar' || p.kind === 'cover') && o.src === 'fire') return;
-    const damage = p.kind === 'cover' ? (o.src === 'blast' ? 3 : o.heavy ? 2 : 1) : p.kind === 'pillar' && (o.heavy || o.src === 'blast') ? 2 : 1;
-    const forceBreak = p.kind !== 'pillar' && p.kind !== 'cover' && (o.src === 'fire' || o.src === 'blast' || !!o.crush);
+    const damage = p.kind === 'cover' ? (o.src === 'blast' ? 3 : o.heavy ? 2 : 1) : p.kind === 'pillar' ? (o.cleave ? p.hp : o.heavy || o.src === 'blast' ? 2 : 1) : 1;
+    const forceBreak = p.kind !== 'pillar' && p.kind !== 'cover' && (o.src === 'fire' || o.src === 'blast' || !!o.crush || !!o.cleave);
     p.hp = Math.max(0, p.hp - (forceBreak ? p.hp : damage));
     if (p.hp > 0) {
       result.events.push({ k: 'hit', p, dir });
@@ -192,14 +197,15 @@ export class BreakLogic {
     }
     p.state = 'gone';
     let drop: { kind: 'coins' | 'heal'; n: number } | null = null;
-    if (p.kind === 'pot' && this.rng() < BTUNE.potCoinChance) {
+    if (p.stub) { /* a cut stump: nothing in it */ }
+    else if (p.kind === 'pot' && this.rng() < BTUNE.potCoinChance) {
       drop = { kind: 'coins', n: BTUNE.coinsMin + Math.floor(this.rng() * (BTUNE.coinsMax - BTUNE.coinsMin + 1)) };
     } else if (p.kind === 'hay' && this.rng() < BTUNE.hayHealChance) {
       drop = { kind: 'heal', n: BTUNE.hayHeal };
     }
     result.events.push({ k: 'break', p, dir, drop });
     // a lantern post drops its fire where it stood
-    if (p.kind === 'lamp') { const f: Fire = { id: this.nextFireId++, x: p.x + dir[0] * 0.6, z: p.z + dir[1] * 0.6, r: BTUNE.lampFireR, t: BTUNE.lampFireT, tick: BTUNE.fireTick }; this.fires.push(f); result.events.push({ k: 'fire', f }); }
+    if (p.kind === 'lamp' && !p.stub) { const f: Fire = { id: this.nextFireId++, x: p.x + dir[0] * 0.6, z: p.z + dir[1] * 0.6, r: BTUNE.lampFireR, t: BTUNE.lampFireT, tick: BTUNE.fireTick }; this.fires.push(f); result.events.push({ k: 'fire', f }); }
   }
 
   private explode(p: BProp, targets: BTarget[], result: Result): void {

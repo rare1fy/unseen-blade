@@ -12,6 +12,7 @@ import { addBlock } from '../fx/blocks';
 import { shake, slowmo, hitstop } from '../engine/clock';
 import { cue } from '../../audio/cues';
 import { flashSky } from '../scenes/stage';
+import { scenicBearingOf } from '../scenes/farHorizon';
 import { PLAY } from '../scenes/props';
 import { WALL_TALL } from '../asm/arena';
 import { playDeath } from '../v2/death';
@@ -383,11 +384,16 @@ export function bossIntroShots(h: CineHost, boss: Foe, name: string, o: { prolog
   };
   let stepT = 0.25;
 
-  // Dynamic side-on framing of both hero and boss
+  // Dynamic side-on framing of both hero and boss (gentle scenic bias toward the region's signature far horizon)
+  const scenicLoc = boss.kind === 'ly_boss' ? 'ly_road' : boss.kind === 'wl_boss' ? 'wl_dock' : boss.kind === 'xp_boss' ? 'xp_gate' : boss.kind === 'cx_boss' ? 'cx_court' : boss.kind === 'hj_boss' ? 'hj_temple' : null;
+  const scPref = scenicBearingOf(scenicLoc);
+  const scX = Math.sin(scPref.camAz), scZ = Math.cos(scPref.camAz);
+  const sideFlip = (nx * scX + nz * scZ) < -0.15 ? -1 : 1;
   const sideShot = (sideDist: number, y: number, fov: number) => {
     const q = h.hero.pos;
     const mx = q.x * 0.35 + b.x * 0.65, mz = q.z * 0.35 + b.z * 0.65;
-    return safeCam([mx + nx * sideDist, y, mz + nz * sideDist + 2.2], [mx, 1.15, mz], fov);
+    const sd = sideDist * sideFlip;
+    return safeCam([mx + nx * sd, y, mz + nz * sd + 2.2], [mx, 1.15, mz], fov);
   };
 
   // ---- Shot 1: Hero steps forward into the confrontation (with subtle snow/rain sound rings)
@@ -892,24 +898,25 @@ export function huanyueFieldIntroShots(
 ): CineShot[] {
   const hp = h.hero.pos.clone();
   const [nx, nz] = perpCamSide(hp.x, hp.z, landPos.x, landPos.z);
-  const wallY = Math.max(2.75, wallPos.y || 2.95);
+  const wallY = wallPos.y > 0.15 ? wallPos.y : 2.95;
+  const lowPerch = wallY < 1.5;
   const leapYaw = Math.atan2(landPos.x - wallPos.x, landPos.z - wallPos.z);
   const strideYaw = Math.atan2(stopPos.x - landPos.x, stopPos.z - landPos.z);
   const faceHeroYaw = Math.atan2(hp.x - stopPos.x, hp.z - stopPos.z);
   const heroFaceWallYaw = Math.atan2(wallPos.x - hp.x, wallPos.z - hp.z);
 
   const CREST_DUR = 0.56;
-  const V0Y = 4.2, G_AIR = 22.0;
-  const AIR_DUR = (V0Y + Math.sqrt(V0Y * V0Y + 2 * G_AIR * wallY)) / G_AIR; // ~0.75s
+  const V0Y = lowPerch ? 4.8 : 4.2, G_AIR = 22.0;
+  const AIR_DUR = (V0Y + Math.sqrt(V0Y * V0Y + 2 * G_AIR * wallY)) / G_AIR;
   const LAND_DUR = 0.82;
   let leaped = false, landed = false;
   const camSideX = hp.x <= wallPos.x ? -3.4 : 3.4;
 
   const shot1: CineShot = {
     dur: CREST_DUR + AIR_DUR + LAND_DUR, ease: 'inOut',
-    // Live-track Han Yue's vertical arc from 3.71m wall perch -> 4.1m mid-air scissor apex -> 0m landing so he is NEVER clipped by top letterbox!
-    from: () => safeCam([landPos.x + camSideX, 2.58, landPos.z + 6.4], [actor.home.x, Math.max(1.18, actor.home.y + 0.88), actor.home.z], 44),
-    to: () => safeCam([landPos.x + camSideX * 0.82, 2.26, landPos.z + 5.2], [actor.home.x, Math.max(1.14, actor.home.y + 0.82), actor.home.z], 40),
+    // Live-track Han Yue's vertical arc from wall/dais perch -> mid-air scissor apex -> 0m landing so he is NEVER clipped by top letterbox!
+    from: () => safeCam([landPos.x + camSideX, lowPerch ? 2.15 : 2.58, landPos.z + 6.4], [actor.home.x, Math.max(1.02, actor.home.y + 0.88), actor.home.z], 44),
+    to: () => safeCam([landPos.x + camSideX * 0.82, lowPerch ? 1.96 : 2.26, landPos.z + 5.2], [actor.home.x, Math.max(1.02, actor.home.y + 0.82), actor.home.z], 40),
     at: [
       [0, () => {
         cue('bladeRing', 0.85);

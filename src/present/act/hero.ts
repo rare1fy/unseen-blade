@@ -482,7 +482,8 @@ export class Hero {
     // flicker while invulnerable after a hit
     // (the hit blink is for the short i-frames after a hit; a scripted invulnerability — the prologue's fall sets 99 — must not blink:
     //  act-40 用户：「剧情杀的时候主角的模型不见了」— a cutscene froze her on an off frame of the blink)
-    this.a.root.visible = this.st === 'dead' || this.inv <= 0 || this.inv > 20 || Math.floor(this.inv * 18) % 2 === 0;
+    // (A19: no blinking while a closing pose is still on her — the half second of mercy after an ult starts while the shot is on its way home)
+    this.a.root.visible = this.st === 'dead' || this.inv <= 0 || this.inv > 20 || !!this.a.act?.name.startsWith('ultEnd_') || Math.floor(this.inv * 18) % 2 === 0;
     if (this.st === 'dead') { this.vel.multiplyScalar(Math.exp(-dt * 6)); this.fall(dt); this.move(dt, w); m.run = 0; m.air = this.y; return; }
     const stick = w.stickWorld(), sl = Math.min(1, stick.length());
     const canDash = this.dashCd <= 0 && this.buf.dash > 0, canJump = this.buf.jump > 0 && !this.airborne;

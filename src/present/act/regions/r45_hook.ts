@@ -8,7 +8,7 @@
 //   · 头目登场：横幅（名号 · 名字、副标题）+ 头顶一句话（agy 写），不放褚雷的过场；
 //   · 调试：__dh.regionFoe(kind, elite)；__dh.r45()（拼某关某间用 show.ts 的 __dh.region(n, room, type) / __dh.boss(n)，n 从 0 起）。
 import * as THREE from 'three';
-import { V3, R } from '../../engine/world';
+import { V3, R, scene } from '../../engine/world';
 import { shake } from '../../engine/clock';
 import { dh } from '../../../debug/dh';
 import { cue } from '../../../audio/cues';
@@ -26,6 +26,7 @@ import { WULIN_LOCALES } from '../../asm/wulin';
 import { wulinMood } from '../../asm/wulin/wl_kit';
 import { CUI_LOCALES } from '../../asm/cui';
 import { Barks } from '../barks';
+import { LightsOutReversal, type LightsOutTheme } from '../lightsOut';
 
 addLocales(WULIN_LOCALES); addLocales(CUI_LOCALES);
 
@@ -70,7 +71,22 @@ export function installR45(show: unknown) {
   fw.pull = to => { if (fw.heroParry) return; pullTo = to.clone(); pullT = 0.22; };
   fw.say = (f, line) => S.barks?.say(() => f.a.head(), line);
   fw.burnStage = n => burn(n);
-  fw.dark = on => { darkK = on ? 1 : 0; };
+  fw.dark = on => {
+    if (on) {
+      const boss = all.find(f => isBoss(f) && f.st !== 'dead');
+      const theme: LightsOutTheme | null = boss?.kind === 'nr4_boss' ? 'chess' : boss?.kind === 'nr2_boss' ? 'venom' : null;
+      if (theme && S.stage?.root && S.hero) {
+        if (!lightsOut) lightsOut = new LightsOutReversal(S.stage.root, scene, theme, S.hero.pos);
+        darkK = 0;
+        return;
+      }
+      darkK = 1;
+    } else {
+      darkK = 0;
+      const bossAlive = all.some(f => isBoss(f) && f.st !== 'dead');
+      if (lightsOut && (!bossAlive || S.phase !== 'fight')) { lightsOut.dispose(); lightsOut = null; }
+    }
+  };
   fw.heroFwd = V3(0, 0, 1);
   // ---- a blow the guard turns aside never reaches the game's hit (no blood, no number); a disarmed guard takes double; a dart does
   // not find a foe the hero cannot see (it is under the planks / in its smoke)
@@ -117,13 +133,17 @@ export function installR45(show: unknown) {
   };
   // ---- every frame (after the foes moved): the pull, the deaf ring, the hidden shadows, the fire and the dark
   let darkK = 0, darkNow = 0, fireOn = 0, fireStep = 0, fireT = 0, vig0 = -1, exp0 = -1;
+  let lightsOut: LightsOutReversal | null = null;
   const fires: FirePatch[] = [];
   function burn(n: 0 | 1) {
     if (n === 1) { fireOn = 1; fireStep = 0; cue('fire', 1); shake(0.3 * TUNE.shake); } else fireStep++;
     // the ring of fire round the deck's edge, one step further in each time (fire patches along the back and both sides)
     const inset = 0.8 + fireStep * 1.4, x0 = PLAY.x0 + inset, x1 = PLAY.x1 - inset, z0 = PLAY.z0 + inset, z1 = PLAY.z1 - inset - 2;
     if (x1 - x0 < 7 || z1 - z0 < 7) return;
-    const add = (x: number, z: number) => { const p = new FirePatch(V3(x, 0, z), 1.0, 9.5, Math.round(4 * TUNE.enemyDmg)); fires.push(p); S.arrows.push(p); };
+    const add = (x: number, z: number) => {
+      if (S.grid && S.grid.at(x, z) !== 1) return;
+      const p = new FirePatch(V3(x, 0, z), 1.0, 9.5, Math.round(4 * TUNE.enemyDmg)); fires.push(p); S.arrows.push(p);
+    };
     for (let x = x0; x <= x1; x += 1.8) add(x, z0);
     for (let z = z0 + 1.8; z <= z1; z += 1.8) { add(x0, z); add(x1, z); }
   }
@@ -149,6 +169,15 @@ export function installR45(show: unknown) {
     const sh = S.shadows as THREE.Mesh[]; if (sh?.length) for (const m of sh) if (m.visible) for (const f of all) if (hiddenFoe(f) && Math.abs(m.position.x - f.pos.x) < 1e-3 && Math.abs(m.position.z - f.pos.z) < 1e-3) m.visible = false;
     // 崔玄's dark: the frame sinks and the vignette closes in (eased); lifted when he dies, enters a cutscene, or the room changes
     const boss = all.find(f => isBoss(f) && f.st !== 'dead');
+    // 12-05 T6 灭灯反转 (N4 谢渊 / N2 殷毒 scripted ~9.5s reversal into her Heard World)
+    if (lightsOut) {
+      if (!boss || S.proFalling || S.phase === 'cine' || S.phase === 'talk') {
+        lightsOut.dispose(); lightsOut = null;
+      } else {
+        lightsOut.update(dt, h.pos, all, S.arrows);
+        if (!lightsOut.active) lightsOut = null;
+      }
+    }
     if (!boss || S.proFalling || S.phase === 'cine' || S.phase === 'talk') darkK = 0;
     darkNow += (darkK - darkNow) * Math.min(1, rdt * (darkK > darkNow ? 2.5 : 4));
     if (darkNow > 0.003) { if (vig0 < 0) { vig0 = GRADE.vig; exp0 = GRADE.exposure; } GRADE.vig = vig0 + 0.6 * darkNow; GRADE.desat = 0.35 * darkNow; GRADE.exposure = exp0 * (1 - 0.32 * darkNow); }
@@ -162,6 +191,7 @@ export function installR45(show: unknown) {
   const build0 = S.buildRoom.bind(S);
   S.buildRoom = (first: boolean) => {
     r45Clear(); undark(); darkK = 0; darkNow = 0; fireOn = 0; fires.length = 0; pullTo = null;
+    if (lightsOut) { lightsOut.dispose(); lightsOut = null; }
     const loading = build0(first);
     const apply = () => {
       const loc = S.locale as string;
@@ -204,5 +234,33 @@ export function installR45(show: unknown) {
     regionFoe: (kind: EKind, elite = false, d = 4) => { const h = S.hero, p = h.pos.clone().add(h.a.fwd().multiplyScalar(d)); const f = spawnFoe(kind, p, h.pos.clone(), elite); f.st = 'move'; all.push(f); return f.uid; },
     /** captures / tests: the foes' state */
     r45: () => all.map(f => ({ kind: f.kind, st: f.st, atk: f.atk, hp: f.hp, hidden: hiddenFoe(f), x: FOE_X.get(f) ?? null, phase: f.phase, pos: [+f.pos.x.toFixed(2), +f.pos.z.toFixed(2)] })),
+    /** 12-05 T6: jump straight to N4 Xie Yuan or N2 Yin Du boss room (boss wave directly) for QA & capture */
+    lightsOutBoss: (which: 'n4' | 'n2' = 'n4') => {
+      S.god = true;
+      const ri = which === 'n4' ? 3 : 1;
+      const res = S.jumpRegion(ri, 6, 'boss', 'north');
+      if (S.plan && S.plan.waves?.length > 1) S.plan.waves = [S.plan.waves[S.plan.waves.length - 1]];
+      return res;
+    },
+    /** 12-05 T6: trigger active N4/N2 boss's gate2 lights-out / toxic-mist reversal directly for QA & capture */
+    lightsOutTrigger: () => {
+      const boss = all.find(f => isBoss(f) && f.st !== 'dead');
+      if (!boss) return null;
+      if (boss.kind === 'nr4_boss') { boss.mem.gate1 = true; boss.mem.barrier = 0; boss.hp = Math.floor(boss.maxHp * 0.32); return 'n4'; }
+      if (boss.kind === 'nr2_boss') { boss.mem.gate1 = true; boss.mem.barrier = 0; boss.hp = Math.floor(boss.maxHp * 0.29); return 'n2'; }
+      return null;
+    },
+    lightsOutState: () => {
+      const boss = all.find(f => isBoss(f) && f.st !== 'dead');
+      return {
+        active: !!lightsOut?.active,
+        stage: lightsOut?.stage ?? 'off',
+        t: lightsOut ? +lightsOut.t.toFixed(2) : 0,
+        theme: lightsOut?.theme ?? null,
+        bossKind: boss?.kind ?? null,
+        bossHp: boss?.hp ?? 0,
+        phase: S.phase,
+      };
+    },
   });
 }
