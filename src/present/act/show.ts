@@ -3429,7 +3429,8 @@ export class ActShow {
         const safeSpot = (x: number, z: number, r = 0.72) => {
           const cx = Math.max(PLAY.x0 + 2.4, Math.min(PLAY.x1 - 2.4, x));
           const cz = Math.max(PLAY.z0 + 2.4, Math.min(PLAY.z1 - 2.2, z));
-          const v = this.grid ? V3(...this.grid.nearestFloor(cx, cz)) : V3(cx, 0, cz);
+          const [fx, fz] = this.grid ? this.grid.nearestFloor(cx, cz) : [cx, cz];   // (nearestFloor is an (x, z) pair — never spread it into V3)
+          const v = V3(fx, 0, fz);
           this.clamp(v, r);
           return v;
         };

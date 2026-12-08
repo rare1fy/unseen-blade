@@ -32,6 +32,8 @@ export interface Mood {
   skyTop?: number; skyMid?: number; skyHor?: number; skyDisc?: [number, number, number]; skyDiscCol?: [number, number, number];
   /** sky style: default 'classic' (original smooth gradient + soft glowing disc); set `{ mode: 'pixel', ... }` to opt into the banded pixel dome */
   skyStyle?: 'classic' | SkyStyle;
+  /** act-266: a user-locked screen (title, opening, cold open, prologue, hideout) — the Dunhuang rig uses main's 12-05 weights for it (look/styleRig.ts DUNHUANG_LOCKED) */
+  rigLocked?: boolean;
   /** optional frame exposure (default 1.6, tuned for the chapter-1 night) */
   exposure?: number;
   /** optional bloom threshold for this scene (bright snow or noon light must not bloom; only real glows should) */
@@ -228,6 +230,7 @@ export function applyMood(md: Mood, to?: Mood, k = 0) {
   scene.background = (scene.background as THREE.Color | null)?.isColor ? (scene.background as THREE.Color).copy(m(md.bg, to?.bg)) : m(md.bg, to?.bg).clone();
   const f = scene.fog as THREE.FogExp2 | null;
   if (f?.isFogExp2) { f.color.copy(m(md.fog, to?.fog)); f.density = n(md.fogD, to?.fogD); } else scene.fog = new THREE.FogExp2(m(md.fog, to?.fog).getHex(), n(md.fogD, to?.fogD));
+  scene.userData.rigLocked = !!(to && k >= 0.5 ? to.rigLocked : md.rigLocked);
   const skyOn = to ? (k < 0.5 ? md.sky : to.sky) : md.sky;
   const usePixelSky = isPixelSkyStyle(to && k >= 0.5 ? to.skyStyle : md.skyStyle);
   g.hemi.color.copy(m(md.hemiSky, to?.hemiSky)); g.hemi.groundColor.copy(m(md.hemiGround, to?.hemiGround)); g.hemi.intensity = n(md.hemiI, to?.hemiI);
