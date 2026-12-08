@@ -615,6 +615,7 @@ export const ROOM_MAPS: RoomMap[] = [
   {
     // ly_canal（宫渠残坊）| 19×16 | 1段 | 坑:water | :×1 W×1 $×1 w×4 | 出口:北/西/东
     id: 'ly_canal', name: '宫渠残坊', locale: 'ly_ward', kind: 'fight', stages: 1, seed: 5477, time: 'night', weather: 'mist', pit: 'water',
+    water: { look: 'natural', kind: 'canal', flow: [0, 1] },
     coverKinds: ['beast'],
     rows: [
       '#####...E..~~~~####',

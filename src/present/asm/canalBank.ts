@@ -1,9 +1,11 @@
 // Generalized bluestone masonry canal & pond bank builder + wall openings + recessed stone arch culvert (W3 Section 1 & 3).
 // Strict voxel discipline: large orthogonal dressed bluestone ashlar blocks (zero 1-voxel diagonal staircases, zero random speckles).
 // Water sits low (-0.35 m = 5 voxels below bank coping) inside sheer vertical bluestone walls with invisible deep bed.
+import * as THREE from 'three';
 import type { Ctx } from '../scenes/stage';
 import { CELL } from '../bestiary/kit';
 import { M } from '../scenes/props';
+import { VoxWorld } from '../look/voxkit';
 import { plot, tone } from '../scenes/flora';
 import { wallHOf, type ArenaPlan } from './arena';
 import type { ShapePlan } from './roomShape';
@@ -147,10 +149,12 @@ function buildCanalWallPier(box: CanalBoxFn, cx: number, cz: number, topY: numbe
 /**
  * Build a recessed Han bluestone arch culvert (石拱涵洞) into a solid wall face where a canal terminates inside the arena
  * (e.g. ly_canal south wall at row 12). Scenery only — grid and collision are untouched!
- * Uses strict large orthogonal stepped voussoirs (ZERO 1-voxel diagonal staircases) and deep black tunnel interior.
+ * Built with `cullNorth: false` via a dedicated VoxWorld mesh so EVERY north-facing stone face renders solid from any camera angle
+ * (zero backface see-through from close-up north-to-south cameras, and 100% WeChat-bakeable via encodeVoxelMesh!).
  */
 export function buildCanalSouthArchCulvert(
-  box: CanalBoxFn,
+  c: Ctx,
+  clearWorldBox: CanalBoxFn,
   x0M: number,
   x1M: number,
   wallFaceZM: number,
@@ -161,69 +165,87 @@ export function buildCanalSouthArchCulvert(
   const ZF = M(wallFaceZM); // North-facing face of the south wall blocking the canal
   const midX = Math.floor((X0 + X1) * 0.5);
   const spanW = X1 - X0 + 1;
-  // Arch opening spans ~72% of the canal width (centered, bold & unmistakable from both spawn and close-up cameras!)
-  const archHalf = Math.max(16, Math.min(Math.floor(spanW * 0.38), 38));
+  // Arch opening spans ~70% of the canal width (bold, unmistakable from close-up & top-down!)
+  const archHalf = Math.max(18, Math.min(Math.floor(spanW * 0.36), 36));
   const aX0 = midX - archHalf;
   const aX1 = midX + archHalf;
-  const tunnelDepth = 22; // 1.54 m deep pitch-black tunnel recess behind wall face
-  const archCrownY = Math.min(wallTopY - 8, 22); // ~1.54 m tall arch opening above floor (well below 3.5 m wall top!)
+  const tunnelDepth = 20; // 1.40 m deep pitch-black tunnel recess inside the 3-row solid ruin block
+  const headTopY = Math.min(wallTopY, 34); // 2.38 m — matches south ruin parapet cleanly without towering over combat view
+  const archCrownY = 20; // 1.40 m tall arch opening above floor (1.75 m above -0.35 m water surface!)
 
-  // 1) Carve deep recessed dark tunnel cavity behind wall face (ZF .. ZF + tunnelDepth)
-  //    Keep water level continuous all the way into the black tunnel!
-  box(aX0, -15, ZF - 1, aX1, archCrownY, ZF + tunnelDepth, null);
-  // Pitch-black tunnel back wall, ceiling, floor, and side cheeks
-  box(aX0 - 2, -16, ZF + tunnelDepth - 2, aX1 + 2, archCrownY + 3, ZF + tunnelDepth + 1, CANAL_PAL.voidBlack);
-  box(aX0 - 2, -16, ZF, aX1 + 2, -16, ZF + tunnelDepth, CANAL_PAL.voidBlack);
-  box(aX0 - 2, archCrownY + 1, ZF, aX1 + 2, archCrownY + 4, ZF + tunnelDepth, CANAL_PAL.voidBlack);
-  box(aX0 - 3, -15, ZF, aX0 - 1, archCrownY + 1, ZF + tunnelDepth, CANAL_PAL.voidBlack);
-  box(aX1 + 1, -15, ZF, aX1 + 3, archCrownY + 1, ZF + tunnelDepth, CANAL_PAL.voidBlack);
+  // 1) Carve opening cleanly out of the main world VoxWorld (so burntInfill / perimeter walls never poke into the arch!)
+  clearWorldBox(X0 - 4, -15, ZF - 2, X1 + 4, headTopY + 6, ZF + tunnelDepth + 2, null);
 
-  // 2) Heavy dressed bluestone masonry headwall framing the arch (ZF - 2 .. ZF + 2)
+  // 2) Build the complete solid arch culvert + pitch-black interior tunnel in a dedicated VoxWorld with cullNorth: false
+  const vw = new VoxWorld(CELL, true);
+  const abox = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, col: number | null) =>
+    vw.box(Math.min(x0, x1), Math.min(y0, y1), Math.min(z0, z1), Math.max(x0, x1), Math.max(y0, y1), Math.max(z0, z1), col);
+
   const hZ0 = ZF - 1;
-  const hZ1 = ZF + 3;
-  // Solid spandrel & abutment piers flanking the arch opening (X0..aX0-1 and aX1+1..X1)
-  box(X0 - 2, -15, hZ0, aX0 - 1, wallTopY - 1, hZ1, CANAL_PAL.stone);
-  box(aX1 + 1, -15, hZ0, X1 + 2, wallTopY - 1, hZ1, CANAL_PAL.stone);
-  box(X0 - 2, -15, hZ0, aX0 - 1, -4, hZ1, CANAL_PAL.wet);
-  box(aX1 + 1, -15, hZ0, X1 + 2, -4, hZ1, CANAL_PAL.wet);
-  // Spandrel wall above arch crown up to wall top + cornice coping
-  box(aX0 - 1, archCrownY + 1, hZ0, aX1 + 1, wallTopY - 1, hZ1, CANAL_PAL.stone);
-  box(X0 - 3, wallTopY, hZ0 - 1, X1 + 3, wallTopY + 1, hZ1 + 1, CANAL_PAL.archCap);
-  // Subtle horizontal stone stringcourse above arch crown
-  box(X0 - 2, archCrownY + 5, hZ0 - 1, X1 + 2, archCrownY + 6, hZ0, CANAL_PAL.archStone);
+  const hZ1 = ZF + 4;
 
-  // 3) Stepped orthogonal bluestone arch haunches (LARGE >= 6-voxel orthogonal corbel blocks — ZERO 1-voxel diagonal staircasing!)
+  // Pitch-black tunnel back wall, floor, side cheeks, and roof slab (strictly enclosed so zero orange earth leaks at corners!)
+  abox(X0 - 3, -16, ZF + tunnelDepth - 1, X1 + 3, headTopY, ZF + tunnelDepth + 2, CANAL_PAL.voidBlack);
+  abox(X0 - 3, -16, ZF - 1, X1 + 3, -16, ZF + tunnelDepth + 1, CANAL_PAL.voidBlack);
+  abox(X0 - 4, -15, ZF - 1, aX0 - 1, headTopY, ZF + tunnelDepth + 1, CANAL_PAL.stone);
+  abox(aX1 + 1, -15, ZF - 1, X1 + 4, headTopY, ZF + tunnelDepth + 1, CANAL_PAL.stone);
+  // Inner tunnel dark side cheeks (visible inside the arch opening)
+  abox(aX0 - 1, -15, hZ1 + 1, aX0 - 1, archCrownY + 1, ZF + tunnelDepth - 1, CANAL_PAL.voidBlack);
+  abox(aX1 + 1, -15, hZ1 + 1, aX1 + 1, archCrownY + 1, ZF + tunnelDepth - 1, CANAL_PAL.voidBlack);
+  // Solid dressed bluestone vault roof sealing the entire culvert top (looks clean from combat & top-down views!)
+  abox(X0 - 4, archCrownY + 1, hZ0, X1 + 4, headTopY - 1, ZF + tunnelDepth + 2, CANAL_PAL.stone);
+  abox(X0 - 4, headTopY, hZ0 - 1, X1 + 4, headTopY + 1, ZF + tunnelDepth + 2, CANAL_PAL.coping);
+  abox(X0 - 4, headTopY + 1, hZ0 - 1, X1 + 4, headTopY + 1, hZ0 + 1, CANAL_PAL.copingL);
+  // Dark underside of tunnel ceiling
+  abox(aX0, archCrownY + 1, hZ1 + 1, aX1, archCrownY + 2, ZF + tunnelDepth - 1, CANAL_PAL.voidBlack);
+
+  // Damp lower stone plinths at waterline flanking the arch
+  abox(X0 - 4, -15, hZ0, aX0 - 1, -5, hZ1, CANAL_PAL.wet);
+  abox(aX1 + 1, -15, hZ0, X1 + 4, -5, hZ1, CANAL_PAL.wet);
+  // Subtle ashlar stone joints across the north headwall spandrel
+  abox(X0 - 3, archCrownY + 5, hZ0 - 1, X1 + 3, archCrownY + 6, hZ0, CANAL_PAL.archStone);
+  for (let x = X0; x <= X1; x += 14) {
+    abox(x, archCrownY + 7, hZ0, x, headTopY - 1, hZ0, CANAL_PAL.mortar);
+  }
+
+  // 3) Stepped orthogonal bluestone arch haunches (LARGE >= 8-voxel orthogonal corbel blocks — ZERO 1-voxel diagonals!)
   const step1W = 8;
   const step1Y = archCrownY - 9;
-  const step2W = 15;
+  const step2W = 16;
   const step2Y = archCrownY - 4;
   // Lower haunch corbel blocks (left & right, 8 voxels wide × 5 voxels tall)
-  box(aX0, step1Y, hZ0 - 1, aX0 + step1W - 1, archCrownY + 1, hZ1 + 2, CANAL_PAL.archStone);
-  box(aX1 - step1W + 1, step1Y, hZ0 - 1, aX1, archCrownY + 1, hZ1 + 2, CANAL_PAL.archStone);
-  // Upper haunch corbel blocks (left & right, 7 additional voxels wide × 4 voxels tall)
-  box(aX0 + step1W, step2Y, hZ0 - 1, aX0 + step2W - 1, archCrownY + 1, hZ1 + 2, CANAL_PAL.archStone);
-  box(aX1 - step2W + 1, step2Y, hZ0 - 1, aX1 - step1W, archCrownY + 1, hZ1 + 2, CANAL_PAL.archStone);
-  // Bold projecting stone keystone & lintel band across arch crown
-  box(aX0 + step2W - 2, archCrownY + 1, hZ0 - 2, aX1 - step2W + 2, archCrownY + 4, hZ0 + 1, CANAL_PAL.archCap);
-  box(midX - 4, archCrownY, hZ0 - 2, midX + 4, archCrownY + 5, hZ0 + 1, CANAL_PAL.copingL);
+  abox(aX0, step1Y, hZ0 - 1, aX0 + step1W - 1, archCrownY + 1, hZ1, CANAL_PAL.archStone);
+  abox(aX1 - step1W + 1, step1Y, hZ0 - 1, aX1, archCrownY + 1, hZ1, CANAL_PAL.archStone);
+  // Upper haunch corbel blocks (left & right, 8 voxels wide × 4 voxels tall)
+  abox(aX0 + step1W, step2Y, hZ0 - 1, aX0 + step2W - 1, archCrownY + 1, hZ1, CANAL_PAL.archStone);
+  abox(aX1 - step2W + 1, step2Y, hZ0 - 1, aX1 - step1W, archCrownY + 1, hZ1, CANAL_PAL.archStone);
+  // Bold projecting stone keystone & arch crown lintel
+  abox(aX0 + step2W - 2, archCrownY + 1, hZ0 - 2, aX1 - step2W + 2, archCrownY + 4, hZ0 + 1, CANAL_PAL.archCap);
+  abox(midX - 5, archCrownY, hZ0 - 2, midX + 5, archCrownY + 5, hZ0 + 1, CANAL_PAL.copingL);
 
-  // Flanking engaged bluestone pilasters on the wall face (gives unmistakable architectural relief!)
+  // Flanking engaged bluestone pilasters framing the arch mouth
   for (const [px0, px1] of [[aX0 - 6, aX0 - 1], [aX1 + 1, aX1 + 6]] as const) {
-    box(px0, -15, hZ0 - 2, px1, -4, hZ0, CANAL_PAL.wetDark);
-    box(px0, -3, hZ0 - 2, px1, wallTopY - 1, hZ0, CANAL_PAL.archStone);
-    box(px0 - 1, 10, hZ0 - 2, px1 + 1, 11, hZ0, CANAL_PAL.mortar);
-    box(px0 - 1, wallTopY, hZ0 - 2, px1 + 1, wallTopY + 1, hZ0 + 1, CANAL_PAL.copingL);
+    abox(px0, -15, hZ0 - 2, px1, -4, hZ0, CANAL_PAL.wetDark);
+    abox(px0, -3, hZ0 - 2, px1, headTopY - 1, hZ0, CANAL_PAL.archStone);
+    abox(px0 - 1, 9, hZ0 - 2, px1 + 1, 10, hZ0, CANAL_PAL.mortar);
+    abox(px0 - 1, headTopY, hZ0 - 2, px1 + 1, headTopY + 1, hZ0 + 1, CANAL_PAL.copingL);
   }
 
-  // 4) Heavy wrought-iron portcullis water-grate bars inside arch throat (hanging above/into water so dark flow is clear!)
+  // 4) Heavy wrought-iron portcullis water-grate bars inside arch throat (hanging down into water — crisp dark silhouette!)
   const grateZ = ZF + 4;
-  // Horizontal iron tie beam across arch
-  box(aX0 + 1, archCrownY - 7, grateZ, aX1 - 1, archCrownY - 6, grateZ + 1, CANAL_PAL.ironL);
-  box(aX0 + 1, 3, grateZ, aX1 - 1, 4, grateZ + 1, CANAL_PAL.iron);
-  // Vertical iron bars spaced every 8 voxels (0.56 m apart — crisp silhouette against black tunnel!)
+  abox(aX0 + 1, archCrownY - 7, grateZ, aX1 - 1, archCrownY - 6, grateZ + 1, CANAL_PAL.ironL);
+  abox(aX0 + 1, 2, grateZ, aX1 - 1, 3, grateZ + 1, CANAL_PAL.iron);
   for (let x = aX0 + 8; x <= aX1 - 8; x += 8) {
-    box(x, -7, grateZ, x + 1, archCrownY, grateZ + 1, CANAL_PAL.iron);
+    abox(x, -8, grateZ, x + 1, archCrownY, grateZ + 1, CANAL_PAL.iron);
   }
+
+  // Build with cullNorth: false so north-facing arch stonework renders 100% solid from any camera!
+  const grp = new THREE.Group();
+  grp.name = 'canalSouthArchCulvert';
+  for (const m of vw.build({ cullNorth: false, glow: 1.35 })) {
+    grp.add(m);
+  }
+  c.add(grp);
 }
 
 /**
@@ -474,7 +496,7 @@ export function postFarNaturalCanal(c: Ctx, sp: ShapePlan | null | undefined, pl
   if (sp.fixed?.id === 'ly_canal') {
     const innerSeg = body.segments.find(s => !s.outer && !s.openS);
     if (innerSeg) {
-      buildCanalSouthArchCulvert(box, innerSeg.x0, innerSeg.x1, innerSeg.z1, wallH);
+      buildCanalSouthArchCulvert(c, box, innerSeg.x0, innerSeg.x1, innerSeg.z1, wallH);
     }
   }
 }

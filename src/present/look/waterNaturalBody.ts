@@ -335,7 +335,7 @@ export function createNaturalWaterBody(input: NaturalWaterBodyInput): NaturalWat
         float dx = max(0.0, max(uDrainRect.x - wp0.x, wp0.x - uDrainRect.z));
         float dz = max(0.0, max(uDrainRect.y - wp0.z, wp0.z - uDrainRect.w));
         drainMask = (1.0 - smoothstep(0.0, 0.32, dx)) * (1.0 - smoothstep(0.0, 0.42, dz));
-        h -= drainMask * uDrain01 * 0.34;
+        h -= drainMask * uDrain01 * 0.24;
       }
 
       // Dynamic flood canal bore wave front (smooth curling surging water wall — zero stepped blocks!)
@@ -512,12 +512,13 @@ export function createNaturalWaterBody(input: NaturalWaterBodyInput): NaturalWat
       float drainFade = 1.0;
       float drainFoam = 0.0;
       if (uDrain01 > 0.001 && vDrainMask > 0.01) {
-        if (uDrain01 > 0.995 && vDrainMask > 0.78) discard;
-        drainFade = 1.0 - smoothstep(0.55, 0.98, uDrain01) * vDrainMask;
+        if (uDrain01 > 0.99 && vDrainMask > 0.72) discard;
+        drainFade = 1.0 - smoothstep(0.62, 0.96, uDrain01) * vDrainMask;
         float drainSwirl = nbFbm(wp * 4.5 - fDir * (t * 2.4));
+        float drainFine = nbNoise(wp * 9.5 - fDir * (t * 3.8));
         float drainPeak = sin(clamp(uDrain01, 0.0, 1.0) * 3.14159);
-        drainFoam = vDrainMask * drainPeak * smoothstep(0.28, 0.78, drainSwirl) * 0.72;
-        chanProfile *= mix(1.0, 0.35, uDrain01 * vDrainMask);
+        drainFoam = vDrainMask * drainPeak * smoothstep(0.24, 0.74, drainSwirl * 0.65 + drainFine * 0.45) * 0.88;
+        chanProfile *= mix(1.0, 0.32, uDrain01 * vDrainMask);
       }
 
       // 1b) Per-pixel analytical waves blended orthogonally by fDir.x^2 / fDir.y^2 (zero seam around L-corners!)

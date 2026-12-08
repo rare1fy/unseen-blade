@@ -434,9 +434,12 @@ export class RoomPieces {
     for (const s of fx.sunk) if (s.kind === 'flood') {
       if (sunkZones(s).some(z => deadSecretZones.has(z))) {
         // Keep calm water surface visually intact over the pit, with no puzzle wheel or drainable causeway
-        const w = s.x1 - s.x0, d = s.z1 - s.z0;
-        const calmW = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshLambertMaterial({ color: 0x385668, emissive: 0x0b202c, transparent: true, opacity: 0.9, depthWrite: false }));
-        calmW.rotation.x = -Math.PI / 2; calmW.position.set(s.x0 + w / 2, -0.2, s.z0 + d / 2); calmW.renderOrder = 2; this.root.add(calmW);
+        // (natural water rooms already render continuous water over the channel — never layer a legacy flat quad on top!)
+        if (!usesNewRiverBank(this.sp)) {
+          const w = s.x1 - s.x0, d = s.z1 - s.z0;
+          const calmW = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshLambertMaterial({ color: 0x385668, emissive: 0x0b202c, transparent: true, opacity: 0.9, depthWrite: false }));
+          calmW.rotation.x = -Math.PI / 2; calmW.position.set(s.x0 + w / 2, -0.2, s.z0 + d / 2); calmW.renderOrder = 2; this.root.add(calmW);
+        }
         continue;
       }
       const x = (s.x0 + s.x1) / 2, z = (s.z0 + s.z1) / 2;
@@ -809,8 +812,10 @@ export class RoomPieces {
     water.rotation.x = -Math.PI / 2; water.position.set(rect.x0 + w / 2, -0.2, rect.z0 + d / 2);
     water.renderOrder = 2; water.visible = !natural; this.root.add(water);
     const stone = new VoxWorld(CELL), W = M(w), D = M(d);
-    stone.box(0, -2, 0, W - 1, -1, D - 1, COL.stoneD);
-    for (let x = 1; x < W - 1; x += 12) stone.box(x, -1, 1, Math.min(W - 2, x + 10), -1, D - 2, COL.stone);
+    const slabD = natural ? 0x3b434c : COL.stoneD;
+    const slabL = natural ? 0x5c6670 : COL.stone;
+    stone.box(0, -2, 0, W - 1, -1, D - 1, slabD);
+    for (let x = 1; x < W - 1; x += 12) stone.box(x, -1, 1, Math.min(W - 2, x + 10), -1, D - 2, slabL);
     const deck = mesh(stone); deck.position.set(rect.x0, natural ? -0.58 : -0.42, rect.z0); this.root.add(deck);
     return { rect, water, deck };
   }
@@ -1149,10 +1154,12 @@ export class RoomPieces {
       if (natural) {
         water.visible = false;
         if (w.drain >= 0) setNaturalWaterDrain(rect, k);
-        deck.position.y = -0.58 * (1 - k);
-        if (w.bubbles <= 0 && w.drain >= 0 && k < 0.92) {
+        // Keep flagstones half-awash beneath dropping foamy water through k=0.5, then rise flush to walkable y=0 by k=1.0!
+        const deckRise = Math.max(0, Math.min(1, (k - 0.18) / 0.82));
+        deck.position.y = -0.58 * (1 - deckRise * deckRise);
+        if (w.bubbles <= 0 && w.drain >= 0 && k < 0.88) {
           const cx = (rect.x0 + rect.x1) * 0.5, cz = (rect.z0 + rect.z1) * 0.5;
-          waterRipple(cx + (Math.random() - 0.5) * 2.2, cz + (Math.random() - 0.5) * 0.6, 0.72 * (1 - k * 0.5));
+          waterRipple(cx + (Math.random() - 0.5) * 2.8, cz + (Math.random() - 0.5) * 0.6, 0.55 * (1 - k * 0.5));
         }
       } else {
         water.position.y = -0.2 - 0.32 * k; water.material.opacity = 0.9 * (1 - k);
