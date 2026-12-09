@@ -257,7 +257,7 @@ export const MOVE_B1: MoveSpec = {
       t: 0.50, phase: 'windup', ease: 'hermite',
       rootPos: [0.0, 0, 0.02], rootYaw: -0.34,
       footL: [0.16, 0, 0.34], footR: [-0.18, 0, -0.26],
-      plantedL: false, plantedR: true, liftL: 0.14, hipDrop: 0.07,
+      plantedL: false, plantedR: true, liftL: 0.14, stepWinL: [0.46, 0.94], hipDrop: 0.07,
       bones: {
         hips: [-0.02, -0.04, 0], spine: [-0.04, -0.02, 0], chest: [-0.04, -0.02, 0],
         neck: [0.04, 0.20, 0], head: [0.06, 0.22, 0],
@@ -381,10 +381,10 @@ export const MOVE_B1: MoveSpec = {
       mocapRef: '80_71_f748',
     },
     {
-      // Slow recover back to shared guard stance
+      // Slow recover back to shared guard stance: weight shifts onto back foot first, then L steps back in 7f (G13 <= 10f!)
       ...BOSS_STANCE_KEY_BASE,
       t: 2.30, phase: 'recover', ease: 'smooth',
-      plantedL: false, plantedR: true, liftL: 0.14,
+      plantedL: false, plantedR: true, liftL: 0.14, stepWinL: [0.58, 0.92],
       mocapRef: '80_71_ready',
     },
   ],
@@ -509,7 +509,7 @@ export const MOVE_B2: MoveSpec = {
       mocapRef: '124_07_f342',
     },
     {
-      // Heavy follow-through (+88°): momentum carries body an extra +25° left + small rear follow-step!
+      // Heavy follow-through (+86°): momentum carries body an extra +25° left + small rear follow-step!
       t: 1.38, phase: 'follow', ease: 'hermite',
       rootPos: [0.04, 0, 0.10], rootYaw: 0.20,
       footL: [0.18, 0, 0.32], footR: [-0.08, 0, -0.08],
@@ -520,13 +520,13 @@ export const MOVE_B2: MoveSpec = {
         armR: [-0.36, 0.64, 0.78], foreR: [-0.55, 0, 0], handR: [0, 0, 0],
       },
       shROff: [0.14, -0.04, 0.14], shLOff: [-0.14, -0.04, 0.14],
-      weaponAim: { elevDeg: 2, yawDeg: 88 },
+      weaponAim: { elevDeg: 2, yawDeg: 86 },
       offhandShaftZ: 0.56, offhandPole: [-0.70, -0.50, -0.40],
       intentionalImbalance: true,
       mocapRef: '124_07_f352',
     },
     {
-      // Brief follow settle
+      // Gentle follow settle (+90° -> eliminates abrupt decel stop at f47!)
       t: 1.78, phase: 'follow', ease: 'smooth',
       rootPos: [0.04, 0, 0.10], rootYaw: 0.20,
       footL: [0.18, 0, 0.32], footR: [-0.08, 0, -0.08],
@@ -537,16 +537,17 @@ export const MOVE_B2: MoveSpec = {
         armR: [-0.36, 0.64, 0.78], foreR: [-0.55, 0, 0], handR: [0, 0, 0],
       },
       shROff: [0.14, -0.04, 0.14], shLOff: [-0.14, -0.04, 0.14],
-      weaponAim: { elevDeg: 2, yawDeg: 88 },
+      weaponAim: { elevDeg: 2, yawDeg: 92 },
       offhandShaftZ: 0.56, offhandPole: [-0.70, -0.50, -0.40],
       intentionalImbalance: true,
       mocapRef: '124_07_f352',
     },
     {
-      // Slow recover back to shared guard stance
+      // Sequential 2-step recover: R steps back first (7f, L planted) -> weight settles -> L steps back (7f, R planted), 0 double-airborne!
       ...BOSS_STANCE_KEY_BASE,
       t: 2.66, phase: 'recover', ease: 'smooth',
-      plantedL: false, plantedR: false, liftL: 0.14, liftR: 0.14,
+      plantedL: false, plantedR: false, liftL: 0.13, liftR: 0.13,
+      stepWinR: [0.22, 0.52], stepWinL: [0.62, 0.92],
       mocapRef: '124_07_ready',
     },
   ],
@@ -1766,8 +1767,13 @@ export function evaluateMoveFrame(
       localToWorldMove(origin, originYaw, f0[0], restAnkY + f0[1], f0[2], out);
       return true;
     }
-    const w0 = win ? win[0] : 0;
-    const w1 = win ? win[1] : 1;
+    let w0 = win ? win[0] : 0;
+    let w1 = win ? win[1] : 1;
+    if (!win && segRoot.k1.phase === 'recover' && segRoot.span > 0.30) {
+      // Shift weight onto planted rear foot first, then retract front foot in one 6-8f step (G13 <= 10f!)
+      w0 = Math.max(0.28, 1 - 0.27 / segRoot.span);
+      w1 = 0.96;
+    }
     if (segRoot.rawU <= w0) {
       localToWorldMove(origin, originYaw, f0[0], restAnkY + f0[1], f0[2], out);
       return true;
