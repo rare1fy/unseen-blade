@@ -540,6 +540,9 @@ ${HEARD_GLSL_MAIN}
   // flash
   col = mix(col, uFlashCol, uFlash);
   col = toSRGB(clamp(col, 0.0, 1.0));
+  if (uFlash >= 0.95) {
+    col = toSRGB(clamp(uFlashCol, 0.0, 1.0));
+  }
   if (uImpact > 1.5 && uImpact < 2.5) {
     // High-contrast silhouette impact frame (Temple: pure crisp white backdrop + ink-black figures + blazing crimson-gold horizontal slash — ZERO grey fog!)
     float slashCore = step(2.8, hdrPeakPre);
@@ -790,7 +793,7 @@ export class Post {
   render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, time: number) {
     syncCraftUniforms(time);
     const r = this.renderer, pix = this.pixel > 0, m = pix ? this.matPx : this.matStd, u = m.uniforms;
-    const hardImpactFrame = GRADE.impact > 1.5 || GRADE.flash >= 0.98;
+    const hardImpactFrame = GRADE.impact > 1.5 || GRADE.flash >= 0.90;
     updateUiSceneUniforms(u, !!UI3D.layer?.on && !hardImpactFrame);
     // busy screens (many additive particles) pull the bloom back on mobile/lower tiers; Steam Ultra preserves full HDR bloom punch
     const busy = pix && QUALITY.tier !== 'ultra' ? Math.min(1, Math.max(0, ((PADD?.n ?? 0) - 450) / 900)) : 0;

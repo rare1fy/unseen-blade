@@ -239,11 +239,11 @@ function buildCollapsibleNorthArchitecture(L: Layout): CollapseChunk[] {
       const isBladeBay = i === 1 || i === 4;
       const isShrine = i === 2 || i === 3;
       const boxes: BoxDef[] = [
-        // Main chunky masonry/dark-timber wall block with visible stepped voxel brick courses along the fracture seam
-        { x0: -hw, y0: ly0, z0: -0.46, x1: hw, y1: ly1, z1: 0.22, col: tierIdx === 2 ? 0x35221a : 0x3f291e, topCol: 0x261914 },
+        // Main chunky masonry/dark-timber wall block with warm-lit fractured top masonry cap so falling blocks read starkly against the night sky!
+        { x0: -hw, y0: ly0, z0: -0.46, x1: hw, y1: ly1, z1: 0.22, col: tierIdx === 2 ? 0x3b261d : 0x452d21, topCol: 0x6b4a36 },
         // Horizontal masonry mortar/brick relief ribs so each falling block unmistakably reads as massive stacked brick/timber
-        { x0: -hw + 0.08, y0: ly0 + 0.04, z0: -0.50, x1: hw - 0.08, y1: ly0 + 0.26, z1: 0.26, col: 0x2a1c16 },
-        { x0: -hw + 0.08, y0: ly1 - 0.24, z0: -0.50, x1: hw - 0.08, y1: ly1 - 0.02, z1: 0.26, col: 0x2e1f18 },
+        { x0: -hw + 0.08, y0: ly0 + 0.04, z0: -0.50, x1: hw - 0.08, y1: ly0 + 0.26, z1: 0.26, col: 0x2e1f18 },
+        { x0: -hw + 0.08, y0: ly1 - 0.24, z0: -0.50, x1: hw - 0.08, y1: ly1 - 0.02, z1: 0.26, col: 0x5c3e2e },
         // Recessed south-facing interior panel (pitch-dark lacquer behind the 2 blade columns so steel pops +2 stops!)
         { x0: -hw + 0.34, y0: Math.max(ly0, 0.48 - yMid), z0: 0.22, x1: hw - 0.34, y1: Math.min(ly1, 5.60 - yMid), z1: 0.34, col: isBladeBay ? 0x160f0d : 0x4d3326 },
         // Bold crimson structural pillars framing every bay cleanly
@@ -294,10 +294,10 @@ function buildCollapsibleNorthArchitecture(L: Layout): CollapseChunk[] {
       chunks.push({
         mesh,
         basePos: V3(cx, yMid, nz),
-        vel: V3((i - 2.5) * 0.45, 0.65 + (2 - tierIdx) * 0.12, velZBase - (2.5 - distFromCenter) * 0.35),
-        rotVel: V3(rotXBase - ((i + tierIdx) % 2) * 0.14, (i - 2.5) * 0.10, (i < 3 ? 0.14 : -0.14)),
+        vel: V3((i - 2.5) * 0.28, 0.40 + (2 - tierIdx) * 0.08, velZBase * 0.52 - (2.5 - distFromCenter) * 0.20),
+        rotVel: V3(rotXBase * 0.62 - ((i + tierIdx) % 2) * 0.08, (i - 2.5) * 0.06, (i < 3 ? 0.10 : -0.10)),
         delay: tierDelay + distFromCenter * 0.065,
-        gravity: 4.2, // weighty 1.5–2.0s outward topple & plunge past the terrace!
+        gravity: 2.35, // weighty ~1.8–2.0s outward topple so big fractured masonry blocks stay unmistakably visible mid-collapse!
         fallen: false,
         isRoof: false,
       });

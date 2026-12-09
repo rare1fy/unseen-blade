@@ -429,16 +429,16 @@ const CUI_BROKEN_KNEEL_TRACK: CineTrack = {
       },
     },
     {
-      t: 1.0, // Heavy grounded drop onto ONE KNEE: hips <= 0.45m (world ~0.426m), right knee planted on floorboards (<= 3cm), left foot flat, blade planted tip-down into floor, head bowed!
+      t: 1.0, // Dignified heavy ONE-KNEE KNEEL: hips <= 0.45m (~0.36m), right knee planted on floor (~1.5cm <= 3cm!), left foot flat, blade planted vertically tip-down into floor, head bowed!
       pose: {
-        hipOff: [0, -0.345, 0.02],
+        hipOff: [0, -0.335, 0.02],
         rot: {
-          hips: [0.08, 0.06, 0], spine: [0.28, -0.04, 0.03], chest: [0.24, -0.02, 0.03], neck: [0.16, 0, 0], head: [0.38, 0.02, -0.03],
-          legL: [-1.52, 0, 0.14], shinL: [1.48, 0, 0], footL: [-0.04, 0, 0],
-          legR: [0.06, 0, -0.06], shinR: [1.46, 0, 0], footR: [0.46, 0, 0],
-          armL: [-0.52, 0.14, 0.12], foreL: [-0.62, 0, 0],
-          armR: [-0.55, -0.08, -0.14], foreR: [-0.22, 0, 0],
-          weapon: [1.80, 0, 0],
+          hips: [0.06, 0.04, 0], spine: [0.16, -0.02, 0.02], chest: [0.14, -0.02, 0.02], neck: [0.16, 0, 0], head: [0.36, 0.02, -0.02],
+          legL: [-1.48, 0, 0.14], shinL: [1.46, 0, 0], footL: [0.02, 0, 0],
+          legR: [0.08, 0, -0.06], shinR: [1.46, 0, 0], footR: [0.46, 0, 0],
+          armL: [-0.46, 0.12, 0.14], foreL: [-0.54, 0, 0],
+          armR: [-1.18, -0.14, -0.22], foreR: [-0.08, 0, 0],
+          weapon: [2.34, 0, 0],
         },
       },
     },
@@ -866,10 +866,10 @@ export class CxHallV3Runner {
     }
   }
 
-  /** Toggle crisp pure-white emissive silhouette override on Hero & Boss (all MeshToon/Lambert/Basic + actorFace ShaderMaterial!) strictly during the 2-3 black-backdrop flash frames! */
+  /** Toggle crisp pure-white emissive silhouette override on Hero & Boss (re-applied every frame while active so Actor.update never wipes it back!). */
   private setWhiteSilhouetteOverride(on: boolean) {
-    if (on === this.silActive) return;
     if (!on) {
+      if (!this.silActive) return;
       for (const rec of this.silSavedMats) {
         if (rec.kind === 'emissive') {
           rec.mat.emissive.setRGB(rec.r, rec.g, rec.b);
@@ -882,6 +882,20 @@ export class CxHallV3Runner {
       }
       this.silSavedMats.length = 0;
       this.silActive = false;
+      return;
+    }
+    if (this.silActive) {
+      // Re-assert HDR white every frame after Actor.update() resets flashMats!
+      for (const rec of this.silSavedMats) {
+        if (rec.kind === 'emissive') {
+          rec.mat.emissive.setRGB(2.8, 2.8, 2.8);
+          rec.mat.emissiveIntensity = 1.0;
+        } else if (rec.kind === 'uEmissive') {
+          rec.col.setRGB(2.8, 2.8, 2.8);
+        } else {
+          rec.mat.color.setRGB(2.8, 2.8, 2.8);
+        }
+      }
       return;
     }
     this.silSavedMats.length = 0;
@@ -1610,16 +1624,16 @@ export class CxHallV3Runner {
       const kneelU = (t >= T_FLASH_END && this.flashHit) ? smooth((t - 14.16) / 0.34) : 0;
       const robeWave = (0.045 + (t >= T_BREACH_COLLAPSE ? 0.065 : 0.015)) * Math.sin(t * 2.9) * (1 - 0.65 * kneelU);
       if (b.robe1) {
-        if (b.robe1.rest) b.robe1.position.set(b.robe1.rest.p.x, b.robe1.rest.p.y + 0.08 * kneelU, b.robe1.rest.p.z - 0.05 * kneelU);
-        b.robe1.rotation.set(0.46 * kneelU, 0, robeWave * 0.45);
+        if (b.robe1.rest) b.robe1.position.set(b.robe1.rest.p.x, b.robe1.rest.p.y + 0.06 * kneelU, b.robe1.rest.p.z);
+        b.robe1.rotation.set(0.20 * kneelU, 0, robeWave * 0.45);
       }
       if (b.robe2) {
-        if (b.robe2.rest) b.robe2.position.set(b.robe2.rest.p.x, b.robe2.rest.p.y + 0.13 * kneelU, b.robe2.rest.p.z - 0.06 * kneelU);
-        b.robe2.rotation.set(0.32 * kneelU, 0, robeWave * 0.75 + 0.03 * Math.sin(t * 4.2 + 0.8));
+        if (b.robe2.rest) b.robe2.position.set(b.robe2.rest.p.x, b.robe2.rest.p.y + 0.09 * kneelU, b.robe2.rest.p.z);
+        b.robe2.rotation.set(-0.34 * kneelU, 0, robeWave * 0.75 + 0.03 * Math.sin(t * 4.2 + 0.8));
       }
       if (b.robe3) {
-        if (b.robe3.rest) b.robe3.position.set(b.robe3.rest.p.x, b.robe3.rest.p.y + 0.13 * kneelU, b.robe3.rest.p.z - 0.04 * kneelU);
-        b.robe3.rotation.set(0.24 * kneelU, 0, robeWave * 1.10 + 0.04 * Math.sin(t * 5.1 + 1.5));
+        if (b.robe3.rest) b.robe3.position.set(b.robe3.rest.p.x, b.robe3.rest.p.y + 0.09 * kneelU, b.robe3.rest.p.z);
+        b.robe3.rotation.set(-0.26 * kneelU, 0, robeWave * 1.10 + 0.04 * Math.sin(t * 5.1 + 1.5));
       }
       if (b.pendL) b.pendL.rotation.z = robeWave * 1.35;
       if (b.pendR) b.pendR.rotation.z = robeWave * 1.25 + 0.03 * Math.cos(t * 4.7);
@@ -1676,20 +1690,27 @@ export class CxHallV3Runner {
     }
 
     // Shot 3 (11.00..13.50s) — CUT #2: Tight Low Oblique Telephoto Two-Shot ("静" + 时机):
-    //   Both fighters completely in frame, height >= 38% of frame height, low eye-level looking slightly under Liu Bai's hat brim (crimson blindfold!) and straight onto Cui Xuan's face!
+    //   Derived strictly from standoffHero & standoffBoss angular bisector so BOTH fighters sit symmetrically inside [-0.79, +0.79] NDC
+    //   with height >= 38% (Liu Bai ~51%, Cui Xuan ~40%), clearly showing Liu Bai's crimson blindfold under her hat & Cui Xuan's face!
     if (t >= T_SILENCE_IN && t < T_FLASH_START) {
       const u = smooth((t - T_SILENCE_IN) / (T_FLASH_START - T_SILENCE_IN));
-      const base = V3(
-        L.cx + lerp(-6.15, -6.05, u),
-        lerp(1.16, 1.14, u),
-        L.Z0 + lerp(16.60, 16.35, u) * MAP_CELL,
-      );
-      const look = V3(
-        L.cx + lerp(0.18, 0.22, u),
-        lerp(1.16, 1.15, u),
-        L.Z0 + lerp(10.88, 10.86, u) * MAP_CELL,
-      );
-      return { base, look, fov: lerp(19.2, 18.4, u) };
+      const sOff = lerp(-9.8, -9.5, u);
+      const dOff = lerp(9.5, 9.2, u);
+      const base = this.standoffMid
+        .clone()
+        .addScaledVector(this.axisDir, sOff)
+        .addScaledVector(this.camSouthDir, dOff);
+      base.y = lerp(1.14, 1.12, u);
+      const uH = this.standoffHero.clone().sub(base).setY(0);
+      const dH = uH.length();
+      uH.normalize();
+      const uB = this.standoffBoss.clone().sub(base).setY(0);
+      const dB = uB.length();
+      uB.normalize();
+      const bi = uH.add(uB).normalize();
+      const look = base.clone().addScaledVector(bi, (dH + dB) * 0.5);
+      look.y = lerp(1.12, 1.10, u);
+      return { base, look, fov: lerp(21.0, 20.4, u) };
     }
 
     // Shot 4 (13.50..13.633s): Pitch-Black Snow Night White-Silhouette Flash Cross-Over (single thin white slash + halved snowflakes!)
