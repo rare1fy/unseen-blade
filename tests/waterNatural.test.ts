@@ -68,6 +68,7 @@ describe('W1 natural river pure logic', () => {
     const ferry = ROOM_MAPS.find(m => m.id === 'xp_ferry')!;
     const yard3 = ROOM_MAPS.find(m => m.id === 'yard_3')!;
     const sluice = ROOM_MAPS.find(m => m.id === 'xp_sluice')!;
+    const zigzag = ROOM_MAPS.find(m => m.id === 'xp_zigzag')!;
     const dockyard = ROOM_MAPS.find(m => m.id === 'xp_dockyard')!;
     const rampart = ROOM_MAPS.find(m => m.id === 'xp_rampart')!;
 
@@ -120,14 +121,16 @@ describe('W1 natural river pure logic', () => {
     expect(effectiveWaterLook(spYard3)).toBe('old');
     setWaterLookOverride(null);
 
-    // Batch-3 map xp_sluice uses natural canal water and reverts cleanly under 'old' override
-    mapStage(sluice);
-    const spSluice = mapShape(sluice);
-    expect(effectiveWaterLook(spSluice)).toBe('natural');
-    expect(waterLevelAt(spSluice, spSluice.box.x0 + 12.5 * 1.96, spSluice.box.z0 + 1.5 * 1.96)).toBe(-0.35);
-    setWaterLookOverride('old');
-    expect(effectiveWaterLook(spSluice)).toBe('old');
-    setWaterLookOverride(null);
+    // Batch-3 maps xp_sluice & xp_zigzag use natural canal water and revert cleanly under 'old' override
+    for (const [m, c, r] of [[sluice, 12.5, 1.5], [zigzag, 9.5, 5.5]] as const) {
+      mapStage(m);
+      const sp = mapShape(m);
+      expect(effectiveWaterLook(sp)).toBe('natural');
+      expect(waterLevelAt(sp, sp.box.x0 + c * 1.96, sp.box.z0 + r * 1.96)).toBe(-0.35);
+      setWaterLookOverride('old');
+      expect(effectiveWaterLook(sp)).toBe('old');
+      setWaterLookOverride(null);
+    }
 
     // Non-batch maps stay strictly legacy regardless of override
     for (const m of [dockyard, rampart]) {

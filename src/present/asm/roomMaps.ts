@@ -832,6 +832,14 @@ export const ROOM_MAPS: RoomMap[] = [
   {
     // xp_zigzag（浮桥暗巷）| 15×14 | 1段 | 坑:water | :×2 ?×1 X×1 !×1 $×2 | 出口:北/西/东
     id: 'xp_zigzag', name: '浮桥暗巷', locale: 'xp_lane', kind: 'fight', stages: 1, seed: 6257, time: 'dusk', weather: 'mist', pit: 'water',
+    water: {
+      look: 'natural', kind: 'canal', flow: [0, 1], outer: 'extend', outerFlood: true, bankStyle: 'stone',
+      zones: [
+        { cells: [8, 0, 10, 10], kind: 'canal', flow: [0, 1] },
+        { cells: [0, 4, 7, 5], kind: 'canal', flow: [1, 0] },
+        { cells: [8, 11, 14, 12], kind: 'canal', flow: [1, 0] },
+      ],
+    },
     rows: [
       '###..E..~~~####',
       '###.....~~~####',
@@ -845,7 +853,7 @@ export const ROOM_MAPS: RoomMap[] = [
       '###.....===....',
       '###..j..~~~..o.',
       '##...t..~:~~~~~',
-      '##...S..#######',
+      '##...S..~~~~~~~',
       '##......#######',
     ],
   },
