@@ -786,9 +786,9 @@ export class CxHallSetpiece {
     wave1.forEach((idx, k) => schedule.set(idx, { rattleT: 0.25 + k * 0.08, launchT: 1.60 + k * 0.135, flightDur: 0.44 }));
     const wave2 = [0, 4, 1, 5, 2, 6, 11, 12];
     wave2.forEach((idx, k) => schedule.set(idx, { rattleT: 1.85 + k * 0.10, launchT: 3.15 + k * 0.165, flightDur: 0.44 }));
-    // Blade #10 = Row 3 south blade at (L.cx - 4.80, Z0 + 11.4*C + 1.90) — 1.05m beside Liu Bai! Impacts right at 5.20s during Fakeout #1!
-    schedule.set(10, { rattleT: 4.35, launchT: 4.76, flightDur: 0.44 });
-    const wave3 = [3, 7, 8, 9, 13, 17, 21];
+    // Blade #8 = Row 3 first blade at (L.cx - 4.80, Z0 + 11.4*C) — 1.05m beside Liu Bai! Impacts right at 5.20s during Fakeout #1!
+    schedule.set(8, { rattleT: 4.35, launchT: 4.76, flightDur: 0.44 });
+    const wave3 = [3, 7, 9, 10, 13, 17, 21];
     wave3.forEach((idx, k) => schedule.set(idx, { rattleT: 5.70 + k * 0.14, launchT: 6.50 + k * 0.36, flightDur: 0.44 }));
     schedule.set(23, { rattleT: 9.55, launchT: 10.08, flightDur: 0.44 });
     // Final 26th trigger blade #24 at (+6.2, -18.2) in the snowy breach — impacts right at 13.00s!
@@ -1063,7 +1063,7 @@ export class CxHallSetpiece {
         matrixDirty = true;
         if (!deterministicScrub) {
           const hit = V3(b.floorPos.x, 0.12, b.floorPos.z);
-          const isAccent = i === 10 || i === 24;
+          const isAccent = i === 8 || i === 24;
           fxSparks(hit, STEEL_SPARKS, isAccent ? 18 : 9, isAccent ? 6.4 : 4.8, { life: 0.42 });
           fxChips(hit, [0x583c2c, 0x362720, CX.gold], 6);
           fxRing(hit.clone().setY(0.05), 0xdceeff, isAccent ? 1.55 : 0.95, { life: 0.35 } as never);

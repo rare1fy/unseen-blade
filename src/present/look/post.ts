@@ -744,7 +744,7 @@ export class Post {
     // (high-DPI screens alias less and pay more per sample: ×2 there)
     // (11-18 微信帧率: the 中 / 低 tiers draw the world without MSAA)
     const T = tierNow(), msx = QUALITY.tier === 'ultra' ? this.msaa : dpr >= 1.75 ? Math.min(2, this.msaa) : this.msaa, ms = this.pixel <= 1 && T.worldMsaa ? msx : 0;
-    const wantType = this.hdr && (!mobileTargets() || !!VOLUMETRIC_SKY.active) ? THREE.HalfFloatType : THREE.UnsignedByteType;
+    const wantType = this.hdr && (!mobileTargets() || !!VOLUMETRIC_SKY.active || GRADE.impact > 1.5) ? THREE.HalfFloatType : THREE.UnsignedByteType;
     if (this.rt.samples !== ms || this.rt.texture.type !== wantType) { this.rt.samples = ms; this.rt.texture.type = wantType; this.rt.dispose(); }
     if (this.pixel > 0) {
       // art buffer: PX.size CSS px per art pixel (device px per art px = size × dpr), a little larger than the screen, centred
@@ -798,7 +798,7 @@ export class Post {
       }
     }
     // Ensure volumetric-sky rooms keep 16-bit HalfFloat precision on this.rt whenever the GPU supports HDR (prevents 8-bit linear dark-sky/smoke contour banding even on Mid/Low tier!).
-    const wantRtType = this.hdr && (!mobileTargets() || !!VOLUMETRIC_SKY.active) ? THREE.HalfFloatType : THREE.UnsignedByteType;
+    const wantRtType = this.hdr && (!mobileTargets() || !!VOLUMETRIC_SKY.active || GRADE.impact > 1.5) ? THREE.HalfFloatType : THREE.UnsignedByteType;
     if (this.rt.texture.type !== wantRtType) {
       this.rt.texture.type = wantRtType;
       this.rt.dispose();

@@ -64,9 +64,9 @@ const T_ARMOR_BREAK = 14.32;
 const T_FREEZE_START = 14.50;
 const T_FREEZE_END = 15.50;
 
-const TELE_FOV = 26.5;
-const TELE_DIST_START = 17.80;
-const TELE_DIST_END = 15.84; // 11.01% total push-in (strictly <= 15%!)
+const TELE_FOV = 33.0;
+const TELE_DIST_START = 14.08;
+const TELE_DIST_END = 12.51; // 11.15% total push-in (strictly <= 15%!)
 
 // ------------------------------------------------------------------ Arm Seam Measurement (<= 1.0 cm Gate)
 const SEAM_PAIRS: ReadonlyArray<readonly [string, string]> = [
@@ -563,14 +563,13 @@ export class CxHallV3Runner {
     const L = this.L;
     const C = MAP_CELL;
 
-    // Exact unobstructed courtyard coordinates (ZERO blades south of either fighter!):
-    //   Hero (L.cx - 3.75, Z0 + 12.37*C) sits 1.05m east of Row-3 Blade #10 (L.cx - 4.80, Z0 + 12.37*C) for Fakeout #1!
-    //   Boss (L.cx + 4.65, Z0 + 14.05*C) sits 2.06m SOUTH of Row 4 -> ZERO blades between camera and either fighter!
-    //   Separation = hypot(8.40, 3.29) = 9.02m (>= 8.0m!).
-    this.standoffHero = V3(L.cx - 3.75, 0, L.Z0 + 11.4 * C + 1.90);
-    this.standoffBoss = V3(L.cx + 4.65, 0, L.Z0 + 14.05 * C);
-    this.postHero = V3(L.cx + 4.65, 0, L.Z0 + 14.05 * C);
-    this.postBoss = V3(L.cx - 3.55, 0, L.Z0 + 11.4 * C + 1.90); // 1.25m clear of Row-3 Blade #10, 8.84m from postHero!
+    // Exact unobstructed courtyard coordinates strictly INSIDE the hall (ZERO south-wall clipping & ZERO Row-3/Row-4 blade occlusion!):
+    //   Hero (L.cx - 3.75, Z0 + 11.4*C) sits 1.05m east of Row-3 Blade #8 (L.cx - 4.80, Z0 + 11.4*C) for Fakeout #1!
+    //   Boss (L.cx + 4.60, Z0 + 10.3*C) sits 8.62m (>= 8.0m) across the central corridor, framed cleanly inside Row 2 & Row 4!
+    this.standoffHero = V3(L.cx - 3.75, 0, L.Z0 + 11.4 * C);
+    this.standoffBoss = V3(L.cx + 4.60, 0, L.Z0 + 10.3 * C);
+    this.postHero = V3(L.cx + 4.60, 0, L.Z0 + 10.3 * C);
+    this.postBoss = V3(L.cx - 3.45, 0, L.Z0 + 11.4 * C); // 1.35m clear of Row-3 Blade #8, 8.33m (>= 8.0m) from postHero!
 
     this.axisDir.copy(this.standoffBoss).sub(this.standoffHero).setY(0).normalize();
     // South-pointing perpendicular to H->B (points roughly SSE into the open south hall entrance!)
@@ -1504,16 +1503,21 @@ export class CxHallV3Runner {
   private computeCamPose(t: number): CxHallCamPose {
     const L = this.L;
 
-    // Shot 1 (0..6.00s) & Shot 3 (9.80..13.50s): Continuous Low Telephoto Standoff (strictly <= 15% total push-in!)
+    // Shot 1 (0..6.00s) & Shot 3 (9.80..13.50s): Continuous Low Telephoto Standoff strictly INSIDE the hall (z <= Z0 + 18.0*C)
+    //   Camera sits slightly west of center (L.cx - 0.95 -> -0.80) so sightline to Boss passes 1.15..1.31m LEFT of Row 4 (+3.80)
+    //   and sightline to Hero passes 1.46m RIGHT of Row 3 (-4.80) -> ZERO blade occlusion, 17..21% edge margins, 11.1% total push-in!
     if (t < T_BREACH_IN || (t >= T_BREACH_OUT && t < T_FLASH_START)) {
       const u = clamp01(t / T_FLASH_START);
-      const dist = lerp(TELE_DIST_START, TELE_DIST_END, u);
-      this.minTeleDist = Math.min(this.minTeleDist, dist);
-      this.maxTeleDist = Math.max(this.maxTeleDist, dist);
-      const base = this.standoffMid.clone().addScaledVector(this.camSouthDir, dist);
-      base.y = lerp(1.50, 1.42, u);
+      const base = V3(
+        L.cx + lerp(-0.95, -0.80, u),
+        lerp(1.50, 1.42, u),
+        L.Z0 + lerp(18.0, 17.2, u) * MAP_CELL,
+      );
       const look = this.standoffMid.clone();
       look.y = lerp(1.42, 1.36, u);
+      const dist = base.distanceTo(look);
+      this.minTeleDist = Math.min(this.minTeleDist, dist);
+      this.maxTeleDist = Math.max(this.maxTeleDist, dist);
       return { base, look, fov: TELE_FOV };
     }
 
@@ -1523,29 +1527,24 @@ export class CxHallV3Runner {
       const base = V3(
         this.standoffHero.x + lerp(1.55, 1.85, u),
         lerp(1.98, 2.38, u),
-        this.standoffHero.z + lerp(6.80, 6.25, u),
+        this.standoffHero.z + lerp(6.30, 5.80, u),
       );
       const look = V3(L.cx + lerp(1.65, 1.45, u), lerp(2.15, 1.85, u), L.northWallZ + 1.5);
       return { base, look, fov: 46 };
     }
 
-    // Shot 4 (13.50..13.633s): High-Contrast Silhouette Flash Cross-Over (distance ~11.6m < 16.5m depth cutoff!)
+    // Shot 4 (13.50..13.633s): High-Contrast Silhouette Flash Cross-Over (distance ~11.1m < 14.5m depth cutoff!)
     if (t >= T_FLASH_START && t < T_FLASH_END) {
-      const base = this.standoffMid.clone().addScaledVector(this.camSouthDir, 11.6);
-      base.y = 1.32;
+      const base = V3(L.cx - 0.70, 1.34, L.Z0 + 16.5 * MAP_CELL);
       const look = this.standoffMid.clone();
-      look.y = 1.88; // slight upward angle keeps sky & distant hall > 16.5m -> pure snow-white silhouette backdrop!
-      return { base, look, fov: 28 };
+      look.y = 1.84; // slight upward angle keeps distant breach > 14.5m -> pure snow-white silhouette backdrop!
+      return { base, look, fov: 32 };
     }
 
-    // Shot 5 (13.633..15.50s) — CUT #2: Back-to-Back Silhouette Freeze against snowy Xudu breach (ZERO blade occlusion, >= 14% margins!)
-    const postMid = this.postHero.clone().add(this.postBoss).multiplyScalar(0.5);
-    postMid.y = 1.32;
-    const postBase = postMid.clone().addScaledVector(this.camSouthDir, 16.4);
-    postBase.y = 1.44;
-    const postLook = postMid.clone();
-    postLook.y = 1.40;
-    return { base: postBase, look: postLook, fov: 27 };
+    // Shot 5 (13.633..15.50s) — CUT #2: Back-to-Back Silhouette Freeze against snowy Xudu breach (strictly inside hall, ZERO blade occlusion, ~17% margins!)
+    const postBase = V3(L.cx - 0.85, 1.44, L.Z0 + 17.3 * MAP_CELL);
+    const postLook = V3(L.cx + 0.55, 1.38, L.Z0 + 10.85 * MAP_CELL);
+    return { base: postBase, look: postLook, fov: 32.5 };
   }
 
   camPose(normal: CxHallCamPose): CxHallCamPose | null {
