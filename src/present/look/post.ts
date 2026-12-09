@@ -448,7 +448,7 @@ void main(){
     col = mix(col, clamp(fg, 0.0, 1.0), clamp(groundFog.a, 0.0, 1.0));
   }
   // 2-frame graphic woodblock impact frame on 破势 / 拼刀胜出 / 一闪 highlights
-  if (uImpact > 0.01) {
+  if (uImpact > 0.01 && uImpact < 1.5) {
     float il = dot(col, vec3(0.299, 0.587, 0.114));
     vec3 imp = mix(vec3(0.05, 0.04, 0.09), vec3(1.0, 0.96, 0.86), step(0.38, il));
     col = mix(col, imp, uImpact * 0.76);
@@ -540,6 +540,18 @@ ${HEARD_GLSL_MAIN}
   // flash
   col = mix(col, uFlashCol, uFlash);
   col = toSRGB(clamp(col, 0.0, 1.0));
+  if (uImpact > 1.5) {
+    // High-contrast silhouette impact frame (crisp white backdrop + ink-black figures + bold vermilion-gold slash — ZERO milky fog!)
+    float slashCore = step(2.05, hdrPeakPre);
+    float slashEdge = max(step(1.55, hdrPeakPre), step(1.22, hdrPeakPre) * step(c0s.b * 1.12, c0s.r));
+    if (slashEdge > 0.5) {
+      col = slashCore > 0.5 ? vec3(1.0, 0.96, 0.78) : vec3(0.92, 0.16, 0.10);
+    } else if (d0 < 16.5) {
+      col = vec3(0.03, 0.035, 0.05);
+    } else {
+      col = vec3(0.98, 0.98, 0.99);
+    }
+  }
   // Sub-LSB triangular-PDF dither (< 1/255, invisible) ONLY when natural volumetric sky is active: completely eliminates 8-bit dark-sky contour banding!
   if (uDhFilterB.w > 0.5) {
     float rA = fract(0.7548776662 * gl_FragCoord.x + 0.5698402909 * gl_FragCoord.y);
@@ -973,16 +985,20 @@ export class Post {
     LOOK_SNAPSHOT.dhQuant = +LOOK_TUNER.dhQuant.toFixed(2);
     LOOK_SNAPSHOT.dhSkyTint = +LOOK_TUNER.dhSkyTint.toFixed(2);
     LOOK_SNAPSHOT.dhAccent = +LOOK_TUNER.dhAccent.toFixed(2);
+    const hardImpactFrame = GRADE.impact > 1.5 || GRADE.flash >= 0.98;
+    if (hardImpactFrame) {
+      u.uBloomCap.value = 0;
+    }
     const bu = this.blit.uniforms;
     bu.uHd2d.value = isHd2d ? 1 : 0;
     bu.uSmoothBloom.value = smoothOverPix ? 1 : 0;
     if (isHd2d || smoothOverPix) {
       updateUiSceneUniforms(bu, !!UI3D.layer?.on);
       bu.tBloom.value = u.tBloom.value;
-      bu.uBloomCap.value = skipBloom || (HEARD.on && !HEARD.bloom) ? 0 : cBloomCap;   // (the heard world: no glow off what isn't there yet)
+      bu.uBloomCap.value = hardImpactFrame || skipBloom || (HEARD.on && !HEARD.bloom) ? 0 : cBloomCap;   // (the heard world: no glow off what isn't there yet)
       bu.uDofFast.value = QUALITY.tier === 'mid' ? 1 : 0;
-      bu.uVig.value = GRADE.vig * cVig;
-      bu.uBloodVig.value = GRADE.bloodVig;
+      bu.uVig.value = hardImpactFrame ? 0 : GRADE.vig * cVig;
+      bu.uBloodVig.value = hardImpactFrame ? 0 : GRADE.bloodVig;
       bu.uTime.value = time % 100;
     }
     this.quad.material = m; gpuMark('final');

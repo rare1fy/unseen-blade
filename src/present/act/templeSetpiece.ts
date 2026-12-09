@@ -1062,12 +1062,17 @@ class AscentRushFX {
         col: 0xb8cef8, topCol: 0xf0f6ff, botCol: 0x7690d4, nearRain, seed,
       });
     } else {
-      // Glowing small embers: streaking vertically faster as ascent accelerates, dimmer & deeper crimson higher up!
+      // Glowing embers: when outDir is provided, flow coherently along one wind-sheared spark stream (thin elongated streaks, NEVER scattered chunky cubes!)
       const nearCinder = sizeMul > 1.15;
+      const directed = !!outDir;
       const s = nearCinder
         ? (0.085 + Math.random() * 0.055)
-        : (0.036 + Math.random() * 0.048) * Math.min(1.15, sizeMul);
-      const speedStretch = Math.min(3.4, 1.35 + Math.abs(vy) / 26.0);
+        : directed
+          ? (0.018 + Math.random() * 0.018) * Math.min(1.0, sizeMul)
+          : (0.036 + Math.random() * 0.048) * Math.min(1.15, sizeMul);
+      const speedStretch = directed
+        ? Math.min(5.0, 2.4 + Math.abs(vy) / 18.0)
+        : Math.min(3.4, 1.35 + Math.abs(vy) / 26.0);
       const d = clamp01(altDim);
       const col = d > 0.65
         ? (Math.random() < 0.5 ? 0x8c2e14 : 0x6e2010)
@@ -1078,9 +1083,11 @@ class AscentRushFX {
       const botCol = d > 0.50 ? 0x42120a : 0x6c1e10;
       this.items.push({
         x: at.x, y: at.y, z: at.z,
-        vx: (Math.random() - 0.5) * 3.8, vy, vz: (Math.random() - 0.5) * 1.8,
+        vx: directed ? outDir!.x + (Math.random() - 0.5) * 1.4 : (Math.random() - 0.5) * 3.8,
+        vy,
+        vz: directed ? outDir!.z + (Math.random() - 0.5) * 1.0 : (Math.random() - 0.5) * 1.8,
         hx: s, hy: s * (nearCinder ? 1.2 : speedStretch), hz: s,
-        age: 0, life: 0.72 + Math.random() * 0.45, kind, col, topCol, botCol, nearCinder, altDim: d, seed,
+        age: 0, life: directed ? (0.55 + Math.random() * 0.32) : (0.72 + Math.random() * 0.45), kind, col, topCol, botCol, nearCinder, altDim: d, seed,
       });
     }
   }
@@ -3926,13 +3933,19 @@ export class TempleSetpiece {
           this.rushFx.spawn('rain', V3(cp.x + camFwd.x * dep + camRight.x * lat + 2.0, cp.y + 3.2 + Math.random() * 3.0, cp.z + camFwd.z * dep + camRight.z * lat), -(34 + Math.random() * 16), 1.25, rainWind, 1.0);
         }
       }
-      for (let k = 0; k < 3; k++) {
+      // Directional wind-sheared spark & ember stream (all flowing coherently in ONE direction — NEVER scattered random sky cubes!)
+      const emberWind = V3(12.5, -(24 + 22 * s.rushAmt), 3.5);
+      for (let k = 0; k < 2; k++) {
         const ang = Math.random() * Math.PI * 2;
-        const r = 4.2 + Math.random() * 15.0;
-        this.rushFx.spawn('ember', V3(hp.x + Math.cos(ang) * r, hy + 8.0 + Math.random() * 9.0, hp.z + Math.sin(ang) * r), -(38 + 28 * s.rushAmt), 1.08, undefined, clamp01(0.20 + s.punchAmt * 0.65));
-      }
-      if (Math.random() < 0.65 * s.rushAmt) {
-        this.rushFx.spawn('pebble', V3(hp.x + (Math.random() - 0.5) * 7.5, hy + 0.1 + Math.random() * 0.3, hp.z + (Math.random() - 0.5) * 6.5), 1.9 + Math.random() * 2.3, 0.85 + Math.random() * 0.45);
+        const r = 3.8 + Math.random() * 11.5;
+        this.rushFx.spawn(
+          'ember',
+          V3(hp.x + Math.cos(ang) * r - 3.5, hy + 5.5 + Math.random() * 6.5, hp.z + Math.sin(ang) * r - 1.5),
+          emberWind.y,
+          0.62,
+          emberWind,
+          clamp01(0.18 + s.punchAmt * 0.65),
+        );
       }
       // Tumbling cliff boulders along outer terrace rim during early liftoff ONLY
       if (s.shiftT >= 1.90 && s.shiftT < 3.60) {
