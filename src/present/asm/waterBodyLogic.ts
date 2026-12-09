@@ -536,7 +536,13 @@ export function analyzeWaterBody(sp: ShapePlan | null | undefined, spec: WaterSp
   const waterY = spec.level ?? defaultWaterYForKind(spec.kind);
   const flowSpeed = defaultSpeedForKind(spec.kind);
   const preset: NaturalWaterPreset = spec.preset ?? (spec.kind === 'pond' ? 'calm' : 'swift');
-  const primaryFlow = segments[0]?.flowDir ?? [1, 0];
+  const largestInner = innerSegsOnly.reduce<WaterSegment | null>(
+    (best, s) => (!best || (s.x1 - s.x0) * (s.z1 - s.z0) > (best.x1 - best.x0) * (best.z1 - best.z0) ? s : best),
+    null,
+  );
+  const primaryFlow: [number, number] = spec.flow
+    ? norm2(spec.flow[0], spec.flow[1])
+    : (largestInner?.flowDir ?? segments[0]?.flowDir ?? [1, 0]);
   const hasMixed = isEnhanced && (
     Boolean(spec.zones?.length)
     || segments.some(s => (s.kind ?? spec.kind) !== spec.kind || (s.waterY != null && Math.abs(s.waterY - waterY) > 1e-4))

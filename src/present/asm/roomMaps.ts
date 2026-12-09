@@ -738,6 +738,13 @@ export const ROOM_MAPS: RoomMap[] = [
   {
     // xp_ferry（冰河渡口）| 23×14 | 1段 | 坑:water | :×2 ?×1 $×1 | 出口:北/西/东
     id: 'xp_ferry', name: '冰河渡口', locale: 'xp_lane', kind: 'fight', stages: 1, seed: 6207, time: 'day', weather: 'snow', pit: 'water',
+    water: {
+      look: 'natural', kind: 'river', flow: [0, 1], outer: 'extend', outerFlood: true, bankStyle: 'ice',
+      zones: [
+        { cells: [18, 0, 22, 1], kind: 'river', flow: [-0.45, 0.89] },
+        { cells: [18, 10, 22, 11], kind: 'river', flow: [0.55, 0.84] },
+      ],
+    },
     rows: [
       '#######...E...~~~~~~~~~',
       '#######.......~~~~~~~~~',

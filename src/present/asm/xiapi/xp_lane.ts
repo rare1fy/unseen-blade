@@ -10,6 +10,7 @@ import { XP, frame, up, faceOf, orient, wp, capCol, fireLight, floodedHouse, bla
 import { poolsOf, clipPoolsToShape, specSeedOf, xpFloor, carveMarks, slabs, deck, inR, commonGroups, commonFiller, xpDress, farHouse, farWall, farTower, XP_LANE_MOOD } from './xp_common';
 import { FloorGrid, FLOOR } from '../roomShape';
 import { xiapiInfill, xiapiEdgeDress, xiapiDistantBackdrop } from './xp_infill';
+import { naturalWaterClearRects, usesMixedWater } from '../riverBankLogic';
 
 /** this place's pools (its own pattern for a seed: salt 1) */
 const pools = (seed: number) => poolsOf(seed, 1);
@@ -217,21 +218,31 @@ function floor(c: Ctx, f: Parameters<Locale['floor']>[1]) {
 }
 
 // ------------------------------------------------------------------ the far ring: rows of flooded houses down both sides and across the back, a city wall in the mist
-function far(c: Ctx, f: { layout: Layout; p: Place }) {
+function far(c: Ctx, f: { layout: Layout; p: Place; arena?: { shape?: import('../roomShape').ShapePlan } }) {
   carveMarks(c);
   const r = f.p.rnd, cap = capCol(f.p), X1 = AREA.x1 + 5.2;
+  const wClears = usesMixedWater(f.arena?.shape) ? naturalWaterClearRects(f.arena?.shape, 1.2) : [];
+  const hitsOutflow = (x: number, z: number, hwM = 2.0, hdM = 2.0) =>
+    wClears.some(rc => x + hwM > rc.x0 && x - hwM < rc.x1 && z + hdM > rc.z0 && z - hdM < rc.z1);
   for (const s of [-1, 1]) for (let i = 0; i < 8; i++) {
     const z = SZ(-17) + i * 5.6 + (r(10 + i + (s > 0 ? 20 : 0)) - 0.5) * 0.8, x = s * (X1 + r(40 + i) * 1.4);
     if (z > SZ(3.5)) break;   // the near side stays open water (nothing tall by the camera)
+    if (hitsOutflow(x, z, 2.2, 2.4)) continue;
     farHouse(c, x, z, 24 + Math.floor(r(60 + i) * 6), 30 + Math.floor(r(80 + i) * 6), 26 + Math.floor(r(100 + i) * 10), cap, { cut: r(120 + i) < 0.25 });
   }
   for (let i = 0; i < 7; i++) {
     const x = -20 + i * 6.6 + (r(140 + i) - 0.5) * 1.2; if (r(160 + i) < 0.18) continue;
-    farHouse(c, x, SZ(-11.2) - 7.6 - r(180 + i) * 1.2, 30 + Math.floor(r(200 + i) * 8), 22, 28 + Math.floor(r(220 + i) * 10), cap, { cut: r(240 + i) < 0.2 });
+    const hz = SZ(-11.2) - 7.6 - r(180 + i) * 1.2;
+    if (hitsOutflow(x, hz, 2.4, 2.0)) continue;
+    farHouse(c, x, hz, 30 + Math.floor(r(200 + i) * 8), 22, 28 + Math.floor(r(220 + i) * 10), cap, { cut: r(240 + i) < 0.2 });
   }
   farWall(c, -48, 48, SZ(-11.2) - 13.5, 72, cap);
   farTower(c, -15 + r(260) * 4, SZ(-11.2) - 16, 40, 72, cap); farTower(c, 18 + r(261) * 4, SZ(-11.2) - 16, 34, 72, cap);
-  for (let i = 0; i < 4; i++) deadWillow(c, (i % 2 ? 1 : -1) * (AREA.x1 + 3.2 + r(280 + i) * 1.4), SZ(-14) + i * 6.4 + r(290 + i) * 2, 4.6 + r(300 + i) * 1.4, 400 + i);
+  for (let i = 0; i < 4; i++) {
+    const wx = (i % 2 ? 1 : -1) * (AREA.x1 + 3.2 + r(280 + i) * 1.4), wz = SZ(-14) + i * 6.4 + r(290 + i) * 2;
+    if (hitsOutflow(wx, wz, 1.5, 1.5)) continue;
+    deadWillow(c, wx, wz, 4.6 + r(300 + i) * 1.4, 400 + i);
+  }
   xiapiDistantBackdrop(c, f, 'lane');
   void SX;
 }

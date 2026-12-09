@@ -272,6 +272,7 @@ export function assemble(spec: Spec, reg: Registry): { def: SceneDef; report: Re
           const g = fill[t % fill.length], s: -1 | 1 = r(950 + t) < 0.5 ? -1 : 1;
           const x = s * (PLAY.x1 + (STAGE_BIG.on ? 1.2 : 0.6) + g.foot.w / 2 + r(960 + t) * 4.2), z = SZ(-9.5) + r(970 + t) * (SZ(4.5) - SZ(-9.5));
           if (openNorthBoss && z < PLAY.z0 + 1.5) continue;
+          if (usesMixedWater(spec.arena?.shape) && g.id.endsWith('_f_ice')) continue;
           if (hitsRiver(x, z, g.foot.w * 0.5, g.foot.d * 0.5)) continue;
           if ((count.get(g.id) ?? 0) >= (g.max ?? 3)) continue;
           if (tryPlace(g, x, z, s, 300 + t, 'filler', { strict: true })) n++;

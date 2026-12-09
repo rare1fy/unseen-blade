@@ -47,6 +47,8 @@ export interface NaturalWaterBodyInput {
   bridges?: Rect[];
   /** Optional culvert mouth(s) where water rushes into dark stone arches (extra intake pull & dark fade). */
   culverts?: Array<{ x0: number; x1: number; z: number; dirZ: 1 | -1 }>;
+  /** Optional explicit representative primary flow vector [dx, dz] for info() & actor drift. */
+  primaryFlow?: [number, number];
   /** True for dynamic flood canal mesh (enables smooth flood clip & foaming bore wave front). */
   floodMode?: boolean;
   /** True when segments mix multiple water kinds / levels (e.g. river + bluestone canals on islands). */
@@ -965,7 +967,7 @@ export function createNaturalWaterBody(input: NaturalWaterBodyInput): NaturalWat
     uRippleCount.value = n;
   };
 
-  const primaryFlow = input.segments[0]?.flowDir ?? [1, 0];
+  const primaryFlow = input.primaryFlow ?? input.segments[0]?.flowDir ?? [1, 0];
 
   const handle: NaturalWaterBodyHandle = {
     mesh,
