@@ -10,7 +10,7 @@ import { plot, tone } from '../scenes/flora';
 import { wallHOf, type ArenaPlan } from './arena';
 import type { ShapePlan } from './roomShape';
 import type { Rect } from './types';
-import { resolveWaterSpec, type RiverObstacle } from './riverBankLogic';
+import { resolveWaterSpec, usesNaturalCanal, type RiverObstacle } from './riverBankLogic';
 import { analyzeWaterBody, type WaterBodyPlan, type WaterSegment } from './waterBodyLogic';
 import { createNaturalWaterBody, type NaturalWaterBodyInput } from '../look/waterNaturalBody';
 
@@ -285,6 +285,7 @@ export function buildNaturalCanal(
   plan: ArenaPlan,
   _seed: number,
 ): WaterBodyPlan | null {
+  if (!usesNaturalCanal(sp)) return null;
   const spec = resolveWaterSpec(sp);
   if (!spec || spec.customSurface) return null;
   const body = analyzeWaterBody(sp, spec);
@@ -488,7 +489,7 @@ export function buildNaturalCanal(
 /** Post-infill & post-far cleanup for natural canals: clears far-ring walls crossing outer canal extensions
  *  and carves closed-end recessed stone arch culverts cleanly into finished infill walls (e.g. ly_canal row 12). */
 export function postFarNaturalCanal(c: Ctx, sp: ShapePlan | null | undefined, plan: ArenaPlan | undefined): void {
-  if (!sp || !plan) return;
+  if (!sp || !plan || !usesNaturalCanal(sp)) return;
   const spec = resolveWaterSpec(sp);
   if (!spec || spec.customSurface || spec.kind === 'river') return;
   const body = analyzeWaterBody(sp, spec);

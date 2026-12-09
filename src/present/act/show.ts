@@ -522,7 +522,7 @@ export function roomDefinition(o: RoomIn) {
   if (isYard) return { spec, big, layout, arena, report: null, k, def: hideoutScene(ya) };
   const { def, report } = assemble(spec, REGISTRY);
   def.report = report;
-  if (o.pack) def.pack = o.pack;
+  if (o.pack && getWaterLookOverride() == null) def.pack = o.pack;
   else if (dm?.kind === roomKind && !o.forceSpec && !o.viewSpec && getWaterLookOverride() == null) def.pack = `map-${dm.id}-${spec.season}-${spec.exits?.length ?? 0}`;
   return { spec, big, layout, arena, report, k, def };
 }
