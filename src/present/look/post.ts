@@ -28,7 +28,7 @@ const FS = (pixel: boolean) => `
 precision highp float;
 ${pixel ? '#define PIXEL' : ''}
 uniform sampler2D tColor; uniform sampler2D tDepth; uniform sampler2D tBloom; uniform sampler2D tGroundFog; uniform vec2 uRes; uniform float uNear, uFar, uBloomCap, uGroundFogOn;
-uniform vec3 uFog; uniform float uBands; uniform float uInk, uInkT, uInkStep, uExposure, uSat, uVig, uBloodVig, uFlash, uSplit, uImpact, uTime, uDesat, uCurve, uCraft, uPxPolish, uDhGrade, uCraftDof, uCraftGrain, uCinemaInk, uMemory, uFastPost, uAoStr, uAoHigh, uHazeStr, uSunGlow, uDayK, uDhContrast, uSmoothBloom; uniform vec3 uFlashCol, uLift, uGain, uInkCol, uAoCol, uHazeCol; uniform vec4 uDhFilterA, uDhFilterB, uPauseFocus, uCineFocus, uMintGrade, uMintAir;
+uniform vec3 uFog; uniform float uBands; uniform float uInk, uInkT, uInkStep, uExposure, uSat, uVig, uBloodVig, uFlash, uSplit, uImpact, uSetpieceHdr, uTime, uDesat, uCurve, uCraft, uPxPolish, uDhGrade, uCraftDof, uCraftGrain, uCinemaInk, uMemory, uFastPost, uAoStr, uAoHigh, uHazeStr, uSunGlow, uDayK, uDhContrast, uSmoothBloom; uniform vec3 uFlashCol, uLift, uGain, uInkCol, uAoCol, uHazeCol; uniform vec4 uDhFilterA, uDhFilterB, uPauseFocus, uCineFocus, uMintGrade, uMintAir;
 varying vec2 vUv;
 ${HEARD_GLSL_DECL}
 ${UI_SCENE_GLSL}
@@ -540,7 +540,7 @@ ${HEARD_GLSL_MAIN}
   // flash
   col = mix(col, uFlashCol, uFlash);
   col = toSRGB(clamp(col, 0.0, 1.0));
-  if (uFlash >= 0.95) {
+  if (uSetpieceHdr > 0.5 && uFlash >= 0.95) {
     col = toSRGB(clamp(uFlashCol, 0.0, 1.0));
   }
   if (uImpact > 1.5 && uImpact < 2.5) {
@@ -675,6 +675,8 @@ export const GRADE = {
   flash: 0, flashCol: new THREE.Color(1, 1, 1), split: 0, impact: 0,
   /** Setpiece-level HalfFloat render-target switch: enabled at setpiece start, disabled at end so mobile never rebuilds FBO mid-climax. */
   setpieceHdr: false,
+  /** Hold GRADE.flash without decay strictly on Temple/CxHall pure-white flash frames; false everywhere else. */
+  flashHold: false,
   bloomStrength: 0.85, bloomRadius: 0.55, bloomThreshold: 1.05,   // 2026-11-13: only real glows bloom, not white cloth
 };
 
@@ -682,7 +684,7 @@ const uniforms = () => ({
   ...uiSceneUniforms(),
   ...HEARDU,
   tColor: { value: null as THREE.Texture | null }, tDepth: { value: null as THREE.Texture | null }, tBloom: { value: null as THREE.Texture | null }, tGroundFog: { value: null as THREE.Texture | null }, uGroundFogOn: { value: 0 }, uBloomCap: { value: 0.7 }, uBands: { value: 6 }, uRes: { value: new THREE.Vector2(4, 4) }, uNear: { value: 0.1 }, uFar: { value: 400 },
-  uInk: { value: 1 }, uInkT: { value: 0.05 }, uInkStep: { value: 1 }, uFog: { value: new THREE.Vector3() }, uExposure: { value: 1 }, uSat: { value: 1 }, uVig: { value: 0.5 }, uBloodVig: { value: 0 }, uFlash: { value: 0 }, uSplit: { value: 0 }, uImpact: { value: 0 }, uTime: { value: 0 }, uDesat: { value: 0 }, uCurve: { value: 0 }, uCraft: CRAFTU.uCraft, uPxPolish: CRAFTU.uPxPolish, uDhGrade: CRAFTU.uDhGrade, uCraftDof: CRAFTU.uCraftDof, uCraftGrain: CRAFTU.uCraftGrain, uCinemaInk: { value: 0 }, uMemory: { value: 0 }, uFastPost: { value: 0 }, uAoStr: { value: 0 }, uAoHigh: { value: 0 }, uHazeStr: { value: 0 }, uSunGlow: { value: 0 }, uDayK: { value: 0.5 }, uDhContrast: { value: 1 }, uSmoothBloom: { value: 0 },
+  uInk: { value: 1 }, uInkT: { value: 0.05 }, uInkStep: { value: 1 }, uFog: { value: new THREE.Vector3() }, uExposure: { value: 1 }, uSat: { value: 1 }, uVig: { value: 0.5 }, uBloodVig: { value: 0 }, uFlash: { value: 0 }, uSplit: { value: 0 }, uImpact: { value: 0 }, uSetpieceHdr: { value: 0 }, uTime: { value: 0 }, uDesat: { value: 0 }, uCurve: { value: 0 }, uCraft: CRAFTU.uCraft, uPxPolish: CRAFTU.uPxPolish, uDhGrade: CRAFTU.uDhGrade, uCraftDof: CRAFTU.uCraftDof, uCraftGrain: CRAFTU.uCraftGrain, uCinemaInk: { value: 0 }, uMemory: { value: 0 }, uFastPost: { value: 0 }, uAoStr: { value: 0 }, uAoHigh: { value: 0 }, uHazeStr: { value: 0 }, uSunGlow: { value: 0 }, uDayK: { value: 0.5 }, uDhContrast: { value: 1 }, uSmoothBloom: { value: 0 },
   uFlashCol: { value: new THREE.Color() }, uLift: { value: new THREE.Color() }, uGain: { value: new THREE.Color(1, 1, 1) }, uInkCol: { value: new THREE.Color() }, uAoCol: { value: new THREE.Color(0.12, 0.24, 0.34) }, uHazeCol: { value: new THREE.Color(0x162e3c) },
   uDhFilterA: { value: new THREE.Vector4(0.46, 1.0, 0.0, 0.0) }, uDhFilterB: { value: new THREE.Vector4(0.48, 0.76, 1.0, 0.0) }, uPauseFocus: { value: new THREE.Vector4(0, 6.8, 0.66, 0.52) }, uCineFocus: { value: new THREE.Vector4(38, 52, 0, 1.0) }, uMintGrade: { value: new THREE.Vector4(0, 0, 0, 0) }, uMintAir: { value: new THREE.Vector4(0, 0, 0, 0) },
 });
@@ -793,7 +795,7 @@ export class Post {
   render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, time: number) {
     syncCraftUniforms(time);
     const r = this.renderer, pix = this.pixel > 0, m = pix ? this.matPx : this.matStd, u = m.uniforms;
-    const hardImpactFrame = GRADE.impact > 1.5 || GRADE.flash >= 0.90;
+    const hardImpactFrame = GRADE.setpieceHdr && (GRADE.impact > 1.5 || GRADE.flash >= 0.90);
     updateUiSceneUniforms(u, !!UI3D.layer?.on && !hardImpactFrame);
     // busy screens (many additive particles) pull the bloom back on mobile/lower tiers; Steam Ultra preserves full HDR bloom punch
     const busy = pix && QUALITY.tier !== 'ultra' ? Math.min(1, Math.max(0, ((PADD?.n ?? 0) - 450) / 900)) : 0;
@@ -964,7 +966,7 @@ export class Post {
     u.uAoStr.value = cAo; u.uAoHigh.value = QUALITY.tier === 'ultra' ? 1 : 0; (u.uAoCol.value as THREE.Color).setRGB(sp.aoCol[0], sp.aoCol[1], sp.aoCol[2]);
     u.uHazeStr.value = cHaze; (u.uHazeCol.value as THREE.Color).copy(RIG_STATE.fogColor);
     u.uSunGlow.value = (useRig && !hardImpactFrame) ? sp.sunGlow : 0; u.uDayK.value = RIG_STATE.dayFactor;
-    u.uFlash.value = GRADE.flash; u.uSplit.value = GRADE.split; u.uImpact.value = GRADE.impact; u.uTime.value = time % 100; u.uDesat.value = GRADE.desat; u.uCinemaInk.value = GRADE.cinemaInk; u.uMemory.value = GRADE.memory; u.uFastPost.value = mobileTargets() ? 1 : 0;
+    u.uFlash.value = GRADE.flash; u.uSplit.value = GRADE.split; u.uImpact.value = GRADE.impact; u.uSetpieceHdr.value = GRADE.setpieceHdr ? 1 : 0; u.uTime.value = time % 100; u.uDesat.value = GRADE.desat; u.uCinemaInk.value = GRADE.cinemaInk; u.uMemory.value = GRADE.memory; u.uFastPost.value = mobileTargets() ? 1 : 0;
     (u.uFlashCol.value as THREE.Color).copy(GRADE.flashCol); (u.uLift.value as THREE.Color).copy(GRADE.lift); (u.uGain.value as THREE.Color).copy(GRADE.gain); (u.uInkCol.value as THREE.Color).copy(GRADE.inkCol);
     // Record ground-truth active GPU parameters for debug readout & clipboard export
     LOOK_SNAPSHOT.craftMode = cMode;

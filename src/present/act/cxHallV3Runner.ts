@@ -1017,6 +1017,7 @@ export class CxHallV3Runner {
 
     this.host.onShiftStart?.();
     GRADE.setpieceHdr = true;
+    GRADE.flashHold = false;
     this.host.setHeroInv(28);
     this.host.placeHeroSafe(this.standoffHero.x, this.standoffHero.z);
     this.host.setBossPos?.(this.standoffBoss.x, 0, this.standoffBoss.z, Math.PI);
@@ -1137,6 +1138,7 @@ export class CxHallV3Runner {
 
     CINE_LENS.reset();
     GRADE.flash = 0;
+    GRADE.flashHold = false;
     GRADE.impact = 0;
     GRADE.setpieceHdr = false;
     this.setWhiteSilhouetteOverride(false);
@@ -1372,14 +1374,17 @@ export class CxHallV3Runner {
     if (t >= T_FLASH_START && t < T_FLASH_WHITE_END) {
       GRADE.flashCol.setHex(0xffffff);
       GRADE.flash = 1.0;
+      GRADE.flashHold = true;
       GRADE.impact = 0;
       this.setWhiteSilhouetteOverride(false);
     } else if (inBlackSil) {
       GRADE.flash = 0;
+      GRADE.flashHold = false;
       GRADE.impact = 3.0;
       this.setWhiteSilhouetteOverride(true);
     } else {
       GRADE.flash = 0;
+      GRADE.flashHold = false;
       GRADE.impact = 0;
       this.setWhiteSilhouetteOverride(false);
     }
@@ -1882,6 +1887,7 @@ export class CxHallV3Runner {
     bindSetpieceAudioClock(null);
     CINE_LENS.reset();
     GRADE.flash = 0;
+    GRADE.flashHold = false;
     GRADE.impact = 0;
     GRADE.setpieceHdr = false;
     this.setWhiteSilhouetteOverride(false);

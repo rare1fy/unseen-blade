@@ -2087,6 +2087,7 @@ export class TempleT2Runner {
     this.host.hideBossBanner?.();
     this.host.onShiftStart?.();
     GRADE.setpieceHdr = true;
+    GRADE.flashHold = false;
     this.host.setHeroInv(40);
 
     // 4-Beat QTE Chain (missDamage = 6 -> full miss = 100 - 4*6 = 76 HP):
@@ -2830,12 +2831,15 @@ export class TempleT2Runner {
     if (t >= T_FLASH_START && t < T_FLASH_WHITE_END) {
       GRADE.flashCol.setHex(0xffffff);
       GRADE.flash = 1.0;
+      GRADE.flashHold = true;
       GRADE.impact = 0;
     } else if (t >= T_FLASH_WHITE_END && t < T_FLASH_END) {
       GRADE.flash = 0;
+      GRADE.flashHold = false;
       GRADE.impact = 2.0;
     } else {
       GRADE.flash = 0;
+      GRADE.flashHold = false;
       GRADE.impact = 0;
     }
 
@@ -2942,6 +2946,7 @@ export class TempleT2Runner {
     this.cineShot.stop();
     CINE_LENS.reset();
     GRADE.flash = 0;
+    GRADE.flashHold = false;
     GRADE.impact = 0;
     GRADE.setpieceHdr = false;
     this.restoreHeroBladeAndScabbard();
@@ -3145,6 +3150,7 @@ export class TempleT2Runner {
     this.cineShot.stop();
     CINE_LENS.reset();
     GRADE.flash = 0;
+    GRADE.flashHold = false;
     GRADE.impact = 0;
     GRADE.setpieceHdr = false;
     this.restoreHeroBladeAndScabbard();
