@@ -886,6 +886,13 @@ export const ROOM_MAPS: RoomMap[] = [
   {
     // xp_bellwall（雪夜烽台）| 22×15 | 1段 | 坑:water | +×5 /×2 b×3 $×1 G×1 | 出口:北/西/东
     id: 'xp_bellwall', name: '雪夜烽台', locale: 'xp_wall', kind: 'fight', stages: 1, seed: 6287, time: 'night', weather: 'clear', pit: 'water',
+    water: {
+      look: 'natural', kind: 'canal', flow: [0, 1], outer: 'extend', outerFlood: true, bankStyle: 'stone',
+      zones: [
+        { cells: [0, 7, 1, 10], kind: 'canal', flow: [-1, 0] },
+        { cells: [20, 7, 21, 10], kind: 'canal', flow: [1, 0] },
+      ],
+    },
     low: [[15,2,17,3]],
     rows: [
       '#######...E....#######',

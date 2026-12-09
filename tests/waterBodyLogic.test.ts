@@ -234,3 +234,66 @@ describe('W4 Section 1: multi-kind water per map & confluence flow continuity', 
     }
   });
 });
+
+describe('W5 Batch-3: Xiapi canal & moat rooms (xp_sluice, xp_zigzag, xp_barbican, xp_bellwall)', () => {
+  it('analyzes all four batch-3 canal maps with expected openings, drainage, stepping piers, and outward flow', () => {
+    setWaterLookOverride(null);
+    const cellCenter = (sp: ReturnType<typeof mapShape>, c: number, r: number): [number, number] => [
+      sp.box.x0 + (c + 0.5) * WATER_MAP_CELL,
+      sp.box.z0 + (r + 0.5) * WATER_MAP_CELL,
+    ];
+
+    // 1) xp_sluice: filled r04 east seam, N pool with drain, E-W middle canal, S-to-E L-bend with enclosed south rim & 1 stone pier
+    const sluice = MAP_BY_ID['xp_sluice'];
+    expect(sluice.rows[4]).toBe('##..j......~~~~####');
+    mapStage(sluice);
+    const spSluice = mapShape(sluice);
+    expect(usesMixedWater(spSluice)).toBe(true);
+    const bSluice = analyzeWaterBody(spSluice, resolveWaterSpec(spSluice)!)!;
+    expect(bSluice.kind).toBe('canal');
+    expect(bSluice.waterY).toBe(CANAL_WATER_Y);
+    expect(bSluice.drainRects.length).toBe(1);
+    expect(bSluice.stones.length).toBe(1);
+    // South edge of r14..15 stays enclosed as a canal bank (no S wallOpening), while N/W/E open out
+    expect(bSluice.wallOpenings.some(o => o.side === 'S')).toBe(false);
+    expect(bSluice.wallOpenings.some(o => o.side === 'N')).toBe(true);
+    expect(bSluice.wallOpenings.some(o => o.side === 'W')).toBe(true);
+    expect(bSluice.wallOpenings.filter(o => o.side === 'E').length).toBe(2);
+
+    // 2) xp_zigzag: widened r12 SE 2-row L-canal, N/W/E openings, 2 stepping piers
+    const zigzag = MAP_BY_ID['xp_zigzag'];
+    expect(zigzag.rows[12]).toBe('##...S..~~~~~~~');
+    mapStage(zigzag);
+    const spZigzag = mapShape(zigzag);
+    expect(usesMixedWater(spZigzag)).toBe(true);
+    const bZigzag = analyzeWaterBody(spZigzag, resolveWaterSpec(spZigzag)!)!;
+    expect(bZigzag.stones.length).toBe(2);
+    expect(new Set(bZigzag.wallOpenings.map(o => o.side))).toEqual(new Set(['N', 'W', 'E']));
+
+    // 3) xp_barbican: 2-row moat (r10..11) + continuous 2-row bridge, W/E openings
+    const barbican = MAP_BY_ID['xp_barbican'];
+    expect(barbican.rows[10]).toBe('~~~~~~======~~~~~~');
+    expect(barbican.rows[11]).toBe('~~~~~~======~~~~~~');
+    mapStage(barbican);
+    const spBarb = mapShape(barbican);
+    expect(usesMixedWater(spBarb)).toBe(true);
+    const bBarb = analyzeWaterBody(spBarb, resolveWaterSpec(spBarb)!)!;
+    expect(bBarb.bridges.length).toBe(1);
+    expect(bBarb.bridges[0].z1 - bBarb.bridges[0].z0).toBeCloseTo(2 * WATER_MAP_CELL, 2);
+    expect(new Set(bBarb.wallOpenings.map(o => o.side))).toEqual(new Set(['W', 'E']));
+
+    // 4) xp_bellwall: two outward wall drains flowing West (-X) and East (+X) into outer floodwater
+    const bellwall = MAP_BY_ID['xp_bellwall'];
+    mapStage(bellwall);
+    const spBell = mapShape(bellwall);
+    expect(usesMixedWater(spBell)).toBe(true);
+    const bBell = analyzeWaterBody(spBell, resolveWaterSpec(spBell)!)!;
+    expect(new Set(bBell.wallOpenings.map(o => o.side))).toEqual(new Set(['W', 'E']));
+    const fBounds = { x0: spBell.box.x0 - 12, x1: spBell.box.x1 + 12, z0: spBell.box.z0 - 12, z1: spBell.box.z1 + 12 };
+    const fBell = buildWaterFieldRGBA(bBell.segments, fBounds, 192, 192, 1.2, bBell.kind, bBell.waterY);
+    const sW = sampleWaterFieldFull(fBell, ...cellCenter(spBell, 0.5, 8.5));
+    const sE = sampleWaterFieldFull(fBell, ...cellCenter(spBell, 20.5, 8.5));
+    expect(sW.fx).toBeLessThan(-0.75);
+    expect(sE.fx).toBeGreaterThan(0.75);
+  });
+});
