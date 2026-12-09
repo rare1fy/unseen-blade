@@ -10,8 +10,11 @@ import { QUALITY } from './quality';
 import type { Rect } from '../asm/types';
 import type { RiverObstacle } from '../asm/riverBankLogic';
 import {
+  WATER_MAP_CELL,
   buildWaterFieldRGBA,
   sampleWaterField,
+  sampleWaterFieldFull,
+  type WaterFieldData,
   type WaterKind,
   type WaterSegment,
 } from '../asm/waterBodyLogic';
@@ -26,13 +29,16 @@ import {
 } from './waterNaturalLogic';
 import { registerExtraWaterHandle, type NaturalWaterSurfaceLike } from './waterNatural';
 
-const MAX_OBS = 12;
+const MAX_OBS = 16;
+const MAX_BRIDGES = 8;
 const MAX_RIPPLES = RIPPLE_POOL_CAP; // 16
 
 export interface NaturalWaterBodyInput {
   kind: WaterKind;
   segments: WaterSegment[];
   bounds: Rect;
+  /** Optional tighter active bounds for high-resolution field texture (e.g. arena ± 14 m when flood apron spans ± 68 m). */
+  fieldBounds?: Rect;
   waterY: number;
   flowSpeed: number;
   preset?: NaturalWaterPreset;
@@ -43,6 +49,10 @@ export interface NaturalWaterBodyInput {
   culverts?: Array<{ x0: number; x1: number; z: number; dirZ: 1 | -1 }>;
   /** True for dynamic flood canal mesh (enables smooth flood clip & foaming bore wave front). */
   floodMode?: boolean;
+  /** True when segments mix multiple water kinds / levels (e.g. river + bluestone canals on islands). */
+  mixedKind?: boolean;
+  /** True for cold winter/snowy locales (Xiapi): keeps water surface deep dark slate-teal under bright daylight/dawn snow. */
+  coldTint?: boolean;
   /** Optional custom name for debugging. */
   name?: string;
   /** Override base grid step inside arena (m). Default 0.22 m. */
@@ -72,11 +82,11 @@ function tierToNum(): number {
 /** Build one merged, Uint16-safe subdivided horizontal mesh covering arbitrary water segments. */
 function buildMultiSegmentGeometry(
   segments: readonly WaterSegment[],
-  fieldRgba: Uint8Array,
-  fieldW: number,
-  fieldH: number,
-  fieldRect: readonly [number, number, number, number],
+  field: WaterFieldData,
   bounds: Rect,
+  baseWaterY: number,
+  defaultKind: WaterKind,
+  mixedKind: boolean,
   innerStep = 0.22,
   tuckM = 0.10,
 ): THREE.BufferGeometry {
@@ -86,6 +96,7 @@ function buildMultiSegmentGeometry(
   const shoreList: number[] = [];
   const flowList: number[] = [];
   const spdList: number[] = [];
+  const kindMixList: number[] = [];
   const idxList: number[] = [];
 
   const invW = 1 / Math.max(1, bounds.x1 - bounds.x0);
@@ -93,14 +104,18 @@ function buildMultiSegmentGeometry(
   let baseVert = 0;
 
   // Compute adaptive step so total vertices stay comfortably under 58,000 (Uint16-safe!)
+  const cellSub = 8; // 1.96 / 8 = 0.245 m exact cell alignment for seam-free multi-segment junctions
   let estVerts = 0;
   for (const s of segments) {
-    const step = s.outer ? 0.65 : innerStep;
+    const step = s.floodApron ? 3.2 : s.outer ? 0.85 : mixedKind ? WATER_MAP_CELL / cellSub : innerStep;
     const nx = Math.max(2, Math.ceil((s.x1 - s.x0) / step));
     const nz = Math.max(2, Math.ceil((s.z1 - s.z0) / step));
     estVerts += (nx + 1) * (nz + 1);
   }
-  const stepScale = estVerts > 52000 ? Math.sqrt(estVerts / 48000) : 1.0;
+  const stepScale = estVerts > 52000 ? Math.sqrt(estVerts / 46000) : 1.0;
+
+  const defCanal = defaultKind === 'canal' ? 1 : 0;
+  const defPond = defaultKind === 'pond' ? 1 : 0;
 
   for (const s of segments) {
     // Slightly tuck closed bank edges into masonry (zero hairline gap), keep open seams exact
@@ -109,26 +124,50 @@ function buildMultiSegmentGeometry(
     const z0 = s.z0 - (s.openN ? 0 : tuckM);
     const z1 = s.z1 + (s.openS ? 0 : tuckM);
 
-    const stepX = (s.outer ? 0.55 : innerStep) * stepScale;
-    const stepZ = (s.outer ? 0.65 : innerStep) * stepScale;
-    const nx = Math.max(2, Math.ceil((x1 - x0) / stepX));
-    const nz = Math.max(2, Math.ceil((z1 - z0) / stepZ));
+    let nx: number;
+    let nz: number;
+    if (!s.outer && mixedKind && stepScale <= 1.001) {
+      // Exact integer subdivisions per MAP_CELL so touching river/canal seams share bitwise-identical vertices!
+      nx = Math.max(2, Math.round((s.x1 - s.x0) / WATER_MAP_CELL) * cellSub);
+      nz = Math.max(2, Math.round((s.z1 - s.z0) / WATER_MAP_CELL) * cellSub);
+    } else {
+      const stepX = (s.floodApron ? 3.2 : s.outer ? 0.78 : innerStep) * stepScale;
+      const stepZ = (s.floodApron ? 3.2 : s.outer ? 0.85 : innerStep) * stepScale;
+      nx = Math.max(2, Math.ceil((x1 - x0) / stepX));
+      nz = Math.max(2, Math.ceil((z1 - z0) / stepZ));
+    }
     const cols = nx + 1;
     const rows = nz + 1;
 
+    // Build grid coordinates: exact cell multiples on open edges, tucked slightly only on closed edges
+    const xs = new Float32Array(cols);
+    const zs = new Float32Array(rows);
+    for (let i = 0; i < cols; i++) {
+      if (i === 0) xs[i] = x0;
+      else if (i === nx) xs[i] = x1;
+      else xs[i] = s.x0 + ((s.x1 - s.x0) * i) / nx;
+    }
     for (let j = 0; j < rows; j++) {
-      const wz = z0 + ((z1 - z0) * j) / nz;
+      if (j === 0) zs[j] = z0;
+      else if (j === nz) zs[j] = z1;
+      else zs[j] = s.z0 + ((s.z1 - s.z0) * j) / nz;
+    }
+
+    for (let j = 0; j < rows; j++) {
+      const wz = zs[j];
       const vz = (wz - bounds.z0) * invD;
       for (let i = 0; i < cols; i++) {
-        const wx = x0 + ((x1 - x0) * i) / nx;
+        const wx = xs[i];
         const ux = (wx - bounds.x0) * invW;
-        posList.push(wx, 0, wz);
+        const samp = sampleWaterFieldFull(field, wx, wz);
+        const vy = mixedKind ? (samp.surfaceY - baseWaterY) : 0;
+        posList.push(wx, vy, wz);
         nrmList.push(0, 1, 0);
         uvList.push(ux, vz);
-        const samp = sampleWaterField(fieldRgba, fieldW, fieldH, fieldRect, wx, wz);
         shoreList.push(samp.shoreDist);
         flowList.push(samp.fx, samp.fz);
         spdList.push(samp.speed01);
+        kindMixList.push(mixedKind ? samp.canalMix : defCanal, mixedKind ? samp.pondMix : defPond);
       }
     }
 
@@ -151,6 +190,7 @@ function buildMultiSegmentGeometry(
   geo.setAttribute('aShoreDist', new THREE.Float32BufferAttribute(shoreList, 1));
   geo.setAttribute('aFlowDir', new THREE.Float32BufferAttribute(flowList, 2));
   geo.setAttribute('aSpeed', new THREE.Float32BufferAttribute(spdList, 1));
+  geo.setAttribute('aKindMix', new THREE.Float32BufferAttribute(kindMixList, 2));
   const indices = baseVert > 65535 ? new Uint32Array(idxList) : new Uint16Array(idxList);
   geo.setIndex(new THREE.BufferAttribute(indices, 1));
   geo.computeBoundingSphere();
@@ -163,12 +203,14 @@ export function createNaturalWaterBody(input: NaturalWaterBodyInput): NaturalWat
   let curPreset: NaturalWaterPreset = input.preset ?? (input.kind === 'pond' ? 'calm' : DEFAULT_NATURAL_PRESET);
   let curLevel = input.waterY;
 
-  // Choose field texture aspect ratio matching the bounding box (256x256 or 512x128 / 128x512)
-  const bw = Math.max(1, input.bounds.x1 - input.bounds.x0);
-  const bd = Math.max(1, input.bounds.z1 - input.bounds.z0);
-  const fieldW = bw > bd * 2.2 ? 384 : bd > bw * 2.2 ? 128 : 256;
-  const fieldH = bd > bw * 2.2 ? 384 : bw > bd * 2.2 ? 128 : 256;
-  const field = buildWaterFieldRGBA(input.segments, input.bounds, fieldW, fieldH);
+  // Choose field texture aspect ratio matching the active bounds (high-res over arena + near outer zone!)
+  const fBounds = input.fieldBounds ?? input.bounds;
+  const bw = Math.max(1, fBounds.x1 - fBounds.x0);
+  const bd = Math.max(1, fBounds.z1 - fBounds.z0);
+  const isMixed = Boolean(input.mixedKind);
+  const fieldW = isMixed ? 384 : bw > bd * 2.2 ? 384 : bd > bw * 2.2 ? 128 : 256;
+  const fieldH = isMixed ? 384 : bd > bw * 2.2 ? 384 : bw > bd * 2.2 ? 128 : 256;
+  const field = buildWaterFieldRGBA(input.segments, fBounds, fieldW, fieldH, 1.2, input.kind, input.waterY);
 
   const fieldTex = new THREE.DataTexture(field.rgba, fieldW, fieldH, THREE.RGBAFormat);
   fieldTex.minFilter = THREE.LinearFilter;
@@ -178,7 +220,7 @@ export function createNaturalWaterBody(input: NaturalWaterBodyInput): NaturalWat
   fieldTex.needsUpdate = true;
   const fieldRectVec = new THREE.Vector4(field.rect[0], field.rect[1], field.rect[2], field.rect[3]);
 
-  // Pack obstacles into vec4[12]
+  // Pack obstacles into vec4[16]
   const obsArr: THREE.Vector4[] = [];
   for (let i = 0; i < MAX_OBS; i++) {
     const o = input.obstacles[i];
@@ -191,15 +233,12 @@ export function createNaturalWaterBody(input: NaturalWaterBodyInput): NaturalWat
   }
   const obsCount = Math.min(MAX_OBS, input.obstacles.length);
 
-  // Pack up to 2 bridges for underside dark reflection: (x0, x1, z0, z1)
-  const bridgeArr: THREE.Vector4[] = [
-    new THREE.Vector4(9999, 9999, 9999, 9999),
-    new THREE.Vector4(9999, 9999, 9999, 9999),
-  ];
+  // Pack up to 8 bridges for underside dark reflection: (x0, x1, z0, z1)
+  const bridgeArr: THREE.Vector4[] = [];
   const bridges = input.bridges ?? [];
-  for (let i = 0; i < Math.min(2, bridges.length); i++) {
+  for (let i = 0; i < MAX_BRIDGES; i++) {
     const b = bridges[i];
-    bridgeArr[i].set(b.x0, b.x1, b.z0, b.z1);
+    bridgeArr.push(b ? new THREE.Vector4(b.x0, b.x1, b.z0, b.z1) : new THREE.Vector4(9999, 9999, 9999, 9999));
   }
 
   // Pack up to 1 culvert arch suction mouth: (x0, x1, z, dirZ)
@@ -210,20 +249,25 @@ export function createNaturalWaterBody(input: NaturalWaterBodyInput): NaturalWat
   for (let i = 0; i < MAX_RIPPLES; i++) ripArr.push(new THREE.Vector4(0, 0, 99, 0));
 
   const kindCode = input.kind === 'canal' ? 1.0 : input.kind === 'pond' ? 2.0 : 0.0;
-  // Canal waves are slightly tighter & brisker; pond waves are very calm
-  const kindAmpMul = input.kind === 'canal' ? 0.72 : input.kind === 'pond' ? 0.34 : 1.0;
-  const kindFoamMul = input.kind === 'canal' ? 0.92 : input.kind === 'pond' ? 0.28 : 1.0;
+  // On mixedKind meshes, per-vertex vKindMix applies kind scaling smoothly inside shader; single-kind keeps exact W3 scalars
+  const kindAmpMul = isMixed ? 1.0 : (input.kind === 'canal' ? 0.72 : input.kind === 'pond' ? 0.34 : 1.0);
+  const kindFoamMul = isMixed ? 1.0 : (input.kind === 'canal' ? 0.92 : input.kind === 'pond' ? 0.28 : 1.0);
+  const kindFlowMul = isMixed ? 1.0 : (input.kind === 'canal' ? 1.25 : input.kind === 'pond' ? 0.25 : 1.0);
+  const kindGlintMul = isMixed ? 1.0 : (input.kind === 'canal' ? 0.72 : 1.0);
+  const kindDetailMul = isMixed ? 1.0 : (input.kind === 'pond' ? 0.45 : 1.0);
   const pDef = NATURAL_PRESETS[curPreset];
 
   const uTier = { value: tierToNum() };
   const uKind = { value: kindCode };
+  const uMixedKind = { value: isMixed ? 1.0 : 0.0 };
+  const uColdTint = { value: input.coldTint ? 1.0 : 0.0 };
   const uWaveAmp = { value: pDef.halfAmp * kindAmpMul };
   const uFlowSpeed = { value: input.flowSpeed * pDef.flowScale };
-  const uFlowScale = { value: pDef.flowScale * (input.kind === 'canal' ? 1.25 : input.kind === 'pond' ? 0.25 : 1.0) };
-  const uGlintStr = { value: pDef.glintStr * (input.kind === 'canal' ? 0.72 : 1.0) };
+  const uFlowScale = { value: pDef.flowScale * kindFlowMul };
+  const uGlintStr = { value: pDef.glintStr * kindGlintMul };
   const uFoamStr = { value: pDef.foamStr * kindFoamMul };
   const uWhitecapStr = { value: pDef.whitecapStr };
-  const uDetailStr = { value: pDef.detailStr * (input.kind === 'pond' ? 0.45 : 1.0) };
+  const uDetailStr = { value: pDef.detailStr * kindDetailMul };
   const uFieldTex = { value: fieldTex };
   const uFieldRect = { value: fieldRectVec };
   const uObs = { value: obsArr };
@@ -255,6 +299,8 @@ export function createNaturalWaterBody(input: NaturalWaterBodyInput): NaturalWat
     sh.uniforms.uWaterDayK = WATERU.uWaterDayK;
     sh.uniforms.uTier = uTier;
     sh.uniforms.uKind = uKind;
+    sh.uniforms.uMixedKind = uMixedKind;
+    sh.uniforms.uColdTint = uColdTint;
     sh.uniforms.uWaveAmp = uWaveAmp;
     sh.uniforms.uFlowSpeed = uFlowSpeed;
     sh.uniforms.uFlowScale = uFlowScale;
@@ -280,11 +326,13 @@ export function createNaturalWaterBody(input: NaturalWaterBodyInput): NaturalWat
       attribute float aShoreDist;
       attribute vec2 aFlowDir;
       attribute float aSpeed;
+      attribute vec2 aKindMix;
       varying vec3 vWPos;
       varying float vShoreAttr;
       varying float vDrainMask;
       varying float vBoreMask;
-      uniform float uCraftTime, uTier, uKind, uWaveAmp, uFlowScale, uRippleCount;
+      varying vec2 vKindMix;
+      uniform float uCraftTime, uTier, uKind, uMixedKind, uWaveAmp, uFlowScale, uRippleCount;
       uniform vec4 uRipples[${MAX_RIPPLES}];
       uniform vec4 uDrainRect;
       uniform float uDrain01;
@@ -326,7 +374,8 @@ export function createNaturalWaterBody(input: NaturalWaterBodyInput): NaturalWat
       vec2 fDirV = normalize(aFlowDir + vec2(1e-5, 0.0));
       float damp = 0.42 + 0.58 * smoothstep(0.0, 1.10, aShoreDist);
       float wNorm = (uTier > 1.5) ? 1.0 : (uTier > 0.5) ? 1.19 : 1.56;
-      float wScale = uWaveAmp * damp * wNorm;
+      float vKindAmp = (uMixedKind > 0.5) ? (mix(1.0, 0.72, aKindMix.x) * mix(1.0, 0.34, aKindMix.y)) : 1.0;
+      float wScale = uWaveAmp * vKindAmp * damp * wNorm;
       float h = nbDirWavesV(wp0.xz, uCraftTime, fDirV, wScale);
 
       // Drainable sluice span ('wwww'): smooth hydraulic drawdown & southward spill slope (zero hard rectangular pit!)
@@ -394,6 +443,7 @@ export function createNaturalWaterBody(input: NaturalWaterBodyInput): NaturalWat
       vShoreAttr = aShoreDist;
       vDrainMask = drainMask;
       vBoreMask = boreMask;
+      vKindMix = aKindMix;
       vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
     `);
 
@@ -402,13 +452,14 @@ export function createNaturalWaterBody(input: NaturalWaterBodyInput): NaturalWat
       varying float vShoreAttr;
       varying float vDrainMask;
       varying float vBoreMask;
-      uniform float uCraftTime, uWaterDayK, uTier, uKind, uWaveAmp, uFlowScale, uFlowSpeed, uGlintStr, uFoamStr, uWhitecapStr, uDetailStr;
+      varying vec2 vKindMix;
+      uniform float uCraftTime, uWaterDayK, uTier, uKind, uMixedKind, uColdTint, uWaveAmp, uFlowScale, uFlowSpeed, uGlintStr, uFoamStr, uWhitecapStr, uDetailStr;
       uniform float uObsCount, uRippleCount;
       uniform vec3 uWaterSkyCol;
       uniform sampler2D uFieldTex;
       uniform vec4 uFieldRect;
       uniform vec4 uObs[${MAX_OBS}];
-      uniform vec4 uBridges[2];
+      uniform vec4 uBridges[${MAX_BRIDGES}];
       uniform vec4 uCulvert;
       uniform vec4 uRipples[${MAX_RIPPLES}];
       uniform vec4 uDrainRect;
@@ -569,9 +620,17 @@ export function createNaturalWaterBody(input: NaturalWaterBodyInput): NaturalWat
       }
 
       // 1b) Per-pixel analytical waves blended orthogonally by fDir.x^2 / fDir.y^2 (zero seam around L-corners!)
+      float isCanal = (uMixedKind > 0.5) ? clamp(vKindMix.x, 0.0, 1.0) : (step(0.5, uKind) * (1.0 - step(1.5, uKind)));
+      float isPond = (uMixedKind > 0.5) ? clamp(vKindMix.y, 0.0, 1.0) : step(1.5, uKind);
+      float fKindAmp = (uMixedKind > 0.5) ? (mix(1.0, 0.72, isCanal) * mix(1.0, 0.34, isPond)) : 1.0;
+      float fKindFlow = (uMixedKind > 0.5) ? (mix(1.0, 1.38, isCanal) * mix(1.0, 0.14, isPond)) : 1.0;
+      float fKindFoam = (uMixedKind > 0.5) ? (mix(1.0, 0.92, isCanal) * mix(1.0, 0.28, isPond)) : 1.0;
+      float fKindGlint = (uMixedKind > 0.5) ? mix(1.0, 0.72, isCanal) : 1.0;
+      float fKindDetail = (uMixedKind > 0.5) ? mix(1.0, 0.45, isPond) : 1.0;
+
       float dampF = 0.42 + 0.58 * smoothstep(0.0, 1.10, shoreDist);
       float wNormF = (uTier > 1.5) ? 1.0 : (uTier > 0.5) ? 1.19 : 1.56;
-      float wScaleF = uWaveAmp * dampF * wNormF;
+      float wScaleF = uWaveAmp * fKindAmp * dampF * wNormF;
       float sx = fDir.x >= 0.0 ? 1.0 : -1.0;
       float sz = fDir.y >= 0.0 ? 1.0 : -1.0;
       float wx = fDir.x * fDir.x;
@@ -648,11 +707,9 @@ export function createNaturalWaterBody(input: NaturalWaterBodyInput): NaturalWat
         }
       }
       deflDir = normalize(deflDir);
-      vec2 flowVel = deflDir * (uFlowSpeed * chanProfile);
+      vec2 flowVel = deflDir * (uFlowSpeed * fKindFlow * chanProfile);
 
       // Subtle organic current curl (tighter in straight stone canals so flow reads fast and purposeful)
-      float isCanal = step(0.5, uKind) * (1.0 - step(1.5, uKind));
-      float isPond = step(1.5, uKind);
       float curlAmt = mix(0.45, 0.24, isCanal) * mix(1.0, 0.35, isPond);
       vec2 curlBase = vec2(
         nbFbm(wp * 0.48 - flowVel * (t * 0.14) + vec2(3.1, 1.7)) - 0.5,
@@ -668,7 +725,7 @@ export function createNaturalWaterBody(input: NaturalWaterBodyInput): NaturalWat
       } else if (uTier > 0.5) {
         g2 = nbFlowGrad(warpedWp, flowVel * 1.12, t, 2.95, 0.60, 1.65) * 0.38;
       }
-      vec2 detailN = (g1 * 0.18 + g2 * 0.16) * uDetailStr;
+      vec2 detailN = (g1 * 0.18 + g2 * 0.16) * (uDetailStr * fKindDetail);
 
       // 4) Expanding splash/drop ring ripples
       vec2 ripGrad = vec2(0.0);
@@ -707,15 +764,24 @@ export function createNaturalWaterBody(input: NaturalWaterBodyInput): NaturalWat
       // Warm lantern / firelight reflection extracted from Three.js point lights (especially vivid on night canals!)
       vec3 warmLight = max(outgoingLight - diffuseColor.rgb * 1.05, vec3(0.0)) * mix(0.22, 0.42, isCanal);
 
-      // 6) Deep opaque canal/water body — deep dark invisible bottom; strictly darker than masonry banks at night!
+      // 6) Deep opaque canal/water body — deep dark invisible bottom; strictly darker than masonry banks!
       float dayK = clamp(uWaterDayK, 0.0, 1.0);
       vec3 nightDeep = mix(vec3(0.005, 0.014, 0.024), vec3(0.003, 0.009, 0.016), isCanal);
       vec3 duskDeep  = mix(vec3(0.010, 0.026, 0.034), vec3(0.008, 0.022, 0.030), isCanal);
       vec3 dayDeep   = mix(vec3(0.014, 0.044, 0.056), vec3(0.011, 0.036, 0.046), isCanal);
+      // Cold winter snow locales (Xiapi): deeper icy slate-indigo core so snowy banks stay clearly brighter than water!
+      if (uColdTint > 0.5) {
+        dayDeep   = mix(vec3(0.007, 0.021, 0.032), vec3(0.005, 0.015, 0.024), max(isCanal, isPond * 0.85));
+        duskDeep  = mix(vec3(0.005, 0.016, 0.026), vec3(0.004, 0.012, 0.020), max(isCanal, isPond * 0.85));
+        nightDeep = mix(vec3(0.004, 0.012, 0.022), vec3(0.003, 0.008, 0.015), max(isCanal, isPond * 0.85));
+      }
       vec3 deepCol   = (dayK < 0.45)
         ? mix(nightDeep, duskDeep, smoothstep(0.05, 0.45, dayK))
         : mix(duskDeep, dayDeep, smoothstep(0.45, 0.92, dayK));
-      vec3 shallowCol = mix(deepCol * 2.15 + vec3(0.006, 0.012, 0.010), deepCol * 1.45, isCanal);
+      vec3 shallowCol = mix(deepCol * 2.15 + vec3(0.006, 0.012, 0.010), deepCol * 1.45, max(isCanal, isPond * 0.7));
+      if (uColdTint > 0.5) {
+        shallowCol = mix(deepCol * 1.65 + vec3(0.004, 0.009, 0.011), deepCol * 1.32, max(isCanal, isPond * 0.8));
+      }
 
       float waveN01 = clamp(waveH * 10.5 + 0.5, 0.0, 1.0);
       float depthT = smoothstep(0.03, mix(0.65, 0.32, isCanal), shoreDist + waveH * 1.0);
@@ -743,7 +809,7 @@ export function createNaturalWaterBody(input: NaturalWaterBodyInput): NaturalWat
       // Tall stone canal walls cast dark moody wall reflections near the channel edges
       float wallReflMask = smoothstep(mix(1.15, 0.95, isCanal), 0.06, shoreDist + dot(wn.xz, fPerp) * 0.28) * mix(0.68, 0.85, isCanal);
       float bridgeRefl = 0.0;
-      for (int i = 0; i < 2; i++) {
+      for (int i = 0; i < ${MAX_BRIDGES}; i++) {
         vec4 br = uBridges[i];
         if (br.x > 9000.0) continue;
         float bx = max(0.0, max(br.x - 0.15 - wp.x, wp.x - (br.y + 0.15)));
@@ -756,9 +822,13 @@ export function createNaturalWaterBody(input: NaturalWaterBodyInput): NaturalWat
       vec3 reflCol = mix(envSky, bankReflCol, bankReflMask);
 
       float grazingLift = smoothstep(0.62, 0.16, ndv);
-      // Night canals keep reflection restrained so water stays darker than banks!
+      // Night canals & snowy winter rivers keep reflection restrained so water stays clearly darker than banks!
       float nightCap = mix(0.34, 0.52, dayK);
-      float reflAmt = clamp((fres * nightCap + grazingLift * 0.12) * (0.52 + 0.48 * shadowLum), 0.05, mix(0.56, 0.44, isCanal));
+      if (uColdTint > 0.5) {
+        // Still ponds show richer subtle sky + bank reflection; daytime snowy river stays deeper than snowy stone banks
+        nightCap = mix(mix(0.24, 0.30, dayK), 0.42, isPond);
+      }
+      float reflAmt = clamp((fres * nightCap + grazingLift * mix(0.12, 0.09, uColdTint)) * (0.52 + 0.48 * shadowLum), 0.05, mix(mix(0.56, 0.44, isCanal), mix(0.32, 0.38, isPond), uColdTint));
       vec3 wCol = mix(bodyCol, reflCol, reflAmt);
       wCol = mix(wCol, wCol * 0.58 + bankReflCol * 0.30, bankReflMask * (0.38 + 0.24 * grazingLift));
 
@@ -770,9 +840,10 @@ export function createNaturalWaterBody(input: NaturalWaterBodyInput): NaturalWat
       float glintFine = nbNoise(wp * 7.2 - flowVel * (t * 2.4) + vec2(glintNoise * 2.0));
       float crestGate = 0.22 + 0.78 * smoothstep(-0.004, 0.028, waveH);
       float bankSuppress = 1.0 - bankReflMask * 0.84;
+      float effGlint = uGlintStr * fKindGlint * mix(1.0, 0.58, uColdTint);
       float sheen = pow(max(ndh, 0.0001), 84.0) * 0.05 * shadowLum * bankSuppress;
-      float sparkle = pow(max(ndh, 0.0001), 240.0) * smoothstep(0.50, 0.86, glintNoise * 0.58 + glintFine * 0.55) * crestGate * uGlintStr * (0.30 + 0.70 * shadowLum) * bankSuppress;
-      float pinpoint = pow(max(ndh, 0.0001), 540.0) * smoothstep(0.58, 0.90, glintFine) * 0.78 * uGlintStr * shadowLum * bankSuppress;
+      float sparkle = pow(max(ndh, 0.0001), 240.0) * smoothstep(0.50, 0.86, glintNoise * 0.58 + glintFine * 0.55) * crestGate * effGlint * (0.30 + 0.70 * shadowLum) * bankSuppress;
+      float pinpoint = pow(max(ndh, 0.0001), 540.0) * smoothstep(0.58, 0.90, glintFine) * 0.78 * effGlint * shadowLum * bankSuppress;
       vec3 glintTint = (dayK < 0.25)
         ? vec3(0.68, 0.80, 0.96)
         : (dayK < 0.65)
@@ -819,35 +890,39 @@ export function createNaturalWaterBody(input: NaturalWaterBodyInput): NaturalWat
       float flecks = smoothstep(0.64, 0.86, wispN * 0.58 + wispFine * 0.54) * midMask * mix(0.30, 0.42, isCanal) * (1.0 - isPond);
 
       // 8d) Flood wave bore crest foam & drain sluice flow filaments (same natural foamCol as broken bridge!)
-      float baseFoam = (shoreFoam * 0.76 + obsFoam + flecks + culvFoam + ripFoam * 0.76) * uFoamStr;
+      float baseFoam = (shoreFoam * 0.76 + obsFoam + flecks + culvFoam + ripFoam * 0.76) * (uFoamStr * fKindFoam);
       float totalFoam = clamp(baseFoam + floodFrontFoam * 0.92 + floodTailFoam * 0.62 + drainFoam * 0.86, 0.0, 0.92);
 
       vec3 foamCol = mix(vec3(0.24, 0.32, 0.40), vec3(0.66, 0.70, 0.72), smoothstep(0.05, 0.88, dayK)) * (0.38 + 0.62 * shadowLum);
+      if (uColdTint > 0.5) {
+        // Restrained cool ice-white foam in bright winter snow daylight so glare stays safely under over140 <= 5%
+        foamCol *= mix(0.88, 0.72, dayK);
+      }
       // Flood bore surge foam stays crisp aerated white-foam in daylight so the rushing wave wall pops unmistakably!
       vec3 boreFoamCol = mix(foamCol, vec3(0.84, 0.90, 0.93) * (0.48 + 0.52 * shadowLum), clamp(floodFrontFoam * 1.2, 0.0, 1.0));
       wCol = mix(wCol, boreFoamCol, totalFoam);
 
       // Highlight compression shoulder (keeps glare well under over140 <= 5% / over180 <= 1.5%)
-      float capVal = mix(0.76, 0.86, clamp(floodFrontFoam, 0.0, 1.0));
+      float capVal = mix(mix(0.76, 0.54, uColdTint), 0.86, clamp(floodFrontFoam, 0.0, 1.0));
       vec3 over = max(wCol - vec3(capVal), vec3(0.0));
       outgoingLight = min(wCol, vec3(capVal)) + over / (vec3(1.0) + over * 4.2);
 
       // Deep opaque canal water (unseen bottom! slightly higher opacity than sloped earth riverbank)
-      float baseAlpha = mix(mix(0.62, 0.84, isCanal), 0.98, smoothstep(0.02, mix(0.65, 0.28, isCanal), shoreDist));
+      float baseAlpha = mix(mix(0.62, 0.84, max(isCanal, isPond * 0.85)), 0.98, smoothstep(0.02, mix(0.65, 0.28, max(isCanal, isPond * 0.85)), shoreDist));
       float finalA = clamp(max(baseAlpha, totalFoam * 0.95), 0.58, 0.99) * floodAlpha;
       diffuseColor.a = finalA;
     }
     #include <opaque_fragment>`);
   };
-  mat.customProgramCacheKey = () => 'natural_water_body_v1';
+  mat.customProgramCacheKey = () => 'natural_water_body_v2';
 
   const geo = buildMultiSegmentGeometry(
     input.segments,
-    field.rgba,
-    fieldW,
-    fieldH,
-    field.rect,
+    field,
     input.bounds,
+    input.waterY,
+    input.kind,
+    isMixed,
     input.innerStep ?? 0.22,
     input.floodMode ? 0.02 : 0.10,
   );
@@ -864,11 +939,11 @@ export function createNaturalWaterBody(input: NaturalWaterBodyInput): NaturalWat
     const p = NATURAL_PRESETS[id];
     uWaveAmp.value = p.halfAmp * kindAmpMul;
     uFlowSpeed.value = input.flowSpeed * p.flowScale;
-    uFlowScale.value = p.flowScale * (input.kind === 'canal' ? 1.25 : input.kind === 'pond' ? 0.25 : 1.0);
-    uGlintStr.value = p.glintStr * (input.kind === 'canal' ? 0.72 : 1.0);
+    uFlowScale.value = p.flowScale * kindFlowMul;
+    uGlintStr.value = p.glintStr * kindGlintMul;
     uFoamStr.value = p.foamStr * kindFoamMul;
     uWhitecapStr.value = p.whitecapStr;
-    uDetailStr.value = p.detailStr * (input.kind === 'pond' ? 0.45 : 1.0);
+    uDetailStr.value = p.detailStr * kindDetailMul;
   };
 
   const syncTier = () => {

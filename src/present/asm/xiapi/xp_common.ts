@@ -14,6 +14,7 @@ import { FloorGrid, FLOOR, type ShapePlan } from '../roomShape';
 import type { Group, Layout, Place, Rect } from '../types';
 import type { Gate } from '../arena';
 import { edgeZones } from '../groundZones';
+import { usesNewRiverBank } from '../riverBankLogic';
 import { XP, XP_MARK, frame, orient, faceOf, wp, capCol, fireLight, brazier, sackRow, crate, bollard, sunkBoat, markWater } from './xp_kit';
 
 /** Moody winter river-fortress atmosphere for 浮栈巷 (xp_lane): crisp cold slate dusk, dialed-back fog (fogD <= 0.015, mistA <= 0.08). */
@@ -228,14 +229,15 @@ export function xpFloor(c: Ctx, f: { layout: Layout; p: Place; arena?: { shape?:
       c.add(pm);
     }
   }
-  waterPlanes(c);
+  waterPlanes(c, usesNewRiverBank(f.arena?.shape));
 }
 /** the deep flood bed and surface (once per stage). Calls earthHole(-70,-70,70,70) so the -0.14m earth plane NEVER covers
- *  Xiapi's -0.52m flood water! */
-export function waterPlanes(c: Ctx) {
+ *  Xiapi's -0.52m flood water! When `skipOldSurface` is true (natural water rooms), only the dark seabed is added. */
+export function waterPlanes(c: Ctx, skipOldSurface = false) {
   c.earthHole?.(-70, -70, 70, 70);
   const bed = new THREE.Mesh(new THREE.PlaneGeometry(150, 150), new THREE.MeshLambertMaterial({ color: XP.bed }));
   bed.rotation.x = -Math.PI / 2; bed.position.y = -0.78; bed.receiveShadow = true; c.add(bed);
+  if (skipOldSurface) return;
   const top = createWaterMesh(150, 150, XP.water, { kind: 'flood', emissive: 0x081014, opacity: 0.88 });
   top.position.y = -0.52; c.add(top);
 }

@@ -14,8 +14,9 @@ import { moodFor, lampFor, weatherAmbient } from './sky';
 import { attachFarHorizon, themeForLocale } from '../scenes/farHorizon';
 import { ridgeHorizonInner } from './hanmo/hj_ridge_set';
 import { millHorizonInner } from './hanmo/hj_mill_set';
-import { naturalRiverClearRect, naturalRiverHorizonInner, naturalWaterClearRects } from './riverBankLogic';
+import { naturalRiverClearRect, naturalRiverHorizonInner, naturalWaterClearRects, usesMixedWater } from './riverBankLogic';
 import { postFarNaturalCanal } from './canalBank';
+import { postFarMixedWater } from './waterMixedBank';
 import { buildGranaryFloorAndYard, buildGranaryInfill, indoorMoodFor } from './hanmo/hj_granary_set';
 import { snowPass } from './season';
 import { withExits } from './exits';
@@ -311,6 +312,7 @@ export function assemble(spec: Spec, reg: Registry): { def: SceneDef; report: Re
       yield;
       if (!indoor) loc.far?.(c, { layout, p: place(0, 0, 0, 3), arena: spec.arena });
       if (!indoor) postFarNaturalCanal(c, spec.arena?.shape, spec.arena);
+      if (!indoor) postFarMixedWater(c, spec.arena?.shape, spec.arena);
       if (!indoor) southForegroundPass(c, spec);
       if (spec.season === 'winter' && !loc.noSnow && !indoor) snowPass(c, walk);
       yield;
@@ -521,6 +523,8 @@ function southForegroundPass(c: Ctx, spec: Spec) {
   }
 
   // 2) Region-themed low-profile foreground props scattered across both south flanks (strictly y <= 8!)
+  const mixedWater = usesMixedWater(spec.arena?.shape);
+  const fgWaterClears = mixedWater ? naturalWaterClearRects(spec.arena?.shape, 1.4) : [];
   const count = isXP || isWLWater ? 16 : 20;
   for (let i = 0; i < count; i++) {
     const side = i % 2 === 0 ? -1 : 1;
@@ -531,8 +535,9 @@ function southForegroundPass(c: Ctx, spec: Spec) {
 
     if (isXP) {
       if (!emptyAbove(X, Z, 3)) continue;
+      if (fgWaterClears.some(rc => tx > rc.x0 && tx < rc.x1 && tz > rc.z0 && tz < rc.z1)) continue;
       if (!w.has(X, -1, Z)) {
-        if (i % 3 === 0) {
+        if (!mixedWater && i % 3 === 0) {
           w.box(X - 4, -8, Z - 3, X + 4, -1, Z + 3, 0x4e6474);
           w.box(X - 3, 0, Z - 2, X + 3, 0, Z + 2, 0xb8d4e6);
         } else {

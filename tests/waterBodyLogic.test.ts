@@ -2,10 +2,14 @@ import { describe, it, expect } from 'vitest';
 import {
   CANAL_WATER_Y,
   POND_WATER_Y,
+  RIVER_WATER_Y,
+  WATER_MAP_CELL,
   analyzeWaterBody,
   buildWaterFieldRGBA,
   sampleWaterField,
+  sampleWaterFieldFull,
   type WaterSegment,
+  type WaterSpec,
 } from '../src/present/asm/waterBodyLogic';
 import {
   NATURAL_WATER_Y,
@@ -13,6 +17,9 @@ import {
   effectiveWaterLook,
   resolveWaterSpec,
   setWaterLookOverride,
+  usesMixedWater,
+  usesNaturalCanal,
+  usesNaturalRiver,
   waterLevelAt,
 } from '../src/present/asm/riverBankLogic';
 import { MAP_BY_ID, mapShape, mapStage } from '../src/present/asm/roomMaps';
@@ -104,5 +111,126 @@ describe('W3 Section 1: generalized natural water body & flow field logic', () =
     expect(waterLevelAt(canalSp)).toBe(CANAL_WATER_Y);
     const pondSp = { ...sp, fixed: { ...sp.fixed!, waterLook: undefined, water: { look: 'natural' as const, kind: 'pond' as const } } };
     expect(waterLevelAt(pondSp)).toBe(POND_WATER_Y);
+  });
+});
+
+describe('W4 Section 1: multi-kind water per map & confluence flow continuity', () => {
+  it('decomposes mixed river + canal zones on islands with continuous confluence flow & smooth surfaceY transition', () => {
+    setWaterLookOverride(null);
+    const m = MAP_BY_ID['islands'];
+    mapStage(m);
+    const baseSp = mapShape(m);
+    const spec: WaterSpec = {
+      look: 'natural',
+      kind: 'river',
+      flow: [0, 1],
+      outer: 'flood',
+      bankStyle: 'ice',
+      zones: [
+        { cells: [1, 4, 10, 5], kind: 'canal', flow: [1, 0] },
+        { cells: [15, 4, 19, 5], kind: 'canal', flow: [-1, 0] },
+        { cells: [1, 11, 10, 12], kind: 'canal', flow: [1, 0] },
+        { cells: [15, 11, 19, 12], kind: 'canal', flow: [-1, 0] },
+      ],
+    };
+    const sp = { ...baseSp, fixed: { ...baseSp.fixed!, water: spec } };
+    expect(usesMixedWater(sp)).toBe(true);
+    expect(usesNaturalRiver(sp)).toBe(false);
+    expect(usesNaturalCanal(sp)).toBe(false);
+
+    const body = analyzeWaterBody(sp, spec)!;
+    expect(body).not.toBeNull();
+    expect(body.mixedKind).toBe(true);
+    expect(body.outerMode).toBe('flood');
+
+    const innerSegs = body.segments.filter(s => !s.outer);
+    const canalSegs = innerSegs.filter(s => s.kind === 'canal');
+    const riverSegs = innerSegs.filter(s => s.kind === 'river');
+    expect(canalSegs.length).toBe(4);
+    expect(riverSegs.length).toBeGreaterThanOrEqual(4);
+    // All 4 perimeter water boundaries open into surrounding floodwater
+    const sides = new Set(body.wallOpenings.map(o => o.side));
+    expect(sides.has('N')).toBe(true);
+    expect(sides.has('S')).toBe(true);
+    expect(sides.has('W')).toBe(true);
+    expect(sides.has('E')).toBe(true);
+
+    // Per-point waterLevelAt returns CANAL_WATER_Y inside canals and RIVER_WATER_Y inside main river
+    const cellCenter = (c: number, r: number): [number, number] => [
+      sp.box.x0 + (c + 0.5) * WATER_MAP_CELL,
+      sp.box.z0 + (r + 0.5) * WATER_MAP_CELL,
+    ];
+    const [wCanalX, wCanalZ] = cellCenter(5, 4);
+    const [eCanalX, eCanalZ] = cellCenter(17, 4);
+    const [riverX, riverZ] = cellCenter(12, 8);
+    expect(waterLevelAt(sp, wCanalX, wCanalZ)).toBe(CANAL_WATER_Y);
+    expect(waterLevelAt(sp, eCanalX, eCanalZ)).toBe(CANAL_WATER_Y);
+    expect(waterLevelAt(sp, riverX, riverZ)).toBe(RIVER_WATER_Y);
+
+    // Field sampling: brisk eastward flow in west canal, westward in east canal, southward in main river, smooth curve at confluence!
+    const fBounds = { x0: sp.box.x0 - 12, x1: sp.box.x1 + 12, z0: sp.box.z0 - 12, z1: sp.box.z1 + 12 };
+    const field = buildWaterFieldRGBA(body.segments, fBounds, 256, 256, 1.2, body.kind, body.waterY);
+
+    const sWest = sampleWaterFieldFull(field, wCanalX, wCanalZ);
+    expect(sWest.fx).toBeGreaterThan(0.92);
+    expect(sWest.canalMix).toBeGreaterThan(0.85);
+    expect(sWest.surfaceY).toBeLessThan(-0.32);
+
+    const sEast = sampleWaterFieldFull(field, eCanalX, eCanalZ);
+    expect(sEast.fx).toBeLessThan(-0.92);
+    expect(sEast.canalMix).toBeGreaterThan(0.85);
+
+    const sRiver = sampleWaterFieldFull(field, riverX, riverZ);
+    expect(sRiver.fz).toBeGreaterThan(0.92);
+    expect(sRiver.canalMix).toBeLessThan(0.15);
+    expect(sRiver.surfaceY).toBeGreaterThan(-0.27);
+
+    // Walk across west canal mouth into main river (cols 7 -> 12.5 along row 4.5): continuous turn with zero hard cut!
+    const pathCols = [7, 8, 9, 10, 10.5, 11, 11.5, 12, 12.5];
+    let prev = sampleWaterFieldFull(field, ...cellCenter(pathCols[0], 4.5));
+    for (let i = 1; i < pathCols.length; i++) {
+      const cur = sampleWaterFieldFull(field, ...cellCenter(pathCols[i], 4.5));
+      const dot = prev.fx * cur.fx + prev.fz * cur.fz;
+      expect(dot).toBeGreaterThan(0.85);
+      // Surface elevation transitions monotonically without a cliff (> 0.04 m per step)
+      expect(Math.abs(cur.surfaceY - prev.surfaceY)).toBeLessThan(0.04);
+      prev = cur;
+    }
+  });
+
+  it('encloses perimeter courtyard ponds on outer: enclose with zero wall openings while keeping batch-1 maps untouched', () => {
+    setWaterLookOverride(null);
+    // Batch-1 maps must keep their exact legacy routing (usesMixedWater === false)
+    for (const id of ['hj_broken_bridge', 'pro_bridge']) {
+      const m = MAP_BY_ID[id];
+      mapStage(m);
+      const sp = mapShape(m);
+      expect(usesNaturalRiver(sp)).toBe(true);
+      expect(usesMixedWater(sp)).toBe(false);
+    }
+    for (const id of ['hj_mill', 'ly_canal']) {
+      const m = MAP_BY_ID[id];
+      mapStage(m);
+      const sp = mapShape(m);
+      expect(usesNaturalCanal(sp)).toBe(true);
+      expect(usesMixedWater(sp)).toBe(false);
+    }
+
+    // yard_3 enclosed ponds
+    const ym = MAP_BY_ID['yard_3'];
+    mapStage(ym);
+    const ySp = mapShape(ym);
+    const ySpec: WaterSpec = { look: 'natural', kind: 'pond', outer: 'enclose', outerFlood: true };
+    const yBody = analyzeWaterBody(ySp, ySpec)!;
+    expect(yBody.wallOpenings.length).toBe(0);
+    const innerPonds = yBody.segments.filter(s => !s.outer);
+    expect(innerPonds.length).toBe(2);
+    for (const p of innerPonds) {
+      expect(p.openN).toBe(false);
+      expect(p.openS).toBe(false);
+      expect(p.openW).toBe(false);
+      expect(p.openE).toBe(false);
+      expect(p.encloseE).toBe(true);
+    }
   });
 });

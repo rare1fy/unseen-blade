@@ -1,0 +1,834 @@
+// Generalized W4 multi-kind natural water bank builder & Xiapi water-town integration (Section 1–4).
+// Supports:
+//   - Multiple water kinds within a single map (e.g. `islands`: main river + sheer bluestone side canals)
+//   - Smooth canal-to-river flow & elevation transitions with orthogonal bluestone corner quoins (zero gaps/overlaps)
+//   - Three outer perimeter modes:
+//       * 'extend': wall-piercing river outflow with extended outer banks (e.g. `xp_ferry` N/E/S)
+//       * 'flood': Xiapi surrounding floodwater sea removing outer 1-cell rims (e.g. `islands`)
+//       * 'enclose': courtyard ponds cleanly capped outside perimeter edges with bluestone coping (e.g. `yard_3`)
+//   - 100% orthogonal 7 cm voxels (zero diagonal stairs, zero per-voxel speckles, zero floating ice on rivers).
+//   - Pure-JSON `stageEffect: ['naturalWaterBody', ...]` serialization for WeChat & Steam `.bin` pre-baking.
+import { CELL } from '../bestiary/kit';
+import { M } from '../scenes/props';
+import { plot, tone } from '../scenes/flora';
+import type { Ctx } from '../scenes/stage';
+import { wallHOf, type ArenaPlan } from './arena';
+import type { ShapePlan } from './roomShape';
+import type { Rect } from './types';
+import {
+  resolveWaterSpec,
+  usesMixedWater,
+  type RiverObstacle,
+} from './riverBankLogic';
+import {
+  WATER_MAP_CELL,
+  analyzeWaterBody,
+  type WaterBankStyle,
+  type WaterBodyPlan,
+  type WaterKind,
+  type WaterSegment,
+} from './waterBodyLogic';
+import { createNaturalWaterBody, type NaturalWaterBodyInput } from '../look/waterNaturalBody';
+import type { SerializedNaturalWaterBody } from './canalBank';
+
+export type MixedBoxFn = (
+  x0: number, y0: number, z0: number,
+  x1: number, y1: number, z1: number,
+  col: number | null,
+) => void;
+
+/** Cool winter dressed bluestone & wet Xiapi riverbank palette (strictly orthogonal large blocks). */
+const MIX_PAL = {
+  // Dressed bluestone masonry (canals, ponds, corner quoins)
+  coping: 0x6c747e,
+  copingL: 0x808994,
+  copingJoint: 0x454c54,
+  stone: 0x525a64,
+  stoneAlt: 0x48505a,
+  mortar: 0x2c333b,
+  wet: 0x303942,
+  wetDark: 0x222930,
+  sub: 0x151c22,
+  bed: 0x090e13,
+  // Winter river stepped stone/earth embankment
+  lip: 0x566266,
+  lipDamp: 0x444f53,
+  cut: 0x394044,
+  step1Top: 0x343c40,
+  step1Side: 0x282f33,
+  step2Top: 0x1f262a,
+  step2Side: 0x161c20,
+  // Thin bank-hugging ice rim (strictly orthogonal blocks tucked against riverbank step, NEVER floating on river!)
+  iceRim: 0x8ca8b0,
+  iceRimL: 0xa4bfc8,
+  // Wet river timber pilings & ferry wharf posts
+  pile: 0x2d241c,
+  pileWet: 0x1d1712,
+  pileCap: 0x463a2e,
+  // River stepping-stone reef / pier
+  reefTop: 0x687278,
+  reefTopL: 0x7e888e,
+  reefSide: 0x444c52,
+  reefWet: 0x2a3136,
+};
+
+const EPS = 0.12;
+
+/** Subtract a list of voxel skip spans from [a..b]. */
+function subtractSpans(a: number, b: number, skips: ReadonlyArray<readonly [number, number]>): Array<[number, number]> {
+  if (b < a) return [];
+  const runs: Array<[number, number]> = [[a, b]];
+  for (const [sa, sb] of skips) {
+    for (let i = runs.length - 1; i >= 0; i--) {
+      const [ra, rb] = runs[i];
+      if (sb < ra || sa > rb) continue;
+      runs.splice(i, 1);
+      if (sa > ra) runs.push([ra, sa - 1]);
+      if (sb < rb) runs.push([sb + 1, rb]);
+    }
+  }
+  return runs;
+}
+
+/** Check if world (wx, wz) lies inside any non-outer water segment. */
+function inInnerWater(innerSegs: readonly WaterSegment[], wx: number, wz: number): boolean {
+  for (let i = 0; i < innerSegs.length; i++) {
+    const s = innerSegs[i];
+    if (wx >= s.x0 + 0.02 && wx <= s.x1 - 0.02 && wz >= s.z0 + 0.02 && wz <= s.z1 - 0.02) return true;
+  }
+  return false;
+}
+
+/**
+ * Find voxel sub-runs along a segment edge where the outward neighbor is solid land (not water and not open outside).
+ * Returns sorted [v0, v1] inclusive voxel spans.
+ */
+function findSolidEdgeRuns(
+  seg: WaterSegment,
+  side: 'N' | 'S' | 'W' | 'E',
+  innerSegs: readonly WaterSegment[],
+  box: Rect,
+  outerMode: 'extend' | 'flood' | 'enclose',
+): Array<[number, number]> {
+  const isHoriz = side === 'N' || side === 'S';
+  const tStartM = isHoriz ? seg.x0 : seg.z0;
+  const tEndM = isHoriz ? seg.x1 : seg.z1;
+  const fixedM = side === 'N' ? seg.z0 : side === 'S' ? seg.z1 : side === 'W' ? seg.x0 : seg.x1;
+  const outSign = side === 'N' || side === 'W' ? -1 : 1;
+
+  // Perimeter edges on extend/flood modes are open outflows (no inner bank wall across the mouth)
+  const touchesBox =
+    (side === 'N' && Math.abs(fixedM - box.z0) <= EPS)
+    || (side === 'S' && Math.abs(fixedM - box.z1) <= EPS)
+    || (side === 'W' && Math.abs(fixedM - box.x0) <= EPS)
+    || (side === 'E' && Math.abs(fixedM - box.x1) <= EPS);
+  if (touchesBox && outerMode !== 'enclose') return [];
+
+  const nCells = Math.max(1, Math.round((tEndM - tStartM) / WATER_MAP_CELL));
+  const out: Array<[number, number]> = [];
+  let runStartM: number | null = null;
+
+  for (let i = 0; i <= nCells; i++) {
+    const isSolid = i < nCells && (() => {
+      const midM = tStartM + (i + 0.5) * WATER_MAP_CELL;
+      const px = isHoriz ? midM : fixedM + outSign * 0.45;
+      const pz = isHoriz ? fixedM + outSign * 0.45 : midM;
+      // On outerMode === 'enclose', outside box IS exterior stone coping, so solid = true!
+      if (px < box.x0 - 0.02 || px > box.x1 + 0.02 || pz < box.z0 - 0.02 || pz > box.z1 + 0.02) {
+        return outerMode === 'enclose';
+      }
+      return !inInnerWater(innerSegs, px, pz);
+    })();
+
+    if (isSolid && runStartM === null) {
+      runStartM = tStartM + i * WATER_MAP_CELL;
+    } else if (!isSolid && runStartM !== null) {
+      const runEndM = tStartM + i * WATER_MAP_CELL;
+      out.push([M(runStartM), M(runEndM) - 1]);
+      runStartM = null;
+    }
+  }
+  return out;
+}
+
+/** Build sheer vertical dressed bluestone ashlar wall along Z (facing inwardDir: +1 east / -1 west). */
+function buildBluestoneWallZ(
+  box: MixedBoxFn,
+  wallX: number,
+  inwardDir: -1 | 1,
+  z0: number,
+  z1: number,
+  skipSpans: ReadonlyArray<readonly [number, number]> = [],
+  raisedLip = false,
+) {
+  const xBack = wallX - inwardDir * (raisedLip ? 4 : 2);
+  const xFace = wallX;
+  const xa = Math.min(xBack, xFace);
+  const xb = Math.max(xBack, xFace);
+
+  for (const [ra, rb] of subtractSpans(z0, z1, skipSpans)) {
+    if (rb < ra) continue;
+    box(xa, -15, ra, xb, -8, rb, MIX_PAL.sub);
+    box(xa, -7, ra, xb, -5, rb, MIX_PAL.wet);
+    box(xa, -4, ra, xb, -2, rb, MIX_PAL.stone);
+    box(xa, -1, ra, xb, -1, rb, MIX_PAL.coping);
+    box(xFace, -1, ra, xFace, -1, rb, MIX_PAL.copingL);
+    if (raisedLip) {
+      // Crisp 1-voxel raised exterior pond kerb (strictly orthogonal, y = 0 => 0.07 m, zero camera occlusion)
+      const lx0 = Math.min(xBack, wallX - inwardDir);
+      const lx1 = Math.max(xBack, wallX - inwardDir);
+      box(lx0, 0, ra, lx1, 0, rb, MIX_PAL.coping);
+      box(wallX - inwardDir, 0, ra, wallX - inwardDir, 0, rb, MIX_PAL.copingL);
+    }
+    box(xFace, -5, ra, xFace, -5, rb, MIX_PAL.wetDark);
+    box(xFace, -9, ra, xFace, -9, rb, MIX_PAL.sub);
+
+    const blockLen = 14;
+    for (let z = Math.ceil(ra / blockLen) * blockLen; z <= rb; z += blockLen) {
+      box(xa, -1, z, xb, -1, z, MIX_PAL.copingJoint);
+      if (raisedLip) box(xa, 0, z, xb, 0, z, MIX_PAL.copingJoint);
+      box(xFace, -4, z, xFace, -2, z, MIX_PAL.mortar);
+      if (((Math.floor(z / blockLen)) & 1) === 0 && z + 1 <= rb) {
+        box(xFace, -4, z + 1, xFace, -2, Math.min(rb, z + blockLen - 1), MIX_PAL.stoneAlt);
+      }
+    }
+    for (let z = Math.ceil((ra + 7) / blockLen) * blockLen - 7; z <= rb; z += blockLen) {
+      if (z >= ra) box(xFace, -7, z, xFace, -6, z, MIX_PAL.wetDark);
+    }
+  }
+}
+
+/** Build sheer vertical dressed bluestone ashlar wall along X (facing inwardDir: +1 south / -1 north). */
+function buildBluestoneWallX(
+  box: MixedBoxFn,
+  wallZ: number,
+  inwardDir: -1 | 1,
+  x0: number,
+  x1: number,
+  skipSpans: ReadonlyArray<readonly [number, number]> = [],
+  raisedLip = false,
+) {
+  const zBack = wallZ - inwardDir * (raisedLip ? 4 : 2);
+  const zFace = wallZ;
+  const za = Math.min(zBack, zFace);
+  const zb = Math.max(zBack, zFace);
+
+  for (const [ra, rb] of subtractSpans(x0, x1, skipSpans)) {
+    if (rb < ra) continue;
+    box(ra, -15, za, rb, -8, zb, MIX_PAL.sub);
+    box(ra, -7, za, rb, -5, zb, MIX_PAL.wet);
+    box(ra, -4, za, rb, -2, zb, MIX_PAL.stone);
+    box(ra, -1, za, rb, -1, zb, MIX_PAL.coping);
+    box(ra, -1, zFace, rb, -1, zFace, MIX_PAL.copingL);
+    if (raisedLip) {
+      const lz0 = Math.min(zBack, wallZ - inwardDir);
+      const lz1 = Math.max(zBack, wallZ - inwardDir);
+      box(ra, 0, lz0, rb, 0, lz1, MIX_PAL.coping);
+      box(ra, 0, wallZ - inwardDir, rb, 0, wallZ - inwardDir, MIX_PAL.copingL);
+    }
+    box(ra, -5, zFace, rb, -5, zFace, MIX_PAL.wetDark);
+    box(ra, -9, zFace, rb, -9, zFace, MIX_PAL.sub);
+
+    const blockLen = 14;
+    for (let x = Math.ceil(ra / blockLen) * blockLen; x <= rb; x += blockLen) {
+      box(x, -1, za, x, -1, zb, MIX_PAL.copingJoint);
+      if (raisedLip) box(x, 0, za, x, 0, zb, MIX_PAL.copingJoint);
+      box(x, -4, zFace, x, -2, zFace, MIX_PAL.mortar);
+      if (((Math.floor(x / blockLen)) & 1) === 0 && x + 1 <= rb) {
+        box(x + 1, -4, zFace, Math.min(rb, x + blockLen - 1), -2, zFace, MIX_PAL.stoneAlt);
+      }
+    }
+    for (let x = Math.ceil((ra + 7) / blockLen) * blockLen - 7; x <= rb; x += blockLen) {
+      if (x >= ra) box(x, -7, zFace, x, -6, zFace, MIX_PAL.wetDark);
+    }
+  }
+}
+
+/** Build two-tier stepped winter riverbank + timber wharf pilings + optional thin orthogonal bank-ice rim along Z. */
+function buildRiverBankZ(
+  box: MixedBoxFn,
+  wallX: number,
+  inwardDir: -1 | 1,
+  z0: number,
+  z1: number,
+  skipSpans: ReadonlyArray<readonly [number, number]>,
+  bankStyle: WaterBankStyle,
+  seed: number,
+  isNarrowBorder = false,
+) {
+  for (const [ra, rb] of subtractSpans(z0, z1, skipSpans)) {
+    if (rb < ra) continue;
+    // Solid subterranean bank backing behind dry lip
+    const b0 = Math.min(wallX - inwardDir * 3, wallX - inwardDir);
+    const b1 = Math.max(wallX - inwardDir * 3, wallX - inwardDir);
+    box(b0, -16, ra, b1, -2, rb, MIX_PAL.cut);
+    box(b0, -1, ra, b1, -1, rb, MIX_PAL.lipDamp);
+    box(wallX - inwardDir, -1, ra, wallX - inwardDir, -1, rb, MIX_PAL.lip);
+
+    // Tier 1: upper wet bank step right at lapping waterline (y = -4 = -0.21 m, 3 cells wide)
+    const s1a = Math.min(wallX, wallX + inwardDir * 2);
+    const s1b = Math.max(wallX, wallX + inwardDir * 2);
+    box(s1a, -16, ra, s1b, -5, rb, MIX_PAL.step1Side);
+    box(s1a, -4, ra, s1b, -4, rb, MIX_PAL.step1Top);
+
+    // Tier 2: lower submerged bank shelf (y = -7 = -0.42 m, 3 cells wide; omitted on narrow 1-cell border water)
+    if (!isNarrowBorder) {
+      const s2a = Math.min(wallX + inwardDir * 3, wallX + inwardDir * 5);
+      const s2b = Math.max(wallX + inwardDir * 3, wallX + inwardDir * 5);
+      box(s2a, -16, ra, s2b, -8, rb, MIX_PAL.step2Side);
+      box(s2a, -7, ra, s2b, -7, rb, MIX_PAL.step2Top);
+    }
+
+    // Timber wharf pilings tucked cleanly into Tier 1 every 24 voxels (~1.68 m)
+    const spanLen = rb - ra + 1;
+    if (spanLen >= 22) {
+      const px0 = Math.min(wallX, wallX + inwardDir);
+      const px1 = Math.max(wallX, wallX + inwardDir);
+      for (let z = ra + 8; z <= rb - 8; z += 24) {
+        box(px0, -16, z, px1, -4, z + 1, MIX_PAL.pileWet);
+        box(px0, -3, z, px1, -2, z + 1, MIX_PAL.pile);
+        box(px0, -1, z, px1, -1, z + 1, MIX_PAL.pileCap);
+      }
+    }
+
+    // Crisp orthogonal thin bank-hugging ice shelf (strictly attached to bank Tier 1, ZERO floating ice on water!)
+    if (bankStyle === 'ice' && spanLen >= 20) {
+      const ix0 = Math.min(wallX + inwardDir, wallX + inwardDir * 2);
+      const ix1 = Math.max(wallX + inwardDir, wallX + inwardDir * 2);
+      let z = ra + 5 + (Math.abs(seed + wallX) % 6);
+      while (z + 12 <= rb - 5) {
+        const len = 10 + (Math.abs(seed * 7 + z * 3) % 7); // 10..16 voxels = 0.70..1.12 m macro block
+        const ze = Math.min(rb - 4, z + len);
+        box(ix0, -4, z, ix1, -4, ze, MIX_PAL.iceRim);
+        box(wallX + inwardDir, -4, z + 1, wallX + inwardDir, -4, ze - 1, MIX_PAL.iceRimL);
+        z = ze + 14 + (Math.abs(seed + z) % 8);
+      }
+    }
+  }
+}
+
+/** Build two-tier stepped winter riverbank + timber wharf pilings + optional thin orthogonal bank-ice rim along X. */
+function buildRiverBankX(
+  box: MixedBoxFn,
+  wallZ: number,
+  inwardDir: -1 | 1,
+  x0: number,
+  x1: number,
+  skipSpans: ReadonlyArray<readonly [number, number]>,
+  bankStyle: WaterBankStyle,
+  seed: number,
+) {
+  for (const [ra, rb] of subtractSpans(x0, x1, skipSpans)) {
+    if (rb < ra) continue;
+    const b0 = Math.min(wallZ - inwardDir * 3, wallZ - inwardDir);
+    const b1 = Math.max(wallZ - inwardDir * 3, wallZ - inwardDir);
+    box(ra, -16, b0, rb, -2, b1, MIX_PAL.cut);
+    box(ra, -1, b0, rb, -1, b1, MIX_PAL.lipDamp);
+    box(ra, -1, wallZ - inwardDir, rb, -1, wallZ - inwardDir, MIX_PAL.lip);
+
+    const s1a = Math.min(wallZ, wallZ + inwardDir * 2);
+    const s1b = Math.max(wallZ, wallZ + inwardDir * 2);
+    box(ra, -16, s1a, rb, -5, s1b, MIX_PAL.step1Side);
+    box(ra, -4, s1a, rb, -4, s1b, MIX_PAL.step1Top);
+
+    const s2a = Math.min(wallZ + inwardDir * 3, wallZ + inwardDir * 5);
+    const s2b = Math.max(wallZ + inwardDir * 3, wallZ + inwardDir * 5);
+    box(ra, -16, s2a, rb, -8, s2b, MIX_PAL.step2Side);
+    box(ra, -7, s2a, rb, -7, s2b, MIX_PAL.step2Top);
+
+    const spanLen = rb - ra + 1;
+    if (spanLen >= 22) {
+      const pz0 = Math.min(wallZ, wallZ + inwardDir);
+      const pz1 = Math.max(wallZ, wallZ + inwardDir);
+      for (let x = ra + 8; x <= rb - 8; x += 24) {
+        box(x, -16, pz0, x + 1, -4, pz1, MIX_PAL.pileWet);
+        box(x, -3, pz0, x + 1, -2, pz1, MIX_PAL.pile);
+        box(x, -1, pz0, x + 1, -1, pz1, MIX_PAL.pileCap);
+      }
+    }
+
+    if (bankStyle === 'ice' && spanLen >= 20) {
+      const iz0 = Math.min(wallZ + inwardDir, wallZ + inwardDir * 2);
+      const iz1 = Math.max(wallZ + inwardDir, wallZ + inwardDir * 2);
+      let x = ra + 5 + (Math.abs(seed + wallZ) % 6);
+      while (x + 12 <= rb - 5) {
+        const len = 10 + (Math.abs(seed * 5 + x * 3) % 7);
+        const xe = Math.min(rb - 4, x + len);
+        box(x, -4, iz0, xe, -4, iz1, MIX_PAL.iceRim);
+        box(x + 1, -4, wallZ + inwardDir, xe - 1, -4, wallZ + inwardDir, MIX_PAL.iceRimL);
+        x = xe + 14 + (Math.abs(seed + x) % 8);
+      }
+    }
+  }
+}
+
+/** Orthogonal dressed bluestone corner quoin locking a sheer canal wall cleanly into a stepped riverbank (zero gap/overlap). */
+function buildJunctionQuoin(box: MixedBoxFn, cx: number, cz: number) {
+  box(cx - 2, -16, cz - 2, cx + 2, -8, cz + 2, MIX_PAL.sub);
+  box(cx - 2, -7, cz - 2, cx + 2, -5, cz + 2, MIX_PAL.wet);
+  box(cx - 2, -4, cz - 2, cx + 2, -2, cz + 2, MIX_PAL.stone);
+  box(cx - 2, -1, cz - 2, cx + 2, -1, cz + 2, MIX_PAL.copingL);
+}
+
+/** Low dressed stone abutment pier where an arena perimeter wall terminates at a river outflow. */
+function buildRiverWingPier(box: MixedBoxFn, cx: number, cz: number, topY: number) {
+  const h = Math.min(topY, 14);
+  box(cx - 3, -16, cz - 3, cx + 3, -5, cz + 3, MIX_PAL.wet);
+  box(cx - 3, -4, cz - 3, cx + 3, h - 2, cz + 3, MIX_PAL.stone);
+  box(cx - 4, h - 1, cz - 4, cx + 4, h, cz + 4, MIX_PAL.copingL);
+}
+
+/**
+ * Build banks, wall openings / exterior pond coping, junction corner quoins, deepened reef/stone stepping piers,
+ * bridge pilings, and mount the generalized mixed-kind natural water surface.
+ */
+export function buildMixedWaterBody(
+  c: Ctx,
+  box: MixedBoxFn,
+  sp: ShapePlan,
+  plan: ArenaPlan,
+  seed: number,
+): WaterBodyPlan | null {
+  if (!usesMixedWater(sp)) return null;
+  const spec = resolveWaterSpec(sp);
+  if (!spec || spec.customSurface) return null;
+  const body = analyzeWaterBody(sp, spec);
+  if (!body) return null;
+
+  const outerMode = body.outerMode ?? 'extend';
+  const bankStyle: WaterBankStyle = body.bankStyle ?? (body.kind === 'river' ? 'earth' : 'stone');
+  const wallH = M(plan.wallH ?? wallHOf(plan.style));
+  const bx = sp.box;
+  const innerSegs = body.segments.filter(s => !s.outer);
+  const exits = sp.fixed?.exits ?? [];
+
+  const nearExit = (side: 'left' | 'right' | 'back', coordM: number, pad = 1.65) =>
+    exits.some(ex => ex.side === side && Math.abs((side === 'back' ? ex.x : ex.z) - coordM) < pad);
+
+  // 1) Cut earthHole over all inner segments (and Xiapi flood apron already calls earthHole(-70..70) in xpFloor)
+  for (const s of innerSegs) {
+    c.earthHole?.(s.x0 - 0.3, s.z0 - 0.3, s.x1 + 0.3, s.z1 + 0.3);
+  }
+  if (outerMode === 'flood' || spec.outerFlood) {
+    c.earthHole?.(-70, -70, 70, 70);
+  }
+
+  // 2) Clear perimeter walls & BK stone collar along open water mouths (extend & flood modes)
+  //    Strictly respect adjacent exits (e.g. xp_ferry east exit at r02,c22 right below NE bay r00..01)!
+  const bkClearCells = Math.ceil(2.6 / CELL); // clears the 2.15 m xp_lane BK stone collar cleanly
+  if (outerMode !== 'enclose') {
+    for (const op of body.wallOpenings) {
+      const a0 = M(op.a0), a1 = M(op.a1) - 1;
+      const cc = M(op.coord);
+      if (op.side === 'N') {
+        const xMin = nearExit('back', op.a0, 1.8) ? a0 + 2 : a0;
+        const xMax = nearExit('back', op.a1, 1.8) ? a1 - 2 : a1;
+        box(xMin, -16, cc - bkClearCells, xMax, wallH + 16, cc + 2, null);
+        box(xMin, -16, cc - bkClearCells, xMax, -16, cc, MIX_PAL.bed);
+        if (outerMode === 'extend') {
+          if (op.a0 > bx.x0 + EPS && !nearExit('back', op.a0, 1.8)) buildRiverWingPier(box, a0 - 3, cc - 3, wallH);
+          if (op.a1 < bx.x1 - EPS && !nearExit('back', op.a1, 1.8)) buildRiverWingPier(box, a1 + 3, cc - 3, wallH);
+        }
+      } else if (op.side === 'S') {
+        box(a0, -16, cc - 2, a1, wallH + 16, cc + bkClearCells, null);
+        box(a0, -16, cc, a1, -16, cc + bkClearCells, MIX_PAL.bed);
+        if (outerMode === 'extend') {
+          if (op.a0 > bx.x0 + EPS) buildRiverWingPier(box, a0 - 3, cc + 3, 10);
+          if (op.a1 < bx.x1 - EPS) buildRiverWingPier(box, a1 + 3, cc + 3, 10);
+        }
+      } else if (op.side === 'W') {
+        const zMin = nearExit('left', op.a0, 1.8) ? a0 + 2 : a0;
+        const zMax = nearExit('left', op.a1, 1.8) ? a1 - 2 : a1;
+        box(cc - bkClearCells, -16, zMin, cc + 2, wallH + 16, zMax, null);
+        box(cc - bkClearCells, -16, zMin, cc, -16, zMax, MIX_PAL.bed);
+      } else if (op.side === 'E') {
+        const zMin = nearExit('right', op.a0, 1.8) ? a0 + 2 : a0;
+        const zMax = nearExit('right', op.a1, 1.8) ? a1 - 2 : a1;
+        box(cc - 2, -16, zMin, cc + bkClearCells, wallH + 16, zMax, null);
+        box(cc, -16, zMin, cc + bkClearCells, -16, zMax, MIX_PAL.bed);
+        if (outerMode === 'extend') {
+          if (op.a0 > bx.z0 + EPS && !nearExit('right', op.a0, 1.8)) buildRiverWingPier(box, cc + 3, a0 - 3, 12);
+          if (op.a1 < bx.z1 - EPS && !nearExit('right', op.a1, 1.8)) buildRiverWingPier(box, cc + 3, a1 + 3, 12);
+        }
+      }
+    }
+  }
+
+  // 3) Carve deep interior water basins (preserving overhead bridge decks at y = -2..0!)
+  for (const s of innerSegs) {
+    const X0 = M(s.x0), X1 = M(s.x1) - 1;
+    const Z0 = M(s.z0), Z1 = M(s.z1) - 1;
+    box(X0, -15, Z0, X1, -3, Z1, null);
+    box(X0, -16, Z0, X1, -16, Z1, MIX_PAL.bed);
+
+    // Clear y = -2..-1 everywhere except beneath overhead fixed bridge decks
+    const segBridges = body.bridges.filter(br => br.x1 > s.x0 + 0.05 && br.x0 < s.x1 - 0.05 && br.z1 > s.z0 + 0.05 && br.z0 < s.z1 - 0.05);
+    if (!segBridges.length) {
+      box(X0, -2, Z0, X1, -1, Z1, null);
+    } else {
+      // Clear cell-by-cell outside bridge footprints so both E-W and N-S bridges stay 100% intact
+      for (let x = X0; x <= X1; x++) {
+        for (let z = Z0; z <= Z1; z++) {
+          const wx = (x + 0.5) * CELL;
+          const wz = (z + 0.5) * CELL;
+          const underBridge = segBridges.some(br => wx >= br.x0 - CELL && wx <= br.x1 + CELL && wz >= br.z0 - CELL && wz <= br.z1 + CELL);
+          if (!underBridge) {
+            c.w.set(x, -2, z, null);
+            c.w.set(x, -1, z, null);
+          }
+        }
+      }
+    }
+  }
+
+  // 4) Build kind-specific banks along every solid edge of every inner segment:
+  //    - 'canal' -> sheer vertical dressed bluestone masonry (青石驳岸)
+  //    - 'pond'  -> crisp dressed bluestone pond coping (青石池沿), enclosing perimeter edges cleanly outside arena
+  //    - 'river' -> two-tier stepped winter riverbank + timber wharf pilings + optional thin orthogonal bank-ice rim
+  const junctionCorners: Array<[number, number]> = [];
+  for (const s of innerSegs) {
+    const segKind: WaterKind = s.kind ?? body.kind;
+    const X0 = M(s.x0), X1 = M(s.x1) - 1;
+    const Z0 = M(s.z0), Z1 = M(s.z1) - 1;
+    const isNarrow = (s.x1 - s.x0) < WATER_MAP_CELL * 1.4 || (s.z1 - s.z0) < WATER_MAP_CELL * 1.4;
+
+    const bridgeSkipZ = (edgeX: number): Array<[number, number]> =>
+      body.bridges
+        .filter(br => Math.abs(br.x0 - edgeX) < 0.35 || Math.abs(br.x1 - edgeX) < 0.35 || (br.x0 < edgeX && br.x1 > edgeX))
+        .map(br => [M(br.z0) - 1, M(br.z1)]);
+    const bridgeSkipX = (edgeZ: number): Array<[number, number]> =>
+      body.bridges
+        .filter(br => Math.abs(br.z0 - edgeZ) < 0.35 || Math.abs(br.z1 - edgeZ) < 0.35 || (br.z0 < edgeZ && br.z1 > edgeZ))
+        .map(br => [M(br.x0) - 1, M(br.x1)]);
+
+    // Also pull river steps back 3 voxels right where a canal meets a river corner so quoins lock cleanly!
+    const canalCornerSkipsZ = (edgeX: number): Array<[number, number]> => {
+      if (segKind !== 'river') return [];
+      const skips: Array<[number, number]> = [];
+      for (const o of innerSegs) {
+        if ((o.kind ?? body.kind) !== 'canal') continue;
+        if (Math.abs(o.x1 - edgeX) < EPS || Math.abs(o.x0 - edgeX) < EPS) {
+          skips.push([M(o.z0) - 3, M(o.z0) + 1], [M(o.z1) - 2, M(o.z1) + 2]);
+          junctionCorners.push([M(edgeX), M(o.z0)], [M(edgeX), M(o.z1) - 1]);
+        }
+      }
+      return skips;
+    };
+    const canalCornerSkipsX = (edgeZ: number): Array<[number, number]> => {
+      if (segKind !== 'river') return [];
+      const skips: Array<[number, number]> = [];
+      for (const o of innerSegs) {
+        if ((o.kind ?? body.kind) !== 'canal') continue;
+        if (Math.abs(o.z1 - edgeZ) < EPS || Math.abs(o.z0 - edgeZ) < EPS) {
+          skips.push([M(o.x0) - 3, M(o.x0) + 1], [M(o.x1) - 2, M(o.x1) + 2]);
+          junctionCorners.push([M(o.x0), M(edgeZ)], [M(o.x1) - 1, M(edgeZ)]);
+        }
+      }
+      return skips;
+    };
+
+    const drawSide = (side: 'N' | 'S' | 'W' | 'E') => {
+      const runs = findSolidEdgeRuns(s, side, innerSegs, bx, outerMode);
+      if (!runs.length) return;
+      const isOuterEnclose =
+        (side === 'N' && !!s.encloseN)
+        || (side === 'S' && !!s.encloseS)
+        || (side === 'W' && !!s.encloseW)
+        || (side === 'E' && !!s.encloseE);
+
+      for (const [r0, r1] of runs) {
+        if (side === 'W' || side === 'E') {
+          const edgeM = side === 'W' ? s.x0 : s.x1;
+          const wallX = side === 'W' ? X0 : X1;
+          const inDir: -1 | 1 = side === 'W' ? 1 : -1;
+          const bSkips = bridgeSkipZ(edgeM);
+          const allSkips = [...bSkips, ...canalCornerSkipsZ(edgeM)];
+          if (segKind === 'canal' || segKind === 'pond') {
+            // Place canal/pond wall flush outside water edge (so 2-cell canals keep full clear width!)
+            const faceX = wallX - inDir;
+            buildBluestoneWallZ(box, faceX, inDir, r0, r1, bSkips, isOuterEnclose);
+            for (const [bza, bzb] of bSkips) {
+              const a = Math.max(r0, bza), b = Math.min(r1, bzb);
+              if (b >= a) box(Math.min(faceX, faceX - inDir * 2), -15, a, Math.max(faceX, faceX - inDir * 2), -3, b, MIX_PAL.wet);
+            }
+          } else {
+            buildRiverBankZ(box, wallX, inDir, r0, r1, allSkips, bankStyle, seed, isNarrow);
+            for (const [bza, bzb] of bSkips) {
+              const a = Math.max(r0, bza), b = Math.min(r1, bzb);
+              if (b >= a) box(Math.min(wallX, wallX - inDir * 2), -15, a, Math.max(wallX, wallX - inDir * 2), -3, b, MIX_PAL.cut);
+            }
+          }
+        } else {
+          const edgeM = side === 'N' ? s.z0 : s.z1;
+          const wallZ = side === 'N' ? Z0 : Z1;
+          const inDir: -1 | 1 = side === 'N' ? 1 : -1;
+          const bSkips = bridgeSkipX(edgeM);
+          const allSkips = [...bSkips, ...canalCornerSkipsX(edgeM)];
+          if (segKind === 'canal' || segKind === 'pond') {
+            const faceZ = wallZ - inDir;
+            buildBluestoneWallX(box, faceZ, inDir, r0, r1, bSkips, isOuterEnclose);
+            for (const [bxa, bxb] of bSkips) {
+              const a = Math.max(r0, bxa), b = Math.min(r1, bxb);
+              if (b >= a) box(a, -15, Math.min(faceZ, faceZ - inDir * 2), b, -3, Math.max(faceZ, faceZ - inDir * 2), MIX_PAL.wet);
+            }
+          } else {
+            buildRiverBankX(box, wallZ, inDir, r0, r1, allSkips, bankStyle, seed);
+            for (const [bxa, bxb] of bSkips) {
+              const a = Math.max(r0, bxa), b = Math.min(r1, bxb);
+              if (b >= a) box(a, -15, Math.min(wallZ, wallZ - inDir * 2), b, -3, Math.max(wallZ, wallZ - inDir * 2), MIX_PAL.cut);
+            }
+          }
+        }
+      }
+    };
+
+    drawSide('N');
+    drawSide('S');
+    drawSide('W');
+    drawSide('E');
+
+    // For enclosed exterior pond corners (e.g. yard_3 NE & SE corners), close the exterior corner cleanly!
+    if (outerMode === 'enclose') {
+      const extRim = 5;
+      if (s.encloseN && s.encloseE) {
+        box(X1 + 1, -16, Z0 - extRim, X1 + extRim, -1, Z0 - 1, MIX_PAL.stone);
+        box(X1 + 1, -1, Z0 - extRim, X1 + extRim, 0, Z0 - 1, MIX_PAL.copingL);
+      }
+      if (s.encloseS && s.encloseE) {
+        box(X1 + 1, -16, Z1 + 1, X1 + extRim, -1, Z1 + extRim, MIX_PAL.stone);
+        box(X1 + 1, -1, Z1 + 1, X1 + extRim, 0, Z1 + extRim, MIX_PAL.copingL);
+        // Solid dry stone courtyard terrace outside SE pond south rim so it's never sliced off by arena edge!
+        box(X0 - 4, -15, Z1 + 1, X1 + extRim + 8, -2, Z1 + 18, MIX_PAL.stone);
+        box(X0 - 4, -1, Z1 + 1, X1 + extRim + 8, -1, Z1 + 18, MIX_PAL.coping);
+        // Re-stamp crisp outer coping lip at y = 0 along south & east edges of SE pond
+        box(X0 - 1, 0, Z1 + 2, X1 + extRim, 0, Z1 + extRim, MIX_PAL.coping);
+        box(X0 - 1, 0, Z1 + 2, X1 + 2, 0, Z1 + 2, MIX_PAL.copingL);
+      }
+      if (s.encloseN && s.encloseW) {
+        box(X0 - extRim, -16, Z0 - extRim, X0 - 1, -1, Z0 - 1, MIX_PAL.stone);
+        box(X0 - extRim, -1, Z0 - extRim, X0 - 1, 0, Z0 - 1, MIX_PAL.copingL);
+      }
+      if (s.encloseS && s.encloseW) {
+        box(X0 - extRim, -16, Z1 + 1, X0 - 1, -1, Z1 + extRim, MIX_PAL.stone);
+        box(X0 - extRim, -1, Z1 + 1, X0 - 1, 0, Z1 + extRim, MIX_PAL.copingL);
+      }
+    }
+  }
+
+  // 4b) Lock every canal-to-river corner junction with an orthogonal dressed bluestone corner quoin (zero gaps/floating voxels)
+  for (const [qx, qz] of junctionCorners) {
+    buildJunctionQuoin(box, qx, qz);
+  }
+
+  // 5) Extended outer riverbanks for `outer: 'extend'` (e.g. xp_ferry N / E / S outflow banks framing the river!)
+  if (outerMode === 'extend') {
+    const fp = plot(c.w);
+    const addOuterMass = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, side: number, topCol: number) => {
+      if (x1 < x0 || y1 < y0 || z1 < z0) return;
+      fp.masses.push({ x0, x1, y0, y1, z0, z1, cx: 0, cz: 0, top: topCol, side, low: tone(side, 0.78), band: 0 });
+    };
+    const VOX_EXT_CELLS = Math.round(12.0 / CELL);
+    const FAR_EXT_CELLS = Math.round(38.0 / CELL);
+    for (const op of body.wallOpenings) {
+      const a0 = M(op.a0), a1 = M(op.a1) - 1;
+      const cc = M(op.coord);
+      if (op.side === 'N') {
+        const zNear = cc - VOX_EXT_CELLS;
+        const zFar = cc - FAR_EXT_CELLS;
+        // Clear outer river channel cleanly for first 12 m
+        box(a0 + 1, -15, zNear, a1 - 1, 48, cc - 1, null);
+        box(a0 + 1, -16, zNear, a1 - 1, -16, cc - 1, MIX_PAL.bed);
+        // West bank continuing north out of the arena (if dry land sits west of op.a0)
+        if (op.a0 > bx.x0 + EPS) {
+          box(a0 - 24, -1, zNear, a0 - 1, -1, cc - 1, MIX_PAL.lip);
+          buildRiverBankZ(box, a0, 1, zNear, cc - 1, [], bankStyle, seed + 11);
+          addOuterMass(a0 - 22, -14, zFar, a0 - 1, -1, zNear - 1, MIX_PAL.cut, MIX_PAL.lipDamp);
+          addOuterMass(a0, -14, zFar, a0 + 3, -4, zNear - 1, MIX_PAL.step1Side, MIX_PAL.step1Top);
+        }
+      } else if (op.side === 'S') {
+        const zNear = cc + VOX_EXT_CELLS;
+        const zFar = cc + FAR_EXT_CELLS;
+        box(a0 + 1, -15, cc + 1, a1 - 1, 48, zNear, null);
+        box(a0 + 1, -16, cc + 1, a1 - 1, -16, zNear, MIX_PAL.bed);
+        if (op.a0 > bx.x0 + EPS) {
+          box(a0 - 20, -1, cc + 1, a0 - 1, -1, zNear, MIX_PAL.lip);
+          buildRiverBankZ(box, a0, 1, cc + 1, zNear, [], bankStyle, seed + 23);
+          addOuterMass(a0 - 18, -14, zNear + 1, a0 - 1, -1, zFar, MIX_PAL.cut, MIX_PAL.lipDamp);
+          addOuterMass(a0, -14, zNear + 1, a0 + 3, -4, zFar, MIX_PAL.step1Side, MIX_PAL.step1Top);
+        }
+        if (op.a1 < bx.x1 - EPS) {
+          box(a1 + 1, -1, cc + 1, a1 + 20, -1, zNear, MIX_PAL.lip);
+          buildRiverBankZ(box, a1, -1, cc + 1, zNear, [], bankStyle, seed + 37);
+          addOuterMass(a1 + 1, -14, zNear + 1, a1 + 18, -1, zFar, MIX_PAL.cut, MIX_PAL.lipDamp);
+          addOuterMass(a1 - 3, -14, zNear + 1, a1, -4, zFar, MIX_PAL.step1Side, MIX_PAL.step1Top);
+        }
+      } else if (op.side === 'E') {
+        const xNear = cc + VOX_EXT_CELLS;
+        box(cc + 1, -15, a0 + 1, xNear, 48, a1 - 1, null);
+        box(cc + 1, -16, a0 + 1, xNear, -16, a1 - 1, MIX_PAL.bed);
+      }
+    }
+  }
+
+  // 6) Stepping stones (`:`) as river reefs / timber-bound stone piers + deepened bridge pilings -> shader wake obstacles!
+  const obstacles: RiverObstacle[] = [];
+  for (const st of body.stones) {
+    const cx = (st.x0 + st.x1) * 0.5;
+    const cz = (st.z0 + st.z1) * 0.5;
+    const cxV = Math.round(M(cx)), czV = Math.round(M(cz));
+    const h = 10; // exact 1.40 m × 1.40 m pier footprint matching shapeBuild steppingStone
+    // Deep river reef / timber-bound stone pier rising from opaque dark bed (-16) to walkable y = 0
+    box(cxV - h + 1, -16, czV - h, cxV + h - 1, -8, czV + h, MIX_PAL.sub);
+    box(cxV - h, -16, czV - h + 1, cxV + h, -8, czV + h - 1, MIX_PAL.sub);
+    box(cxV - h + 1, -7, czV - h, cxV + h - 1, -4, czV + h, MIX_PAL.reefWet);
+    box(cxV - h, -7, czV - h + 1, cxV + h, -4, czV + h - 1, MIX_PAL.reefWet);
+    box(cxV - h + 1, -3, czV - h, cxV + h - 1, -1, czV + h, MIX_PAL.reefSide);
+    box(cxV - h, -3, czV - h + 1, cxV + h, -1, czV + h - 1, MIX_PAL.reefSide);
+    // Crisp walkable dressed stone top slab (y = 0)
+    box(cxV - h + 2, 0, czV - h + 2, cxV + h - 2, 0, czV + h - 2, MIX_PAL.reefTop);
+    box(cxV - h + 2, 0, czV - h + 2, cxV + h - 2, 0, czV - h + 2, MIX_PAL.reefTopL);
+    // Four sturdy wet timber reef corner fender-posts (clearly reads as river pier/reef, never obstructs standing!)
+    for (const dx of [-h, h - 1]) {
+      for (const dz of [-h, h - 1]) {
+        box(cxV + dx, -16, czV + dz, cxV + dx + 1, -1, czV + dz + 1, MIX_PAL.pile);
+        box(cxV + dx, -8, czV + dz, cxV + dx + 1, -4, czV + dz + 1, MIX_PAL.pileWet);
+      }
+    }
+    obstacles.push({ x: cx, z: cz, radius: 0.72, kind: 'pile' });
+  }
+
+  for (const b of body.bridges) {
+    const bw = b.x1 - b.x0, bd = b.z1 - b.z0;
+    const alongX = bw >= bd;
+    if (alongX) {
+      const pxL = b.x0 + bw * 0.28;
+      const pxR = b.x1 - bw * 0.28;
+      const bzMid = (b.z0 + b.z1) * 0.5;
+      for (const px of [pxL, pxR]) {
+        const P = M(px), Z = M(bzMid);
+        box(P - 1, -16, Z - 2, P + 1, -3, Z + 2, MIX_PAL.pile);
+        box(P - 1, -8, Z - 2, P + 1, -4, Z + 2, MIX_PAL.pileWet);
+        obstacles.push({ x: px, z: bzMid, radius: 0.30, kind: 'pile' });
+      }
+    } else {
+      const pzN = b.z0 + bd * 0.28;
+      const pzS = b.z1 - bd * 0.28;
+      const bxMid = (b.x0 + b.x1) * 0.5;
+      for (const pz of [pzN, pzS]) {
+        const X = M(bxMid), P = M(pz);
+        box(X - 2, -16, P - 1, X + 2, -3, P + 1, MIX_PAL.pile);
+        box(X - 2, -8, P - 1, X + 2, -4, P + 1, MIX_PAL.pileWet);
+        obstacles.push({ x: bxMid, z: pz, radius: 0.30, kind: 'pile' });
+      }
+    }
+  }
+
+  // 7) Mount unified generalized natural water surface (1 single draw call, pure JSON stageEffect for WeChat/Steam pre-bake!)
+  const fieldPadM = 14.0;
+  const fieldBounds: Rect = {
+    x0: Math.max(body.bounds.x0, bx.x0 - fieldPadM),
+    x1: Math.min(body.bounds.x1, bx.x1 + fieldPadM),
+    z0: Math.max(body.bounds.z0, bx.z0 - fieldPadM),
+    z1: Math.min(body.bounds.z1, bx.z1 + fieldPadM),
+  };
+
+  const surfaceInput: NaturalWaterBodyInput = {
+    kind: body.kind,
+    segments: body.segments,
+    bounds: body.bounds,
+    fieldBounds,
+    waterY: body.waterY,
+    flowSpeed: body.flowSpeed,
+    preset: body.preset,
+    obstacles: obstacles.slice(0, 16),
+    bridges: body.bridges.slice(0, 8),
+    mixedKind: Boolean(body.mixedKind),
+    coldTint: true,
+    name: body.mixedKind ? 'naturalMixedWaterSurface' : `natural_${body.kind}_Surface`,
+  };
+
+  const handle = createNaturalWaterBody(surfaceInput);
+  handle.mesh.userData.stageEffect = ['naturalWaterBody', surfaceInput satisfies SerializedNaturalWaterBody];
+  c.add(handle.mesh);
+
+  return body;
+}
+
+/**
+ * Post-infill & post-far cleanup for mixed-water / Xiapi natural water rooms:
+ * removes any far-ring flora masses (e.g. farHouse prisms) or stray wall voxels blocking river/canal outflow corridors.
+ */
+export function postFarMixedWater(c: Ctx, sp: ShapePlan | null | undefined, plan: ArenaPlan | undefined): void {
+  if (!sp || !plan || !usesMixedWater(sp)) return;
+  const spec = resolveWaterSpec(sp);
+  if (!spec || spec.customSurface) return;
+  const body = analyzeWaterBody(sp, spec);
+  if (!body || !body.wallOpenings.length) return;
+
+  const box: MixedBoxFn = (x0, y0, z0, x1, y1, z1, col) => c.w.box(x0, y0, z0, x1, y1, z1, col);
+  const bx = sp.box;
+  const exits = sp.fixed?.exits ?? [];
+  const nearExit = (side: 'left' | 'right' | 'back', coordM: number, pad = 1.8) =>
+    exits.some(ex => ex.side === side && Math.abs((side === 'back' ? ex.x : ex.z) - coordM) < pad);
+
+  const clearRectsM: Rect[] = [];
+  const extM = body.outerMode === 'extend' ? 26.0 : 18.0;
+  for (const op of body.wallOpenings) {
+    if (op.side === 'N') {
+      const x0 = op.a0 + (nearExit('back', op.a0) ? 0.4 : -0.6);
+      const x1 = op.a1 - (nearExit('back', op.a1) ? 0.4 : -0.6);
+      clearRectsM.push({ x0, x1, z0: op.coord - extM, z1: op.coord + 0.1 });
+    } else if (op.side === 'S') {
+      clearRectsM.push({ x0: op.a0 - 0.6, x1: op.a1 + 0.6, z0: op.coord - 0.1, z1: op.coord + extM });
+    } else if (op.side === 'W') {
+      const z0 = op.a0 + (nearExit('left', op.a0) ? 0.4 : -0.4);
+      const z1 = op.a1 - (nearExit('left', op.a1) ? 0.4 : -0.4);
+      clearRectsM.push({ x0: op.coord - extM, x1: op.coord + 0.1, z0, z1 });
+    } else if (op.side === 'E') {
+      const z0 = op.a0 + (nearExit('right', op.a0) ? 0.4 : -0.4);
+      const z1 = op.a1 - (nearExit('right', op.a1) ? 0.4 : -0.4);
+      clearRectsM.push({ x0: op.coord - 0.1, x1: op.coord + extM, z0, z1 });
+    }
+  }
+
+  // 1) Remove any far-ring flora masses (e.g. farHouse blocks) sitting inside open river/canal outflow corridors
+  //    (keep the very distant horizon city wall beyond 26 m untouched!)
+  const fp = plot(c.w);
+  if (fp.masses.length && clearRectsM.length) {
+    fp.masses = fp.masses.filter(m => {
+      const mx0 = m.x0 * CELL, mx1 = (m.x1 + 1) * CELL;
+      const mz0 = m.z0 * CELL, mz1 = (m.z1 + 1) * CELL;
+      // Preserve our own low riverbank continuation masses (y1 <= -1)
+      if (m.y1 <= -1) return true;
+      // Preserve distant city wall / towers (height >= 50 cells = 3.5 m & far north)
+      if (mz1 < bx.z0 - 22.0 && (mx1 - mx0) > 40.0) return true;
+      for (const r of clearRectsM) {
+        if (mx1 > r.x0 && mx0 < r.x1 && mz1 > r.z0 && mz0 < r.z1) return false;
+      }
+      return true;
+    });
+  }
+
+  // 2) Clear any stray voxels placed by infill/far inside open river/canal outflow mouths (first 12 m outside walls)
+  const vExt = 12.0;
+  for (const op of body.wallOpenings) {
+    const a0 = M(op.a0), a1 = M(op.a1) - 1;
+    const cc = M(op.coord);
+    const vLen = Math.round(vExt / CELL);
+    if (op.side === 'N') {
+      const xMin = nearExit('back', op.a0) ? a0 + 2 : a0 + 1;
+      const xMax = nearExit('back', op.a1) ? a1 - 2 : a1 - 1;
+      box(xMin, -15, cc - vLen, xMax, 60, cc - 1, null);
+    } else if (op.side === 'S') {
+      box(a0 + 1, -15, cc + 1, a1 - 1, 60, cc + vLen, null);
+    } else if (op.side === 'W') {
+      const zMin = nearExit('left', op.a0) ? a0 + 2 : a0 + 1;
+      const zMax = nearExit('left', op.a1) ? a1 - 2 : a1 - 1;
+      box(cc - vLen, -15, zMin, cc - 1, 60, zMax, null);
+    } else if (op.side === 'E') {
+      const zMin = nearExit('right', op.a0) ? a0 + 2 : a0 + 1;
+      const zMax = nearExit('right', op.a1) ? a1 - 2 : a1 - 1;
+      box(cc + 1, -15, zMin, cc + vLen, 60, zMax, null);
+    }
+  }
+}

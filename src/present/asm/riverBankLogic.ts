@@ -6,6 +6,7 @@ import {
   CANAL_WATER_Y,
   POND_WATER_Y,
   analyzeWaterBody,
+  resolveZoneWaterY,
   type WaterKind,
   type WaterSpec,
 } from './waterBodyLogic';
@@ -121,21 +122,40 @@ export function usesNewRiverBank(sp?: ShapePlan | null): boolean {
   return effectiveWaterLook(sp) !== 'old';
 }
 
-/** True when this room uses the W1 east-west natural river bank builder (earth steps, reeds, rocks). */
-export function usesNaturalRiver(sp?: ShapePlan | null): boolean {
-  return effectiveWaterKind(sp) === 'river';
+/** True when this spec uses the generalized W4 multi-kind / Xiapi water builder (waterMixedBank.ts). */
+export function isEnhancedWaterSpec(spec: WaterSpec | null | undefined): boolean {
+  if (!spec || spec.customSurface) return false;
+  return Boolean(spec.zones?.length || spec.outer || spec.bankStyle || spec.outerFlood || (spec.kind === 'river' && spec.flow));
 }
 
-/** True when this room uses the W3 generalized canal/pond builder (straight bluestone masonry banks). */
+/** True when this room uses the W1 east-west natural river bank builder (earth steps, reeds, rocks — hj_broken_bridge & pro_bridge). */
+export function usesNaturalRiver(sp?: ShapePlan | null): boolean {
+  if (effectiveWaterKind(sp) !== 'river') return false;
+  const spec = resolveWaterSpec(sp);
+  return !isEnhancedWaterSpec(spec);
+}
+
+/** True when this room uses the W3 generalized single-kind canal/pond builder (hj_mill & ly_canal). */
 export function usesNaturalCanal(sp?: ShapePlan | null): boolean {
   const k = effectiveWaterKind(sp);
-  return k === 'canal' || k === 'pond';
+  if (k !== 'canal' && k !== 'pond') return false;
+  const spec = resolveWaterSpec(sp);
+  return !isEnhancedWaterSpec(spec);
+}
+
+/** True when this room uses the W4 multi-kind / Xiapi water builder (xp_ferry, islands, yard_3, etc.). */
+export function usesMixedWater(sp?: ShapePlan | null): boolean {
+  if (effectiveWaterLook(sp) !== 'natural') return false;
+  return isEnhancedWaterSpec(resolveWaterSpec(sp));
 }
 
 /** Single source of truth for water surface elevation (m) at world (x, z). */
-export function waterLevelAt(sp: ShapePlan | null | undefined, _x?: number, _z?: number): number {
+export function waterLevelAt(sp: ShapePlan | null | undefined, x?: number, z?: number): number {
   const spec = resolveWaterSpec(sp);
   if (!spec || effectiveWaterLook(sp) === 'old') return OLD_WATER_Y;
+  if (spec.zones?.length && x != null && z != null) {
+    return resolveZoneWaterY(sp, spec, x, z);
+  }
   if (spec.level != null) return spec.level;
   if (spec.kind === 'canal') return CANAL_WATER_Y;
   if (spec.kind === 'pond') return POND_WATER_Y;
@@ -247,28 +267,41 @@ export function naturalRiverHorizonInner(sp: ShapePlan | null | undefined): Rect
       z1: sp.box.z1 + 6.0,
     };
   }
-  if (!sp || !usesNaturalCanal(sp)) return undefined;
+  if (!sp || (!usesNaturalCanal(sp) && !usesMixedWater(sp))) return undefined;
   const spec = resolveWaterSpec(sp);
   if (!spec || spec.customSurface) return undefined;
   const body = analyzeWaterBody(sp, spec);
   if (!body || !body.wallOpenings.length) return undefined;
+  // Clamp horizon inner pushback for broad flood aprons so farHorizon still frames the skyline cleanly
+  const maxReach = 34.0;
   return {
-    x0: Math.min(sp.box.x0 - 6.0, body.bounds.x0 - 4.0),
-    x1: Math.max(sp.box.x1 + 6.0, body.bounds.x1 + 4.0),
-    z0: Math.min(sp.box.z0 - 8.0, body.bounds.z0 - 4.0),
-    z1: Math.max(sp.box.z1 + 6.0, body.bounds.z1 + 4.0),
+    x0: Math.max(sp.box.x0 - maxReach, Math.min(sp.box.x0 - 6.0, body.bounds.x0 - 4.0)),
+    x1: Math.min(sp.box.x1 + maxReach, Math.max(sp.box.x1 + 6.0, body.bounds.x1 + 4.0)),
+    z0: Math.max(sp.box.z0 - maxReach, Math.min(sp.box.z0 - 8.0, body.bounds.z0 - 4.0)),
+    z1: Math.min(sp.box.z1 + maxReach, Math.max(sp.box.z1 + 6.0, body.bounds.z1 + 4.0)),
   };
 }
 
-/** World-space outer water clearance rectangles (for skipping outer props/buildings overlapping extended canals). */
+/** World-space outer water clearance rectangles (for skipping outer props/buildings overlapping extended canals/rivers). */
 export function naturalWaterClearRects(sp: ShapePlan | null | undefined, bankPad = 2.0): Rect[] {
   const r = naturalRiverClearRect(sp, bankPad);
   if (r) return [r];
-  if (!sp || !usesNaturalCanal(sp)) return [];
+  if (!sp || (!usesNaturalCanal(sp) && !usesMixedWater(sp))) return [];
   const spec = resolveWaterSpec(sp);
   if (!spec || spec.customSurface) return [];
   const body = analyzeWaterBody(sp, spec);
   if (!body) return [];
+  if (usesMixedWater(sp)) {
+    const ext = 26.0;
+    const out: Rect[] = [];
+    for (const op of body.wallOpenings) {
+      if (op.side === 'N') out.push({ x0: op.a0 - bankPad, x1: op.a1 + bankPad, z0: op.coord - ext, z1: op.coord + 0.5 });
+      else if (op.side === 'S') out.push({ x0: op.a0 - bankPad, x1: op.a1 + bankPad, z0: op.coord - 0.5, z1: op.coord + ext });
+      else if (op.side === 'W') out.push({ x0: op.coord - ext, x1: op.coord + 0.5, z0: op.a0 - bankPad, z1: op.a1 + bankPad });
+      else if (op.side === 'E') out.push({ x0: op.coord - 0.5, x1: op.coord + ext, z0: op.a0 - bankPad, z1: op.a1 + bankPad });
+    }
+    return out;
+  }
   return body.segments
     .filter(s => s.outer)
     .map(s => ({
