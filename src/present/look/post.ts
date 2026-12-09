@@ -541,15 +541,15 @@ ${HEARD_GLSL_MAIN}
   col = mix(col, uFlashCol, uFlash);
   col = toSRGB(clamp(col, 0.0, 1.0));
   if (uImpact > 1.5) {
-    // High-contrast silhouette impact frame (crisp white backdrop + ink-black figures + bold vermilion-gold slash — ZERO milky fog!)
-    float slashCore = step(2.05, hdrPeakPre);
-    float slashEdge = max(step(1.55, hdrPeakPre), step(1.22, hdrPeakPre) * step(c0s.b * 1.12, c0s.r));
+    // High-contrast silhouette impact frame (pure crisp white backdrop + ink-black figures + blazing crimson-gold horizontal slash — ZERO grey fog!)
+    float slashCore = step(2.8, hdrPeakPre);
+    float slashEdge = step(1.9, hdrPeakPre);
     if (slashEdge > 0.5) {
-      col = slashCore > 0.5 ? vec3(1.0, 0.96, 0.78) : vec3(0.92, 0.16, 0.10);
-    } else if (d0 < 16.5) {
+      col = slashCore > 0.5 ? vec3(1.0, 0.96, 0.72) : vec3(0.90, 0.14, 0.09);
+    } else if (d0 < 14.5) {
       col = vec3(0.03, 0.035, 0.05);
     } else {
-      col = vec3(0.98, 0.98, 0.99);
+      col = vec3(0.99, 0.99, 1.0);
     }
   }
   // Sub-LSB triangular-PDF dither (< 1/255, invisible) ONLY when natural volumetric sky is active: completely eliminates 8-bit dark-sky contour banding!

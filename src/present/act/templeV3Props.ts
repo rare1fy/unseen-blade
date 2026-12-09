@@ -280,26 +280,27 @@ export function buildShiLeiRockSpire(): THREE.Group {
   });
 
   const cTmp = new THREE.Color();
+  // Calibrated for unlit VoxelBoxBatch under night storm skies: deep weathered basalt-umber & dark slate (NEVER bright sandy beige!)
   const tintFace = (hex: number, litSide: boolean, depthFade = 0): number => {
     cTmp.setHex(hex);
     if (litSide) {
-      cTmp.r = Math.min(1, cTmp.r * 1.16 + 0.02);
-      cTmp.g = Math.min(1, cTmp.g * 1.12 + 0.015);
-      cTmp.b = Math.min(1, cTmp.b * 1.06 + 0.01);
+      cTmp.r = Math.min(1, cTmp.r * 1.08 + 0.01);
+      cTmp.g = Math.min(1, cTmp.g * 1.05 + 0.008);
+      cTmp.b = Math.min(1, cTmp.b * 1.04 + 0.01);
     } else {
-      cTmp.r *= 0.76;
-      cTmp.g *= 0.77;
-      cTmp.b = Math.min(1, cTmp.b * 0.88 + 0.018);
+      cTmp.r *= 0.72;
+      cTmp.g *= 0.74;
+      cTmp.b = Math.min(1, cTmp.b * 0.86 + 0.014);
     }
     if (depthFade > 0) {
-      cTmp.lerp(new THREE.Color(0x3a324d), Math.min(0.45, depthFade));
+      cTmp.lerp(new THREE.Color(0x222030), Math.min(0.48, depthFade));
     }
     return cTmp.getHex();
   };
 
-  const strataSide = [0x74604c, 0x625040, 0x55473d, 0x4b3f39];
-  const strataTop  = [0x8b755d, 0x76614e, 0x68574a, 0x5d4f46];
-  const seamHex = 0x9e8c72;
+  const strataSide = [0x3c332e, 0x312b29, 0x282427, 0x443933];
+  const strataTop  = [0x50453e, 0x433b37, 0x393438, 0x584b43];
+  const seamHex = 0x5c524a;
 
   const baseHW = 2.45;
   const baseHD = 2.45;
@@ -596,23 +597,23 @@ export function buildHalberdVoxelLightning(): VoxelHalberdLightning {
     renderOrder: 13,
   });
   // Keep luminance crisp so bloom NEVER turns the jagged voxel arcs into a blurry white sphere!
-  (coreBatch.mesh.material as THREE.MeshBasicMaterial).color.setRGB(1.18, 1.18, 1.24);
-  (rimBatch.mesh.material as THREE.MeshBasicMaterial).color.setRGB(0.88, 0.78, 1.18);
+  (coreBatch.mesh.material as THREE.MeshBasicMaterial).color.setRGB(1.45, 1.48, 1.62);
+  (rimBatch.mesh.material as THREE.MeshBasicMaterial).color.setRGB(0.95, 0.80, 1.35);
   coreBatch.mesh.frustumCulled = false;
   rimBatch.mesh.frustumCulled = false;
   root.add(rimBatch.mesh, coreBatch.mesh);
 
   const pushArcSeg = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, thick: number) => {
-    // Strictly axis-aligned stepped segments (X -> Y -> Z elbow) — never diagonal smooth tubes!
+    // Strictly axis-aligned stepped segments: razor-bright WHITE core in front, violet-white edge offset BEHIND (-Z) so it NEVER hides the white core!
     const drawSeg = (ax: number, ay: number, az: number, bx: number, by: number, bz: number) => {
       const cx = (ax + bx) * 0.5, cy = (ay + by) * 0.5, cz = (az + bz) * 0.5;
-      const hx = Math.max(thick, Math.abs(bx - ax) * 0.5 + thick * 0.5);
-      const hy = Math.max(thick, Math.abs(by - ay) * 0.5 + thick * 0.5);
-      const hz = Math.max(thick, Math.abs(bz - az) * 0.5 + thick * 0.5);
-      // White core
-      coreBatch.push(cx, cy, cz, hx, hy, hz, 0xf4f6ff, 0xffffff, 0xe8ecff);
-      // Violet-white stepped halo shell slightly wider along orthogonal axes
-      rimBatch.push(cx, cy, cz, hx + 0.032, hy + 0.032, hz + 0.032, 0xb098ff, 0xd2c4ff, 0x846ce8);
+      const hx = Math.max(thick, Math.abs(bx - ax) * 0.5 + thick * 0.45);
+      const hy = Math.max(thick, Math.abs(by - ay) * 0.5 + thick * 0.45);
+      const hz = Math.max(thick, Math.abs(bz - az) * 0.5 + thick * 0.45);
+      // Pure white-hot core on front plane
+      coreBatch.push(cx, cy, cz + 0.025, hx, hy, hz, 0xf8fbff, 0xffffff, 0xeef4ff);
+      // Violet-white border strictly offset BEHIND core (-0.045 in Z) so white core stays 100% crisp & visible!
+      rimBatch.push(cx, cy, cz - 0.045, hx + 0.042, hy + 0.042, hz, 0xa88eff, 0xcabaff, 0x7a62e4);
     };
     drawSeg(x0, y0, z0, x1, y0, z0);
     drawSeg(x1, y0, z0, x1, y1, z0);
@@ -629,43 +630,44 @@ export function buildHalberdVoxelLightning(): VoxelHalberdLightning {
     rimBatch.reset();
 
     const rng = makeRng(frame * 197 + 4129);
-    const reach = 0.55 + intensity * 0.72;
+    const reach = 0.65 + intensity * 0.85;
 
-    // 1) Compact jagged voxel core cross (NOT a ball — stepped cross spark at the blade fork!)
-    coreBatch.push(0, 0, 0, 0.06, 0.18 + intensity * 0.08, 0.06, 0xf8faff, 0xffffff, 0xe8ecff);
-    coreBatch.push(0, 0, 0, 0.16 + intensity * 0.06, 0.055, 0.055, 0xf8faff, 0xffffff, 0xe8ecff);
-    rimBatch.push(0, 0, 0, 0.095, 0.22 + intensity * 0.09, 0.095, 0xac92ff, 0xcfc2ff, 0x8068e4);
+    // 1) Razor-sharp white-core cross spark right on the halberd blade fork (with violet edge behind it, NEVER enclosing it!)
+    coreBatch.push(0, 0, 0.03, 0.038, 0.22 + intensity * 0.12, 0.038, 0xffffff, 0xffffff, 0xf0f6ff);
+    coreBatch.push(0, 0, 0.03, 0.20 + intensity * 0.10, 0.038, 0.038, 0xffffff, 0xffffff, 0xf0f6ff);
+    rimBatch.push(0, 0, -0.04, 0.075, 0.26 + intensity * 0.14, 0.04, 0xa88eff, 0xcabaff, 0x7c64e4);
+    rimBatch.push(0, 0, -0.04, 0.24 + intensity * 0.12, 0.075, 0.04, 0xa88eff, 0xcabaff, 0x7c64e4);
 
-    // 2) 5 branching segmented orthogonal voxel lightning arcs snapping outward & down along halberd shaft!
-    const arcCount = 4 + (intensity > 0.45 ? 2 : 0);
+    // 2) 5 thin segmented orthogonal lightning arcs cracking outward along & above the halberd head
+    const arcCount = 5 + (intensity > 0.45 ? 1 : 0);
     for (let a = 0; a < arcCount; a++) {
-      const ang = (a / arcCount) * Math.PI * 2 + (rng() - 0.5) * 0.85;
-      const upBias = a === 0 ? 0.95 : a === 1 ? -0.85 : (rng() - 0.35) * 0.85;
+      const ang = (a / arcCount) * Math.PI * 2 + (rng() - 0.5) * 0.7;
+      const upBias = a === 0 ? 1.05 : a === 1 ? 0.7 : (rng() - 0.3) * 0.8;
       let px = 0, py = 0, pz = 0;
       const segs = 3;
       for (let s = 0; s < segs; s++) {
         const step = reach * (0.30 + rng() * 0.26);
-        const nx = px + Math.cos(ang + (rng() - 0.5) * 0.9) * step;
+        const nx = px + Math.cos(ang + (rng() - 0.5) * 0.85) * step;
         const ny = py + (upBias * 0.55 + (rng() - 0.5) * 0.85) * step;
-        const nz = pz + Math.sin(ang + (rng() - 0.5) * 0.9) * step * 0.65;
-        pushArcSeg(px, py, pz, nx, ny, nz, s === 0 ? 0.036 : 0.026);
+        const nz = pz + Math.sin(ang + (rng() - 0.5) * 0.85) * step * 0.35;
+        pushArcSeg(px, py, pz, nx, ny, nz, s === 0 ? 0.024 : 0.018);
         px = nx; py = ny; pz = nz;
       }
     }
 
-    // 3) Discrete snapping square electric sparks orbiting at quantized voxel positions
-    const sparkCount = Math.round(8 + intensity * 8);
+    // 3) Discrete snapping square electric sparks orbiting at quantized voxel positions (pure white & violet-white cubes)
+    const sparkCount = Math.round(10 + intensity * 8);
     for (let k = 0; k < sparkCount; k++) {
       const sa = rng() * Math.PI * 2;
-      const sr = 0.28 + rng() * reach * 1.15;
+      const sr = 0.26 + rng() * reach * 1.25;
       const sx = Math.round((Math.cos(sa) * sr) / 0.07) * 0.07;
-      const sy = Math.round(((rng() - 0.45) * reach * 1.65) / 0.07) * 0.07;
-      const sz = Math.round((Math.sin(sa) * sr * 0.6) / 0.07) * 0.07;
-      const szBox = 0.032 + rng() * 0.028;
-      if (k % 2 === 0) {
-        coreBatch.push(sx, sy, sz, szBox, szBox, szBox, 0xf6f8ff, 0xffffff, 0xe0e4ff);
+      const sy = Math.round(((rng() - 0.35) * reach * 1.55) / 0.07) * 0.07;
+      const sz = Math.round((Math.sin(sa) * sr * 0.45) / 0.07) * 0.07;
+      const szBox = 0.026 + rng() * 0.024;
+      if (k % 3 !== 2) {
+        coreBatch.push(sx, sy, sz + 0.02, szBox, szBox, szBox, 0xffffff, 0xffffff, 0xe8f0ff);
       } else {
-        rimBatch.push(sx, sy, sz, szBox * 1.15, szBox * 1.15, szBox * 1.15, 0xb49cff, 0xd8ccff, 0x866ee8);
+        rimBatch.push(sx, sy, sz, szBox * 1.15, szBox * 1.15, szBox * 1.15, 0xb096ff, 0xd4c6ff, 0x846ce8);
       }
     }
 

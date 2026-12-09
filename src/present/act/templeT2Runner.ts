@@ -958,7 +958,7 @@ function evalBossV3Route(t: number, heroSample: TempleT2RouteSample): BossT2Rout
     const spireRiseAboveHero = lerp(1.0, 4.8, liftU);
     const by = Math.max(0, heroSample.y + spireRiseAboveHero);
     const bx = Math.max(-5.2, Math.min(5.2, -heroSample.x * 0.55 + Math.sin(t * 0.45) * 1.4));
-    const bz = Math.min(-13.6, heroSample.z - 7.2);
+    const bz = Math.min(-14.8, heroSample.z - 8.4);
     return {
       x: bx, y: by, z: bz,
       yaw: Math.atan2(heroSample.x - bx, heroSample.z - bz),
@@ -1125,6 +1125,7 @@ export class TempleT2Runner {
   private fallingColumn: THREE.Group | null = null;
   private bronzeBell: SplittableBronzeBell | null = null;
   private halberdLightning: VoxelHalberdLightning | null = null;
+  private crossSlashGroup: THREE.Group | null = null;
   private heroScabbard: THREE.Group | null = null;
 
   private hazardBatch: DriftingBrickBatch;
@@ -1441,6 +1442,41 @@ export class TempleT2Runner {
       // 7) Standoff voxel lightning gather around Shi Lei's raised halberd tip (ZERO smooth white ball!)
       this.halberdLightning = buildHalberdVoxelLightning();
       this.group.add(this.halberdLightning.root);
+
+      // 8) Dedicated opaque stepped voxel slash beam strictly for the 3f high-contrast silhouette cross (19.067..19.167s)!
+      const csg = new THREE.Group();
+      csg.name = 'templeV3SilhouetteSlash';
+      const coreMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.6, 3.2, 2.0), toneMapped: false, fog: false });
+      const edgeMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 0.45, 0.22), toneMapped: false, fog: false });
+      // Tapered stepped horizontal-diagonal slash bar cutting edge-to-edge across the entire frame!
+      const segs: ReadonlyArray<readonly [number, number, number, number]> = [
+        [-6.6, 1.56, 2.8, 0.08],
+        [-4.2, 1.50, 2.4, 0.14],
+        [-1.8, 1.42, 2.6, 0.22],
+        [ 0.6, 1.32, 2.6, 0.26],
+        [ 3.0, 1.22, 2.4, 0.18],
+        [ 5.4, 1.12, 2.8, 0.10],
+      ];
+      for (const [sx, sy, sw, sh] of segs) {
+        const em = new THREE.Mesh(new THREE.BoxGeometry(sw, sh + 0.10, 0.12), edgeMat);
+        em.position.set(sx, sy, 0.35);
+        em.frustumCulled = false;
+        const cm = new THREE.Mesh(new THREE.BoxGeometry(sw, sh * 0.56, 0.14), coreMat);
+        cm.position.set(sx, sy, 0.42);
+        cm.frustumCulled = false;
+        csg.add(em, cm);
+      }
+      // Two razor-thin parallel speed-line slash echoes flanking the main blade cut
+      const echo1 = new THREE.Mesh(new THREE.BoxGeometry(10.5, 0.055, 0.10), edgeMat);
+      echo1.position.set(-0.6, 1.72, 0.40);
+      echo1.rotation.z = -0.04;
+      const echo2 = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.055, 0.10), edgeMat);
+      echo2.position.set(0.8, 1.00, 0.40);
+      echo2.rotation.z = -0.04;
+      csg.add(echo1, echo2);
+      csg.visible = false;
+      this.group.add(csg);
+      this.crossSlashGroup = csg;
     }
   }
 
@@ -1611,16 +1647,19 @@ export class TempleT2Runner {
       }
     }
 
-    // Voxel lightning gather around Shi Lei's raised halberd tip during Pillar-Top Standoff (17.25..19.00s — ZERO smooth white ball!)
+    // Voxel lightning gather anchored directly on Shi Lei's raised halberd blade head (17.25..19.00s — ZERO smooth white ball!)
     if (this.halberdLightning) {
       if (t >= 17.25 && t < T_FLASH_START) {
         const gu = clamp01((t - 17.25) / (T_FLASH_START - 17.25));
         this.halberdLightning.root.visible = true;
-        this.halberdLightning.root.position.set(br.x - 0.18, br.y + 3.12, br.z + 0.08);
+        this.halberdLightning.root.position.set(br.x - 0.68, br.y + 2.58, br.z + 0.08);
         this.halberdLightning.update(t, gu);
       } else {
         this.halberdLightning.root.visible = false;
       }
+    }
+    if (this.crossSlashGroup) {
+      this.crossSlashGroup.visible = inSilhouetteCut;
     }
 
     // Foreground pass-by objects dropping downward between camera & hero (3-layer parallax — strictly along outer edges!)
@@ -1731,6 +1770,7 @@ export class TempleT2Runner {
     this.hideP1TempleExtras(true);
     this.spiralGroup.visible = false;
     if (this.halberdLightning) this.halberdLightning.root.visible = false;
+    if (this.crossSlashGroup) this.crossSlashGroup.visible = false;
     this.hazardBatch.mesh.visible = false;
     this.cloudPassGroup.visible = false;
     this.passByGroup.visible = false;
@@ -1810,6 +1850,7 @@ export class TempleT2Runner {
     if (this.boltTele) this.boltTele.g.visible = false;
     this.spiralGroup.visible = false;
     if (this.halberdLightning) this.halberdLightning.root.visible = false;
+    if (this.crossSlashGroup) this.crossSlashGroup.visible = false;
     this.cloudPassGroup.visible = false;
     if (this.chaseWorld) {
       this.chaseWorld.root.visible = false;
@@ -1994,6 +2035,7 @@ export class TempleT2Runner {
       { t: 12.15, cut: true, base: cb, look: cl, fov: 54, lens: { focusBox: focusHeroBox, aperture: 0.16, bgScale: 0.12, exposure: 1.0, halation: 0.15, grain: 0.08, vignette: 0.12, speedBlur: 0.06, letterbox: 1.0 } },
       { t: T_CLOUD_ENTER, cut: true, base: cb, look: cl, fov: 54, lens: { focusBox: focusHeroBox, aperture: 0.18, bgScale: 0.14, exposure: 1.0, halation: 0.18, grain: 0.10, vignette: 0.16, speedBlur: 0.08, letterbox: 1.0 } },
       { t: T_CLOUD_EXIT, cut: true, base: cb, look: cl, fov: 47, lens: { focusBox: focusAltarBox, aperture: 0.16, bgScale: 0.12, exposure: 1.0, halation: 0.14, grain: 0.08, vignette: 0.14, speedBlur: 0.0, letterbox: 1.0 } },
+      { t: T_FLASH_START, cut: true, base: cb, look: cl, fov: 46, hold: true, lens: { focusBox: focusAltarBox, aperture: 0.0, bgScale: 0.0, exposure: 1.0, halation: 0.0, grain: 0.0, vignette: 0.0, speedBlur: 0.0, letterbox: 1.0 } },
       { t: T_FLASH_WHITE_END, cut: true, base: cb, look: cl, fov: 48, hold: true, lens: { focusBox: focusAltarBox, aperture: 0.0, bgScale: 0.0, exposure: 1.0, halation: 0.0, grain: 0.0, vignette: 0.0, speedBlur: 0.0, letterbox: 1.0 } },
       { t: T_FLASH_END, cut: true, base: cb, look: cl, fov: 49, hold: true, lens: { focusBox: focusHeroBox, aperture: 0.20, bgScale: 0.14, exposure: 1.0, halation: 0.14, grain: 0.08, vignette: 0.14, speedBlur: 0.0, letterbox: 1.0 } },
       { t: T_FREEZE_START, base: cb, look: cl, fov: 49, hold: true, lens: { focusBox: focusHeroBox, aperture: 0.20, bgScale: 0.14, exposure: 1.0, halation: 0.14, grain: 0.08, vignette: 0.14, speedBlur: 0.0, letterbox: 1.0 } },
@@ -2401,25 +2443,27 @@ export class TempleT2Runner {
       }
     }
 
-    // 5) Pillar-Top Standoff (17.3..19.0s): Jagged voxel lightning bolts arcing from sky into Shi Lei's raised halberd tip!
-    if (t >= 17.30 && t < T_FLASH_START && dt > 0.0005) {
+    // 5) Pillar-Top Standoff (17.3..19.0s): Jagged white-core + violet-white-edge sky bolts snapping straight into Shi Lei's raised halberd blade!
+    if (t >= 17.30 && t < T_FLASH_START) {
       this.stormZapAcc += dt;
-      if (this.stormZapAcc >= 0.22) {
+      const fireBolt = (dt > 0.0005 && this.stormZapAcc >= 0.16) || (this.frozenShiftT != null && !(this.fxMask & 1024));
+      if (fireBolt) {
         this.stormZapAcc = 0;
-        const tip = V3(br.x - 0.18, br.y + 3.12, br.z + 0.08);
-        const skyOff = V3((Math.random() - 0.5) * 4.2, 10.5, (Math.random() - 0.5) * 2.8);
+        if (this.frozenShiftT != null) this.fxMask |= 1024;
+        const tip = V3(br.x - 0.68, br.y + 2.58, br.z + 0.08);
+        const skyOff = V3(this.frozenShiftT != null ? -1.4 : (Math.random() - 0.5) * 4.2, 10.5, (Math.random() - 0.5) * 2.2);
         this.lightning.strike({
           from: tip.clone().add(skyOff),
           to: tip,
-          thickness: 0.12, branches: 2, restrikes: 1,
-          groundArcs: false, conduct: false, screenFlash: false, sound: false, lightIntensity: 8,
+          thickness: 0.14, branches: 3, restrikes: 1,
+          groundArcs: false, conduct: false, screenFlash: false, sound: false, lightIntensity: 9,
           seed: Math.floor(t * 100) + 91,
         });
-        fxSparks(tip, 0xc8b8ff, 6, 3.2, { life: 0.20 });
+        fxSparks(tip, 0xd8ccff, 6, 3.0, { life: 0.18 });
       }
     }
 
-    // 6) THE SINGLE FLASH-CROSS IMPACT: 2f pure white (19.00..19.067s) -> 3f high-contrast white-bg/black-figure silhouette + blazing horizontal slash (19.067..19.167s)!
+    // 6) THE SINGLE FLASH-CROSS IMPACT: 2f pure white (19.00..19.067s) -> 3f high-contrast white-bg/black-figure silhouette + bold horizontal slash (19.067..19.167s)!
     if (t >= T_FLASH_START && !(this.fxMask & 128)) {
       this.fxMask |= 128;
       this.volClouds.flashAt(0, 12.0, -16.0, 5.5, 72.0, 0.26);
@@ -2433,33 +2477,19 @@ export class TempleT2Runner {
         seed: 1900,
       });
 
-      // Sweeping incandescent horizontal-diagonal iai slash ribbon cutting straight across the entire frame!
+      // Crisp short-lived iai slash arc (vanishes cleanly before 19.30s so k15 Plates Shatter has zero lingering dotted line!)
       slashArc.scaledLine({
-        a: V3( 4.8, 1.18, 0.6),
-        b: V3(-4.8, 1.52, 0.6),
+        a: V3( 4.6, 1.18, 0.6),
+        b: V3(-4.6, 1.52, 0.6),
         palette: 'iai',
-        cubeSize: 0.20,
-        life: 0.52,
-        hdrMul: 2.65,
+        cubeSize: 0.18,
+        life: 0.24,
+        hdrMul: 2.2,
       });
-      fxRing(V3(0.0, 1.32, 0.0), 0xfff0b0, 5.0, { life: 0.36, width: 0.22, fill: 0.06 });
-      fxSparks(V3(0.0, 1.32, 0.0), 0xfff4c4, 30, 8.2, { life: 0.42 });
       cue('ultSlash', 1.0);
       cue('spBoltSplit', 1.0);
       cue('spSlashGiant', 0.95);
       shake(0.46 * TUNE.shake);
-    }
-    // Keep bold slash ribbon present if scrubbing directly into the 3f silhouette frame (e.g. freezeAt(19.10))!
-    if (t >= T_FLASH_WHITE_END && t < T_FLASH_END && this.frozenShiftT != null) {
-      slashArc.clear();
-      slashArc.scaledLine({
-        a: V3( 4.8, 1.18, 0.6),
-        b: V3(-4.8, 1.52, 0.6),
-        palette: 'iai',
-        cubeSize: 0.20,
-        life: 0.52,
-        hdrMul: 2.65,
-      });
     }
 
     // 7) Post-Cross Delayed Aftermath (t = 19.28s): Shi Lei's halberd thunder scatters, shoulder armor plates shatter & clatter to stone, drops to one knee!
@@ -3122,7 +3152,7 @@ export class TempleT2Runner {
     this.passByCrowBatch = null;
     this.halberdLightning?.dispose();
     this.halberdLightning = null;
-    for (const grp of [this.spiralGroup, this.passByGroup]) {
+    for (const grp of [this.spiralGroup, this.passByGroup, ...(this.crossSlashGroup ? [this.crossSlashGroup] : [])]) {
       grp.traverse(o => {
         if (o instanceof THREE.Mesh) {
           o.geometry?.dispose();
@@ -3132,6 +3162,7 @@ export class TempleT2Runner {
         }
       });
     }
+    this.crossSlashGroup = null;
     this.stoneMeshes = [];
     this.ambientFrags = [];
     this.fgParallaxChunks = [];
