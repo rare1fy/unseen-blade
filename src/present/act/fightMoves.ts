@@ -1142,14 +1142,14 @@ export const MOVE_H3: MoveSpec = {
         hips: [0.10, -0.10, -0.14], spine: [0.06, -0.06, -0.08], chest: [0.04, -0.08, -0.06],
         neck: [-0.04, 0.14, 0.12], head: [-0.04, 0.16, 0.10],
         armR: [-0.34, -0.18, -0.20], foreR: [-0.30, 0, 0], handR: [0, 0, 0],
-        armL: [-0.62, -0.16, 0.34], foreL: [-0.80, 0, 0], handL: [0, 0, 0],
+        armL: [0.02, 0.16, 0.42], foreL: [-1.45, 0, 0], handL: [0, 0, 0],
       },
       weaponAim: { elevDeg: -8, yawDeg: -24 },
       intentionalImbalance: true, // dynamic lateral evade lunge
       mocapRef: '76_03_f480',
     },
     {
-      // Step 2 & Low Coil: L follows cleanly off-line (-0.42m), rootPos.x = -0.64m (>= 0.60m sidestep!), hips stay steady at 0.63!
+      // Step 2 & Low Coil: L follows cleanly off-line (-0.42m), rootPos.x = -0.64m (>= 0.60m sidestep!), left hand tucked at left waist!
       t: 0.46, phase: 'windup', ease: 'smooth',
       rootPos: [-0.64, 0, 0.02], rootYaw: 0.14,
       footL: [-0.42, 0, 0.06], footR: [-0.64, 0, 0.04],
@@ -1158,7 +1158,7 @@ export const MOVE_H3: MoveSpec = {
         hips: [0.14, -0.18, -0.14], spine: [0.08, -0.10, -0.08], chest: [0.06, -0.10, -0.06],
         neck: [-0.06, 0.22, 0.12], head: [-0.06, 0.24, 0.10],
         armR: [-0.26, -0.28, -0.22], foreR: [-0.18, 0, 0], handR: [0, 0, 0],
-        armL: [-0.78, -0.18, 0.28], foreL: [-0.72, 0, 0], handL: [0, 0, 0],
+        armL: [0.06, 0.22, 0.48], foreL: [-1.52, 0, 0], handL: [0, 0, 0],
       },
       weaponAim: { elevDeg: -18, yawDeg: -28 },
       intentionalImbalance: true,
@@ -1174,7 +1174,7 @@ export const MOVE_H3: MoveSpec = {
         hips: [0.08, 0.04, -0.02], spine: [0.04, -0.02, 0.00], chest: [0.02, -0.02, 0.00],
         neck: [-0.02, -0.02, 0], head: [-0.02, -0.02, 0],
         armR: [-0.68, -0.14, -0.04], foreR: [-0.16, 0, 0], handR: [0, 0, 0],
-        armL: [-0.35, 0.12, 0.42], foreL: [-0.72, 0, 0], handL: [0, 0, 0],
+        armL: [0.06, 0.24, 0.52], foreL: [-1.28, 0, 0], handL: [0, 0, 0],
       },
       weaponAim: { elevDeg: 14, yawDeg: 2 },
       mocapRef: '02_09_f494',
