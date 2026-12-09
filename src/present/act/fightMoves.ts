@@ -793,40 +793,40 @@ export const MOVE_H1: MoveSpec = {
       bones: {
         hips: [0.10, 0.00, 0.00], spine: [0.06, -0.02, 0.00], chest: [0.06, -0.02, 0.00],
         neck: [-0.06, 0.02, 0], head: [-0.06, 0.04, 0],
-        armR: [-0.70, 0.04, 0.02], foreR: [-0.14, 0, 0], handR: [0, 0, 0],
+        armR: [-0.82, 0.04, 0.04], foreR: [-0.14, 0, 0], handR: [0, 0, 0],
         armL: [-0.40, 0.08, 0.26], foreL: [-0.95, 0, 0], handL: [0, 0, 0],
       },
-      weaponAim: { elevDeg: 14, yawDeg: 2 },
+      weaponAim: { elevDeg: 22, yawDeg: 4 },
       mocapRef: '02_08_f808',
     },
     {
-      // Burst finish: hips & chest snapped left, blade cleaves diagonally down-right, left fist pulled tight to left waist!
+      // Burst finish: hips & chest snapped left, blade cleaves diagonally down-right (tip cleanly above floor!), left fist at left waist!
       t: 0.50, phase: 'burst', ease: 'linear',
       rootPos: [0.0, 0, 0.08], rootYaw: -0.10,
       footL: [0.18, 0, 0.36], footR: [-0.18, 0, -0.28],
-      plantedL: true, plantedR: true, hipDrop: 0.13,
+      plantedL: true, plantedR: true, hipDrop: 0.12,
       bones: {
         hips: [0.14, -0.22, -0.02], spine: [0.08, -0.12, -0.02], chest: [0.08, -0.14, -0.02],
         neck: [-0.08, 0.26, 0], head: [-0.08, 0.28, 0],
-        armR: [-0.26, -0.08, -0.18], foreR: [-0.12, 0, 0], handR: [0, 0, 0],
+        armR: [-0.42, -0.08, -0.16], foreR: [-0.12, 0, 0], handR: [0, 0, 0],
         armL: [0.12, 0.22, 0.48], foreL: [-1.25, 0, 0], handL: [0, 0, 0],
       },
-      weaponAim: { elevDeg: -28, yawDeg: -28 },
+      weaponAim: { elevDeg: -10, yawDeg: -26 },
       mocapRef: '02_08_f818',
     },
     {
-      // Follow-through: blade settles lower-right, left fist braced cleanly at left hip/waist
+      // Follow-through: blade settles lower-right cleanly above ground (tipY >= +0.20m!), left fist braced at left hip/waist
       t: 0.76, phase: 'follow', ease: 'smooth',
       rootPos: [0.0, 0, 0.10], rootYaw: -0.12,
       footL: [0.18, 0, 0.36], footR: [-0.18, 0, -0.28],
-      plantedL: true, plantedR: true, hipDrop: 0.14,
+      plantedL: true, plantedR: true, hipDrop: 0.13,
       bones: {
         hips: [0.16, -0.24, -0.03], spine: [0.08, -0.14, -0.02], chest: [0.08, -0.16, -0.02],
         neck: [-0.08, 0.28, 0], head: [-0.08, 0.30, 0],
-        armR: [-0.10, -0.14, -0.22], foreR: [-0.14, 0, 0], handR: [0, 0, 0],
+        armR: [-0.30, -0.14, -0.20], foreR: [-0.14, 0, 0], handR: [0, 0, 0],
         armL: [0.16, 0.26, 0.54], foreL: [-1.28, 0, 0], handL: [0, 0, 0],
       },
-      weaponAim: { elevDeg: -42, yawDeg: -34 },
+      weaponAim: { elevDeg: -18, yawDeg: -32 },
       mocapRef: '02_08_f836',
     },
     {
@@ -900,7 +900,7 @@ export const MOVE_H2: MoveSpec = {
         hips: [0.06, -0.09, 0], spine: [0.03, -0.05, 0], chest: [0.01, -0.05, 0],
         neck: [-0.05, 0.09, 0], head: [-0.05, 0.11, 0],
         armR: [-1.72, 0.68, -0.14], foreR: [-0.58, 0, 0], handR: [0, 0, 0],
-        armL: [-1.40, -0.12, 0.04], foreL: [-0.70, 0, 0], handL: [0, 0, 0],
+        armL: [-1.85, -0.24, 0.08], foreL: [-0.55, 0, 0], handL: [0, 0, 0],
       },
       shROff: [0.02, 0.07, 0.03], shLOff: [-0.03, 0.07, 0.04],
       weaponAim: { elevDeg: 26, yawDeg: 52, upHint: [0, -1, 0] },
@@ -916,6 +916,7 @@ export const MOVE_H2: MoveSpec = {
         hips: [0.06, -0.12, 0], spine: [0.02, -0.06, 0], chest: [0.00, -0.06, 0],
         neck: [-0.04, 0.12, 0], head: [-0.04, 0.14, 0],
         armR: [-2.82, 1.12, -0.16], foreR: [-0.62, 0, 0], handR: [0, 0, 0],
+        armL: [-2.68, -0.22, 0.14], foreL: [-0.30, 0, 0], handL: [0, 0, 0],
       },
       shROff: [0.14, 0.128, 0.08], shLOff: [-0.06, 0.14, 0.08],
       weaponAim: { elevDeg: 19.5, yawDeg: 84, upHint: [0, -1, 0] },
@@ -932,6 +933,7 @@ export const MOVE_H2: MoveSpec = {
         hips: [0.06, -0.12, 0], spine: [0.02, -0.06, 0], chest: [0.00, -0.06, 0],
         neck: [-0.04, 0.12, 0], head: [-0.04, 0.14, 0],
         armR: [-2.82, 1.12, -0.16], foreR: [-0.62, 0, 0], handR: [0, 0, 0],
+        armL: [-2.68, -0.22, 0.14], foreL: [-0.30, 0, 0], handL: [0, 0, 0],
       },
       shROff: [0.14, 0.128, 0.08], shLOff: [-0.06, 0.14, 0.08],
       weaponAim: { elevDeg: 19.5, yawDeg: 84, upHint: [0, -1, 0] },
@@ -948,6 +950,7 @@ export const MOVE_H2: MoveSpec = {
         hips: [0.10, -0.16, 0], spine: [0.04, -0.08, 0], chest: [0.02, -0.08, 0],
         neck: [-0.08, 0.16, 0], head: [-0.08, 0.18, 0],
         armR: [-2.82, 1.12, -0.16], foreR: [-0.62, 0, 0], handR: [0, 0, 0],
+        armL: [-2.68, -0.22, 0.14], foreL: [-0.30, 0, 0], handL: [0, 0, 0],
       },
       shROff: [0.14, 0.128, 0.08], shLOff: [-0.06, 0.14, 0.08],
       weaponAim: { elevDeg: 19.5, yawDeg: 84, upHint: [0, -1, 0] },
@@ -964,7 +967,7 @@ export const MOVE_H2: MoveSpec = {
         hips: [0.10, -0.16, 0], spine: [0.04, -0.08, 0], chest: [0.02, -0.08, 0],
         neck: [-0.08, 0.16, 0], head: [-0.08, 0.18, 0],
         armR: [-2.82, 1.12, -0.16], foreR: [-0.62, 0, 0], handR: [0, 0, 0],
-        armL: [-1.85, -0.05, 0.08], foreL: [-0.40, 0, 0], handL: [0, 0, 0],
+        armL: [-2.30, -0.12, 0.14], foreL: [-0.36, 0, 0], handL: [0, 0, 0],
       },
       shROff: [0.14, 0.128, 0.08], shLOff: [-0.04, 0.10, 0.06],
       weaponAim: { elevDeg: 22.0, yawDeg: 78 },
@@ -1101,31 +1104,31 @@ export const MOVE_H3: MoveSpec = {
       bones: {
         hips: [0.10, -0.10, -0.14], spine: [0.06, -0.06, -0.08], chest: [0.04, -0.08, -0.06],
         neck: [-0.04, 0.14, 0.12], head: [-0.04, 0.16, 0.10],
-        armR: [-0.14, -0.18, -0.22], foreR: [-0.30, 0, 0], handR: [0, 0, 0],
+        armR: [-0.34, -0.18, -0.20], foreR: [-0.30, 0, 0], handR: [0, 0, 0],
         armL: [-0.62, -0.16, 0.34], foreL: [-0.80, 0, 0], handL: [0, 0, 0],
       },
-      weaponAim: { elevDeg: -22, yawDeg: -26 },
+      weaponAim: { elevDeg: -8, yawDeg: -24 },
       intentionalImbalance: true, // dynamic lateral evade lunge
       mocapRef: '76_03_f480',
     },
     {
-      // Step 2 & Low Coil: L follows cleanly off-line (-0.48m, z=+0.06 -> keeps CoM dead centered!), rootPos.x = -0.66m (>= 0.60m sidestep!)
+      // Step 2 & Low Coil: L follows cleanly off-line (-0.48m), rootPos.x = -0.66m (>= 0.60m sidestep!), blade tip stays cleanly >= +0.18m above floor!
       t: 0.46, phase: 'windup', ease: 'smooth',
       rootPos: [-0.66, 0, 0.02], rootYaw: 0.14,
       footL: [-0.48, 0, 0.06], footR: [-0.82, 0, 0.04],
-      plantedL: false, plantedR: true, liftL: 0.14, hipDrop: 0.14,
+      plantedL: false, plantedR: true, liftL: 0.14, hipDrop: 0.13,
       bones: {
         hips: [0.14, -0.18, -0.14], spine: [0.08, -0.10, -0.08], chest: [0.06, -0.10, -0.06],
         neck: [-0.06, 0.22, 0.12], head: [-0.06, 0.24, 0.10],
-        armR: [0.08, -0.32, -0.24], foreR: [-0.18, 0, 0], handR: [0, 0, 0],
+        armR: [-0.26, -0.28, -0.22], foreR: [-0.18, 0, 0], handR: [0, 0, 0],
         armL: [-0.78, -0.18, 0.28], foreL: [-0.72, 0, 0], handL: [0, 0, 0],
       },
-      weaponAim: { elevDeg: -50, yawDeg: -30 },
+      weaponAim: { elevDeg: -18, yawDeg: -28 },
       intentionalImbalance: true,
       mocapRef: '02_09_f482',
     },
     {
-      // Mid-rising slash (explicit 3-frame midpoint): hips snapping up & left, blade sweeping up through level (0°)!
+      // Mid-rising slash (explicit 3-frame midpoint): hips snapping up & left, blade sweeping up through +18°!
       t: 0.51, phase: 'burst', ease: 'linear',
       rootPos: [-0.64, 0, 0.05], rootYaw: 0.20,
       footL: [-0.48, 0, 0.06], footR: [-0.82, 0, 0.04],
@@ -1133,14 +1136,14 @@ export const MOVE_H3: MoveSpec = {
       bones: {
         hips: [0.08, 0.00, -0.02], spine: [0.04, 0.00, 0.00], chest: [0.02, 0.02, 0.00],
         neck: [-0.02, -0.02, 0], head: [-0.02, -0.02, 0],
-        armR: [-0.46, -0.14, -0.06], foreR: [-0.16, 0, 0], handR: [0, 0, 0],
+        armR: [-0.68, -0.14, -0.04], foreR: [-0.16, 0, 0], handR: [0, 0, 0],
         armL: [-0.35, 0.12, 0.42], foreL: [-0.72, 0, 0], handL: [0, 0, 0],
       },
-      weaponAim: { elevDeg: 0, yawDeg: 2 },
+      weaponAim: { elevDeg: 18, yawDeg: 4 },
       mocapRef: '02_09_f494',
     },
     {
-      // Rising slash peak (t=0.56): legs drive straight, waist snaps open, blade sweeps cleanly upward in front (+52°)!
+      // Rising slash peak (t=0.56): legs drive straight, waist snaps open, blade sweeps cleanly upward in front (+58°)!
       t: 0.56, phase: 'burst', ease: 'linear',
       rootPos: [-0.62, 0, 0.08], rootYaw: 0.26,
       footL: [-0.48, 0, 0.06], footR: [-0.82, 0, 0.04],
@@ -1148,14 +1151,14 @@ export const MOVE_H3: MoveSpec = {
       bones: {
         hips: [0.02, 0.18, 0.04], spine: [-0.04, 0.12, 0.03], chest: [-0.04, 0.14, 0.03],
         neck: [0.04, -0.22, -0.04], head: [0.04, -0.24, -0.04],
-        armR: [-1.28, -0.08, 0.16], foreR: [-0.14, 0, 0], handR: [0, 0, 0],
+        armR: [-1.36, -0.08, 0.16], foreR: [-0.14, 0, 0], handR: [0, 0, 0],
         armL: [0.06, 0.24, 0.56], foreL: [-0.85, 0, 0], handL: [0, 0, 0],
       },
-      weaponAim: { elevDeg: 52, yawDeg: 24 },
+      weaponAim: { elevDeg: 58, yawDeg: 24 },
       mocapRef: '02_09_f504',
     },
     {
-      // Clean upward-forward follow-through (+64° in front — stops cleanly, NO flip behind head, NO extra spin!)
+      // Clean upward-forward follow-through (+68° in front — stops cleanly, NO flip behind head, NO extra spin!)
       t: 0.78, phase: 'follow', ease: 'smooth',
       rootPos: [-0.62, 0, 0.08], rootYaw: 0.26,
       footL: [-0.48, 0, 0.06], footR: [-0.82, 0, 0.04],
@@ -1163,10 +1166,10 @@ export const MOVE_H3: MoveSpec = {
       bones: {
         hips: [0.04, 0.20, 0.04], spine: [-0.02, 0.12, 0.03], chest: [-0.02, 0.14, 0.03],
         neck: [0.02, -0.22, -0.04], head: [0.02, -0.24, -0.04],
-        armR: [-1.48, -0.10, 0.18], foreR: [-0.18, 0, 0], handR: [0, 0, 0],
+        armR: [-1.52, -0.10, 0.18], foreR: [-0.18, 0, 0], handR: [0, 0, 0],
         armL: [0.08, 0.26, 0.58], foreL: [-0.88, 0, 0], handL: [0, 0, 0],
       },
-      weaponAim: { elevDeg: 64, yawDeg: 22 },
+      weaponAim: { elevDeg: 68, yawDeg: 22 },
       mocapRef: '02_09_f528',
     },
     {
@@ -1856,6 +1859,7 @@ const MOVE_H2_THRUST_DEFLECT: MoveSpec = {
         hips: [0.08, -0.14, -0.02], spine: [0.04, -0.08, -0.01], chest: [0.04, -0.08, -0.01],
         neck: [-0.04, 0.16, 0], head: [-0.04, 0.18, 0],
         armR: [-1.18, 0.62, 0.14], foreR: [-0.45, 0, 0], handR: [0, 0, 0],
+        armL: [-1.35, -0.28, -0.04], foreL: [-0.40, 0, 0], handL: [0, 0, 0],
       },
       shROff: [0.02, 0.02, 0.04], shLOff: [-0.03, 0.02, 0.04],
       weaponAim: { elevDeg: 44, yawDeg: 58, upHint: [0, -1, 0] },
@@ -1871,6 +1875,7 @@ const MOVE_H2_THRUST_DEFLECT: MoveSpec = {
         hips: [0.12, -0.18, -0.02], spine: [0.06, -0.10, -0.02], chest: [0.06, -0.10, -0.02],
         neck: [-0.06, 0.20, 0], head: [-0.06, 0.22, 0],
         armR: [-1.14, 0.62, 0.14], foreR: [-0.48, 0, 0], handR: [0, 0, 0],
+        armL: [-1.35, -0.28, -0.04], foreL: [-0.40, 0, 0], handL: [0, 0, 0],
       },
       shROff: [0.02, 0.02, 0.04], shLOff: [-0.03, 0.02, 0.04],
       weaponAim: { elevDeg: 40, yawDeg: 56, upHint: [0, -1, 0] },
