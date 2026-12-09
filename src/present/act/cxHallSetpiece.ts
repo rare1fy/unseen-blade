@@ -850,6 +850,7 @@ export class CxHallSetpiece {
   private breachOpened = false;
   private warmLightScale = 1.0;
   private coldLightScale = 0.0;
+  private pointLightMul = 1.0;
   private v3: CxHallV3Runner;
 
   constructor(private host: CxHallHost, playIntro: boolean) {
@@ -970,6 +971,9 @@ export class CxHallSetpiece {
         this.warmLightScale = w;
         this.coldLightScale = c;
       },
+      onSetPointLightMul: m => {
+        this.pointLightMul = m;
+      },
       onFinishWorld: () => this.finalizePhase2World(),
     });
 
@@ -989,11 +993,12 @@ export class CxHallSetpiece {
     this.introSouthCeiling.visible = this.introActive || this.shiftActive;
   }
 
-  private revealOutdoorWorld() {
-    if (this.outdoorRevealed) return;
-    this.outdoorRevealed = true;
-    for (const o of this.vistaMeshes) o.visible = true;
-    this.host.setOutdoorSky(true);
+  private revealOutdoorWorld(skipMood = false) {
+    if (!this.outdoorRevealed) {
+      this.outdoorRevealed = true;
+      for (const o of this.vistaMeshes) o.visible = true;
+    }
+    if (!skipMood) this.host.setOutdoorSky(true);
   }
 
   private hideOutdoorWorld() {
@@ -1289,6 +1294,7 @@ export class CxHallSetpiece {
     (this.snow.points.material as THREE.PointsMaterial).opacity = 0.88;
     this.warmLightScale = 1.0;
     this.coldLightScale = 1.0;
+    this.pointLightMul = 1.0;
     for (const l of this.coldLights) l.intensity = 8.5;
     this.registerBladeSolids();
     this.shiftActive = false;
@@ -1637,11 +1643,12 @@ export class CxHallSetpiece {
 
     // Warm candlelight flicker on southern hall walls + dynamic cold split lighting
     const flick = 0.90 + 0.10 * Math.sin(this.animT * 7.8) * Math.cos(this.animT * 3.7);
-    const ws = this.shiftActive ? this.warmLightScale : 1.0;
+    const pm = this.shiftActive ? this.pointLightMul : 1.0;
+    const ws = (this.shiftActive ? this.warmLightScale : 1.0) * pm;
     this.warmLights[0].intensity = 4.6 * flick * ws;
     this.warmLights[1].intensity = 4.6 * (0.92 + 0.08 * Math.cos(this.animT * 8.6)) * ws;
     if (this.shiftActive) {
-      for (const l of this.coldLights) l.intensity = 8.5 * this.coldLightScale;
+      for (const l of this.coldLights) l.intensity = 8.5 * this.coldLightScale * pm;
     }
 
     // Animate chunky oblique snowfall strictly inside the NORTHERN half in Phase 2 (and across hall during breach standoff!)

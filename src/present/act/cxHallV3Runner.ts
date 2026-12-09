@@ -7,13 +7,15 @@
 //   - 镜头仅崩壁过肩切镜（6.00..9.80s）与交错切镜（13.50..13.633s -> 13.633s）两处剪辑；长焦总推近 ~11.0% <= 15%
 //   - 单段「按住斩」从 0.45s 憋到 13.00s（真实松手窗口 0.85s >= 0.45s，世界放慢 0.35x 不停住），含两处假动作早松手扣 6 血并重亮按住
 import * as THREE from 'three';
-import { V3, camera as worldCamera } from '../engine/world';
+import { V3, camera as worldCamera, scene as worldScene } from '../engine/world';
 import { MAP_CELL } from '../asm/roomMaps';
 import type { BattleActor } from '../bestiary/battle';
 import type { UiLayer } from '../ui3d/layer';
 import type { cxHallLayout } from '../asm/cui/cx_hall_vista';
 import { CINE_LENS } from '../look/cineLens';
 import { GRADE } from '../look/post';
+import { setActorCelOverride } from '../look/actorFace';
+import { applyMood, currentStage, type Mood } from '../scenes/stage';
 import { effectLimit } from '../look/quality';
 import {
   SetpieceQteChain,
@@ -467,6 +469,7 @@ export interface CxHallV3Callbacks {
   // Bridges into CxHallSetpiece's own scene elements (blades, wall/roof collapse, lighting, snow, solids)
   onTriggerBreach: () => void;
   onSetLightingMix: (warmScale: number, coldScale: number) => void;
+  onSetPointLightMul?: (mul: number) => void;
   onFinishWorld: () => void;
 }
 
@@ -564,6 +567,17 @@ export class CxHallV3Runner {
   private lastCamBase = new THREE.Vector3();
   private lastCamLook = new THREE.Vector3();
   private lastCamFov = TELE_FOV;
+
+  // Step 2: Setpiece-only mood, fog, light dimming, grade & actor cel lighting blend (blends in 1.0s, out 1.5s)
+  private basePhase2Mood: Mood | null = null;
+  private basePhase1Mood: Mood | null = null;
+  private setpieceMoodTarget: Mood | null = null;
+  private savedStaticLights = new Map<THREE.Light, number>();
+  private baseGradeSat = 1.0;
+  private baseGradeVig = 0.25;
+  private baseGradeExposure = 1.28;
+  private moodCaptured = false;
+  private lastPointMul = 1.0;
 
   constructor(private host: CxHallV3Callbacks) {
     this.L = host.layout;
@@ -972,9 +986,119 @@ export class CxHallV3Runner {
     }
   }
 
+  private captureBaseMoodAndLights() {
+    if (this.moodCaptured) return;
+    this.moodCaptured = true;
+    const st = currentStage();
+    const md = st?.def.mood;
+    if (md) {
+      this.basePhase2Mood = { ...md, sky: true };
+      this.basePhase1Mood = { ...md, sky: false, bg: 0x1a120f, fog: 0x261a15, fogD: 0.009 };
+      this.setpieceMoodTarget = {
+        ...md,
+        sky: true,
+        hemiI: 0.5,
+        moonI: 2.0,
+        keyI: 0.0,
+        fog: 0x9aa4b4,
+        bg: 0x9aa4b4,
+        fogD: 0.034,
+        moonPos: [-2, 6, -18],
+        skyHor: 0x9aa4b4,
+        skyMid: 0x6c7890,
+        skyTop: 0x34405a,
+        exposure: 1.25,
+      };
+    }
+    this.baseGradeSat = GRADE.sat;
+    this.baseGradeVig = GRADE.vig;
+    this.baseGradeExposure = GRADE.exposure;
+    this.savedStaticLights.clear();
+    worldScene.traverse(o => {
+      if (!(o as THREE.Light).isLight) return;
+      const lt = o as THREE.Light;
+      if (lt === this.lastLanternLight) return;
+      if ((lt as THREE.PointLight).isPointLight || (lt as THREE.SpotLight).isSpotLight) {
+        // CxHallSetpiece manages its own warmLights/coldLights via onSetPointLightMul; skip them here to avoid double-scaling
+        if (lt.parent?.name === 'cxHallSetpiece') return;
+        this.savedStaticLights.set(lt, lt.intensity);
+      }
+    });
+  }
+
+  private applySetpieceMoodAndCel(blendK: number, usePhase2Base: boolean, fogSurge = 0) {
+    const k = clamp01(blendK);
+    const fromMood = usePhase2Base ? this.basePhase2Mood : this.basePhase1Mood;
+    const target = this.setpieceMoodTarget;
+    if (fromMood && target) {
+      const skyOn = usePhase2Base || k >= 0.45;
+      const blendedTarget: Mood = fogSurge > 0.001
+        ? {
+          ...target,
+          sky: skyOn,
+          fog: new THREE.Color(target.fog).lerp(new THREE.Color(0xdbe3ee), fogSurge * 0.72).getHex(),
+          bg: new THREE.Color(target.bg).lerp(new THREE.Color(0xdbe3ee), fogSurge * 0.72).getHex(),
+          fogD: lerp(target.fogD, 0.24, fogSurge),
+        }
+        : { ...target, sky: skyOn };
+      applyMood({ ...fromMood, sky: skyOn }, blendedTarget, k);
+      if (fogSurge > 0.001 && worldScene.fog instanceof THREE.FogExp2) {
+        worldScene.fog.density = Math.max(worldScene.fog.density, lerp(0.034, 0.24, fogSurge));
+      }
+    }
+    // Scale all HemisphereLights by lerp(1.0, 0.5, k) on top of applyMood (matches stills_capture_script __dim(0.2, 0.5, 1.0))
+    const hemiMul = lerp(1.0, 0.5, k);
+    worldScene.traverse(o => {
+      if ((o as THREE.HemisphereLight).isHemisphereLight) {
+        (o as THREE.HemisphereLight).intensity *= hemiMul;
+      }
+    });
+    // Scale all PointLights / SpotLights by lerp(1.0, 0.2, k)
+    const ptMul = lerp(1.0, 0.2, k);
+    this.lastPointMul = ptMul;
+    for (const [lt, origI] of this.savedStaticLights) {
+      lt.intensity = origI * ptMul;
+    }
+    this.host.onSetPointLightMul?.(ptMul);
+
+    GRADE.sat = lerp(this.baseGradeSat, 0.3, k);
+    GRADE.vig = lerp(this.baseGradeVig, 0.4, k);
+    GRADE.exposure = lerp(this.baseGradeExposure, 1.25, k);
+
+    if (k > 0.001) {
+      setActorCelOverride({
+        tint: [0.20, 0.21, 0.25],
+        dir: [this.axisDir.z, 0.55, -this.axisDir.x],
+        shadow: [0.5, 0.55, 0.7],
+        weight: k,
+      });
+    } else {
+      setActorCelOverride(null);
+    }
+  }
+
+  private restoreMoodAndCel() {
+    setActorCelOverride(null);
+    this.lastPointMul = 1.0;
+    this.host.onSetPointLightMul?.(1.0);
+    if (!this.moodCaptured) return;
+    for (const [lt, origI] of this.savedStaticLights) {
+      lt.intensity = origI;
+    }
+    this.savedStaticLights.clear();
+    if (this.basePhase2Mood) {
+      applyMood(this.basePhase2Mood);
+    }
+    GRADE.sat = this.baseGradeSat;
+    GRADE.vig = this.baseGradeVig;
+    GRADE.exposure = this.baseGradeExposure;
+    this.moodCaptured = false;
+  }
+
   start() {
     if (this.active) return;
     this.active = true;
+    this.captureBaseMoodAndLights();
     this.shiftT = 0;
     this.freezeT = null;
     this.cameraCutPending = true;
@@ -1142,6 +1266,7 @@ export class CxHallV3Runner {
     GRADE.impact = 0;
     GRADE.setpieceHdr = false;
     this.setWhiteSilhouetteOverride(false);
+    this.restoreMoodAndCel();
     this.resetRobeBonePositions(this.host.bossActor?.());
     this.restoreHeroBladeAndScabbard();
     this.host.setHeroScriptPose?.(null);
@@ -1335,6 +1460,16 @@ export class CxHallV3Runner {
     }
     this.host.onSetLightingMix(warmScale, coldScale);
 
+    // Step 2: Blend setpiece mood/fog/lights/cel-override in over 1.0s at start, out over 1.5s at end
+    const restoreStart = Math.max(1.0, CX_SHIFT_DUR - 1.5);
+    const inOutro = t >= restoreStart;
+    const moodBlendK = t < 1.0
+      ? smooth(t / 1.0)
+      : inOutro
+        ? 1.0 - smooth((t - restoreStart) / 1.5)
+        : 1.0;
+    this.applySetpieceMoodAndCel(moodBlendK, inOutro, 0);
+
     const inBlackSil = t >= T_FLASH_WHITE_END && t < T_FLASH_END;
 
     // 3) Bronze lamp flames: lean together in unison at 0..1.5s, extinguish row-by-row at 6.4..8.9s, last lantern sways at 10..11s & snuffs at 13.00s!
@@ -1359,7 +1494,7 @@ export class CxHallV3Runner {
       f.group.rotation.z = draftLean + 0.08 * Math.sin(t * 13 + i);
       if (f.isLast && this.lastLanternLight) {
         const dying = t >= T_SILENCE_IN ? 1 - 0.45 * smooth((t - T_SILENCE_IN) / (T_QTE_RELEASE - T_SILENCE_IN)) : 1;
-        this.lastLanternLight.intensity = inBlackSil ? 0 : 5.2 * dying * (0.85 + 0.25 * Math.sin(t * 16));
+        this.lastLanternLight.intensity = inBlackSil ? 0 : 5.2 * dying * (0.85 + 0.25 * Math.sin(t * 16)) * this.lastPointMul;
       }
     }
     if (this.lastLanternPivot) {
@@ -1895,6 +2030,7 @@ export class CxHallV3Runner {
     GRADE.impact = 0;
     GRADE.setpieceHdr = false;
     this.setWhiteSilhouetteOverride(false);
+    this.restoreMoodAndCel();
     this.resetRobeBonePositions(this.host.bossActor?.());
     this.restoreHeroBladeAndScabbard();
     this.host.setHeroScriptPose?.(null);

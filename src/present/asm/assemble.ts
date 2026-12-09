@@ -167,15 +167,15 @@ export function assemble(spec: Spec, reg: Registry): { def: SceneDef; report: Re
     mood.fogD = 0.0065;
   }
   if (roomId === 'cx_hall') {
-    // Warm candlelit enclosed hall in Phase 1; bright moonlit snowy Xudu sky sits ready behind the collapsible north wall for Phase 2!
+    // Warm candlelit enclosed hall in Phase 1; snowy midnight Xudu sky sits ready behind the collapsible north wall for Phase 2!
     mood.sky = true;
-    mood.bg = 0x162238;
-    mood.fog = 0x22304c;
-    mood.fogD = 0.0068;
+    mood.bg = 0x0e1322;
+    mood.fog = 0x1a2032;
+    mood.fogD = 0.0072;
     mood.mistA = 0;
-    mood.skyTop = 0x0c152e;
-    mood.skyMid = 0x20355d;
-    mood.skyHor = 0x45608e;
+    mood.skyTop = 0x060a18;
+    mood.skyMid = 0x121c38;
+    mood.skyHor = 0x26385c;
     mood.skyDisc = [0.22, 0.24, -1];
     mood.skyDiscCol = [1.0, 1.06, 1.16];
   }
