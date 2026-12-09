@@ -25,8 +25,9 @@
 - 机位（全段 2.39:1 黑边）：
   - **`vast`（图 1）**：`base = [M.x - mx * 9.4, 0.55, M.z - mz * 9.4]`，`look = [M.x + mx * 6, 3.0, M.z + mz * 6]`，`fov = 64`
   - **`pair`（图 2）**：`base = [M.x - mx * d, 0.32, M.z - mz * d]`（`d: 8.60 → 8.38`，推近 `2.56% ≤ 3%`），`look = [M.x + mx * 5, 2.2, M.z + mz * 5]`，`fov = 50`
-  - **`hat2`（图 3）**：`base = [H.x - d.x * 2.2 - mx * 1.4, 0.7, H.z - d.z * 2.2 - mz * 1.4]`，`look = [B.x + mx * 3, 2.6, B.z + mz * 3]`，`fov = 42`
+  - **`hat2`（图 3）**：`base = [H.x - d.x * 2.2 - mx * 1.4, 0.7, H.z - d.z * 2.2 - mz * 1.4]`，`look = [B.x + mx * 3, 2.68, B.z + mz * 3]`（在 2.39:1 上黑边内为斗笠顶保留约 3% 呼吸余量，避免裁帽沿），`fov = 42`
   - **`flash`（图 4）**：`base = [L.cx - 0.65, 1.32, L.Z0 + 16.2 * C]`，`look = [M.x, 1.30, M.z]`，`fov = 31`
+  - **`余`（Beat 7 换位跪姿 `pair`）**：同 `pair` 机位轴向，距离微拉至 `d = 9.45`（`fov = 50`），为左侧单膝跪地的崔玄留出完整左边距；`t = 13.72s` 隐藏前景屋檐板，避免退回二阶段战斗机位时屋檐穿屏。
 
 ---
 
@@ -47,4 +48,72 @@
 
 ## 四、待补声音清单（Stable Audio 提示词）
 
-（待实机录屏与验收完成后在第五节补充实测门禁与对照分析。）
+以下 7 条目前由程序合成音或通用音效暂代，后续可用 Stable Audio 直接生成替换（均为无配乐、纯单声效干声）：
+
+1. **破墙雪尘沉闷巨响（`0.08s`，约 2.5s）**
+   - `muffled heavy ancient wooden wall collapse in deep winter snow, dull low-frequency sub impact followed by dense billowing snow dust whoosh, distant courtyard acoustics, no debris clatter, no music, clean foley SFX`
+2. **雪夜空庭寒风循环底噪（`1.00–10.50s` / `12.60–15.20s`，无缝循环 12s）**
+   - `sparse freezing night wind whistling softly across an empty wooden temple courtyard in falling snow, hollow desolate winter air, subtle low draft under roof eaves, seamless loop, minimal, no music, clean ambient SFX`
+3. **风声 0.6s 抽空成死寂的真空吸气感（`10.50–11.10s`，约 0.8s）**
+   - `subtle reverse air vacuum hush draining cold wind into total dead silence over 0.6 seconds, cinematic tension drop, delicate high-frequency fade out, no bass boom, no music, clean sound design`
+4. **低沉渐重的单人压迫心跳（`4.65–10.25s`，单次与渐重版本各一条，约 1.2s）**
+   - `deep muffled tense human heartbeat thump, slow heavy lub-dub, dry chest resonance with slight cold hall space, building suspense, minimal, no synth, no music, clean foley SFX`
+5. **假动作刀尖微抬轻响（`6.15s`，约 0.5s）**
+   - `subtle quiet cold steel katana blade shifting slightly in gloved grip, faint crisp metallic whisper in frosty silence, restrained micro foley, no loud unsheathing, no music, clean SFX`
+6. **檐顶积雪滑落坠地轻响（`8.35–9.55s`，约 1.5s）**
+   - `small heavy clump of wet winter snow sliding off a wooden roof eave and landing with a soft muted thud on snow-dusted planks, tiny powder scatter, quiet winter night courtyard, no music, clean foley SFX`
+7. **单刀脱架翻落并清越一「叮」（`10.95–11.60s`，落地叮声单独切一条，约 3.0s）**
+   - `single steel sword slipping off a wooden weapon rack and hitting a wooden floor with one crystal-clear sharp metallic ding ring, pure piercing high steel chime echoing softly into dead winter silence, long clean decay, no clatter pile, no music, clean foley SFX`
+8. **一瞬极锐利单记居合横斩 + 归刀入鞘（`12.00s` / `12.55s`，各约 1.2s）**
+   - 斩击：`razor-sharp minimalist iaido single sword slash slicing freezing air, ultra-fast crisp cold steel whistle and clean snap cut, short dry cinematic impact, no explosions, no music, clean foley SFX`
+   - 归鞘：`crisp lacquered wooden scabbard sheathing click, smooth steel blade sliding home with a final decisive soft lock snap in quiet winter night air, no music, clean foley SFX`
+
+---
+
+## 五、实测门禁、对照图差异与回归验证（提交 `4b398c4`）
+
+### 5.1 三张定调对照图（`compare.jpg`）仍存的细微差异
+
+1. **图 1 · 雪夜留白（`vast`，`t=3.20s`）**：构图、屋檐黑框、满月居中、冷灰雪雾、地面金线、两位暗剪影与定调静帧一致；细微差异仅来自运行态连续风雪——空中雪片位置与疏密随实时帧相位变化、中左吊灯摆角相差约 2°–3°、刘白红布与白发有微幅实时风摆。
+2. **图 2 · 对峙（`pair`，`t=4.80s`）**：色调、光比、角色剪影与构图一致；细微差异有三处：① 实机在 `4.0–7.0s` 执行 `2.56%` 极缓推近（`d: 8.60 → 8.38`），`4.80s` 时镜距比静态参考图（`d = 8.60`）近约 `0.7%`；② 吊灯与飞雪为实时风动相位；③ 崔玄保留极微呼吸重心微晃（躯干均速 `0.0034 m/s`），而非完全静止。
+3. **图 3 · 背影（`hat2`，`t=8.00s`）**：视角、屋檐、背影斗笠、白发红带、远景崔玄与雾感一致；细微差异为实机在 2.39:1 上黑边内为避免切掉斗笠顶沿，将 `hat2` 的 `look.y` 由 `2.60` 微调至 `2.68`（为帽顶留出约 3% 呼吸余量），导致远景崔玄与右侧廊柱在画面纵向略低约 2%，外加飞雪/红带风摆实时相位差异。
+4. **补充说明（`keys.jpg` 第 09 格）**：`09 叮·松手窗口` 截于 `t=11.62s`（`at = 11.60s` 后仅 20ms），此时落刀已触地，底部「斩」松手提示刚启动上滑动画尚未完全露头；在紧随其后的 `11.64–11.98s` 内该单枚「斩」提示完整亮出（见 `run_allhit.webm`、`run_allmiss.webm` 实录）。
+
+### 5.2 第一步渲染开关基线对照（`step1_baseline_compare.jpg`）
+
+- `actorFace.ts` 中 `_celOverride` 默认为 `null`，为 `null` 时 `syncActorCelLight` 严格走原逻辑（且结束覆写后自动复位默认方向 `_defaultCelLight`）。
+- 五处场景对比 `main`（`ebc68d3`）：
+  - **开场（`opening`）**：逐像素一致（`max_diff = 1`，`mean_diff = 0.309`）。
+  - **标题（`title`）与据点（`hideout`）**：角色打光、天色、暖色氛围与 UI 完全一致，差异仅来自飘雪/红旗/角色待机循环相位（`mean_diff = 2.093 / 2.060`）。
+  - **序章（`prologue`）与普通战斗屋（`hj_village`）**：实机画面角色着色与房间光照完全一致；像素差值偏高系外部测量因素所致——`ebc68d3` 临时目录由 `vite` 开发服启动而 `26a` 由 `vite preview` 成品包启动，首帧就绪耗时差导致序章入场走位相位不同，且 `__dh.room('hj_village')` 两次运行随机抽到了不同的黄巾残村房间布局变体。
+
+### 5.3 实测门禁汇总（来自 `gates.json`）
+
+| 检查项 | 门禁要求 | 实测结果 | 结论 |
+|---|---|---|---|
+| 桥段全长与画幅 | 约 15s，全程 2.39:1 黑边 | `15.20s`，`2.39:1` 上下黑边 | 通过 |
+| 极简界面（`minimalPrompt`） | 藏起按钮条与菱形条，仅开场按住 `1.5s` 与「叮」两处出单枚「斩」 | `prepAt = 1.35s` 亮 `1.50s`；`at = 11.60s` 复亮；无按钮条/菱形条 | 通过 |
+| 「叮」真实松手窗口 | `0.35x` 慢放，真实时间 `≥ 0.45s` | `slowScale = 0.35`，实测 `0.850s` | 通过 |
+| 躯干最小距离（一瞬外） | `≥ 2.5m`（目标 `≥ 8.0m`），近距帧 `= 0` | `8.44m`，`< 2.5m` 帧数 `0` | 通过 |
+| 一瞬黑底白人时长 | `3` 帧（30fps，严控 `≤ 4` 帧） | 精确 `3` 帧（`12.00–12.10s`） | 通过 |
+| 手臂接缝最大偏差 | `≤ 1.0 cm` | 刘白 `0.000 cm`，崔玄 `0.000 cm` | 通过 |
+| 一瞬前刘白刀在鞘中 | 全程不可见 | `false`（0 帧露刀） | 通过 |
+| 静立期躯干速度与缓推 | 躯干 `≤ 0.05 m/s`，`pair` 推近 `≤ 3%` | 刘白 `0.0059 m/s`，崔玄 `0.0034 m/s`，推近 `2.56%`；红布 `0.0924` / 白发 `0.0662` / 袍摆 `0.3071 rad` 保持风动 | 通过 |
+| 命中后崔玄单膝跪姿 | 右膝贴地 `≤ 3cm`，低头刀尖杵地 | `hipY = 0.3654m`，`kneeRY = 0.0189m`（`1.89cm`），`footLY = 0.1032m`，`bladeTipY = -0.7555m` | 通过 |
+| 全中（`allhit`） | `100` 血、破防、统一落点 | `HP 100`，`maxBrokenT = 2.0`，刘白 `[5.09, 0, -0.882]`，崔玄 `[-2.96, 0, 1.274]`，0 错 | 通过 |
+| 假动作早松一次（`early`） | `94` 血、破防、统一落点 | `HP 94`，`maxBrokenT = 2.0`，落点同全中，0 错 | 通过 |
+| 全漏（`allmiss`） | `88` 血、崔玄站着不跪、统一落点 | `HP 88`，`maxBrokenT = 0`，`standingHipY = 0.6604m`，落点同全中，0 错 | 通过 |
+| 跳过（`skip`） | `100` 血、落点与全中一致 | `HP 100`，`maxBrokenT = 0`，刘白 `[5.09, 0, -0.882]`（崔玄未破防于跳过后首帧起手移至 `[-2.659, 0, 1.193]`），0 错 | 通过 |
+| 渲染开销与画质档位 | 0 错、0 坏着色器、高中低三档一致 | `40` draw calls，`0` 坏着色器，`0` 控制台错误，`tier_high/mid/low.jpg` 一致 | 通过 |
+| 静态检查与单测 | `typecheck` 0 错，核心单测全过 | `npm run typecheck` 0 错，10 个单测文件 `97/97` 全过 | 通过 |
+
+### 5.4 三间回归验证
+
+- **破庙（`temple` 全中）**：`HP 100`，`0` 控制台错误。
+- **铸钱场（`mint` 全中）**：`HP 100`，`0` 控制台错误；逐帧统计 `flash > 0.01` 帧数为 `0`（`flash_max = 0`），与 `ebc68d3` 基线（`0` 帧，`flash_max = 0`）完全一致。
+- **白门楼（`baimen` 全中）**：`HP 100`，`0` 控制台错误。
+
+### 5.5 交付物位置
+
+- 临时目录：`%TEMP%\ub_art\v6\cxhall\`（含 `compare.jpg`、`keys.jpg`、`run_allhit.webm`、`run_early.webm`、`run_allmiss.webm`、`tier_high.jpg`、`tier_mid.jpg`、`tier_low.jpg`、`gates.json`、`step1_baseline_compare.jpg`）
+- 桌面验收目录：`%USERPROFILE%\Desktop\不见刀_美术验收\`（同名 10 份，统一前缀 `49_`）
