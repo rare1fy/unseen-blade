@@ -1050,4 +1050,55 @@ export function postFarMixedWater(c: Ctx, sp: ShapePlan | null | undefined, plan
       }
     }
   }
+
+  // Barbican north moat bank: drop sheer dressed bluestone city-wall masonry straight into the -0.35 m moat water
+  // (closing the 8-voxel recess left by narrow-strip infill so the city wall meets the water with zero gap or overhang!)
+  if (sp.fixed?.id === 'xp_barbican') {
+    const innerMoat = body.segments.find(s => !s.outer);
+    if (innerMoat) {
+      const zFace = M(innerMoat.z0) - 1; // south-most voxel of r09 city wall, directly touching r10 moat water
+      const zBack = zFace - 10;          // merges solidly into r09 wall body (z = 17..27)
+      const doorRect = sp.fixed.closed.find(cl => cl.kind === 'door');
+      const br = body.bridges[0];
+      const gateX0 = doorRect ? M(doorRect.x0) : M(innerMoat.x0 + 8 * WATER_MAP_CELL);
+      const gateX1 = doorRect ? M(doorRect.x1) - 1 : M(innerMoat.x0 + 11 * WATER_MAP_CELL) - 1;
+      const brX0 = br ? M(br.x0) : gateX0;
+      const brX1 = br ? M(br.x1) - 1 : gateX1;
+      const moatX0 = M(innerMoat.x0);
+      const moatX1 = M(innerMoat.x1) - 1;
+      const spans: Array<[number, number]> = [
+        [moatX0, gateX0 - 1],
+        [gateX1 + 1, moatX1],
+      ];
+      for (const [xa, xb] of spans) {
+        if (xb < xa) continue;
+        // 1) Sheer vertical dressed bluestone masonry dropping from wall footing straight down into deep moat (-16..6)
+        box(xa, -16, zBack, xb, -8, zFace, MIX_PAL.sub);
+        box(xa, -7, zBack, xb, -5, zFace, MIX_PAL.wet);
+        box(xa, -5, zFace, xb, -5, zFace, MIX_PAL.wetDark);
+        box(xa, -4, zBack, xb, -1, zFace, MIX_PAL.stone);
+        // Subtle ashlar stone joints along the waterline masonry face
+        for (let x = Math.ceil(xa / 14) * 14; x <= xb; x += 14) {
+          box(x, -4, zFace, x, -1, zFace, MIX_PAL.mortar);
+          box(x, -7, zFace, x, -6, zFace, MIX_PAL.wetDark);
+        }
+        // 2) Above water (y = 0..34), bring sheer city-wall stone face flush to zFace over open moat spans (outside bridge width)
+        //    and keep bridge flank spans flush up to y = 34 cleanly behind bridge deck!
+        const openSpans: Array<[number, number]> = [];
+        if (xa < brX0) openSpans.push([xa, Math.min(xb, brX0 - 1)]);
+        if (xb > brX1) openSpans.push([Math.max(xa, brX1 + 1), xb]);
+        for (const [oa, ob] of openSpans) {
+          if (ob < oa) continue;
+          box(oa, 0, zBack, ob, 6, zFace, MIX_PAL.stoneAlt);
+          box(oa, 7, zBack, ob, 34, zFace, MIX_PAL.stone);
+          for (let y = 12; y < 34; y += 6) box(oa, y, zFace, ob, y, zFace, MIX_PAL.mortar);
+          for (let x = oa; x <= ob; x += 14) {
+            const xe = Math.min(ob, x + 8);
+            box(x, 35, zBack, xe, 40, zFace, MIX_PAL.stone);
+            box(x, 41, zBack, xe, 41, zFace, 0xdce4ee);
+          }
+        }
+      }
+    }
+  }
 }

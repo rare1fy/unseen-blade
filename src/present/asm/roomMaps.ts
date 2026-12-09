@@ -805,6 +805,9 @@ export const ROOM_MAPS: RoomMap[] = [
   {
     // xp_barbican（冰城瓮道）| 18×21 | 2段 | 坑:water | :×2 P×2 $×1 D×3 G×1 | 出口:北/西/东
     id: 'xp_barbican', name: '冰城瓮道', locale: 'xp_wall', kind: 'fight', stages: 2, seed: 6239, time: 'night', weather: 'snow', pit: 'water',
+    water: {
+      look: 'natural', kind: 'canal', flow: [1, 0], outer: 'extend', outerFlood: true, bankStyle: 'stone',
+    },
     rows: [
       '#####...E....#####',
       '#####........#####',
@@ -817,7 +820,7 @@ export const ROOM_MAPS: RoomMap[] = [
       '###.....o......###',
       '########DDD#######',
       '~~~~~~======~~~~~~',
-      '###............###',
+      '~~~~~~======~~~~~~',
       '##...o......o...##',
       '##......t.......##',
       '##..............##',

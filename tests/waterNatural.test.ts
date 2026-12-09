@@ -69,6 +69,7 @@ describe('W1 natural river pure logic', () => {
     const yard3 = ROOM_MAPS.find(m => m.id === 'yard_3')!;
     const sluice = ROOM_MAPS.find(m => m.id === 'xp_sluice')!;
     const zigzag = ROOM_MAPS.find(m => m.id === 'xp_zigzag')!;
+    const barbican = ROOM_MAPS.find(m => m.id === 'xp_barbican')!;
     const dockyard = ROOM_MAPS.find(m => m.id === 'xp_dockyard')!;
     const rampart = ROOM_MAPS.find(m => m.id === 'xp_rampart')!;
 
@@ -121,8 +122,8 @@ describe('W1 natural river pure logic', () => {
     expect(effectiveWaterLook(spYard3)).toBe('old');
     setWaterLookOverride(null);
 
-    // Batch-3 maps xp_sluice & xp_zigzag use natural canal water and revert cleanly under 'old' override
-    for (const [m, c, r] of [[sluice, 12.5, 1.5], [zigzag, 9.5, 5.5]] as const) {
+    // Batch-3 maps xp_sluice, xp_zigzag & xp_barbican use natural canal water and revert cleanly under 'old' override
+    for (const [m, c, r] of [[sluice, 12.5, 1.5], [zigzag, 9.5, 5.5], [barbican, 2.5, 10.5]] as const) {
       mapStage(m);
       const sp = mapShape(m);
       expect(effectiveWaterLook(sp)).toBe('natural');
