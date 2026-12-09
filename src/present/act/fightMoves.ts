@@ -1850,11 +1850,11 @@ const MOVE_H2_THRUST_DEFLECT: MoveSpec = {
       weaponAim: { elevDeg: 32, yawDeg: 62 },
     },
     {
-      // Intercept ready (t=0.22): steps in +0.26m to jam the halberd behind the head!
+      // Intercept ready (t=0.22): steps left foot forward cleanly to [0.18, 0, 0.46] while right foot stays planted at [-0.18, 0, -0.18] (0cm slide!)
       t: 0.22, phase: 'windup', ease: 'smooth',
       rootPos: [0.0, 0, 0.22], rootYaw: -0.06,
-      footL: [0.18, 0, 0.40], footR: [-0.18, 0, 0.00],
-      plantedL: false, plantedR: true, liftL: 0.12, hipDrop: 0.09,
+      footL: [0.18, 0, 0.46], footR: [-0.18, 0, -0.18],
+      plantedL: false, plantedR: true, liftL: 0.14, hipDrop: 0.09,
       bones: {
         hips: [0.08, -0.14, -0.02], spine: [0.04, -0.08, -0.01], chest: [0.04, -0.08, -0.01],
         neck: [-0.04, 0.16, 0], head: [-0.04, 0.18, 0],
@@ -1869,7 +1869,7 @@ const MOVE_H2_THRUST_DEFLECT: MoveSpec = {
       // Contact & absorb (t=0.30): sinks knees eating the thrust force as blade locks on halberd shaft!
       t: 0.30, phase: 'windup', ease: 'smooth',
       rootPos: [0.0, 0, 0.32], rootYaw: -0.08,
-      footL: [0.18, 0, 0.46], footR: [-0.18, 0, 0.04],
+      footL: [0.18, 0, 0.46], footR: [-0.18, 0, -0.18],
       plantedL: true, plantedR: true, hipDrop: 0.17,
       bones: {
         hips: [0.12, -0.18, -0.02], spine: [0.06, -0.10, -0.02], chest: [0.06, -0.10, -0.02],
@@ -1885,7 +1885,7 @@ const MOVE_H2_THRUST_DEFLECT: MoveSpec = {
       // Outward deflect burst (t=0.40): drives legs straight & lifts blade HIGH (+66° elev) clearing his deflected shaft cleanly!
       t: 0.40, phase: 'burst', ease: 'linear',
       rootPos: [0.04, 0, 0.34], rootYaw: 0.18,
-      footL: [0.18, 0, 0.46], footR: [-0.18, 0, 0.04],
+      footL: [0.18, 0, 0.46], footR: [-0.18, 0, -0.18],
       plantedL: true, plantedR: true, hipDrop: 0.06,
       bones: {
         hips: [0.04, 0.22, 0.03], spine: [-0.02, 0.14, 0.02], chest: [-0.04, 0.16, 0.02],
@@ -1898,7 +1898,7 @@ const MOVE_H2_THRUST_DEFLECT: MoveSpec = {
     {
       t: 0.92, phase: 'follow', ease: 'smooth',
       rootPos: [0.04, 0, 0.34], rootYaw: 0.22,
-      footL: [0.18, 0, 0.46], footR: [-0.18, 0, 0.04],
+      footL: [0.18, 0, 0.46], footR: [-0.18, 0, -0.18],
       plantedL: true, plantedR: true, hipDrop: 0.07,
       bones: {
         hips: [0.06, 0.22, 0.02], spine: [0.00, 0.14, 0.01], chest: [0.00, 0.16, 0.01],
