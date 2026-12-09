@@ -17,7 +17,7 @@ import { CX } from '../asm/cui/cx_kit';
 import { cxHallLayout } from '../asm/cui/cx_hall_vista';
 import type { Blocks } from './blocks';
 import type { Solids, Solid } from './solids';
-import { fxChips, fxRing, fxSmoke, fxSparks } from '../fx/fx';
+import { fxChips, fxRing, fxSparks } from '../fx/fx';
 import { shake } from '../engine/clock';
 import { cue } from '../../audio/cues';
 import { TUNE } from './tune';
@@ -85,8 +85,18 @@ interface CollapseChunk {
   vel: THREE.Vector3;
   rotVel: THREE.Vector3;
   delay: number;
+  gravity: number;
   fallen: boolean;
   isRoof: boolean;
+}
+
+interface VoxelDustCube {
+  basePos: THREE.Vector3;
+  vel: THREE.Vector3;
+  rotVel: THREE.Vector3;
+  delay: number;
+  life: number;
+  size: number;
 }
 
 const smooth = (t: number) => {
@@ -198,74 +208,104 @@ function buildGiantBladeGeometries(): { body: THREE.BufferGeometry; glint: THREE
   };
 }
 
-/** Build the 6 collapsible North Wall segments (with dark lacquer backboards behind the 2 vertical 5-blade columns!) + 4 collapsible North Half-Roof truss chunks. */
+/** Build 18 tiered chunky masonry North Wall blocks (3 vertical tiers × 6 bays: top cracks & falls first, mid next, base last over ~1.95s!) + 4 roof trusses dropping cleanly backward without a center split beam. */
 function buildCollapsibleNorthArchitecture(L: Layout): CollapseChunk[] {
   const chunks: CollapseChunk[] = [];
   const x0 = L.northOpenX0, x1 = L.northOpenX1, nz = L.northWallZ;
   const span = x1 - x0;
   const segCount = 6;
   const segW = span / segCount;
-  const wallH = 6.35;
 
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
 
-  // 1) 6 tall North Wall mahogany, dark-lacquer & crimson shrine segments (100% warm enclosed interior in Phase 1 — NO snow on top!)
-  for (let i = 0; i < segCount; i++) {
-    const sx0 = x0 + i * segW;
-    const sx1 = sx0 + segW + 0.06;
-    const cx = (sx0 + sx1) * 0.5;
-    const hw = (sx1 - sx0) * 0.5;
-    const isBladeBay = i === 1 || i === 4;
-    const boxes: BoxDef[] = [
-      // Main thick dark timber backing wall (y = 0.0..6.35, capped dark timber — NEVER cream/snow in Phase 1!)
-      { x0: -hw, y0: 0.0, z0: -0.45, x1: hw, y1: wallH, z1: 0.22, col: 0x3b261c, topCol: 0x241712 },
-      // Recessed wall panel facing south (+z): pitch-dark lacquer backboard behind the 2 giant blade columns so steel pops +2 stops!
-      { x0: -hw + 0.34, y0: 0.48, z0: 0.22, x1: hw - 0.34, y1: wallH - 0.75, z1: 0.34, col: isBladeBay ? 0x160f0d : 0x4d3326 },
-      // Dark lacquered baseboard & heavy crimson top cornice beam
-      { x0: -hw, y0: 0.0, z0: 0.22, x1: hw, y1: 0.48, z1: 0.40, col: 0x241712 },
-      { x0: -hw, y0: wallH - 0.80, z0: -0.48, x1: hw, y1: wallH, z1: 0.52, col: 0x281a14, topCol: 0x221611 },
-      { x0: -hw, y0: wallH - 0.62, z0: 0.32, x1: hw, y1: wallH - 0.18, z1: 0.56, col: CX.redD },
-      // Bold crimson structural pillars framing every bay cleanly
-      { x0: -hw, y0: 0.0, z0: 0.18, x1: -hw + 0.36, y1: wallH - 0.58, z1: 0.54, col: CX.red },
-      { x0:  hw - 0.36, y0: 0.0, z0: 0.18, x1: hw, y1: wallH - 0.58, z1: 0.54, col: CX.red },
-    ];
-    // Horizontal dark-lacquered mounting pegs holding the 5-tier North Wall giant blades in bays i === 1 (left) and i === 4 (right)
-    if (isBladeBay) {
-      for (const py of [0.68, 1.74, 2.80, 3.86, 4.92]) {
+  // 3 masonry tiers: [yBot, yTop, baseDelay, velZBase, rotXBase]
+  const tiers: ReadonlyArray<readonly [number, number, number, number, number]> = [
+    [0.00, 2.08, 0.72, -2.35, -0.68], // Tier 0 (lower wall & baseboard — collapses LAST)
+    [2.08, 4.22, 0.36, -2.85, -0.80], // Tier 1 (mid blade-rack wall — collapses SECOND)
+    [4.22, 6.35, 0.00, -3.35, -0.92], // Tier 2 (top cornice & shrine lintel — cracks & collapses FIRST!)
+  ];
+
+  // 1) 18 chunky voxel brick/timber North Wall blocks (pivoted at each block's vertical center yMid for weighty tumbling!)
+  for (let tierIdx = 0; tierIdx < tiers.length; tierIdx++) {
+    const [yBot, yTop, tierDelay, velZBase, rotXBase] = tiers[tierIdx];
+    const yMid = (yBot + yTop) * 0.5;
+    const ly0 = yBot - yMid;
+    const ly1 = yTop - yMid;
+    for (let i = 0; i < segCount; i++) {
+      const sx0 = x0 + i * segW;
+      const sx1 = sx0 + segW + 0.05;
+      const cx = (sx0 + sx1) * 0.5;
+      const hw = (sx1 - sx0) * 0.5;
+      const isBladeBay = i === 1 || i === 4;
+      const isShrine = i === 2 || i === 3;
+      const boxes: BoxDef[] = [
+        // Main chunky masonry/dark-timber wall block with visible stepped voxel brick courses along the fracture seam
+        { x0: -hw, y0: ly0, z0: -0.46, x1: hw, y1: ly1, z1: 0.22, col: tierIdx === 2 ? 0x35221a : 0x3f291e, topCol: 0x261914 },
+        // Horizontal masonry mortar/brick relief ribs so each falling block unmistakably reads as massive stacked brick/timber
+        { x0: -hw + 0.08, y0: ly0 + 0.04, z0: -0.50, x1: hw - 0.08, y1: ly0 + 0.26, z1: 0.26, col: 0x2a1c16 },
+        { x0: -hw + 0.08, y0: ly1 - 0.24, z0: -0.50, x1: hw - 0.08, y1: ly1 - 0.02, z1: 0.26, col: 0x2e1f18 },
+        // Recessed south-facing interior panel (pitch-dark lacquer behind the 2 blade columns so steel pops +2 stops!)
+        { x0: -hw + 0.34, y0: Math.max(ly0, 0.48 - yMid), z0: 0.22, x1: hw - 0.34, y1: Math.min(ly1, 5.60 - yMid), z1: 0.34, col: isBladeBay ? 0x160f0d : 0x4d3326 },
+        // Bold crimson structural pillars framing every bay cleanly
+        { x0: -hw, y0: ly0, z0: 0.18, x1: -hw + 0.36, y1: Math.min(ly1, 5.77 - yMid), z1: 0.54, col: CX.red },
+        { x0:  hw - 0.36, y0: ly0, z0: 0.18, x1: hw, y1: Math.min(ly1, 5.77 - yMid), z1: 0.54, col: CX.red },
+      ];
+      if (tierIdx === 0) {
+        // Dark lacquered baseboard
+        boxes.push({ x0: -hw, y0: ly0, z0: 0.22, x1: hw, y1: 0.48 - yMid, z1: 0.42, col: 0x241712 });
+      }
+      if (tierIdx === 2) {
+        // Heavy top cornice beam & crimson frieze
         boxes.push(
-          { x0: -1.02, y0: py - 0.18, z0: 0.28, x1: -0.82, y1: py + 0.06, z1: 0.68, col: CX.ink },
-          { x0:  0.82, y0: py - 0.18, z0: 0.28, x1:  1.02, y1: py + 0.06, z1: 0.68, col: CX.ink },
+          { x0: -hw, y0: 5.55 - yMid, z0: -0.50, x1: hw, y1: ly1, z1: 0.54, col: 0x281a14, topCol: 0x221611 },
+          { x0: -hw, y0: 5.73 - yMid, z0: 0.32, x1: hw, y1: 6.17 - yMid, z1: 0.58, col: CX.redD },
         );
       }
-    }
-    // Central grand Cui Clan crimson-and-gold shrine niche behind Cui Xuan (bays i === 2, 3)
-    if (i === 2 || i === 3) {
-      boxes.push(
-        { x0: -hw + 0.36, y0: 0.48, z0: 0.28, x1: hw - 0.36, y1: 4.55, z1: 0.42, col: 0x381513 },
-        { x0: -hw + 0.36, y0: 4.50, z0: 0.32, x1: hw - 0.36, y1: 5.32, z1: 0.58, col: CX.ink },
-        { x0: -hw + 0.58, y0: 4.68, z0: 0.54, x1: hw - 0.58, y1: 5.14, z1: 0.64, col: CX.gold },
-      );
-    }
+      // Horizontal dark-lacquered blade-rack pegs mounted on the corresponding masonry tier!
+      if (isBladeBay) {
+        const tierPegs = tierIdx === 0 ? [0.68, 1.74] : tierIdx === 1 ? [2.80, 3.86] : [4.92];
+        for (const py of tierPegs) {
+          boxes.push(
+            { x0: -1.02, y0: py - 0.18 - yMid, z0: 0.28, x1: -0.82, y1: py + 0.06 - yMid, z1: 0.68, col: CX.ink },
+            { x0:  0.82, y0: py - 0.18 - yMid, z0: 0.28, x1:  1.02, y1: py + 0.06 - yMid, z1: 0.68, col: CX.ink },
+          );
+        }
+      }
+      // Central grand Cui Clan crimson-and-gold shrine niche (bays 2 & 3)
+      if (isShrine) {
+        if (tierIdx < 2) {
+          boxes.push({ x0: -hw + 0.36, y0: Math.max(ly0, 0.48 - yMid), z0: 0.28, x1: hw - 0.36, y1: ly1, z1: 0.42, col: 0x381513 });
+        } else {
+          boxes.push(
+            { x0: -hw + 0.36, y0: ly0, z0: 0.28, x1: hw - 0.36, y1: 4.55 - yMid, z1: 0.42, col: 0x381513 },
+            { x0: -hw + 0.36, y0: 4.50 - yMid, z0: 0.32, x1: hw - 0.36, y1: 5.32 - yMid, z1: 0.58, col: CX.ink },
+            { x0: -hw + 0.58, y0: 4.68 - yMid, z0: 0.54, x1: hw - 0.58, y1: 5.14 - yMid, z1: 0.64, col: CX.gold },
+          );
+        }
+      }
 
-    const mesh = new THREE.Mesh(packVoxelBoxes(boxes, true), mat);
-    mesh.position.set(cx, 0, nz);
-    mesh.castShadow = false;
-    mesh.receiveShadow = true;
-    mesh.userData.noBatch = true;
-    mesh.name = `cxNorthWall_${i}`;
-    const distFromCenter = Math.abs(i - 2.5);
-    chunks.push({
-      mesh,
-      basePos: V3(cx, 0, nz),
-      vel: V3((i - 2.5) * 1.4, 2.4, -7.8 - (2.5 - distFromCenter) * 1.5),
-      rotVel: V3(-1.35 - (i % 2) * 0.35, (i - 2.5) * 0.22, (i < 3 ? 0.35 : -0.35)),
-      delay: distFromCenter * 0.08,
-      fallen: false,
-      isRoof: false,
-    });
+      const mesh = new THREE.Mesh(packVoxelBoxes(boxes, true), mat);
+      mesh.position.set(cx, yMid, nz);
+      mesh.castShadow = false;
+      mesh.receiveShadow = true;
+      mesh.userData.noBatch = true;
+      mesh.name = `cxNorthWall_t${tierIdx}_c${i}`;
+      const distFromCenter = Math.abs(i - 2.5);
+      chunks.push({
+        mesh,
+        basePos: V3(cx, yMid, nz),
+        vel: V3((i - 2.5) * 0.45, 0.65 + (2 - tierIdx) * 0.12, velZBase - (2.5 - distFromCenter) * 0.35),
+        rotVel: V3(rotXBase - ((i + tierIdx) % 2) * 0.14, (i - 2.5) * 0.10, (i < 3 ? 0.14 : -0.14)),
+        delay: tierDelay + distFromCenter * 0.065,
+        gravity: 4.2, // weighty 1.5–2.0s outward topple & plunge past the terrace!
+        fallen: false,
+        isRoof: false,
+      });
+    }
   }
 
-  // 2) 4 Massive North Half-Roof dark-timber beam & coffered ceiling chunks (shown in intro & shift collapse, hidden in P1 top-down combat!)
+  // 2) 4 Massive North Half-Roof dark-timber beam & coffered ceiling chunks
+  // Tip backward smoothly together (NO center V-split gap exposing a diagonal sky/moon stripe!)
   const roofCount = 4;
   const rw = (span + 7.6) / roofCount;
   for (let i = 0; i < roofCount; i++) {
@@ -277,10 +317,8 @@ function buildCollapsibleNorthArchitecture(L: Layout): CollapseChunk[] {
     const cz = (rz0 + rz1) * 0.5;
     const hd = (rz1 - rz0) * 0.5;
     const boxes: BoxDef[] = [
-      // Dark coffered ceiling deck + outer dark tile cap (warm dark mahogany underneath!)
       { x0: -hw, y0: 0.0, z0: -hd, x1: hw, y1: 0.45, z1: hd, col: 0x241712 },
       { x0: -hw, y0: 0.45, z0: -hd, x1: hw, y1: 0.95, z1: hd, col: CX.tile, topCol: CX.tileD },
-      // Bold thick transverse beams & longitudinal rafters (平棊大梁)
       { x0: -hw + 0.25, y0: -0.68, z0: -hd + 0.4, x1: -hw + 1.05, y1: 0.0, z1: hd - 0.4, col: 0x3b251b },
       { x0:  hw - 1.05, y0: -0.68, z0: -hd + 0.4, x1:  hw - 0.25, y1: 0.0, z1: hd - 0.4, col: 0x3b251b },
       { x0: -hw, y0: -0.78, z0: -hd + 2.2, x1: hw, y1: 0.0, z1: -hd + 3.2, col: 0x462b1e },
@@ -295,15 +333,61 @@ function buildCollapsibleNorthArchitecture(L: Layout): CollapseChunk[] {
     chunks.push({
       mesh,
       basePos: V3(cx, 6.32, cz),
-      vel: V3((i - 1.5) * 1.9, 1.8, -8.5),
-      rotVel: V3(-1.55, (i - 1.5) * 0.25, (i < 2 ? 0.45 : -0.45)),
-      delay: 0.04 + Math.abs(i - 1.5) * 0.07,
+      vel: V3((i - 1.5) * 0.20, 0.9, -4.6),
+      rotVel: V3(-0.62, 0, 0),
+      delay: 0.14 + Math.abs(i - 1.5) * 0.06,
+      gravity: 4.8,
       fallen: false,
       isRoof: true,
     });
   }
 
   return chunks;
+}
+
+/** Build deterministic clustered VOXEL dust cubes erupting along the collapsing North Wall (1 draw call, ZERO smooth smoke quads!). */
+function buildVoxelDustSystem(L: Layout): { mesh: THREE.InstancedMesh; cubes: VoxelDustCube[] } {
+  const count = Math.max(84, Math.round(effectLimit(120)));
+  const geo = new THREE.BoxGeometry(1, 1, 1);
+  const mat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+  const im = new THREE.InstancedMesh(geo, mat, count);
+  im.visible = false;
+  im.frustumCulled = false;
+  im.userData.noBatch = true;
+  im.name = 'cxHallVoxelDust';
+
+  const palette = [0x82766c, 0x9c9288, 0x665a52, 0xb4aca2, 0x766c68];
+  const col = new THREE.Color();
+  const cubes: VoxelDustCube[] = [];
+  const span = L.northOpenX1 - L.northOpenX0;
+
+  for (let i = 0; i < count; i++) {
+    const tier = i % 3; // 0=top seam first, 1=mid seam, 2=floor impact!
+    const fracX = (((i * 37 + tier * 13) % 97) / 97);
+    const px = L.northOpenX0 + 0.6 + fracX * (span - 1.2);
+    const py = tier === 0 ? 4.4 + ((i * 19) % 10) * 0.15 : tier === 1 ? 2.2 + ((i * 23) % 10) * 0.16 : 0.35 + ((i * 17) % 10) * 0.12;
+    const pz = L.northWallZ + 0.35 + (((i * 29) % 11) / 11) * 1.45;
+    const baseDelay = tier === 0 ? 0.04 : tier === 1 ? 0.40 : 0.78;
+    const delay = baseDelay + (((i * 41) % 17) / 17) * 0.32;
+    const life = 0.85 + (((i * 31) % 13) / 13) * 0.55;
+    const size = 0.34 + (((i * 13) % 9) / 9) * 0.44;
+    // Billow inward (+Z slightly) and upward/outward in chunky voxel clusters
+    const vx = ((((i * 53) % 19) / 19) - 0.5) * 3.4;
+    const vy = (tier === 2 ? 1.8 : 0.9) + (((i * 47) % 11) / 11) * 1.8;
+    const vz = 1.4 + (((i * 59) % 13) / 13) * 2.6 - (tier === 0 ? 1.8 : 0.4);
+    cubes.push({
+      basePos: V3(px, py, pz),
+      vel: V3(vx, vy, vz),
+      rotVel: V3(1.8 + (i % 5) * 0.5, 1.4 + (i % 4) * 0.6, 1.2 + (i % 3) * 0.7),
+      delay,
+      life,
+      size,
+    });
+    col.setHex(palette[i % palette.length]);
+    im.setColorAt(i, col);
+  }
+  if (im.instanceColor) im.instanceColor.needsUpdate = true;
+  return { mesh: im, cubes };
 }
 
 /** Build the South Half coffered ceiling & heavy transverse rafters (ONLY visible during low intro cam — 100% seals the sky above Liu Bai!). */
@@ -335,6 +419,8 @@ function buildIntroSouthCeiling(L: Layout): THREE.Mesh {
 /** Build Phase-2 half-cold moonlit floorboards + 1-voxel-thick orthogonal snowdrifts + 3 low collapsed beam cover chunks + jagged orthogonal wall stumps (2 draw calls!). */
 function buildPhase2ColdSplitAndRuins(L: Layout): {
   group: THREE.Group;
+  frostMesh: THREE.Mesh;
+  ruinMesh: THREE.Mesh;
   debrisCovers: Array<{ x: number; z: number; hx: number; hz: number; maxY: number }>;
 } {
   const group = new THREE.Group();
@@ -404,11 +490,17 @@ function buildPhase2ColdSplitAndRuins(L: Layout): {
     frostBoxes.push({ x0: sx0, y0: 0.022, z0: sz0, x1: sx1, y1: 0.095, z1: sz1, col: 0x86a2c4, topCol: 0xa2bcd9 });
   }
 
-  // Use BasicMaterial (fog: false, slightly cool tone) for the flat snow & moonlit floor overlays so tone mapping NEVER muddies them back to warm brown!
+  // Pivot frostMesh cleanly at z = nz (northWallZ) so scaling scale.z from 0.02 -> 1.0 sweeps moonlight & snow southward from the collapsed breach!
+  for (const b of frostBoxes) {
+    b.z0 -= nz;
+    b.z1 -= nz;
+  }
   const frostMesh = new THREE.Mesh(
     packVoxelBoxes(frostBoxes, true),
     new THREE.MeshBasicMaterial({ vertexColors: true }),
   );
+  frostMesh.position.set(0, 0, nz);
+  frostMesh.visible = false;
   frostMesh.userData.noBatch = true;
   frostMesh.name = 'cxHallColdFloorAndSnow';
   group.add(frostMesh);
@@ -465,6 +557,7 @@ function buildPhase2ColdSplitAndRuins(L: Layout): {
     packVoxelBoxes(ruinBoxes, true),
     new THREE.MeshLambertMaterial({ vertexColors: true }),
   );
+  ruinMesh.visible = false;
   ruinMesh.castShadow = false;
   ruinMesh.receiveShadow = true;
   ruinMesh.userData.noBatch = true;
@@ -472,7 +565,7 @@ function buildPhase2ColdSplitAndRuins(L: Layout): {
   group.add(ruinMesh);
 
   void C;
-  return { group, debrisCovers };
+  return { group, frostMesh, ruinMesh, debrisCovers };
 }
 
 /** Build crisp large chunky square-pixel snow particles pouring obliquely ONLY into the northern half in Phase 2 (1 draw call!). */
@@ -540,9 +633,13 @@ export class CxHallSetpiece {
   private collapseChunks: CollapseChunk[] = [];
   private introSouthCeiling: THREE.Mesh;
   private breachRuins: THREE.Group;
+  private frostMesh: THREE.Mesh;
+  private ruinMesh: THREE.Mesh;
+  private voxelDust: { mesh: THREE.InstancedMesh; cubes: VoxelDustCube[] };
   private debrisCovers: Array<{ x: number; z: number; hx: number; hz: number; maxY: number }> = [];
   private snow: ReturnType<typeof buildBreachSnowParticles>;
   private vistaMeshes: THREE.Object3D[] = [];
+  private outdoorRevealed = false;
   private warmLights: THREE.PointLight[] = [];
   private coldLights: THREE.PointLight[] = [];
   private warnGeo: THREE.PlaneGeometry;
@@ -568,7 +665,7 @@ export class CxHallSetpiece {
   shiftT = 0;
   private readonly shiftDur = CX_SHIFT_DUR;
   private collapseTriggered = false;
-  private breachTriggerT = 6.18;
+  private breachTriggerT = 6.28;
   private breachOpened = false;
   private warmLightScale = 1.0;
   private coldLightScale = 0.0;
@@ -632,9 +729,12 @@ export class CxHallSetpiece {
 
     const p2 = buildPhase2ColdSplitAndRuins(L);
     this.breachRuins = p2.group;
+    this.frostMesh = p2.frostMesh;
+    this.ruinMesh = p2.ruinMesh;
     this.debrisCovers = p2.debrisCovers;
+    this.voxelDust = buildVoxelDustSystem(L);
     this.snow = buildBreachSnowParticles(L);
-    this.group.add(this.breachRuins, this.snow.points);
+    this.group.add(this.breachRuins, this.voxelDust.mesh, this.snow.points);
 
     // 4) Cold vs Warm Dynamic Split Lighting (ONLY 5 point lights total — well within 12-light cap!)
     const lWarmW = new THREE.PointLight(0xff9a38, 4.6, 26, 1.3);
@@ -696,8 +796,17 @@ export class CxHallSetpiece {
   }
 
   private revealOutdoorWorld() {
+    if (this.outdoorRevealed) return;
+    this.outdoorRevealed = true;
     for (const o of this.vistaMeshes) o.visible = true;
     this.host.setOutdoorSky(true);
+  }
+
+  private hideOutdoorWorld() {
+    if (!this.outdoorRevealed) return;
+    this.outdoorRevealed = false;
+    for (const o of this.vistaMeshes) o.visible = false;
+    this.host.setOutdoorSky(false);
   }
 
   private create26BladeSlots(L: Layout): BladeSlot[] {
@@ -776,28 +885,51 @@ export class CxHallSetpiece {
       { x: L.cx + 10.6,       z: L.northWallZ + 1.5, tactical: false, yaw: -0.2, tilt: 0.16 },
     ];
 
-    // Staged 16.20s v3 Standoff blade-drop schedule (100% preserving all 26 exact Phase-2 floor positions & orientations!):
-    //   Wave 1 (1.60..2.98s, 8 far outer blades) -> Wave 2 (3.15..4.74s, 8 closer mid blades) ->
-    //   Fakeout #1 near-hero blade #8 (lands 5.20s, 1.05m beside Liu Bai!) ->
-    //   Wave 3 breach salvo (6.50..9.15s, 7 blades) -> Fakeout #2 blade #23 (lands 10.52s) ->
-    //   Final 26th trigger blade #24 (lands right at 13.00s as Release Window opens!).
+    // Staged 16.20s v3 Standoff blade-drop bijection (100% preserving all 26 exact Phase-2 floor positions & orientations!):
+    //   - Slots 0..15 (8 West + 8 East side walls): drive Wave 1 (1.60..2.95s, 6), Wave 2 (3.15..4.65s, 7),
+    //     Fakeout #1 near-hero Blade #8 (lands 5.20s, 1.05m beside Liu Bai!), Fakeout #2 (lands 10.52s, 1), and Final 26th Trigger Blade (lands 13.00s, 1).
+    //   - Slots 16..25 (ALL 10 North Wall blades, 2 cols × 5 tiers): stay 100% intact on the North Wall when OTS cuts in at 6.00s,
+    //     then detach row-by-row from top to bottom during the wall collapse (6.24..8.12s) to impale around Liu Bai & Cui Xuan — ZERO floating midair blades!
+    const targetForMount: number[] = [
+      // West wall mounts 0..7 -> Wave 1/2 + Fakeout #1 (mount 3 -> target 8!) + Fakeout #2 (mount 7 -> target 17)
+      14, 15, 0, 8, 1, 16, 9, 17,
+      // East wall mounts 8..15 -> Wave 1/2 + Final 26th trigger blade (mount 15 -> target 24!)
+      18, 19, 4, 5, 11, 12, 20, 24,
+      // North wall left column mounts 16..20 (bottom -> top: h = 0.68, 1.74, 2.80, 3.86, 4.92)
+      21, 10, 3, 2, 22,
+      // North wall right column mounts 21..25 (bottom -> top: h = 0.68, 1.74, 2.80, 3.86, 4.92)
+      23, 13, 7, 6, 25,
+    ];
     const schedule = new Map<number, { rattleT: number; launchT: number; flightDur: number }>();
-    const wave1 = [14, 18, 15, 19, 22, 25, 16, 20];
-    wave1.forEach((idx, k) => schedule.set(idx, { rattleT: 0.25 + k * 0.08, launchT: 1.60 + k * 0.135, flightDur: 0.44 }));
-    const wave2 = [0, 4, 1, 5, 2, 6, 11, 12];
-    wave2.forEach((idx, k) => schedule.set(idx, { rattleT: 1.85 + k * 0.10, launchT: 3.15 + k * 0.165, flightDur: 0.44 }));
-    // Blade #8 = Row 3 first blade at (L.cx - 4.80, Z0 + 11.4*C) — 1.05m beside Liu Bai! Impacts right at 5.20s during Fakeout #1!
-    schedule.set(8, { rattleT: 4.35, launchT: 4.76, flightDur: 0.44 });
-    const wave3 = [3, 7, 9, 10, 13, 17, 21];
-    wave3.forEach((idx, k) => schedule.set(idx, { rattleT: 5.70 + k * 0.14, launchT: 6.50 + k * 0.36, flightDur: 0.44 }));
-    schedule.set(23, { rattleT: 9.55, launchT: 10.08, flightDur: 0.44 });
-    // Final 26th trigger blade #24 at (+6.2, -18.2) in the snowy breach — impacts right at 13.00s!
-    schedule.set(24, { rattleT: 11.75, launchT: 12.56, flightDur: 0.44 });
+    // Wave 1 (6 outer side-wall blades, 1.60..2.85s)
+    [0, 8, 1, 9, 5, 14].forEach((mIdx, k) => schedule.set(mIdx, { rattleT: 0.25 + k * 0.08, launchT: 1.60 + k * 0.16, flightDur: 0.44 }));
+    // Wave 2 (7 closer mid-courtyard side-wall blades, 3.15..4.55s)
+    [2, 10, 4, 11, 12, 13, 6].forEach((mIdx, k) => schedule.set(mIdx, { rattleT: 1.85 + k * 0.10, launchT: 3.15 + k * 0.16, flightDur: 0.44 }));
+    // Fakeout #1 near-hero blade: West mount 3 -> target 8 at (-4.80, 11.4*C), 1.05m beside Liu Bai! Impacts right at 5.20s!
+    schedule.set(3, { rattleT: 4.35, launchT: 4.76, flightDur: 0.44 });
+    // Breach Salvo: ALL 10 North Wall blades detach top-to-bottom row-by-row as the wall cracks & topples (6.24..8.10s)!
+    const northRows: ReadonlyArray<readonly [number, number, number]> = [
+      // [leftMount, rightMount, baseLaunchT]
+      [20, 25, 6.24], // Top tier (y = 4.92)
+      [19, 24, 6.50], // 4th tier (y = 3.86)
+      [18, 23, 6.80], // 3rd tier (y = 2.80)
+      [17, 22, 7.14], // 2nd tier (y = 1.74)
+      [16, 21, 7.50], // Bottom tier (y = 0.68)
+    ];
+    for (let r = 0; r < northRows.length; r++) {
+      const [mL, mR, baseT] = northRows[r];
+      schedule.set(mL, { rattleT: 5.85 + r * 0.10, launchT: baseT, flightDur: 0.46 });
+      schedule.set(mR, { rattleT: 5.92 + r * 0.10, launchT: baseT + 0.12, flightDur: 0.46 });
+    }
+    // Fakeout #2 blade: West mount 7 -> target 17 (lands 10.52s)
+    schedule.set(7, { rattleT: 9.55, launchT: 10.08, flightDur: 0.44 });
+    // Final 26th trigger blade: East mount 15 -> target 24 at (+6.2, -18.2) in snowy breach — impacts right at 13.00s!
+    schedule.set(15, { rattleT: 11.75, launchT: 12.56, flightDur: 0.44 });
 
     const slots: BladeSlot[] = [];
     for (let i = 0; i < 26; i++) {
       const m = wallMounts[i];
-      const tgt = targets[i];
+      const tgt = targets[targetForMount[i]];
       const sc = schedule.get(i) ?? { rattleT: 0.3, launchT: 2.0, flightDur: 0.44 };
       // Tip buries -1.25m deep into the wooden floorboards => 2.90m blade stands cleanly at y = +1.65m (<= 1.70m, never hides hero/boss!)
       const floorPos = V3(tgt.x, -1.25, tgt.z);
@@ -884,6 +1016,10 @@ export class CxHallSetpiece {
     this.v3.freezeAt(t);
     if (t !== null && this.shiftActive) {
       this.shiftT = this.v3.shiftT;
+      if (this.shiftT < 6.28) {
+        this.collapseTriggered = false;
+        this.breachOpened = false;
+      }
       this.syncBladesAndCollapseAt(this.shiftT, true);
     }
   }
@@ -896,6 +1032,13 @@ export class CxHallSetpiece {
     this.shiftT = 0;
     this.collapseTriggered = false;
     this.breachOpened = false;
+    this.hideOutdoorWorld();
+    this.breachRuins.visible = false;
+    this.frostMesh.visible = false;
+    this.frostMesh.scale.set(1, 1, 0.02);
+    this.ruinMesh.visible = false;
+    this.voxelDust.mesh.visible = false;
+    this.snow.points.visible = false;
     this.warmLightScale = 1.0;
     this.coldLightScale = 0.0;
     this.syncCeilingVisibility();
@@ -905,20 +1048,17 @@ export class CxHallSetpiece {
   private triggerNorthBreach() {
     if (this.collapseTriggered) return;
     this.collapseTriggered = true;
-    this.breachTriggerT = Math.min(this.shiftT, 6.18);
+    this.breachTriggerT = Math.min(this.shiftT, 6.28);
     cue('wallBreak', 1.0);
     cue('snowWind', 0.95);
     shake(0.50 * TUNE.shake);
     this.breachOpened = true;
-    this.revealOutdoorWorld();
-    this.breachRuins.visible = true;
-    this.snow.points.visible = true;
+    // Burst chunky hard-edged voxel timber & masonry rubble (NO smooth smoke quads — clustered voxel dust drives deterministically in syncBladesAndCollapseAt!)
     for (const dx of [-10, -4, 2, 8]) {
-      const pt = V3(this.L.cx + dx, 3.2, this.L.northWallZ + 0.4);
+      const pt = V3(this.L.cx + dx, 4.4, this.L.northWallZ + 0.4);
       this.host.blocks.debris.burst(pt, TIMBER_CHIPS, {
-        n: Math.max(8, Math.round(effectLimit(14))), big: 4, speed: 6.2, up: 4.5, spread: 2.2, size: 0.18, floor: -2.0,
+        n: Math.max(10, Math.round(effectLimit(16))), big: 5, speed: 5.6, up: 3.4, spread: 2.2, size: 0.22, floor: -2.0,
       });
-      fxSmoke(pt, 0xc4d6ec, 6, { r: 2.2, spd: 2.8, up: 1.4, s: 0.9, life: 1.0 });
     }
   }
 
@@ -934,10 +1074,15 @@ export class CxHallSetpiece {
       ch.fallen = true;
       ch.mesh.visible = false;
     }
+    this.voxelDust.mesh.visible = false;
     this.breachOpened = true;
     this.revealOutdoorWorld();
     this.breachRuins.visible = true;
+    this.frostMesh.visible = true;
+    this.frostMesh.scale.set(1, 1, 1);
+    this.ruinMesh.visible = true;
     this.snow.points.visible = true;
+    (this.snow.points.material as THREE.PointsMaterial).opacity = 0.88;
     this.warmLightScale = 1.0;
     this.coldLightScale = 1.0;
     for (const l of this.coldLights) l.intensity = 8.5;
@@ -1063,7 +1208,7 @@ export class CxHallSetpiece {
         matrixDirty = true;
         if (!deterministicScrub) {
           const hit = V3(b.floorPos.x, 0.12, b.floorPos.z);
-          const isAccent = i === 8 || i === 24;
+          const isAccent = i === 3 || i === 15;
           fxSparks(hit, STEEL_SPARKS, isAccent ? 18 : 9, isAccent ? 6.4 : 4.8, { life: 0.42 });
           fxChips(hit, [0x583c2c, 0x362720, CX.gold], 6);
           fxRing(hit.clone().setY(0.05), 0xdceeff, isAccent ? 1.55 : 0.95, { life: 0.35 } as never);
@@ -1087,34 +1232,103 @@ export class CxHallSetpiece {
       this.bladeGlintIM.instanceMatrix.needsUpdate = true;
     }
 
-    if (this.collapseTriggered) {
-      for (const ch of this.collapseChunks) {
-        const ct = (t - this.breachTriggerT) - ch.delay;
-        if (ct < 0) {
-          if (deterministicScrub) {
-            ch.fallen = false;
-            ch.mesh.visible = !ch.isRoof || this.shiftActive;
+    // Causal breach progression (先有因，后有果):
+    //   1) t < 6.28s: North wall & all 10 blades 100% intact (pre-crack tremor 6.00..6.28s), dark warm hall, outdoor sky/moonlight/snow OFF!
+    //   2) 6.28..8.25s (~1.95s): Top -> mid -> bottom masonry tiers crack & topple outward/downward with chunky voxel dust cubes.
+    //   3) t >= 6.60s (after top tier opens wide): reveal outdoor snowy Xudu sky & vista cleanly.
+    //   4) 6.75..8.35s: moonlight sweeps southward across dark floorboards (frostMesh.scale.z: 0.02 -> 1.0); ruin stumps appear as base tier falls (7.30s).
+    //   5) 7.05..8.35s: snow pours in through the breach (opacity 0 -> 0.88).
+    const breachElapsed = this.collapseTriggered ? (t - this.breachTriggerT) : -1;
+
+    // 1) Masonry blocks & roof trusses (with pre-fracture shudder before each block breaks free!)
+    for (let ci = 0; ci < this.collapseChunks.length; ci++) {
+      const ch = this.collapseChunks[ci];
+      if (!this.collapseTriggered || breachElapsed < ch.delay) {
+        if (deterministicScrub || !ch.fallen) {
+          ch.fallen = false;
+          ch.mesh.visible = !ch.isRoof || this.shiftActive;
+          if (!ch.isRoof && t >= 6.00 && t < this.breachTriggerT + ch.delay) {
+            const trem = 0.045 * smooth((t - 6.00) / Math.max(0.15, (this.breachTriggerT + ch.delay) - 6.00));
+            ch.mesh.position.set(
+              ch.basePos.x + Math.sin(t * 54 + ci * 2.1) * trem,
+              ch.basePos.y + Math.cos(t * 48 + ci * 1.7) * trem * 0.5,
+              ch.basePos.z + Math.sin(t * 62 + ci * 3.3) * trem,
+            );
+            ch.mesh.rotation.set(-trem * 0.45, 0, 0);
+          } else {
             ch.mesh.position.copy(ch.basePos);
             ch.mesh.rotation.set(0, 0, 0);
           }
+        }
+        continue;
+      }
+      const ct = breachElapsed - ch.delay;
+      if (!deterministicScrub && ch.fallen) continue;
+      const ny = ch.basePos.y + ch.vel.y * ct - ch.gravity * ct * ct;
+      if (ny < -11.5) {
+        ch.fallen = true;
+        ch.mesh.visible = false;
+      } else {
+        ch.fallen = false;
+        ch.mesh.visible = true;
+        ch.mesh.position.set(
+          ch.basePos.x + ch.vel.x * ct,
+          ny,
+          ch.basePos.z + ch.vel.z * ct,
+        );
+        ch.mesh.rotation.set(ch.rotVel.x * ct, ch.rotVel.y * ct, ch.rotVel.z * ct);
+      }
+    }
+
+    // 2) Clustered Voxel Dust Cubes (100% hard-edged voxel blocks, ZERO smooth smoke quads!)
+    const showDust = this.collapseTriggered && breachElapsed >= 0 && breachElapsed <= 2.75;
+    this.voxelDust.mesh.visible = showDust;
+    if (showDust) {
+      const cubes = this.voxelDust.cubes;
+      for (let i = 0; i < cubes.length; i++) {
+        const c = cubes[i];
+        const age = breachElapsed - c.delay;
+        if (age <= 0 || age >= c.life) {
+          this.tmpMat.makeScale(0, 0, 0);
+          this.voxelDust.mesh.setMatrixAt(i, this.tmpMat);
           continue;
         }
-        if (!deterministicScrub && ch.fallen) continue;
-        const ny = ch.basePos.y + ch.vel.y * ct - 10.5 * ct * ct;
-        if (ny < -12.0) {
-          ch.fallen = true;
-          ch.mesh.visible = false;
-        } else {
-          ch.fallen = false;
-          ch.mesh.visible = true;
-          ch.mesh.position.set(
-            ch.basePos.x + ch.vel.x * ct,
-            ny,
-            ch.basePos.z + ch.vel.z * ct,
-          );
-          ch.mesh.rotation.set(ch.rotVel.x * ct, ch.rotVel.y * ct, ch.rotVel.z * ct);
-        }
+        const u = age / c.life;
+        // Crisp chunky puff: expands fast to full voxel cube, holds bulk, shrinks cleanly at end
+        const sc = c.size * (u < 0.20 ? (0.35 + 0.65 * (u / 0.20)) : (u < 0.72 ? 1.0 : Math.max(0.01, (1 - u) / 0.28)));
+        this.tmpPos.set(
+          c.basePos.x + c.vel.x * age,
+          Math.max(0.18, c.basePos.y + c.vel.y * age - 1.45 * age * age),
+          c.basePos.z + c.vel.z * age,
+        );
+        this.tmpQuat.setFromEuler(new THREE.Euler(c.rotVel.x * age, c.rotVel.y * age, c.rotVel.z * age));
+        this.tmpScale.setScalar(sc);
+        this.tmpMat.compose(this.tmpPos, this.tmpQuat, this.tmpScale);
+        this.voxelDust.mesh.setMatrixAt(i, this.tmpMat);
       }
+      this.voxelDust.mesh.instanceMatrix.needsUpdate = true;
+    }
+
+    // 3) Causal outdoor sky, southward moonlight sweep across floor, ruin stumps, and pouring snow!
+    if (this.collapseTriggered && breachElapsed >= 0.30) {
+      this.revealOutdoorWorld();
+    } else if (deterministicScrub) {
+      this.hideOutdoorWorld();
+    }
+
+    const sweepU = this.collapseTriggered ? smooth((breachElapsed - 0.45) / 1.60) : 0;
+    const showRuins = this.collapseTriggered && breachElapsed >= 1.02;
+    this.breachRuins.visible = sweepU > 0.005 || showRuins;
+    this.frostMesh.visible = sweepU > 0.005;
+    if (this.frostMesh.visible) {
+      this.frostMesh.scale.set(1, 1, 0.02 + 0.98 * sweepU);
+    }
+    this.ruinMesh.visible = showRuins;
+
+    const snowU = this.collapseTriggered ? smooth((breachElapsed - 0.75) / 1.25) : 0;
+    this.snow.points.visible = snowU > 0.01;
+    if (this.snow.points.visible) {
+      (this.snow.points.material as THREE.PointsMaterial).opacity = 0.88 * snowU;
     }
   }
 
