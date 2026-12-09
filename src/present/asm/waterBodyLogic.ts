@@ -22,6 +22,8 @@ export interface WaterZoneSpec {
   speedMul?: number;
   /** Optional base water surface elevation override (m) for this zone. */
   level?: number;
+  /** Optional perimeter sides ('N' | 'S' | 'W' | 'E') kept as closed stone canal banks even when touching sp.box. */
+  closedSides?: readonly ('N' | 'S' | 'W' | 'E')[];
 }
 
 export interface WaterSpec {
@@ -243,6 +245,7 @@ interface TaggedCell {
   flowDir: [number, number];
   speedMul: number;
   waterY: number;
+  closedSides: string;
   key: string;
 }
 
@@ -271,6 +274,7 @@ function decomposeMixedWaterCells(
       let flowDir: [number, number] = [baseFlow[0], baseFlow[1]];
       let speedMul = 1.0;
       let waterY = baseWaterY;
+      let closedSides = '';
 
       if (spec.zones?.length) {
         for (let zi = 0; zi < spec.zones.length; zi++) {
@@ -281,13 +285,14 @@ function decomposeMixedWaterCells(
             flowDir = z.flow ? norm2(z.flow[0], z.flow[1]) : [baseFlow[0], baseFlow[1]];
             waterY = z.level ?? defaultWaterYForKind(z.kind);
             speedMul = z.speedMul ?? (defaultSpeedForKind(z.kind) / Math.max(0.1, baseSpeed));
+            closedSides = z.closedSides?.length ? [...z.closedSides].sort().join('') : '';
             break;
           }
         }
       }
 
-      const key = `${kind}|${flowDir[0].toFixed(3)},${flowDir[1].toFixed(3)}|${speedMul.toFixed(2)}|${waterY.toFixed(3)}`;
-      grid[r][c] = { kind, flowDir, speedMul, waterY, key };
+      const key = `${kind}|${flowDir[0].toFixed(3)},${flowDir[1].toFixed(3)}|${speedMul.toFixed(2)}|${waterY.toFixed(3)}|${closedSides}`;
+      grid[r][c] = { kind, flowDir, speedMul, waterY, closedSides, key };
     }
   }
 
@@ -296,6 +301,7 @@ function decomposeMixedWaterCells(
   let active: ActiveRun[] = [];
   const segs: WaterSegment[] = [];
   const emit = (run: ActiveRun, r1: number) => {
+    const cs = run.cell.closedSides;
     segs.push({
       x0: +(bx.x0 + run.c0 * WATER_MAP_CELL).toFixed(4),
       x1: +(bx.x0 + (run.c1 + 1) * WATER_MAP_CELL).toFixed(4),
@@ -305,6 +311,10 @@ function decomposeMixedWaterCells(
       speedMul: run.cell.speedMul,
       kind: run.cell.kind,
       waterY: run.cell.waterY,
+      ...(cs.includes('N') ? { encloseN: true } : {}),
+      ...(cs.includes('S') ? { encloseS: true } : {}),
+      ...(cs.includes('W') ? { encloseW: true } : {}),
+      ...(cs.includes('E') ? { encloseE: true } : {}),
     });
   };
 
@@ -469,10 +479,14 @@ export function analyzeWaterBody(sp: ShapePlan | null | undefined, spec: WaterSp
         if (touchE) seg.encloseE = true;
       } else {
         const allowOpen = outerMode === 'flood' || extM > 0;
-        seg.openN = touchN && allowOpen;
-        seg.openS = touchS && allowOpen;
-        seg.openW = touchW && allowOpen;
-        seg.openE = touchE && allowOpen;
+        seg.openN = touchN && allowOpen && !seg.encloseN;
+        seg.openS = touchS && allowOpen && !seg.encloseS;
+        seg.openW = touchW && allowOpen && !seg.encloseW;
+        seg.openE = touchE && allowOpen && !seg.encloseE;
+        if (!touchN) seg.encloseN = false;
+        if (!touchS) seg.encloseS = false;
+        if (!touchW) seg.encloseW = false;
+        if (!touchE) seg.encloseE = false;
         if (seg.openN) wallOpenings.push({ side: 'N', a0: seg.x0, a1: seg.x1, coord: bx.z0 });
         if (seg.openS) wallOpenings.push({ side: 'S', a0: seg.x0, a1: seg.x1, coord: bx.z1 });
         if (seg.openW) wallOpenings.push({ side: 'W', a0: seg.z0, a1: seg.z1, coord: bx.x0 });
@@ -508,15 +522,15 @@ export function analyzeWaterBody(sp: ShapePlan | null | undefined, spec: WaterSp
       if (i === j) continue;
       const b = segments[j];
       if (a.outer && b.outer) continue;
-      // Never open an enclosed courtyard pond into an outer flood apron
+      // Never open an enclosed edge into an outer flood apron
       if (outerMode === 'enclose' && Boolean(a.outer) !== Boolean(b.outer)) continue;
       if (!rectsTouch(a, b)) continue;
       const ox = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0);
       const oz = Math.min(a.z1, b.z1) - Math.max(a.z0, b.z0);
-      if (ox > EPS && Math.abs(a.z0 - b.z1) <= EPS) a.openN = true;
-      if (ox > EPS && Math.abs(a.z1 - b.z0) <= EPS) a.openS = true;
-      if (oz > EPS && Math.abs(a.x0 - b.x1) <= EPS) a.openW = true;
-      if (oz > EPS && Math.abs(a.x1 - b.x0) <= EPS) a.openE = true;
+      if (ox > EPS && Math.abs(a.z0 - b.z1) <= EPS && !(a.encloseN && b.outer)) a.openN = true;
+      if (ox > EPS && Math.abs(a.z1 - b.z0) <= EPS && !(a.encloseS && b.outer)) a.openS = true;
+      if (oz > EPS && Math.abs(a.x0 - b.x1) <= EPS && !(a.encloseW && b.outer)) a.openW = true;
+      if (oz > EPS && Math.abs(a.x1 - b.x0) <= EPS && !(a.encloseE && b.outer)) a.openE = true;
     }
   }
 
@@ -604,8 +618,14 @@ function extractSolidBankEdges(segs: readonly WaterSegment[]): BankEdge[] {
     t0: number,
     t1: number,
     isOpen: boolean,
+    forceSolid = false,
   ) => {
     if (isOpen || t1 <= t0 + 0.05) return;
+    if (forceSolid) {
+      if (fixedAxis === 'x') edges.push({ ax: fixedVal, az: t0, bx: fixedVal, bz: t1 });
+      else edges.push({ ax: t0, az: fixedVal, bx: t1, bz: fixedVal });
+      return;
+    }
     const n = Math.max(1, Math.ceil((t1 - t0) / sampleStep));
     const dt = (t1 - t0) / n;
     let runStart: number | null = null;
@@ -633,10 +653,10 @@ function extractSolidBankEdges(segs: readonly WaterSegment[]): BankEdge[] {
     const outerS = !!s.openS && !segs.some(o => o !== s && Math.abs(o.z0 - s.z1) <= EPS && o.x0 < s.x1 && o.x1 > s.x0);
     const outerW = !!s.openW && !segs.some(o => o !== s && Math.abs(o.x1 - s.x0) <= EPS && o.z0 < s.z1 && o.z1 > s.z0);
     const outerE = !!s.openE && !segs.some(o => o !== s && Math.abs(o.x0 - s.x1) <= EPS && o.z0 < s.z1 && o.z1 > s.z0);
-    emitSpan('z', s.z0, -1, s.x0, s.x1, outerN);
-    emitSpan('z', s.z1,  1, s.x0, s.x1, outerS);
-    emitSpan('x', s.x0, -1, s.z0, s.z1, outerW);
-    emitSpan('x', s.x1,  1, s.z0, s.z1, outerE);
+    emitSpan('z', s.z0, -1, s.x0, s.x1, outerN, !!s.encloseN);
+    emitSpan('z', s.z1,  1, s.x0, s.x1, outerS, !!s.encloseS);
+    emitSpan('x', s.x0, -1, s.z0, s.z1, outerW, !!s.encloseW);
+    emitSpan('x', s.x1,  1, s.z0, s.z1, outerE, !!s.encloseE);
   }
   return edges;
 }

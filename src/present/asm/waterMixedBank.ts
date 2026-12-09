@@ -124,12 +124,18 @@ function findSolidEdgeRuns(
   const outSign = side === 'N' || side === 'W' ? -1 : 1;
 
   // Perimeter edges on extend/flood modes are open outflows (no inner bank wall across the mouth)
+  // unless explicitly marked enclosed (e.g. xp_sluice SE canal south bank along r15)
+  const isSideEnclosed =
+    (side === 'N' && !!seg.encloseN)
+    || (side === 'S' && !!seg.encloseS)
+    || (side === 'W' && !!seg.encloseW)
+    || (side === 'E' && !!seg.encloseE);
   const touchesBox =
     (side === 'N' && Math.abs(fixedM - box.z0) <= EPS)
     || (side === 'S' && Math.abs(fixedM - box.z1) <= EPS)
     || (side === 'W' && Math.abs(fixedM - box.x0) <= EPS)
     || (side === 'E' && Math.abs(fixedM - box.x1) <= EPS);
-  if (touchesBox && outerMode !== 'enclose') return [];
+  if (touchesBox && outerMode !== 'enclose' && !isSideEnclosed) return [];
 
   const nCells = Math.max(1, Math.round((tEndM - tStartM) / WATER_MAP_CELL));
   const out: Array<[number, number]> = [];
@@ -140,9 +146,9 @@ function findSolidEdgeRuns(
       const midM = tStartM + (i + 0.5) * WATER_MAP_CELL;
       const px = isHoriz ? midM : fixedM + outSign * 0.45;
       const pz = isHoriz ? fixedM + outSign * 0.45 : midM;
-      // On outerMode === 'enclose', outside box IS exterior stone coping, so solid = true!
+      // On outerMode === 'enclose' or explicit enclosed canal bank, outside box IS solid stone coping
       if (px < box.x0 - 0.02 || px > box.x1 + 0.02 || pz < box.z0 - 0.02 || pz > box.z1 + 0.02) {
-        return outerMode === 'enclose';
+        return outerMode === 'enclose' || isSideEnclosed;
       }
       return !inInnerWater(innerSegs, px, pz);
     })();
@@ -420,9 +426,12 @@ export function buildMixedWaterBody(
     c.earthHole?.(-70, -70, 70, 70);
   }
 
-  // 2) Clear perimeter walls & BK stone collar along open water mouths (extend & flood modes)
-  //    Strictly respect adjacent exits (e.g. xp_ferry east exit at r02,c22 right below NE bay r00..01)!
-  const bkClearCells = Math.ceil(3.6 / CELL); // clears the full 2.15 m xp_lane BK stone collar & its outer curb cleanly
+  // 2) Clear perimeter walls & BK stone collar (or xp_wall mud shoulder) along open water mouths (extend & flood modes)
+  //    Strictly respect adjacent exits (e.g. xp_ferry east exit at r02,c22, xp_sluice east exit at r08,c18, xp_zigzag/xp_bellwall west exits)!
+  const isCanalMode = body.kind === 'canal' && bankStyle === 'stone';
+  const isXpWall = plan.style === 'sandbag' && (sp.fixed?.id === 'xp_barbican' || sp.fixed?.id === 'xp_bellwall');
+  const bkClearCells = Math.ceil((isCanalMode && isXpWall ? 8.2 : 3.6) / CELL);
+  const canalWingCells = Math.round((isXpWall ? 7.2 : 2.15) / CELL);
   if (outerMode !== 'enclose') {
     for (const op of body.wallOpenings) {
       const a0 = M(op.a0), a1 = M(op.a1) - 1;
@@ -435,11 +444,13 @@ export function buildMixedWaterBody(
         if (outerMode === 'extend') {
           if (op.a0 > bx.x0 + EPS && !nearExit('back', op.a0, 1.8)) {
             buildRiverWingPier(box, a0 - 3, cc - 3, wallH);
-            buildRiverBankZ(box, a0, 1, cc - Math.round(2.15 / CELL), cc - 1, [], bankStyle, seed + 11);
+            if (isCanalMode) buildBluestoneWallZ(box, a0 - 1, 1, cc - canalWingCells, cc - 1, [], false);
+            else buildRiverBankZ(box, a0, 1, cc - Math.round(2.15 / CELL), cc - 1, [], bankStyle, seed + 11);
           }
           if (op.a1 < bx.x1 - EPS && !nearExit('back', op.a1, 1.8)) {
             buildRiverWingPier(box, a1 + 3, cc - 3, wallH);
-            buildRiverBankZ(box, a1, -1, cc - Math.round(2.15 / CELL), cc - 1, [], bankStyle, seed + 17);
+            if (isCanalMode) buildBluestoneWallZ(box, a1 + 1, -1, cc - canalWingCells, cc - 1, [], false);
+            else buildRiverBankZ(box, a1, -1, cc - Math.round(2.15 / CELL), cc - 1, [], bankStyle, seed + 17);
           }
         }
       } else if (op.side === 'S') {
@@ -450,31 +461,97 @@ export function buildMixedWaterBody(
         if (outerMode === 'extend') {
           if (op.a0 > bx.x0 + EPS) {
             buildRiverWingPier(box, a0 - 3, cc + 3, 10);
-            buildRiverBankZ(box, a0, 1, cc + 1, cc + Math.round(2.0 / CELL), [], bankStyle, seed + 23);
+            if (isCanalMode) buildBluestoneWallZ(box, a0 - 1, 1, cc + 1, cc + Math.round(2.0 / CELL), [], false);
+            else buildRiverBankZ(box, a0, 1, cc + 1, cc + Math.round(2.0 / CELL), [], bankStyle, seed + 23);
           }
           if (op.a1 < bx.x1 - EPS) {
             buildRiverWingPier(box, a1 + 3, cc + 3, 10);
-            buildRiverBankZ(box, a1, -1, cc + 1, cc + Math.round(2.0 / CELL), [], bankStyle, seed + 37);
+            if (isCanalMode) buildBluestoneWallZ(box, a1 + 1, -1, cc + 1, cc + Math.round(2.0 / CELL), [], false);
+            else buildRiverBankZ(box, a1, -1, cc + 1, cc + Math.round(2.0 / CELL), [], bankStyle, seed + 37);
           }
         }
       } else if (op.side === 'W') {
-        const zMin = nearExit('left', op.a0, 1.8) ? a0 + 2 : a0;
-        const zMax = nearExit('left', op.a1, 1.8) ? a1 - 2 : a1;
-        box(cc - bkClearCells, -16, zMin, cc + 2, wallH + 16, zMax, null);
-        box(cc - bkClearCells, -16, zMin, cc, -16, zMax, MIX_PAL.bed);
-      } else if (op.side === 'E') {
-        const zMin = nearExit('right', op.a0, 1.8) ? a0 + 2 : a0;
-        const zMax = nearExit('right', op.a1, 1.8) ? a1 - 2 : a1;
-        box(cc - 2, -16, zMin, cc + bkClearCells, wallH + 16, zMax, null);
-        box(cc, -16, zMin, cc + bkClearCells, -16, zMax, MIX_PAL.bed);
-        if (outerMode === 'extend') {
-          if (op.a0 > bx.z0 + EPS && !nearExit('right', op.a0, 1.8)) {
-            buildRiverWingPier(box, cc + 3, a0 - 3, 12);
-            buildRiverBankX(box, a0, 1, cc + 1, cc + Math.round(2.15 / CELL), [], bankStyle, seed + 41);
+        const adjN = nearExit('left', op.a0, 1.8);
+        const adjS = nearExit('left', op.a1, 1.8);
+        if (isCanalMode && (adjN || adjS)) {
+          // Preserve adjacent west exit gate pillar in the wall band [cc-8..cc+2], ground it into canal bed, and clear full canal outside!
+          const zMinW = adjN ? a0 + 10 : a0;
+          const zMaxW = adjS ? a1 - 10 : a1;
+          box(cc - bkClearCells, -16, a0, cc - 9, wallH + 16, a1, null);
+          box(cc - bkClearCells, -16, a0, cc - 9, -16, a1, MIX_PAL.bed);
+          box(cc - 8, -16, zMinW, cc + 2, wallH + 16, zMaxW, null);
+          box(cc - 8, -16, zMinW, cc, -16, zMaxW, MIX_PAL.bed);
+          if (adjN) {
+            box(cc - 8, -16, a0, cc, -5, a0 + 9, MIX_PAL.wet);
+            box(cc - 8, -4, a0, cc, -1, a0 + 9, MIX_PAL.stone);
+            box(cc - 8, -1, a0 + 9, cc, -1, a0 + 9, MIX_PAL.copingL);
           }
-          if (op.a1 < bx.z1 - EPS && !nearExit('right', op.a1, 1.8)) {
+          if (adjS) {
+            box(cc - 8, -16, a1 - 9, cc, -5, a1, MIX_PAL.wet);
+            box(cc - 8, -4, a1 - 9, cc, -1, a1, MIX_PAL.stone);
+            box(cc - 8, -1, a1 - 9, cc, -1, a1 - 9, MIX_PAL.copingL);
+          }
+        } else {
+          const zMin = adjN ? a0 + 2 : a0;
+          const zMax = adjS ? a1 - 2 : a1;
+          box(cc - bkClearCells, -16, zMin, cc + 2, wallH + 16, zMax, null);
+          box(cc - bkClearCells, -16, zMin, cc, -16, zMax, MIX_PAL.bed);
+        }
+        if (outerMode === 'extend' && isCanalMode) {
+          if (op.a0 > bx.z0 + EPS && !adjN) {
+            buildRiverWingPier(box, cc - 3, a0 - 3, 12);
+            buildBluestoneWallX(box, a0 - 1, 1, cc - canalWingCells, cc - 1, [], false);
+          } else if (op.a0 > bx.z0 + EPS) {
+            buildBluestoneWallX(box, a0 - 1, 1, cc - canalWingCells, cc - 9, [], false);
+          }
+          if (op.a1 < bx.z1 - EPS && !adjS) {
+            buildRiverWingPier(box, cc - 3, a1 + 3, 12);
+            buildBluestoneWallX(box, a1 + 1, -1, cc - canalWingCells, cc - 1, [], false);
+          } else if (op.a1 < bx.z1 - EPS) {
+            buildBluestoneWallX(box, a1 + 1, -1, cc - canalWingCells, cc - 9, [], false);
+          }
+        }
+      } else if (op.side === 'E') {
+        const adjN = nearExit('right', op.a0, 1.8);
+        const adjS = nearExit('right', op.a1, 1.8);
+        if (isCanalMode && (adjN || adjS)) {
+          // Preserve adjacent east exit gate pillar in the wall band [cc-2..cc+8], ground it into canal bed, and clear full canal outside!
+          const zMinW = adjN ? a0 + 10 : a0;
+          const zMaxW = adjS ? a1 - 10 : a1;
+          box(cc + 9, -16, a0, cc + bkClearCells, wallH + 16, a1, null);
+          box(cc + 9, -16, a0, cc + bkClearCells, -16, a1, MIX_PAL.bed);
+          box(cc - 2, -16, zMinW, cc + 8, wallH + 16, zMaxW, null);
+          box(cc, -16, zMinW, cc + 8, -16, zMaxW, MIX_PAL.bed);
+          if (adjN) {
+            box(cc, -16, a0, cc + 8, -5, a0 + 9, MIX_PAL.wet);
+            box(cc, -4, a0, cc + 8, -1, a0 + 9, MIX_PAL.stone);
+            box(cc, -1, a0 + 9, cc + 8, -1, a0 + 9, MIX_PAL.copingL);
+          }
+          if (adjS) {
+            box(cc, -16, a1 - 9, cc + 8, -5, a1, MIX_PAL.wet);
+            box(cc, -4, a1 - 9, cc + 8, -1, a1, MIX_PAL.stone);
+            box(cc, -1, a1 - 9, cc + 8, -1, a1 - 9, MIX_PAL.copingL);
+          }
+        } else {
+          const zMin = adjN ? a0 + 2 : a0;
+          const zMax = adjS ? a1 - 2 : a1;
+          box(cc - 2, -16, zMin, cc + bkClearCells, wallH + 16, zMax, null);
+          box(cc, -16, zMin, cc + bkClearCells, -16, zMax, MIX_PAL.bed);
+        }
+        if (outerMode === 'extend') {
+          if (op.a0 > bx.z0 + EPS && !adjN) {
+            buildRiverWingPier(box, cc + 3, a0 - 3, 12);
+            if (isCanalMode) buildBluestoneWallX(box, a0 - 1, 1, cc + 1, cc + canalWingCells, [], false);
+            else buildRiverBankX(box, a0, 1, cc + 1, cc + Math.round(2.15 / CELL), [], bankStyle, seed + 41);
+          } else if (isCanalMode && op.a0 > bx.z0 + EPS) {
+            buildBluestoneWallX(box, a0 - 1, 1, cc + 9, cc + canalWingCells, [], false);
+          }
+          if (op.a1 < bx.z1 - EPS && !adjS) {
             buildRiverWingPier(box, cc + 3, a1 + 3, 12);
-            buildRiverBankX(box, a1, -1, cc + 1, cc + Math.round(2.15 / CELL), [], bankStyle, seed + 53);
+            if (isCanalMode) buildBluestoneWallX(box, a1 + 1, -1, cc + 1, cc + canalWingCells, [], false);
+            else buildRiverBankX(box, a1, -1, cc + 1, cc + Math.round(2.15 / CELL), [], bankStyle, seed + 53);
+          } else if (isCanalMode && op.a1 < bx.z1 - EPS) {
+            buildBluestoneWallX(box, a1 + 1, -1, cc + 9, cc + canalWingCells, [], false);
           }
         }
       }
@@ -600,7 +677,7 @@ export function buildMixedWaterBody(
           if (segKind === 'canal' || segKind === 'pond') {
             // Place canal/pond wall flush outside water edge (so 2-cell canals keep full clear width!)
             const faceX = wallX - inDir;
-            buildBluestoneWallZ(box, faceX, inDir, r0, r1, bSkips, isOuterEnclose);
+            buildBluestoneWallZ(box, faceX, inDir, r0, r1, bSkips, segKind === 'pond' && isOuterEnclose);
             for (const [bza, bzb] of bSkips) {
               const a = Math.max(r0, bza), b = Math.min(r1, bzb);
               if (b >= a) box(Math.min(faceX, faceX - inDir * 2), -15, a, Math.max(faceX, faceX - inDir * 2), -3, b, MIX_PAL.wet);
@@ -620,7 +697,7 @@ export function buildMixedWaterBody(
           const allSkips = [...bSkips, ...canalCornerSkipsX(edgeM)];
           if (segKind === 'canal' || segKind === 'pond') {
             const faceZ = wallZ - inDir;
-            buildBluestoneWallX(box, faceZ, inDir, r0, r1, bSkips, isOuterEnclose);
+            buildBluestoneWallX(box, faceZ, inDir, r0, r1, bSkips, segKind === 'pond' && isOuterEnclose);
             for (const [bxa, bxb] of bSkips) {
               const a = Math.max(r0, bxa), b = Math.min(r1, bxb);
               if (b >= a) box(a, -15, Math.min(faceZ, faceZ - inDir * 2), b, -3, Math.max(faceZ, faceZ - inDir * 2), MIX_PAL.wet);
@@ -788,6 +865,28 @@ export function buildMixedWaterBody(
       obstacles.push({ x: cx, z: cz, radius: 0.78, kind: 'pile' });
       continue;
     }
+    if (isCanalMode) {
+      // Clear all legacy steppingStone voxels completely and build a pure orthogonal square bluestone canal pier (青石墩)
+      box(cxV - 11, -15, czV - 11, cxV + 11, 2, czV + 11, null);
+      box(cxV - 11, -16, czV - 11, cxV + 11, -16, czV + 11, MIX_PAL.bed);
+      const hp = 9; // 19 × 19 voxels = 1.33 m × 1.33 m strictly square orthogonal ashlar pier with clear water gap around it
+      box(cxV - hp, -16, czV - hp, cxV + hp, -8, czV + hp, MIX_PAL.sub);
+      box(cxV - hp, -7, czV - hp, cxV + hp, -5, czV + hp, MIX_PAL.wet);
+      box(cxV - hp, -5, czV - hp, cxV + hp, -5, czV + hp, MIX_PAL.wetDark);
+      box(cxV - hp, -4, czV - hp, cxV + hp, -2, czV + hp, MIX_PAL.stone);
+      // Subtle ashlar masonry seam on dry vertical faces
+      box(cxV - hp, -3, czV - hp, cxV + hp, -3, czV - hp, MIX_PAL.stoneAlt);
+      box(cxV - hp, -3, czV + hp, cxV + hp, -3, czV + hp, MIX_PAL.stoneAlt);
+      box(cxV - hp, -2, czV - hp, cxV + hp, -2, czV + hp, MIX_PAL.mortar);
+      // Heavy flush walkable dressed bluestone cap slab at y = -1..0
+      box(cxV - hp, -1, czV - hp, cxV + hp, 0, czV + hp, MIX_PAL.coping);
+      box(cxV - hp + 1, 0, czV - hp + 1, cxV + hp - 1, 0, czV + hp - 1, MIX_PAL.copingL);
+      // Crisp orthogonal dressed stone joint lines across top face
+      box(cxV, 0, czV - hp, cxV, 0, czV + hp, MIX_PAL.copingJoint);
+      box(cxV - hp, 0, czV, cxV + hp, 0, czV, MIX_PAL.copingJoint);
+      obstacles.push({ x: cx, z: cz, radius: 0.72, kind: 'pile' });
+      continue;
+    }
     const h = 10; // exact 1.40 m × 1.40 m pier footprint matching shapeBuild steppingStone
     // Clear any legacy steppingStone y = 0 cap voxels before building the deepened river reef/pier
     box(cxV - h - 1, 0, czV - h - 1, cxV + h + 1, 2, czV + h + 1, null);
@@ -886,8 +985,11 @@ export function postFarMixedWater(c: Ctx, sp: ShapePlan | null | undefined, plan
   const nearExit = (side: 'left' | 'right' | 'back', coordM: number, pad = 1.8) =>
     exits.some(ex => ex.side === side && Math.abs((side === 'back' ? ex.x : ex.z) - coordM) < pad);
 
-  // Clear any stray voxels placed by infill/BK inside open river/canal outflow mouths (first 5 m outside walls)
-  const vLen = Math.round(5.0 / CELL);
+  // Clear any stray voxels placed by infill/BK/mud inside open river/canal outflow mouths
+  const isCanalMode = body.kind === 'canal' && body.bankStyle === 'stone';
+  const isXpWall = plan.style === 'sandbag' && (sp.fixed?.id === 'xp_barbican' || sp.fixed?.id === 'xp_bellwall');
+  const vLen = Math.round((isCanalMode && isXpWall ? 8.5 : 5.0) / CELL);
+  const canalWingCells = Math.round((isXpWall ? 7.2 : 2.15) / CELL);
   for (const op of body.wallOpenings) {
     const a0 = M(op.a0), a1 = M(op.a1) - 1;
     const cc = M(op.coord);
@@ -895,16 +997,57 @@ export function postFarMixedWater(c: Ctx, sp: ShapePlan | null | undefined, plan
       const xMin = nearExit('back', op.a0) ? a0 + 2 : a0;
       const xMax = nearExit('back', op.a1) ? a1 - 2 : a1;
       box(xMin, -15, cc - vLen, xMax, 60, cc - 1, null);
+      if (isCanalMode) {
+        box(xMin, -16, cc - vLen, xMax, -16, cc - 1, MIX_PAL.bed);
+        if (op.a0 > sp.box.x0 + EPS && !nearExit('back', op.a0)) buildBluestoneWallZ(box, a0 - 1, 1, cc - canalWingCells, cc - 1, [], false);
+        if (op.a1 < sp.box.x1 - EPS && !nearExit('back', op.a1)) buildBluestoneWallZ(box, a1 + 1, -1, cc - canalWingCells, cc - 1, [], false);
+      }
     } else if (op.side === 'S') {
       box(a0, -15, cc + 1, a1, 60, cc + vLen, null);
     } else if (op.side === 'W') {
-      const zMin = nearExit('left', op.a0) ? a0 + 2 : a0;
-      const zMax = nearExit('left', op.a1) ? a1 - 2 : a1;
-      box(cc - vLen, -15, zMin, cc - 1, 60, zMax, null);
+      const adjN = nearExit('left', op.a0);
+      const adjS = nearExit('left', op.a1);
+      if (isCanalMode && (adjN || adjS)) {
+        const zMinW = adjN ? a0 + 10 : a0;
+        const zMaxW = adjS ? a1 - 10 : a1;
+        box(cc - vLen, -15, a0, cc - 9, 60, a1, null);
+        box(cc - vLen, -16, a0, cc - 9, -16, a1, MIX_PAL.bed);
+        box(cc - 8, -15, zMinW, cc - 1, 60, zMaxW, null);
+        box(cc - 8, -16, zMinW, cc - 1, -16, zMaxW, MIX_PAL.bed);
+        if (op.a0 > sp.box.z0 + EPS) buildBluestoneWallX(box, a0 - 1, 1, cc - canalWingCells, adjN ? cc - 9 : cc - 1, [], false);
+        if (op.a1 < sp.box.z1 - EPS) buildBluestoneWallX(box, a1 + 1, -1, cc - canalWingCells, adjS ? cc - 9 : cc - 1, [], false);
+      } else {
+        const zMin = adjN ? a0 + 2 : a0;
+        const zMax = adjS ? a1 - 2 : a1;
+        box(cc - vLen, -15, zMin, cc - 1, 60, zMax, null);
+        if (isCanalMode) {
+          box(cc - vLen, -16, zMin, cc - 1, -16, zMax, MIX_PAL.bed);
+          if (op.a0 > sp.box.z0 + EPS) buildBluestoneWallX(box, a0 - 1, 1, cc - canalWingCells, cc - 1, [], false);
+          if (op.a1 < sp.box.z1 - EPS) buildBluestoneWallX(box, a1 + 1, -1, cc - canalWingCells, cc - 1, [], false);
+        }
+      }
     } else if (op.side === 'E') {
-      const zMin = nearExit('right', op.a0) ? a0 + 2 : a0;
-      const zMax = nearExit('right', op.a1) ? a1 - 2 : a1;
-      box(cc + 1, -15, zMin, cc + vLen, 60, zMax, null);
+      const adjN = nearExit('right', op.a0);
+      const adjS = nearExit('right', op.a1);
+      if (isCanalMode && (adjN || adjS)) {
+        const zMinW = adjN ? a0 + 10 : a0;
+        const zMaxW = adjS ? a1 - 10 : a1;
+        box(cc + 9, -15, a0, cc + vLen, 60, a1, null);
+        box(cc + 9, -16, a0, cc + vLen, -16, a1, MIX_PAL.bed);
+        box(cc + 1, -15, zMinW, cc + 8, 60, zMaxW, null);
+        box(cc + 1, -16, zMinW, cc + 8, -16, zMaxW, MIX_PAL.bed);
+        if (op.a0 > sp.box.z0 + EPS) buildBluestoneWallX(box, a0 - 1, 1, adjN ? cc + 9 : cc + 1, cc + canalWingCells, [], false);
+        if (op.a1 < sp.box.z1 - EPS) buildBluestoneWallX(box, a1 + 1, -1, adjS ? cc + 9 : cc + 1, cc + canalWingCells, [], false);
+      } else {
+        const zMin = adjN ? a0 + 2 : a0;
+        const zMax = adjS ? a1 - 2 : a1;
+        box(cc + 1, -15, zMin, cc + vLen, 60, zMax, null);
+        if (isCanalMode) {
+          box(cc + 1, -16, zMin, cc + vLen, -16, zMax, MIX_PAL.bed);
+          if (op.a0 > sp.box.z0 + EPS) buildBluestoneWallX(box, a0 - 1, 1, cc + 1, cc + canalWingCells, [], false);
+          if (op.a1 < sp.box.z1 - EPS) buildBluestoneWallX(box, a1 + 1, -1, cc + 1, cc + canalWingCells, [], false);
+        }
+      }
     }
   }
 }

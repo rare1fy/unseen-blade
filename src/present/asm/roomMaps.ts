@@ -774,12 +774,21 @@ export const ROOM_MAPS: RoomMap[] = [
   {
     // xp_sluice（双闸分水口）| 19×16 | 1段 | 坑:water | :×1 W×1 $×1 w×4 | 出口:北/西/东
     id: 'xp_sluice', name: '双闸分水口', locale: 'xp_lane', kind: 'fight', stages: 1, seed: 6221, time: 'day', weather: 'snow', pit: 'water',
+    water: {
+      look: 'natural', kind: 'canal', flow: [1, 0], outer: 'extend', outerFlood: true, bankStyle: 'stone',
+      zones: [
+        { cells: [11, 0, 14, 4], kind: 'canal', flow: [0, -1] },
+        { cells: [0, 6, 18, 7], kind: 'canal', flow: [1, 0] },
+        { cells: [11, 8, 12, 13], kind: 'canal', flow: [0, 1] },
+        { cells: [11, 14, 18, 15], kind: 'canal', flow: [1, 0], closedSides: ['S'] },
+      ],
+    },
     rows: [
       '#####...E..~~~~####',
       '#####......~~~~####',
       '####..o....wwww..$#',
       'E........W.~~~~...#',
-      '##..j......~~~~~~~~',
+      '##..j......~~~~####',
       '###................',
       '~~~~~~~===~~~~~~~~~',
       '~~~~~~~===~~~~~~~~~',
