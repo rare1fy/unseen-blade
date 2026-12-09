@@ -916,6 +916,7 @@ export const ROOM_MAPS: RoomMap[] = [
   {
     // yard_3（寒潭小院）| 12×10 | 1段 | 坑:water | 无记号 | 出口:北/东
     id: 'yard_3', name: '寒潭小院', locale: 'xp_lane', kind: 'calm', stages: 1, seed: 6405, time: 'dawn', weather: 'snow', pit: 'water',
+    water: { look: 'natural', kind: 'pond', outer: 'enclose', outerFlood: true },
     rows: [
       '####.E...~~~',
       '####.....~~~',

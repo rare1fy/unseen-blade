@@ -808,8 +808,10 @@ export function createNaturalWaterBody(input: NaturalWaterBodyInput): NaturalWat
       vec3 skyZenith = uWaterSkyCol * vec3(0.32, 0.42, 0.56);
       vec3 envSky = mix(skyHorizon, skyZenith, pow(max(rElev, 0.0001), 0.58)) * (0.82 + 0.28 * waveN01);
 
-      // Tall stone canal walls cast dark moody wall reflections near the channel edges
-      float wallReflMask = smoothstep(mix(1.15, 0.95, isCanal), 0.06, shoreDist + dot(wn.xz, fPerp) * 0.28) * mix(0.68, 0.85, isCanal);
+      // Tall stone canal walls cast dark moody wall reflections near the channel edges;
+      // enclosed winter courtyard ponds tighten bank-reflection reach so the center catches sky light while edges frame dark stone
+      float wallReflReach = mix(mix(1.15, 0.95, isCanal), mix(1.15, 0.62, isPond), uColdTint);
+      float wallReflMask = smoothstep(wallReflReach, 0.06, shoreDist + dot(wn.xz, fPerp) * 0.28) * mix(0.68, 0.85, isCanal);
       float bridgeRefl = 0.0;
       for (int i = 0; i < ${MAX_BRIDGES}; i++) {
         vec4 br = uBridges[i];

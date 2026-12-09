@@ -66,6 +66,7 @@ describe('W1 natural river pure logic', () => {
     const pro = ROOM_MAPS.find(m => m.id === 'pro_bridge')!;
     const islands = ROOM_MAPS.find(m => m.id === 'islands')!;
     const ferry = ROOM_MAPS.find(m => m.id === 'xp_ferry')!;
+    const yard3 = ROOM_MAPS.find(m => m.id === 'yard_3')!;
     const sluice = ROOM_MAPS.find(m => m.id === 'xp_sluice')!;
     const barbican = ROOM_MAPS.find(m => m.id === 'xp_barbican')!;
 
@@ -108,6 +109,14 @@ describe('W1 natural river pure logic', () => {
     expect(waterLevelAt(spIslands, spIslands.box.x0 + 12.5 * 1.96, spIslands.box.z0 + 8.5 * 1.96)).toBe(NATURAL_WATER_Y);
     setWaterLookOverride('old');
     expect(effectiveWaterLook(spIslands)).toBe('old');
+    setWaterLookOverride(null);
+
+    mapStage(yard3);
+    const spYard3 = mapShape(yard3);
+    expect(effectiveWaterLook(spYard3)).toBe('natural');
+    expect(waterLevelAt(spYard3, spYard3.box.x0 + 10.5 * 1.96, spYard3.box.z0 + 1.5 * 1.96)).toBe(-0.21);
+    setWaterLookOverride('old');
+    expect(effectiveWaterLook(spYard3)).toBe('old');
     setWaterLookOverride(null);
 
     // Non-batch maps stay strictly legacy regardless of override

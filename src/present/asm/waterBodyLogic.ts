@@ -705,8 +705,13 @@ export function buildWaterFieldRGBA(
       // 2) Smooth distance-weighted tangent flow & per-kind properties across all segments
       let sumX = 0, sumZ = 0, sumW = 0, sumSpd = 0;
       let sumCanal = 0, sumPond = 0, sumY = 0;
+      const inInnerPond = hasPerSegKind && segments.some(s =>
+        !s.outer && (s.kind ?? defaultKind) === 'pond'
+        && wx >= s.x0 - 0.15 && wx <= s.x1 + 0.15 && wz >= s.z0 - 0.15 && wz <= s.z1 + 0.15,
+      );
       for (let s = 0; s < segments.length; s++) {
         const seg = segments[s];
+        if (inInnerPond && seg.outer) continue;
         const cx = Math.max(seg.x0, Math.min(seg.x1, wx));
         const cz = Math.max(seg.z0, Math.min(seg.z1, wz));
         const dist = Math.hypot(wx - cx, wz - cz);
