@@ -27,9 +27,41 @@ export interface FaceAnimHandle {
 export type FaceFactory = (bones: Record<string, Bone>) => FaceAnimHandle | null;
 
 /** Shared live-game lighting uniforms (synced per frame to active scene mood & brightness). */
-export const ACTOR_CEL_LIGHT = { value: new THREE.Vector3(0.45, 0.72, 0.52).normalize() };
+const _defaultCelLight = new THREE.Vector3(0.45, 0.72, 0.52).normalize();
+export const ACTOR_CEL_LIGHT = { value: _defaultCelLight.clone() };
 export const ACTOR_CEL_TINT = { value: new THREE.Color(0.95, 0.94, 0.96) };
 export const ACTOR_CEL_SHADOW = { value: new THREE.Color(0.74, 0.78, 0.94) };
+
+export interface ActorCelOverride {
+  tint?: [number, number, number];
+  dir?: [number, number, number];
+  shadow?: [number, number, number];
+  /** Optional blend weight 0..1 from scene-derived cel lighting to override (default 1). */
+  weight?: number;
+}
+
+let _celOverride: ActorCelOverride | null = null;
+const _ovCol = new THREE.Color();
+const _ovDir = new THREE.Vector3();
+
+/** Override shared actor cel-lighting uniforms during cinematic setpieces; pass null to restore default scene sync. */
+export function setActorCelOverride(override: ActorCelOverride | null) {
+  if (!override) {
+    _celOverride = null;
+    ACTOR_CEL_LIGHT.value.copy(_defaultCelLight);
+    return;
+  }
+  _celOverride = {
+    tint: override.tint ? [override.tint[0], override.tint[1], override.tint[2]] : undefined,
+    dir: override.dir ? [override.dir[0], override.dir[1], override.dir[2]] : undefined,
+    shadow: override.shadow ? [override.shadow[0], override.shadow[1], override.shadow[2]] : undefined,
+    weight: override.weight,
+  };
+}
+
+export function getActorCelOverride(): ActorCelOverride | null {
+  return _celOverride;
+}
 
 const _accCol = new THREE.Color();
 const _shCol = new THREE.Color();
@@ -38,6 +70,7 @@ const _whiteCol = new THREE.Color(1, 1, 1);
 
 /** Sync character cel-shading brightness & mood color temperature with the active Three.js scene lights (zero allocations). */
 export function syncActorCelLight(scene: THREE.Scene) {
+  ACTOR_CEL_LIGHT.value.copy(_defaultCelLight);
   let r = 0, g = 0, b = 0, wSum = 0;
   let sr = 0, sg = 0, sb = 0, sSum = 0;
   for (let i = 0; i < scene.children.length; i++) {
@@ -58,19 +91,40 @@ export function syncActorCelLight(scene: THREE.Scene) {
   if (wSum <= 0.001) {
     ACTOR_CEL_TINT.value.setRGB(0.92, 0.92, 0.94);
     ACTOR_CEL_SHADOW.value.copy(_baseCool);
-    return;
-  }
-  const lum = (0.299 * r + 0.587 * g + 0.114 * b);
-  const bright = Math.max(0.64, Math.min(1.02, 0.44 + lum * 0.36));
-  const inv = 1 / Math.max(0.001, Math.max(r, Math.max(g, b)));
-  _accCol.setRGB(r * inv, g * inv, b * inv);
-  ACTOR_CEL_TINT.value.copy(_whiteCol).lerp(_accCol, 0.34).multiplyScalar(bright);
-  if (sSum > 0.001) {
-    const sInv = 1 / Math.max(0.001, Math.max(sr, Math.max(sg, sb)));
-    _shCol.setRGB(0.45 + sr * sInv * 0.45, 0.45 + sg * sInv * 0.45, 0.52 + sb * sInv * 0.46);
-    ACTOR_CEL_SHADOW.value.copy(_baseCool).lerp(_shCol, 0.30);
   } else {
-    ACTOR_CEL_SHADOW.value.copy(_baseCool);
+    const lum = (0.299 * r + 0.587 * g + 0.114 * b);
+    const bright = Math.max(0.64, Math.min(1.02, 0.44 + lum * 0.36));
+    const inv = 1 / Math.max(0.001, Math.max(r, Math.max(g, b)));
+    _accCol.setRGB(r * inv, g * inv, b * inv);
+    ACTOR_CEL_TINT.value.copy(_whiteCol).lerp(_accCol, 0.34).multiplyScalar(bright);
+    if (sSum > 0.001) {
+      const sInv = 1 / Math.max(0.001, Math.max(sr, Math.max(sg, sb)));
+      _shCol.setRGB(0.45 + sr * sInv * 0.45, 0.45 + sg * sInv * 0.45, 0.52 + sb * sInv * 0.46);
+      ACTOR_CEL_SHADOW.value.copy(_baseCool).lerp(_shCol, 0.30);
+    } else {
+      ACTOR_CEL_SHADOW.value.copy(_baseCool);
+    }
+  }
+  if (_celOverride) {
+    const w = _celOverride.weight == null ? 1 : Math.max(0, Math.min(1, _celOverride.weight));
+    if (w > 0) {
+      if (_celOverride.tint) {
+        if (w >= 1) ACTOR_CEL_TINT.value.setRGB(_celOverride.tint[0], _celOverride.tint[1], _celOverride.tint[2]);
+        else ACTOR_CEL_TINT.value.lerp(_ovCol.setRGB(_celOverride.tint[0], _celOverride.tint[1], _celOverride.tint[2]), w);
+      }
+      if (_celOverride.dir) {
+        _ovDir.set(_celOverride.dir[0], _celOverride.dir[1], _celOverride.dir[2]);
+        if (_ovDir.lengthSq() > 1e-8) {
+          _ovDir.normalize();
+          if (w >= 1) ACTOR_CEL_LIGHT.value.copy(_ovDir);
+          else ACTOR_CEL_LIGHT.value.lerp(_ovDir, w).normalize();
+        }
+      }
+      if (_celOverride.shadow) {
+        if (w >= 1) ACTOR_CEL_SHADOW.value.setRGB(_celOverride.shadow[0], _celOverride.shadow[1], _celOverride.shadow[2]);
+        else ACTOR_CEL_SHADOW.value.lerp(_ovCol.setRGB(_celOverride.shadow[0], _celOverride.shadow[1], _celOverride.shadow[2]), w);
+      }
+    }
   }
 }
 
