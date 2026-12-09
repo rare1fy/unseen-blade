@@ -7133,7 +7133,7 @@ export class ActShow {
     blood.clear();
     slashArc.clear();
     this.cancelQte();
-    this.splitK = 0; this.impactK = 0; GRADE.split = 0; GRADE.impact = 0; GRADE.bloodVig = 0;
+    this.splitK = 0; this.impactK = 0; GRADE.split = 0; GRADE.impact = 0; GRADE.setpieceHdr = false; GRADE.bloodVig = 0;
     this.cuiInspect.stop(); this.talkTick = null;
     this.heard?.dispose(); this.heard = null; this.heardWalk = false; this.heardArrive = null;
     this.giantHand?.dispose(); this.giantHand = null; this.giantHandCam = null;

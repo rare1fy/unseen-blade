@@ -540,8 +540,8 @@ ${HEARD_GLSL_MAIN}
   // flash
   col = mix(col, uFlashCol, uFlash);
   col = toSRGB(clamp(col, 0.0, 1.0));
-  if (uImpact > 1.5) {
-    // High-contrast silhouette impact frame (pure crisp white backdrop + ink-black figures + blazing crimson-gold horizontal slash — ZERO grey fog!)
+  if (uImpact > 1.5 && uImpact < 2.5) {
+    // High-contrast silhouette impact frame (Temple: pure crisp white backdrop + ink-black figures + blazing crimson-gold horizontal slash — ZERO grey fog!)
     float slashCore = step(2.8, hdrPeakPre);
     float slashEdge = step(1.9, hdrPeakPre);
     if (slashEdge > 0.5) {
@@ -551,6 +551,10 @@ ${HEARD_GLSL_MAIN}
     } else {
       col = vec3(0.99, 0.99, 1.0);
     }
+  } else if (uImpact >= 2.5) {
+    // High-contrast snow-night flash frame (CxHall: pitch-black backdrop + crisp white silhouettes + single thin white slash & sliced snowflakes — ZERO red, ZERO moon, ZERO floor block!)
+    float fgWhite = step(d0, 22.0) * step(1.55, hdrPeakPre);
+    col = fgWhite > 0.5 ? vec3(0.99, 0.995, 1.0) : vec3(0.010, 0.012, 0.018);
   }
   // Sub-LSB triangular-PDF dither (< 1/255, invisible) ONLY when natural volumetric sky is active: completely eliminates 8-bit dark-sky contour banding!
   if (uDhFilterB.w > 0.5) {
@@ -666,6 +670,8 @@ export const GRADE = {
   ink: 0.85, exposure: 1.05, sat: 1.12, vig: 0.55, bloodVig: 0, desat: 0, cinemaInk: 0, memory: 0, pauseDim: 0, pauseDepth: 6.8,
   lift: new THREE.Color(0.02, 0.015, 0.05), gain: new THREE.Color(1.0, 0.98, 1.02), inkCol: new THREE.Color(0.05, 0.03, 0.08),
   flash: 0, flashCol: new THREE.Color(1, 1, 1), split: 0, impact: 0,
+  /** Setpiece-level HalfFloat render-target switch: enabled at setpiece start, disabled at end so mobile never rebuilds FBO mid-climax. */
+  setpieceHdr: false,
   bloomStrength: 0.85, bloomRadius: 0.55, bloomThreshold: 1.05,   // 2026-11-13: only real glows bloom, not white cloth
 };
 
@@ -744,7 +750,7 @@ export class Post {
     // (high-DPI screens alias less and pay more per sample: ×2 there)
     // (11-18 微信帧率: the 中 / 低 tiers draw the world without MSAA)
     const T = tierNow(), msx = QUALITY.tier === 'ultra' ? this.msaa : dpr >= 1.75 ? Math.min(2, this.msaa) : this.msaa, ms = this.pixel <= 1 && T.worldMsaa ? msx : 0;
-    const wantType = this.hdr && (!mobileTargets() || !!VOLUMETRIC_SKY.active || GRADE.impact > 1.5) ? THREE.HalfFloatType : THREE.UnsignedByteType;
+    const wantType = this.hdr && (!mobileTargets() || !!VOLUMETRIC_SKY.active || GRADE.setpieceHdr) ? THREE.HalfFloatType : THREE.UnsignedByteType;
     if (this.rt.samples !== ms || this.rt.texture.type !== wantType) { this.rt.samples = ms; this.rt.texture.type = wantType; this.rt.dispose(); }
     if (this.pixel > 0) {
       // art buffer: PX.size CSS px per art pixel (device px per art px = size × dpr), a little larger than the screen, centred
@@ -784,7 +790,8 @@ export class Post {
   render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, time: number) {
     syncCraftUniforms(time);
     const r = this.renderer, pix = this.pixel > 0, m = pix ? this.matPx : this.matStd, u = m.uniforms;
-    updateUiSceneUniforms(u, !!UI3D.layer?.on);
+    const hardImpactFrame = GRADE.impact > 1.5 || GRADE.flash >= 0.98;
+    updateUiSceneUniforms(u, !!UI3D.layer?.on && !hardImpactFrame);
     // busy screens (many additive particles) pull the bloom back on mobile/lower tiers; Steam Ultra preserves full HDR bloom punch
     const busy = pix && QUALITY.tier !== 'ultra' ? Math.min(1, Math.max(0, ((PADD?.n ?? 0) - 450) / 900)) : 0;
     const cineOn = CINE_LENS.isActive();
@@ -797,8 +804,8 @@ export class Post {
         o.layers.set(2);
       }
     }
-    // Ensure volumetric-sky rooms keep 16-bit HalfFloat precision on this.rt whenever the GPU supports HDR (prevents 8-bit linear dark-sky/smoke contour banding even on Mid/Low tier!).
-    const wantRtType = this.hdr && (!mobileTargets() || !!VOLUMETRIC_SKY.active || GRADE.impact > 1.5) ? THREE.HalfFloatType : THREE.UnsignedByteType;
+    // Keep 16-bit HalfFloat precision across volumetric-sky rooms and active v3 setpieces (never switch mid-climax!).
+    const wantRtType = this.hdr && (!mobileTargets() || !!VOLUMETRIC_SKY.active || GRADE.setpieceHdr) ? THREE.HalfFloatType : THREE.UnsignedByteType;
     if (this.rt.texture.type !== wantRtType) {
       this.rt.texture.type = wantRtType;
       this.rt.dispose();
@@ -936,7 +943,7 @@ export class Post {
     }
     const cineExp = cineRes ? cineRes.params.exposure : 1.0;
     u.uNear.value = camera.near; u.uFar.value = camera.far; u.uInk.value = cInk; u.uInkT.value = cInkT; u.uInkStep.value = inkStep;
-    u.uExposure.value = GRADE.exposure * cExp * cineExp; u.uSat.value = GRADE.sat * cSat; u.uVig.value = GRADE.vig * cVig; u.uBloodVig.value = GRADE.bloodVig; u.uCurve.value = cCur;
+    u.uExposure.value = GRADE.exposure * cExp * cineExp; u.uSat.value = GRADE.sat * cSat; u.uVig.value = hardImpactFrame ? 0 : GRADE.vig * cVig; u.uBloodVig.value = hardImpactFrame ? 0 : GRADE.bloodVig; u.uCurve.value = cCur;
     u.uDhContrast.value = cDhContrast;
     (u.uDhFilterA.value as THREE.Vector4).set(LOOK_TUNER.dhFilterMix, LOOK_TUNER.dhCyan, LOOK_TUNER.dhWarmth, LOOK_TUNER.dhShadowLift);
     const natSkyVal = VOLUMETRIC_SKY.active
@@ -953,7 +960,7 @@ export class Post {
     u.uSmoothBloom.value = smoothOverPix ? 1 : 0;
     u.uAoStr.value = cAo; u.uAoHigh.value = QUALITY.tier === 'ultra' ? 1 : 0; (u.uAoCol.value as THREE.Color).setRGB(sp.aoCol[0], sp.aoCol[1], sp.aoCol[2]);
     u.uHazeStr.value = cHaze; (u.uHazeCol.value as THREE.Color).copy(RIG_STATE.fogColor);
-    u.uSunGlow.value = useRig ? sp.sunGlow : 0; u.uDayK.value = RIG_STATE.dayFactor;
+    u.uSunGlow.value = (useRig && !hardImpactFrame) ? sp.sunGlow : 0; u.uDayK.value = RIG_STATE.dayFactor;
     u.uFlash.value = GRADE.flash; u.uSplit.value = GRADE.split; u.uImpact.value = GRADE.impact; u.uTime.value = time % 100; u.uDesat.value = GRADE.desat; u.uCinemaInk.value = GRADE.cinemaInk; u.uMemory.value = GRADE.memory; u.uFastPost.value = mobileTargets() ? 1 : 0;
     (u.uFlashCol.value as THREE.Color).copy(GRADE.flashCol); (u.uLift.value as THREE.Color).copy(GRADE.lift); (u.uGain.value as THREE.Color).copy(GRADE.gain); (u.uInkCol.value as THREE.Color).copy(GRADE.inkCol);
     // Record ground-truth active GPU parameters for debug readout & clipboard export
@@ -985,7 +992,6 @@ export class Post {
     LOOK_SNAPSHOT.dhQuant = +LOOK_TUNER.dhQuant.toFixed(2);
     LOOK_SNAPSHOT.dhSkyTint = +LOOK_TUNER.dhSkyTint.toFixed(2);
     LOOK_SNAPSHOT.dhAccent = +LOOK_TUNER.dhAccent.toFixed(2);
-    const hardImpactFrame = GRADE.impact > 1.5 || GRADE.flash >= 0.98;
     if (hardImpactFrame) {
       u.uBloomCap.value = 0;
     }
@@ -993,7 +999,7 @@ export class Post {
     bu.uHd2d.value = isHd2d ? 1 : 0;
     bu.uSmoothBloom.value = smoothOverPix ? 1 : 0;
     if (isHd2d || smoothOverPix) {
-      updateUiSceneUniforms(bu, !!UI3D.layer?.on);
+      updateUiSceneUniforms(bu, !!UI3D.layer?.on && !hardImpactFrame);
       bu.tBloom.value = u.tBloom.value;
       bu.uBloomCap.value = hardImpactFrame || skipBloom || (HEARD.on && !HEARD.bloom) ? 0 : cBloomCap;   // (the heard world: no glow off what isn't there yet)
       bu.uDofFast.value = QUALITY.tier === 'mid' ? 1 : 0;
