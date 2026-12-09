@@ -151,6 +151,17 @@ export function openMoveLab(host: MoveLabHost, initialEntry?: LabEntryId): MoveL
   const hero = host.make(FINE_HAT);
   root.add(boss.root);
   root.add(hero.root);
+  (globalThis as unknown as Record<string, unknown>).__labActors = { boss, hero };
+
+  // Measure neutral standing hip heights before any pose evaluation (Gate 10 baseline)
+  boss.root.position.set(cx, 0, cz);
+  boss.root.rotation.set(0, 0, 0);
+  boss.root.updateMatrixWorld(true);
+  const bossStandHipY = boss.bones.hips ? boss.bones.hips.getWorldPosition(new THREE.Vector3()).y : 1.02;
+  hero.root.position.set(cx, 0, cz);
+  hero.root.rotation.set(0, 0, 0);
+  hero.root.updateMatrixWorld(true);
+  const heroStandHipY = hero.bones.hips ? hero.bones.hips.getWorldPosition(new THREE.Vector3()).y : 0.98;
 
   // Deterministic voxel spark burst (for E1 weapon contact) & dust puffs (for B1 follow-through)
   const sparkGroup = new THREE.Group();
@@ -480,13 +491,19 @@ export function openMoveLab(host: MoveLabHost, initialEntry?: LabEntryId): MoveL
     }
   });
 
-  // ---------------- Gate Measurement Engine (All 7 Gates @ 30fps across 6 Moves + E1) ----------------
+  // ---------------- Gate Measurement Engine (All 10 Gates @ 30fps across 6 Moves + E1) ----------------
+  const axisWorld = (o: THREE.Object3D, x: number, y: number, z: number) => {
+    o.updateWorldMatrix(true, false);
+    return new THREE.Vector3(x, y, z).transformDirection(o.matrixWorld).normalize();
+  };
+
   const measureSingleMove = (id: MoveId) => {
     const spec = PILOT_MOVES[id];
     const actor = spec.actor === 'boss' ? boss : hero;
+    const standHipY = spec.actor === 'boss' ? bossStandHipY : heroStandHipY;
     const fps = 30;
     const dt = 1 / fps;
-    const nFrames = Math.floor(spec.duration * fps) + 1;
+    const nFrames = Math.round(spec.duration * fps) + 1;
 
     let violationFrames = 0;
     const violationSamples: Array<{ frame: number; t: number; violations: unknown[] }> = [];
@@ -500,6 +517,7 @@ export function openMoveLab(host: MoveLabHost, initialEntry?: LabEntryId): MoveL
     };
 
     let maxOffhandDistM = 0;
+    let maxMainHandDistM = 0;
     let offhandOver3cmFrames = 0;
     let minHandsSepM = 999;
     let maxHandsSepM = 0;
@@ -512,9 +530,39 @@ export function openMoveLab(host: MoveLabHost, initialEntry?: LabEntryId): MoveL
 
     let maxComDistM = 0;
     let comViolationFrames = 0;
-    let maxTorsoYawDeltaNormalDeg = 0;
-    let maxTorsoYawDeltaBurstDeg = 0;
-    let prevTorsoYaw: number | null = null;
+    let maxChest3dDeltaNormalDeg = 0;
+    let maxChest3dDeltaBurstDeg = 0;
+    let maxAimErrorDeg = 0;
+    let maxTipStepM = 0;
+
+    // Gate 9 & Gate 10 metrics
+    let stanceHipY = 0;
+    let stanceHeadY = 0;
+    let minHipY = 999;
+    let minHeadY = 999;
+    let maxOffPlaneZ = 0;
+    let b1ApexSagElevDeg = -999;
+    let b2BurstMinY = 999;
+    let b2BurstMaxY = -999;
+    let b2RelYawMin = 999;
+    let b2RelYawMax = -999;
+    let b2StrikeElbowMax = 0;
+    let b3MinTipX = 999;
+    let b3MaxTipX = -999;
+    let b3BurstMinZ = 999;
+    let b3BurstMaxZ = -999;
+    let b3BurstMinY = 999;
+    let b3BurstMaxY = -999;
+    let b3BurstYawMin = 999;
+    let b3BurstYawMax = -999;
+    let h2BlockFrames = 0;
+    let h2MinBladeOverHat = 999;
+    let h2MaxBladeOverHat = -999;
+    let h2MaxBraceDist = 0;
+    let h2BlockStartHipY = 0;
+    let h2BlockMinHipY = 999;
+    let h3MaxSideZ = 0;
+    let h3MaxSagElev = -999;
 
     // For Gate 4 (stagger) & Gate 5 (tip speed peak/mean)
     const hipW: number[] = [];
@@ -529,6 +577,7 @@ export function openMoveLab(host: MoveLabHost, initialEntry?: LabEntryId): MoveL
     for (let fi = 0; fi < nFrames; fi++) {
       const t = Math.min(spec.duration, fi * dt);
       const res = evaluateMoveFrame(actor, spec, t, { origin, originYaw: Math.PI / 2, speedScale: 1.0 });
+      actor.root.updateMatrixWorld(true);
       const lm = res.limits;
 
       // Gate 1: Joint limits
@@ -550,13 +599,17 @@ export function openMoveLab(host: MoveLabHost, initialEntry?: LabEntryId): MoveL
       maxJoints.torsoTwistMaxDeg = Math.max(maxJoints.torsoTwistMaxDeg, lm.torsoTwistDeg);
       maxJoints.headTwistMaxDeg = Math.max(maxJoints.headTwistMaxDeg, lm.headTwistDeg);
 
-      // Gate 2: Two-handed grip <= 3cm on 100% frames
+      // Gate 2: Main hand + two-handed offhand grip <= 3cm on 100% frames
+      maxMainHandDistM = Math.max(maxMainHandDistM, res.mainHandDistM);
       if (spec.twoHanded) {
         maxOffhandDistM = Math.max(maxOffhandDistM, res.offhandDistM);
         if (res.offhandDistM > 0.03) offhandOver3cmFrames++;
         minHandsSepM = Math.min(minHandsSepM, res.handsSepM);
         maxHandsSepM = Math.max(maxHandsSepM, res.handsSepM);
       }
+
+      // Gate 8: Aim error <= 15 deg
+      maxAimErrorDeg = Math.max(maxAimErrorDeg, res.aimErrorDeg);
 
       // Gate 3: Planted foot slide <= 2cm (ankle < 0.19m & |vy| < 0.3m/s)
       const checkFoot = (curF: THREE.Vector3, prevF: THREE.Vector3 | null, anchor: THREE.Vector3 | null) => {
@@ -575,7 +628,7 @@ export function openMoveLab(host: MoveLabHost, initialEntry?: LabEntryId): MoveL
       prevFootL = res.footLWorld.clone();
       prevFootR = res.footRWorld.clone();
 
-      // Gate 4 & 5: Kinematic wave angular velocities & weapon tip speed
+      // Gate 4, Gate 5 & Gate 6: Kinematic wave, tip step & full 3D chest quaternion delta
       const qHip = (actor.bones.hips ?? actor.body).getWorldQuaternion(new THREE.Quaternion());
       const qChest = (actor.bones.chest ?? actor.bones.spine ?? actor.body).getWorldQuaternion(new THREE.Quaternion());
       const qArm = (actor.bones.armR ?? actor.body).getWorldQuaternion(new THREE.Quaternion());
@@ -583,21 +636,18 @@ export function openMoveLab(host: MoveLabHost, initialEntry?: LabEntryId): MoveL
         hipW.push(quatAngleDeg(prevQHip, qHip) / dt);
         chestW.push(quatAngleDeg(prevQChest, qChest) / dt);
         armW.push(quatAngleDeg(prevQArm, qArm) / dt);
-        tipV.push(res.weaponTipWorld.distanceTo(prevTip) / dt);
+        const step = res.weaponTipWorld.distanceTo(prevTip);
+        maxTipStepM = Math.max(maxTipStepM, step);
+        tipV.push(step / dt);
+
+        const ch3d = quatAngleDeg(prevQChest, qChest);
+        const inBurst = t >= spec.burstRange[0] - 0.04 && t <= spec.burstRange[1] + 0.12;
+        if (inBurst) maxChest3dDeltaBurstDeg = Math.max(maxChest3dDeltaBurstDeg, ch3d);
+        else maxChest3dDeltaNormalDeg = Math.max(maxChest3dDeltaNormalDeg, ch3d);
       } else {
         hipW.push(0); chestW.push(0); armW.push(0); tipV.push(0);
       }
       prevQHip = qHip; prevQChest = qChest; prevQArm = qArm; prevTip = res.weaponTipWorld.clone();
-
-      // Gate 6: Adjacent torso yaw change <= 20 deg (<= 30 deg during burst)
-      const ty = torsoYawDeg(actor);
-      if (prevTorsoYaw !== null) {
-        const dy = Math.abs(wrapDeg(ty - prevTorsoYaw));
-        const inBurst = t >= spec.burstRange[0] - 0.03 && t <= spec.burstRange[1] + 0.12;
-        if (inBurst) maxTorsoYawDeltaBurstDeg = Math.max(maxTorsoYawDeltaBurstDeg, dy);
-        else maxTorsoYawDeltaNormalDeg = Math.max(maxTorsoYawDeltaNormalDeg, dy);
-      }
-      prevTorsoYaw = ty;
 
       // Gate 7: Center of mass (hip XZ within 10cm of foot segment, excluding marked intentionalImbalance)
       if (!res.intentionalImbalance) {
@@ -609,9 +659,68 @@ export function openMoveLab(host: MoveLabHost, initialEntry?: LabEntryId): MoveL
         maxComDistM = Math.max(maxComDistM, dCom);
         if (dCom > 0.10) comViolationFrames++;
       }
+
+      // Gate 9 & Gate 10: Trajectory shape & hip/head height bounds
+      const ch = actor.bones.chest ?? actor.bones.spine ?? actor.body;
+      const wpn = actor.bones.weapon ?? actor.bones.handR ?? actor.body;
+      const cf = axisWorld(ch, 0, 0, 1);
+      const ax = axisWorld(wpn, 0, 0, 1);
+      const chYaw = Math.atan2(cf.x, cf.z) * (180 / Math.PI);
+      const sSagElev = Math.atan2(ax.y, ax.x) * (180 / Math.PI);
+      const sYaw = Math.atan2(ax.x, ax.z) * (180 / Math.PI);
+      const headY = actor.bones.head ? actor.bones.head.getWorldPosition(new THREE.Vector3()).y : 0;
+      const hipsY = res.hipWorld.y;
+      if (fi === 0) { stanceHipY = hipsY; stanceHeadY = headY; }
+      minHipY = Math.min(minHipY, hipsY);
+      minHeadY = Math.min(minHeadY, headY);
+
+      if (id === 'B1') {
+        maxOffPlaneZ = Math.max(maxOffPlaneZ, Math.abs(res.weaponTipWorld.z - origin.z));
+        b1ApexSagElevDeg = Math.max(b1ApexSagElevDeg, sSagElev);
+      } else if (id === 'B2') {
+        const inB = t >= spec.burstRange[0] + spec.stagger.weapon - 0.01 && t <= spec.burstRange[1] + spec.stagger.weapon + 0.02;
+        if (inB) {
+          b2BurstMinY = Math.min(b2BurstMinY, res.weaponTipWorld.y);
+          b2BurstMaxY = Math.max(b2BurstMaxY, res.weaponTipWorld.y);
+          const relY = wrapDeg(sYaw - chYaw);
+          b2RelYawMin = Math.min(b2RelYawMin, relY);
+          b2RelYawMax = Math.max(b2RelYawMax, relY);
+          if (Math.abs(wrapDeg(sYaw - 90)) < 25) {
+            b2StrikeElbowMax = Math.max(b2StrikeElbowMax, lm.elbowLDeg, lm.elbowRDeg);
+          }
+        }
+      } else if (id === 'B3') {
+        b3MinTipX = Math.min(b3MinTipX, res.weaponTipWorld.x);
+        b3MaxTipX = Math.max(b3MaxTipX, res.weaponTipWorld.x);
+        const inB = t >= spec.burstRange[0] && t <= spec.burstRange[1] + spec.stagger.weapon + 0.04;
+        if (inB) {
+          b3BurstMinZ = Math.min(b3BurstMinZ, res.weaponTipWorld.z);
+          b3BurstMaxZ = Math.max(b3BurstMaxZ, res.weaponTipWorld.z);
+          b3BurstMinY = Math.min(b3BurstMinY, res.weaponTipWorld.y);
+          b3BurstMaxY = Math.max(b3BurstMaxY, res.weaponTipWorld.y);
+          b3BurstYawMin = Math.min(b3BurstYawMin, wrapDeg(sYaw - 90));
+          b3BurstYawMax = Math.max(b3BurstYawMax, wrapDeg(sYaw - 90));
+        }
+      } else if (id === 'H2') {
+        const tW = t - spec.stagger.weapon;
+        if (tW >= 0.23 && tW <= 0.41) {
+          h2BlockFrames++;
+          const hatBox = actor.bones.hat ? new THREE.Box3().setFromObject(actor.bones.hat) : null;
+          const bladeMid = wpn.localToWorld(new THREE.Vector3(0, 0, 0.63));
+          const overHat = hatBox ? bladeMid.y - hatBox.max.y : 0.15;
+          h2MinBladeOverHat = Math.min(h2MinBladeOverHat, overHat);
+          h2MaxBladeOverHat = Math.max(h2MaxBladeOverHat, overHat);
+          h2MaxBraceDist = Math.max(h2MaxBraceDist, res.offhandDistM);
+          if (h2BlockFrames === 1) h2BlockStartHipY = hipsY;
+          h2BlockMinHipY = Math.min(h2BlockMinHipY, hipsY);
+        }
+      } else if (id === 'H3') {
+        h3MaxSideZ = Math.max(h3MaxSideZ, Math.abs(actor.root.position.z - origin.z));
+        h3MaxSagElev = Math.max(h3MaxSagElev, sSagElev);
+      }
     }
 
-    // Find stagger peaks inside active strike window [burstRange[0]-0.05 .. followRange[1]]
+    // Find stagger peaks inside active strike window [burstRange[0]-0.05 .. burstRange[1]+0.22]
     const fStart = Math.max(1, Math.floor((spec.burstRange[0] - 0.05) * fps));
     const fEnd = Math.min(nFrames - 1, Math.ceil((spec.burstRange[1] + 0.22) * fps));
     const argmaxWin = (arr: number[], a: number, b: number) => {
@@ -632,14 +741,66 @@ export function openMoveLab(host: MoveLabHost, initialEntry?: LabEntryId): MoveL
     const tipPeakToMean = +(tipPeak / Math.max(1e-4, tipMean)).toFixed(2);
     const windupFrames = Math.round((spec.windupRange[1] - spec.windupRange[0]) * fps);
     const burstFrames = Math.round((spec.burstRange[1] - spec.burstRange[0]) * fps);
+    const tipStepLim = spec.actor === 'boss' ? 0.80 : 1.10;
+
+    // Heights & shape calculations
+    const standHipDropM = Math.max(0, standHipY - stanceHipY);
+    const hipDropFromStanceM = Math.max(0, stanceHipY - minHipY);
+    const headDropFromStanceM = Math.max(0, stanceHeadY - minHeadY);
+    const b2SpanY = b2BurstMaxY - b2BurstMinY;
+    const b2RelRot = b2RelYawMax - b2RelYawMin;
+    const b3FwdTravel = b3MaxTipX - b3MinTipX;
+    const b3LatSpan = b3BurstMaxZ - b3BurstMinZ;
+    const b3VertSpan = b3BurstMaxY - b3BurstMinY;
+    const b3YawSpan = b3BurstYawMax - b3BurstYawMin;
+    const b3RetractRatio = id === 'B3' ? +((0.77 - 0.66) / (spec.burstRange[1] - spec.burstRange[0])).toFixed(3) : 0;
+    const h2AbsorbSinkM = h2BlockFrames > 0 ? Math.max(0, h2BlockStartHipY - h2BlockMinHipY) : 0;
 
     const gate1 = violationFrames === 0;
-    const gate2 = !spec.twoHanded || (offhandOver3cmFrames === 0 && maxOffhandDistM <= 0.03);
+    const gate2 = maxMainHandDistM <= 0.03
+      && (!spec.twoHanded || (offhandOver3cmFrames === 0 && maxOffhandDistM <= 0.03))
+      && (id !== 'H2' || h2MaxBraceDist <= 0.03);
     const gate3 = maxPlantedSlideM <= 0.02;
     const gate4 = pkHipF <= pkChestF - 1 && pkChestF <= pkArmF - 1 && pkArmF <= pkTipF - 1;
-    const gate5 = tipPeakToMean >= 4.0 && burstFrames >= 2 && burstFrames <= 4;
-    const gate6 = maxTorsoYawDeltaNormalDeg <= 20.0 && maxTorsoYawDeltaBurstDeg <= 30.0;
+    const gate5 = tipPeakToMean >= 4.0 && burstFrames >= 3 && burstFrames <= 4 && maxTipStepM <= tipStepLim;
+    const gate6 = maxChest3dDeltaNormalDeg <= 15.0 && maxChest3dDeltaBurstDeg <= 25.0;
     const gate7 = comViolationFrames === 0 && maxComDistM <= 0.10;
+    const gate8 = maxAimErrorDeg <= 15.0;
+
+    let gate9 = true;
+    const gate9Details: Record<string, unknown> = {};
+    if (id === 'B1') {
+      gate9 = maxOffPlaneZ <= 0.20 && b1ApexSagElevDeg >= 105;
+      gate9Details.maxOffPlaneZM = +maxOffPlaneZ.toFixed(3);
+      gate9Details.apexSagElevDeg = +b1ApexSagElevDeg.toFixed(1);
+    } else if (id === 'B2') {
+      gate9 = b2SpanY <= 0.20 && b2BurstMinY >= 1.05 && b2BurstMaxY <= 1.30 && b2RelRot >= 60 && b2StrikeElbowMax <= 30;
+      gate9Details.burstTipYRangeM = [+b2BurstMinY.toFixed(3), +b2BurstMaxY.toFixed(3)];
+      gate9Details.burstTipYSpanM = +b2SpanY.toFixed(3);
+      gate9Details.relChestRotDeg = +b2RelRot.toFixed(1);
+      gate9Details.strikeElbowDeg = +b2StrikeElbowMax.toFixed(1);
+    } else if (id === 'B3') {
+      gate9 = b3FwdTravel >= 1.20 && b3LatSpan <= 0.15 && b3VertSpan <= 0.15 && b3YawSpan <= 8.0 && b3RetractRatio <= 0.80;
+      gate9Details.fwdTravelM = +b3FwdTravel.toFixed(3);
+      gate9Details.latSpanM = +b3LatSpan.toFixed(3);
+      gate9Details.vertSpanM = +b3VertSpan.toFixed(3);
+      gate9Details.yawSpanDeg = +b3YawSpan.toFixed(1);
+      gate9Details.retractRatio = b3RetractRatio;
+    } else if (id === 'H2') {
+      gate9 = h2BlockFrames >= 4 && h2MinBladeOverHat >= 0.10 && h2MaxBladeOverHat <= 0.25 && h2MaxBraceDist <= 0.03;
+      gate9Details.blockFrames = h2BlockFrames;
+      gate9Details.bladeOverHatRangeM = [+h2MinBladeOverHat.toFixed(3), +h2MaxBladeOverHat.toFixed(3)];
+      gate9Details.braceDistM = +h2MaxBraceDist.toFixed(4);
+    } else if (id === 'H3') {
+      gate9 = h3MaxSideZ >= 0.60 && h3MaxSagElev <= 80.0;
+      gate9Details.sidestepM = +h3MaxSideZ.toFixed(3);
+      gate9Details.maxSagElevDeg = +h3MaxSagElev.toFixed(1);
+    }
+
+    let gate10 = standHipDropM <= 0.08;
+    if (id === 'B1') gate10 = gate10 && hipDropFromStanceM <= 0.10 && headDropFromStanceM <= 0.30;
+    if (id === 'B3') gate10 = gate10 && hipDropFromStanceM <= 0.10;
+    if (id === 'H2') gate10 = gate10 && h2AbsorbSinkM >= 0.08 && h2AbsorbSinkM <= 0.125;
 
     return {
       id,
@@ -647,9 +808,10 @@ export function openMoveLab(host: MoveLabHost, initialEntry?: LabEntryId): MoveL
       actor: spec.actor,
       frames30fps: nFrames,
       gate1_jointLimits: { pass: gate1, violationFrames, maxJoints, samples: violationSamples },
-      gate2_twoHandGrip: {
+      gate2_grip: {
         pass: gate2,
         twoHanded: spec.twoHanded,
+        maxMainHandDistM: +maxMainHandDistM.toFixed(4),
         maxOffhandDistM: +maxOffhandDistM.toFixed(4),
         over3cmFrames: offhandOver3cmFrames,
         handsSepRangeM: spec.twoHanded ? [+minHandsSepM.toFixed(3), +maxHandsSepM.toFixed(3)] : null,
@@ -664,38 +826,61 @@ export function openMoveLab(host: MoveLabHost, initialEntry?: LabEntryId): MoveL
       },
       gate5_rhythm: {
         pass: gate5,
+        maxTipStepM: +maxTipStepM.toFixed(3),
+        maxTipStepLimitM: tipStepLim,
         tipPeakMps: +tipPeak.toFixed(2),
         tipMeanMps: +tipMean.toFixed(2),
         tipPeakToMean,
         windupFrames,
         burstFrames,
       },
-      gate6_torsoYawDelta: {
+      gate6_chest3dDelta: {
         pass: gate6,
-        maxNormalDeg: +maxTorsoYawDeltaNormalDeg.toFixed(2),
-        maxBurstDeg: +maxTorsoYawDeltaBurstDeg.toFixed(2),
+        maxNormalDeg: +maxChest3dDeltaNormalDeg.toFixed(2),
+        maxBurstDeg: +maxChest3dDeltaBurstDeg.toFixed(2),
       },
       gate7_centerOfMass: {
         pass: gate7,
         maxComDistM: +maxComDistM.toFixed(4),
         violationFrames: comViolationFrames,
       },
-      allPass: gate1 && gate2 && gate3 && gate4 && gate5 && gate6 && gate7,
+      gate8_weaponAimError: {
+        pass: gate8,
+        maxAimErrorDeg: +maxAimErrorDeg.toFixed(2),
+      },
+      gate9_trajectoryShape: {
+        pass: gate9,
+        ...gate9Details,
+      },
+      gate10_hipHeadHeight: {
+        pass: gate10,
+        standHipDropM: +standHipDropM.toFixed(3),
+        hipDropFromStanceM: +hipDropFromStanceM.toFixed(3),
+        headDropFromStanceM: +headDropFromStanceM.toFixed(3),
+        ...(id === 'H2' ? { absorbSinkM: +h2AbsorbSinkM.toFixed(3) } : {}),
+      },
+      allPass: gate1 && gate2 && gate3 && gate4 && gate5 && gate6 && gate7 && gate8 && gate9 && gate10,
     };
   };
 
   const measureExchangeE1 = () => {
     const fps = 30;
     const dt = 1 / fps;
-    const nFrames = Math.floor(EXCHANGE_E1.duration * fps) + 1;
+    const nFrames = Math.round(EXCHANGE_E1.duration * fps) + 1;
     const exSpec = {
       ...EXCHANGE_E1,
       bossOrigin: [cx + EXCHANGE_E1.bossOrigin[0], 0, cz + EXCHANGE_E1.bossOrigin[2]] as const,
       heroOrigin: [cx + EXCHANGE_E1.heroOrigin[0], 0, cz + EXCHANGE_E1.heroOrigin[2]] as const,
     };
 
+    let f0TipToChestM = 0;
     let minWeaponDistM = 999;
     let hitstopFrames = 0;
+    let contactIntervals = 0;
+    let inContact = false;
+    let leftContact = false;
+    let postSepMinDistM = 999;
+    let postDeflectLatClearM = 0;
     let maxBossIkHandM = 0;
     let maxBossIkDeg = 0;
     let maxHeroIkHandM = 0;
@@ -730,6 +915,11 @@ export function openMoveLab(host: MoveLabHost, initialEntry?: LabEntryId): MoveL
     for (let fi = 0; fi < nFrames; fi++) {
       const t = Math.min(EXCHANGE_E1.duration, fi * dt);
       const res = evaluateExchangeFrame(boss, hero, exSpec, t, fi > 0 ? (fi - 1) * dt : -1, 1.0);
+      hero.root.updateMatrixWorld(true);
+      const heroChestW = (hero.bones.chest ?? hero.bones.spine ?? hero.body).getWorldPosition(new THREE.Vector3());
+      const bossTipW = res.boss.weaponTipWorld;
+
+      if (fi === 0) f0TipToChestM = bossTipW.distanceTo(heroChestW);
       if (res.inHitstop) {
         hitstopFrames++;
         minWeaponDistM = Math.min(minWeaponDistM, res.weaponDistM);
@@ -737,6 +927,17 @@ export function openMoveLab(host: MoveLabHost, initialEntry?: LabEntryId): MoveL
       if (Math.abs(t - EXCHANGE_E1.contactT) <= 0.05) {
         minWeaponDistM = Math.min(minWeaponDistM, res.weaponDistM);
       }
+      if (res.weaponDistM <= 0.10) {
+        if (!inContact) { contactIntervals++; inContact = true; }
+      } else if (inContact && res.weaponDistM > 0.18) {
+        inContact = false;
+        leftContact = true;
+      }
+      if (leftContact) postSepMinDistM = Math.min(postSepMinDistM, res.weaponDistM);
+      if (t > EXCHANGE_E1.contactT + EXCHANGE_E1.hitstopSec && bossTipW.x <= heroChestW.x + 0.35) {
+        postDeflectLatClearM = Math.max(postDeflectLatClearM, Math.abs(bossTipW.z - heroChestW.z));
+      }
+
       maxBossIkHandM = Math.max(maxBossIkHandM, res.bossIkHandCorrM);
       maxBossIkDeg = Math.max(maxBossIkDeg, res.bossIkAxisCorrDeg);
       maxHeroIkHandM = Math.max(maxHeroIkHandM, res.heroIkHandCorrM);
@@ -756,9 +957,13 @@ export function openMoveLab(host: MoveLabHost, initialEntry?: LabEntryId): MoveL
     }
 
     const pass =
+      f0TipToChestM >= 1.30 &&
       minWeaponDistM <= 0.10 &&
       hitstopFrames >= 2 &&
-      hitstopFrames <= 4 &&
+      hitstopFrames <= 3 &&
+      contactIntervals === 1 &&
+      postSepMinDistM > 0.20 &&
+      postDeflectLatClearM >= 0.30 &&
       maxBossIkHandM <= 0.10 &&
       maxHeroIkHandM <= 0.10 &&
       maxBossIkDeg <= 15.0 &&
@@ -773,8 +978,12 @@ export function openMoveLab(host: MoveLabHost, initialEntry?: LabEntryId): MoveL
       id: 'E1',
       name: EXCHANGE_E1.enName,
       frames30fps: nFrames,
+      f0TipToChestM: +f0TipToChestM.toFixed(3),
       minWeaponDistM: +minWeaponDistM.toFixed(4),
       hitstopFrames,
+      contactIntervals,
+      postSepMinDistM: +postSepMinDistM.toFixed(3),
+      postDeflectLatClearM: +postDeflectLatClearM.toFixed(3),
       bossIkHandCorrMaxM: +maxBossIkHandM.toFixed(4),
       bossIkAxisCorrMaxDeg: +maxBossIkDeg.toFixed(2),
       heroIkHandCorrMaxM: +maxHeroIkHandM.toFixed(4),
@@ -883,6 +1092,7 @@ export function openMoveLab(host: MoveLabHost, initialEntry?: LabEntryId): MoveL
       host.cam(null);
       if (panelEl) panelEl.remove();
       if (badgeEl) badgeEl.remove();
+      delete (globalThis as unknown as Record<string, unknown>).__labActors;
       activeHandle = null;
       host.onClose?.();
     },

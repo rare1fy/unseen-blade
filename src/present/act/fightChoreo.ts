@@ -150,9 +150,9 @@ export function solveArmIKWorld(
     const curS = _v1.copy(sh.rest.p).add(arm.position);
     const toTgt = _v2.copy(tgtInShPar).sub(curS);
     const rawD = toTgt.length();
-    const comfy = (L1r + L2r) * 0.90;
+    const comfy = (L1r + L2r) * 0.96;
     if (rawD > comfy && rawD > 1e-4) {
-      const pull = Math.min(0.16, (rawD - comfy) * 0.85) * weight;
+      const pull = Math.min(0.16, (rawD - comfy) * 0.95) * weight;
       sh.position.addScaledVector(toTgt.multiplyScalar(1 / rawD), pull);
       sh.updateMatrixWorld(true);
     }
