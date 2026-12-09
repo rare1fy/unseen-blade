@@ -23,6 +23,14 @@ export type CanalBoxFn = (
 /** Pure-JSON payload serialized into pre-baked WeChat/Steam `.bin` stage packs via `stageEffect`. */
 export type SerializedNaturalWaterBody = NaturalWaterBodyInput;
 
+/** Pure-JSON payload serialized into pre-baked `.bin` stage packs for recessed south arch culverts (`cullNorth: false`). */
+export interface SerializedCanalArchCulvert {
+  x0M: number;
+  x1M: number;
+  wallFaceZM: number;
+  wallTopY: number;
+}
+
 /** Dressed Han bluestone masonry palette (cool weathered dark blue-grey stone, high readability, darker wet courses). */
 const CANAL_PAL = {
   /** Top flush coping slab at y = -1 (walkable rim). */
@@ -147,19 +155,11 @@ function buildCanalWallPier(box: CanalBoxFn, cx: number, cz: number, topY: numbe
 }
 
 /**
- * Build a recessed Han bluestone arch culvert (石拱涵洞) into a solid wall face where a canal terminates inside the arena
- * (e.g. ly_canal south wall at row 12). Scenery only — grid and collision are untouched!
- * Built with `cullNorth: false` via a dedicated VoxWorld mesh so EVERY north-facing stone face renders solid from any camera angle
- * (zero backface see-through from close-up north-to-south cameras, and 100% WeChat-bakeable via encodeVoxelMesh!).
+ * Build the recessed Han bluestone arch culvert + wrought-iron water grate mesh (`cullNorth: false`) and mount it onto `c`.
+ * Registered as a serializable `stageEffect` (`canalSouthArchCulvert`) so WeChat & Steam pre-bake packs include it cleanly!
  */
-export function buildCanalSouthArchCulvert(
-  c: Ctx,
-  clearWorldBox: CanalBoxFn,
-  x0M: number,
-  x1M: number,
-  wallFaceZM: number,
-  wallTopY: number,
-) {
+export function mountPackedCanalArchCulvert(c: Ctx, ser: SerializedCanalArchCulvert): void {
+  const { x0M, x1M, wallFaceZM, wallTopY } = ser;
   const X0 = M(x0M);
   const X1 = M(x1M) - 1;
   const ZF = M(wallFaceZM); // North-facing face of the south wall blocking the canal
@@ -173,10 +173,7 @@ export function buildCanalSouthArchCulvert(
   const headTopY = Math.min(wallTopY, 34); // 2.38 m — matches south ruin parapet cleanly without towering over combat view
   const archCrownY = 20; // 1.40 m tall arch opening above floor (1.75 m above -0.35 m water surface!)
 
-  // 1) Carve opening cleanly out of the main world VoxWorld (so burntInfill / perimeter walls never poke into the arch!)
-  clearWorldBox(X0 - 4, -15, ZF - 2, X1 + 4, headTopY + 6, ZF + tunnelDepth + 2, null);
-
-  // 2) Build the complete solid arch culvert + pitch-black interior tunnel in a dedicated VoxWorld with cullNorth: false
+  // Build the complete solid arch culvert + pitch-black interior tunnel in a dedicated VoxWorld with cullNorth: false
   const vw = new VoxWorld(CELL, true);
   const abox = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, col: number | null) =>
     vw.box(Math.min(x0, x1), Math.min(y0, y1), Math.min(z0, z1), Math.max(x0, x1), Math.max(y0, y1), Math.max(z0, z1), col);
@@ -208,7 +205,7 @@ export function buildCanalSouthArchCulvert(
     abox(x, archCrownY + 7, hZ0, x, headTopY - 1, hZ0, CANAL_PAL.mortar);
   }
 
-  // 3) Stepped orthogonal bluestone arch haunches (LARGE >= 8-voxel orthogonal corbel blocks — ZERO 1-voxel diagonals!)
+  // Stepped orthogonal bluestone arch haunches (LARGE >= 8-voxel orthogonal corbel blocks — ZERO 1-voxel diagonals!)
   const step1W = 8;
   const step1Y = archCrownY - 9;
   const step2W = 16;
@@ -231,7 +228,7 @@ export function buildCanalSouthArchCulvert(
     abox(px0 - 1, headTopY, hZ0 - 2, px1 + 1, headTopY + 1, hZ0 + 1, CANAL_PAL.copingL);
   }
 
-  // 4) Heavy wrought-iron portcullis water-grate bars inside arch throat (hanging down into water — crisp dark silhouette!)
+  // Heavy wrought-iron portcullis water-grate bars inside arch throat (hanging down into water — crisp dark silhouette!)
   const grateZ = ZF + 4;
   abox(aX0 + 1, archCrownY - 7, grateZ, aX1 - 1, archCrownY - 6, grateZ + 1, CANAL_PAL.ironL);
   abox(aX0 + 1, 2, grateZ, aX1 - 1, 3, grateZ + 1, CANAL_PAL.iron);
@@ -242,10 +239,39 @@ export function buildCanalSouthArchCulvert(
   // Build with cullNorth: false so north-facing arch stonework renders 100% solid from any camera!
   const grp = new THREE.Group();
   grp.name = 'canalSouthArchCulvert';
-  for (const m of vw.build({ cullNorth: false, glow: 1.35 })) {
-    grp.add(m);
-  }
+  const built = vw.build({ cullNorth: false, glow: 1.35 });
+  for (const m of built) grp.add(m);
+  vw.cells.clear();
+  grp.userData.stageEffect = ['canalSouthArchCulvert', ser satisfies SerializedCanalArchCulvert];
+  grp.userData.disposeNaturalWater = () => {
+    for (const m of built) m.geometry?.dispose();
+  };
   c.add(grp);
+}
+
+/**
+ * Carve opening in main world & mount a recessed Han bluestone arch culvert (石拱涵洞) into a solid wall face
+ * where a canal terminates inside the arena (e.g. ly_canal south wall at row 12). Scenery only — grid and collision untouched!
+ */
+export function buildCanalSouthArchCulvert(
+  c: Ctx,
+  clearWorldBox: CanalBoxFn,
+  x0M: number,
+  x1M: number,
+  wallFaceZM: number,
+  wallTopY: number,
+) {
+  const X0 = M(x0M);
+  const X1 = M(x1M) - 1;
+  const ZF = M(wallFaceZM);
+  const tunnelDepth = 20;
+  const headTopY = Math.min(wallTopY, 34);
+
+  // 1) Carve opening cleanly out of the main world VoxWorld (baked into terrain mesh!)
+  clearWorldBox(X0 - 4, -15, ZF - 2, X1 + 4, headTopY + 6, ZF + tunnelDepth + 2, null);
+
+  // 2) Mount the cullNorth:false arch culvert mesh (registered as serializable stageEffect for WeChat/Steam .bin packs)
+  mountPackedCanalArchCulvert(c, { x0M, x1M, wallFaceZM, wallTopY });
 }
 
 /**
