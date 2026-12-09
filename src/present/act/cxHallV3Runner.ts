@@ -46,29 +46,32 @@ const smooth = (t: number) => {
 };
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
-// ------------------------------------------------------------------ Timeline Constants (16.20s total)
-export const CX_SHIFT_DUR = 16.20;
-const T_QTE_PREP = 0.45;
-const T_FAKE1_START = 5.00;
-const T_FAKE1_END = 6.00;
-const T_BREACH_IN = 6.00;
-const T_BREACH_COLLAPSE = 6.12;
-const T_BREACH_OUT = 9.80;
-const T_FAKE2_START = 10.00;
-const T_FAKE2_END = 11.00;
-const T_SILENCE_IN = 11.00;
-const T_QTE_RELEASE = 13.00;
-const T_FLASH_START = 13.50;
-const T_FLASH_WHITE_END = 13.534; // 1–2 frames crisp pure white at 30fps
-const T_FLASH_END = 13.633;       // +2–3 frames black-bg white-silhouette cross-over (total <= 4f!)
-const T_SHEATHE_CLICK = 14.08;
-const T_ARMOR_BREAK = 14.32;
-const T_FREEZE_START = 14.50;
-const T_FREEZE_END = 15.50;
+// ------------------------------------------------------------------ Timeline Constants (15.20s total, 26a approved-mood remake)
+export const CX_SHIFT_DUR = 15.20;
+const T_BLAST = 0.08;
+const T_BREACH_SWAP = 0.85;  // inside white snow-dust fog peak: clear north wall/roof/blades & stage standoff
+const T_VAST_IN = 1.00;      // 1.00..4.00 留白 (vast, Ref 1)
+const T_QTE_PREP = 1.35;     // hold Attack cue enters (1.5s minimal prompt in Step 4)
+const T_PAIR_IN = 4.00;      // 4.00..7.00 对峙 (pair, Ref 2, <= 3% push-in)
+const T_FAKE_START = 6.05;   // ONLY fakeout: Cui Xuan lifts blade tip slightly at 6.20s
+const T_FAKE_END = 6.85;
+const T_HAT_IN = 7.00;       // 7.00..10.50 背影 (hat2, Ref 3 + eave snow slide)
+const T_SNOW_SLIDE_START = 8.35;
+const T_SNOW_SLIDE_END = 9.55;
+const T_DRAIN_IN = 10.50;    // 10.50..11.60 抽空 (back to vast, wind drains over 0.6s, single blade slips & drops)
+const T_BLADE_DROP_START = 10.95;
+const T_QTE_RELEASE = 11.60; // 11.60 叮 (blade hits floor -> lone chime, 0.35x slowmo, real window >= 0.45s)
+const T_FLASH_START = 12.00; // 12.00..12.10 一瞬 (Ref 4, 3 frames at 30fps: black bg, white silhouettes, thin white slash, halved snow)
+const T_FLASH_END = 12.10;
+const T_SHEATHE_CLICK = 12.55;
+const T_ARMOR_BREAK = 12.68;
+const T_KNEEL_DONE = 13.15;
+const T_RESTORE_START = 13.70; // 13.70..15.20 (1.50s smooth blend back to Phase-2 combat mood/lights/cam)
 
-const TELE_FOV = 33.0;
-const TELE_DIST_START = 14.08;
-const TELE_DIST_END = 12.51; // 11.15% total push-in (strictly <= 15%!)
+const MOON_DIR_X = 0.215;
+const MOON_DIR_Z = -0.95;
+const PAIR_DIST_START = 8.60;
+const PAIR_DIST_END = 8.38; // 2.56% push-in (strictly <= 3%!)
 
 // ------------------------------------------------------------------ Arm Seam Measurement (<= 1.0 cm Gate)
 const SEAM_PAIRS: ReadonlyArray<readonly [string, string]> = [
@@ -263,8 +266,8 @@ const CUI_STAND_TRACK: CineTrack = {
   ],
 };
 
-/** Cui Xuan: Fakeout #1 (5.00..6.00s) — sharp forward feint step & torso coil facing Liu Bai, then coldly freezes back! */
-const CUI_FAKE1_STEP_TRACK: CineTrack = {
+/** Cui Xuan: ONLY fakeout (6.05..6.85s, peak 6.20s) — feet and torso stay dead still, ONLY his blade tip lifts slightly then settles back! */
+const CUI_FAKE_TIP_TWITCH_TRACK: CineTrack = {
   keys: [
     {
       t: 0.0,
@@ -279,85 +282,31 @@ const CUI_FAKE1_STEP_TRACK: CineTrack = {
       },
     },
     {
-      t: 0.28, // Sharp forward foot shift & menacing lean!
-      pose: {
-        ground: { hipDrop: 0.16, hipZ: 0.08, footLZ: 0.34, footRZ: -0.28, toeR: 0.18, splayL: 0.14, splayR: -0.14 },
-        rot: {
-          hips: [0.12, 0.12, 0], spine: [0.22, -0.06, 0], chest: [0.16, -0.06, 0], head: [-0.18, 0.04, 0],
-          armL: [-0.24, -0.12, 0.26], foreL: [-0.62, 0, 0],
-          armR: [0.46, -0.16, -0.28], foreR: [-0.48, 0, 0],
-          weapon: [0.36, 0, 0],
-        },
-      },
-    },
-    {
-      t: 0.60, // Holds the menacing feint beat
-      pose: {
-        ground: { hipDrop: 0.14, hipZ: 0.06, footLZ: 0.30, footRZ: -0.24, toeR: 0.12, splayL: 0.12, splayR: -0.12 },
-        rot: {
-          hips: [0.10, 0.10, 0], spine: [0.18, -0.05, 0], chest: [0.12, -0.05, 0], head: [-0.14, 0.04, 0],
-          armL: [-0.18, -0.12, 0.22], foreL: [-0.56, 0, 0],
-          armR: [0.38, -0.14, -0.24], foreR: [-0.40, 0, 0],
-          weapon: [0.30, 0, 0],
-        },
-      },
-    },
-    {
-      t: 1.0, // Coldly settles back upright
+      t: 0.22, // Subtle menacing blade-tip lift right at 6.20s (zero arm seam drift, body completely still!)
       pose: {
         ground: { hipDrop: 0.04, hipZ: 0, footLZ: 0.12, footRZ: -0.12, splayL: 0.08, splayR: -0.08 },
         rot: {
           hips: [0.02, 0.04, 0], spine: [0.02, -0.02, 0], chest: [0.02, -0.02, 0], head: [-0.02, 0.0, 0],
           armL: [0.22, -0.14, 0.14], foreL: [-0.46, 0, 0],
-          armR: [0.08, -0.08, -0.16], foreR: [-0.22, 0, 0],
-          weapon: [0.18, 0, 0],
+          armR: [-0.14, -0.10, -0.18], foreR: [-0.46, 0, 0],
+          weapon: [-0.36, 0, 0],
         },
       },
     },
-  ],
-};
-
-/** Cui Xuan: Fakeout #2 (10.00..11.00s) — raises his right-hand blade halfway cleanly while facing Liu Bai, pauses, lowers it back! */
-const CUI_FAKE2_RAISE_TRACK: CineTrack = {
-  keys: [
     {
-      t: 0.0,
+      t: 0.48, // Holds the lifted tip for a tense beat
       pose: {
         ground: { hipDrop: 0.04, hipZ: 0, footLZ: 0.12, footRZ: -0.12, splayL: 0.08, splayR: -0.08 },
         rot: {
           hips: [0.02, 0.04, 0], spine: [0.02, -0.02, 0], chest: [0.02, -0.02, 0], head: [-0.02, 0.0, 0],
           armL: [0.22, -0.14, 0.14], foreL: [-0.46, 0, 0],
-          armR: [0.08, -0.08, -0.16], foreR: [-0.22, 0, 0],
-          weapon: [0.18, 0, 0],
+          armR: [-0.10, -0.09, -0.18], foreR: [-0.42, 0, 0],
+          weapon: [-0.30, 0, 0],
         },
       },
     },
     {
-      t: 0.34, // Raises right arm & Wen Clan blade halfway in a sharp single-hand arc!
-      pose: {
-        ground: { hipDrop: 0.08, hipZ: -0.02, footLZ: 0.18, footRZ: -0.18, splayL: 0.10, splayR: -0.10 },
-        rot: {
-          hips: [0.04, 0.08, 0], spine: [-0.06, 0.04, 0], chest: [-0.06, 0.02, 0], head: [0.04, -0.10, 0],
-          armL: [-0.22, 0.12, 0.24], foreL: [-0.52, 0, 0],
-          armR: [-1.42, -0.14, -0.24], foreR: [-0.36, 0, 0],
-          weapon: [-0.42, 0, 0],
-        },
-      },
-    },
-    {
-      t: 0.64, // Stops dead halfway!
-      pose: {
-        ground: { hipDrop: 0.08, hipZ: -0.02, footLZ: 0.18, footRZ: -0.18, splayL: 0.10, splayR: -0.10 },
-        rot: {
-          hips: [0.04, 0.07, 0], spine: [-0.04, 0.03, 0], chest: [-0.05, 0.02, 0], head: [0.04, -0.09, 0],
-          armL: [-0.18, 0.10, 0.22], foreL: [-0.50, 0, 0],
-          armR: [-1.36, -0.12, -0.22], foreR: [-0.34, 0, 0],
-          weapon: [-0.38, 0, 0],
-        },
-      },
-    },
-    {
-      t: 1.0, // Lowers blade coldly back to side
+      t: 1.0, // Coldly settles blade tip back down
       pose: {
         ground: { hipDrop: 0.04, hipZ: 0, footLZ: 0.12, footRZ: -0.12, splayL: 0.08, splayR: -0.08 },
         rot: {
@@ -507,6 +456,10 @@ export class CxHallV3Runner {
   private flames: DynamicLampFlame[] = [];
   private lastLanternPivot: THREE.Group | null = null;
   private lastLanternLight: THREE.PointLight | null = null;
+  private eaveSnowClump: THREE.Group | null = null;
+  private eaveSnowBase = new THREE.Vector3();
+  private looseRackBlade: THREE.Group | null = null;
+  private looseRackBase = new THREE.Vector3();
   private crossSlashGroup: THREE.Group | null = null;
   private cleavedSnowIM: THREE.InstancedMesh | null = null;
   private cleavedSnowMat: THREE.MeshBasicMaterial | null = null;
@@ -543,12 +496,13 @@ export class CxHallV3Runner {
   private cutCount = 0;
 
   // Event triggers & state
+  private blastFired = false;
   private breachFired = false;
-  private wave1ChimeDone = false;
-  private wave2ChimeDone = false;
-  private fake1Fired = false;
-  private fake2Fired = false;
-  private silenceEntered = false;
+  private windStarted = false;
+  private fakeCueFired = false;
+  private snowLandFired = false;
+  private drainFired = false;
+  private windReturnFired = false;
   private hbIdx = 0;
   private releaseCueFired = false;
   private flashFired = false;
@@ -562,11 +516,11 @@ export class CxHallV3Runner {
   private lastSampleT = -1;
   private curHeroTorsoSpd = 0;
   private curBossTorsoSpd = 0;
-  private minTeleDist = TELE_DIST_START;
-  private maxTeleDist = TELE_DIST_START;
+  private minTeleDist = PAIR_DIST_START;
+  private maxTeleDist = PAIR_DIST_START;
   private lastCamBase = new THREE.Vector3();
   private lastCamLook = new THREE.Vector3();
-  private lastCamFov = TELE_FOV;
+  private lastCamFov = 64;
 
   // Step 2: Setpiece-only mood, fog, light dimming, grade & actor cel lighting blend (blends in 1.0s, out 1.5s)
   private basePhase2Mood: Mood | null = null;
@@ -622,15 +576,15 @@ export class CxHallV3Runner {
     const flameMat = new THREE.MeshBasicMaterial({ color: 0xff8c28, toneMapped: false });
     const coreMat = new THREE.MeshBasicMaterial({ color: 0xfff0b0, toneMapped: false });
 
-    // 6 dynamic flame clusters perched cleanly atop the 6 existing bronzeLamp pedestals in cx_vault.ts
+    // 6 dynamic flame clusters perched cleanly atop the 6 existing bronzeLamp pedestals (snuffed out by the 0.85s blast!)
     const lampSpecs: ReadonlyArray<readonly [number, number, number, number]> = [
       // [x, y, z, extinguishTime]
-      [L.cx - northColOff, 1.82, L.northWallZ + 1.10, 6.45],
-      [L.cx + northColOff, 1.82, L.northWallZ + 1.10, 6.72],
-      [L.westWallX + 0.95, 1.82, L.Z0 + 6.4 * L.C,    7.40],
-      [L.eastWallX - 0.95, 1.82, L.Z0 + 6.2 * L.C,    7.78],
-      [L.westWallX + 0.95, 1.82, L.Z0 + 12.2 * L.C,   8.45],
-      [L.eastWallX - 0.95, 1.82, L.Z0 + 12.6 * L.C,   8.90],
+      [L.cx - northColOff, 1.82, L.northWallZ + 1.10, T_BREACH_SWAP],
+      [L.cx + northColOff, 1.82, L.northWallZ + 1.10, T_BREACH_SWAP],
+      [L.westWallX + 0.95, 1.82, L.Z0 + 6.4 * L.C,    T_BREACH_SWAP],
+      [L.eastWallX - 0.95, 1.82, L.Z0 + 6.2 * L.C,    T_BREACH_SWAP],
+      [L.westWallX + 0.95, 1.82, L.Z0 + 12.2 * L.C,   T_BREACH_SWAP],
+      [L.eastWallX - 0.95, 1.82, L.Z0 + 12.6 * L.C,   T_BREACH_SWAP],
     ];
     for (let i = 0; i < lampSpecs.length; i++) {
       const [lx, ly, lz, outAt] = lampSpecs[i];
@@ -682,10 +636,61 @@ export class CxHallV3Runner {
       flame: lFlame,
       core: lCore,
       basePos: V3(L.cx - 1.25, 2.73, L.Z0 + 7.2 * L.C),
-      outAt: T_QTE_RELEASE,
+      outAt: 999, // stays gently lit & swaying through the standoff (matches Ref 1 & Ref 2!)
       extinguished: false,
       isLast: true,
     });
+
+    // 8th: Crisp voxel eave snow clump for Beat "背影" (hat2, 8.35..9.55s) sliding off upper-right eave edge
+    const clump = new THREE.Group();
+    clump.name = 'cxV3EaveSnowClump';
+    const snowMatA = new THREE.MeshLambertMaterial({ color: 0xe6eef6 });
+    const snowMatB = new THREE.MeshLambertMaterial({ color: 0xcbd6e4 });
+    const cSpecs: ReadonlyArray<readonly [number, number, number, number, number, number, boolean]> = [
+      [ 0.00,  0.00,  0.00, 0.34, 0.16, 0.28, true],
+      [-0.18, -0.02,  0.04, 0.22, 0.13, 0.20, false],
+      [ 0.20,  0.01, -0.04, 0.20, 0.12, 0.18, true],
+      [ 0.04,  0.09,  0.02, 0.22, 0.10, 0.18, true],
+      [-0.08, -0.06, -0.08, 0.16, 0.10, 0.16, false],
+    ];
+    for (const [cx, cy, cz, sx, sy, sz, hi] of cSpecs) {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), hi ? snowMatA : snowMatB);
+      m.position.set(cx, cy, cz);
+      clump.add(m);
+    }
+    this.eaveSnowBase.set(L.cx + 3.25, 5.20, L.Z0 + 10.6 * L.C);
+    clump.position.copy(this.eaveSnowBase);
+    clump.visible = false;
+    clump.userData.noBatch = true;
+    this.fxGroup.add(clump);
+    this.eaveSnowClump = clump;
+
+    // 9th: Single loose Han ring-pommel blade for Beat "抽空 -> 叮" (10.50..11.60s) slipping off right wall rack & clattering onto floorboards!
+    const lb = new THREE.Group();
+    lb.name = 'cxV3LooseRackBlade';
+    const steelMat = new THREE.MeshLambertMaterial({ color: 0x9aa8b8 });
+    const edgeMat = new THREE.MeshLambertMaterial({ color: 0xd8e4f0 });
+    const hiltMat = new THREE.MeshLambertMaterial({ color: 0x262020 });
+    const goldMat = new THREE.MeshLambertMaterial({ color: 0xb89648 });
+    const bSpine = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.09, 0.045), steelMat);
+    bSpine.position.set(-0.18, 0, 0);
+    const bEdge = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.04, 0.036), edgeMat);
+    bEdge.position.set(-0.18, -0.055, 0);
+    const bTip = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.07, 0.038), edgeMat);
+    bTip.position.set(-0.82, -0.01, 0);
+    const bGuard = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.22, 0.07), goldMat);
+    bGuard.position.set(0.40, 0, 0);
+    const bGrip = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.07, 0.05), hiltMat);
+    bGrip.position.set(0.57, 0, 0);
+    const bRing = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.045), goldMat);
+    bRing.position.set(0.76, 0, 0);
+    lb.add(bSpine, bEdge, bTip, bGuard, bGrip, bRing);
+    this.looseRackBase.set(L.cx + 8.65, 2.75, L.Z0 + 9.4 * L.C);
+    lb.position.copy(this.looseRackBase);
+    lb.visible = false;
+    lb.userData.noBatch = true;
+    this.fxGroup.add(lb);
+    this.looseRackBlade = lb;
   }
 
   private buildCrossSlashAndSnow() {
@@ -973,7 +978,7 @@ export class CxHallV3Runner {
     this.freezeT = t;
     if (t !== null && this.active) {
       this.shiftT = Math.max(0, Math.min(CX_SHIFT_DUR - 0.02, t));
-      if (this.shiftT < T_BREACH_COLLAPSE) {
+      if (this.shiftT < T_BREACH_SWAP) {
         this.breachFired = false;
       } else if (!this.breachFired) {
         this.breachFired = true;
@@ -1101,15 +1106,16 @@ export class CxHallV3Runner {
     this.captureBaseMoodAndLights();
     this.shiftT = 0;
     this.freezeT = null;
-    this.cameraCutPending = true;
+    this.cameraCutPending = false;
     this.lastCamShot = -1;
     this.cutCount = 0;
+    this.blastFired = false;
     this.breachFired = false;
-    this.wave1ChimeDone = false;
-    this.wave2ChimeDone = false;
-    this.fake1Fired = false;
-    this.fake2Fired = false;
-    this.silenceEntered = false;
+    this.windStarted = false;
+    this.fakeCueFired = false;
+    this.snowLandFired = false;
+    this.drainFired = false;
+    this.windReturnFired = false;
     this.hbIdx = 0;
     this.releaseCueFired = false;
     this.flashFired = false;
@@ -1121,19 +1127,29 @@ export class CxHallV3Runner {
     this.lastSampleT = -1;
     this.curHeroTorsoSpd = 0;
     this.curBossTorsoSpd = 0;
-    this.minTeleDist = TELE_DIST_START;
-    this.maxTeleDist = TELE_DIST_START;
+    this.minTeleDist = PAIR_DIST_START;
+    this.maxTeleDist = PAIR_DIST_START;
 
     for (const f of this.flames) {
       f.extinguished = false;
-      f.group.visible = true;
+      f.group.visible = !f.isLast;
       f.group.rotation.set(0, 0, 0);
     }
     if (this.lastLanternPivot) {
-      this.lastLanternPivot.visible = true;
+      this.lastLanternPivot.visible = false;
       this.lastLanternPivot.rotation.set(0, 0, 0);
     }
     if (this.lastLanternLight) this.lastLanternLight.intensity = 5.2;
+    if (this.eaveSnowClump) {
+      this.eaveSnowClump.visible = false;
+      this.eaveSnowClump.position.copy(this.eaveSnowBase);
+      this.eaveSnowClump.rotation.set(0, 0, 0);
+    }
+    if (this.looseRackBlade) {
+      this.looseRackBlade.visible = false;
+      this.looseRackBlade.position.copy(this.looseRackBase);
+      this.looseRackBlade.rotation.set(0, 0, 0);
+    }
     if (this.crossSlashGroup) this.crossSlashGroup.visible = false;
     if (this.cleavedSnowIM) this.cleavedSnowIM.visible = false;
     if (this.fgSnowIM) this.fgSnowIM.visible = false;
@@ -1144,7 +1160,7 @@ export class CxHallV3Runner {
     GRADE.flashHold = false;
     this.host.setHeroInv(28);
     this.host.placeHeroSafe(this.standoffHero.x, this.standoffHero.z);
-    this.host.setBossPos?.(this.standoffBoss.x, 0, this.standoffBoss.z, Math.PI);
+    this.host.setBossPos?.(this.standoffBoss.x, 0, this.standoffBoss.z, this.yawBossToHero);
 
     const ha = this.host.heroActor?.();
     const ba = this.host.bossActor?.();
@@ -1159,26 +1175,23 @@ export class CxHallV3Runner {
       this.resetArmBonePositions(ba);
       this.bossRestSeams = captureRestSeamDists(ba);
       this.bossCtrl.reset();
-      // Ensure Cui Xuan holds his drawn Wen Clan ring blade (Phase 2 weapon) cleanly!
       if (ba.bones.fan) ba.bones.fan.visible = false;
       if (ba.bones.blade) ba.bones.blade.visible = true;
     }
 
-    // Audio setup: bind setpiece clock, duck BGM softly into tense ambience, open with blade chorus & low tremor
+    // Audio setup: fade BGM completely out into wind + heartbeat + dead silence before "叮"
     bindSetpieceAudioClock(() => this.shiftT, true);
-    audio.setSetpieceMusicGain(0.18, 0.8);
-    cue('bladeChorus', 0.95);
-    audio.startLoop('cx_rumble', 'ub_sp_rumble_loop_', { gain: 0.22, rate: 0.88, fadeIn: 0.45 });
+    audio.setSetpieceMusicGain(0.0, 0.65);
 
-    // Start single continuous "hold Attack -> release at 13.00s" QTE with 2 psychological fakeout traps!
+    // Single continuous hold-Attack -> release at 11.60s ("叮") with ONLY ONE fakeout (6.20s blade-tip twitch)!
     if (this.qte) {
       this.qte.setDebugMode(this.qteMode);
       const onEarly = () => {
         this.earlyCount++;
         this.heroFlinchT = this.shiftT;
-        cue('drySheathe', 0.88);
-        cue('hurt', 0.72);
-        shake(0.18 * TUNE.shake);
+        cue('drySheathe', 0.82);
+        cue('hurt', 0.68);
+        shake(0.14 * TUNE.shake);
       };
       this.qte.start(
         [
@@ -1192,29 +1205,27 @@ export class CxHallV3Runner {
             window: 0.85,    // >= 0.45s real time!
             slowScale: 0.35, // slows world to 35% without freezing!
             fakeouts: [
-              { id: 'fakeout_1', start: T_FAKE1_START, end: T_FAKE1_END, onEarlyRelease: onEarly },
-              { id: 'fakeout_2', start: T_FAKE2_START, end: T_FAKE2_END, onEarlyRelease: onEarly },
+              { id: 'fakeout_1', start: T_FAKE_START, end: T_FAKE_END, onEarlyRelease: onEarly },
             ],
             onPrep: () => {
-              cue('sheathe', 0.62);
+              cue('sheathe', 0.52);
             },
             onEnter: () => {
               if (!this.releaseCueFired) {
                 this.releaseCueFired = true;
                 cue('bladeRing', 1.0);
-                cue('spQteCue', 0.92);
+                cue('spQteCue', 0.72);
               }
             },
             onHit: () => {
               this.flashHit = true;
-              // Snap timeline cleanly to Flash Cross start (13.50s) so the release feels instantaneous!
               if (this.shiftT < T_FLASH_START) this.shiftT = T_FLASH_START;
             },
             onMiss: () => {
               this.flashHit = false;
-              cue('hurt', 0.85);
-              cue('cutHeavy', 0.75);
-              shake(0.26 * TUNE.shake);
+              cue('hurt', 0.82);
+              cue('cutHeavy', 0.72);
+              shake(0.24 * TUNE.shake);
               if (this.shiftT < T_FLASH_START) this.shiftT = T_FLASH_START;
             },
           },
@@ -1222,7 +1233,7 @@ export class CxHallV3Runner {
         {
           seenKey: 'cxhall_v3_standoff',
           slowScale: 0.35,
-          hitstopDur: 0, // crisp immediate flash cross on release!
+          hitstopDur: 0,
           defaultWindow: 0.85,
           firstWindow: 0.95,
           skipHoldDur: 0.72,
@@ -1305,12 +1316,12 @@ export class CxHallV3Runner {
     this.host.onShiftEnd?.();
   }
 
-  /** Play a deep muffled two-pulse heartbeat using WebAudio low-end tone synthesis during The Silence (11..13s). */
+  /** Play a deep muffled two-pulse heartbeat using WebAudio low-end tone synthesis during Standoff & Back-View (4.5..10.4s). */
   private playHeartbeat(gain: number) {
-    audio.tone(58, 0.11, { to: 36, gain: gain * 0.42 });
+    audio.tone(56, 0.11, { to: 35, gain: gain * 0.40 });
     window.setTimeout(() => {
-      if (this.active && this.shiftT >= T_SILENCE_IN && this.shiftT < T_FLASH_START) {
-        audio.tone(48, 0.14, { to: 30, gain: gain * 0.28 });
+      if (this.active && this.shiftT >= T_PAIR_IN && this.shiftT < T_DRAIN_IN) {
+        audio.tone(46, 0.14, { to: 29, gain: gain * 0.26 });
       }
     }, 175);
   }
@@ -1327,7 +1338,7 @@ export class CxHallV3Runner {
 
     syncSetpieceAudioEpoch(this.shiftT);
 
-    // Step QTE chain on real time -> get slowmo-scaled simDt (0.35x during release window, 1.0x otherwise)
+    // Step QTE chain on real time -> get slowmo-scaled simDt (0.35x during "叮" release window, 1.0x otherwise)
     let simDt = rdt;
     if (this.qte?.active && qteSnap) {
       const out = this.qte.step(rdt, this.shiftT, qteSnap);
@@ -1340,73 +1351,89 @@ export class CxHallV3Runner {
 
     this.shiftT += simDt;
 
-    // ------------------------------------------------------------------ Timeline Audio & World Beats
-    if (!this.wave1ChimeDone && this.shiftT >= 2.02) {
-      this.wave1ChimeDone = true;
-      cue('bladeRing', 0.72);
-      shake(0.10 * TUNE.shake);
+    // ------------------------------------------------------------------ Timeline Audio & World Beats (26a Minimalist Rhythm)
+    if (!this.blastFired && this.shiftT >= T_BLAST) {
+      this.blastFired = true;
+      // Beat 0 "破": single muffled boom as north wall blows open into thick snow-dust air!
+      cue('wallBreak', 0.92);
+      audio.tone(66, 0.44, { to: 26, gain: 0.50 });
+      shake(0.45 * TUNE.shake);
     }
-    if (!this.wave2ChimeDone && this.shiftT >= 3.60) {
-      this.wave2ChimeDone = true;
-      cue('bladeRing', 0.85);
-      shake(0.14 * TUNE.shake);
-    }
-    if (!this.fake1Fired && this.shiftT >= 5.18) {
-      this.fake1Fired = true;
-      // Loudest metallic ring right as Blade #8 slams 1.05m beside Liu Bai!
-      cue('bladeRing', 1.0);
-      cue('spBellShatter', 0.75);
-      cue('draw', 0.90);
-      shake(0.24 * TUNE.shake);
-    }
-    if (!this.breachFired && this.shiftT >= T_BREACH_COLLAPSE) {
+    if (!this.breachFired && this.shiftT >= T_BREACH_SWAP) {
       this.breachFired = true;
       this.host.onTriggerBreach();
-      cue('spRoofCrash', 0.92);
-      audio.startLoop('cx_wind', 'ub_sp_high_wind_loop_', { gain: 0.34, rate: 0.94, fadeIn: 0.65 });
     }
-    if (!this.fake2Fired && this.shiftT >= 10.12) {
-      this.fake2Fired = true;
-      cue('swishHeavy', 0.72);
-      cue('draw', 0.65);
+    if (!this.windStarted && this.shiftT >= T_VAST_IN) {
+      this.windStarted = true;
+      // Beat 1 "留白": wind sound only
+      audio.startLoop('cx_wind', 'ub_sp_high_wind_loop_', { gain: 0.24, rate: 0.86, fadeIn: 0.65 });
     }
-    if (!this.silenceEntered && this.shiftT >= T_SILENCE_IN) {
-      this.silenceEntered = true;
-      // Drain all loud ambience & music -> dead cold silence with only faint winter wind + slowing heartbeat!
-      audio.stopLoop('cx_rumble', 0.45);
-      audio.setSetpieceMusicGain(0.0, 0.50);
-      audio.modLoop('cx_wind', { gain: 0.14, rate: 0.82, ramp: 0.65 });
-    }
-    // 3 slowing heartbeats inside 11.00..13.00s: 11.30s, 12.02s (+0.72s), 12.82s (+0.80s)
-    const hbTimes = [11.30, 12.02, 12.82];
-    if (this.hbIdx < hbTimes.length && this.shiftT >= hbTimes[this.hbIdx]) {
-      this.playHeartbeat(0.85 + this.hbIdx * 0.12);
+    // Heartbeat rises lightly during "对峙" (4..7s) and grows heavier during "背影" (7..10.5s), stops completely before "抽空" (10.5s)!
+    const hbSchedule: ReadonlyArray<readonly [number, number]> = [
+      [4.65, 0.42],
+      [5.45, 0.50],
+      [6.18, 0.58],
+      [7.45, 0.72],
+      [8.35, 0.84],
+      [9.30, 0.94],
+      [10.22, 1.04],
+    ];
+    if (this.hbIdx < hbSchedule.length && this.shiftT >= hbSchedule[this.hbIdx][0]) {
+      this.playHeartbeat(hbSchedule[this.hbIdx][1]);
       this.hbIdx++;
+    }
+    if (!this.fakeCueFired && this.shiftT >= T_FAKE_START + 0.08) {
+      this.fakeCueFired = true;
+      // Subtle steel micro-whisper as Cui Xuan's blade tip lifts slightly
+      cue('draw', 0.36);
+    }
+    if (!this.snowLandFired && this.shiftT >= T_SNOW_SLIDE_END) {
+      this.snowLandFired = true;
+      audio.tone(92, 0.14, { to: 40, gain: 0.20 });
+      const hitPt = V3(this.eaveSnowBase.x, 0.10, this.eaveSnowBase.z - 0.55);
+      fxChips(hitPt, [0xe6eef6, 0xcbd6e4, 0xdce6f0], 10, { speed: 2.2, up: 1.4, size: 0.08 });
+    }
+    if (!this.drainFired && this.shiftT >= T_DRAIN_IN) {
+      this.drainFired = true;
+      // Beat 4 "抽空": wind drains to complete silence over 0.6s!
+      audio.modLoop('cx_wind', { gain: 0.0, rate: 0.72, ramp: 0.60 });
+    }
+    if (!this.releaseCueFired && this.shiftT >= T_QTE_RELEASE) {
+      this.releaseCueFired = true;
+      // Beat 5 "叮": lone metallic chime on floor impact!
+      cue('bladeRing', 1.0);
+      cue('spQteCue', 0.72);
+      const bladeLand = V3(this.looseRackBase.x, 0.14, this.looseRackBase.z);
+      fxSparks(bladeLand, 0xeef6ff, 10, 3.6, { life: 0.34 });
     }
     if (!this.flashFired && this.shiftT >= T_FLASH_START) {
       this.flashFired = true;
+      // Beat 6 "一瞬": crisp lethal slash
       cue('spSlashGiant', 1.0);
       cue('hitIai', 0.95);
-      shake(0.42 * TUNE.shake);
-      // Burst steel sparks along midpoint
-      fxSparks(this.standoffMid.clone().setY(1.25), 0xfff4d4, 24, 7.5, { life: 0.48 });
-      fxFlare(this.standoffMid.clone().setY(1.25), 0xffffff, 2.2, 0.16);
+      shake(0.36 * TUNE.shake);
+      fxSparks(this.standoffMid.clone().setY(1.25), 0xfff4d4, 20, 7.0, { life: 0.44 });
+      fxFlare(this.standoffMid.clone().setY(1.25), 0xffffff, 2.0, 0.14);
+    }
+    if (!this.windReturnFired && this.shiftT >= T_FLASH_END + 0.30) {
+      this.windReturnFired = true;
+      // Beat 7 "余": winter wind gently returns
+      audio.modLoop('cx_wind', { gain: 0.22, rate: 0.86, ramp: 0.95 });
     }
     if (!this.sheatheClickFired && this.shiftT >= T_SHEATHE_CLICK) {
       this.sheatheClickFired = true;
-      cue('sheathe', 0.92);
-      fxSparks(this.postHero.clone().add(V3(0, 0.95, 0)), 0xffe490, 10, 3.2, { life: 0.30 });
+      cue('sheathe', 0.88);
+      fxSparks(this.postHero.clone().add(V3(0, 0.95, 0)), 0xffe490, 8, 2.8, { life: 0.28 });
     }
     if (!this.armorBreakFired && this.shiftT >= T_ARMOR_BREAK) {
       this.armorBreakFired = true;
       if (this.flashHit) {
-        cue('guardBreak', 1.0);
-        cue('armor', 0.88);
-        shake(0.28 * TUNE.shake);
+        cue('guardBreak', 0.96);
+        cue('armor', 0.82);
+        shake(0.22 * TUNE.shake);
         const chest = this.postBoss.clone().setY(1.25);
-        fxChips(chest, [0xc2b8b6, 0x2a262c, 0xcfa04c, 0xa8b4b0], 18, { speed: 4.8, up: 3.4, size: 0.09 });
-        fxSparks(chest, 0xffe896, 18, 5.5, { life: 0.45 });
-        fxRing(this.postBoss.clone().setY(0.10), 0xdceeff, 2.4, { life: 0.55 } as never);
+        fxChips(chest, [0xc2b8b6, 0x2a262c, 0xcfa04c, 0xa8b4b0], 14, { speed: 4.2, up: 3.0, size: 0.08 });
+        fxSparks(chest, 0xffe896, 14, 4.8, { life: 0.40 });
       }
     }
 
@@ -1419,104 +1446,152 @@ export class CxHallV3Runner {
   }
 
   private applyVisualsAt(t: number, dt: number, instant: boolean) {
-    // 1) Camera cut detection (Breach OTS 6.0..9.8, Tight Silence two-shot 11.0..13.5, Flash Cross 13.5..13.633 -> Post-Cross!)
+    // 1) Camera cut detection: 0=破(combat), 1=留白(vast), 2=对峙(pair), 3=背影(hat2), 4=抽空+叮(vast), 5=一瞬(flash), 6=余(pair->normal)
     const shotId =
-      t < T_BREACH_IN ? 0 :
-      t < T_BREACH_OUT ? 1 :
-      t < T_SILENCE_IN ? 2 :
-      t < T_FLASH_START ? 3 :
-      t < T_FLASH_END ? 4 : 5;
+      t < T_VAST_IN ? 0 :
+      t < T_PAIR_IN ? 1 :
+      t < T_HAT_IN ? 2 :
+      t < T_DRAIN_IN ? 3 :
+      t < T_FLASH_START ? 4 :
+      t < T_FLASH_END ? 5 : 6;
     if (this.lastCamShot !== -1 && shotId !== this.lastCamShot) {
       this.cameraCutPending = true;
       this.cutCount++;
     }
     this.lastCamShot = shotId;
 
-    // 2) Causal lighting shift: Warm candlelight while wall intact (<6.16s) -> Bright moonlit snowy night illuminates breach immediately during 6.16..7.40s -> Cold moonlit silence -> P2 half-and-half!
-    let warmScale = 1.0;
-    let coldScale = 0.0;
-    if (t < T_BREACH_COLLAPSE + 0.04) {
-      const lean = t < 1.5 ? 0.92 + 0.08 * Math.sin(t * 14) : 1.0;
-      warmScale = 1.15 * lean;
+    // 2) Warm/Cold point-light balance + Step 2 mood/fog/light/cel-override blend (1.0s in, 1.5s out) + atmospheric snow-dust surge during 0.0..1.9s!
+    let warmScale = 0.32;
+    let coldScale = 1.05;
+    if (t < T_BREACH_SWAP) {
+      warmScale = 1.0;
       coldScale = 0.0;
-    } else if (t < T_BREACH_COLLAPSE + 1.35) {
-      const u = smooth((t - (T_BREACH_COLLAPSE + 0.04)) / 1.31);
-      warmScale = lerp(1.15, 0.56, u);
-      coldScale = lerp(0.0, 1.15, u);
-    } else if (t < T_BREACH_OUT) {
-      const u = smooth((t - (T_BREACH_COLLAPSE + 1.35)) / (T_BREACH_OUT - (T_BREACH_COLLAPSE + 1.35)));
-      warmScale = lerp(0.56, 0.44, u);
-      coldScale = lerp(1.15, 1.08, u);
-    } else if (t < T_QTE_RELEASE) {
-      warmScale = 0.36;
-      coldScale = 1.12;
-    } else if (t < T_FREEZE_END) {
-      warmScale = 0.25;
-      coldScale = 1.18;
-    } else {
-      const u = smooth((t - T_FREEZE_END) / (CX_SHIFT_DUR - T_FREEZE_END));
-      warmScale = lerp(0.25, 1.0, u);
-      coldScale = lerp(1.18, 1.0, u);
+    } else if (t >= T_RESTORE_START) {
+      const u = smooth((t - T_RESTORE_START) / (CX_SHIFT_DUR - T_RESTORE_START));
+      warmScale = lerp(0.32, 1.0, u);
+      coldScale = lerp(1.05, 1.0, u);
     }
     this.host.onSetLightingMix(warmScale, coldScale);
 
-    // Step 2: Blend setpiece mood/fog/lights/cel-override in over 1.0s at start, out over 1.5s at end
-    const restoreStart = Math.max(1.0, CX_SHIFT_DUR - 1.5);
-    const inOutro = t >= restoreStart;
+    // Pure exponential atmospheric fog surge during "破" (0.08..0.85s swallows screen in white snowy air; 1.00..1.90s clears to reveal Ref 1!)
+    let fogSurge = 0;
+    if (t >= T_BLAST && t < 1.90) {
+      if (t < 0.78) fogSurge = smooth((t - T_BLAST) / (0.78 - T_BLAST));
+      else if (t < 1.02) fogSurge = 1.0;
+      else fogSurge = 1.0 - smooth((t - 1.02) / (1.90 - 1.02));
+    }
+
+    const inOutro = t >= T_RESTORE_START;
     const moodBlendK = t < 1.0
       ? smooth(t / 1.0)
       : inOutro
-        ? 1.0 - smooth((t - restoreStart) / 1.5)
+        ? 1.0 - smooth((t - T_RESTORE_START) / (CX_SHIFT_DUR - T_RESTORE_START))
         : 1.0;
-    this.applySetpieceMoodAndCel(moodBlendK, inOutro, 0);
+    this.applySetpieceMoodAndCel(moodBlendK, inOutro, fogSurge);
 
-    const inBlackSil = t >= T_FLASH_WHITE_END && t < T_FLASH_END;
+    const inBlackSil = t >= T_FLASH_START && t < T_FLASH_END;
 
-    // 3) Bronze lamp flames: lean together in unison at 0..1.5s, extinguish row-by-row at 6.4..8.9s, last lantern sways at 10..11s & snuffs at 13.00s!
-    const draftLean = t < 1.5 ? smooth(t / 0.45) * (0.48 + 0.10 * Math.sin(t * 15)) : (t >= T_BREACH_COLLAPSE + 0.35 ? 0.62 : 0.14);
+    // 3) Lantern & lamp flames: floor flames extinguish on the blast (0.85s); single hanging lantern gently sways (matching Ref 1 & Ref 2!)
     for (let i = 0; i < this.flames.length; i++) {
       const f = this.flames[i];
-      if (t >= f.outAt) {
-        if (!f.extinguished) {
-          f.extinguished = true;
-          f.group.visible = false;
-          if (f.isLast && this.lastLanternLight) this.lastLanternLight.intensity = 0;
-          // Crisp tiny voxel ash/ember flecks (ZERO smooth smoke quads!)
-          fxChips(f.basePos.clone().add(V3(0, 0.24, 0)), [0x4c525e, 0x767e8c, 0xffaa44], 5, { speed: 1.2, up: 2.2, size: 0.05 });
+      if (!f.isLast) {
+        f.group.visible = t < f.outAt && !inBlackSil;
+        if (f.group.visible) {
+          f.group.rotation.z = 0.25 + 0.08 * Math.sin(t * 14 + i);
         }
         continue;
       }
-      f.extinguished = false;
-      f.group.visible = !inBlackSil;
-      const flick = 0.88 + 0.18 * Math.sin(t * 19 + i * 2.1);
+      f.group.visible = t >= T_BREACH_SWAP && !inBlackSil;
+      const flick = 0.92 + 0.10 * Math.sin(t * 11);
       f.flame.scale.set(1, flick, 1);
-      f.core.scale.set(1, 0.9 + 0.14 * Math.cos(t * 23 + i), 1);
-      f.group.rotation.z = draftLean + 0.08 * Math.sin(t * 13 + i);
-      if (f.isLast && this.lastLanternLight) {
-        const dying = t >= T_SILENCE_IN ? 1 - 0.45 * smooth((t - T_SILENCE_IN) / (T_QTE_RELEASE - T_SILENCE_IN)) : 1;
-        this.lastLanternLight.intensity = inBlackSil ? 0 : 5.2 * dying * (0.85 + 0.25 * Math.sin(t * 16)) * this.lastPointMul;
+      f.core.scale.set(1, 0.94 + 0.08 * Math.cos(t * 13), 1);
+      f.group.rotation.z = 0.14 + 0.05 * Math.sin(t * 7.5);
+      if (this.lastLanternLight) {
+        this.lastLanternLight.intensity = f.group.visible ? 5.2 * (0.90 + 0.12 * Math.sin(t * 10)) * this.lastPointMul : 0;
       }
     }
     if (this.lastLanternPivot) {
-      const windSway =
-        t < T_BREACH_COLLAPSE ? 0.04 * Math.sin(t * 2.2) :
-        t < T_FAKE2_START ? 0.24 * Math.sin(t * 4.4) :
-        t < T_SILENCE_IN ? 0.42 * Math.sin((t - T_FAKE2_START) * 6.8) :
-        0.16 * Math.sin(t * 2.8) * Math.max(0.25, 1 - (t - T_SILENCE_IN) / 3.0);
-      this.lastLanternPivot.rotation.z = windSway;
-      this.lastLanternPivot.rotation.x = 0.08 * Math.cos(t * 3.1) * (t >= T_BREACH_COLLAPSE ? 1 : 0.2);
+      this.lastLanternPivot.visible = t >= T_BREACH_SWAP && !inBlackSil;
+      // Slow meditative pendulum sway in winter breeze (still near center-left like Ref 1 & Ref 2!)
+      this.lastLanternPivot.rotation.z = 0.055 * Math.sin(t * 1.65);
+      this.lastLanternPivot.rotation.x = 0.025 * Math.cos(t * 1.25);
     }
 
-    // 4) High-contrast Flash-Cross post-processing:
-    //    13.500..13.534s: crisp pure white flash (ZERO top-left grey blob!)
-    //    13.534..13.633s: pitch-black snow night + pure white fighter silhouettes + single thin white slash + halved snowflakes (GRADE.impact = 3.0, ZERO red!)
-    if (t >= T_FLASH_START && t < T_FLASH_WHITE_END) {
-      GRADE.flashCol.setHex(0xffffff);
-      GRADE.flash = 1.0;
-      GRADE.flashHold = true;
-      GRADE.impact = 0;
-      this.setWhiteSilhouetteOverride(false);
-    } else if (inBlackSil) {
+    // 3b) Eave snow clump slide during Beat "背影" (hat2, 7.0..10.5s)
+    if (this.eaveSnowClump) {
+      const showClump = t >= T_HAT_IN && t < T_SNOW_SLIDE_END + 0.08 && !inBlackSil;
+      this.eaveSnowClump.visible = showClump;
+      if (showClump) {
+        if (t < T_SNOW_SLIDE_START) {
+          this.eaveSnowClump.position.copy(this.eaveSnowBase);
+          this.eaveSnowClump.rotation.set(0, 0, 0);
+        } else if (t < T_SNOW_SLIDE_START + 0.34) {
+          // Creeping slip off the eave edge
+          const u = smooth((t - T_SNOW_SLIDE_START) / 0.34);
+          this.eaveSnowClump.position.set(
+            this.eaveSnowBase.x,
+            this.eaveSnowBase.y - 0.16 * u,
+            this.eaveSnowBase.z - 0.36 * u,
+          );
+          this.eaveSnowClump.rotation.set(-0.48 * u, 0.08 * u, 0.12 * u);
+        } else {
+          // Gravity drop onto the wooden floor
+          const fallT = Math.min(T_SNOW_SLIDE_END - (T_SNOW_SLIDE_START + 0.34), t - (T_SNOW_SLIDE_START + 0.34));
+          const dur = T_SNOW_SLIDE_END - (T_SNOW_SLIDE_START + 0.34);
+          const u = clamp01(fallT / Math.max(0.01, dur));
+          const py = Math.max(0.08, (this.eaveSnowBase.y - 0.16) - 5.0 * u * u);
+          this.eaveSnowClump.position.set(
+            this.eaveSnowBase.x + 0.08 * u,
+            py,
+            this.eaveSnowBase.z - 0.36 - 0.20 * u,
+          );
+          this.eaveSnowClump.rotation.set(-0.48 - 1.6 * u, 0.08 + 0.6 * u, 0.12 + 0.9 * u);
+        }
+      }
+    }
+
+    // 3c) Single loose rack blade slipping & dropping during Beat "抽空 -> 叮" (10.50..11.60s)
+    if (this.looseRackBlade) {
+      const showBlade = t >= T_DRAIN_IN && t < T_FLASH_START && !inBlackSil;
+      this.looseRackBlade.visible = showBlade;
+      if (showBlade) {
+        if (t < T_BLADE_DROP_START) {
+          // Subtle loosening rattle on the right-side rack
+          const u = clamp01((t - T_DRAIN_IN) / (T_BLADE_DROP_START - T_DRAIN_IN));
+          const vib = 0.025 * u * Math.sin((t - T_DRAIN_IN) * 48);
+          this.looseRackBlade.position.set(
+            this.looseRackBase.x,
+            this.looseRackBase.y + vib * 0.5,
+            this.looseRackBase.z,
+          );
+          this.looseRackBlade.rotation.set(0, 0, -0.14 * u * u + vib);
+        } else if (t < T_QTE_RELEASE) {
+          // Clean gravity drop from rack down to floorboards, impacting right at T_QTE_RELEASE (11.60s)!
+          const u = clamp01((t - T_BLADE_DROP_START) / (T_QTE_RELEASE - T_BLADE_DROP_START));
+          const dropY = lerp(this.looseRackBase.y, 0.10, u * u);
+          this.looseRackBlade.position.set(
+            this.looseRackBase.x - 0.25 * u,
+            dropY,
+            this.looseRackBase.z + 0.12 * u,
+          );
+          this.looseRackBlade.rotation.set(0.35 * u, 0.22 * u, -0.14 - 2.95 * u);
+        } else {
+          // Crisp tiny settle bounce on floorboards after "叮"!
+          const bt = Math.min(0.24, t - T_QTE_RELEASE);
+          const bu = bt / 0.24;
+          const hop = Math.sin(bu * Math.PI) * 0.12 * (1 - bu);
+          this.looseRackBlade.position.set(
+            this.looseRackBase.x - 0.25 - 0.14 * bu,
+            0.09 + hop,
+            this.looseRackBase.z + 0.12,
+          );
+          this.looseRackBlade.rotation.set(Math.PI * 0.5 - 0.08, 0.32, 0.05 * (1 - bu));
+        }
+      }
+    }
+
+    // 4) High-contrast Flash-Cross post-processing (3 frames black bg + white silhouettes + razor-thin white slash + halved snow, Ref 4!)
+    if (inBlackSil) {
       GRADE.flash = 0;
       GRADE.flashHold = false;
       GRADE.impact = 3.0;
@@ -1530,35 +1605,33 @@ export class CxHallV3Runner {
 
     // 5) Single Thin White Cross Slash & Cleanly Halved Snowflakes (雪片被细白刀光齐齐切成两半!)
     if (this.crossSlashGroup) {
-      const showSlash = t >= T_FLASH_WHITE_END && t < 14.08;
+      const showSlash = t >= T_FLASH_START && t < T_FLASH_END + 0.24;
       this.crossSlashGroup.visible = showSlash;
       if (showSlash) {
-        const age = t - T_FLASH_WHITE_END;
-        const fade = inBlackSil ? 1.0 : Math.max(0.08, 1 - (age / 0.52));
-        this.crossSlashGroup.scale.set(1, Math.max(0.18, fade), 1);
+        const age = t - T_FLASH_START;
+        const fade = inBlackSil ? 1.0 : Math.max(0.06, 1 - (age - (T_FLASH_END - T_FLASH_START)) / 0.24);
+        this.crossSlashGroup.scale.set(1, Math.max(0.16, fade), 1);
       }
     }
     if (this.cleavedSnowIM) {
-      const showCleaved = t >= T_FLASH_WHITE_END && t < CX_SHIFT_DUR;
+      const showCleaved = t >= T_FLASH_START && t < CX_SHIFT_DUR;
       this.cleavedSnowIM.visible = showCleaved;
       if (showCleaved) {
         if (this.cleavedSnowMat) {
-          // HDR bright white during pitch-black flash frame so every sliced half-flake pops crisply; natural snow white after!
           if (inBlackSil) this.cleavedSnowMat.color.setRGB(2.6, 2.6, 2.6);
           else this.cleavedSnowMat.color.setHex(0xeef6ff);
         }
-        const age = Math.min(1.6, Math.max(0, t - T_FLASH_WHITE_END));
-        // On the flash frame itself (age ~0.04..0.10s), cut halves sit cleanly parted by a razor gap right along the white slash!
+        const age = Math.min(2.6, Math.max(0, t - T_FLASH_START));
         const splitU = inBlackSil
-          ? 0.08 + age * 0.95
-          : (age < 0.85 ? smooth(age / 0.85) : 1.0 + (age - 0.85) * 0.08);
+          ? 0.06 + age * 0.85
+          : (age < 1.1 ? smooth(age / 1.1) : 1.0 + (age - 1.1) * 0.14);
+        const fallDrop = inBlackSil ? 0 : Math.max(0, age - 0.15) * 0.65;
         for (let i = 0; i < this.cleavedSnowData.length; i++) {
           const d = this.cleavedSnowData[i];
-          const py = Math.max(0.14, d.y + d.vy * splitU * (d.isCutHalf ? 0.52 : 0.35));
-          const px = d.x + d.vx * splitU * (d.isCutHalf ? 0.30 : 0.25);
+          const py = Math.max(0.08, d.y + d.vy * splitU * (d.isCutHalf ? 0.52 : 0.32) - fallDrop);
+          const px = d.x + d.vx * splitU * (d.isCutHalf ? 0.30 : 0.22);
           this.tmpPos.set(px, py, d.z);
           if (d.isCutHalf && inBlackSil) {
-            // Keep cut halves horizontally aligned on the flash frame so the clean horizontal slice reads unmistakably!
             this.tmpQuat.setFromEuler(new THREE.Euler(0, 0, d.side * 0.04));
           } else {
             this.tmpQuat.setFromEuler(new THREE.Euler(age * 1.1 + i * 0.3, age * 0.8, d.side * age * 0.6));
@@ -1574,36 +1647,32 @@ export class CxHallV3Runner {
     // 6) Update Actors (Hero & Boss): positions, forward-kinematic poses, cloth wind, scabbard!
     this.updateActors(t, dt, instant);
 
-    // 7) Update Camera & Foreground Parallax Snow + Shallow Telephoto DOF (CineLens)
+    // 7) Update Camera & Foreground Parallax Snow + CineLens
     const camNow = this.computeCamPose(t);
     this.lastCamBase.copy(camNow.base);
     this.lastCamLook.copy(camNow.look);
     this.lastCamFov = camNow.fov;
 
     if (this.fgSnowIM) {
-      // Causal snow inflow: foreground snow pours in as soon as the breach opens (6.45s)!
-      const snowOn = t >= T_BREACH_COLLAPSE + 0.33 && !(t >= T_FLASH_START && t < T_FLASH_END);
+      const snowOn = t >= T_BREACH_SWAP && !inBlackSil;
       this.fgSnowIM.visible = snowOn;
       if (snowOn) {
-        const snowFade = smooth((t - (T_BREACH_COLLAPSE + 0.33)) / 0.95);
+        const snowFade = smooth((t - T_BREACH_SWAP) / 0.65);
         const fgMat = this.fgSnowIM.material as THREE.MeshBasicMaterial;
         fgMat.opacity = 0.64 * snowFade;
         const fwd = camNow.look.clone().sub(camNow.base).normalize();
         const right = fwd.clone().cross(V3(0, 1, 0)).normalize();
         const up = right.clone().cross(fwd).normalize();
-        const tSnow = t >= T_FREEZE_START && t <= T_FREEZE_END
-          ? T_FREEZE_START + (t - T_FREEZE_START) * 0.35
-          : t;
         for (let i = 0; i < this.fgSnowData.length; i++) {
           const d = this.fgSnowData[i];
-          const lx = ((((d.rx + d.vx * tSnow) % 11.5) + 17.25) % 11.5) - 5.75;
-          const ly = ((((d.ry + d.vy * tSnow) % 5.6) + 8.4) % 5.6) - 2.8;
+          const lx = ((((d.rx + d.vx * t) % 11.5) + 17.25) % 11.5) - 5.75;
+          const ly = ((((d.ry + d.vy * t) % 5.6) + 8.4) % 5.6) - 2.8;
           this.tmpPos
             .copy(camNow.base)
             .addScaledVector(fwd, d.rz)
             .addScaledVector(right, lx)
             .addScaledVector(up, ly);
-          this.tmpQuat.setFromEuler(new THREE.Euler(tSnow * 1.4 + i, tSnow * 1.1, i));
+          this.tmpQuat.setFromEuler(new THREE.Euler(t * 1.4 + i, t * 1.1, i));
           this.tmpScale.setScalar(d.s);
           this.tmpMat.compose(this.tmpPos, this.tmpQuat, this.tmpScale);
           this.fgSnowIM.setMatrixAt(i, this.tmpMat);
@@ -1612,19 +1681,18 @@ export class CxHallV3Runner {
       }
     }
 
-    // Telephoto shallow DOF + 7.5% cinema letterbox
+    // CineLens: crisp soft halation around moon (aperture = 0 matches Ref 1-3!); Step 4 upgrades letterbox to 2.39:1
     const focusDist = camNow.base.distanceTo(this.standoffMid);
-    const inFlash = t >= T_FLASH_START && t < T_FLASH_END;
-    const isOts = t >= T_BREACH_IN && t < T_BREACH_OUT;
-    const lb = t >= T_FREEZE_END ? 0.075 * (1 - smooth((t - T_FREEZE_END) / (CX_SHIFT_DUR - T_FREEZE_END))) : 0.075;
+    const lb = t >= T_RESTORE_START ? 0.075 * (1 - smooth((t - T_RESTORE_START) / (CX_SHIFT_DUR - T_RESTORE_START))) : 0.075;
     CINE_LENS.apply({
-      enabled: !inFlash,
+      enabled: !inBlackSil,
+      aperture: 0,
       focusDist,
-      focusRange: isOts ? 14.0 : 4.2,
-      maxBlur: inFlash ? 0 : (isOts ? 2.4 : 5.2),
-      bgScale: isOts ? 0.16 : 0.42,
-      halation: t >= T_BREACH_COLLAPSE ? 0.12 : 0.34,
-      anamorphic: t >= T_FLASH_END && t < 14.3 ? 0.35 : 0,
+      focusRange: 4.2,
+      maxBlur: 0,
+      bgScale: 0,
+      halation: inBlackSil ? 0 : (t >= T_BREACH_SWAP ? 0.12 : 0.24),
+      anamorphic: 0,
       letterbox: lb,
     });
   }
@@ -1633,40 +1701,27 @@ export class CxHallV3Runner {
     const ha = this.host.heroActor?.();
     const ba = this.host.bossActor?.();
 
-    // Compute deterministic positions & yaws
     let hx = this.standoffHero.x, hy = 0, hz = this.standoffHero.z, hYaw = this.yawHeroToBoss;
     let bx = this.standoffBoss.x, by = 0, bz = this.standoffBoss.z, bYaw = this.yawBossToHero;
 
-    if (t < 1.45) {
-      // Cui Xuan starts clearly back-turned (facing North, 0..0.38s), then slowly turns toward Liu Bai over 0.38..1.45s!
-      const turnU = smooth((t - 0.38) / 1.07);
-      const delta = Math.atan2(Math.sin(this.yawBossToHero - Math.PI), Math.cos(this.yawBossToHero - Math.PI));
-      bYaw = Math.PI + delta * turnU;
-    } else if (t >= T_FAKE1_START && t < T_FAKE1_END) {
-      // Fakeout #1: Cui Xuan shifts forward 0.35m along axis (still 8.57m >= 8.0m from Hero!), then steps back!
-      const u = (t - T_FAKE1_START) / (T_FAKE1_END - T_FAKE1_START);
-      const stepAmt = u < 0.28 ? smooth(u / 0.28) : (u < 0.62 ? 1.0 : 1.0 - smooth((u - 0.62) / 0.38));
-      bx = this.standoffBoss.x - this.axisDir.x * 0.35 * stepAmt;
-      bz = this.standoffBoss.z - this.axisDir.z * 0.35 * stepAmt;
-    } else if (t >= T_FLASH_START && t < T_FLASH_END) {
-      // <= 4 frames cross-over streak!
-      const u = clamp01((t - T_FLASH_START) / (T_FLASH_END - T_FLASH_START));
+    if (t >= T_FLASH_START && t < T_FLASH_END) {
+      // Exact 3-frame cross-over streak (positions already parted left/right on Ref 4!)
+      const u = lerp(0.68, 0.94, clamp01((t - T_FLASH_START) / (T_FLASH_END - T_FLASH_START)));
       hx = lerp(this.standoffHero.x, this.postHero.x, u);
       hz = lerp(this.standoffHero.z, this.postHero.z, u);
-      hy = Math.sin(u * Math.PI) * 0.28;
+      hy = Math.sin(u * Math.PI) * 0.24;
       bx = lerp(this.standoffBoss.x, this.postBoss.x, u);
       bz = lerp(this.standoffBoss.z, this.postBoss.z, u);
       by = 0;
     } else if (t >= T_FLASH_END) {
       hx = this.postHero.x; hz = this.postHero.z; hy = 0;
       bx = this.postBoss.x; bz = this.postBoss.z; by = 0;
-      // Back-to-back after cross-over: Liu Bai faces away from Cui Xuan (East-North-East), Cui Xuan faces away from her (West-South-West)!
       hYaw = this.yawHeroToBoss;
       bYaw = this.yawBossToHero;
     }
 
-    // Wind vector drives continuous ribbon/hair/robe motion throughout the entire standoff (ramps up after North Wall breach!)
-    const windPow = t < 1.5 ? 1.6 : (t < T_BREACH_COLLAPSE ? 0.95 : (t < T_SILENCE_IN ? 3.8 : 2.3));
+    // Winter breeze keeps ribbons, white hair & robe hems subtly alive throughout the entire standoff!
+    const windPow = t < T_BREACH_SWAP ? 1.2 : (t >= T_DRAIN_IN && t < T_FLASH_START ? 1.4 : 2.3);
     const heroWind = V3(-0.75 * windPow, 0.06, 1.15 * windPow);
     const bossWind = V3(-0.65 * windPow, 0.04, 1.05 * windPow);
 
@@ -1689,7 +1744,7 @@ export class CxHallV3Runner {
       } else if (t >= T_FLASH_END) {
         clipId = 'cx_postflash';
         blendDur = 0.04;
-        const u = clamp01((t - T_FLASH_END) / (T_FREEZE_START - T_FLASH_END));
+        const u = clamp01((t - T_FLASH_END) / (T_KNEEL_DONE - T_FLASH_END));
         sampleCineTrack(ha, HERO_POSTFLASH_SHEATHE_TRACK, u, this.heroWork);
       } else if (flinchAge >= 0 && flinchAge < 0.55) {
         clipId = 'cx_flinch';
@@ -1700,11 +1755,9 @@ export class CxHallV3Runner {
         sampleCineTrack(ha, HERO_CANGFENG_TRACK, holdU * 0.85, this.heroWork);
       }
       this.heroWork.yaw = hYaw;
-      // Subtle calm breath overlay (strictly tiny amplitude so torso displacement speed stays << 0.05 m/s!)
       if (t < T_FLASH_START || t >= T_FLASH_END) {
-        applyBreathOverlay(this.heroWork, t, { period: 3.6, amp: 0.45, sway: 0 });
+        applyBreathOverlay(this.heroWork, t, { period: 3.6, amp: 0.42, sway: 0 });
       }
-      // CRITICAL: pass monotonic simulation time `t` (NOT `dt`!) + explicit `instant` so CineActorController cross-fades cleanly and never freezes in pre-setpiece yaw!
       this.heroCtrl.apply(ha, clipId, this.heroWork, t, {
         blendDur: instant ? 0 : blendDur,
         instant,
@@ -1727,12 +1780,9 @@ export class CxHallV3Runner {
 
       let clipId = 'cui_stand';
       let blendDur = 0.06;
-      if (t >= T_FAKE1_START && t < T_FAKE1_END) {
-        clipId = 'cui_fake1';
-        sampleCineTrack(ba, CUI_FAKE1_STEP_TRACK, (t - T_FAKE1_START) / (T_FAKE1_END - T_FAKE1_START), this.bossWork);
-      } else if (t >= T_FAKE2_START && t < T_FAKE2_END) {
-        clipId = 'cui_fake2';
-        sampleCineTrack(ba, CUI_FAKE2_RAISE_TRACK, (t - T_FAKE2_START) / (T_FAKE2_END - T_FAKE2_START), this.bossWork);
+      if (t >= T_FAKE_START && t < T_FAKE_END) {
+        clipId = 'cui_fake_tip';
+        sampleCineTrack(ba, CUI_FAKE_TIP_TWITCH_TRACK, (t - T_FAKE_START) / (T_FAKE_END - T_FAKE_START), this.bossWork);
       } else if (t >= T_FLASH_START && t < T_FLASH_END) {
         clipId = 'cui_flash';
         blendDur = 0.015;
@@ -1741,10 +1791,9 @@ export class CxHallV3Runner {
         if (this.flashHit) {
           clipId = 'cui_kneel';
           blendDur = 0.04;
-          const u = clamp01((t - T_FLASH_END) / (T_FREEZE_START - T_FLASH_END));
+          const u = clamp01((t - T_FLASH_END) / (T_KNEEL_DONE - T_FLASH_END));
           sampleCineTrack(ba, CUI_BROKEN_KNEEL_TRACK, u, this.bossWork);
         } else {
-          // Missed/Late release: Cui Xuan stands imperiously upright (no poise break!)
           clipId = 'cui_stand_win';
           blendDur = 0.05;
           sampleCineTrack(ba, CUI_STAND_TRACK, 0, this.bossWork);
@@ -1754,7 +1803,7 @@ export class CxHallV3Runner {
       }
       this.bossWork.yaw = bYaw;
       if (t < T_FLASH_START || t >= T_FLASH_END) {
-        applyBreathOverlay(this.bossWork, t + 1.1, { period: 4.0, amp: 0.35, sway: 0 });
+        applyBreathOverlay(this.bossWork, t + 1.1, { period: 4.0, amp: 0.32, sway: 0 });
       }
       this.bossCtrl.apply(ba, clipId, this.bossWork, t, {
         blendDur: instant ? 0 : blendDur,
@@ -1763,10 +1812,9 @@ export class CxHallV3Runner {
       });
       ba.yaw = bYaw;
       ba.root.rotation.y = bYaw;
-      // Animate Cui Xuan's 3-tier silk robe & jade pendants: drape & fold cleanly behind his kneeling legs during one-knee poise break!
       const b = ba.bones;
-      const kneelU = (t >= T_FLASH_END && this.flashHit) ? smooth((t - 14.16) / 0.34) : 0;
-      const robeWave = (0.045 + (t >= T_BREACH_COLLAPSE ? 0.065 : 0.015)) * Math.sin(t * 2.9) * (1 - 0.65 * kneelU);
+      const kneelU = (t >= T_FLASH_END && this.flashHit) ? smooth((t - (T_ARMOR_BREAK - 0.10)) / 0.42) : 0;
+      const robeWave = (0.045 + (t >= T_BREACH_SWAP ? 0.060 : 0.015)) * Math.sin(t * 2.9) * (1 - 0.65 * kneelU);
       if (b.robe1) {
         if (b.robe1.rest) b.robe1.position.set(b.robe1.rest.p.x, b.robe1.rest.p.y + 0.06 * kneelU, b.robe1.rest.p.z);
         b.robe1.rotation.set(0.20 * kneelU, 0, robeWave * 0.45);
@@ -1804,79 +1852,75 @@ export class CxHallV3Runner {
 
   private computeCamPose(t: number): CxHallCamPose {
     const L = this.L;
+    const H = this.standoffHero;
+    const B = this.standoffBoss;
+    const mx0 = (H.x + B.x) * 0.5;
+    const mz0 = (H.z + B.z) * 0.5;
+    const dx = this.axisDir.x;
+    const dz = this.axisDir.z;
 
-    // Shot 0 (0..6.00s) & Shot 2 (9.80..11.00s): Existing Low Telephoto Wide Standoff (起、波、假动作 — untouched!)
-    if (t < T_BREACH_IN || (t >= T_BREACH_OUT && t < T_SILENCE_IN)) {
-      const u = clamp01(t / T_SILENCE_IN);
-      const base = V3(
-        L.cx + lerp(-0.95, -0.82, u),
-        lerp(1.50, 1.43, u),
-        L.Z0 + lerp(18.0, 17.25, u) * MAP_CELL,
-      );
-      const look = this.standoffMid.clone();
-      look.y = lerp(1.42, 1.36, u);
-      const dist = base.distanceTo(look);
-      this.minTeleDist = Math.min(this.minTeleDist, dist);
-      this.maxTeleDist = Math.max(this.maxTeleDist, dist);
-      return { base, look, fov: TELE_FOV };
+    // Beat 1 (1.0..4.0s "留白") & Beat 4-5 (10.5..12.0s "抽空 + 叮"): EXACT __K('vast') from stills_capture_script.json (Ref 1)!
+    if ((t >= T_VAST_IN && t < T_PAIR_IN) || (t >= T_DRAIN_IN && t < T_FLASH_START)) {
+      return {
+        base: V3(mx0 - MOON_DIR_X * 9.4, 0.55, mz0 - MOON_DIR_Z * 9.4),
+        look: V3(mx0 + MOON_DIR_X * 6.0, 3.0, mz0 + MOON_DIR_Z * 6.0),
+        fov: 64,
+      };
     }
 
-    // Shot 1 (6.00..9.80s) — CUT #1: Over-The-Shoulder behind Liu Bai framing the ENTIRE intact North Wall (with both 5-tier blade columns) as it cracks, topples over 1.5–2.0s, sweeps moonlight in, and pours snow!
-    if (t >= T_BREACH_IN && t < T_BREACH_OUT) {
-      const u = smooth((t - T_BREACH_IN) / (T_BREACH_OUT - T_BREACH_IN));
-      const base = V3(
-        L.cx + lerp(-2.15, -1.85, u),
-        lerp(2.08, 2.34, u),
-        L.Z0 + lerp(16.85, 16.45, u) * MAP_CELL,
-      );
-      const look = V3(L.cx + lerp(0.55, 0.85, u), lerp(2.55, 2.10, u), L.northWallZ + 1.0);
-      return { base, look, fov: 48 };
+    // Beat 2 (4.0..7.0s "对峙"): EXACT __K('pair') (Ref 2), with subtle <= 3% push-in (8.60 -> 8.38 = 2.56%)!
+    if (t >= T_PAIR_IN && t < T_HAT_IN) {
+      const u = clamp01((t - T_PAIR_IN) / (T_HAT_IN - T_PAIR_IN));
+      const d = lerp(PAIR_DIST_START, PAIR_DIST_END, u);
+      this.minTeleDist = Math.min(this.minTeleDist, d);
+      this.maxTeleDist = Math.max(this.maxTeleDist, d);
+      return {
+        base: V3(mx0 - MOON_DIR_X * d, 0.32, mz0 - MOON_DIR_Z * d),
+        look: V3(mx0 + MOON_DIR_X * 5.0, 2.2, mz0 + MOON_DIR_Z * 5.0),
+        fov: 50,
+      };
     }
 
-    // Shot 3 (11.00..13.50s) — CUT #2: Tight Low Oblique Telephoto Two-Shot ("静" + 时机):
-    //   Derived strictly from standoffHero & standoffBoss angular bisector so BOTH fighters sit symmetrically inside [-0.79, +0.79] NDC
-    //   with height >= 38% (Liu Bai ~51%, Cui Xuan ~40%), clearly showing Liu Bai's crimson blindfold under her hat & Cui Xuan's face!
-    if (t >= T_SILENCE_IN && t < T_FLASH_START) {
-      const u = smooth((t - T_SILENCE_IN) / (T_FLASH_START - T_SILENCE_IN));
-      const sOff = lerp(-9.8, -9.5, u);
-      const dOff = lerp(9.5, 9.2, u);
-      const base = this.standoffMid
-        .clone()
-        .addScaledVector(this.axisDir, sOff)
-        .addScaledVector(this.camSouthDir, dOff);
-      base.y = lerp(1.14, 1.12, u);
-      const uH = this.standoffHero.clone().sub(base).setY(0);
-      const dH = uH.length();
-      uH.normalize();
-      const uB = this.standoffBoss.clone().sub(base).setY(0);
-      const dB = uB.length();
-      uB.normalize();
-      const bi = uH.add(uB).normalize();
-      const look = base.clone().addScaledVector(bi, (dH + dB) * 0.5);
-      look.y = lerp(1.12, 1.10, u);
-      return { base, look, fov: lerp(21.0, 20.4, u) };
+    // Beat 3 (7.0..10.5s "背影"): EXACT __K('hat2') from stills_capture_script.json (Ref 3)!
+    if (t >= T_HAT_IN && t < T_DRAIN_IN) {
+      return {
+        base: V3(H.x - dx * 2.2 - MOON_DIR_X * 1.4, 0.7, H.z - dz * 2.2 - MOON_DIR_Z * 1.4),
+        look: V3(B.x + MOON_DIR_X * 3.0, 2.6, B.z + MOON_DIR_Z * 3.0),
+        fov: 42,
+      };
     }
 
-    // Shot 4 (13.50..13.633s): Pitch-Black Snow Night White-Silhouette Flash Cross-Over (single thin white slash + halved snowflakes!)
+    // Beat 6 (12.00..12.10s "一瞬"): EXACT 3-frame black-bg white-silhouette cleave (Ref 4)!
     if (t >= T_FLASH_START && t < T_FLASH_END) {
-      const base = V3(L.cx - 0.65, 1.32, L.Z0 + 16.2 * MAP_CELL);
-      const look = this.standoffMid.clone();
-      look.y = 1.30;
-      return { base, look, fov: 31 };
+      return {
+        base: V3(L.cx - 0.65, 1.32, L.Z0 + 16.2 * MAP_CELL),
+        look: this.standoffMid.clone().setY(1.30),
+        fov: 31,
+      };
     }
 
-    // Shot 5 (13.633..15.50s) — Post-Cross Back-to-Back Silhouette & Cui Xuan One-Knee Kneel Freeze Frame!
-    const postBase = V3(L.cx - 0.85, 1.38, L.Z0 + 17.55 * MAP_CELL);
-    const postLook = V3(L.cx + 0.15, 1.24, L.Z0 + 10.85 * MAP_CELL);
-    return { base: postBase, look: postLook, fov: 33.0 };
+    // Beat 7 (12.10..15.20s "余"): EXACT __K('pair') showing swapped positions, kneeling Cui Xuan & parted snowflakes!
+    return {
+      base: V3(mx0 - MOON_DIR_X * PAIR_DIST_START, 0.32, mz0 - MOON_DIR_Z * PAIR_DIST_START),
+      look: V3(mx0 + MOON_DIR_X * 5.0, 2.2, mz0 + MOON_DIR_Z * 5.0),
+      fov: 50,
+    };
   }
 
   camPose(normal: CxHallCamPose): CxHallCamPose | null {
     if (!this.active) return null;
     const t = this.freezeT ?? this.shiftT;
+    // Beat 0 (0.0..1.0s "破"): keep current combat camera!
+    if (t < T_VAST_IN) {
+      return {
+        base: normal.base.clone(),
+        look: normal.look.clone(),
+        fov: normal.fov,
+      };
+    }
     const p = this.computeCamPose(t);
-    if (t >= T_FREEZE_END) {
-      const u = smooth((t - T_FREEZE_END) / (CX_SHIFT_DUR - T_FREEZE_END));
+    if (t >= T_RESTORE_START) {
+      const u = smooth((t - T_RESTORE_START) / (CX_SHIFT_DUR - T_RESTORE_START));
       return {
         base: p.base.clone().lerp(normal.base, u),
         look: p.look.clone().lerp(normal.look, u),
@@ -2010,8 +2054,7 @@ export class CxHallV3Runner {
           kind: 'hold_release',
           window: 0.85,
           fakeouts: [
-            { id: 'fakeout_1', start: T_FAKE1_START, end: T_FAKE1_END },
-            { id: 'fakeout_2', start: T_FAKE2_START, end: T_FAKE2_END },
+            { id: 'fakeout_1', start: T_FAKE_START, end: T_FAKE_END },
           ],
         },
       ],

@@ -1215,9 +1215,12 @@ export class CxHallSetpiece {
     this.v3.freezeAt(t);
     if (t !== null && this.shiftActive) {
       this.shiftT = this.v3.shiftT;
-      if (this.shiftT < 6.12) {
+      if (this.shiftT < 0.85) {
         this.collapseTriggered = false;
         this.breachOpened = false;
+      } else {
+        this.collapseTriggered = true;
+        this.breachOpened = true;
       }
       this.syncBladesAndCollapseAt(this.shiftT, true);
     }
@@ -1253,24 +1256,17 @@ export class CxHallSetpiece {
   private triggerNorthBreach() {
     if (this.collapseTriggered) return;
     this.collapseTriggered = true;
-    this.breachTriggerT = Math.min(this.shiftT, 6.12);
-    cue('wallBreak', 1.0);
-    cue('snowWind', 0.95);
-    shake(0.55 * TUNE.shake);
+    this.breachTriggerT = Math.min(this.shiftT, 0.85);
     this.breachOpened = true;
-    // Immediately reveal bright snowy Xudu sky behind the cracking north wall so falling masonry silhouettes pop sharply!
-    this.revealOutdoorWorld();
-    // Burst chunky hard-edged voxel timber & masonry rubble along the cracking top wall
-    for (const dx of [-10, -4, 2, 8]) {
-      const pt = V3(this.L.cx + dx, 4.6, this.L.northWallZ + 0.8);
-      this.host.blocks.debris.burst(pt, TIMBER_CHIPS, {
-        n: Math.max(10, Math.round(effectLimit(16))), big: 5, speed: 6.2, up: 3.2, spread: 2.6, size: 0.26, floor: 0.05,
-      });
-    }
+    // Reveal outdoor snowy Xudu skyline without clobbering CxHallV3Runner's active blended setpiece mood!
+    this.revealOutdoorWorld(true);
   }
 
   private finalizePhase2World() {
     this.clearAllWarnings();
+    this.bladeBodyIM.visible = true;
+    this.bladeGlintIM.visible = true;
+    this.bladeSparkleIM.visible = true;
     for (let i = 0; i < this.blades.length; i++) {
       this.blades[i].landed = true;
       this.setBladeInstance(i, this.blades[i].floorPos, this.blades[i].floorQuat);
@@ -1363,275 +1359,66 @@ export class CxHallSetpiece {
   }
 
   private syncBladesAndCollapseAt(t: number, deterministicScrub: boolean) {
-    let matrixDirty = false;
-    for (let i = 0; i < this.blades.length; i++) {
-      const b = this.blades[i];
-      if (!deterministicScrub && b.landed) continue;
-      if (deterministicScrub && t >= b.launchT + b.flightDur) {
-        b.landed = true;
-        if (b.warnMesh) { b.warnMesh.parent?.remove(b.warnMesh); b.warnMesh = null; }
-        this.setBladeInstance(i, b.floorPos, b.floorQuat);
-        matrixDirty = true;
-        continue;
-      }
-      if (deterministicScrub && t < b.launchT) {
-        b.landed = false;
-        this.setBladeInstance(i, b.wallPos, b.wallQuat);
-        matrixDirty = true;
-        continue;
-      }
+    // 26a approved-mood setpiece: NO blade array, NO 20+ impaled floor blades, NO roof opening or tumbling brick animation!
+    // During Beat 0 "破" (0.0..0.85s), north wall stands while snow-dust atmospheric fog swells to swallow the frame;
+    // at 0.85s (inside the whiteout), north wall, north roof, and clutter blades clear out to reveal Ref 1 ("雪夜留白") cleanly!
+    const breached = t >= 0.85;
+    const inBlackFlash = t >= 12.00 && t < 12.10;
 
-      // Skip flat red combat floor warning rectangles during cinematic v3 standoff so floor reads pure cinema!
-      if (b.warnMesh) {
-        b.warnMesh.parent?.remove(b.warnMesh);
-        b.warnMesh = null;
-      }
+    this.scatteredBodyIM.visible = false;
+    this.scatteredGlintIM.visible = false;
+    this.voxelDust.mesh.visible = false;
+    this.breachRuins.visible = false;
+    this.frostMesh.visible = false;
+    this.ruinMesh.visible = false;
 
-      if (t < b.launchT) {
-        if (t >= b.rattleT) {
-          const amp = 0.07 * Math.min(1, (t - b.rattleT) / 0.30);
-          this.tmpPos.copy(b.wallPos).add(V3(
-            Math.sin(t * 58 + i * 3) * amp,
-            Math.cos(t * 64 + i * 5) * amp,
-            Math.sin(t * 52 + i * 7) * amp * 0.6,
-          ));
-          this.setBladeInstance(i, this.tmpPos, b.wallQuat);
-          matrixDirty = true;
-        }
-        continue;
+    this.bladeBodyIM.visible = !breached;
+    this.bladeGlintIM.visible = !breached;
+    this.bladeSparkleIM.visible = !breached;
+    if (!breached && deterministicScrub) {
+      for (let i = 0; i < this.blades.length; i++) {
+        this.blades[i].landed = false;
+        this.setBladeInstance(i, this.blades[i].wallPos, this.blades[i].wallQuat);
       }
-
-      const u = Math.min(1, (t - b.launchT) / b.flightDur);
-      if (u >= 1) {
-        b.landed = true;
-        this.setBladeInstance(i, b.floorPos, b.floorQuat);
-        matrixDirty = true;
-        if (!deterministicScrub) {
-          const hit = V3(b.floorPos.x, 0.12, b.floorPos.z);
-          const isAccent = i === 3 || i === 15;
-          fxSparks(hit, STEEL_SPARKS, isAccent ? 18 : 9, isAccent ? 6.4 : 4.8, { life: 0.42 });
-          fxChips(hit, [0x583c2c, 0x362720, CX.gold], 6);
-          fxRing(hit.clone().setY(0.05), 0xdceeff, isAccent ? 1.55 : 0.95, { life: 0.35 } as never);
-          if (i % 3 === 0 || isAccent) { cue('draw', isAccent ? 0.85 : 0.52); shake((isAccent ? 0.20 : 0.10) * TUNE.shake); }
-        }
-        continue;
-      }
-
-      const ease = u * u * (2.2 - 1.2 * u);
-      this.tmpPos.lerpVectors(b.wallPos, b.floorPos, ease);
-      this.tmpPos.y += Math.sin(u * Math.PI) * b.arcH;
-      this.tmpQuat.slerpQuaternions(b.wallQuat, b.floorQuat, Math.min(1, u * 1.15));
-      const spinAngle = (1 - u) * Math.PI * 2 * b.spinDir;
-      this.tmpSpin.setFromAxisAngle(V3(0, 0, 1), spinAngle);
-      this.tmpQuat.multiply(this.tmpSpin);
-      this.setBladeInstance(i, this.tmpPos, this.tmpQuat);
-      matrixDirty = true;
-    }
-    if (matrixDirty) {
       this.bladeBodyIM.instanceMatrix.needsUpdate = true;
       this.bladeGlintIM.instanceMatrix.needsUpdate = true;
     }
 
-    // Causal inward collapse progression (6.12s..8.40s):
-    //   1) t < 6.12s: North wall & all 10 blades 100% intact (pre-crack tremor 6.00..6.12s), warm hall, outdoor sky OFF!
-    //   2) t >= 6.12s: Bright snowy night sky opens IMMEDIATELY as the roof tears clear (~0.32s, ZERO horizontal white light bar!);
-    //      36 massive (>= 2.08m) brick/timber blocks crash INWARD tier-by-tier onto the floor behind the two motionless fighters,
-    //      bounce, tumble, slide across the floorboards (strictly behind fighter line & >= 6m away!), and come to a stop!
-    //   3) 14 fallen rack blades tumble & scatter flat across the floor alongside the 10 impaling North Wall blades!
-    const breachElapsed = this.collapseTriggered ? (t - this.breachTriggerT) : -1;
-
-    // 1) Inward-collapsing masonry blocks & swift-clearing roof chunks
     for (let ci = 0; ci < this.collapseChunks.length; ci++) {
       const ch = this.collapseChunks[ci];
-      if (!this.collapseTriggered || breachElapsed < ch.delay) {
-        if (deterministicScrub || !ch.fallen) {
-          ch.fallen = false;
-          ch.mesh.visible = !ch.isRoof || this.shiftActive;
-          if (!ch.isRoof && t >= 6.00 && t < this.breachTriggerT + ch.delay) {
-            const trem = 0.055 * smooth((t - 6.00) / Math.max(0.10, (this.breachTriggerT + ch.delay) - 6.00));
-            ch.mesh.position.set(
-              ch.basePos.x + Math.sin(t * 54 + ci * 2.1) * trem,
-              ch.basePos.y + Math.cos(t * 48 + ci * 1.7) * trem * 0.5,
-              ch.basePos.z + Math.abs(Math.sin(t * 62 + ci * 3.3)) * trem,
-            );
-            ch.mesh.rotation.set(trem * 0.65, 0, 0);
-          } else {
-            ch.mesh.position.copy(ch.basePos);
-            ch.mesh.rotation.set(0, 0, 0);
-          }
-        }
-        continue;
-      }
-      const ct = breachElapsed - ch.delay;
-      if (ch.isRoof) {
-        if (ct >= ch.hideAfter) {
-          ch.fallen = true;
-          ch.mesh.visible = false;
-        } else {
-          ch.fallen = false;
-          ch.mesh.visible = true;
+      if (!breached) {
+        ch.fallen = false;
+        ch.mesh.visible = !ch.isRoof || this.shiftActive;
+        if (!ch.isRoof && t >= 0.08) {
+          const trem = 0.06 * smooth((t - 0.08) / 0.25);
           ch.mesh.position.set(
-            ch.basePos.x + ch.vel.x * ct,
-            ch.basePos.y + ch.vel.y * ct - 0.5 * ch.gravity * ct * ct,
-            ch.basePos.z + ch.vel.z * ct,
+            ch.basePos.x + Math.sin(t * 58 + ci * 2.1) * trem,
+            ch.basePos.y + Math.cos(t * 52 + ci * 1.7) * trem * 0.5,
+            ch.basePos.z + Math.abs(Math.sin(t * 64 + ci * 3.3)) * trem,
           );
-          ch.mesh.rotation.set(ch.rotVel.x * ct, ch.rotVel.y * ct, ch.rotVel.z * ct);
-        }
-        continue;
-      }
-
-      // Wall masonry block: deterministic inward arc -> floor impact -> bounce/tumble -> decelerating slide -> dead stop!
-      ch.fallen = false;
-      ch.mesh.visible = true;
-      const g = ch.gravity;
-      const dyDrop = Math.max(0.05, ch.basePos.y - ch.restY);
-      const tHit = (ch.vel.y + Math.sqrt(ch.vel.y * ch.vel.y + 2 * g * dyDrop)) / g;
-
-      if (ct < tHit) {
-        const uAir = ct / Math.max(0.01, tHit);
-        const px = Math.max(this.L.westWallX + 1.4, Math.min(this.L.eastWallX - 1.4, ch.basePos.x + ch.vel.x * ct));
-        const py = ch.basePos.y + ch.vel.y * ct - 0.5 * g * ct * ct;
-        const pz = Math.min(ch.maxZ, ch.basePos.z + ch.vel.z * ct);
-        ch.mesh.position.set(px, py, pz);
-        ch.mesh.rotation.set(
-          ch.hitRotX * uAir,
-          ch.rotVel.y * ct,
-          ch.rotVel.z * ct,
-        );
-      } else {
-        const ts = Math.min(ct - tHit, ch.slideDur);
-        const uS = ts / Math.max(0.01, ch.slideDur);
-        // Smooth quadratic friction slide (dx/dt = 0 at uS = 1 -> comes to a weighty stop!)
-        const slideFrac = uS - 0.5 * uS * uS;
-        const xHit = ch.basePos.x + ch.vel.x * tHit;
-        const zHit = ch.basePos.z + ch.vel.z * tHit;
-        const px = Math.max(this.L.westWallX + 1.4, Math.min(this.L.eastWallX - 1.4, xHit + ch.slideVelX * ch.slideDur * slideFrac));
-        const pz = Math.min(ch.maxZ, zHit + ch.slideVelZ * ch.slideDur * slideFrac);
-        // Weighty primary bounce + tiny secondary settle hop
-        const b1 = uS / 0.38;
-        const b2 = (uS - 0.38) / 0.24;
-        const hop = (b1 < 1 ? Math.sin(b1 * Math.PI) * ch.bounceH : 0)
-          + (b2 > 0 && b2 < 1 ? Math.sin(b2 * Math.PI) * ch.bounceH * 0.26 : 0);
-        ch.mesh.position.set(px, ch.restY + hop, pz);
-        const rollEase = 1 - (1 - uS) * (1 - uS);
-        const ryHit = ch.rotVel.y * tHit;
-        const rzHit = ch.rotVel.z * tHit;
-        ch.mesh.rotation.set(
-          ch.hitRotX + (ch.finalRotX - ch.hitRotX) * rollEase,
-          ryHit + (ch.finalRotY - ryHit) * rollEase,
-          rzHit + (ch.finalRotZ - rzHit) * rollEase,
-        );
-        if (!deterministicScrub && !ch.impactFired) {
-          ch.impactFired = true;
-          if (ci % 4 === 0) {
-            shake((ch.tier === 2 ? 0.26 : 0.18) * TUNE.shake);
-            fxChips(V3(px, 0.22, pz), TIMBER_CHIPS, 6, { speed: 4.5, up: 2.6, size: 0.16 });
-          }
-        }
-      }
-    }
-
-    // 1b) Scattered fallen rack blades tumbling & skidding across the floor behind both fighters!
-    const showScattered = this.collapseTriggered && breachElapsed >= 0.04;
-    this.scatteredBodyIM.visible = showScattered;
-    this.scatteredGlintIM.visible = showScattered;
-    if (showScattered) {
-      for (let i = 0; i < this.scatteredBlades.length; i++) {
-        const sb = this.scatteredBlades[i];
-        const bt = breachElapsed - sb.delay;
-        if (bt <= 0) {
-          this.tmpMat.makeScale(0, 0, 0);
-          this.scatteredBodyIM.setMatrixAt(i, this.tmpMat);
-          this.scatteredGlintIM.setMatrixAt(i, this.tmpMat);
-          continue;
-        }
-        const g = sb.gravity;
-        const dyDrop = Math.max(0.05, sb.startPos.y - sb.restY);
-        const tHit = (sb.vel.y + Math.sqrt(sb.vel.y * sb.vel.y + 2 * g * dyDrop)) / g;
-        if (bt < tHit) {
-          const px = Math.max(this.L.westWallX + 1.5, Math.min(this.L.eastWallX - 1.5, sb.startPos.x + sb.vel.x * bt));
-          const py = sb.startPos.y + sb.vel.y * bt - 0.5 * g * bt * bt;
-          const pz = Math.min(sb.maxZ, sb.startPos.z + sb.vel.z * bt);
-          this.tmpPos.set(px, py, pz);
-          this.tmpQuat.setFromEuler(new THREE.Euler(sb.spinVel.x * bt, sb.spinVel.y * bt, sb.spinVel.z * bt));
+          ch.mesh.rotation.set(trem * 0.4, 0, 0);
         } else {
-          const ts = Math.min(bt - tHit, sb.slideDur);
-          const uS = ts / Math.max(0.01, sb.slideDur);
-          const slideFrac = uS - 0.5 * uS * uS;
-          const xHit = sb.startPos.x + sb.vel.x * tHit;
-          const zHit = sb.startPos.z + sb.vel.z * tHit;
-          const px = Math.max(this.L.westWallX + 1.5, Math.min(this.L.eastWallX - 1.5, xHit + sb.slideVelX * sb.slideDur * slideFrac));
-          const pz = Math.min(sb.maxZ, zHit + sb.slideVelZ * sb.slideDur * slideFrac);
-          const b1 = uS / 0.40;
-          const hop = b1 < 1 ? Math.sin(b1 * Math.PI) * sb.bounceH : 0;
-          this.tmpPos.set(px, sb.restY + hop, pz);
-          const re = 1 - (1 - uS) * (1 - uS);
-          const spinFade = (1 - re) * 1.4;
-          this.tmpQuat.setFromEuler(new THREE.Euler(
-            sb.finalPitch + spinFade * sb.spinVel.x * 0.15,
-            sb.finalYaw + spinFade * sb.spinVel.y * 0.25,
-            sb.finalRoll + spinFade * sb.spinVel.z * 0.15,
-            'YXZ',
-          ));
+          ch.mesh.position.copy(ch.basePos);
+          ch.mesh.rotation.set(0, 0, 0);
         }
-        this.tmpScale.set(1, 1, 1);
-        this.tmpMat.compose(this.tmpPos, this.tmpQuat, this.tmpScale);
-        this.scatteredBodyIM.setMatrixAt(i, this.tmpMat);
-        this.scatteredGlintIM.setMatrixAt(i, this.tmpMat);
+      } else {
+        ch.fallen = true;
+        ch.mesh.visible = false;
       }
-      this.scatteredBodyIM.instanceMatrix.needsUpdate = true;
-      this.scatteredGlintIM.instanceMatrix.needsUpdate = true;
     }
 
-    // 2) Clustered Voxel Dust Cubes (100% hard-edged voxel blocks, ZERO smooth smoke quads!)
-    const showDust = this.collapseTriggered && breachElapsed >= 0 && breachElapsed <= 2.95;
-    this.voxelDust.mesh.visible = showDust;
-    if (showDust) {
-      const cubes = this.voxelDust.cubes;
-      for (let i = 0; i < cubes.length; i++) {
-        const c = cubes[i];
-        const age = breachElapsed - c.delay;
-        if (age <= 0 || age >= c.life) {
-          this.tmpMat.makeScale(0, 0, 0);
-          this.voxelDust.mesh.setMatrixAt(i, this.tmpMat);
-          continue;
-        }
-        const u = age / c.life;
-        // Crisp chunky puff: expands fast to full voxel cube, holds bulk, shrinks cleanly at end
-        const sc = c.size * (u < 0.20 ? (0.35 + 0.65 * (u / 0.20)) : (u < 0.72 ? 1.0 : Math.max(0.01, (1 - u) / 0.28)));
-        this.tmpPos.set(
-          c.basePos.x + c.vel.x * age,
-          Math.max(0.18, c.basePos.y + c.vel.y * age - 1.45 * age * age),
-          c.basePos.z + c.vel.z * age,
-        );
-        this.tmpQuat.setFromEuler(new THREE.Euler(c.rotVel.x * age, c.rotVel.y * age, c.rotVel.z * age));
-        this.tmpScale.setScalar(sc);
-        this.tmpMat.compose(this.tmpPos, this.tmpQuat, this.tmpScale);
-        this.voxelDust.mesh.setMatrixAt(i, this.tmpMat);
-      }
-      this.voxelDust.mesh.instanceMatrix.needsUpdate = true;
-    }
+    // Keep south coffered ceiling visible as the dark framing eave in Ref 1 (vast) & Ref 3 (hat2)!
+    this.introSouthCeiling.visible = this.shiftActive && !inBlackFlash;
 
-    // 3) Bright snowy night sky opens IMMEDIATELY with the crack so falling bricks silhouette sharply against the bright winter night!
-    if (this.collapseTriggered && breachElapsed >= 0.0) {
-      this.revealOutdoorWorld();
+    if (breached) {
+      this.revealOutdoorWorld(true);
     } else if (deterministicScrub) {
       this.hideOutdoorWorld();
     }
 
-    const sweepU = this.collapseTriggered ? smooth((breachElapsed - 0.12) / 1.35) : 0;
-    const showRuins = this.collapseTriggered && breachElapsed >= 0.85;
-    this.breachRuins.visible = sweepU > 0.005 || showRuins;
-    this.frostMesh.visible = sweepU > 0.005;
-    if (this.frostMesh.visible) {
-      this.frostMesh.scale.set(1, 1, 0.02 + 0.98 * sweepU);
-    }
-    this.ruinMesh.visible = showRuins;
-
-    const snowU = this.collapseTriggered ? smooth((breachElapsed - 0.25) / 1.05) : 0;
-    this.snow.points.visible = snowU > 0.01;
+    this.snow.points.visible = breached && !inBlackFlash;
     if (this.snow.points.visible) {
-      (this.snow.points.material as THREE.PointsMaterial).opacity = 0.88 * snowU;
+      (this.snow.points.material as THREE.PointsMaterial).opacity = 0.88;
     }
   }
 
