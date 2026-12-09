@@ -65,6 +65,13 @@ const MIX_PAL = {
   pile: 0x2d241c,
   pileWet: 0x1d1712,
   pileCap: 0x463a2e,
+  // Ferry stepping-stone timber piling cluster (xp_ferry: weathered damp winter timber contrasting with grey stone bank)
+  pilingSub: 0x18120d,
+  pilingWet: 0x292018,
+  pilingDry: 0x473a2c,
+  pilingIron: 0x242c34,
+  pilingTop: 0x62523f,
+  pilingCore: 0x7d6c56,
   // River stepping-stone reef / pier
   reefTop: 0x687278,
   reefTopL: 0x7e888e,
@@ -730,12 +737,57 @@ export function buildMixedWaterBody(
     }
   }
 
-  // 6) Stepping stones (`:`) as river reefs / timber-bound stone piers + deepened bridge pilings -> shader wake obstacles!
+  // 6) Stepping stones (`:`) -> on xp_ferry, build chunky clustered timber river pilings with flush walkable tops;
+  //    other mixed maps keep their deepened river piers -> shader wake obstacles!
   const obstacles: RiverObstacle[] = [];
-  for (const st of body.stones) {
+  const isXpFerry = sp.fixed?.id === 'xp_ferry';
+  for (let si = 0; si < body.stones.length; si++) {
+    const st = body.stones[si];
     const cx = (st.x0 + st.x1) * 0.5;
     const cz = (st.z0 + st.z1) * 0.5;
     const cxV = Math.round(M(cx)), czV = Math.round(M(cz));
+    if (isXpFerry) {
+      // Clear all legacy steppingStone voxels completely so zero flat stone slab remains
+      box(cxV - 11, -15, czV - 11, cxV + 11, 2, czV + 11, null);
+      box(cxV - 11, -16, czV - 11, cxV + 11, -16, czV + 11, MIX_PAL.bed);
+      // Submerged dark cross-bracing tie beams well below the -0.25 m waterline (y = -7..-6) uniting the cluster
+      box(cxV - 8, -7, czV - 2, cxV + 8, -6, czV + 1, MIX_PAL.pilingSub);
+      box(cxV - 2, -7, czV - 8, cxV + 1, -6, czV + 8, MIX_PAL.pilingSub);
+      // Five thick orthogonal square timber pilings (6x6 to 7x7 voxels = 0.42..0.49 m), flush flat walkable tops at y = 0,
+      // separated by clean 2-3 voxel flowing water gaps; mirror Z on second cluster so the two don't look copy-pasted.
+      const flipZ = (si & 1) === 1 ? -1 : 1;
+      const pilings: ReadonlyArray<readonly [number, number, number, number]> = [
+        [-10, -10, -4, -4], // NW stout piling (7x7)
+        [  0, -10,  6, -5], // NE piling (7x6)
+        [  5,  -2, 10,  4], // East piling (6x7)
+        [-10,  -1, -5,  5], // SW piling (6x7)
+        [ -3,   5,  3, 10], // South piling (7x6)
+      ];
+      for (const [rx0, rz0, rx1, rz1] of pilings) {
+        const px0 = cxV + rx0;
+        const px1 = cxV + rx1;
+        const za = czV + rz0 * flipZ;
+        const zb = czV + rz1 * flipZ;
+        const pz0 = Math.min(za, zb);
+        const pz1 = Math.max(za, zb);
+        // Deep submerged trunk -> water-soaked zone -> weathered shaft -> iron hoop -> flush sawn-timber top (y = 0)
+        box(px0, -16, pz0, px1, -6, pz1, MIX_PAL.pilingSub);
+        box(px0,  -5, pz0, px1, -3, pz1, MIX_PAL.pilingWet);
+        box(px0,  -2, pz0, px1, -1, pz1, MIX_PAL.pilingDry);
+        // Forged iron binding collar on exterior perimeter at y = -2
+        box(px0, -2, pz0, px1, -2, pz0, MIX_PAL.pilingIron);
+        box(px0, -2, pz1, px1, -2, pz1, MIX_PAL.pilingIron);
+        box(px0, -2, pz0, px0, -2, pz1, MIX_PAL.pilingIron);
+        box(px1, -2, pz0, px1, -2, pz1, MIX_PAL.pilingIron);
+        // Flat flush walkable sawn-timber end-grain top (y = 0)
+        box(px0, 0, pz0, px1, 0, pz1, MIX_PAL.pilingTop);
+        if (px1 - px0 >= 4 && pz1 - pz0 >= 4) {
+          box(px0 + 1, 0, pz0 + 1, px1 - 1, 0, pz1 - 1, MIX_PAL.pilingCore);
+        }
+      }
+      obstacles.push({ x: cx, z: cz, radius: 0.78, kind: 'pile' });
+      continue;
+    }
     const h = 10; // exact 1.40 m × 1.40 m pier footprint matching shapeBuild steppingStone
     // Clear any legacy steppingStone y = 0 cap voxels before building the deepened river reef/pier
     box(cxV - h - 1, 0, czV - h - 1, cxV + h + 1, 2, czV + h + 1, null);
