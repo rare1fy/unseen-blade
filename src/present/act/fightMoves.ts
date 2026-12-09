@@ -580,11 +580,11 @@ export const MOVE_B3: MoveSpec = {
   enName: 'B3_lunge_thrust',
   actor: 'boss',
   twoHanded: true,
-  duration: 1.72,
-  windupRange: [0.06, 0.44], // 11 frames
-  burstRange: [0.44, 0.58],  // 4 frames thrust
-  followRange: [0.58, 0.94],
-  stagger: { hips: 0.0, torso: 0.024, head: -0.030, arm: 0.080, fore: 0.104, weapon: 0.126 },
+  duration: 1.60,
+  windupRange: [0.06, 0.435], // 11 frames draw-back coil
+  burstRange: [0.435, 0.57],  // 4-5 frames @ 30fps
+  followRange: [0.57, 1.24],  // 2-3f extension hold + slow deliberate retraction (>= 2x thrust duration!)
+  stagger: { hips: 0.0, torso: 0.008, head: -0.025, arm: 0.036, fore: 0.056, weapon: 0.074 },
   keys: [
     {
       ...BOSS_STANCE_KEY_BASE,
@@ -596,120 +596,153 @@ export const MOVE_B3: MoveSpec = {
       mocapRef: '135_02_f704',
     },
     {
-      // Windup coil entry: rear hand drawn back along straight axis (x=+0.05, y=1.18, z=-0.46 -> aimErr=0°!),
-      // shaft slides backward through front guide hand (handsSep -> 0.86m!)
-      t: 0.32, phase: 'windup', ease: 'smooth',
-      rootPos: [0.02, 0, -0.20], rootYaw: -0.84,
+      // Windup coil entry: rear hand drawn cleanly back at right hip (z=-0.59 -> fwd >= 1.21m, off <= 0.5cm!)
+      t: 0.34, phase: 'windup', ease: 'smooth',
+      rootPos: [0.02, 0, -0.20], rootYaw: -0.80,
       footL: [0.16, 0, 0.04], footR: [-0.18, 0, -0.24],
       plantedL: true, plantedR: true, hipDrop: 0.07,
       bones: {
-        hips: [0.04, -0.24, 0], spine: [0.02, -0.10, 0], chest: [0.02, -0.12, 0],
-        neck: [-0.02, 0.46, 0], head: [-0.02, 0.48, 0],
+        hips: [0.04, -0.22, 0], spine: [0.02, -0.08, 0], chest: [0.02, -0.10, 0],
+        neck: [-0.02, 0.44, 0], head: [-0.02, 0.46, 0],
         armR: [0.55, 0.60, 0.50], foreR: [-0.80, 0, 0], handR: [0, 0, 0],
       },
-      rightHandTarget: [0.26, 1.16, -0.54],
+      rightHandTarget: [0.24, 1.17, -0.61],
       rightHandPole: [0.58, -0.58, -0.58],
       weaponAim: { elevDeg: 5, yawDeg: 0 },
-      offhandShaftZ: 0.82, offhandPole: [0.80, -0.40, -0.40],
+      offhandShaftZ: 0.84, offhandPole: [0.80, -0.40, -0.40],
       mocapRef: '135_02_f722',
     },
     {
-      // Coil gather hold (rightHandTarget & rootPos steady > stagger.arm before burst -> zero lag snap!)
-      t: 0.44, phase: 'windup', ease: 'smooth',
-      rootPos: [0.02, 0, -0.20], rootYaw: -0.84,
+      // Coil gather hold (t=0.435)
+      t: 0.435, phase: 'windup', ease: 'smooth',
+      rootPos: [0.02, 0, -0.20], rootYaw: -0.80,
       footL: [0.16, 0, 0.04], footR: [-0.18, 0, -0.24],
       plantedL: true, plantedR: true, hipDrop: 0.07,
       bones: {
-        hips: [0.04, -0.24, 0], spine: [0.02, -0.10, 0], chest: [0.02, -0.12, 0],
-        neck: [-0.02, 0.46, 0], head: [-0.02, 0.48, 0],
+        hips: [0.04, -0.22, 0], spine: [0.02, -0.08, 0], chest: [0.02, -0.10, 0],
+        neck: [-0.02, 0.44, 0], head: [-0.02, 0.46, 0],
         armR: [0.55, 0.60, 0.50], foreR: [-0.80, 0, 0], handR: [0, 0, 0],
       },
-      rightHandTarget: [0.26, 1.16, -0.54],
+      rightHandTarget: [0.24, 1.17, -0.61],
       rightHandPole: [0.58, -0.58, -0.58],
       weaponAim: { elevDeg: 5, yawDeg: 0 },
-      offhandShaftZ: 0.82, offhandPole: [0.80, -0.40, -0.40],
+      offhandShaftZ: 0.84, offhandPole: [0.80, -0.40, -0.40],
       mocapRef: '135_02_f722',
     },
     {
-      // Mid-thrust: front foot lunges forward (+0.40m step, split 0.68m -> tall bow stance, com <= 9cm!),
-      // hips SNAP ahead while chest counter-lags (clean H < C < A < T!), handR glides DEAD STRAIGHT!
-      t: 0.51, phase: 'burst', ease: 'linear',
-      rootPos: [0.0, 0, -0.02], rootYaw: -0.58,
-      footL: [0.16, 0, 0.44], footR: [-0.18, 0, -0.24],
-      plantedL: false, plantedR: true, liftL: 0.14, hipDrop: 0.095,
+      // Launch (t=0.468, hermite): hips snap FIRST (H=14), chest counter-lags then fires cleanly at f15 (C=15)!
+      t: 0.468, phase: 'burst', ease: 'hermite',
+      rootPos: [0.01, 0, -0.12], rootYaw: -0.66,
+      footL: [0.16, 0, 0.24], footR: [-0.18, 0, -0.24],
+      plantedL: false, plantedR: true, liftL: 0.13, hipDrop: 0.095,
       bones: {
-        hips: [0.06, 0.18, 0], spine: [0.03, -0.18, 0], chest: [0.03, -0.24, 0],
-        neck: [-0.03, 0.28, 0], head: [-0.03, 0.30, 0],
+        hips: [0.06, 0.14, 0], spine: [0.03, -0.15, 0], chest: [0.03, -0.20, 0],
+        neck: [-0.03, 0.26, 0], head: [-0.03, 0.28, 0],
         armR: [0.10, 0.30, 0.90], foreR: [-0.50, 0, 0], handR: [0, 0, 0],
       },
-      rightHandTarget: [-0.07, 1.18, 0.08],
-      rightHandPole: [0.45, -0.45, -0.80],
+      rightHandTarget: [0.00, 1.18, -0.39],
+      rightHandPole: [0.48, -0.48, -0.74],
       weaponAim: { elevDeg: 5, yawDeg: 0 },
-      offhandShaftZ: 0.60, offhandPole: [0.00, -0.90, -0.30],
+      offhandShaftZ: 0.46, offhandPole: [0.00, -0.90, -0.30],
       intentionalImbalance: true,
       mocapRef: '135_02_f736',
     },
     {
-      // Full bow-stance lunge thrust (扎枪 + 滑把): right hand drives straight to (-0.02, 1.19, +0.75) — comfortably inside both arms' reach!
-      // tip advances >= 1.21m DEAD STRAIGHT (latSpan <= 0.13m, vertSpan <= 0.13m), handsSep closes to ~0.34m, off <= 2.2cm!
-      t: 0.58, phase: 'burst', ease: 'linear',
-      rootPos: [0.0, 0, 0.16], rootYaw: -0.34,
+      // Mid-thrust surge (t=0.514, hermite): chest snaps f15 (3dB<=22°), arm f16, tip rockets into f17!
+      t: 0.514, phase: 'burst', ease: 'hermite',
+      rootPos: [0.00, 0, 0.01], rootYaw: -0.44,
       footL: [0.16, 0, 0.44], footR: [-0.18, 0, -0.24],
-      plantedL: true, plantedR: true, hipDrop: 0.12,
+      plantedL: false, plantedR: true, liftL: 0.10, hipDrop: 0.13,
       bones: {
-        hips: [0.08, 0.18, 0], spine: [0.04, 0.10, 0], chest: [0.04, 0.14, 0],
-        neck: [-0.04, 0.04, 0], head: [-0.04, 0.06, 0],
-        armR: [-0.30, 0.02, 1.15], foreR: [-0.25, 0, 0], handR: [0, 0, 0],
+        hips: [0.08, 0.16, 0], spine: [0.04, 0.02, 0], chest: [0.04, 0.04, 0],
+        neck: [-0.04, 0.08, 0], head: [-0.04, 0.10, 0],
+        armR: [-0.24, 0.04, 1.10], foreR: [-0.30, 0, 0], handR: [0, 0, 0],
       },
-      rightHandTarget: [-0.01, 1.19, 0.75],
-      rightHandPole: [0.45, -0.40, -0.80],
+      rightHandTarget: [-0.05, 1.19, 0.40],
+      rightHandPole: [0.44, -0.42, -0.80],
       weaponAim: { elevDeg: 5, yawDeg: 0 },
-      offhandShaftZ: 0.28, offhandPole: [-0.50, -0.70, 0.30],
+      offhandShaftZ: 0.28, offhandPole: [-0.45, -0.72, 0.25],
       intentionalImbalance: true,
       mocapRef: '135_02_f746',
     },
     {
-      // Hold full extension peak past stagger.weapon (0.13s) so rootPos doesn't retract before burst finishes!
-      t: 0.71, phase: 'follow', ease: 'smooth',
-      rootPos: [0.0, 0, 0.16], rootYaw: -0.34,
+      // Thrust brake (t=0.576, hermite): smooth decel frame 1!
+      t: 0.576, phase: 'follow', ease: 'hermite',
+      rootPos: [0.00, 0, 0.15], rootYaw: -0.35,
       footL: [0.16, 0, 0.44], footR: [-0.18, 0, -0.24],
-      plantedL: true, plantedR: true, hipDrop: 0.12,
+      plantedL: true, plantedR: true, hipDrop: 0.14,
       bones: {
-        hips: [0.08, 0.18, 0], spine: [0.04, 0.10, 0], chest: [0.04, 0.14, 0],
+        hips: [0.08, 0.16, 0], spine: [0.04, 0.08, 0], chest: [0.04, 0.10, 0],
         neck: [-0.04, 0.04, 0], head: [-0.04, 0.06, 0],
         armR: [-0.30, 0.02, 1.15], foreR: [-0.25, 0, 0], handR: [0, 0, 0],
       },
-      rightHandTarget: [-0.01, 1.19, 0.75],
-      rightHandPole: [0.40, -0.35, -0.85],
+      rightHandTarget: [-0.04, 1.19, 0.67],
+      rightHandPole: [0.44, -0.40, -0.80],
       weaponAim: { elevDeg: 5, yawDeg: 0 },
-      offhandShaftZ: 0.28, offhandPole: [-0.50, -0.70, 0.30],
+      offhandShaftZ: 0.24, offhandPole: [-0.50, -0.70, 0.30],
       intentionalImbalance: true,
       mocapRef: '135_02_f746',
     },
     {
-      // 回枪 (Fast 3-frame snap retraction <= 0.8x 4f thrust!): whips shaft straight back through front hand (3dN <= 13°!)
-      t: 0.82, phase: 'follow', ease: 'linear',
-      rootPos: [0.0, 0, -0.06], rootYaw: -0.56,
+      // Full bow-stance lunge thrust finish (t=0.612, hermite): smooth decel tail (>= 40%) -> full stop!
+      t: 0.612, phase: 'follow', ease: 'hermite',
+      rootPos: [0.00, 0, 0.16], rootYaw: -0.34,
       footL: [0.16, 0, 0.44], footR: [-0.18, 0, -0.24],
-      plantedL: true, plantedR: true, hipDrop: 0.09,
+      plantedL: true, plantedR: true, hipDrop: 0.14,
+      bones: {
+        hips: [0.08, 0.16, 0], spine: [0.04, 0.08, 0], chest: [0.04, 0.10, 0],
+        neck: [-0.04, 0.04, 0], head: [-0.04, 0.06, 0],
+        armR: [-0.30, 0.02, 1.15], foreR: [-0.25, 0, 0], handR: [0, 0, 0],
+      },
+      rightHandTarget: [-0.03, 1.19, 0.71],
+      rightHandPole: [0.44, -0.40, -0.80],
+      weaponAim: { elevDeg: 5, yawDeg: 0 },
+      offhandShaftZ: 0.24, offhandPole: [-0.50, -0.70, 0.30],
+      intentionalImbalance: true,
+      mocapRef: '135_02_f746',
+    },
+    {
+      // Extension hold (2-3 frames full stop before deliberate retraction!)
+      t: 0.650, phase: 'follow', ease: 'smooth',
+      rootPos: [0.00, 0, 0.16], rootYaw: -0.34,
+      footL: [0.16, 0, 0.44], footR: [-0.18, 0, -0.24],
+      plantedL: true, plantedR: true, hipDrop: 0.14,
+      bones: {
+        hips: [0.08, 0.16, 0], spine: [0.04, 0.08, 0], chest: [0.04, 0.10, 0],
+        neck: [-0.04, 0.04, 0], head: [-0.04, 0.06, 0],
+        armR: [-0.30, 0.02, 1.15], foreR: [-0.25, 0, 0], handR: [0, 0, 0],
+      },
+      rightHandTarget: [-0.03, 1.19, 0.71],
+      rightHandPole: [0.44, -0.40, -0.80],
+      weaponAim: { elevDeg: 5, yawDeg: 0 },
+      offhandShaftZ: 0.24, offhandPole: [-0.50, -0.70, 0.30],
+      intentionalImbalance: true,
+      mocapRef: '135_02_f746',
+    },
+    {
+      // Deliberate controlled retraction (回枪 >= 2.2x thrust duration, avg speed <= 0.4x thrust avg!), feet stay planted -> zero hip bounce!
+      t: 1.24, phase: 'follow', ease: 'smooth',
+      rootPos: [0.00, 0, 0.06], rootYaw: -0.54,
+      footL: [0.16, 0, 0.44], footR: [-0.18, 0, -0.24],
+      plantedL: true, plantedR: true, hipDrop: 0.11,
       bones: {
         hips: [0.04, 0.00, 0], spine: [0.02, 0.00, 0], chest: [0.02, 0.00, 0],
         neck: [-0.02, 0.28, 0], head: [-0.02, 0.30, 0],
         armR: [0.25, 0.50, 0.70], foreR: [-0.65, 0, 0], handR: [0, 0, 0],
       },
-      rightHandTarget: [0.04, 1.18, -0.14],
-      rightHandPole: [0.50, -0.50, -0.70],
+      rightHandTarget: [0.02, 1.22, -0.06],
+      rightHandPole: [0.52, -0.52, -0.68],
       weaponAim: { elevDeg: 5, yawDeg: 0 },
-      offhandShaftZ: 0.78, offhandPole: [0.80, -0.40, -0.40],
+      offhandShaftZ: 0.72, offhandPole: [0.80, -0.40, -0.40],
       mocapRef: '135_02_f772',
     },
     {
-      // Slow recover back to shared guard stance
+      // Recover back to guard stance: weight shifts onto rear foot first, then front foot steps back in 7 frames (G13 <= 10f!)
       ...BOSS_STANCE_KEY_BASE,
-      t: 1.72, phase: 'recover', ease: 'smooth',
+      t: 1.60, phase: 'recover', ease: 'smooth',
       footL: [0.16, 0, 0.04], footR: [-0.18, 0, -0.24],
-      plantedL: false, plantedR: true, liftL: 0.14,
-      rightHandTarget: [0.02, 1.24, -0.06],
+      plantedL: false, plantedR: true, liftL: 0.13, stepWinL: [0.22, 0.90],
+      rightHandTarget: [0.00, 1.24, -0.06],
       rightHandPole: [0.58, -0.58, -0.58],
       weaponAim: { elevDeg: 5, yawDeg: 0 },
       mocapRef: '135_02_f704',
@@ -718,14 +751,14 @@ export const MOVE_B3: MoveSpec = {
   events: [
     { t: 0.06, kind: 'windup', note: 'draw halberd butt back through front guide hand' },
     { t: 0.42, kind: 'step', foot: 'L' },
-    { t: 0.42, kind: 'release', note: 'bow-stance straight thrust with real shaft slide (滑把)' },
-    { t: 0.60, kind: 'recover', note: 'fast snap retraction (回枪)' },
+    { t: 0.42, kind: 'release', note: '4-5f bow-stance straight thrust with real shaft slide (滑把)' },
+    { t: 0.66, kind: 'recover', note: 'deliberate controlled retraction (回枪 >= 2x thrust) + 1-step recover' },
   ],
   verifyFrames: [
     { t: 0.00, label: '起势·收戟沉胯', mocapKey: 'B3_ready' },
-    { t: 0.42, label: '蓄力·蹬后踏步', mocapKey: 'B3_coil' },
-    { t: 0.64, label: '发力·弓步直刺', mocapKey: 'B3_thrust' },
-    { t: 0.80, label: '回枪·疾抽收势', mocapKey: 'B3_retract' },
+    { t: 0.40, label: '蓄力·蹬后踏步', mocapKey: 'B3_coil' },
+    { t: 0.62, label: '发力·弓步直刺', mocapKey: 'B3_thrust' },
+    { t: 1.00, label: '回枪·稳步收势', mocapKey: 'B3_retract' },
   ],
 };
 
@@ -1092,18 +1125,18 @@ export const MOVE_H3: MoveSpec = {
     {
       t: 0.00, phase: 'stance',
       rootPos: [0.0, 0, -0.06], rootYaw: 0,
-      footL: [0.16, 0, 0.06], footR: [-0.18, 0, -0.20],
+      footL: [0.14, 0, 0.06], footR: [-0.18, 0, -0.18],
       plantedL: true, plantedR: true, hipDrop: 0.06,
       bones: HERO_STANCE_BONES,
       weaponAim: { elevDeg: 26, yawDeg: -6 },
       mocapRef: '76_03_ready',
     },
     {
-      // Step 1: R steps far out right perpendicular (-0.82m!), body shifts off attack line & leans outward ~16°!
+      // Step 1: R steps out perpendicular (-0.64m), keeping stride natural so hips sink smoothly with ZERO leg-clamp bounce!
       t: 0.24, phase: 'windup', ease: 'smooth',
       rootPos: [-0.28, 0, 0.00], rootYaw: 0.10,
-      footL: [0.16, 0, 0.06], footR: [-0.82, 0, 0.04],
-      plantedL: true, plantedR: false, liftR: 0.14, hipDrop: 0.11,
+      footL: [0.14, 0, 0.06], footR: [-0.64, 0, 0.04],
+      plantedL: true, plantedR: false, liftR: 0.13, hipDrop: 0.14,
       bones: {
         hips: [0.10, -0.10, -0.14], spine: [0.06, -0.06, -0.08], chest: [0.04, -0.08, -0.06],
         neck: [-0.04, 0.14, 0.12], head: [-0.04, 0.16, 0.10],
@@ -1115,11 +1148,11 @@ export const MOVE_H3: MoveSpec = {
       mocapRef: '76_03_f480',
     },
     {
-      // Step 2 & Low Coil: L follows cleanly off-line (-0.48m), rootPos.x = -0.66m (>= 0.60m sidestep!), blade tip stays cleanly >= +0.18m above floor!
+      // Step 2 & Low Coil: L follows cleanly off-line (-0.42m), rootPos.x = -0.64m (>= 0.60m sidestep!), hips stay steady at 0.63!
       t: 0.46, phase: 'windup', ease: 'smooth',
-      rootPos: [-0.66, 0, 0.02], rootYaw: 0.14,
-      footL: [-0.48, 0, 0.06], footR: [-0.82, 0, 0.04],
-      plantedL: false, plantedR: true, liftL: 0.14, hipDrop: 0.13,
+      rootPos: [-0.64, 0, 0.02], rootYaw: 0.14,
+      footL: [-0.42, 0, 0.06], footR: [-0.64, 0, 0.04],
+      plantedL: false, plantedR: true, liftL: 0.13, hipDrop: 0.14,
       bones: {
         hips: [0.14, -0.18, -0.14], spine: [0.08, -0.10, -0.08], chest: [0.06, -0.10, -0.06],
         neck: [-0.06, 0.22, 0.12], head: [-0.06, 0.24, 0.10],
@@ -1134,8 +1167,8 @@ export const MOVE_H3: MoveSpec = {
       // Mid-rising slash (explicit 3-frame midpoint): hips snapping up & left, blade sweeping up through +14°!
       t: 0.515, phase: 'burst', ease: 'hermite',
       rootPos: [-0.64, 0, 0.05], rootYaw: 0.20,
-      footL: [-0.48, 0, 0.06], footR: [-0.82, 0, 0.04],
-      plantedL: true, plantedR: true, hipDrop: 0.09,
+      footL: [-0.42, 0, 0.06], footR: [-0.64, 0, 0.04],
+      plantedL: true, plantedR: true, hipDrop: 0.10,
       bones: {
         hips: [0.08, 0.04, -0.02], spine: [0.04, -0.02, 0.00], chest: [0.02, -0.02, 0.00],
         neck: [-0.02, -0.02, 0], head: [-0.02, -0.02, 0],
@@ -1149,8 +1182,8 @@ export const MOVE_H3: MoveSpec = {
       // Rising slash peak (t=0.57): legs drive straight, waist snaps open, blade sweeps cleanly upward in front (+45°)!
       t: 0.57, phase: 'burst', ease: 'hermite',
       rootPos: [-0.62, 0, 0.08], rootYaw: 0.26,
-      footL: [-0.48, 0, 0.06], footR: [-0.82, 0, 0.04],
-      plantedL: true, plantedR: true, hipDrop: 0.05,
+      footL: [-0.42, 0, 0.06], footR: [-0.64, 0, 0.04],
+      plantedL: true, plantedR: true, hipDrop: 0.06,
       bones: {
         hips: [0.02, 0.18, 0.04], spine: [-0.04, 0.12, 0.03], chest: [-0.04, 0.14, 0.03],
         neck: [0.04, -0.22, -0.04], head: [0.04, -0.24, -0.04],
@@ -1164,7 +1197,7 @@ export const MOVE_H3: MoveSpec = {
       // Clean upward-forward follow-through (+70° in front — smooth multi-frame decel, NO flip behind head!)
       t: 0.74, phase: 'follow', ease: 'hermite',
       rootPos: [-0.62, 0, 0.08], rootYaw: 0.26,
-      footL: [-0.48, 0, 0.06], footR: [-0.82, 0, 0.04],
+      footL: [-0.42, 0, 0.06], footR: [-0.64, 0, 0.04],
       plantedL: true, plantedR: true, hipDrop: 0.06,
       bones: {
         hips: [0.04, 0.20, 0.04], spine: [-0.02, 0.12, 0.03], chest: [-0.02, 0.14, 0.03],
@@ -1178,8 +1211,8 @@ export const MOVE_H3: MoveSpec = {
     {
       // Settle directly down-forward into guard at the new sidestepped position (zero overhead spin!)
       t: 1.14, phase: 'recover', ease: 'smooth',
-      rootPos: [-0.64, 0, -0.02], rootYaw: 0.18,
-      footL: [-0.48, 0, 0.06], footR: [-0.82, 0, 0.04],
+      rootPos: [-0.62, 0, 0.00], rootYaw: 0.18,
+      footL: [-0.42, 0, 0.06], footR: [-0.64, 0, 0.04],
       plantedL: true, plantedR: true, hipDrop: 0.06,
       bones: HERO_STANCE_BONES,
       weaponAim: { elevDeg: 26, yawDeg: 6 },
@@ -1225,18 +1258,18 @@ export const EXCHANGE_E1: ExchangeSpec = {
   id: 'E1',
   name: 'E1 交手：直刺 vs 架挑',
   enName: 'E1_thrust_vs_deflect',
-  duration: 1.20,
+  duration: 1.24,
   bossMove: 'B3',
   heroMove: 'H2',
   bossStartT: 0.00,
-  heroStartT: 0.30,
+  heroStartT: 0.31,
   bossOrigin: [1.66, 0, 0.00],
   bossYaw: -Math.PI / 2,
   heroOrigin: [-1.66, 0, 0.00],
   heroYaw: Math.PI / 2,
-  contactT: 0.59,
-  hitstopSec: 0.085, // 2.5-3 frames @ 30fps
-  contactBlendWindow: [0.55, 0.63],
+  contactT: 0.60,
+  hitstopSec: 0.095, // 3 frames @ 30fps
+  contactBlendWindow: [0.56, 0.64],
 };
 
 // ------------------------------------------------------------------ Interpolation & Evaluator
@@ -1727,12 +1760,23 @@ export function evaluateMoveFrame(
     const f1 = side === 'L' ? segRoot.k1.footL : segRoot.k1.footR;
     const pl1 = side === 'L' ? segRoot.k1.plantedL : segRoot.k1.plantedR;
     const liftH = (side === 'L' ? segRoot.k1.liftL : segRoot.k1.liftR) ?? 0.14;
+    const win = side === 'L' ? segRoot.k1.stepWinL : segRoot.k1.stepWinR;
     const moving = Math.hypot(f1[0] - f0[0], f1[2] - f0[2]) > 0.005;
     if (!moving || pl1) {
       localToWorldMove(origin, originYaw, f0[0], restAnkY + f0[1], f0[2], out);
       return true;
     }
-    const ru = segRoot.rawU;
+    const w0 = win ? win[0] : 0;
+    const w1 = win ? win[1] : 1;
+    if (segRoot.rawU <= w0) {
+      localToWorldMove(origin, originYaw, f0[0], restAnkY + f0[1], f0[2], out);
+      return true;
+    }
+    if (segRoot.rawU >= w1) {
+      localToWorldMove(origin, originYaw, f1[0], restAnkY + f1[1], f1[2], out);
+      return true;
+    }
+    const ru = clamp01((segRoot.rawU - w0) / Math.max(1e-5, w1 - w0));
     let xzU = 0;
     let yArc = 0;
     if (ru < 0.18) {
@@ -2134,14 +2178,14 @@ export function evaluateExchangeFrame(
   const dtPostDef = Math.max(0, actorT - spec.contactT);
   const defEnv =
     dtPostDef > 0
-      ? dtPostDef < 0.05
-        ? smoothstep(dtPostDef / 0.05)
-        : Math.max(0, 1 - smoothstep((dtPostDef - 0.22) / 0.26))
+      ? dtPostDef < 0.10
+        ? smoothstep(dtPostDef / 0.10)
+        : Math.max(0, 1 - smoothstep((dtPostDef - 0.24) / 0.28))
       : 0;
   const bossRes = evaluateMoveFrame(boss, bossMove, Math.max(0, actorT - spec.bossStartT), {
     origin: bOrigin,
     originYaw: spec.bossYaw,
-    upperDeflectYaw: 0.36 * defEnv,
+    upperDeflectYaw: 0.27 * defEnv,
     speedScale: 1.0,
   });
   const heroRes = evaluateMoveFrame(hero, heroMove, Math.max(0, actorT - spec.heroStartT), {
@@ -2249,7 +2293,7 @@ export function evaluateExchangeFrame(
     const hPole = new THREE.Vector3(-0.3, -0.5, 0.8).normalize();
     const bPole = new THREE.Vector3(0.3, -0.6, -0.7).normalize();
     const hCorr = nudgeBounded(hero, WEAPON_ANCHORS.liubaiBladeMid, targetPt, contactW, hPole, 0.30, 0.02, [0.22, 0.42]);
-    const bCorr = nudgeBounded(boss, WEAPON_ANCHORS.shileiHalberdClash, targetPt, contactW, bPole, 0.44, 0, [0.34, 0.84]);
+    const bCorr = nudgeBounded(boss, WEAPON_ANCHORS.shileiHalberdClash, targetPt, contactW, bPole, 0.30, 0, [0.24, 0.84]);
     heroIkHandCorrM = hCorr.handCorrM;
     heroIkAxisCorrDeg = hCorr.axisCorrDeg;
     bossIkHandCorrM = bCorr.handCorrM;
