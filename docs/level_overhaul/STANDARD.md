@@ -144,6 +144,7 @@ establish: [
 | 池塘 | 院子里的静水 | 不限 | 青石池沿 | 贴着岸 | 几乎不流，微澜，有倒影 | 可以四面封闭（R6 只对院落池塘例外） |
 
 - 水面一律用真水（`look/waterNatural.ts`）；不许再出方块水、平板玻璃水、一格格取整的水柱。
+- 一张图里混用多种水（如主河是江河、横巷是渠）时，在 `roomMaps.ts` 对应条目的 `water` 字段下加 `zones: [{ cells: [c0, r0, c1, r1], kind: 'river' | 'canal' | 'pond', flow?: [dx, dz], level?: number }]` 按格区覆盖水种、流向和水位（`outer: 'extend' | 'flood' | 'enclose'`、`bankStyle: 'earth' | 'ice' | 'stone'`），未写 `zones` 的图沿用整图单一水种。
 - 不留 1 格宽的水缝：并进大水面，或者填平。一跳就能越过、绕开桥和闸的 1 格水缝要堵（环舰水寨北沿、九曲冰池北沿）。
 - 三类水落水的反馈一样：水花、顺流漂、沉。
 - 战斗镜头里河面的亮点 `over140 ≤ 5%`（量法 `_agents\level9\water_glare.py`，每张图自己定一条河面采样带）。
