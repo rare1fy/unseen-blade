@@ -96,17 +96,17 @@ export function buildSpiralDebrisPlatform(kind: DebrisPlatformKind, seed: number
     for (const bz of [-8, 0, 8]) {
       B(-hw, -4, bz - 1, hw, -1, bz, 0x353f4e);
     }
-    // Hanging broken stone & timber underside
-    B(-hw + 3, -11, -hd + 3, hw - 3, -4, hd - 3, HC.stoneDD);
-    B(-hw + 6, -16, -hd + 6, hw - 6, -11, hd - 6, HC.earthD);
+    // Hanging broken stone & timber underside (compact so upper chunks never block camera sightline!)
+    B(-hw + 3, -8, -hd + 3, hw - 3, -4, hd - 3, HC.stoneDD);
+    B(-hw + 6, -11, -hd + 6, hw - 6, -8, hd - 6, HC.earthD);
   } else if (kind === 'pavilion') {
     // Fractured temple pavilion corner: weathered flagstones + broken crimson column drum on outer rim (clear of center runway!)
     paveTop(w, -hw + 1, hw - 1, -hd + 1, hd - 1, -1);
     B(-hw, -1, -hd, hw, -1, -hd, HC.stoneL);
     B(-hw, -1, hd, hw, -1, hd, HC.stoneL);
-    B(-hw, -5, -hd, hw, -2, hd, HC.stoneD);
-    B(-hw + 2, -10, -hd + 2, hw - 2, -5, hd - 2, HC.stoneDD);
-    B(-hw + 5, -16, -hd + 5, hw - 5, -10, hd - 5, HC.earthD);
+    B(-hw, -4, -hd, hw, -2, hd, HC.stoneD);
+    B(-hw + 3, -8, -hd + 3, hw - 3, -4, hd - 3, HC.stoneDD);
+    B(-hw + 6, -11, -hd + 6, hw - 6, -8, hd - 6, HC.earthD);
     // Low broken vermilion column stub & stone kerb on far-outer edge only (never blocks center path!)
     const sx = (seed & 1) ? hw - 2 : -hw + 2;
     B(sx - 1, 0, -2, sx + 1, 1, 2, HC.stoneL);
@@ -118,12 +118,11 @@ export function buildSpiralDebrisPlatform(kind: DebrisPlatformKind, seed: number
     B(-hw, -1, -hd, hw, -1, -hd, HC.stoneL);
     B(-hw, -1, hd, hw, -1, hd, HC.stoneL);
     B(-hw, -4, -hd, hw, -2, hd, HC.stoneD);
-    B(-hw + 2, -9, -hd + 2, hw - 2, -4, hd - 2, HC.stoneDD);
-    B(-hw + 5, -15, -hd + 4, hw - 5, -9, hd - 4, HC.earth);
-    B(-hw + 7, -20, -hd + 7, hw - 7, -15, hd - 7, HC.earthD);
+    B(-hw + 3, -8, -hd + 3, hw - 3, -4, hd - 3, HC.stoneDD);
+    B(-hw + 6, -11, -hd + 5, hw - 6, -8, hd - 5, HC.earth);
     // Hanging crooked roots
-    B(-4, -24, 2, -4, -15, 2, 0x4e3522);
-    B(3, -23, -3, 3, -15, -3, 0x4e3522);
+    B(-4, -15, 2, -4, -11, 2, 0x4e3522);
+    B(3, -14, -3, 3, -11, -3, 0x4e3522);
   }
 
   return finishVox(w, `templeV3Platform_${kind}_${seed}`, 1.25);

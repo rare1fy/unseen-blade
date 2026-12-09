@@ -932,14 +932,14 @@ function evalBossV3Route(t: number, heroSample: TempleT2RouteSample): BossT2Rout
     };
   }
 
-  // 2.00..17.00s: Standing atop his separate taller jagged rock spire ahead & 7.5..9.5m ABOVE Liu Bai!
-  // Horizontal separation ALWAYS >= 6.8m (bossZ <= min(-13.2, heroZ - 6.8)) so both XZ and 3D torso distances stay >= 6.8m!
+  // 2.00..17.00s: Standing atop his separate taller jagged rock spire ahead & 4.8..5.4m ABOVE Liu Bai!
+  // Horizontal separation ALWAYS >= 7.2m (bossZ <= min(-13.4, heroZ - 7.2)) so Shi Lei's full silhouette stays cleanly in upper frame AND >= 7.2m away!
   if (t < T_CLOUD_EXIT) {
     const liftU = smooth(clamp01((t - T_LIFTOFF) / 1.8));
-    const spireRiseAboveHero = lerp(1.0, 8.2, liftU);
+    const spireRiseAboveHero = lerp(1.0, 4.8, liftU);
     const by = Math.max(0, heroSample.y + spireRiseAboveHero);
     const bx = Math.max(-5.2, Math.min(5.2, -heroSample.x * 0.55 + Math.sin(t * 0.45) * 1.4));
-    const bz = Math.min(-13.4, heroSample.z - 7.0);
+    const bz = Math.min(-13.6, heroSample.z - 7.2);
     return {
       x: bx, y: by, z: bz,
       yaw: Math.atan2(heroSample.x - bx, heroSample.z - bz),
@@ -1434,8 +1434,9 @@ export class TempleT2Runner {
         const cx = (st.arr[0] + st.dep[0]) * 0.5;
         const cy = (st.arr[1] + st.dep[1]) * 0.5;
         const cz = (st.arr[2] + st.dep[2]) * 0.5;
-        // Only render platforms within ±22m of hero vertically (saves fillrate & prevents clutter)
-        const nearY = Math.abs(cy - hr.y) < 26.0;
+        // Only render platforms within clean vertical window (never let higher stones hang as dark slabs over QTE1 beam or QTE3 bell!)
+        const upperLimit = (t >= 6.20 && t <= 7.45) || (t >= 12.10 && t <= 13.40) ? 5.2 : 13.5;
+        const nearY = cy >= hr.y - 18.0 && cy <= hr.y + upperLimit;
         m.visible = !shattered && nearY;
         if (m.visible) {
           // Level the stone gently as hero steps onto it so boots stay flush on top surface!
@@ -1475,14 +1476,14 @@ export class TempleT2Runner {
         this.shileiSpire.rotation.y = Math.sin(t * 0.25) * 0.08;
       }
 
-      // QTE #1 (6.80s 断梁): Massive burning vermilion crossbeam sweeps horizontally right under her double-jump arc!
+      // QTE #1 (6.80s 断梁): Massive burning vermilion crossbeam sweeps horizontally directly underneath Liu Bai's double-jump arc!
       if (this.sweepingBeam) {
         if (t >= 6.25 && t <= 7.45) {
           const bu = clamp01((t - 6.25) / 1.20);
           this.sweepingBeam.visible = true;
-          // Sweeps from East (+11m) across hero's mid-air leap path (~x=3.8, y=15.6, z=-5.2) to West (-4m)!
-          this.sweepingBeam.position.set(lerp(11.5, -3.5, bu), lerp(16.6, 14.8, bu), lerp(-6.0, -4.4, bu));
-          this.sweepingBeam.rotation.set(0.08, 0.48 + bu * 0.22, -0.06 + Math.sin(bu * Math.PI) * 0.08);
+          // At t = 6.82s (bu ≈ 0.475), beam center passes directly through (3.6, 15.8, -5.2) right beneath her mid-air double-jump!
+          this.sweepingBeam.position.set(lerp(9.6, -2.8, bu), lerp(16.4, 15.1, bu), lerp(-5.6, -4.8, bu));
+          this.sweepingBeam.rotation.set(0.06, 0.28 + bu * 0.16, -0.05 + Math.sin(bu * Math.PI) * 0.06);
         } else {
           this.sweepingBeam.visible = false;
         }
@@ -1500,26 +1501,27 @@ export class TempleT2Runner {
         }
       }
 
-      // QTE #3 (12.70s 铜钟): Great Bronze Bell hurtling straight at Liu Bai -> splits cleanly into two voxel halves on hit!
+      // QTE #3 (12.70s 铜钟): Great Bronze Bell hurtling prominently toward Liu Bai on P8 -> splits cleanly into TWO visible halves on hit!
       if (this.bronzeBell) {
         if (t >= 12.15 && t <= 13.75) {
           this.bronzeBell.root.visible = true;
-          const u = clamp01((t - 12.15) / 1.60);
-          // Originates high ahead near Shi Lei's spire, hurtles straight through P8 center (2.4, 41.9, -5.8) at t=12.75s!
-          const bx = lerp(4.8, 0.2, u);
-          const by = lerp(47.2, 37.5, u * u * 0.55 + u * 0.45);
-          const bz = lerp(-12.2, -1.2, u);
+          const u = clamp01((t - 12.15) / 1.50);
+          // Passes directly in front/above Liu Bai at (2.5, 42.3, -5.6) right around t=12.70..12.85s so split halves frame her!
+          const bx = lerp(4.2, 0.8, u);
+          const by = lerp(46.2, 39.2, u);
+          const bz = lerp(-9.8, -1.6, u);
           this.bronzeBell.root.position.set(bx, by, bz);
-          this.bronzeBell.root.rotation.set(0.25 + u * 0.35, -0.45, 0);
+          this.bronzeBell.root.scale.setScalar(1.08);
+          this.bronzeBell.root.rotation.set(0.22 + u * 0.28, -0.25, 0);
 
           if (this.bellCleaved && this.bellSplitT >= 0 && t >= this.bellSplitT) {
-            const su = clamp01((t - this.bellSplitT) / 0.72);
-            const sep = 0.28 + su * 5.2;
-            const drop = su * su * 3.4;
-            this.bronzeBell.leftHalf.position.set(-sep, -drop * 0.5, su * 1.2);
-            this.bronzeBell.leftHalf.rotation.set(su * 1.4, -su * 1.8, su * 2.2);
-            this.bronzeBell.rightHalf.position.set(sep, -drop * 0.4, su * 1.2);
-            this.bronzeBell.rightHalf.rotation.set(-su * 1.2, su * 1.9, -su * 2.1);
+            const su = clamp01((t - this.bellSplitT) / 0.65);
+            const sep = 0.55 + su * 4.4;
+            const drop = su * su * 2.4;
+            this.bronzeBell.leftHalf.position.set(-sep, -drop * 0.4, su * 0.9);
+            this.bronzeBell.leftHalf.rotation.set(su * 1.1, -su * 1.5, su * 1.8);
+            this.bronzeBell.rightHalf.position.set(sep, -drop * 0.3, su * 0.9);
+            this.bronzeBell.rightHalf.rotation.set(-su * 1.0, su * 1.6, -su * 1.7);
           } else {
             this.bronzeBell.leftHalf.position.set(0, 0, 0);
             this.bronzeBell.leftHalf.rotation.set(0, 0, 0);
@@ -1537,9 +1539,9 @@ export class TempleT2Runner {
       if (t >= 17.25 && t < T_FLASH_START + 0.04) {
         const gu = clamp01((t - 17.25) / (T_FLASH_START - 17.25));
         this.halberdOrb.visible = true;
-        // Positioned right above Shi Lei's single-hand raised halberd tip!
-        const pulse = 0.45 + gu * 1.15 + Math.sin(t * 28.0) * 0.14;
-        this.halberdOrb.position.set(br.x - 0.35, br.y + 3.45, br.z - 0.10);
+        // Positioned right at Shi Lei's single-hand raised halberd tip, cleanly below top letterbox!
+        const pulse = 0.42 + gu * 0.92 + Math.sin(t * 28.0) * 0.12;
+        this.halberdOrb.position.set(br.x - 0.30, br.y + 3.05, br.z - 0.08);
         this.halberdOrb.scale.setScalar(pulse);
         this.halberdOrb.rotation.set(t * 4.5, t * 6.2, t * 3.8);
       } else {
@@ -1547,7 +1549,7 @@ export class TempleT2Runner {
       }
     }
 
-    // Foreground pass-by objects dropping downward between camera & hero (3-layer parallax!)
+    // Foreground pass-by objects dropping downward between camera & hero (3-layer parallax — strictly along outer edges!)
     if (this.passByEave) {
       if (t >= 2.15 && t <= 3.10) {
         const u = clamp01((t - 2.15) / 0.95);
@@ -1562,7 +1564,9 @@ export class TempleT2Runner {
       if (t >= 3.45 && t <= 4.65) {
         const u = clamp01((t - 3.45) / 1.20);
         this.passByTree.visible = true;
-        this.passByTree.position.set(lerp(-6.2, -6.8, u), lerp(6.5, -5.2, u), lerp(2.2, 2.0, u));
+        // Sweep strictly along far-left outer edge so it NEVER crosses over Liu Bai!
+        this.passByTree.position.set(lerp(-9.4, -10.2, u), lerp(6.8, -5.6, u), lerp(0.8, 0.6, u));
+        this.passByTree.scale.setScalar(0.82);
         this.passByTree.rotation.set(0, 0.4, 0.08 * Math.sin(t * 7));
       } else {
         this.passByTree.visible = false;
@@ -1778,15 +1782,15 @@ export class TempleT2Runner {
       const dist = 8.4 - sk * 0.75;
       const camX = hr.x * 0.52 + Math.sin(az) * dist;
       const camZ = Math.max(hr.z + 5.8, -1.8 + Math.cos(az) * dist);
-      // Keep Liu Bai cleanly in the lower-middle of the frame (head >= 14% below top, feet >= 16% above bottom) with Shi Lei's higher spire visible above!
+      // Keep Liu Bai cleanly in the lower-middle of the frame (head >= 14% below top, feet >= 16% above bottom) with Shi Lei's full silhouette atop his higher spire!
       const camY = hr.y + 1.45;
       const lookX = lerp(hr.x, br.x, 0.18);
-      const lookY = hr.y + 2.15;
+      const lookY = hr.y + 2.45;
       const lookZ = hr.z - 2.2;
       return {
         base: [camX, camY, camZ],
         look: [lookX, lookY, lookZ],
-        fov: 53 - sk * 2.5,
+        fov: 54 - sk * 2.5,
       };
     }
 
@@ -1798,27 +1802,27 @@ export class TempleT2Runner {
       const camZ = hr.z + 7.2;
       return {
         base: [camX, camY, camZ],
-        look: [lerp(hr.x, br.x, 0.22), hr.y + 2.45, hr.z - 2.4],
+        look: [lerp(hr.x, br.x, 0.22), hr.y + 2.60, hr.z - 2.4],
         fov: 54,
       };
     }
 
-    // Shot 4 (17.00..19.12s): Pillar-Top Standoff side medium shot — BOTH warriors full in frame (6.65m apart!), giant moon & cloud sea behind, catches the White Flash Cross!
+    // Shot 4 (17.00..19.12s): Pillar-Top Standoff side medium shot — BOTH warriors + raised halberd orb 100% inside letterbox (6.65m apart!), giant moon & cloud sea behind!
     if (t < T_FLASH_END) {
       const u = smooth((t - T_CLOUD_EXIT) / (T_FLASH_START - T_CLOUD_EXIT));
       return {
-        base: [lerp(0.15, 0.08, u), lerp(1.52, 1.38, u), lerp(8.35, 7.65, u) - sk * 0.35],
-        look: [lerp(0.10, 0.05, u), lerp(1.62, 1.56, u), lerp(-0.90, -1.10, u)],
-        fov: lerp(48, 45, u) - sk * 1.8,
+        base: [lerp(0.10, 0.05, u), lerp(1.52, 1.44, u), lerp(9.35, 8.65, u) - sk * 0.35],
+        look: [lerp(0.08, 0.04, u), lerp(1.80, 1.74, u), lerp(-0.85, -1.00, u)],
+        fov: lerp(50, 48, u) - sk * 1.8,
       };
     }
 
-    // Shot 5 (19.12..21.40s): Iconic Post-Cross Back-to-Back -> 1.0s Moonlit Freeze Frame (20.00..21.00s)!
+    // Shot 5 (19.12..21.40s): Iconic Post-Cross Back-to-Back -> 1.0s Moonlit Freeze Frame — BOTH Liu Bai (left third) & Shi Lei kneeling on one knee (right third) 100% uncropped!
     const fu = clamp01((t - T_FLASH_END) / (T_FREEZE_END - T_FLASH_END));
     return {
-      base: [lerp(-2.12, -2.18, fu), lerp(0.98, 0.94, fu), lerp(5.25, 4.92, fu)],
-      look: [lerp(-0.18, -0.22, fu), lerp(1.26, 1.28, fu), lerp(-3.45, -3.50, fu)],
-      fov: lerp(47, 45, fu),
+      base: [lerp(-1.38, -1.42, fu), lerp(1.06, 1.02, fu), lerp(6.05, 5.82, fu)],
+      look: [lerp(0.26, 0.24, fu), lerp(1.24, 1.24, fu), lerp(-2.90, -2.95, fu)],
+      fov: lerp(49, 48, fu),
     };
   }
 
@@ -2043,7 +2047,7 @@ export class TempleT2Runner {
         rot: V3(Math.random() * 6, Math.random() * 6, Math.random() * 6),
         rotVel: V3((Math.random() - 0.5) * 14, (Math.random() - 0.5) * 14, (Math.random() - 0.5) * 14),
         sz: floorY !== undefined
-          ? [0.22 + Math.random() * 0.14, 0.08 + Math.random() * 0.06, 0.24 + Math.random() * 0.14]
+          ? [0.14 + Math.random() * 0.08, 0.04 + Math.random() * 0.03, 0.16 + Math.random() * 0.08]
           : [0.18 + Math.random() * 0.24, 0.14 + Math.random() * 0.18, 0.20 + Math.random() * 0.24],
         c0: cols[0], c1: cols[1], c2: cols[2],
         life: floorY !== undefined ? 2.4 : (0.95 + Math.random() * 0.45),
@@ -2364,11 +2368,21 @@ export class TempleT2Runner {
     this.hazardBatch.commit();
   }
 
+  private resetArmBonePositions(a: BattleActor) {
+    // Strictly restore shoulder/arm/forearm/hand rest positions (clears ninjaAct shoulder-drop offset so seam err === 0.00 cm!)
+    const b = a.bones;
+    for (const k of ['shL', 'armL', 'foreL', 'handL', 'shR', 'armR', 'foreR', 'handR'] as const) {
+      const bn = b[k];
+      if (bn?.rest) bn.position.copy(bn.rest.p);
+    }
+  }
+
   private applyHeroPose(hero: BattleActor, r: TempleT2RouteSample, t: number, instant: boolean) {
     hero.body.scale.set(1, 1, 1);
     hero.off.set(0, 0, 0);
     hero.home.set(r.x, r.y, r.z);
     hero.root.position.set(r.x, r.y, r.z);
+    this.resetArmBonePositions(hero);
 
     let clipId = 'v3_sprint';
     let blendDur = 0.045;
@@ -2447,6 +2461,7 @@ export class TempleT2Runner {
     ba.root.position.set(br.x, br.y, br.z);
     ba.yaw = br.yaw;
     ba.root.rotation.y = br.yaw;
+    this.resetArmBonePositions(ba);
 
     let clipId = 'shilei_raise';
     if (br.mode === 'spire_command') {
