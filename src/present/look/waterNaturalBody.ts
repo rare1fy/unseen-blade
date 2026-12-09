@@ -623,7 +623,8 @@ export function createNaturalWaterBody(input: NaturalWaterBodyInput): NaturalWat
 
       // 1b) Per-pixel analytical waves blended orthogonally by fDir.x^2 / fDir.y^2 (zero seam around L-corners!)
       float isCanal = (uMixedKind > 0.5) ? clamp(vKindMix.x, 0.0, 1.0) : (step(0.5, uKind) * (1.0 - step(1.5, uKind)));
-      float isPond = (uMixedKind > 0.5) ? clamp(vKindMix.y, 0.0, 1.0) : step(1.5, uKind);
+      // Sharpen pondMix across interior so enclosed courtyard ponds stay 100% pond right up to the bluestone coping
+      float isPond = (uMixedKind > 0.5) ? smoothstep(0.18, 0.65, vKindMix.y) : step(1.5, uKind);
       float fKindAmp = (uMixedKind > 0.5) ? (mix(1.0, 0.72, isCanal) * mix(1.0, 0.34, isPond)) : 1.0;
       float fKindFlow = (uMixedKind > 0.5) ? (mix(1.0, 1.38, isCanal) * mix(1.0, 0.14, isPond)) : 1.0;
       float fKindFoam = (uMixedKind > 0.5) ? (mix(1.0, 0.92, isCanal) * mix(1.0, 0.28, isPond)) : 1.0;
@@ -906,8 +907,130 @@ export function createNaturalWaterBody(input: NaturalWaterBodyInput): NaturalWat
       vec3 boreFoamCol = mix(foamCol, vec3(0.84, 0.90, 0.93) * (0.48 + 0.52 * shadowLum), clamp(floodFrontFoam * 1.2, 0.0, 1.0));
       wCol = mix(wCol, boreFoamCol, totalFoam);
 
+      // 8e) Dedicated still courtyard pond shading (isPond > 0.001):
+      //     Cohesive dawn sky Fresnel reflection (brighter far/grazing, darker near/steep),
+      //     smooth far bank wall & bluestone coping dark reflections, slow broad swells, and delicate snowdrop rings.
+      //     Strictly gated on isPond so rivers & canals are 100% untouched.
+      if (isPond > 0.001) {
+        // Slow broad tier-independent swells (large wavelength, gentle liquid motion, zero high-frequency speckles)
+        float ph1 = dot(wp, vec2(0.82, 0.57)) * 1.75 - t * 0.36;
+        float ph2 = dot(wp, vec2(-0.54, 0.84)) * 1.30 - t * 0.27;
+        float sw1 = sin(ph1);
+        float sw2 = sin(ph2);
+        float sw3 = nbFbm(wp * 0.46 + vec2(t * 0.04, -t * 0.03));
+        float pondSwell = sw1 * 0.38 + sw2 * 0.34 + (sw3 - 0.5) * 0.56;
+        vec2 swellGrad = vec2(
+          cos(ph1) * 0.046 - cos(ph2) * 0.028,
+          cos(ph1) * 0.032 + cos(ph2) * 0.042
+        );
+        // Very broad low-frequency organic normal perturbation
+        vec2 bEps = vec2(0.32, 0.0);
+        vec2 broadGrad = vec2(
+          nbFbm((wp + bEps.xy) * 0.46 + vec2(t * 0.04, -t * 0.03)) - sw3,
+          nbFbm((wp + bEps.yx) * 0.46 + vec2(t * 0.04, -t * 0.03)) - sw3
+        ) * 0.22;
+
+        // Occasional whisper-thin snowdrop concentric rings that expand and dissolve cleanly (no bright dots!)
+        vec2 snowRingGrad = vec2(0.0);
+        float snowRingVis = 0.0;
+        if (uColdTint > 0.5) {
+          float shoreGate = smoothstep(0.10, 0.48, shoreDist);
+          for (int k = 0; k < 2; k++) {
+            float fk = float(k);
+            vec2 cellSz = (k == 0) ? vec2(2.85, 2.85) : vec2(3.45, 3.45);
+            vec2 shift = (k == 0) ? vec2(0.0, 0.0) : vec2(1.43, 0.97);
+            vec2 pCell = (wp + shift) / cellSz;
+            vec2 cid = floor(pCell);
+            vec2 cLocal = fract(pCell);
+            float h0 = nbHash(cid + vec2(fk * 19.3, 7.1));
+            float h1 = nbHash(cid + vec2(31.7, fk * 13.9 + 5.3));
+            float period = 5.8 + h0 * 3.6;
+            float age = mod(t + h1 * period, period);
+            if (age < 1.85) {
+              vec2 dropCtr = vec2(0.24 + h0 * 0.52, 0.24 + h1 * 0.52);
+              vec2 relM = (cLocal - dropCtr) * cellSz;
+              float distM = length(relM);
+              float radM = 0.05 + age * 0.40;
+              float dr = distM - radM;
+              float env = exp(-dr * dr * 195.0) * smoothstep(0.0, 0.14, age) * smoothstep(1.85, 0.38, age) * shoreGate;
+              if (env > 0.004) {
+                vec2 rd = relM / max(distM, 0.02);
+                snowRingGrad += rd * (sin(dr * 44.0) * env * 0.095);
+                snowRingVis = max(snowRingVis, (0.5 + 0.5 * cos(dr * 44.0)) * env);
+              }
+            }
+          }
+        }
+
+        vec3 pondN = normalize(vec3(
+          swellGrad.x + broadGrad.x + snowRingGrad.x + ripGrad.x * 0.7,
+          1.0,
+          swellGrad.y + broadGrad.y + snowRingGrad.y + ripGrad.y * 0.7
+        ));
+        float pNdv = clamp(dot(pondN, vDir), 0.0, 1.0);
+        vec3 pRDir = reflect(-vDir, pondN);
+        float pRElev = clamp(pRDir.y, 0.0, 1.0);
+
+        // Cohesive dawn sky reflection: pale cool cyan-white horizon fading smoothly to deep slate-indigo zenith
+        // Calibrated in linear space for pond mean 55~80, std >= 18, p95 90~130, over140 <= 5%, over180 <= 1.5%
+        vec3 pSkyHor = (uColdTint > 0.5)
+          ? vec3(0.220, 0.320, 0.382)
+          : mix(uWaterSkyCol * vec3(0.75, 0.86, 0.96), vec3(0.24, 0.30, 0.36), 0.30);
+        vec3 pSkyZen = (uColdTint > 0.5)
+          ? vec3(0.032, 0.068, 0.102)
+          : uWaterSkyCol * vec3(0.24, 0.34, 0.46);
+        vec3 pSkyCol = mix(pSkyHor, pSkyZen, pow(max(pRElev, 0.0001), 0.52)) * (0.80 + 0.32 * pondSwell);
+
+        // Smooth whole-pond view-angle Fresnel tuned for both 45 deg game camera and closer oblique views
+        float pViewGrad = smoothstep(0.83, 0.40, pNdv);
+        float pFres = mix(0.08, 0.92, pow(pViewGrad, 1.08));
+
+        // Smooth continuous far-bank wall & coping dark reflections along horizontal reflection ray (zero hard band!)
+        vec2 rHoriz = normalize(pRDir.xz + vec2(1e-5, 0.0));
+        vec2 wPert = pondN.xz * 1.65;
+        vec2 uvR1 = clamp(((wp + rHoriz * 0.30 + wPert * 0.30) - uFieldRect.xy) * uFieldRect.zw, vec2(0.002), vec2(0.998));
+        vec2 uvR2 = clamp(((wp + rHoriz * 0.68 + wPert * 0.55) - uFieldRect.xy) * uFieldRect.zw, vec2(0.002), vec2(0.998));
+        vec2 uvR3 = clamp(((wp + rHoriz * 1.15 + wPert * 0.80) - uFieldRect.xy) * uFieldRect.zw, vec2(0.002), vec2(0.998));
+        vec2 uvR4 = clamp(((wp + rHoriz * 1.72 + wPert * 1.05) - uFieldRect.xy) * uFieldRect.zw, vec2(0.002), vec2(0.998));
+        float shR1 = texture2D(uFieldTex, uvR1).r * 3.0;
+        float shR2 = texture2D(uFieldTex, uvR2).r * 3.0;
+        float shR3 = texture2D(uFieldTex, uvR3).r * 3.0;
+        float shR4 = texture2D(uFieldTex, uvR4).r * 3.0;
+        float farWallRefl =
+          smoothstep(0.42, 0.0, shR1) * 0.42 +
+          smoothstep(0.52, 0.0, shR2) * 0.28 +
+          smoothstep(0.62, 0.0, shR3) * 0.18 +
+          smoothstep(0.72, 0.0, shR4) * 0.12;
+        // Immediate dark coping rim shadow hugging all four bluestone edges (strongest right against the stone lip)
+        float copingRefl = smoothstep(0.62, 0.02, shoreDist + pondSwell * 0.06) * 0.82;
+        float pondWallMask = clamp(max(farWallRefl, copingRefl), 0.0, 0.94);
+
+        // Deep cold still-pond interior body (darker than paving, deep indigo-teal near camera)
+        vec3 pDeepCol = vec3(0.004, 0.013, 0.023);
+        vec3 pShalCol = vec3(0.010, 0.022, 0.034);
+        float pDepthT = smoothstep(0.02, 0.45, shoreDist);
+        vec3 pBody = mix(pShalCol, pDeepCol, pDepthT) * (0.84 + 0.24 * pondSwell) * (0.58 + 0.44 * shadowLum);
+
+        // Dark masonry & coping reflection silhouette with subtle liquid undulation
+        float brickRipple = 0.88 + 0.12 * sin((wp.x * 2.0 + wp.y * 4.2) + pondSwell * 5.0);
+        vec3 pWallCol = vec3(0.003, 0.007, 0.012) * brickRipple;
+        vec3 pEnvRefl = mix(pSkyCol, pWallCol, pondWallMask);
+
+        float pReflAmt = clamp(pFres * (0.76 + 0.24 * shadowLum), 0.08, 0.90);
+        vec3 pCol = mix(pBody, pEnvRefl, pReflAmt);
+        // Anchor far wall & coping reflections softly into the water near banks
+        pCol = mix(pCol, pCol * 0.34 + pWallCol * 0.36, pondWallMask * (0.58 + 0.24 * pViewGrad));
+        // Subtle delicate pale cyan catch on occasional snowdrop ripples (never harsh bright dots)
+        pCol += pSkyHor * (snowRingVis * 0.11 * (1.0 - pondWallMask * 0.55));
+        // Preserve splash ripples when actors/projectiles hit the pond
+        pCol = mix(pCol, foamCol, clamp(ripFoam * 0.70, 0.0, 0.80));
+
+        wCol = mix(wCol, pCol, isPond);
+        totalFoam = mix(totalFoam, clamp(ripFoam * 0.70, 0.0, 0.80), isPond);
+      }
+
       // Highlight compression shoulder (keeps glare well under over140 <= 5% / over180 <= 1.5%)
-      float capVal = mix(mix(0.76, 0.54, uColdTint), 0.86, clamp(floodFrontFoam, 0.0, 1.0));
+      float capVal = mix(mix(0.76, mix(0.54, 0.62, isPond), uColdTint), 0.86, clamp(floodFrontFoam, 0.0, 1.0));
       vec3 over = max(wCol - vec3(capVal), vec3(0.0));
       outgoingLight = min(wCol, vec3(capVal)) + over / (vec3(1.0) + over * 4.2);
 
