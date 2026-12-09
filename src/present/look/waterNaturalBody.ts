@@ -329,13 +329,20 @@ export function createNaturalWaterBody(input: NaturalWaterBodyInput): NaturalWat
       float wScale = uWaveAmp * damp * wNorm;
       float h = nbDirWavesV(wp0.xz, uCraftTime, fDirV, wScale);
 
-      // Drainable sluice span ('wwww'): smoothly depresses water surface downward as sluice drains!
+      // Drainable sluice span ('wwww'): smooth hydraulic drawdown & southward spill slope (zero hard rectangular pit!)
       float drainMask = 0.0;
       if (uDrain01 > 0.001) {
         float dx = max(0.0, max(uDrainRect.x - wp0.x, wp0.x - uDrainRect.z));
-        float dz = max(0.0, max(uDrainRect.y - wp0.z, wp0.z - uDrainRect.w));
-        drainMask = (1.0 - smoothstep(0.0, 0.32, dx)) * (1.0 - smoothstep(0.0, 0.42, dz));
-        h -= drainMask * uDrain01 * 0.24;
+        float inX = 1.0 - smoothstep(0.0, 0.35, dx);
+        float dNorth = wp0.z - uDrainRect.y;
+        float dSouth = wp0.z - uDrainRect.w;
+        // Smooth hydraulic trough over [z0-0.65 .. z1+2.6] peaking along the two stone rim edges first
+        float alongEnv = smoothstep(-0.65, 0.25, dNorth) * smoothstep(2.60, 0.05, dSouth);
+        float surgeCurve = smoothstep(0.0, 0.22, uDrain01) * (1.0 - smoothstep(0.55, 0.96, uDrain01));
+        float edgeDip = max(exp(-pow(dNorth / 0.36, 2.0)), exp(-pow(dSouth / 0.42, 2.0)));
+        drainMask = inX * alongEnv;
+        // Gentle drawdown during active drainage (deepest along stone rims so wet edges emerge first!)
+        h -= drainMask * surgeCurve * (0.045 + 0.055 * edgeDip);
       }
 
       // Dynamic flood canal bore wave front (smooth curling surging water wall — zero stepped blocks!)
@@ -508,17 +515,57 @@ export function createNaturalWaterBody(input: NaturalWaterBodyInput): NaturalWat
       vec2 fPerp = vec2(-fDir.y, fDir.x);
       float chanProfile = max(0.38, fieldS.a);
 
-      // Slow & fade smoothly inside draining sluice ('wwww')
-      float drainFade = 1.0;
+      // Drainable sluice span ('wwww'): accelerating southward current + slender flow-aligned foam lines
+      // along the two emerging stone edges & trailing southward downstream (ZERO camouflage patches, ZERO discard hole!)
       float drainFoam = 0.0;
-      if (uDrain01 > 0.001 && vDrainMask > 0.01) {
-        if (uDrain01 > 0.99 && vDrainMask > 0.72) discard;
-        drainFade = 1.0 - smoothstep(0.62, 0.96, uDrain01) * vDrainMask;
-        float drainSwirl = nbFbm(wp * 4.5 - fDir * (t * 2.4));
-        float drainFine = nbNoise(wp * 9.5 - fDir * (t * 3.8));
-        float drainPeak = sin(clamp(uDrain01, 0.0, 1.0) * 3.14159);
-        drainFoam = vDrainMask * drainPeak * smoothstep(0.24, 0.74, drainSwirl * 0.65 + drainFine * 0.45) * 0.88;
-        chanProfile *= mix(1.0, 0.32, uDrain01 * vDrainMask);
+      float drainWallRefl = 0.0;
+      if (uDrain01 > 0.001) {
+        float dDx = max(0.0, max(uDrainRect.x - wp.x, wp.x - uDrainRect.z));
+        float inSpanX = 1.0 - smoothstep(0.0, 0.26, dDx);
+        if (inSpanX > 0.005) {
+          float dNorth = wp.y - uDrainRect.y; // 0 at upstream (north) stone edge
+          float dSouth = wp.y - uDrainRect.w; // 0 at downstream (south) stone edge
+          float surgeEnv = smoothstep(0.0, 0.14, uDrain01) * (1.0 - smoothstep(0.62, 0.98, uDrain01));
+          float emergedEnv = smoothstep(0.35, 0.85, uDrain01);
+
+          // 1) Accelerate current smoothly across the sluice and 3.6 m downstream (+Z)
+          float surgeZone = inSpanX * smoothstep(-0.85, 0.15, dNorth) * smoothstep(3.6, 0.10, dSouth);
+          chanProfile *= (1.0 + surgeEnv * surgeZone * 0.85);
+
+          // 2) Anisotropic flow-elongated fine foam filaments (thin across X, stretched ~5.5x along downstream Z — same style as hj_broken_bridge!)
+          float advFast = wp.y - t * (uFlowSpeed * 2.15);
+          float warpX = (nbFbm(vec2(wp.x * 1.35, advFast * 0.40)) - 0.5) * 0.24;
+          float edgeJitter = (nbFbm(vec2(wp.x * 2.4, advFast * 0.9)) - 0.5) * 0.18;
+          float filA = nbFbm(vec2((wp.x + warpX) * 4.8, advFast * 0.72));
+          float filB = nbFbm(vec2((wp.x - warpX * 0.65) * 8.6 + 3.7, (wp.y - t * uFlowSpeed * 2.65) * 1.32));
+          float patchBreak = smoothstep(0.32, 0.76, nbFbm(vec2(wp.x * 0.85 + 2.3, advFast * 0.34)));
+          float fineStreak = smoothstep(0.52, 0.84, filA * 0.56 + filB * 0.54) * (0.38 + 0.62 * patchBreak);
+          // Secondary crisp shoreline-lace breakup along the stone rims (zero straight glowing bar!)
+          float edgeLace = smoothstep(0.42, 0.82, filA * 0.58 + nbNoise(vec2((wp.x + warpX) * 6.8, (wp.y - t * uFlowSpeed * 1.7) * 2.4)) * 0.48);
+
+          // 2a) Upstream brink foam (organic feathered lace hugging north stone edge z0)
+          float northRim = exp(-pow((dNorth - 0.04 + edgeJitter) / 0.22, 2.0));
+          float northSurgeFoam = northRim * (0.10 + 0.90 * edgeLace) * surgeEnv * 0.72;
+          // 2b) Downstream spill rim & long feathery southward foam tail (trailing 3.0 m south from z1!)
+          float southRim = exp(-pow((dSouth - 0.06 + edgeJitter) / 0.24, 2.0));
+          float southTail = smoothstep(-0.16, 0.10, dSouth + edgeJitter * 0.5) * exp(-max(0.0, dSouth - 0.08) * 0.88);
+          float southSurgeFoam = (southRim * (0.10 + 0.90 * edgeLace) * 0.76 + southTail * fineStreak * 0.62) * surgeEnv;
+          // 2c) Early slender southward surface threads over the span while stone is still submerged (k < 0.48)
+          float earlyOver = smoothstep(0.0, 0.12, uDrain01) * (1.0 - smoothstep(0.22, 0.46, uDrain01));
+          float overSpan = smoothstep(-0.10, 0.18, dNorth) * smoothstep(0.10, -0.18, dSouth);
+          float overThreads = overSpan * fineStreak * earlyOver * 0.46;
+          // 2d) Permanent subtle stone-edge lapping foam hugging the emerged causeway masonry sides (north & south)
+          float settleNorth = exp(-pow((dNorth + 0.05 + edgeJitter * 0.4) / 0.14, 2.0)) * smoothstep(0.08, -0.04, dNorth);
+          float settleSouth = exp(-pow((dSouth - 0.05 + edgeJitter * 0.4) / 0.16, 2.0)) * smoothstep(-0.08, 0.04, dSouth);
+          float settleFoam = max(settleNorth, settleSouth) * edgeLace * emergedEnv * 0.44;
+
+          drainFoam = inSpanX * clamp(max(max(northSurgeFoam, southSurgeFoam), max(overThreads, settleFoam)), 0.0, 0.84);
+
+          // 3) Subtle dark wet masonry reflection hugging the emerged stone causeway walls
+          float reflN = smoothstep(-0.85, -0.02, dNorth) * smoothstep(0.08, -0.02, dNorth);
+          float reflS = smoothstep(0.95, 0.02, dSouth) * smoothstep(-0.08, 0.02, dSouth);
+          drainWallRefl = inSpanX * max(reflN, reflS) * emergedEnv * 0.72;
+        }
       }
 
       // 1b) Per-pixel analytical waves blended orthogonally by fDir.x^2 / fDir.y^2 (zero seam around L-corners!)
@@ -704,7 +751,7 @@ export function createNaturalWaterBody(input: NaturalWaterBodyInput): NaturalWat
         float bm = smoothstep(0.95, 0.04, length(vec2(bx, bz)));
         bridgeRefl = max(bridgeRefl, bm);
       }
-      float bankReflMask = clamp(max(wallReflMask, bridgeRefl * 0.82), 0.0, 0.92);
+      float bankReflMask = clamp(max(max(wallReflMask, bridgeRefl * 0.82), drainWallRefl), 0.0, 0.92);
       vec3 bankReflCol = mix(vec3(0.008, 0.011, 0.015), vec3(0.026, 0.024, 0.020), duskBell);
       vec3 reflCol = mix(envSky, bankReflCol, bankReflMask);
 
@@ -771,9 +818,9 @@ export function createNaturalWaterBody(input: NaturalWaterBodyInput): NaturalWat
       float wispFine = nbFlowFbm(warpedWp, flowVel * 1.40, t, 3.40, 0.72, 2.2);
       float flecks = smoothstep(0.64, 0.86, wispN * 0.58 + wispFine * 0.54) * midMask * mix(0.30, 0.42, isCanal) * (1.0 - isPond);
 
-      // 8d) Flood wave bore crest foam & drain foam
+      // 8d) Flood wave bore crest foam & drain sluice flow filaments (same natural foamCol as broken bridge!)
       float baseFoam = (shoreFoam * 0.76 + obsFoam + flecks + culvFoam + ripFoam * 0.76) * uFoamStr;
-      float totalFoam = clamp(baseFoam + floodFrontFoam * 0.92 + floodTailFoam * 0.62 + drainFoam * 0.82, 0.0, 0.92);
+      float totalFoam = clamp(baseFoam + floodFrontFoam * 0.92 + floodTailFoam * 0.62 + drainFoam * 0.86, 0.0, 0.92);
 
       vec3 foamCol = mix(vec3(0.24, 0.32, 0.40), vec3(0.66, 0.70, 0.72), smoothstep(0.05, 0.88, dayK)) * (0.38 + 0.62 * shadowLum);
       // Flood bore surge foam stays crisp aerated white-foam in daylight so the rushing wave wall pops unmistakably!
@@ -787,7 +834,7 @@ export function createNaturalWaterBody(input: NaturalWaterBodyInput): NaturalWat
 
       // Deep opaque canal water (unseen bottom! slightly higher opacity than sloped earth riverbank)
       float baseAlpha = mix(mix(0.62, 0.84, isCanal), 0.98, smoothstep(0.02, mix(0.65, 0.28, isCanal), shoreDist));
-      float finalA = clamp(max(baseAlpha, totalFoam * 0.95), 0.58, 0.99) * drainFade * floodAlpha;
+      float finalA = clamp(max(baseAlpha, totalFoam * 0.95), 0.58, 0.99) * floodAlpha;
       diffuseColor.a = finalA;
     }
     #include <opaque_fragment>`);
