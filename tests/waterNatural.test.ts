@@ -67,6 +67,7 @@ describe('W1 natural river pure logic', () => {
     const islands = ROOM_MAPS.find(m => m.id === 'islands')!;
     const ferry = ROOM_MAPS.find(m => m.id === 'xp_ferry')!;
     const sluice = ROOM_MAPS.find(m => m.id === 'xp_sluice')!;
+    const barbican = ROOM_MAPS.find(m => m.id === 'xp_barbican')!;
 
     mapStage(broken);
     const spBroken = mapShape(broken);
@@ -91,7 +92,7 @@ describe('W1 natural river pure logic', () => {
     expect(effectiveWaterLook(spPro)).toBe('old');
     setWaterLookOverride(null);
 
-    // Batch-2 map xp_ferry now uses natural river water and reverts cleanly under 'old' override
+    // Batch-2 maps xp_ferry & islands use natural water and revert cleanly under 'old' override
     mapStage(ferry);
     const spFerry = mapShape(ferry);
     expect(effectiveWaterLook(spFerry)).toBe('natural');
@@ -100,8 +101,17 @@ describe('W1 natural river pure logic', () => {
     expect(effectiveWaterLook(spFerry)).toBe('old');
     setWaterLookOverride(null);
 
+    mapStage(islands);
+    const spIslands = mapShape(islands);
+    expect(effectiveWaterLook(spIslands)).toBe('natural');
+    expect(waterLevelAt(spIslands, spIslands.box.x0 + 5.5 * 1.96, spIslands.box.z0 + 4.5 * 1.96)).toBe(-0.35);
+    expect(waterLevelAt(spIslands, spIslands.box.x0 + 12.5 * 1.96, spIslands.box.z0 + 8.5 * 1.96)).toBe(NATURAL_WATER_Y);
+    setWaterLookOverride('old');
+    expect(effectiveWaterLook(spIslands)).toBe('old');
+    setWaterLookOverride(null);
+
     // Non-batch maps stay strictly legacy regardless of override
-    for (const m of [islands, sluice]) {
+    for (const m of [sluice, barbican]) {
       mapStage(m);
       const sp = mapShape(m);
       expect(effectiveWaterLook(sp)).toBe('old');

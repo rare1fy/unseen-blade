@@ -438,7 +438,10 @@ function southForegroundPass(c: Ctx, spec: Spec) {
         }
       } else if (isXP) {
         // Flooded Xiapi stone quay bastion / timber flood-gate abutment rooted into canal bed
-        if (emptyAbove(FX, FZ, 5)) {
+        // Skip detached corner bastions on mixed-water rooms when open river/floodwater borders the corner
+        const skipCorner = usesMixedWater(spec.arena?.shape) && naturalWaterClearRects(spec.arena?.shape, 3.0)
+          .some(rc => fx > rc.x0 && fx < rc.x1 && fz > rc.z0 && fz < rc.z1);
+        if (!skipCorner && emptyAbove(FX, FZ, 5)) {
           w.box(FX - 8, -9, FZ - 5, FX + 8, 4, FZ + 5, 0x485058);
           w.box(FX - 7, 5, FZ - 4, FX + 7, 8, FZ + 4, 0x646e78);
           w.box(FX - 6, 9, FZ - 3, FX + 6, 10, FZ + 3, 0x9aa6ae);

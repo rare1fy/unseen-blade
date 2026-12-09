@@ -714,6 +714,15 @@ export const ROOM_MAPS: RoomMap[] = [
   {
     // islands（水巷岛链）| 21×18 | 1段 | 坑:water | :×3 r×1 $×1 -×4 | 出口:北×2
     id: 'islands', name: '水巷岛链', locale: 'xp_lane', kind: 'fight', stages: 1, seed: 4313, pit: 'water',
+    water: {
+      look: 'natural', kind: 'river', flow: [0, 1], outer: 'flood', bankStyle: 'ice',
+      zones: [
+        { cells: [1, 4, 10, 5], kind: 'canal', flow: [1, 0] },
+        { cells: [15, 4, 19, 5], kind: 'canal', flow: [-1, 0] },
+        { cells: [1, 11, 10, 12], kind: 'canal', flow: [1, 0] },
+        { cells: [15, 11, 19, 12], kind: 'canal', flow: [-1, 0] },
+      ],
+    },
     rows: [
       '#####..E...~~~~..E###',
       '#####......~~~~...###',

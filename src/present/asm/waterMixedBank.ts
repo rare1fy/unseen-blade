@@ -421,8 +421,8 @@ export function buildMixedWaterBody(
       const a0 = M(op.a0), a1 = M(op.a1) - 1;
       const cc = M(op.coord);
       if (op.side === 'N') {
-        const xMin = nearExit('back', op.a0, 1.8) ? a0 + 2 : a0;
-        const xMax = nearExit('back', op.a1, 1.8) ? a1 - 2 : a1;
+        const xMin = op.a0 <= bx.x0 + EPS ? a0 - bkClearCells : (nearExit('back', op.a0, 1.8) ? a0 + 2 : a0);
+        const xMax = op.a1 >= bx.x1 - EPS ? a1 + bkClearCells : (nearExit('back', op.a1, 1.8) ? a1 - 2 : a1);
         box(xMin, -16, cc - bkClearCells, xMax, wallH + 16, cc + 2, null);
         box(xMin, -16, cc - bkClearCells, xMax, -16, cc, MIX_PAL.bed);
         if (outerMode === 'extend') {
@@ -436,8 +436,10 @@ export function buildMixedWaterBody(
           }
         }
       } else if (op.side === 'S') {
-        box(a0, -16, cc - 2, a1, wallH + 16, cc + bkClearCells, null);
-        box(a0, -16, cc, a1, -16, cc + bkClearCells, MIX_PAL.bed);
+        const xMin = op.a0 <= bx.x0 + EPS ? a0 - bkClearCells : a0;
+        const xMax = op.a1 >= bx.x1 - EPS ? a1 + bkClearCells : a1;
+        box(xMin, -16, cc - 2, xMax, wallH + 16, cc + bkClearCells, null);
+        box(xMin, -16, cc, xMax, -16, cc + bkClearCells, MIX_PAL.bed);
         if (outerMode === 'extend') {
           if (op.a0 > bx.x0 + EPS) {
             buildRiverWingPier(box, a0 - 3, cc + 3, 10);
@@ -519,15 +521,37 @@ export function buildMixedWaterBody(
         .filter(br => Math.abs(br.z0 - edgeZ) < 0.35 || Math.abs(br.z1 - edgeZ) < 0.35 || (br.z0 < edgeZ && br.z1 > edgeZ))
         .map(br => [M(br.x0) - 1, M(br.x1)]);
 
-    // Also pull river steps back 3 voxels right where a canal meets a river corner so quoins lock cleanly!
+    // Also pull river steps back 3 voxels right where a canal meets a solid island corner so quoins lock cleanly!
+    const isSolidCorner = (cxM: number, czM: number): [number, number] | null => {
+      // Check the 4 quadrants around (cxM, czM): a true island corner has at least 1 solid land quadrant inside box
+      const quads: Array<[number, number]> = [[-0.45, -0.45], [0.45, -0.45], [-0.45, 0.45], [0.45, 0.45]];
+      let landDx = 0, landDz = 0, landCount = 0;
+      for (const [dx, dz] of quads) {
+        const px = cxM + dx, pz = czM + dz;
+        if (px < bx.x0 + 0.02 || px > bx.x1 - 0.02 || pz < bx.z0 + 0.02 || pz > bx.z1 - 0.02) continue;
+        if (!inInnerWater(innerSegs, px, pz)) {
+          landDx += Math.sign(dx);
+          landDz += Math.sign(dz);
+          landCount++;
+        }
+      }
+      if (landCount === 0 || landCount === 4) return null;
+      return [Math.sign(landDx), Math.sign(landDz)];
+    };
     const canalCornerSkipsZ = (edgeX: number): Array<[number, number]> => {
       if (segKind !== 'river') return [];
       const skips: Array<[number, number]> = [];
       for (const o of innerSegs) {
         if ((o.kind ?? body.kind) !== 'canal') continue;
         if (Math.abs(o.x1 - edgeX) < EPS || Math.abs(o.x0 - edgeX) < EPS) {
-          skips.push([M(o.z0) - 3, M(o.z0) + 1], [M(o.z1) - 2, M(o.z1) + 2]);
-          junctionCorners.push([M(edgeX), M(o.z0)], [M(edgeX), M(o.z1) - 1]);
+          for (const czM of [o.z0, o.z1]) {
+            const dir = isSolidCorner(edgeX, czM);
+            if (!dir) continue;
+            const czV = M(czM);
+            skips.push([czV - 3, czV + 2]);
+            // Tuck the 5x5 quoin cleanly into the solid land corner so it never protrudes into open water
+            junctionCorners.push([M(edgeX) + dir[0] * 2, czV + dir[1] * 2]);
+          }
         }
       }
       return skips;
@@ -538,8 +562,13 @@ export function buildMixedWaterBody(
       for (const o of innerSegs) {
         if ((o.kind ?? body.kind) !== 'canal') continue;
         if (Math.abs(o.z1 - edgeZ) < EPS || Math.abs(o.z0 - edgeZ) < EPS) {
-          skips.push([M(o.x0) - 3, M(o.x0) + 1], [M(o.x1) - 2, M(o.x1) + 2]);
-          junctionCorners.push([M(o.x0), M(edgeZ)], [M(o.x1) - 1, M(edgeZ)]);
+          for (const cxM of [o.x0, o.x1]) {
+            const dir = isSolidCorner(cxM, edgeZ);
+            if (!dir) continue;
+            const cxV = M(cxM);
+            skips.push([cxV - 3, cxV + 2]);
+            junctionCorners.push([cxV + dir[0] * 2, M(edgeZ) + dir[1] * 2]);
+          }
         }
       }
       return skips;
