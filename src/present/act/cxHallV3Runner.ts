@@ -1525,12 +1525,12 @@ export class CxHallV3Runner {
     if (t >= T_BREACH_IN && t < T_BREACH_OUT) {
       const u = smooth((t - T_BREACH_IN) / (T_BREACH_OUT - T_BREACH_IN));
       const base = V3(
-        this.standoffHero.x + lerp(1.55, 1.85, u),
+        this.standoffHero.x + lerp(1.50, 1.75, u),
         lerp(1.98, 2.38, u),
-        this.standoffHero.z + lerp(6.30, 5.80, u),
+        this.standoffHero.z + lerp(6.75, 6.45, u),
       );
-      const look = V3(L.cx + lerp(1.65, 1.45, u), lerp(2.15, 1.85, u), L.northWallZ + 1.5);
-      return { base, look, fov: 46 };
+      const look = V3(L.cx + lerp(2.35, 2.55, u), lerp(2.15, 1.85, u), L.northWallZ + 1.5);
+      return { base, look, fov: 47 };
     }
 
     // Shot 4 (13.50..13.633s): High-Contrast Silhouette Flash Cross-Over (distance ~11.1m < 14.5m depth cutoff!)
@@ -1541,10 +1541,10 @@ export class CxHallV3Runner {
       return { base, look, fov: 32 };
     }
 
-    // Shot 5 (13.633..15.50s) — CUT #2: Back-to-Back Silhouette Freeze against snowy Xudu breach (strictly inside hall, ZERO blade occlusion, ~17% margins!)
-    const postBase = V3(L.cx - 0.85, 1.44, L.Z0 + 17.3 * MAP_CELL);
-    const postLook = V3(L.cx + 0.55, 1.38, L.Z0 + 10.85 * MAP_CELL);
-    return { base: postBase, look: postLook, fov: 32.5 };
+    // Shot 5 (13.633..15.50s) — CUT #2: Back-to-Back Silhouette Freeze against snowy Xudu breach (strictly inside hall, ZERO blade occlusion, symmetric >= 11% margins!)
+    const postBase = V3(L.cx - 0.90, 1.44, L.Z0 + 17.75 * MAP_CELL);
+    const postLook = V3(L.cx + 0.05, 1.38, L.Z0 + 10.85 * MAP_CELL);
+    return { base: postBase, look: postLook, fov: 34.0 };
   }
 
   camPose(normal: CxHallCamPose): CxHallCamPose | null {
