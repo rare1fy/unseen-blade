@@ -806,6 +806,10 @@ export function createNaturalWaterBody(input: NaturalWaterBodyInput): NaturalWat
         vec3(0.44, 0.30, 0.22),
         duskBell * 0.70
       );
+      if (uColdTint > 0.5) {
+        // Snowy overcast winter sky stays cool pale slate-white instead of autumn sunset orange
+        skyHorizon = mix(uWaterSkyCol * vec3(0.76, 0.86, 0.96), uWaterSkyCol * vec3(0.92, 0.96, 1.00), smoothstep(0.25, 0.85, dayK));
+      }
       vec3 skyZenith = uWaterSkyCol * vec3(0.32, 0.42, 0.56);
       vec3 envSky = mix(skyHorizon, skyZenith, pow(max(rElev, 0.0001), 0.58)) * (0.82 + 0.28 * waveN01);
 
@@ -823,7 +827,9 @@ export function createNaturalWaterBody(input: NaturalWaterBodyInput): NaturalWat
         bridgeRefl = max(bridgeRefl, bm);
       }
       float bankReflMask = clamp(max(max(wallReflMask, bridgeRefl * 0.82), drainWallRefl), 0.0, 0.92);
-      vec3 bankReflCol = mix(vec3(0.008, 0.011, 0.015), vec3(0.026, 0.024, 0.020), duskBell);
+      vec3 bankReflCol = (uColdTint > 0.5)
+        ? vec3(0.008, 0.012, 0.017)
+        : mix(vec3(0.008, 0.011, 0.015), vec3(0.026, 0.024, 0.020), duskBell);
       vec3 reflCol = mix(envSky, bankReflCol, bankReflMask);
 
       float grazingLift = smoothstep(0.62, 0.16, ndv);
@@ -854,10 +860,36 @@ export function createNaturalWaterBody(input: NaturalWaterBodyInput): NaturalWat
         : (dayK < 0.65)
           ? vec3(0.92, 0.70, 0.42)
           : vec3(0.95, 0.92, 0.82);
+      if (uColdTint > 0.5) {
+        // Snowy overcast weather: cool ice-white glint, much sparser and weaker (virtually no sun sparkle!)
+        glintTint = vec3(0.76, 0.85, 0.94);
+        sheen *= 0.22;
+        sparkle *= smoothstep(0.66, 0.92, glintNoise * 0.58 + glintFine * 0.55) * 0.24;
+        pinpoint *= smoothstep(0.74, 0.95, glintFine) * 0.18;
+      }
       wCol += glintTint * (sheen * 0.45 + sparkle * 0.44 + pinpoint * 0.48);
-      // Warm lantern reflections dancing across wave slopes (vivid on night canals without exceeding glare cap!)
-      vec3 warmGlint = warmLight * (0.55 + 0.75 * waveN01 + 0.55 * pow(max(ndh, 0.0001), 28.0));
-      wCol += warmGlint;
+      // Warm lantern reflections: on snowy cold rivers, keep strictly localized near each lantern (distance-attenuated),
+      // while non-coldTint Batch 1 maps preserve exact original behavior!
+      if (uColdTint > 0.5) {
+        vec3 localLantern = vec3(0.0);
+        #if NUM_POINT_LIGHTS > 0
+          for (int i = 0; i < NUM_POINT_LIGHTS; i++) {
+            vec3 toL = pointLights[i].position + vViewPosition;
+            float lDist = length(toL);
+            float nearMask = exp(-lDist * lDist / 5.2) * smoothstep(4.2, 1.3, lDist);
+            if (nearMask > 0.002) {
+              vec3 lc = pointLights[i].color;
+              float warmAmt = clamp((lc.r - lc.b * 0.60) * 1.4, 0.0, 1.0);
+              float waveCatch = 0.35 + 0.55 * waveN01 + 0.22 * pow(max(ndh, 0.0001), 24.0);
+              localLantern += lc * (nearMask * warmAmt * waveCatch * 0.085);
+            }
+          }
+        #endif
+        wCol += min(localLantern, vec3(0.18, 0.11, 0.05));
+      } else {
+        vec3 warmGlint = warmLight * (0.55 + 0.75 * waveN01 + 0.55 * pow(max(ndh, 0.0001), 28.0));
+        wCol += warmGlint;
+      }
 
       // Culvert arch mouth darkening + inward flow pull foam (e.g. ly_canal south stone arch culvert!)
       float culvFoam = 0.0;
