@@ -29,7 +29,7 @@ import {
   sampleCineTrack,
   type CineTrack,
 } from './cineActing';
-import { fxChips, fxFlare, fxRing, fxSmoke, fxSparks } from '../fx/fx';
+import { fxChips, fxFlare, fxRing, fxSparks } from '../fx/fx';
 import { shake } from '../engine/clock';
 import { TUNE } from './tune';
 import { audio } from '../../audio/audio';
@@ -50,15 +50,15 @@ const T_QTE_PREP = 0.45;
 const T_FAKE1_START = 5.00;
 const T_FAKE1_END = 6.00;
 const T_BREACH_IN = 6.00;
-const T_BREACH_COLLAPSE = 6.18;
+const T_BREACH_COLLAPSE = 6.28;
 const T_BREACH_OUT = 9.80;
 const T_FAKE2_START = 10.00;
 const T_FAKE2_END = 11.00;
 const T_SILENCE_IN = 11.00;
 const T_QTE_RELEASE = 13.00;
 const T_FLASH_START = 13.50;
-const T_FLASH_WHITE_END = 13.567; // 2 frames pure white at 30fps
-const T_FLASH_END = 13.633;       // +2 frames high-contrast silhouette cross-over (total 4 frames <= 4f!)
+const T_FLASH_WHITE_END = 13.534; // 1–2 frames crisp pure white at 30fps
+const T_FLASH_END = 13.633;       // +2–3 frames black-bg white-silhouette cross-over (total <= 4f!)
 const T_SHEATHE_CLICK = 14.08;
 const T_ARMOR_BREAK = 14.32;
 const T_FREEZE_START = 14.50;
@@ -112,7 +112,7 @@ function measureMaxSeamErrCm(a: BattleActor, restDists: number[] | null): number
 
 // ------------------------------------------------------------------ Forward-Kinematic Pose Tracks (ZERO Arm IK!)
 
-/** Liu Bai: Poised sheathed 藏锋 stance (right hand resting on hilt at left hip, blade hidden in scabbard). */
+/** Liu Bai: Poised sheathed 藏锋 stance facing directly toward Cui Xuan (crisp side profile, net torso/head yaw <= 4°, blade hidden in scabbard). */
 const HERO_CANGFENG_TRACK: CineTrack = {
   keys: [
     {
@@ -120,7 +120,7 @@ const HERO_CANGFENG_TRACK: CineTrack = {
       pose: {
         ground: { hipDrop: 0.09, hipZ: 0.02, footLZ: 0.25, footRZ: -0.23, splayL: 0.11, splayR: -0.11 },
         rot: {
-          hips: [0.06, -0.24, 0], spine: [0.10, 0.34, 0], chest: [0.06, 0.28, 0], head: [0.02, -0.26, 0],
+          hips: [0.06, -0.06, 0], spine: [0.10, 0.08, 0], chest: [0.06, 0.04, 0], head: [-0.04, -0.06, 0],
           armR: [0.16, 0.28, -0.14], foreR: [-0.94, 0, 0],
           armL: [-0.08, 0.20, 0.14], foreL: [-0.58, 0, 0],
         },
@@ -132,7 +132,7 @@ const HERO_CANGFENG_TRACK: CineTrack = {
       pose: {
         ground: { hipDrop: 0.11, hipZ: 0.03, footLZ: 0.27, footRZ: -0.25, toeR: 0.10, splayL: 0.12, splayR: -0.12 },
         rot: {
-          hips: [0.07, -0.27, 0], spine: [0.12, 0.38, 0], chest: [0.08, 0.30, 0], head: [0.03, -0.30, 0],
+          hips: [0.07, -0.07, 0], spine: [0.12, 0.09, 0], chest: [0.08, 0.05, 0], head: [-0.04, -0.07, 0],
           armR: [0.18, 0.31, -0.12], foreR: [-1.00, 0, 0],
           armL: [-0.06, 0.22, 0.12], foreL: [-0.63, 0, 0],
         },
@@ -243,7 +243,7 @@ const HERO_POSTFLASH_SHEATHE_TRACK: CineTrack = {
   ],
 };
 
-/** Cui Xuan: Calm imperious standing silhouette (single-hand right Wen Clan blade lowered at side, left hand behind back/at waist). */
+/** Cui Xuan: Calm imperious standing silhouette facing directly at Liu Bai (single-hand right Wen Clan blade lowered at side). */
 const CUI_STAND_TRACK: CineTrack = {
   keys: [
     {
@@ -251,9 +251,9 @@ const CUI_STAND_TRACK: CineTrack = {
       pose: {
         ground: { hipDrop: 0.04, hipZ: 0, footLZ: 0.12, footRZ: -0.12, splayL: 0.08, splayR: -0.08 },
         rot: {
-          hips: [0.02, 0.10, 0], spine: [0.02, -0.08, 0], chest: [0.02, -0.06, 0], head: [-0.02, 0.06, 0],
-          armL: [0.22, -0.18, 0.14], foreL: [-0.46, 0, 0],
-          armR: [0.08, -0.10, -0.16], foreR: [-0.22, 0, 0],
+          hips: [0.02, 0.04, 0], spine: [0.02, -0.02, 0], chest: [0.02, -0.02, 0], head: [-0.02, 0.0, 0],
+          armL: [0.22, -0.14, 0.14], foreL: [-0.46, 0, 0],
+          armR: [0.08, -0.08, -0.16], foreR: [-0.22, 0, 0],
           weapon: [0.18, 0, 0],
         },
       },
@@ -261,7 +261,7 @@ const CUI_STAND_TRACK: CineTrack = {
   ],
 };
 
-/** Cui Xuan: Fakeout #1 (5.00..6.00s) — sharp forward feint step & torso coil as if about to lunge, then coldly freezes back! */
+/** Cui Xuan: Fakeout #1 (5.00..6.00s) — sharp forward feint step & torso coil facing Liu Bai, then coldly freezes back! */
 const CUI_FAKE1_STEP_TRACK: CineTrack = {
   keys: [
     {
@@ -269,9 +269,9 @@ const CUI_FAKE1_STEP_TRACK: CineTrack = {
       pose: {
         ground: { hipDrop: 0.04, hipZ: 0, footLZ: 0.12, footRZ: -0.12, splayL: 0.08, splayR: -0.08 },
         rot: {
-          hips: [0.02, 0.10, 0], spine: [0.02, -0.08, 0], chest: [0.02, -0.06, 0], head: [-0.02, 0.06, 0],
-          armL: [0.22, -0.18, 0.14], foreL: [-0.46, 0, 0],
-          armR: [0.08, -0.10, -0.16], foreR: [-0.22, 0, 0],
+          hips: [0.02, 0.04, 0], spine: [0.02, -0.02, 0], chest: [0.02, -0.02, 0], head: [-0.02, 0.0, 0],
+          armL: [0.22, -0.14, 0.14], foreL: [-0.46, 0, 0],
+          armR: [0.08, -0.08, -0.16], foreR: [-0.22, 0, 0],
           weapon: [0.18, 0, 0],
         },
       },
@@ -281,9 +281,9 @@ const CUI_FAKE1_STEP_TRACK: CineTrack = {
       pose: {
         ground: { hipDrop: 0.16, hipZ: 0.08, footLZ: 0.34, footRZ: -0.28, toeR: 0.18, splayL: 0.14, splayR: -0.14 },
         rot: {
-          hips: [0.12, 0.26, 0], spine: [0.22, -0.18, 0], chest: [0.16, -0.16, 0], head: [-0.18, 0.16, 0],
+          hips: [0.12, 0.12, 0], spine: [0.22, -0.06, 0], chest: [0.16, -0.06, 0], head: [-0.18, 0.04, 0],
           armL: [-0.24, -0.12, 0.26], foreL: [-0.62, 0, 0],
-          armR: [0.46, -0.22, -0.28], foreR: [-0.48, 0, 0],
+          armR: [0.46, -0.16, -0.28], foreR: [-0.48, 0, 0],
           weapon: [0.36, 0, 0],
         },
       },
@@ -293,9 +293,9 @@ const CUI_FAKE1_STEP_TRACK: CineTrack = {
       pose: {
         ground: { hipDrop: 0.14, hipZ: 0.06, footLZ: 0.30, footRZ: -0.24, toeR: 0.12, splayL: 0.12, splayR: -0.12 },
         rot: {
-          hips: [0.10, 0.22, 0], spine: [0.18, -0.16, 0], chest: [0.12, -0.14, 0], head: [-0.14, 0.12, 0],
-          armL: [-0.18, -0.14, 0.22], foreL: [-0.56, 0, 0],
-          armR: [0.38, -0.18, -0.24], foreR: [-0.40, 0, 0],
+          hips: [0.10, 0.10, 0], spine: [0.18, -0.05, 0], chest: [0.12, -0.05, 0], head: [-0.14, 0.04, 0],
+          armL: [-0.18, -0.12, 0.22], foreL: [-0.56, 0, 0],
+          armR: [0.38, -0.14, -0.24], foreR: [-0.40, 0, 0],
           weapon: [0.30, 0, 0],
         },
       },
@@ -305,9 +305,9 @@ const CUI_FAKE1_STEP_TRACK: CineTrack = {
       pose: {
         ground: { hipDrop: 0.04, hipZ: 0, footLZ: 0.12, footRZ: -0.12, splayL: 0.08, splayR: -0.08 },
         rot: {
-          hips: [0.02, 0.10, 0], spine: [0.02, -0.08, 0], chest: [0.02, -0.06, 0], head: [-0.02, 0.06, 0],
-          armL: [0.22, -0.18, 0.14], foreL: [-0.46, 0, 0],
-          armR: [0.08, -0.10, -0.16], foreR: [-0.22, 0, 0],
+          hips: [0.02, 0.04, 0], spine: [0.02, -0.02, 0], chest: [0.02, -0.02, 0], head: [-0.02, 0.0, 0],
+          armL: [0.22, -0.14, 0.14], foreL: [-0.46, 0, 0],
+          armR: [0.08, -0.08, -0.16], foreR: [-0.22, 0, 0],
           weapon: [0.18, 0, 0],
         },
       },
@@ -315,7 +315,7 @@ const CUI_FAKE1_STEP_TRACK: CineTrack = {
   ],
 };
 
-/** Cui Xuan: Fakeout #2 (10.00..11.00s) — raises his right-hand blade halfway cleanly (big silhouette), pauses, lowers it back! */
+/** Cui Xuan: Fakeout #2 (10.00..11.00s) — raises his right-hand blade halfway cleanly while facing Liu Bai, pauses, lowers it back! */
 const CUI_FAKE2_RAISE_TRACK: CineTrack = {
   keys: [
     {
@@ -323,9 +323,9 @@ const CUI_FAKE2_RAISE_TRACK: CineTrack = {
       pose: {
         ground: { hipDrop: 0.04, hipZ: 0, footLZ: 0.12, footRZ: -0.12, splayL: 0.08, splayR: -0.08 },
         rot: {
-          hips: [0.02, 0.10, 0], spine: [0.02, -0.08, 0], chest: [0.02, -0.06, 0], head: [-0.02, 0.06, 0],
-          armL: [0.22, -0.18, 0.14], foreL: [-0.46, 0, 0],
-          armR: [0.08, -0.10, -0.16], foreR: [-0.22, 0, 0],
+          hips: [0.02, 0.04, 0], spine: [0.02, -0.02, 0], chest: [0.02, -0.02, 0], head: [-0.02, 0.0, 0],
+          armL: [0.22, -0.14, 0.14], foreL: [-0.46, 0, 0],
+          armR: [0.08, -0.08, -0.16], foreR: [-0.22, 0, 0],
           weapon: [0.18, 0, 0],
         },
       },
@@ -335,9 +335,9 @@ const CUI_FAKE2_RAISE_TRACK: CineTrack = {
       pose: {
         ground: { hipDrop: 0.08, hipZ: -0.02, footLZ: 0.18, footRZ: -0.18, splayL: 0.10, splayR: -0.10 },
         rot: {
-          hips: [0.04, 0.24, 0], spine: [-0.06, 0.18, 0], chest: [-0.06, 0.14, 0], head: [0.04, -0.18, 0],
-          armL: [-0.22, 0.16, 0.24], foreL: [-0.52, 0, 0],
-          armR: [-1.42, -0.18, -0.24], foreR: [-0.36, 0, 0],
+          hips: [0.04, 0.08, 0], spine: [-0.06, 0.04, 0], chest: [-0.06, 0.02, 0], head: [0.04, -0.10, 0],
+          armL: [-0.22, 0.12, 0.24], foreL: [-0.52, 0, 0],
+          armR: [-1.42, -0.14, -0.24], foreR: [-0.36, 0, 0],
           weapon: [-0.42, 0, 0],
         },
       },
@@ -347,9 +347,9 @@ const CUI_FAKE2_RAISE_TRACK: CineTrack = {
       pose: {
         ground: { hipDrop: 0.08, hipZ: -0.02, footLZ: 0.18, footRZ: -0.18, splayL: 0.10, splayR: -0.10 },
         rot: {
-          hips: [0.04, 0.22, 0], spine: [-0.04, 0.16, 0], chest: [-0.05, 0.12, 0], head: [0.04, -0.16, 0],
-          armL: [-0.18, 0.12, 0.22], foreL: [-0.50, 0, 0],
-          armR: [-1.36, -0.16, -0.22], foreR: [-0.34, 0, 0],
+          hips: [0.04, 0.07, 0], spine: [-0.04, 0.03, 0], chest: [-0.05, 0.02, 0], head: [0.04, -0.09, 0],
+          armL: [-0.18, 0.10, 0.22], foreL: [-0.50, 0, 0],
+          armR: [-1.36, -0.12, -0.22], foreR: [-0.34, 0, 0],
           weapon: [-0.38, 0, 0],
         },
       },
@@ -359,9 +359,9 @@ const CUI_FAKE2_RAISE_TRACK: CineTrack = {
       pose: {
         ground: { hipDrop: 0.04, hipZ: 0, footLZ: 0.12, footRZ: -0.12, splayL: 0.08, splayR: -0.08 },
         rot: {
-          hips: [0.02, 0.10, 0], spine: [0.02, -0.08, 0], chest: [0.02, -0.06, 0], head: [-0.02, 0.06, 0],
-          armL: [0.22, -0.18, 0.14], foreL: [-0.46, 0, 0],
-          armR: [0.08, -0.10, -0.16], foreR: [-0.22, 0, 0],
+          hips: [0.02, 0.04, 0], spine: [0.02, -0.02, 0], chest: [0.02, -0.02, 0], head: [-0.02, 0.0, 0],
+          armL: [0.22, -0.14, 0.14], foreL: [-0.46, 0, 0],
+          armR: [0.08, -0.08, -0.16], foreR: [-0.22, 0, 0],
           weapon: [0.18, 0, 0],
         },
       },
@@ -429,16 +429,16 @@ const CUI_BROKEN_KNEEL_TRACK: CineTrack = {
       },
     },
     {
-      t: 1.0, // Heavy grounded drop onto ONE KNEE (right knee planted on floorboards, left foot flat, head bowed — 破防定格!)
+      t: 1.0, // Heavy grounded drop onto ONE KNEE: hips <= 0.45m (world ~0.426m), right knee planted on floorboards (<= 3cm), left foot flat, blade planted tip-down into floor, head bowed!
       pose: {
-        hipOff: [0, -0.44, 0.02],
+        hipOff: [0, -0.345, 0.02],
         rot: {
-          hips: [0.08, 0.08, 0], spine: [0.22, -0.06, 0.04], chest: [0.18, -0.04, 0.04], head: [0.26, 0.04, -0.04],
-          legL: [-1.32, 0, 0.14], shinL: [1.32, 0, 0], footL: [0.02, 0, 0],
-          legR: [0.14, 0, -0.10], shinR: [1.62, 0, 0], footR: [0.54, 0, 0],
-          armL: [-0.28, 0.24, 0.22], foreL: [-0.82, 0, 0],
-          armR: [0.36, -0.10, -0.22], foreR: [-0.28, 0, 0],
-          weapon: [0.72, 0, 0],
+          hips: [0.08, 0.06, 0], spine: [0.28, -0.04, 0.03], chest: [0.24, -0.02, 0.03], neck: [0.16, 0, 0], head: [0.38, 0.02, -0.03],
+          legL: [-1.52, 0, 0.14], shinL: [1.48, 0, 0], footL: [-0.04, 0, 0],
+          legR: [0.06, 0, -0.06], shinR: [1.46, 0, 0], footR: [0.46, 0, 0],
+          armL: [-0.52, 0.14, 0.12], foreL: [-0.62, 0, 0],
+          armR: [-0.55, -0.08, -0.14], foreR: [-0.22, 0, 0],
+          weapon: [1.80, 0, 0],
         },
       },
     },
@@ -506,7 +506,14 @@ export class CxHallV3Runner {
   private lastLanternLight: THREE.PointLight | null = null;
   private crossSlashGroup: THREE.Group | null = null;
   private cleavedSnowIM: THREE.InstancedMesh | null = null;
-  private cleavedSnowData: Array<{ x: number; y: number; z: number; side: number; vx: number; vy: number; s: number }> = [];
+  private cleavedSnowMat: THREE.MeshBasicMaterial | null = null;
+  private cleavedSnowData: Array<{ x: number; y: number; z: number; side: number; vx: number; vy: number; sx: number; sy: number; sz: number; isCutHalf: boolean }> = [];
+  private silSavedMats: Array<
+    | { kind: 'emissive'; mat: THREE.MeshLambertMaterial | THREE.MeshToonMaterial | THREE.MeshStandardMaterial | THREE.MeshPhongMaterial; r: number; g: number; b: number; i: number }
+    | { kind: 'uEmissive'; col: THREE.Color; r: number; g: number; b: number }
+    | { kind: 'basic'; mat: THREE.MeshBasicMaterial; r: number; g: number; b: number }
+  > = [];
+  private silActive = false;
   private fgSnowIM: THREE.InstancedMesh | null = null;
   private fgSnowData: Array<{ rx: number; ry: number; rz: number; vx: number; vy: number; s: number }> = [];
   private readonly tmpMat = new THREE.Matrix4();
@@ -668,35 +675,24 @@ export class CxHallV3Runner {
   }
 
   private buildCrossSlashAndSnow() {
-    // 1) Tapered stepped voxel horizontal slash beam (blazing HDR white-gold core + vermilion edge, fog:false so post.ts uImpact > 1.5 lights it up!)
+    // 1) Single razor-thin pure-white horizontal voxel slash (ZERO red! HDR white 3.6 pops crisply in black-bg uImpact >= 2.5!)
     const sg = new THREE.Group();
     sg.name = 'cxV3CrossSlash';
-    const coreMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.8, 3.3, 2.1), toneMapped: false, fog: false });
-    const edgeMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.5, 0.44, 0.20), toneMapped: false, fog: false });
+    const whiteMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.6, 3.6, 3.6), toneMapped: false, fog: false });
     const segs: ReadonlyArray<readonly [number, number, number, number]> = [
-      [-6.8,  0.14, 2.8, 0.08],
-      [-4.2,  0.09, 2.6, 0.14],
-      [-1.6,  0.04, 2.8, 0.22],
-      [ 1.0, -0.02, 2.8, 0.24],
-      [ 3.6, -0.08, 2.6, 0.16],
-      [ 6.2, -0.14, 2.8, 0.09],
+      [-7.4,  0.03, 2.8, 0.030],
+      [-4.6,  0.02, 2.8, 0.048],
+      [-1.8,  0.01, 2.8, 0.068],
+      [ 1.0, -0.01, 2.8, 0.070],
+      [ 3.8, -0.02, 2.8, 0.050],
+      [ 6.6, -0.03, 2.8, 0.030],
     ];
     for (const [sx, sy, sw, sh] of segs) {
-      const em = new THREE.Mesh(new THREE.BoxGeometry(sw, sh + 0.10, 0.12), edgeMat);
-      em.position.set(sx, sy, 0.18);
-      em.frustumCulled = false;
-      const cm = new THREE.Mesh(new THREE.BoxGeometry(sw, sh * 0.56, 0.14), coreMat);
-      cm.position.set(sx, sy, 0.24);
-      cm.frustumCulled = false;
-      sg.add(em, cm);
+      const m = new THREE.Mesh(new THREE.BoxGeometry(sw, sh, 0.10), whiteMat);
+      m.position.set(sx, sy, 0.22);
+      m.frustumCulled = false;
+      sg.add(m);
     }
-    const echo1 = new THREE.Mesh(new THREE.BoxGeometry(11.5, 0.048, 0.10), edgeMat);
-    echo1.position.set(-0.5, 0.34, 0.22);
-    echo1.rotation.z = -0.025;
-    const echo2 = new THREE.Mesh(new THREE.BoxGeometry(10.5, 0.048, 0.10), edgeMat);
-    echo2.position.set(0.6, -0.32, 0.22);
-    echo2.rotation.z = -0.025;
-    sg.add(echo1, echo2);
     sg.position.copy(this.standoffMid).setY(1.26);
     sg.rotation.y = Math.atan2(-this.axisDir.z, this.axisDir.x);
     sg.visible = false;
@@ -704,11 +700,15 @@ export class CxHallV3Runner {
     this.fxGroup.add(sg);
     this.crossSlashGroup = sg;
 
-    // 2) Delicate Cleaved Snow Curtain (140 fine winter snowflakes parted cleanly above & below the slash plane!)
-    const flakeGeo = new THREE.BoxGeometry(0.045, 0.045, 0.045);
-    const flakeMat = new THREE.MeshBasicMaterial({ color: 0xeef6ff, toneMapped: false, transparent: true, opacity: 0.86, depthWrite: false });
-    const count = 140;
-    const cim = new THREE.InstancedMesh(flakeGeo, flakeMat, count);
+    // 2) Cleaved Snowflakes: 46 matched pairs of cleanly halved voxel flakes along the horizontal slash path (top half + bottom half!)
+    //    plus 48 intact square flakes scattered higher/lower so the clean horizontal cleave reads IMMEDIATELY on the black flash frame!
+    const flakeGeo = new THREE.BoxGeometry(1, 1, 1);
+    const flakeMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 2.6, 2.6), toneMapped: false, fog: false });
+    this.cleavedSnowMat = flakeMat;
+    const cutPairs = 46;
+    const intactCount = 48;
+    const totalCount = cutPairs * 2 + intactCount;
+    const cim = new THREE.InstancedMesh(flakeGeo, flakeMat, totalCount);
     cim.frustumCulled = false;
     cim.visible = false;
     cim.userData.noBatch = true;
@@ -716,21 +716,50 @@ export class CxHallV3Runner {
     this.fxGroup.add(cim);
     this.cleavedSnowIM = cim;
     this.cleavedSnowData = [];
-    for (let i = 0; i < count; i++) {
-      const along = ((i / (count - 1)) - 0.5) * 14.8 + ((i * 37) % 11 - 5) * 0.09;
-      const side = i % 2 === 0 ? 1 : -1;
-      const offY = side * (0.14 + ((i * 19) % 17) * 0.11);
-      const offZ = (((i * 23) % 11) - 5) * 0.38;
+    // Matched top/bottom cut half-flakes straddling the exact slash line (y = 1.26m)
+    for (let i = 0; i < cutPairs; i++) {
+      const along = ((i / (cutPairs - 1)) - 0.5) * 14.4 + ((i * 37) % 9 - 4) * 0.06;
+      const offZ = (((i * 23) % 7) - 3) * 0.26;
       const wx = this.standoffMid.x + this.axisDir.x * along + this.camSouthDir.x * offZ;
       const wz = this.standoffMid.z + this.axisDir.z * along + this.camSouthDir.z * offZ;
+      const w = 0.095 + ((i * 17) % 5) * 0.014;
+      const halfH = w * 0.42; // flat crisp rectangular half-flake!
+      const shear = ((i % 3) - 1) * 0.04;
+      for (const side of [1, -1] as const) {
+        this.cleavedSnowData.push({
+          x: wx + this.axisDir.x * (side * shear),
+          y: 1.26 + side * (0.075 + ((i * 13) % 5) * 0.018),
+          z: wz,
+          side,
+          vx: this.axisDir.x * (side * 0.42 + 0.35),
+          vy: side * (1.15 + ((i * 11) % 7) * 0.14),
+          sx: w,
+          sy: halfH,
+          sz: halfH,
+          isCutHalf: true,
+        });
+      }
+    }
+    // Intact square snowflakes drifting higher & lower away from the blade path
+    for (let i = 0; i < intactCount; i++) {
+      const along = (((i * 41) % 97) / 97 - 0.5) * 15.2;
+      const side = i % 2 === 0 ? 1 : -1;
+      const offY = side * (0.68 + (((i * 29) % 23) / 23) * 2.15);
+      const offZ = (((i * 19) % 11) - 5) * 0.36;
+      const wx = this.standoffMid.x + this.axisDir.x * along + this.camSouthDir.x * offZ;
+      const wz = this.standoffMid.z + this.axisDir.z * along + this.camSouthDir.z * offZ;
+      const s = 0.068 + ((i * 7) % 4) * 0.014;
       this.cleavedSnowData.push({
         x: wx,
-        y: 1.26 + offY,
+        y: Math.max(0.22, 1.26 + offY),
         z: wz,
         side,
-        vx: (i % 3 - 1) * 0.50 + this.axisDir.x * 1.0,
-        vy: side * (1.28 + ((i * 13) % 7) * 0.18),
-        s: 0.65 + ((i * 17) % 5) * 0.16,
+        vx: (i % 3 - 1) * 0.28 + this.axisDir.x * 0.55,
+        vy: side * 0.32 - 0.18,
+        sx: s,
+        sy: s,
+        sz: s,
+        isCutHalf: false,
       });
     }
 
@@ -825,6 +854,74 @@ export class CxHallV3Runner {
     }
   }
 
+  private resetRobeBonePositions(a: BattleActor | null | undefined) {
+    if (!a) return;
+    const b = a.bones;
+    for (const k of ['robe1', 'robe2', 'robe3'] as const) {
+      const bn = b[k];
+      if (bn?.rest) {
+        bn.position.copy(bn.rest.p);
+        bn.rotation.set(bn.rest.r.x, bn.rest.r.y, bn.rest.r.z);
+      }
+    }
+  }
+
+  /** Toggle crisp pure-white emissive silhouette override on Hero & Boss (all MeshToon/Lambert/Basic + actorFace ShaderMaterial!) strictly during the 2-3 black-backdrop flash frames! */
+  private setWhiteSilhouetteOverride(on: boolean) {
+    if (on === this.silActive) return;
+    if (!on) {
+      for (const rec of this.silSavedMats) {
+        if (rec.kind === 'emissive') {
+          rec.mat.emissive.setRGB(rec.r, rec.g, rec.b);
+          rec.mat.emissiveIntensity = rec.i;
+        } else if (rec.kind === 'uEmissive') {
+          rec.col.setRGB(rec.r, rec.g, rec.b);
+        } else {
+          rec.mat.color.setRGB(rec.r, rec.g, rec.b);
+        }
+      }
+      this.silSavedMats.length = 0;
+      this.silActive = false;
+      return;
+    }
+    this.silSavedMats.length = 0;
+    const seen = new Set<THREE.Material>();
+    const collect = (root?: THREE.Object3D | null) => {
+      if (!root) return;
+      root.traverse(o => {
+        if (!(o instanceof THREE.Mesh)) return;
+        const mats = Array.isArray(o.material) ? o.material : [o.material];
+        for (const m of mats) {
+          if (!m || seen.has(m)) continue;
+          seen.add(m);
+          if (m instanceof THREE.ShaderMaterial && m.uniforms?.uEmissive?.value instanceof THREE.Color) {
+            const c = m.uniforms.uEmissive.value as THREE.Color;
+            this.silSavedMats.push({ kind: 'uEmissive', col: c, r: c.r, g: c.g, b: c.b });
+            c.setRGB(2.8, 2.8, 2.8);
+          } else if ('emissive' in m && (m as THREE.MeshToonMaterial).emissive instanceof THREE.Color) {
+            const lm = m as THREE.MeshToonMaterial;
+            this.silSavedMats.push({
+              kind: 'emissive',
+              mat: lm,
+              r: lm.emissive.r,
+              g: lm.emissive.g,
+              b: lm.emissive.b,
+              i: lm.emissiveIntensity ?? 1,
+            });
+            lm.emissive.setRGB(2.8, 2.8, 2.8);
+            lm.emissiveIntensity = 1.0;
+          } else if (m instanceof THREE.MeshBasicMaterial) {
+            this.silSavedMats.push({ kind: 'basic', mat: m, r: m.color.r, g: m.color.g, b: m.color.b });
+            m.color.setRGB(2.8, 2.8, 2.8);
+          }
+        }
+      });
+    };
+    collect(this.host.heroActor?.()?.root);
+    collect(this.host.bossActor?.()?.root);
+    this.silActive = true;
+  }
+
   setQteMode(mode: SetpieceQteMode) {
     this.qteMode = mode;
     this.qte?.setDebugMode(mode);
@@ -848,7 +945,9 @@ export class CxHallV3Runner {
     this.freezeT = t;
     if (t !== null && this.active) {
       this.shiftT = Math.max(0, Math.min(CX_SHIFT_DUR - 0.02, t));
-      if (this.shiftT >= T_BREACH_COLLAPSE && !this.breachFired) {
+      if (this.shiftT < T_BREACH_COLLAPSE) {
+        this.breachFired = false;
+      } else if (!this.breachFired) {
         this.breachFired = true;
         this.host.onTriggerBreach();
       }
@@ -903,6 +1002,7 @@ export class CxHallV3Runner {
     this.fxGroup.visible = true;
 
     this.host.onShiftStart?.();
+    GRADE.setpieceHdr = true;
     this.host.setHeroInv(28);
     this.host.placeHeroSafe(this.standoffHero.x, this.standoffHero.z);
     this.host.setBossPos?.(this.standoffBoss.x, 0, this.standoffBoss.z, Math.PI);
@@ -1024,6 +1124,9 @@ export class CxHallV3Runner {
     CINE_LENS.reset();
     GRADE.flash = 0;
     GRADE.impact = 0;
+    GRADE.setpieceHdr = false;
+    this.setWhiteSilhouetteOverride(false);
+    this.resetRobeBonePositions(this.host.bossActor?.());
     this.restoreHeroBladeAndScabbard();
     this.host.setHeroScriptPose?.(null);
     this.heroCtrl.reset();
@@ -1175,44 +1278,47 @@ export class CxHallV3Runner {
   }
 
   private applyVisualsAt(t: number, dt: number, instant: boolean) {
-    // 1) Camera cut detection (strictly 2 editorial cut groups: Breach OTS 6.0..9.8 & Flash Cross 13.5..13.633 -> Post-Cross!)
+    // 1) Camera cut detection (Breach OTS 6.0..9.8, Tight Silence two-shot 11.0..13.5, Flash Cross 13.5..13.633 -> Post-Cross!)
     const shotId =
       t < T_BREACH_IN ? 0 :
       t < T_BREACH_OUT ? 1 :
-      t < T_FLASH_START ? 2 :
-      t < T_FLASH_END ? 3 : 4;
+      t < T_SILENCE_IN ? 2 :
+      t < T_FLASH_START ? 3 :
+      t < T_FLASH_END ? 4 : 5;
     if (this.lastCamShot !== -1 && shotId !== this.lastCamShot) {
       this.cameraCutPending = true;
       this.cutCount++;
     }
     this.lastCamShot = shotId;
 
-    // 2) Lighting shift: Warm candlelight (0..6.0s) -> Cold/Warm half-and-half split (6.0..10.0s) -> Cold moonlit silence (10.0..13.5s) -> P2 half-and-half!
+    // 2) Causal lighting shift: Warm candlelight while wall intact (<6.72s) -> Cold moonlight sweeps in as wall falls (6.72..8.60s) -> Cold moonlit silence -> P2 half-and-half!
     let warmScale = 1.0;
     let coldScale = 0.0;
-    if (t < T_BREACH_COLLAPSE) {
+    if (t < T_BREACH_COLLAPSE + 0.44) {
       const lean = t < 1.5 ? 0.92 + 0.08 * Math.sin(t * 14) : 1.0;
       warmScale = 1.15 * lean;
       coldScale = 0.0;
     } else if (t < T_BREACH_OUT) {
-      const u = smooth((t - T_BREACH_COLLAPSE) / (T_BREACH_OUT - T_BREACH_COLLAPSE));
+      const u = smooth((t - (T_BREACH_COLLAPSE + 0.44)) / (T_BREACH_OUT - (T_BREACH_COLLAPSE + 0.44)));
       warmScale = lerp(1.15, 0.48, u);
-      coldScale = lerp(0.0, 1.05, u);
+      coldScale = lerp(0.0, 1.08, u);
     } else if (t < T_QTE_RELEASE) {
       warmScale = 0.36;
-      coldScale = 1.08;
+      coldScale = 1.12;
     } else if (t < T_FREEZE_END) {
       warmScale = 0.25;
-      coldScale = 1.15;
+      coldScale = 1.18;
     } else {
       const u = smooth((t - T_FREEZE_END) / (CX_SHIFT_DUR - T_FREEZE_END));
       warmScale = lerp(0.25, 1.0, u);
-      coldScale = lerp(1.15, 1.0, u);
+      coldScale = lerp(1.18, 1.0, u);
     }
     this.host.onSetLightingMix(warmScale, coldScale);
 
+    const inBlackSil = t >= T_FLASH_WHITE_END && t < T_FLASH_END;
+
     // 3) Bronze lamp flames: lean together in unison at 0..1.5s, extinguish row-by-row at 6.4..8.9s, last lantern sways at 10..11s & snuffs at 13.00s!
-    const draftLean = t < 1.5 ? smooth(t / 0.45) * (0.48 + 0.10 * Math.sin(t * 15)) : (t >= T_BREACH_COLLAPSE ? 0.62 : 0.14);
+    const draftLean = t < 1.5 ? smooth(t / 0.45) * (0.48 + 0.10 * Math.sin(t * 15)) : (t >= T_BREACH_COLLAPSE + 0.35 ? 0.62 : 0.14);
     for (let i = 0; i < this.flames.length; i++) {
       const f = this.flames[i];
       if (t >= f.outAt) {
@@ -1220,19 +1326,20 @@ export class CxHallV3Runner {
           f.extinguished = true;
           f.group.visible = false;
           if (f.isLast && this.lastLanternLight) this.lastLanternLight.intensity = 0;
-          fxSmoke(f.basePos.clone().add(V3(0, 0.2, 0)), 0xb0c0d4, 4, { r: 0.22, spd: 0.8, up: 1.2, s: 0.28, life: 0.9 });
+          // Crisp tiny voxel ash/ember flecks (ZERO smooth smoke quads!)
+          fxChips(f.basePos.clone().add(V3(0, 0.24, 0)), [0x4c525e, 0x767e8c, 0xffaa44], 5, { speed: 1.2, up: 2.2, size: 0.05 });
         }
         continue;
       }
       f.extinguished = false;
-      f.group.visible = true;
+      f.group.visible = !inBlackSil;
       const flick = 0.88 + 0.18 * Math.sin(t * 19 + i * 2.1);
       f.flame.scale.set(1, flick, 1);
       f.core.scale.set(1, 0.9 + 0.14 * Math.cos(t * 23 + i), 1);
       f.group.rotation.z = draftLean + 0.08 * Math.sin(t * 13 + i);
       if (f.isLast && this.lastLanternLight) {
         const dying = t >= T_SILENCE_IN ? 1 - 0.45 * smooth((t - T_SILENCE_IN) / (T_QTE_RELEASE - T_SILENCE_IN)) : 1;
-        this.lastLanternLight.intensity = 5.2 * dying * (0.85 + 0.25 * Math.sin(t * 16));
+        this.lastLanternLight.intensity = inBlackSil ? 0 : 5.2 * dying * (0.85 + 0.25 * Math.sin(t * 16));
       }
     }
     if (this.lastLanternPivot) {
@@ -1245,43 +1352,60 @@ export class CxHallV3Runner {
       this.lastLanternPivot.rotation.x = 0.08 * Math.cos(t * 3.1) * (t >= T_BREACH_COLLAPSE ? 1 : 0.2);
     }
 
-    // 4) High-contrast Flash-Cross post-processing (strictly 2f pure white + 2f ink-black silhouette!)
+    // 4) High-contrast Flash-Cross post-processing:
+    //    13.500..13.534s: crisp pure white flash (ZERO top-left grey blob!)
+    //    13.534..13.633s: pitch-black snow night + pure white fighter silhouettes + single thin white slash + halved snowflakes (GRADE.impact = 3.0, ZERO red!)
     if (t >= T_FLASH_START && t < T_FLASH_WHITE_END) {
       GRADE.flashCol.setHex(0xffffff);
       GRADE.flash = 1.0;
       GRADE.impact = 0;
-    } else if (t >= T_FLASH_WHITE_END && t < T_FLASH_END) {
+      this.setWhiteSilhouetteOverride(false);
+    } else if (inBlackSil) {
       GRADE.flash = 0;
-      GRADE.impact = 2.0;
+      GRADE.impact = 3.0;
+      this.setWhiteSilhouetteOverride(true);
     } else {
       GRADE.flash = 0;
       GRADE.impact = 0;
+      this.setWhiteSilhouetteOverride(false);
     }
 
-    // 5) Horizontal Cross Slash & Cleaved Snow Curtain (雪片被刀风切开一道!)
+    // 5) Single Thin White Cross Slash & Cleanly Halved Snowflakes (雪片被细白刀光齐齐切成两半!)
     if (this.crossSlashGroup) {
-      const showSlash = t >= T_FLASH_WHITE_END && t < 14.12;
+      const showSlash = t >= T_FLASH_WHITE_END && t < 14.08;
       this.crossSlashGroup.visible = showSlash;
       if (showSlash) {
         const age = t - T_FLASH_WHITE_END;
-        const fade = t < T_FLASH_END ? 1.0 : Math.max(0.05, 1 - (age / 0.55));
-        this.crossSlashGroup.scale.set(1, Math.max(0.12, fade), 1);
+        const fade = inBlackSil ? 1.0 : Math.max(0.08, 1 - (age / 0.52));
+        this.crossSlashGroup.scale.set(1, Math.max(0.18, fade), 1);
       }
     }
     if (this.cleavedSnowIM) {
-      const showCleaved = t >= T_FLASH_END && t < CX_SHIFT_DUR;
+      const showCleaved = t >= T_FLASH_WHITE_END && t < CX_SHIFT_DUR;
       this.cleavedSnowIM.visible = showCleaved;
       if (showCleaved) {
-        const age = Math.min(1.6, Math.max(0, t - T_FLASH_END));
-        // Ease fast right after the flash then hover slowly during the 1.0s Freeze Hold!
-        const splitU = age < 0.85 ? smooth(age / 0.85) : 1.0 + (age - 0.85) * 0.08;
+        if (this.cleavedSnowMat) {
+          // HDR bright white during pitch-black flash frame so every sliced half-flake pops crisply; natural snow white after!
+          if (inBlackSil) this.cleavedSnowMat.color.setRGB(2.6, 2.6, 2.6);
+          else this.cleavedSnowMat.color.setHex(0xeef6ff);
+        }
+        const age = Math.min(1.6, Math.max(0, t - T_FLASH_WHITE_END));
+        // On the flash frame itself (age ~0.04..0.10s), cut halves sit cleanly parted by a razor gap right along the white slash!
+        const splitU = inBlackSil
+          ? 0.08 + age * 0.95
+          : (age < 0.85 ? smooth(age / 0.85) : 1.0 + (age - 0.85) * 0.08);
         for (let i = 0; i < this.cleavedSnowData.length; i++) {
           const d = this.cleavedSnowData[i];
-          const py = Math.max(0.12, d.y + d.vy * splitU * 0.62);
-          const px = d.x + d.vx * splitU * 0.35;
+          const py = Math.max(0.14, d.y + d.vy * splitU * (d.isCutHalf ? 0.52 : 0.35));
+          const px = d.x + d.vx * splitU * (d.isCutHalf ? 0.30 : 0.25);
           this.tmpPos.set(px, py, d.z);
-          this.tmpQuat.setFromEuler(new THREE.Euler(age * 1.2 + i, age * 0.9, i * 0.4));
-          this.tmpScale.setScalar(d.s);
+          if (d.isCutHalf && inBlackSil) {
+            // Keep cut halves horizontally aligned on the flash frame so the clean horizontal slice reads unmistakably!
+            this.tmpQuat.setFromEuler(new THREE.Euler(0, 0, d.side * 0.04));
+          } else {
+            this.tmpQuat.setFromEuler(new THREE.Euler(age * 1.1 + i * 0.3, age * 0.8, d.side * age * 0.6));
+          }
+          this.tmpScale.set(d.sx, d.sy, d.sz);
           this.tmpMat.compose(this.tmpPos, this.tmpQuat, this.tmpScale);
           this.cleavedSnowIM.setMatrixAt(i, this.tmpMat);
         }
@@ -1299,13 +1423,16 @@ export class CxHallV3Runner {
     this.lastCamFov = camNow.fov;
 
     if (this.fgSnowIM) {
-      const snowOn = t >= T_BREACH_COLLAPSE && !(t >= T_FLASH_START && t < T_FLASH_END);
+      // Causal snow inflow: foreground snow only starts pouring in AFTER the north wall opens (7.05s)!
+      const snowOn = t >= T_BREACH_COLLAPSE + 0.78 && !(t >= T_FLASH_START && t < T_FLASH_END);
       this.fgSnowIM.visible = snowOn;
       if (snowOn) {
+        const snowFade = smooth((t - (T_BREACH_COLLAPSE + 0.78)) / 1.10);
+        const fgMat = this.fgSnowIM.material as THREE.MeshBasicMaterial;
+        fgMat.opacity = 0.64 * snowFade;
         const fwd = camNow.look.clone().sub(camNow.base).normalize();
         const right = fwd.clone().cross(V3(0, 1, 0)).normalize();
         const up = right.clone().cross(fwd).normalize();
-        // Slow foreground drift subtly during the 1.0s freeze hold while keeping flakes visibly alive!
         const tSnow = t >= T_FREEZE_START && t <= T_FREEZE_END
           ? T_FREEZE_START + (t - T_FREEZE_START) * 0.35
           : t;
@@ -1419,10 +1546,14 @@ export class CxHallV3Runner {
       if (t < T_FLASH_START || t >= T_FLASH_END) {
         applyBreathOverlay(this.heroWork, t, { period: 3.6, amp: 0.45, sway: 0 });
       }
-      this.heroCtrl.apply(ha, clipId, this.heroWork, dt, {
+      // CRITICAL: pass monotonic simulation time `t` (NOT `dt`!) + explicit `instant` so CineActorController cross-fades cleanly and never freezes in pre-setpiece yaw!
+      this.heroCtrl.apply(ha, clipId, this.heroWork, t, {
         blendDur: instant ? 0 : blendDur,
+        instant,
         clothEnv: { wind: heroWind, updraft: 0.08, gustAmp: 0.34 },
       });
+      ha.yaw = hYaw;
+      ha.root.rotation.y = hYaw;
       this.resetArmBonePositions(ha);
     }
 
@@ -1467,16 +1598,29 @@ export class CxHallV3Runner {
       if (t < T_FLASH_START || t >= T_FLASH_END) {
         applyBreathOverlay(this.bossWork, t + 1.1, { period: 4.0, amp: 0.35, sway: 0 });
       }
-      this.bossCtrl.apply(ba, clipId, this.bossWork, dt, {
+      this.bossCtrl.apply(ba, clipId, this.bossWork, t, {
         blendDur: instant ? 0 : blendDur,
+        instant,
         clothEnv: { wind: bossWind, updraft: 0.04, gustAmp: 0.30 },
       });
-      // Animate Cui Xuan's 3-tier silk robe & jade pendants gently in the wind so his silhouette stays alive!
+      ba.yaw = bYaw;
+      ba.root.rotation.y = bYaw;
+      // Animate Cui Xuan's 3-tier silk robe & jade pendants: drape & fold cleanly behind his kneeling legs during one-knee poise break!
       const b = ba.bones;
-      const robeWave = (0.045 + (t >= T_BREACH_COLLAPSE ? 0.065 : 0.015)) * Math.sin(t * 2.9);
-      if (b.robe1) b.robe1.rotation.z = robeWave * 0.45;
-      if (b.robe2) b.robe2.rotation.z = robeWave * 0.75 + 0.03 * Math.sin(t * 4.2 + 0.8);
-      if (b.robe3) b.robe3.rotation.z = robeWave * 1.10 + 0.04 * Math.sin(t * 5.1 + 1.5);
+      const kneelU = (t >= T_FLASH_END && this.flashHit) ? smooth((t - 14.16) / 0.34) : 0;
+      const robeWave = (0.045 + (t >= T_BREACH_COLLAPSE ? 0.065 : 0.015)) * Math.sin(t * 2.9) * (1 - 0.65 * kneelU);
+      if (b.robe1) {
+        if (b.robe1.rest) b.robe1.position.set(b.robe1.rest.p.x, b.robe1.rest.p.y + 0.08 * kneelU, b.robe1.rest.p.z - 0.05 * kneelU);
+        b.robe1.rotation.set(0.46 * kneelU, 0, robeWave * 0.45);
+      }
+      if (b.robe2) {
+        if (b.robe2.rest) b.robe2.position.set(b.robe2.rest.p.x, b.robe2.rest.p.y + 0.13 * kneelU, b.robe2.rest.p.z - 0.06 * kneelU);
+        b.robe2.rotation.set(0.32 * kneelU, 0, robeWave * 0.75 + 0.03 * Math.sin(t * 4.2 + 0.8));
+      }
+      if (b.robe3) {
+        if (b.robe3.rest) b.robe3.position.set(b.robe3.rest.p.x, b.robe3.rest.p.y + 0.13 * kneelU, b.robe3.rest.p.z - 0.04 * kneelU);
+        b.robe3.rotation.set(0.24 * kneelU, 0, robeWave * 1.10 + 0.04 * Math.sin(t * 5.1 + 1.5));
+      }
       if (b.pendL) b.pendL.rotation.z = robeWave * 1.35;
       if (b.pendR) b.pendR.rotation.z = robeWave * 1.25 + 0.03 * Math.cos(t * 4.7);
       this.resetArmBonePositions(ba);
@@ -1503,15 +1647,13 @@ export class CxHallV3Runner {
   private computeCamPose(t: number): CxHallCamPose {
     const L = this.L;
 
-    // Shot 1 (0..6.00s) & Shot 3 (9.80..13.50s): Continuous Low Telephoto Standoff strictly INSIDE the hall (z <= Z0 + 18.0*C)
-    //   Camera sits slightly west of center (L.cx - 0.95 -> -0.80) so sightline to Boss passes 1.15..1.31m LEFT of Row 4 (+3.80)
-    //   and sightline to Hero passes 1.46m RIGHT of Row 3 (-4.80) -> ZERO blade occlusion, 17..21% edge margins, 11.1% total push-in!
-    if (t < T_BREACH_IN || (t >= T_BREACH_OUT && t < T_FLASH_START)) {
-      const u = clamp01(t / T_FLASH_START);
+    // Shot 0 (0..6.00s) & Shot 2 (9.80..11.00s): Existing Low Telephoto Wide Standoff (起、波、假动作 — untouched!)
+    if (t < T_BREACH_IN || (t >= T_BREACH_OUT && t < T_SILENCE_IN)) {
+      const u = clamp01(t / T_SILENCE_IN);
       const base = V3(
-        L.cx + lerp(-0.95, -0.80, u),
-        lerp(1.50, 1.42, u),
-        L.Z0 + lerp(18.0, 17.2, u) * MAP_CELL,
+        L.cx + lerp(-0.95, -0.82, u),
+        lerp(1.50, 1.43, u),
+        L.Z0 + lerp(18.0, 17.25, u) * MAP_CELL,
       );
       const look = this.standoffMid.clone();
       look.y = lerp(1.42, 1.36, u);
@@ -1521,30 +1663,47 @@ export class CxHallV3Runner {
       return { base, look, fov: TELE_FOV };
     }
 
-    // Shot 2 (6.00..9.80s) — CUT #1: Over-The-Shoulder behind Liu Bai looking North at collapsing wall & snowy Xudu!
+    // Shot 1 (6.00..9.80s) — CUT #1: Over-The-Shoulder behind Liu Bai framing the ENTIRE intact North Wall (with both 5-tier blade columns) as it cracks, topples over 1.5–2.0s, sweeps moonlight in, and pours snow!
     if (t >= T_BREACH_IN && t < T_BREACH_OUT) {
       const u = smooth((t - T_BREACH_IN) / (T_BREACH_OUT - T_BREACH_IN));
       const base = V3(
-        this.standoffHero.x + lerp(1.50, 1.75, u),
-        lerp(1.98, 2.38, u),
-        this.standoffHero.z + lerp(6.75, 6.45, u),
+        L.cx + lerp(-2.15, -1.85, u),
+        lerp(2.08, 2.34, u),
+        L.Z0 + lerp(16.85, 16.45, u) * MAP_CELL,
       );
-      const look = V3(L.cx + lerp(2.35, 2.55, u), lerp(2.15, 1.85, u), L.northWallZ + 1.5);
-      return { base, look, fov: 47 };
+      const look = V3(L.cx + lerp(0.55, 0.85, u), lerp(2.55, 2.10, u), L.northWallZ + 1.0);
+      return { base, look, fov: 48 };
     }
 
-    // Shot 4 (13.50..13.633s): High-Contrast Silhouette Flash Cross-Over (distance ~11.1m < 14.5m depth cutoff!)
+    // Shot 3 (11.00..13.50s) — CUT #2: Tight Low Oblique Telephoto Two-Shot ("静" + 时机):
+    //   Both fighters completely in frame, height >= 38% of frame height, low eye-level looking slightly under Liu Bai's hat brim (crimson blindfold!) and straight onto Cui Xuan's face!
+    if (t >= T_SILENCE_IN && t < T_FLASH_START) {
+      const u = smooth((t - T_SILENCE_IN) / (T_FLASH_START - T_SILENCE_IN));
+      const base = V3(
+        L.cx + lerp(-6.15, -6.05, u),
+        lerp(1.16, 1.14, u),
+        L.Z0 + lerp(16.60, 16.35, u) * MAP_CELL,
+      );
+      const look = V3(
+        L.cx + lerp(0.18, 0.22, u),
+        lerp(1.16, 1.15, u),
+        L.Z0 + lerp(10.88, 10.86, u) * MAP_CELL,
+      );
+      return { base, look, fov: lerp(19.2, 18.4, u) };
+    }
+
+    // Shot 4 (13.50..13.633s): Pitch-Black Snow Night White-Silhouette Flash Cross-Over (single thin white slash + halved snowflakes!)
     if (t >= T_FLASH_START && t < T_FLASH_END) {
-      const base = V3(L.cx - 0.70, 1.34, L.Z0 + 16.5 * MAP_CELL);
+      const base = V3(L.cx - 0.65, 1.32, L.Z0 + 16.2 * MAP_CELL);
       const look = this.standoffMid.clone();
-      look.y = 1.84; // slight upward angle keeps distant breach > 14.5m -> pure snow-white silhouette backdrop!
-      return { base, look, fov: 32 };
+      look.y = 1.30;
+      return { base, look, fov: 31 };
     }
 
-    // Shot 5 (13.633..15.50s) — CUT #2: Back-to-Back Silhouette Freeze against snowy Xudu breach (strictly inside hall, ZERO blade occlusion, symmetric >= 11% margins!)
-    const postBase = V3(L.cx - 0.90, 1.44, L.Z0 + 17.75 * MAP_CELL);
-    const postLook = V3(L.cx + 0.05, 1.38, L.Z0 + 10.85 * MAP_CELL);
-    return { base: postBase, look: postLook, fov: 34.0 };
+    // Shot 5 (13.633..15.50s) — Post-Cross Back-to-Back Silhouette & Cui Xuan One-Knee Kneel Freeze Frame!
+    const postBase = V3(L.cx - 0.85, 1.38, L.Z0 + 17.55 * MAP_CELL);
+    const postLook = V3(L.cx + 0.15, 1.24, L.Z0 + 10.85 * MAP_CELL);
+    return { base: postBase, look: postLook, fov: 33.0 };
   }
 
   camPose(normal: CxHallCamPose): CxHallCamPose | null {
@@ -1573,9 +1732,23 @@ export class CxHallV3Runner {
     let heroScreenPct = 0, bossScreenPct = 0;
     let heroBladeVisible = false;
     let ribbonAngle = 0, hairAngle = 0, robeAngle = 0;
+    let heroFacingAngleDeg = 0, bossFacingAngleDeg = 0;
+    let bossHipY = 0, bossKneeRY = 0, bossFootLY = 0, bossBladeTipY = 0;
 
     worldCamera.updateMatrixWorld(true);
     const toPct = (v: number) => ((v + 1) * 0.5) * 100;
+    const _fwdQ = new THREE.Quaternion();
+    const _fwdV = new THREE.Vector3();
+    const _toOpp = new THREE.Vector3();
+    const measureFacingDeg = (bone: THREE.Object3D, from: THREE.Vector3, to: THREE.Vector3) => {
+      bone.getWorldQuaternion(_fwdQ);
+      _fwdV.set(0, 0, 1).applyQuaternion(_fwdQ).setY(0);
+      _toOpp.copy(to).sub(from).setY(0);
+      if (_fwdV.lengthSq() < 1e-6 || _toOpp.lengthSq() < 1e-6) return 0;
+      _fwdV.normalize(); _toOpp.normalize();
+      const dot = Math.max(-1, Math.min(1, _fwdV.dot(_toOpp)));
+      return +(Math.acos(dot) * (180 / Math.PI)).toFixed(2);
+    };
 
     if (ha) {
       ha.root.updateMatrixWorld(true);
@@ -1606,6 +1779,18 @@ export class CxHallV3Runner {
       (ha.bones.chest ?? ha.body).getWorldPosition(hcW);
       (ba.bones.chest ?? ba.body).getWorldPosition(bcW);
       heroBossTorsoDist = +hcW.distanceTo(bcW).toFixed(3);
+      heroFacingAngleDeg = measureFacingDeg(ha.bones.chest ?? ha.root, hpW, bpW);
+      bossFacingAngleDeg = measureFacingDeg(ba.bones.chest ?? ba.root, bpW, hpW);
+
+      const _p = new THREE.Vector3();
+      if (bb.hips) { bb.hips.getWorldPosition(_p); bossHipY = +_p.y.toFixed(4); }
+      if (bb.shinR) { bb.shinR.getWorldPosition(_p); bossKneeRY = +_p.y.toFixed(4); }
+      if (bb.footL) { bb.footL.getWorldPosition(_p); bossFootLY = +_p.y.toFixed(4); }
+      if (bb.blade) {
+        _p.set(0, 0, 34 * 0.035);
+        bb.blade.localToWorld(_p);
+        bossBladeTipY = +_p.y.toFixed(4);
+      }
 
       const bFoot = bpW.clone().project(worldCamera);
       const bHead = bpW.clone().add(V3(0, 2.15, 0)).project(worldCamera);
@@ -1640,6 +1825,12 @@ export class CxHallV3Runner {
       bossInView,
       bossHeadMinEdgePct,
       bossScreenPct,
+      heroFacingAngleDeg,
+      bossFacingAngleDeg,
+      bossHipY,
+      bossKneeRY,
+      bossFootLY,
+      bossBladeTipY,
       ribbonAngle,
       hairAngle,
       robeAngle,
@@ -1671,6 +1862,9 @@ export class CxHallV3Runner {
     CINE_LENS.reset();
     GRADE.flash = 0;
     GRADE.impact = 0;
+    GRADE.setpieceHdr = false;
+    this.setWhiteSilhouetteOverride(false);
+    this.resetRobeBonePositions(this.host.bossActor?.());
     this.restoreHeroBladeAndScabbard();
     this.host.setHeroScriptPose?.(null);
     this.fxGroup.traverse(o => {
