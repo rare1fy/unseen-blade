@@ -50,7 +50,7 @@ const T_QTE_PREP = 0.45;
 const T_FAKE1_START = 5.00;
 const T_FAKE1_END = 6.00;
 const T_BREACH_IN = 6.00;
-const T_BREACH_COLLAPSE = 6.28;
+const T_BREACH_COLLAPSE = 6.12;
 const T_BREACH_OUT = 9.80;
 const T_FAKE2_START = 10.00;
 const T_FAKE2_END = 11.00;
@@ -1307,17 +1307,21 @@ export class CxHallV3Runner {
     }
     this.lastCamShot = shotId;
 
-    // 2) Causal lighting shift: Warm candlelight while wall intact (<6.72s) -> Cold moonlight sweeps in as wall falls (6.72..8.60s) -> Cold moonlit silence -> P2 half-and-half!
+    // 2) Causal lighting shift: Warm candlelight while wall intact (<6.16s) -> Bright moonlit snowy night illuminates breach immediately during 6.16..7.40s -> Cold moonlit silence -> P2 half-and-half!
     let warmScale = 1.0;
     let coldScale = 0.0;
-    if (t < T_BREACH_COLLAPSE + 0.44) {
+    if (t < T_BREACH_COLLAPSE + 0.04) {
       const lean = t < 1.5 ? 0.92 + 0.08 * Math.sin(t * 14) : 1.0;
       warmScale = 1.15 * lean;
       coldScale = 0.0;
+    } else if (t < T_BREACH_COLLAPSE + 1.35) {
+      const u = smooth((t - (T_BREACH_COLLAPSE + 0.04)) / 1.31);
+      warmScale = lerp(1.15, 0.56, u);
+      coldScale = lerp(0.0, 1.15, u);
     } else if (t < T_BREACH_OUT) {
-      const u = smooth((t - (T_BREACH_COLLAPSE + 0.44)) / (T_BREACH_OUT - (T_BREACH_COLLAPSE + 0.44)));
-      warmScale = lerp(1.15, 0.48, u);
-      coldScale = lerp(0.0, 1.08, u);
+      const u = smooth((t - (T_BREACH_COLLAPSE + 1.35)) / (T_BREACH_OUT - (T_BREACH_COLLAPSE + 1.35)));
+      warmScale = lerp(0.56, 0.44, u);
+      coldScale = lerp(1.15, 1.08, u);
     } else if (t < T_QTE_RELEASE) {
       warmScale = 0.36;
       coldScale = 1.12;
@@ -1442,11 +1446,11 @@ export class CxHallV3Runner {
     this.lastCamFov = camNow.fov;
 
     if (this.fgSnowIM) {
-      // Causal snow inflow: foreground snow only starts pouring in AFTER the north wall opens (7.05s)!
-      const snowOn = t >= T_BREACH_COLLAPSE + 0.78 && !(t >= T_FLASH_START && t < T_FLASH_END);
+      // Causal snow inflow: foreground snow pours in as soon as the breach opens (6.45s)!
+      const snowOn = t >= T_BREACH_COLLAPSE + 0.33 && !(t >= T_FLASH_START && t < T_FLASH_END);
       this.fgSnowIM.visible = snowOn;
       if (snowOn) {
-        const snowFade = smooth((t - (T_BREACH_COLLAPSE + 0.78)) / 1.10);
+        const snowFade = smooth((t - (T_BREACH_COLLAPSE + 0.33)) / 0.95);
         const fgMat = this.fgSnowIM.material as THREE.MeshBasicMaterial;
         fgMat.opacity = 0.64 * snowFade;
         const fwd = camNow.look.clone().sub(camNow.base).normalize();
@@ -1481,11 +1485,11 @@ export class CxHallV3Runner {
     CINE_LENS.apply({
       enabled: !inFlash,
       focusDist,
-      focusRange: isOts ? 8.5 : 4.2,
-      maxBlur: inFlash ? 0 : (isOts ? 3.2 : 5.2),
-      bgScale: isOts ? 0.25 : 0.42,
-      halation: t >= T_BREACH_COLLAPSE ? 0.28 : 0.38,
-      anamorphic: t >= T_FLASH_END && t < 14.3 ? 0.35 : 0.08,
+      focusRange: isOts ? 14.0 : 4.2,
+      maxBlur: inFlash ? 0 : (isOts ? 2.4 : 5.2),
+      bgScale: isOts ? 0.16 : 0.42,
+      halation: t >= T_BREACH_COLLAPSE ? 0.12 : 0.34,
+      anamorphic: t >= T_FLASH_END && t < 14.3 ? 0.35 : 0,
       letterbox: lb,
     });
   }

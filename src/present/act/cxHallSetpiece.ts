@@ -10,7 +10,7 @@
 //      - 北墙与北半边屋顶向外崩塌，瞬间显现高台之外一层层退低的雪夜许都重檐与暖窗；
 //      - 切回战斗镜头瞬间可见「冷暖对半」：北面三分之一地板铺开大块冷蓝灰月光木板与一格厚直角积雪、留 3 段覆雪断梁残骸掩体与断墙桩、大颗方块雪斜灌北半殿，南半殿保持暖烛红木。
 import * as THREE from 'three';
-import { V3 } from '../engine/world';
+import { V3, camera as worldCamera } from '../engine/world';
 import { MAP_CELL } from '../asm/roomMaps';
 import { FloorGrid, FLOOR, type ShapePlan } from '../asm/roomShape';
 import { CX } from '../asm/cui/cx_kit';
@@ -88,6 +88,39 @@ interface CollapseChunk {
   gravity: number;
   fallen: boolean;
   isRoof: boolean;
+  tier: number;
+  widthM: number;
+  heightM: number;
+  restY: number;
+  slideDur: number;
+  slideVelZ: number;
+  slideVelX: number;
+  bounceH: number;
+  hitRotX: number;
+  finalRotX: number;
+  finalRotY: number;
+  finalRotZ: number;
+  maxZ: number;
+  hideAfter: number;
+  impactFired: boolean;
+}
+
+interface ScatteredBlade {
+  startPos: THREE.Vector3;
+  startQuat: THREE.Quaternion;
+  vel: THREE.Vector3;
+  spinVel: THREE.Vector3;
+  delay: number;
+  gravity: number;
+  restY: number;
+  slideDur: number;
+  slideVelZ: number;
+  slideVelX: number;
+  bounceH: number;
+  finalYaw: number;
+  finalPitch: number;
+  finalRoll: number;
+  maxZ: number;
 }
 
 interface VoxelDustCube {
@@ -208,78 +241,106 @@ function buildGiantBladeGeometries(): { body: THREE.BufferGeometry; glint: THREE
   };
 }
 
-/** Build 18 tiered chunky masonry North Wall blocks (3 vertical tiers × 6 bays: top cracks & falls first, mid next, base last over ~1.95s!) + 4 roof trusses dropping cleanly backward without a center split beam. */
+/** Build 36 massive (>= 1.5m: ~2.29m × 2.12m × 0.92m) inward-collapsing North Wall masonry blocks (3 vertical tiers × 12 columns = 6 bays × 2) + swift-clearing North Half-Roof. */
 function buildCollapsibleNorthArchitecture(L: Layout): CollapseChunk[] {
   const chunks: CollapseChunk[] = [];
   const x0 = L.northOpenX0, x1 = L.northOpenX1, nz = L.northWallZ;
   const span = x1 - x0;
-  const segCount = 6;
-  const segW = span / segCount;
+  const bayCount = 6;
+  const subPerBay = 2;
+  const colCount = bayCount * subPerBay; // 12 columns -> each block is 2.29m wide × 2.08..2.14m tall (>= 1.5m!)
+  const colW = span / colCount;
 
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
 
-  // 3 masonry tiers: [yBot, yTop, baseDelay, velZBase, rotXBase]
-  const tiers: ReadonlyArray<readonly [number, number, number, number, number]> = [
-    [0.00, 2.08, 0.72, -2.35, -0.68], // Tier 0 (lower wall & baseboard — collapses LAST)
-    [2.08, 4.22, 0.36, -2.85, -0.80], // Tier 1 (mid blade-rack wall — collapses SECOND)
-    [4.22, 6.35, 0.00, -3.35, -0.92], // Tier 2 (top cornice & shrine lintel — cracks & collapses FIRST!)
+  // 3 masonry tiers: [yBot, yTop] — Tier 2 (top) crashes INWARD first, Tier 1 (mid) second, Tier 0 (base) third!
+  const tiers: ReadonlyArray<readonly [number, number]> = [
+    [0.00, 2.08], // Tier 0 (lower wall & baseboard, 2.08m tall)
+    [2.08, 4.22], // Tier 1 (mid blade-rack wall, 2.14m tall)
+    [4.22, 6.35], // Tier 2 (top cornice & shrine lintel, 2.13m tall)
   ];
 
-  // 1) 18 chunky voxel brick/timber North Wall blocks (pivoted at each block's vertical center yMid for weighty tumbling!)
+  // 1) 36 chunky voxel masonry North Wall blocks — crash INWARD (+Z) toward the fighters, bounce, roll, slide, and stop strictly behind the fighter line (>= 6m clear!)
   for (let tierIdx = 0; tierIdx < tiers.length; tierIdx++) {
-    const [yBot, yTop, tierDelay, velZBase, rotXBase] = tiers[tierIdx];
+    const [yBot, yTop] = tiers[tierIdx];
     const yMid = (yBot + yTop) * 0.5;
+    const blockH = yTop - yBot;
     const ly0 = yBot - yMid;
     const ly1 = yTop - yMid;
-    for (let i = 0; i < segCount; i++) {
-      const sx0 = x0 + i * segW;
-      const sx1 = sx0 + segW + 0.05;
+    for (let col = 0; col < colCount; col++) {
+      const bay = Math.floor(col / subPerBay);
+      const sub = col % subPerBay; // 0 = left half of bay, 1 = right half of bay
+      const sx0 = x0 + col * colW;
+      const sx1 = sx0 + colW + 0.025;
       const cx = (sx0 + sx1) * 0.5;
       const hw = (sx1 - sx0) * 0.5;
-      const isBladeBay = i === 1 || i === 4;
-      const isShrine = i === 2 || i === 3;
+      const isBladeBay = bay === 1 || bay === 4;
+      const isShrine = bay === 2 || bay === 3;
+
       const boxes: BoxDef[] = [
-        // Main chunky masonry/dark-timber wall block with warm-lit fractured top masonry cap so falling blocks read starkly against the night sky!
-        { x0: -hw, y0: ly0, z0: -0.46, x1: hw, y1: ly1, z1: 0.22, col: tierIdx === 2 ? 0x3b261d : 0x452d21, topCol: 0x6b4a36 },
-        // Horizontal masonry mortar/brick relief ribs so each falling block unmistakably reads as massive stacked brick/timber
-        { x0: -hw + 0.08, y0: ly0 + 0.04, z0: -0.50, x1: hw - 0.08, y1: ly0 + 0.26, z1: 0.26, col: 0x2e1f18 },
-        { x0: -hw + 0.08, y0: ly1 - 0.24, z0: -0.50, x1: hw - 0.08, y1: ly1 - 0.02, z1: 0.26, col: 0x5c3e2e },
+        // Thick chunky Han brick/timber masonry core (0.84m deep)
+        { x0: -hw, y0: ly0, z0: -0.46, x1: hw, y1: ly1, z1: 0.24, col: tierIdx === 2 ? 0x452f24 : 0x4e3528, topCol: 0x7c624e },
+        // Staggered chiseled stone-brick courses on the north exterior face (-Z) with dark mortar seams so tumbled blocks read as real LEGO masonry, NEVER plain grey slabs!
+        { x0: -hw + 0.04, y0: ly0 + 0.08, z0: -0.56, x1: -0.06,      y1: -0.08,      z1: -0.44, col: 0x626c7c, topCol: 0x9aa8bc },
+        { x0:  0.06,      y0: ly0 + 0.08, z0: -0.56, x1:  hw - 0.04, y1: -0.08,      z1: -0.44, col: 0x525c6c, topCol: 0x8c9ab0 },
+        { x0: -hw + 0.04, y0:  0.08,      z0: -0.56, x1:  0.22,      y1: ly1 - 0.08, z1: -0.44, col: 0x586274, topCol: 0x92a0b4 },
+        { x0:  0.34,      y0:  0.08,      z0: -0.56, x1:  hw - 0.04, y1: ly1 - 0.08, z1: -0.44, col: 0x6a7486, topCol: 0xa2b0c4 },
+        // Dark mortar & timber tie-beam relief ribs + chiseled fractured stone end-bricks on top/bottom cross-sections (faces camera when lying flat!)
+        { x0: -hw + 0.04, y0: ly0 + 0.03, z0: -0.52, x1: hw - 0.04, y1: ly0 + 0.24, z1: 0.28, col: 0x2b1d16 },
+        { x0: -hw + 0.04, y0: -0.10,      z0: -0.50, x1: hw - 0.04, y1: 0.10,       z1: 0.27, col: 0x35241c },
+        { x0: -hw + 0.04, y0: ly1 - 0.24, z0: -0.52, x1: hw - 0.04, y1: ly1 - 0.02, z1: 0.28, col: 0x6b4b38 },
+        { x0: -hw + 0.10, y0: ly1 - 0.02, z0: -0.44, x1: -0.14,      y1: ly1 + 0.06, z1: 0.14, col: 0x564134, topCol: 0x765e4c },
+        { x0:  0.14,      y0: ly1 - 0.02, z0: -0.40, x1:  hw - 0.10, y1: ly1 + 0.06, z1: 0.18, col: 0x4b3a2e, topCol: 0x685242 },
+        { x0: -hw + 0.14, y0: ly0 - 0.06, z0: -0.42, x1:  0.04,      y1: ly0 + 0.02, z1: 0.16, col: 0x4c3b30, topCol: 0x6c5646 },
+        { x0:  0.22,      y0: ly0 - 0.06, z0: -0.38, x1:  hw - 0.10, y1: ly0 + 0.02, z1: 0.14, col: 0x5a4537, topCol: 0x7a6250 },
         // Recessed south-facing interior panel (pitch-dark lacquer behind the 2 blade columns so steel pops +2 stops!)
-        { x0: -hw + 0.34, y0: Math.max(ly0, 0.48 - yMid), z0: 0.22, x1: hw - 0.34, y1: Math.min(ly1, 5.60 - yMid), z1: 0.34, col: isBladeBay ? 0x160f0d : 0x4d3326 },
-        // Bold crimson structural pillars framing every bay cleanly
-        { x0: -hw, y0: ly0, z0: 0.18, x1: -hw + 0.36, y1: Math.min(ly1, 5.77 - yMid), z1: 0.54, col: CX.red },
-        { x0:  hw - 0.36, y0: ly0, z0: 0.18, x1: hw, y1: Math.min(ly1, 5.77 - yMid), z1: 0.54, col: CX.red },
+        {
+          x0: sub === 0 ? -hw + 0.34 : -hw,
+          y0: Math.max(ly0, 0.48 - yMid),
+          z0: 0.24,
+          x1: sub === 1 ? hw - 0.34 : hw,
+          y1: Math.min(ly1, 5.60 - yMid),
+          z1: 0.34,
+          col: isBladeBay ? 0x160f0d : 0x4d3326,
+        },
       ];
+      // Bold crimson structural pillars framing each of the 6 architectural bays cleanly
+      if (sub === 0) {
+        boxes.push({ x0: -hw, y0: ly0, z0: 0.18, x1: -hw + 0.36, y1: Math.min(ly1, 5.77 - yMid), z1: 0.54, col: CX.red });
+      } else {
+        boxes.push({ x0: hw - 0.36, y0: ly0, z0: 0.18, x1: hw, y1: Math.min(ly1, 5.77 - yMid), z1: 0.54, col: CX.red });
+      }
       if (tierIdx === 0) {
-        // Dark lacquered baseboard
         boxes.push({ x0: -hw, y0: ly0, z0: 0.22, x1: hw, y1: 0.48 - yMid, z1: 0.42, col: 0x241712 });
       }
       if (tierIdx === 2) {
-        // Heavy top cornice beam & crimson frieze
         boxes.push(
-          { x0: -hw, y0: 5.55 - yMid, z0: -0.50, x1: hw, y1: ly1, z1: 0.54, col: 0x281a14, topCol: 0x221611 },
+          { x0: -hw, y0: 5.55 - yMid, z0: -0.58, x1: hw, y1: ly1, z1: 0.54, col: 0x2a1c16, topCol: 0x8d9cb0 },
           { x0: -hw, y0: 5.73 - yMid, z0: 0.32, x1: hw, y1: 6.17 - yMid, z1: 0.58, col: CX.redD },
         );
       }
-      // Horizontal dark-lacquered blade-rack pegs mounted on the corresponding masonry tier!
+      // Horizontal dark-lacquered blade-rack pegs mounted on left/right halves of bays 1 & 4
       if (isBladeBay) {
         const tierPegs = tierIdx === 0 ? [0.68, 1.74] : tierIdx === 1 ? [2.80, 3.86] : [4.92];
         for (const py of tierPegs) {
-          boxes.push(
-            { x0: -1.02, y0: py - 0.18 - yMid, z0: 0.28, x1: -0.82, y1: py + 0.06 - yMid, z1: 0.68, col: CX.ink },
-            { x0:  0.82, y0: py - 0.18 - yMid, z0: 0.28, x1:  1.02, y1: py + 0.06 - yMid, z1: 0.68, col: CX.ink },
-          );
+          if (sub === 0) {
+            boxes.push({ x0: hw - 1.02, y0: py - 0.18 - yMid, z0: 0.28, x1: hw - 0.82, y1: py + 0.06 - yMid, z1: 0.68, col: CX.ink });
+          } else {
+            boxes.push({ x0: -hw + 0.82, y0: py - 0.18 - yMid, z0: 0.28, x1: -hw + 1.02, y1: py + 0.06 - yMid, z1: 0.68, col: CX.ink });
+          }
         }
       }
       // Central grand Cui Clan crimson-and-gold shrine niche (bays 2 & 3)
       if (isShrine) {
+        const sxA = sub === 0 ? -hw + 0.36 : -hw;
+        const sxB = sub === 1 ? hw - 0.36 : hw;
         if (tierIdx < 2) {
-          boxes.push({ x0: -hw + 0.36, y0: Math.max(ly0, 0.48 - yMid), z0: 0.28, x1: hw - 0.36, y1: ly1, z1: 0.42, col: 0x381513 });
+          boxes.push({ x0: sxA, y0: Math.max(ly0, 0.48 - yMid), z0: 0.28, x1: sxB, y1: ly1, z1: 0.42, col: 0x381513 });
         } else {
           boxes.push(
-            { x0: -hw + 0.36, y0: ly0, z0: 0.28, x1: hw - 0.36, y1: 4.55 - yMid, z1: 0.42, col: 0x381513 },
-            { x0: -hw + 0.36, y0: 4.50 - yMid, z0: 0.32, x1: hw - 0.36, y1: 5.32 - yMid, z1: 0.58, col: CX.ink },
-            { x0: -hw + 0.58, y0: 4.68 - yMid, z0: 0.54, x1: hw - 0.58, y1: 5.14 - yMid, z1: 0.64, col: CX.gold },
+            { x0: sxA, y0: ly0, z0: 0.28, x1: sxB, y1: 4.55 - yMid, z1: 0.42, col: 0x381513 },
+            { x0: sxA, y0: 4.50 - yMid, z0: 0.32, x1: sxB, y1: 5.32 - yMid, z1: 0.58, col: CX.ink },
+            { x0: sub === 0 ? sxA + 0.20 : -hw, y0: 4.68 - yMid, z0: 0.54, x1: sub === 1 ? sxB - 0.20 : hw, y1: 5.14 - yMid, z1: 0.64, col: CX.gold },
           );
         }
       }
@@ -287,62 +348,176 @@ function buildCollapsibleNorthArchitecture(L: Layout): CollapseChunk[] {
       const mesh = new THREE.Mesh(packVoxelBoxes(boxes, true), mat);
       mesh.position.set(cx, yMid, nz);
       mesh.castShadow = false;
-      mesh.receiveShadow = true;
+      mesh.receiveShadow = false;
       mesh.userData.noBatch = true;
-      mesh.name = `cxNorthWall_t${tierIdx}_c${i}`;
-      const distFromCenter = Math.abs(i - 2.5);
+      mesh.name = `cxNorthWall_t${tierIdx}_c${col}`;
+
+      const h = ((tierIdx * 37 + col * 19 + 7) % 23) / 22;
+      const distFromCenter = Math.abs(col - 5.5);
+      const centerFactor = 1 - distFromCenter / 5.5;
+      // Designate 14 staggered "hero inward-sliding" blocks that separate cleanly into individual tumbling chunks across the open floor,
+      // while the remaining blocks crumble lower along the shattered north threshold so the snowy Xudu skyline stays wide open!
+      const isHeroInward =
+        (tierIdx === 2 && (col === 1 || col === 3 || col === 4 || col === 6 || col === 7 || col === 9 || col === 10))
+        || (tierIdx === 1 && (col === 2 || col === 5 || col === 6 || col === 8))
+        || (tierIdx === 0 && (col === 4 || col === 7));
+      const delay =
+        tierIdx === 2 ? (0.00 + distFromCenter * 0.068 + h * 0.16) :
+        tierIdx === 1 ? (0.42 + distFromCenter * 0.064 + h * 0.18) :
+        (0.84 + distFromCenter * 0.058 + h * 0.16);
+      const vz0 = isHeroInward
+        ? (tierIdx === 2 ? (6.4 + centerFactor * 2.8 + h * 1.4) : tierIdx === 1 ? (5.2 + centerFactor * 2.2 + h * 1.1) : (3.6 + centerFactor * 1.6 + h * 0.8))
+        : (tierIdx === 2 ? (2.6 + h * 1.4) : tierIdx === 1 ? (1.8 + h * 1.1) : (0.9 + h * 0.8));
+      const vy0 =
+        tierIdx === 2 ? (0.65 + h * 0.85) :
+        tierIdx === 1 ? (0.30 + h * 0.55) :
+        (0.32 + h * 0.28);
+      const vx0 = ((col - 5.5) * (isHeroInward ? 0.22 : 0.12)) + (h - 0.5) * (isHeroInward ? 2.1 : 0.9);
+      const gravity = tierIdx === 0 ? 11.2 : 12.2;
+      // Keep settled blocks lying low on their broad masonry faces (restY 0.36..0.44m, breach rubble 0.20..0.30m) so snowy Xudu roofs & glowing windows stay gloriously readable!
+      const restY = isHeroInward ? (0.38 + ((col + tierIdx) % 3) * 0.04) : (0.22 + ((col + tierIdx) % 3) * 0.04);
+      const slideDur = isHeroInward ? (0.95 + h * 0.35) : (0.55 + h * 0.22);
+      const slideVelZ = vz0 * (isHeroInward ? 0.88 : 0.42);
+      const bounceH = isHeroInward ? (0.58 + h * 0.36) : (0.22 + h * 0.16);
+      const hitRotX = tierIdx === 2 ? (1.70 + h * 0.65) : tierIdx === 1 ? (1.45 + h * 0.50) : (1.18 + h * 0.38);
+      // Center aisle hero blocks slide visibly across the moonlit carpet up to z = -5.8 (still >= 6.4m behind Boss & >= 8.5m behind Hero, strictly behind fighter line!);
+      // flanking hero blocks stop cleanly behind Row 1 blades (z <= -8.4), and threshold rubble settles near the broken north edge (z <= -14.2)!
+      const maxZ = !isHeroInward ? -14.2 : ((col >= 4 && col <= 7) ? -5.8 : -8.4);
+
       chunks.push({
         mesh,
         basePos: V3(cx, yMid, nz),
-        vel: V3((i - 2.5) * 0.28, 0.40 + (2 - tierIdx) * 0.08, velZBase * 0.52 - (2.5 - distFromCenter) * 0.20),
-        rotVel: V3(rotXBase * 0.62 - ((i + tierIdx) % 2) * 0.08, (i - 2.5) * 0.06, (i < 3 ? 0.10 : -0.10)),
-        delay: tierDelay + distFromCenter * 0.065,
-        gravity: 2.35, // weighty ~1.8–2.0s outward topple so big fractured masonry blocks stay unmistakably visible mid-collapse!
+        vel: V3(vx0, vy0, vz0),
+        rotVel: V3(0, (h - 0.5) * 0.95, ((col % 2 === 0 ? 1 : -1) * (0.22 + h * 0.26))),
+        delay,
+        gravity,
         fallen: false,
         isRoof: false,
+        tier: tierIdx,
+        widthM: sx1 - sx0,
+        heightM: blockH,
+        restY,
+        slideDur,
+        slideVelZ,
+        slideVelX: vx0 * 0.58,
+        bounceH,
+        hitRotX,
+        finalRotX: (col + tierIdx) % 2 === 0 ? Math.PI * 0.5 : Math.PI * 1.5,
+        finalRotY: (h - 0.5) * (isHeroInward ? 0.95 : 0.52),
+        finalRotZ: ((col % 3) - 1) * 0.05,
+        maxZ,
+        hideAfter: 999,
+        impactFired: false,
       });
     }
   }
 
-  // 2) 4 Massive North Half-Roof dark-timber beam & coffered ceiling chunks
-  // Tip backward smoothly together (NO center V-split gap exposing a diagonal sky/moon stripe!)
-  const roofCount = 4;
-  const rw = (span + 7.6) / roofCount;
-  for (let i = 0; i < roofCount; i++) {
-    const rx0 = x0 - 3.8 + i * rw;
-    const rx1 = rx0 + rw + 0.08;
-    const cx = (rx0 + rx1) * 0.5;
-    const hw = (rx1 - rx0) * 0.5;
-    const rz0 = nz - 1.2, rz1 = nz + 18.0;
+  // 2) North Half-Roof: 3 depth bands × 2 halves (all delay = 0.0 so ZERO vertical center slit or horizontal roof light bar ever opens!)
+  // Clears cleanly behind cxIntroSouthCeiling / off the north cliff within ~0.34s so the bright snow-night sky illuminates ALL falling wall bricks!
+  const roofBands: ReadonlyArray<readonly [number, number, number, number, number, number]> = [
+    // [z0, z1, velY, velZ, gravity, hideAfter]
+    [nz - 1.2,  nz + 5.2,  2.4, -18.5, 26.0, 0.36], // North eave band -> rips back over north cliff
+    [nz + 5.2,  nz + 11.6, 12.0, -6.5,  8.0, 0.32], // Mid band -> lifts swiftly behind south ceiling lip
+    [nz + 11.6, nz + 18.0, 12.5, -5.0,  8.0, 0.30], // South band -> lifts swiftly behind south ceiling lip
+  ];
+  const fullW = span + 7.6;
+  const halfW = fullW * 0.5 + 0.06;
+  for (let b = 0; b < roofBands.length; b++) {
+    const [rz0, rz1, rVy, rVz, rG, hideAfter] = roofBands[b];
     const cz = (rz0 + rz1) * 0.5;
-    const hd = (rz1 - rz0) * 0.5;
-    const boxes: BoxDef[] = [
-      { x0: -hw, y0: 0.0, z0: -hd, x1: hw, y1: 0.45, z1: hd, col: 0x241712 },
-      { x0: -hw, y0: 0.45, z0: -hd, x1: hw, y1: 0.95, z1: hd, col: CX.tile, topCol: CX.tileD },
-      { x0: -hw + 0.25, y0: -0.68, z0: -hd + 0.4, x1: -hw + 1.05, y1: 0.0, z1: hd - 0.4, col: 0x3b251b },
-      { x0:  hw - 1.05, y0: -0.68, z0: -hd + 0.4, x1:  hw - 0.25, y1: 0.0, z1: hd - 0.4, col: 0x3b251b },
-      { x0: -hw, y0: -0.78, z0: -hd + 2.2, x1: hw, y1: 0.0, z1: -hd + 3.2, col: 0x462b1e },
-      { x0: -hw, y0: -0.78, z0: -hd + 8.6, x1: hw, y1: 0.0, z1: -hd + 9.6, col: CX.redD },
-      { x0: -hw, y0: -0.78, z0: -hd + 14.8, x1: hw, y1: 0.0, z1: -hd + 15.8, col: 0x462b1e },
-      { x0: -hw, y0: -0.72, z0: hd - 0.9, x1: hw, y1: 0.0, z1: hd, col: CX.redD },
-    ];
-    const mesh = new THREE.Mesh(packVoxelBoxes(boxes, true), mat);
-    mesh.position.set(cx, 6.32, cz);
-    mesh.userData.noBatch = true;
-    mesh.name = `cxNorthRoof_${i}`;
-    chunks.push({
-      mesh,
-      basePos: V3(cx, 6.32, cz),
-      vel: V3((i - 1.5) * 0.20, 0.9, -4.6),
-      rotVel: V3(-0.62, 0, 0),
-      delay: 0.14 + Math.abs(i - 1.5) * 0.06,
-      gravity: 4.8,
-      fallen: false,
-      isRoof: true,
-    });
+    const hd = (rz1 - rz0) * 0.5 + 0.04;
+    for (let s = 0; s < 2; s++) {
+      const side = s === 0 ? -1 : 1;
+      const cx = L.cx + side * (fullW * 0.25);
+      const hw = halfW * 0.5;
+      const boxes: BoxDef[] = [
+        { x0: -hw, y0: 0.0, z0: -hd, x1: hw, y1: 0.45, z1: hd, col: 0x241712 },
+        { x0: -hw, y0: 0.45, z0: -hd, x1: hw, y1: 0.95, z1: hd, col: CX.tile, topCol: CX.tileD },
+        { x0: -hw + 0.25, y0: -0.68, z0: -hd + 0.2, x1: -hw + 1.05, y1: 0.0, z1: hd - 0.2, col: 0x3b251b },
+        { x0:  hw - 1.05, y0: -0.68, z0: -hd + 0.2, x1:  hw - 0.25, y1: 0.0, z1: hd - 0.2, col: 0x3b251b },
+        { x0: -hw, y0: -0.78, z0: -0.5, x1: hw, y1: 0.0, z1: 0.5, col: b === 1 ? CX.redD : 0x462b1e },
+      ];
+      const mesh = new THREE.Mesh(packVoxelBoxes(boxes, true), mat);
+      mesh.position.set(cx, 6.32, cz);
+      mesh.userData.noBatch = true;
+      mesh.name = `cxNorthRoof_b${b}_s${s}`;
+      chunks.push({
+        mesh,
+        basePos: V3(cx, 6.32, cz),
+        vel: V3(side * (b === 0 ? 1.8 : 6.0), rVy, rVz),
+        rotVel: V3(b === 0 ? -0.55 : -0.30, 0, -side * (b === 0 ? 0.30 : 0.65)),
+        delay: 0.0,
+        gravity: rG,
+        fallen: false,
+        isRoof: true,
+        tier: 3,
+        widthM: hw * 2,
+        heightM: hd * 2,
+        restY: 0,
+        slideDur: 0,
+        slideVelZ: 0,
+        slideVelX: 0,
+        bounceH: 0,
+        hitRotX: 0,
+        finalRotX: 0,
+        finalRotY: 0,
+        finalRotZ: 0,
+        maxZ: -30,
+        hideAfter,
+        impactFired: false,
+      });
+    }
   }
 
   return chunks;
+}
+
+/** Build 16 scattered fallen Han ring-blades that tumble off the collapsing North Wall weapon racks and skid across the open floorboards & crimson carpet behind both fighters (strictly >= 4m clear, hidden on Phase-2 handoff!). */
+function buildScatteredRackBlades(L: Layout): ScatteredBlade[] {
+  const nz = L.northWallZ;
+  const northColOffset = (L.northOpenX1 - L.northOpenX0) / 6 * 1.5;
+  const qNorthL = quatFromBasis(V3(0, 1, 0), V3(-1, 0, 0), V3(0, 0, 1));
+  const qNorthR = quatFromBasis(V3(0, 1, 0), V3(1, 0, 0), V3(0, 0, -1));
+  const specs: ReadonlyArray<readonly [number, number, number, number, number, number, number]> = [
+    // [side (-1/1), startY, delay, vx, vz, finalYaw, maxZ] — skid cleanly past the fallen masonry across BOTH the crimson carpet and left/right planks!
+    [-1, 4.92, 0.06,  3.2, 10.6,  0.42, -3.6],
+    [ 1, 4.92, 0.08, -2.6, 10.2, -0.58, -3.8],
+    [-1, 4.50, 0.14,  0.6,  9.8,  1.12, -4.6],
+    [ 1, 4.50, 0.16, -0.5,  9.5, -1.04, -4.8],
+    [-1, 3.86, 0.24,  4.4,  9.2,  0.76, -4.2],
+    [ 1, 3.86, 0.28, -4.2,  8.9, -0.84, -4.5],
+    [-1, 3.40, 0.34, -1.8,  8.6,  1.42, -5.8],
+    [ 1, 3.40, 0.38,  1.9,  8.4, -1.36, -6.0],
+    [-1, 2.80, 0.44,  1.8,  9.4,  0.22, -4.0],
+    [ 1, 2.80, 0.48, -1.6,  9.0, -0.30, -4.4],
+    [-1, 2.20, 0.56, -0.6,  8.2,  0.92, -6.4],
+    [ 1, 2.20, 0.60,  0.8,  8.0, -0.88, -6.6],
+    [-1, 1.74, 0.68,  2.8,  7.6,  1.28, -7.2],
+    [ 1, 1.74, 0.72, -2.5,  7.4, -1.22, -7.4],
+    [-1, 0.95, 0.80,  0.4,  6.8,  0.54, -8.5],
+    [ 1, 0.95, 0.84, -0.4,  6.6, -0.60, -8.7],
+  ];
+  return specs.map(([side, sy, delay, vx, vz, finalYaw, maxZ], i) => {
+    const bx = L.cx + side * northColOffset;
+    const startPos = V3(bx - side * 1.45, sy, nz + 0.72);
+    return {
+      startPos,
+      startQuat: side < 0 ? qNorthL : qNorthR,
+      vel: V3(vx, 1.3 + (i % 3) * 0.45, vz),
+      spinVel: V3(5.8 + (i % 4) * 1.3, 3.4 * side, 5.0 * (i % 2 === 0 ? 1 : -1)),
+      delay,
+      gravity: 12.6,
+      restY: 0.11 + (i % 3) * 0.025,
+      slideDur: 0.82 + (i % 4) * 0.14,
+      slideVelZ: vz * 0.86,
+      slideVelX: vx * 0.68,
+      bounceH: 0.42 + (i % 3) * 0.15,
+      finalYaw,
+      finalPitch: Math.PI * 0.5 - 0.05 + (i % 3) * 0.03,
+      finalRoll: (i % 2 === 0 ? 1 : -1) * 0.10,
+      maxZ,
+    };
+  });
 }
 
 /** Build deterministic clustered VOXEL dust cubes erupting along the collapsing North Wall (1 draw call, ZERO smooth smoke quads!). */
@@ -356,25 +531,28 @@ function buildVoxelDustSystem(L: Layout): { mesh: THREE.InstancedMesh; cubes: Vo
   im.userData.noBatch = true;
   im.name = 'cxHallVoxelDust';
 
-  const palette = [0x82766c, 0x9c9288, 0x665a52, 0xb4aca2, 0x766c68];
+  const palette = [0x9c968e, 0xb4aea6, 0x847e78, 0xc2bcb4, 0x908a84];
   const col = new THREE.Color();
   const cubes: VoxelDustCube[] = [];
   const span = L.northOpenX1 - L.northOpenX0;
 
   for (let i = 0; i < count; i++) {
-    const tier = i % 3; // 0=top seam first, 1=mid seam, 2=floor impact!
+    const tier = i % 3; // 0=mortar crack dust (low-mid), 1=Tier-2 floor smash plume (z ~ -13..-7), 2=Tier-1/0 floor impact plume (z ~ -16..-10)!
     const fracX = (((i * 37 + tier * 13) % 97) / 97);
-    const px = L.northOpenX0 + 0.6 + fracX * (span - 1.2);
-    const py = tier === 0 ? 4.4 + ((i * 19) % 10) * 0.15 : tier === 1 ? 2.2 + ((i * 23) % 10) * 0.16 : 0.35 + ((i * 17) % 10) * 0.12;
-    const pz = L.northWallZ + 0.35 + (((i * 29) % 11) / 11) * 1.45;
-    const baseDelay = tier === 0 ? 0.04 : tier === 1 ? 0.40 : 0.78;
-    const delay = baseDelay + (((i * 41) % 17) / 17) * 0.32;
-    const life = 0.85 + (((i * 31) % 13) / 13) * 0.55;
-    const size = 0.34 + (((i * 13) % 9) / 9) * 0.44;
-    // Billow inward (+Z slightly) and upward/outward in chunky voxel clusters
+    const px = L.northOpenX0 + 1.0 + fracX * (span - 2.0);
+    const py = tier === 0 ? 2.6 + ((i * 19) % 8) * 0.14 : 0.24 + ((i * 17) % 8) * 0.12;
+    const pz =
+      tier === 0 ? L.northWallZ + 0.65 + (((i * 29) % 11) / 11) * 1.6 :
+      tier === 1 ? L.northWallZ + 6.4 + (((i * 29) % 11) / 11) * 6.0 :
+      L.northWallZ + 3.2 + (((i * 23) % 11) / 11) * 5.2;
+    const baseDelay = tier === 0 ? 0.08 : tier === 1 ? 0.94 : 1.24;
+    const delay = baseDelay + (((i * 41) % 17) / 17) * 0.42;
+    const life = 0.72 + (((i * 31) % 13) / 13) * 0.42;
+    const size = 0.22 + (((i * 13) % 9) / 9) * 0.24;
+    // Grounded impact plumes hugging the floor where bricks smash & slide (NEVER floating high across the moon sky!)
     const vx = ((((i * 53) % 19) / 19) - 0.5) * 3.4;
-    const vy = (tier === 2 ? 1.8 : 0.9) + (((i * 47) % 11) / 11) * 1.8;
-    const vz = 1.4 + (((i * 59) % 13) / 13) * 2.6 - (tier === 0 ? 1.8 : 0.4);
+    const vy = (tier === 0 ? 0.35 : 1.15) + (((i * 47) % 11) / 11) * 0.85;
+    const vz = 1.4 + (((i * 59) % 13) / 13) * 2.4;
     cubes.push({
       basePos: V3(px, py, pz),
       vel: V3(vx, vy, vz),
@@ -628,6 +806,9 @@ export class CxHallSetpiece {
   private bladeBodyIM: THREE.InstancedMesh;
   private bladeGlintIM: THREE.InstancedMesh;
   private bladeSparkleIM: THREE.InstancedMesh;
+  private scatteredBodyIM: THREE.InstancedMesh;
+  private scatteredGlintIM: THREE.InstancedMesh;
+  private scatteredBlades: ScatteredBlade[] = [];
   private blades: BladeSlot[] = [];
   private bladeSolids: Solid[] = [];
   private collapseChunks: CollapseChunk[] = [];
@@ -665,7 +846,7 @@ export class CxHallSetpiece {
   shiftT = 0;
   private readonly shiftDur = CX_SHIFT_DUR;
   private collapseTriggered = false;
-  private breachTriggerT = 6.28;
+  private breachTriggerT = 6.12;
   private breachOpened = false;
   private warmLightScale = 1.0;
   private coldLightScale = 0.0;
@@ -709,6 +890,19 @@ export class CxHallSetpiece {
     this.bladeGlintIM.name = 'cxHall26BladesGlint';
     this.bladeSparkleIM.name = 'cxHall26BladesSparkle';
     this.group.add(this.bladeBodyIM, this.bladeGlintIM, this.bladeSparkleIM);
+
+    // 2b) Scattered fallen blades tumbling off the collapsing North Wall weapon racks onto the floor behind the fighters!
+    this.scatteredBlades = buildScatteredRackBlades(L);
+    this.scatteredBodyIM = new THREE.InstancedMesh(body, bodyMat, this.scatteredBlades.length);
+    this.scatteredGlintIM = new THREE.InstancedMesh(glint, glintMat, this.scatteredBlades.length);
+    for (const im of [this.scatteredBodyIM, this.scatteredGlintIM]) {
+      im.visible = false;
+      im.frustumCulled = false;
+      im.userData.noBatch = true;
+    }
+    this.scatteredBodyIM.name = 'cxHallScatteredBladesBody';
+    this.scatteredGlintIM.name = 'cxHallScatteredBladesGlint';
+    this.group.add(this.scatteredBodyIM, this.scatteredGlintIM);
 
     // Dark lacquered pegs on East & West side walls
     this.group.add(buildSideWallBrackets(this.blades));
@@ -907,14 +1101,14 @@ export class CxHallSetpiece {
     [2, 10, 4, 11, 12, 13, 6].forEach((mIdx, k) => schedule.set(mIdx, { rattleT: 1.85 + k * 0.10, launchT: 3.15 + k * 0.16, flightDur: 0.44 }));
     // Fakeout #1 near-hero blade: West mount 3 -> target 8 at (-4.80, 11.4*C), 1.05m beside Liu Bai! Impacts right at 5.20s!
     schedule.set(3, { rattleT: 4.35, launchT: 4.76, flightDur: 0.44 });
-    // Breach Salvo: ALL 10 North Wall blades detach top-to-bottom row-by-row as the wall cracks & topples (6.24..8.10s)!
+    // Breach Salvo: ALL 10 North Wall blades detach top-to-bottom row-by-row as the wall cracks & collapses inward (6.16..7.45s)!
     const northRows: ReadonlyArray<readonly [number, number, number]> = [
       // [leftMount, rightMount, baseLaunchT]
-      [20, 25, 6.24], // Top tier (y = 4.92)
-      [19, 24, 6.50], // 4th tier (y = 3.86)
-      [18, 23, 6.80], // 3rd tier (y = 2.80)
-      [17, 22, 7.14], // 2nd tier (y = 1.74)
-      [16, 21, 7.50], // Bottom tier (y = 0.68)
+      [20, 25, 6.16], // Top tier (y = 4.92)
+      [19, 24, 6.38], // 4th tier (y = 3.86)
+      [18, 23, 6.64], // 3rd tier (y = 2.80)
+      [17, 22, 6.92], // 2nd tier (y = 1.74)
+      [16, 21, 7.22], // Bottom tier (y = 0.68)
     ];
     for (let r = 0; r < northRows.length; r++) {
       const [mL, mR, baseT] = northRows[r];
@@ -1016,7 +1210,7 @@ export class CxHallSetpiece {
     this.v3.freezeAt(t);
     if (t !== null && this.shiftActive) {
       this.shiftT = this.v3.shiftT;
-      if (this.shiftT < 6.28) {
+      if (this.shiftT < 6.12) {
         this.collapseTriggered = false;
         this.breachOpened = false;
       }
@@ -1038,6 +1232,12 @@ export class CxHallSetpiece {
     this.frostMesh.scale.set(1, 1, 0.02);
     this.ruinMesh.visible = false;
     this.voxelDust.mesh.visible = false;
+    this.scatteredBodyIM.visible = false;
+    this.scatteredGlintIM.visible = false;
+    for (const ch of this.collapseChunks) {
+      ch.fallen = false;
+      ch.impactFired = false;
+    }
     this.snow.points.visible = false;
     this.warmLightScale = 1.0;
     this.coldLightScale = 0.0;
@@ -1048,16 +1248,18 @@ export class CxHallSetpiece {
   private triggerNorthBreach() {
     if (this.collapseTriggered) return;
     this.collapseTriggered = true;
-    this.breachTriggerT = Math.min(this.shiftT, 6.28);
+    this.breachTriggerT = Math.min(this.shiftT, 6.12);
     cue('wallBreak', 1.0);
     cue('snowWind', 0.95);
-    shake(0.50 * TUNE.shake);
+    shake(0.55 * TUNE.shake);
     this.breachOpened = true;
-    // Burst chunky hard-edged voxel timber & masonry rubble (NO smooth smoke quads — clustered voxel dust drives deterministically in syncBladesAndCollapseAt!)
+    // Immediately reveal bright snowy Xudu sky behind the cracking north wall so falling masonry silhouettes pop sharply!
+    this.revealOutdoorWorld();
+    // Burst chunky hard-edged voxel timber & masonry rubble along the cracking top wall
     for (const dx of [-10, -4, 2, 8]) {
-      const pt = V3(this.L.cx + dx, 4.4, this.L.northWallZ + 0.4);
+      const pt = V3(this.L.cx + dx, 4.6, this.L.northWallZ + 0.8);
       this.host.blocks.debris.burst(pt, TIMBER_CHIPS, {
-        n: Math.max(10, Math.round(effectLimit(16))), big: 5, speed: 5.6, up: 3.4, spread: 2.2, size: 0.22, floor: -2.0,
+        n: Math.max(10, Math.round(effectLimit(16))), big: 5, speed: 6.2, up: 3.2, spread: 2.6, size: 0.26, floor: 0.05,
       });
     }
   }
@@ -1074,6 +1276,8 @@ export class CxHallSetpiece {
       ch.fallen = true;
       ch.mesh.visible = false;
     }
+    this.scatteredBodyIM.visible = false;
+    this.scatteredGlintIM.visible = false;
     this.voxelDust.mesh.visible = false;
     this.breachOpened = true;
     this.revealOutdoorWorld();
@@ -1171,19 +1375,10 @@ export class CxHallSetpiece {
         continue;
       }
 
-      const impactT = b.launchT + b.flightDur;
-      if (!deterministicScrub && !b.warnShown && t >= impactT - 0.34) {
-        b.warnShown = true;
-        const wm = new THREE.Mesh(this.warnGeo, this.warnMat);
-        wm.position.set(b.floorPos.x, 0.04, b.floorPos.z);
-        wm.rotation.y = (i * 0.45) % Math.PI;
-        wm.userData.noBatch = true;
-        this.group.add(wm);
-        b.warnMesh = wm;
-      }
+      // Skip flat red combat floor warning rectangles during cinematic v3 standoff so floor reads pure cinema!
       if (b.warnMesh) {
-        const p = 0.75 + 0.25 * Math.sin(t * 32);
-        b.warnMesh.scale.set(p, 1, 1);
+        b.warnMesh.parent?.remove(b.warnMesh);
+        b.warnMesh = null;
       }
 
       if (t < b.launchT) {
@@ -1203,7 +1398,6 @@ export class CxHallSetpiece {
       const u = Math.min(1, (t - b.launchT) / b.flightDur);
       if (u >= 1) {
         b.landed = true;
-        if (b.warnMesh) { b.warnMesh.parent?.remove(b.warnMesh); b.warnMesh = null; }
         this.setBladeInstance(i, b.floorPos, b.floorQuat);
         matrixDirty = true;
         if (!deterministicScrub) {
@@ -1232,15 +1426,15 @@ export class CxHallSetpiece {
       this.bladeGlintIM.instanceMatrix.needsUpdate = true;
     }
 
-    // Causal breach progression (先有因，后有果):
-    //   1) t < 6.28s: North wall & all 10 blades 100% intact (pre-crack tremor 6.00..6.28s), dark warm hall, outdoor sky/moonlight/snow OFF!
-    //   2) 6.28..8.25s (~1.95s): Top -> mid -> bottom masonry tiers crack & topple outward/downward with chunky voxel dust cubes.
-    //   3) t >= 6.60s (after top tier opens wide): reveal outdoor snowy Xudu sky & vista cleanly.
-    //   4) 6.75..8.35s: moonlight sweeps southward across dark floorboards (frostMesh.scale.z: 0.02 -> 1.0); ruin stumps appear as base tier falls (7.30s).
-    //   5) 7.05..8.35s: snow pours in through the breach (opacity 0 -> 0.88).
+    // Causal inward collapse progression (6.12s..8.40s):
+    //   1) t < 6.12s: North wall & all 10 blades 100% intact (pre-crack tremor 6.00..6.12s), warm hall, outdoor sky OFF!
+    //   2) t >= 6.12s: Bright snowy night sky opens IMMEDIATELY as the roof tears clear (~0.32s, ZERO horizontal white light bar!);
+    //      36 massive (>= 2.08m) brick/timber blocks crash INWARD tier-by-tier onto the floor behind the two motionless fighters,
+    //      bounce, tumble, slide across the floorboards (strictly behind fighter line & >= 6m away!), and come to a stop!
+    //   3) 14 fallen rack blades tumble & scatter flat across the floor alongside the 10 impaling North Wall blades!
     const breachElapsed = this.collapseTriggered ? (t - this.breachTriggerT) : -1;
 
-    // 1) Masonry blocks & roof trusses (with pre-fracture shudder before each block breaks free!)
+    // 1) Inward-collapsing masonry blocks & swift-clearing roof chunks
     for (let ci = 0; ci < this.collapseChunks.length; ci++) {
       const ch = this.collapseChunks[ci];
       if (!this.collapseTriggered || breachElapsed < ch.delay) {
@@ -1248,13 +1442,13 @@ export class CxHallSetpiece {
           ch.fallen = false;
           ch.mesh.visible = !ch.isRoof || this.shiftActive;
           if (!ch.isRoof && t >= 6.00 && t < this.breachTriggerT + ch.delay) {
-            const trem = 0.045 * smooth((t - 6.00) / Math.max(0.15, (this.breachTriggerT + ch.delay) - 6.00));
+            const trem = 0.055 * smooth((t - 6.00) / Math.max(0.10, (this.breachTriggerT + ch.delay) - 6.00));
             ch.mesh.position.set(
               ch.basePos.x + Math.sin(t * 54 + ci * 2.1) * trem,
               ch.basePos.y + Math.cos(t * 48 + ci * 1.7) * trem * 0.5,
-              ch.basePos.z + Math.sin(t * 62 + ci * 3.3) * trem,
+              ch.basePos.z + Math.abs(Math.sin(t * 62 + ci * 3.3)) * trem,
             );
-            ch.mesh.rotation.set(-trem * 0.45, 0, 0);
+            ch.mesh.rotation.set(trem * 0.65, 0, 0);
           } else {
             ch.mesh.position.copy(ch.basePos);
             ch.mesh.rotation.set(0, 0, 0);
@@ -1263,25 +1457,128 @@ export class CxHallSetpiece {
         continue;
       }
       const ct = breachElapsed - ch.delay;
-      if (!deterministicScrub && ch.fallen) continue;
-      const ny = ch.basePos.y + ch.vel.y * ct - ch.gravity * ct * ct;
-      if (ny < -11.5) {
-        ch.fallen = true;
-        ch.mesh.visible = false;
-      } else {
-        ch.fallen = false;
-        ch.mesh.visible = true;
-        ch.mesh.position.set(
-          ch.basePos.x + ch.vel.x * ct,
-          ny,
-          ch.basePos.z + ch.vel.z * ct,
+      if (ch.isRoof) {
+        if (ct >= ch.hideAfter) {
+          ch.fallen = true;
+          ch.mesh.visible = false;
+        } else {
+          ch.fallen = false;
+          ch.mesh.visible = true;
+          ch.mesh.position.set(
+            ch.basePos.x + ch.vel.x * ct,
+            ch.basePos.y + ch.vel.y * ct - 0.5 * ch.gravity * ct * ct,
+            ch.basePos.z + ch.vel.z * ct,
+          );
+          ch.mesh.rotation.set(ch.rotVel.x * ct, ch.rotVel.y * ct, ch.rotVel.z * ct);
+        }
+        continue;
+      }
+
+      // Wall masonry block: deterministic inward arc -> floor impact -> bounce/tumble -> decelerating slide -> dead stop!
+      ch.fallen = false;
+      ch.mesh.visible = true;
+      const g = ch.gravity;
+      const dyDrop = Math.max(0.05, ch.basePos.y - ch.restY);
+      const tHit = (ch.vel.y + Math.sqrt(ch.vel.y * ch.vel.y + 2 * g * dyDrop)) / g;
+
+      if (ct < tHit) {
+        const uAir = ct / Math.max(0.01, tHit);
+        const px = Math.max(this.L.westWallX + 1.4, Math.min(this.L.eastWallX - 1.4, ch.basePos.x + ch.vel.x * ct));
+        const py = ch.basePos.y + ch.vel.y * ct - 0.5 * g * ct * ct;
+        const pz = Math.min(ch.maxZ, ch.basePos.z + ch.vel.z * ct);
+        ch.mesh.position.set(px, py, pz);
+        ch.mesh.rotation.set(
+          ch.hitRotX * uAir,
+          ch.rotVel.y * ct,
+          ch.rotVel.z * ct,
         );
-        ch.mesh.rotation.set(ch.rotVel.x * ct, ch.rotVel.y * ct, ch.rotVel.z * ct);
+      } else {
+        const ts = Math.min(ct - tHit, ch.slideDur);
+        const uS = ts / Math.max(0.01, ch.slideDur);
+        // Smooth quadratic friction slide (dx/dt = 0 at uS = 1 -> comes to a weighty stop!)
+        const slideFrac = uS - 0.5 * uS * uS;
+        const xHit = ch.basePos.x + ch.vel.x * tHit;
+        const zHit = ch.basePos.z + ch.vel.z * tHit;
+        const px = Math.max(this.L.westWallX + 1.4, Math.min(this.L.eastWallX - 1.4, xHit + ch.slideVelX * ch.slideDur * slideFrac));
+        const pz = Math.min(ch.maxZ, zHit + ch.slideVelZ * ch.slideDur * slideFrac);
+        // Weighty primary bounce + tiny secondary settle hop
+        const b1 = uS / 0.38;
+        const b2 = (uS - 0.38) / 0.24;
+        const hop = (b1 < 1 ? Math.sin(b1 * Math.PI) * ch.bounceH : 0)
+          + (b2 > 0 && b2 < 1 ? Math.sin(b2 * Math.PI) * ch.bounceH * 0.26 : 0);
+        ch.mesh.position.set(px, ch.restY + hop, pz);
+        const rollEase = 1 - (1 - uS) * (1 - uS);
+        const ryHit = ch.rotVel.y * tHit;
+        const rzHit = ch.rotVel.z * tHit;
+        ch.mesh.rotation.set(
+          ch.hitRotX + (ch.finalRotX - ch.hitRotX) * rollEase,
+          ryHit + (ch.finalRotY - ryHit) * rollEase,
+          rzHit + (ch.finalRotZ - rzHit) * rollEase,
+        );
+        if (!deterministicScrub && !ch.impactFired) {
+          ch.impactFired = true;
+          if (ci % 4 === 0) {
+            shake((ch.tier === 2 ? 0.26 : 0.18) * TUNE.shake);
+            fxChips(V3(px, 0.22, pz), TIMBER_CHIPS, 6, { speed: 4.5, up: 2.6, size: 0.16 });
+          }
+        }
       }
     }
 
+    // 1b) Scattered fallen rack blades tumbling & skidding across the floor behind both fighters!
+    const showScattered = this.collapseTriggered && breachElapsed >= 0.04;
+    this.scatteredBodyIM.visible = showScattered;
+    this.scatteredGlintIM.visible = showScattered;
+    if (showScattered) {
+      for (let i = 0; i < this.scatteredBlades.length; i++) {
+        const sb = this.scatteredBlades[i];
+        const bt = breachElapsed - sb.delay;
+        if (bt <= 0) {
+          this.tmpMat.makeScale(0, 0, 0);
+          this.scatteredBodyIM.setMatrixAt(i, this.tmpMat);
+          this.scatteredGlintIM.setMatrixAt(i, this.tmpMat);
+          continue;
+        }
+        const g = sb.gravity;
+        const dyDrop = Math.max(0.05, sb.startPos.y - sb.restY);
+        const tHit = (sb.vel.y + Math.sqrt(sb.vel.y * sb.vel.y + 2 * g * dyDrop)) / g;
+        if (bt < tHit) {
+          const px = Math.max(this.L.westWallX + 1.5, Math.min(this.L.eastWallX - 1.5, sb.startPos.x + sb.vel.x * bt));
+          const py = sb.startPos.y + sb.vel.y * bt - 0.5 * g * bt * bt;
+          const pz = Math.min(sb.maxZ, sb.startPos.z + sb.vel.z * bt);
+          this.tmpPos.set(px, py, pz);
+          this.tmpQuat.setFromEuler(new THREE.Euler(sb.spinVel.x * bt, sb.spinVel.y * bt, sb.spinVel.z * bt));
+        } else {
+          const ts = Math.min(bt - tHit, sb.slideDur);
+          const uS = ts / Math.max(0.01, sb.slideDur);
+          const slideFrac = uS - 0.5 * uS * uS;
+          const xHit = sb.startPos.x + sb.vel.x * tHit;
+          const zHit = sb.startPos.z + sb.vel.z * tHit;
+          const px = Math.max(this.L.westWallX + 1.5, Math.min(this.L.eastWallX - 1.5, xHit + sb.slideVelX * sb.slideDur * slideFrac));
+          const pz = Math.min(sb.maxZ, zHit + sb.slideVelZ * sb.slideDur * slideFrac);
+          const b1 = uS / 0.40;
+          const hop = b1 < 1 ? Math.sin(b1 * Math.PI) * sb.bounceH : 0;
+          this.tmpPos.set(px, sb.restY + hop, pz);
+          const re = 1 - (1 - uS) * (1 - uS);
+          const spinFade = (1 - re) * 1.4;
+          this.tmpQuat.setFromEuler(new THREE.Euler(
+            sb.finalPitch + spinFade * sb.spinVel.x * 0.15,
+            sb.finalYaw + spinFade * sb.spinVel.y * 0.25,
+            sb.finalRoll + spinFade * sb.spinVel.z * 0.15,
+            'YXZ',
+          ));
+        }
+        this.tmpScale.set(1, 1, 1);
+        this.tmpMat.compose(this.tmpPos, this.tmpQuat, this.tmpScale);
+        this.scatteredBodyIM.setMatrixAt(i, this.tmpMat);
+        this.scatteredGlintIM.setMatrixAt(i, this.tmpMat);
+      }
+      this.scatteredBodyIM.instanceMatrix.needsUpdate = true;
+      this.scatteredGlintIM.instanceMatrix.needsUpdate = true;
+    }
+
     // 2) Clustered Voxel Dust Cubes (100% hard-edged voxel blocks, ZERO smooth smoke quads!)
-    const showDust = this.collapseTriggered && breachElapsed >= 0 && breachElapsed <= 2.75;
+    const showDust = this.collapseTriggered && breachElapsed >= 0 && breachElapsed <= 2.95;
     this.voxelDust.mesh.visible = showDust;
     if (showDust) {
       const cubes = this.voxelDust.cubes;
@@ -1309,15 +1606,15 @@ export class CxHallSetpiece {
       this.voxelDust.mesh.instanceMatrix.needsUpdate = true;
     }
 
-    // 3) Causal outdoor sky, southward moonlight sweep across floor, ruin stumps, and pouring snow!
-    if (this.collapseTriggered && breachElapsed >= 0.30) {
+    // 3) Bright snowy night sky opens IMMEDIATELY with the crack so falling bricks silhouette sharply against the bright winter night!
+    if (this.collapseTriggered && breachElapsed >= 0.0) {
       this.revealOutdoorWorld();
     } else if (deterministicScrub) {
       this.hideOutdoorWorld();
     }
 
-    const sweepU = this.collapseTriggered ? smooth((breachElapsed - 0.45) / 1.60) : 0;
-    const showRuins = this.collapseTriggered && breachElapsed >= 1.02;
+    const sweepU = this.collapseTriggered ? smooth((breachElapsed - 0.12) / 1.35) : 0;
+    const showRuins = this.collapseTriggered && breachElapsed >= 0.85;
     this.breachRuins.visible = sweepU > 0.005 || showRuins;
     this.frostMesh.visible = sweepU > 0.005;
     if (this.frostMesh.visible) {
@@ -1325,7 +1622,7 @@ export class CxHallSetpiece {
     }
     this.ruinMesh.visible = showRuins;
 
-    const snowU = this.collapseTriggered ? smooth((breachElapsed - 0.75) / 1.25) : 0;
+    const snowU = this.collapseTriggered ? smooth((breachElapsed - 0.25) / 1.05) : 0;
     this.snow.points.visible = snowU > 0.01;
     if (this.snow.points.visible) {
       (this.snow.points.material as THREE.PointsMaterial).opacity = 0.88 * snowU;
@@ -1432,6 +1729,35 @@ export class CxHallSetpiece {
   }
 
   state() {
+    let collapseBlocksInView = 0;
+    let collapseMinBlockDistToFightersM = 999;
+    let collapseMaxBlockZ = -999;
+    let collapseBlockMinDimM = 999;
+    if (this.shiftActive && this.collapseTriggered) {
+      const hp = this.host.heroPos();
+      const bp = this.host.bossPos();
+      const breachElapsed = this.shiftT - this.breachTriggerT;
+      worldCamera.updateMatrixWorld(true);
+      const pProj = new THREE.Vector3();
+      for (const ch of this.collapseChunks) {
+        if (ch.isRoof || !ch.mesh.visible) continue;
+        collapseBlockMinDimM = Math.min(collapseBlockMinDimM, ch.widthM, ch.heightM);
+        if (breachElapsed <= ch.delay) continue;
+        const pos = ch.mesh.position;
+        if (pos.z > collapseMaxBlockZ) collapseMaxBlockZ = pos.z;
+        const halfRad = Math.max(ch.widthM, ch.heightM) * 0.5;
+        const dH = Math.max(0, Math.hypot(pos.x - hp.x, pos.z - hp.z) - halfRad);
+        if (dH < collapseMinBlockDistToFightersM) collapseMinBlockDistToFightersM = dH;
+        if (bp) {
+          const dB = Math.max(0, Math.hypot(pos.x - bp.x, pos.z - bp.z) - halfRad);
+          if (dB < collapseMinBlockDistToFightersM) collapseMinBlockDistToFightersM = dB;
+        }
+        pProj.copy(pos).project(worldCamera);
+        if (pProj.z > -1 && pProj.z < 1 && pProj.x > -0.94 && pProj.x < 0.94 && pProj.y > -0.88 && pProj.y < 0.88) {
+          collapseBlocksInView++;
+        }
+      }
+    }
     return {
       introActive: this.introActive,
       introT: +this.introT.toFixed(2),
@@ -1440,6 +1766,10 @@ export class CxHallSetpiece {
       shiftT: +this.shiftT.toFixed(2),
       bladesLanded: this.blades.filter(b => b.landed).length,
       breachOpened: this.breachOpened,
+      collapseBlocksInView,
+      collapseMinBlockDistToFightersM: collapseMinBlockDistToFightersM < 900 ? +collapseMinBlockDistToFightersM.toFixed(2) : null,
+      collapseMaxBlockZ: collapseMaxBlockZ > -900 ? +collapseMaxBlockZ.toFixed(2) : null,
+      collapseBlockMinDimM: collapseBlockMinDimM < 900 ? +collapseBlockMinDimM.toFixed(2) : null,
       ...this.v3.telemetry(),
     };
   }
