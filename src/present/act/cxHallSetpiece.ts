@@ -1407,8 +1407,8 @@ export class CxHallSetpiece {
       }
     }
 
-    // Keep south coffered ceiling visible as the dark framing eave in Ref 1 (vast) & Ref 3 (hat2)!
-    this.introSouthCeiling.visible = this.shiftActive && !inBlackFlash;
+    // Keep south coffered ceiling visible as the dark framing eave in Ref 1 (vast) & Ref 3 (hat2), hide before camera rises out in outro!
+    this.introSouthCeiling.visible = this.shiftActive && !inBlackFlash && t < 13.72;
 
     if (breached) {
       this.revealOutdoorWorld(true);

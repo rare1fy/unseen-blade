@@ -658,7 +658,7 @@ export class CxHallV3Runner {
       m.position.set(cx, cy, cz);
       clump.add(m);
     }
-    this.eaveSnowBase.set(L.cx + 3.25, 5.20, L.Z0 + 10.6 * L.C);
+    this.eaveSnowBase.set(L.cx + 4.10, 5.05, L.Z0 + 10.6 * L.C);
     clump.position.copy(this.eaveSnowBase);
     clump.visible = false;
     clump.userData.noBatch = true;
@@ -1626,10 +1626,14 @@ export class CxHallV3Runner {
         const splitU = inBlackSil
           ? 0.06 + age * 0.85
           : (age < 1.1 ? smooth(age / 1.1) : 1.0 + (age - 1.1) * 0.14);
-        const fallDrop = inBlackSil ? 0 : Math.max(0, age - 0.15) * 0.65;
+        const fallDrop = inBlackSil ? 0 : Math.max(0, age - 0.15) * 0.72;
+        const outroShrink = t >= T_RESTORE_START ? 1 - smooth((t - T_RESTORE_START) / 0.55) : 1;
         for (let i = 0; i < this.cleavedSnowData.length; i++) {
           const d = this.cleavedSnowData[i];
-          const py = Math.max(0.08, d.y + d.vy * splitU * (d.isCutHalf ? 0.52 : 0.32) - fallDrop);
+          const rawY = d.y + d.vy * splitU * (d.isCutHalf ? 0.52 : 0.32) - fallDrop;
+          const floorMelt = inBlackSil ? 1 : clamp01((rawY - 0.08) / 0.24);
+          const scMul = floorMelt * outroShrink;
+          const py = Math.max(0.06, rawY);
           const px = d.x + d.vx * splitU * (d.isCutHalf ? 0.30 : 0.22);
           this.tmpPos.set(px, py, d.z);
           if (d.isCutHalf && inBlackSil) {
@@ -1637,7 +1641,7 @@ export class CxHallV3Runner {
           } else {
             this.tmpQuat.setFromEuler(new THREE.Euler(age * 1.1 + i * 0.3, age * 0.8, d.side * age * 0.6));
           }
-          this.tmpScale.set(d.sx, d.sy, d.sz);
+          this.tmpScale.set(d.sx * scMul, d.sy * scMul, d.sz * scMul);
           this.tmpMat.compose(this.tmpPos, this.tmpQuat, this.tmpScale);
           this.cleavedSnowIM.setMatrixAt(i, this.tmpMat);
         }
@@ -1888,11 +1892,11 @@ export class CxHallV3Runner {
       };
     }
 
-    // Beat 3 (7.0..10.5s "背影"): EXACT __K('hat2') from stills_capture_script.json (Ref 3)!
+    // Beat 3 (7.0..10.5s "背影"): EXACT __K('hat2') from stills_capture_script.json (Ref 3, clean ~3% hat headroom inside 2.39:1)!
     if (t >= T_HAT_IN && t < T_DRAIN_IN) {
       return {
         base: V3(H.x - dx * 2.2 - MOON_DIR_X * 1.4, 0.7, H.z - dz * 2.2 - MOON_DIR_Z * 1.4),
-        look: V3(B.x + MOON_DIR_X * 3.0, 2.6, B.z + MOON_DIR_Z * 3.0),
+        look: V3(B.x + MOON_DIR_X * 3.0, 2.68, B.z + MOON_DIR_Z * 3.0),
         fov: 42,
       };
     }
@@ -1906,9 +1910,10 @@ export class CxHallV3Runner {
       };
     }
 
-    // Beat 7 (12.10..15.20s "余"): EXACT __K('pair') showing swapped positions, kneeling Cui Xuan & parted snowflakes!
+    // Beat 7 (12.10..15.20s "余"): pair shot slightly wider (9.45m) so kneeling Cui Xuan on left & sheathing Liu Bai on right both breathe cleanly inside 2.39:1!
+    const afterDist = 9.45;
     return {
-      base: V3(mx0 - MOON_DIR_X * PAIR_DIST_START, 0.32, mz0 - MOON_DIR_Z * PAIR_DIST_START),
+      base: V3(mx0 - MOON_DIR_X * afterDist, 0.32, mz0 - MOON_DIR_Z * afterDist),
       look: V3(mx0 + MOON_DIR_X * 5.0, 2.2, mz0 + MOON_DIR_Z * 5.0),
       fov: 50,
     };
