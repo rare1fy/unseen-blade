@@ -596,8 +596,8 @@ const SPIRAL_STONES: readonly SpiralStoneSpec[] = [
   { id: 7,  kind: 'beam_deck', tArr: 11.35, tDep: 11.80, arr: [-3.2, 36.2, -6.0], dep: [-1.4, 36.6, -6.8], arcH: 1.6, yaw:  1.10, tiltX:  0.04, tiltZ: -0.05, spinRate:  0.06, dodgeStyle: 'slide' },
   // P8: QTE #3 (12.70s) wide ancient dais slab — giant bronze bell hurtles straight at her -> slash arc splits bell in two!
   { id: 8,  kind: 'slab',      tArr: 12.35, tDep: 12.90, arr: [ 1.4, 40.6, -6.4], dep: [ 3.4, 41.0, -5.2], arcH: 1.6, yaw:  1.05, tiltX:  0.00, tiltZ:  0.00, spinRate:  0.04 },
-  // P9: eave deck (lightning cracks behind heel at 14.12s!)
-  { id: 9,  kind: 'pavilion',  tArr: 13.50, tDep: 13.95, arr: [ 4.8, 44.6, -3.0], dep: [ 4.0, 45.0, -1.0], arcH: 1.5, yaw: -0.35, tiltX:  0.06, tiltZ: -0.06, spinRate: -0.07, shatterAt: 14.15 },
+  // P9: eave deck offset cleanly East so it NEVER occludes QTE #3 splitting bronze bell on P8!
+  { id: 9,  kind: 'pavilion',  tArr: 13.50, tDep: 13.95, arr: [ 6.2, 44.6, -4.2], dep: [ 5.4, 45.0, -2.0], arcH: 1.5, yaw: -0.35, tiltX:  0.06, tiltZ: -0.06, spinRate: -0.07, shatterAt: 14.15 },
   // P10: cloud-base crag (t = 15.00s -> y = 48.5m! 4..15s rise = 44.4m >= 40m!)
   { id: 10, kind: 'slab',      tArr: 14.55, tDep: 15.00, arr: [ 1.6, 48.2, -0.6], dep: [ 0.0, 48.5, -1.6], arcH: 2.2, yaw: -0.95, tiltX: -0.05, tiltZ:  0.05, spinRate:  0.08 },
   // P11: inside thundercloud (15..17s silhouettes!)
@@ -1427,6 +1427,8 @@ export class TempleT2Runner {
     this.spiralGroup.visible = showSpiral;
     if (showSpiral) {
       const liftProg = smooth(clamp01((t - T_LIFTOFF) / 1.45));
+      // Only render platforms near the hero's current progression window AND never let future south-side chunks block camera sightline!
+      const curIdx = hr.jumpIdx >= 0 ? hr.jumpIdx : 0;
       for (let i = 0; i < SPIRAL_STONES.length; i++) {
         const st = SPIRAL_STONES[i];
         const m = this.stoneMeshes[i];
@@ -1434,10 +1436,11 @@ export class TempleT2Runner {
         const cx = (st.arr[0] + st.dep[0]) * 0.5;
         const cy = (st.arr[1] + st.dep[1]) * 0.5;
         const cz = (st.arr[2] + st.dep[2]) * 0.5;
-        // Only render platforms within clean vertical window (never let higher stones hang as dark slabs over QTE1 beam or QTE3 bell!)
-        const upperLimit = (t >= 6.20 && t <= 7.45) || (t >= 12.10 && t <= 13.40) ? 5.2 : 13.5;
-        const nearY = cy >= hr.y - 18.0 && cy <= hr.y + upperLimit;
-        m.visible = !shattered && nearY;
+        const inWindow = i >= curIdx - 2 && i <= curIdx + 1;
+        // Never allow an upcoming platform south of hero to overhang between camera and hero during mid-air QTE1 / QTE3!
+        const blocksCam = i > curIdx && cz > hr.z + 0.5 && cy > hr.y + 1.2;
+        const hideDuringQte3 = t >= 12.20 && t <= 13.15 && i > 8;
+        m.visible = !shattered && inWindow && !blocksCam && !hideDuringQte3;
         if (m.visible) {
           // Level the stone gently as hero steps onto it so boots stay flush on top surface!
           const activeWeight = t >= st.tArr - 0.15 && t <= st.tDep + 0.10 ? 1.0 : 0.0;
@@ -1481,9 +1484,9 @@ export class TempleT2Runner {
         if (t >= 6.25 && t <= 7.45) {
           const bu = clamp01((t - 6.25) / 1.20);
           this.sweepingBeam.visible = true;
-          // At t = 6.82s (bu ≈ 0.475), beam center passes directly through (3.6, 15.8, -5.2) right beneath her mid-air double-jump!
-          this.sweepingBeam.position.set(lerp(9.6, -2.8, bu), lerp(16.4, 15.1, bu), lerp(-5.6, -4.8, bu));
-          this.sweepingBeam.rotation.set(0.06, 0.28 + bu * 0.16, -0.05 + Math.sin(bu * Math.PI) * 0.06);
+          // At t = 6.85..6.95s, beam sweeps cleanly through (3.6, 16.0, -5.2) RIGHT underneath Liu Bai's double-jump boots!
+          this.sweepingBeam.position.set(lerp(8.2, -1.4, bu), lerp(16.6, 15.3, bu), lerp(-5.4, -4.8, bu));
+          this.sweepingBeam.rotation.set(0.06, 0.24 + bu * 0.14, -0.04 + Math.sin(bu * Math.PI) * 0.05);
         } else {
           this.sweepingBeam.visible = false;
         }
@@ -1820,9 +1823,9 @@ export class TempleT2Runner {
     // Shot 5 (19.12..21.40s): Iconic Post-Cross Back-to-Back -> 1.0s Moonlit Freeze Frame — BOTH Liu Bai (left third) & Shi Lei kneeling on one knee (right third) 100% uncropped!
     const fu = clamp01((t - T_FLASH_END) / (T_FREEZE_END - T_FLASH_END));
     return {
-      base: [lerp(-1.38, -1.42, fu), lerp(1.06, 1.02, fu), lerp(6.05, 5.82, fu)],
-      look: [lerp(0.26, 0.24, fu), lerp(1.24, 1.24, fu), lerp(-2.90, -2.95, fu)],
-      fov: lerp(49, 48, fu),
+      base: [lerp(-1.52, -1.56, fu), lerp(1.06, 1.02, fu), lerp(6.15, 5.92, fu)],
+      look: [lerp(0.18, 0.16, fu), lerp(1.24, 1.24, fu), lerp(-2.90, -2.95, fu)],
+      fov: lerp(50, 49, fu),
     };
   }
 
