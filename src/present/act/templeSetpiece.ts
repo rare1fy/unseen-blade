@@ -3890,7 +3890,7 @@ export class TempleSetpiece {
         (sp.mesh.material as THREE.MeshBasicMaterial).opacity = sp.baseOp * mistAmt * (0.86 + 0.14 * Math.sin(this.blazeT * 0.55 + sp.phase));
       }
     }
-    const rainVis = this.descended || s.shiftT >= 11.8 ? 0 : clamp01(p1W * (1.0 - s.riseDist / 95.0));
+    const rainVis = this.descended || s.shiftT >= 16.8 ? 0 : clamp01(p1W * (1.0 - s.riseDist / 95.0));
     this.distantRainVeil.visible = rainVis > 0.02;
     if (this.distantRainVeil.visible) {
       this.distantRainVeil.position.y = -s.riseDist * 0.52;
@@ -3902,6 +3902,7 @@ export class TempleSetpiece {
     // 5) Rushing downward storm rain, embers, tumbling cliff boulders, lifting pebbles & feathered storm cloud wisps!
     worldCamera.updateMatrixWorld(true);
     const hp = this.host.heroPos();
+    const hy = s.heroY ?? hp.y;
     const cp = worldCamera.position;
     if (s.rushAmt > 0.05 && s.dt > 0.0005) {
       this.rushFx.mesh.visible = true;
@@ -3914,7 +3915,7 @@ export class TempleSetpiece {
       for (let k = 0; k < rainCount; k++) {
         const ang = Math.random() * Math.PI * 2;
         const r = 3.5 + Math.random() * 12.0;
-        this.rushFx.spawn('rain', V3(hp.x + Math.cos(ang) * r + (rainWind ? 4.0 : 0), 6.5 + Math.random() * 7.0, hp.z + Math.sin(ang) * r), -(38 + 30 * s.rushAmt), 1.45, rainWind, 0.0);
+        this.rushFx.spawn('rain', V3(hp.x + Math.cos(ang) * r + (rainWind ? 4.0 : 0), hy + 6.5 + Math.random() * 7.0, hp.z + Math.sin(ang) * r), -(38 + 30 * s.rushAmt), 1.45, rainWind, 0.0);
       }
       // Near blurred flank rain streaks for intense vertical/sideways storm velocity!
       if (s.punchAmt > 0.25) {
@@ -3922,25 +3923,22 @@ export class TempleSetpiece {
           const side = Math.random() < 0.5 ? -1 : 1;
           const lat = side * (1.25 + Math.random() * 1.95);
           const dep = 1.9 + Math.random() * 1.8;
-          this.rushFx.spawn('rain', V3(cp.x + camFwd.x * dep + camRight.x * lat + 2.0, 3.8 + Math.random() * 3.0, cp.z + camFwd.z * dep + camRight.z * lat), -(34 + Math.random() * 16), 1.25, rainWind, 1.0);
+          this.rushFx.spawn('rain', V3(cp.x + camFwd.x * dep + camRight.x * lat + 2.0, cp.y + 3.2 + Math.random() * 3.0, cp.z + camFwd.z * dep + camRight.z * lat), -(34 + Math.random() * 16), 1.25, rainWind, 1.0);
         }
       }
-      const isHeightShotWin = s.shiftT >= 4.40 && s.shiftT < 8.55;
-      if (!isHeightShotWin) {
-        for (let k = 0; k < 4; k++) {
-          const ang = Math.random() * Math.PI * 2;
-          const r = 4.2 + Math.random() * 15.0;
-          this.rushFx.spawn('ember', V3(hp.x + Math.cos(ang) * r, 8.0 + Math.random() * 9.0, hp.z + Math.sin(ang) * r), -(38 + 28 * s.rushAmt), 1.08, undefined, clamp01(0.20 + s.punchAmt * 0.65));
-        }
+      for (let k = 0; k < 3; k++) {
+        const ang = Math.random() * Math.PI * 2;
+        const r = 4.2 + Math.random() * 15.0;
+        this.rushFx.spawn('ember', V3(hp.x + Math.cos(ang) * r, hy + 8.0 + Math.random() * 9.0, hp.z + Math.sin(ang) * r), -(38 + 28 * s.rushAmt), 1.08, undefined, clamp01(0.20 + s.punchAmt * 0.65));
       }
-      if (Math.random() < 0.72 * s.rushAmt) {
-        this.rushFx.spawn('pebble', V3(hp.x + (Math.random() - 0.5) * 7.5, 0.1 + Math.random() * 0.3, hp.z + (Math.random() - 0.5) * 6.5), 1.9 + Math.random() * 2.3, 0.85 + Math.random() * 0.45);
+      if (Math.random() < 0.65 * s.rushAmt) {
+        this.rushFx.spawn('pebble', V3(hp.x + (Math.random() - 0.5) * 7.5, hy + 0.1 + Math.random() * 0.3, hp.z + (Math.random() - 0.5) * 6.5), 1.9 + Math.random() * 2.3, 0.85 + Math.random() * 0.45);
       }
-      // Tumbling cliff boulders along outer terrace rim during early liftoff & cloud-top hard brake ONLY (never spawn big rock cubes along camera sightline during 4.2..8.6s height shots!)
-      if ((s.shiftT >= 1.90 && s.shiftT < 3.60) || (s.shiftT >= 11.80 && s.shiftT < 12.65)) {
+      // Tumbling cliff boulders along outer terrace rim during early liftoff ONLY
+      if (s.shiftT >= 1.90 && s.shiftT < 3.60) {
         if (Math.random() < 0.48) {
           const rx = (Math.random() - 0.5) * 24;
-          const rz = s.shiftT < 3.60 ? PLAY.z0 - 1.0 : PLAY.z1 + 1.0;
+          const rz = PLAY.z0 - 1.0;
           this.rushFx.spawn('rock', V3(rx, -0.2 - Math.random() * 4.0, rz), -(14.0 + s.rushAmt * 18.0));
         }
       }
@@ -3999,23 +3997,23 @@ export class TempleSetpiece {
       const mz = (hp.z + bp.z) * 0.5;
       this.actorRimLight.color.setHex(0xdceaff);
       this.actorRimLight.distance = 26;
-      this.actorRimLight.position.set(hp.x - 1.3, 3.0, hp.z - 3.2);
+      this.actorRimLight.position.set(hp.x - 1.3, hy + 3.0, hp.z - 3.2);
       this.actorRimLight.intensity = 1.45;
       this.p2RimLightN.intensity = 1.1;
       void mx; void mz;
     } else {
       this.actorRimLight.color.setHex(0xd0d8e8);
-      this.actorRimLight.distance = 22;
-      this.actorRimLight.position.set(hp.x + 0.8, 3.8, hp.z - 2.2);
-      this.actorRimLight.intensity = 0.85;
-      this.p2RimLightN.intensity = s.shiftT >= 12.0 ? 1.0 : 0.0;
+      this.actorRimLight.distance = 24;
+      this.actorRimLight.position.set(hp.x + 0.8, hy + 3.8, hp.z - 2.2);
+      this.actorRimLight.intensity = 0.95;
+      this.p2RimLightN.intensity = s.shiftT >= 17.0 ? 1.0 : 0.0;
     }
 
-    // 6b) Continuous 4-stage color script progression:
-    //     warm orange hall (0..2.4s) -> smoothly cooling climb (2.4..8.5s) -> cold blue-black storm (8.5..12.0s) -> moonlit cold silver + localized altar brazier warmth (12.0..16.0s)!
+    // 6b) Continuous 4-stage color script progression aligned with v3 21.4s timeline:
+    //     warm orange hall (0..2.4s) -> smoothly cooling spiral climb (2.4..14.8s) -> cold blue-black storm cloud (14.8..16.8s) -> moonlit cold silver + localized altar warmth (17.0..21.4s)!
     this.applyColorScript(s.shiftT);
     if (this.p2AltarFireLight) {
-      this.p2AltarFireLight.intensity = s.shiftT >= 12.0 ? 1.65 * smooth((s.shiftT - 12.0) / 0.6) : 0;
+      this.p2AltarFireLight.intensity = s.shiftT >= 17.0 ? 1.65 * smooth((s.shiftT - 17.0) / 0.6) : 0;
     }
 
     // Hide Phase-1 background minions cleanly during the cinematic setpiece so zero static grunts photobomb close-ups!
@@ -4052,14 +4050,14 @@ export class TempleSetpiece {
     };
     if (t < 2.2) {
       blendMood(this.baseMood, this.baseMood, 0);
-    } else if (t < 8.5) {
-      blendMood(this.baseMood, this.stormDarkMood, smooth((t - 2.2) / 6.3));
-    } else if (t < 9.1) {
-      blendMood(this.stormDarkMood, this.cloudInteriorMood, smooth((t - 8.5) / 0.6));
-    } else if (t < 11.7) {
+    } else if (t < 14.6) {
+      blendMood(this.baseMood, this.stormDarkMood, smooth((t - 2.2) / 12.4));
+    } else if (t < 15.2) {
+      blendMood(this.stormDarkMood, this.cloudInteriorMood, smooth((t - 14.6) / 0.6));
+    } else if (t < 16.7) {
       blendMood(this.cloudInteriorMood, this.cloudInteriorMood, 0);
-    } else if (t < 12.4) {
-      blendMood(this.cloudInteriorMood, this.phase2CoolMood, smooth((t - 11.7) / 0.7));
+    } else if (t < 17.3) {
+      blendMood(this.cloudInteriorMood, this.phase2CoolMood, smooth((t - 16.7) / 0.6));
     } else {
       blendMood(this.phase2CoolMood, this.phase2CoolMood, 0);
     }
