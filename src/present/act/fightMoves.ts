@@ -58,7 +58,7 @@ export interface MoveEvent {
   note?: string;
 }
 
-export type MoveEasing = 'smooth' | 'burst' | 'snap' | 'linear';
+export type MoveEasing = 'smooth' | 'burst' | 'snap' | 'linear' | 'easeIn' | 'easeOut' | 'cubicOut' | 'hermite';
 
 /**
  * Weapon direction authored in attack coordinates (origin at root, +Z = toward opponent, +Y = up, +X = left):
@@ -92,6 +92,9 @@ export interface MoveKey {
   plantedR: boolean;
   liftL?: number;
   liftR?: number;
+  /** Optional [startU, endU] sub-window within segment rawU for foot lift/step (rest of segment keeps foot planted). */
+  stepWinL?: readonly [number, number];
+  stepWinR?: readonly [number, number];
   hipDrop: number;
   bones: Partial<Record<CineBoneName, readonly [number, number, number]>>;
   /** Natural clavicular/scapular protraction/elevation offsets in chest local space (m, clamped <= 0.14m). */
@@ -251,7 +254,7 @@ export const MOVE_B1: MoveSpec = {
     },
     {
       // Slow step-in & raise (+70°): L steps forward to z=+0.34, halberd rises dead in vertical attack plane!
-      t: 0.50, phase: 'windup', ease: 'smooth',
+      t: 0.50, phase: 'windup', ease: 'hermite',
       rootPos: [0.0, 0, 0.02], rootYaw: -0.34,
       footL: [0.16, 0, 0.34], footR: [-0.18, 0, -0.26],
       plantedL: false, plantedR: true, liftL: 0.14, hipDrop: 0.07,
@@ -267,7 +270,7 @@ export const MOVE_B1: MoveSpec = {
     },
     {
       // Overhead apex (+122°): front foot planted, both hands overhead, back arched +10°!
-      t: 0.74, phase: 'windup', ease: 'smooth',
+      t: 0.74, phase: 'windup', ease: 'hermite',
       rootPos: [0.0, 0, 0.04], rootYaw: -0.26,
       footL: [0.16, 0, 0.34], footR: [-0.18, 0, -0.26],
       plantedL: true, plantedR: true, hipDrop: 0.07,
@@ -293,29 +296,29 @@ export const MOVE_B1: MoveSpec = {
         armR: [-1.27, 0.12, 1.31], foreR: [-0.86, 0, 0], handR: [0, 0, 0],
       },
       shROff: [0.14, 0.10, 0.08], shLOff: [-0.14, 0.10, 0.08],
-      weaponAim: { elevDeg: 120, yawDeg: 0 },
+      weaponAim: { elevDeg: 122, yawDeg: 0 },
       offhandShaftZ: 0.50, offhandPole: [0.80, -0.40, -0.40],
       mocapRef: '80_71_f720',
     },
     {
-      // Burst entry (+88°): hips drop & drive forward into bow stance, shaft crests straight up!
-      t: 0.88, phase: 'burst', ease: 'linear',
+      // Burst entry (+102°): hips drop & drive forward into bow stance, shaft stays dead in vertical plane (offZ <= 0.17m!)
+      t: 0.89, phase: 'burst', ease: 'hermite',
       rootPos: [0.0, 0, 0.06], rootYaw: -0.24,
       footL: [0.16, 0, 0.34], footR: [-0.18, 0, -0.26],
       plantedL: true, plantedR: true, hipDrop: 0.10,
       bones: {
         hips: [0.08, 0.00, 0], spine: [0.02, 0.00, 0], chest: [0.00, 0.00, 0],
         neck: [-0.02, 0.12, 0], head: [-0.02, 0.14, 0],
-        armR: [-1.17, 0.08, 1.47], foreR: [-0.88, 0, 0], handR: [0, 0, 0],
+        armR: [-1.22, 0.10, 1.38], foreR: [-0.88, 0, 0], handR: [0, 0, 0],
       },
       shROff: [0.14, 0.08, 0.10], shLOff: [-0.14, 0.08, 0.10],
-      weaponAim: { elevDeg: 88, yawDeg: 0 },
+      weaponAim: { elevDeg: 102, yawDeg: 0 },
       offhandShaftZ: 0.50, offhandPole: [0.80, -0.40, -0.40],
       mocapRef: '80_71_f725',
     },
     {
-      // Mid-burst (+44°): chest crunches forward, arms cleave halberd straight down through +44°!
-      t: 0.955, phase: 'burst', ease: 'linear',
+      // Mid-burst (+50°): chest crunches forward, arms cleave halberd straight down through +50°!
+      t: 0.98, phase: 'burst', ease: 'hermite',
       rootPos: [0.0, 0, 0.08], rootYaw: -0.26,
       footL: [0.16, 0, 0.34], footR: [-0.18, 0, -0.26],
       plantedL: true, plantedR: true, hipDrop: 0.12,
@@ -325,13 +328,13 @@ export const MOVE_B1: MoveSpec = {
         armR: [-0.94, 0.32, 1.53], foreR: [-0.91, 0, 0], handR: [0, 0, 0],
       },
       shROff: [0.14, 0.02, 0.12], shLOff: [-0.14, 0.02, 0.12],
-      weaponAim: { elevDeg: 44, yawDeg: 0 },
+      weaponAim: { elevDeg: 50, yawDeg: 0 },
       offhandShaftZ: 0.54, offhandPole: [0.80, -0.40, -0.40],
       mocapRef: '80_71_f729',
     },
     {
       // Strike impact (0°): level smash at opponent head/shoulder height!
-      t: 1.03, phase: 'burst', ease: 'linear',
+      t: 1.07, phase: 'burst', ease: 'hermite',
       rootPos: [0.0, 0, 0.10], rootYaw: -0.32,
       footL: [0.16, 0, 0.34], footR: [-0.18, 0, -0.26],
       plantedL: true, plantedR: true, hipDrop: 0.14,
@@ -346,8 +349,8 @@ export const MOVE_B1: MoveSpec = {
       mocapRef: '80_71_f733',
     },
     {
-      // Follow-through (-32°): halberd head lands at y=0.22m (15..30cm above floor!) in front of front foot
-      t: 1.22, phase: 'follow', ease: 'smooth',
+      // Follow-through (-32°): halberd head lands at y=0.22m (15..30cm above floor!) with smooth multi-frame decel
+      t: 1.28, phase: 'follow', ease: 'hermite',
       rootPos: [0.0, 0, 0.10], rootYaw: -0.40,
       footL: [0.16, 0, 0.34], footR: [-0.18, 0, -0.26],
       plantedL: true, plantedR: true, hipDrop: 0.14,
@@ -416,9 +419,9 @@ export const MOVE_B2: MoveSpec = {
   twoHanded: true,
   duration: 2.66,
   windupRange: [0.06, 0.90], // 25 frames slow coil + gather
-  burstRange: [0.98, 1.12],  // 4 frames @ 30fps
-  followRange: [1.12, 1.64],
-  stagger: { hips: 0.0, torso: 0.056, head: 0.015, arm: 0.126, fore: 0.142, weapon: 0.166 },
+  burstRange: [0.98, 1.124], // 4 frames @ 30fps
+  followRange: [1.124, 1.64],
+  stagger: { hips: 0.0, torso: 0.042, head: 0.015, arm: 0.095, fore: 0.130, weapon: 0.168 },
   keys: [
     {
       ...BOSS_STANCE_KEY_BASE,
@@ -443,10 +446,10 @@ export const MOVE_B2: MoveSpec = {
     },
     {
       // Step-in & hips start uncoiling (-84°): L steps toward target while hips lead left ahead of chest!
-      t: 0.90, phase: 'windup', ease: 'smooth',
-      rootPos: [0.0, 0, 0.02], rootYaw: -1.16,
-      footL: [0.18, 0, 0.34], footR: [-0.18, 0, -0.26],
-      plantedL: false, plantedR: true, liftL: 0.14, hipDrop: 0.08,
+      t: 0.90, phase: 'windup', ease: 'hermite',
+      rootPos: [0.0, 0, 0.00], rootYaw: -1.16,
+      footL: [0.18, 0, 0.32], footR: [-0.18, 0, -0.26],
+      plantedL: false, plantedR: true, liftL: 0.13, hipDrop: 0.08,
       bones: {
         hips: [0.06, -0.24, 0], spine: [0.03, -0.14, 0], chest: [0.03, -0.16, 0],
         neck: [-0.02, 0.44, 0], head: [-0.02, 0.46, 0],
@@ -458,59 +461,59 @@ export const MOVE_B2: MoveSpec = {
       mocapRef: '124_07_f320',
     },
     {
-      // Burst entry (-52°): front foot planted, hips SNAP left while chest still lags behind (classic hip-chest separation!)
-      t: 0.98, phase: 'burst', ease: 'linear',
-      rootPos: [0.0, 0, 0.04], rootYaw: -0.90,
-      footL: [0.18, 0, 0.34], footR: [-0.18, 0, -0.26],
+      // Burst entry (-58°): front foot planted, hips SNAP left while chest still lags behind (classic hip-chest separation!)
+      t: 0.98, phase: 'burst', ease: 'hermite',
+      rootPos: [0.0, 0, 0.03], rootYaw: -0.90,
+      footL: [0.18, 0, 0.32], footR: [-0.18, 0, -0.26],
       plantedL: true, plantedR: true, hipDrop: 0.09,
       bones: {
         hips: [0.06, 0.06, 0], spine: [0.03, -0.12, 0], chest: [0.03, -0.14, 0],
         neck: [-0.02, 0.38, 0], head: [-0.02, 0.42, 0],
-        armR: [-0.10, 0.08, 1.25], foreR: [-0.08, 0, 0], handR: [0, 0, 0],
+        armR: [-0.08, 0.16, 1.20], foreR: [-0.14, 0, 0], handR: [0, 0, 0],
       },
-      shROff: [0.14, -0.04, 0.14], shLOff: [-0.14, -0.04, 0.14],
-      weaponAim: { elevDeg: 1, yawDeg: -52 },
+      shROff: [0.14, -0.04, 0.14], shLOff: [-0.10, -0.04, 0.08],
+      weaponAim: { elevDeg: 1, yawDeg: -56 },
       offhandShaftZ: 0.72, offhandPole: [-0.70, -0.50, -0.40],
       mocapRef: '124_07_f326',
     },
     {
-      // Mid-burst (-4°): chest catches up & whips past hips, BOTH arms extended (elbows <= 26°)!
-      t: 1.055, phase: 'burst', ease: 'linear',
-      rootPos: [0.0, 0, 0.08], rootYaw: -0.56,
-      footL: [0.18, 0, 0.34], footR: [-0.18, 0, -0.26],
+      // Mid-burst (-5°): exact symmetric midpoint of burst, BOTH arms extended (elbows <= 28°)!
+      t: 1.067, phase: 'burst', ease: 'hermite',
+      rootPos: [0.0, 0, 0.06], rootYaw: -0.56,
+      footL: [0.18, 0, 0.32], footR: [-0.18, 0, -0.26],
       plantedL: true, plantedR: true, hipDrop: 0.10,
       bones: {
         hips: [0.06, 0.10, 0], spine: [0.03, 0.04, 0], chest: [0.03, 0.06, 0],
         neck: [-0.02, 0.24, 0], head: [-0.02, 0.28, 0],
-        armR: [-0.23, 0.22, 1.16], foreR: [-0.08, 0, 0], handR: [0, 0, 0],
+        armR: [-0.22, 0.18, 1.18], foreR: [-0.08, 0, 0], handR: [0, 0, 0],
       },
       shROff: [0.14, -0.04, 0.14], shLOff: [-0.14, -0.04, 0.14],
-      weaponAim: { elevDeg: 1, yawDeg: -4 },
+      weaponAim: { elevDeg: 3.5, yawDeg: -5 },
       offhandShaftZ: 0.80, offhandPole: [0.60, -0.70, -0.30],
       mocapRef: '124_07_f336',
     },
     {
-      // Burst exit (+42°): arms whip shaft >= 65° faster than chest across to front-left at neck height!
-      t: 1.13, phase: 'burst', ease: 'linear',
-      rootPos: [0.0, 0, 0.10], rootYaw: -0.20,
-      footL: [0.18, 0, 0.34], footR: [-0.18, 0, -0.26],
-      plantedL: true, plantedR: true, hipDrop: 0.10,
+      // Burst exit (+46°): arms whip shaft >= 61° faster than chest across to front-left at neck height!
+      t: 1.154, phase: 'burst', ease: 'hermite',
+      rootPos: [0.0, 0, 0.08], rootYaw: -0.26,
+      footL: [0.18, 0, 0.32], footR: [-0.18, 0, -0.26],
+      plantedL: true, plantedR: true, hipDrop: 0.11,
       bones: {
         hips: [0.06, 0.12, 0], spine: [0.03, 0.10, 0], chest: [0.03, 0.12, 0],
         neck: [-0.02, 0.02, 0], head: [-0.02, 0.04, 0],
-        armR: [-0.36, 0.44, 1.00], foreR: [-0.14, 0, 0], handR: [0, 0, 0],
+        armR: [-0.40, 0.56, 0.90], foreR: [-0.12, 0, 0], handR: [0, 0, 0],
       },
       shROff: [0.14, -0.04, 0.14], shLOff: [-0.14, -0.04, 0.14],
-      weaponAim: { elevDeg: 2, yawDeg: 42 },
+      weaponAim: { elevDeg: 7.5, yawDeg: 46 },
       offhandShaftZ: 0.78, offhandPole: [-0.50, -0.70, 0.30],
       mocapRef: '124_07_f342',
     },
     {
       // Heavy follow-through (+88°): momentum carries body an extra +25° left + small rear follow-step!
-      t: 1.48, phase: 'follow', ease: 'smooth',
-      rootPos: [0.04, 0, 0.12], rootYaw: 0.28,
-      footL: [0.18, 0, 0.34], footR: [-0.08, 0, -0.08],
-      plantedL: true, plantedR: false, liftR: 0.12, hipDrop: 0.09,
+      t: 1.38, phase: 'follow', ease: 'hermite',
+      rootPos: [0.04, 0, 0.10], rootYaw: 0.20,
+      footL: [0.18, 0, 0.32], footR: [-0.08, 0, -0.08],
+      plantedL: true, plantedR: false, liftR: 0.12, hipDrop: 0.11,
       bones: {
         hips: [0.06, 0.14, 0], spine: [0.03, 0.08, 0], chest: [0.03, 0.10, 0],
         neck: [-0.02, -0.26, 0], head: [-0.02, -0.30, 0],
@@ -525,9 +528,9 @@ export const MOVE_B2: MoveSpec = {
     {
       // Brief follow settle
       t: 1.78, phase: 'follow', ease: 'smooth',
-      rootPos: [0.04, 0, 0.12], rootYaw: 0.28,
-      footL: [0.18, 0, 0.34], footR: [-0.08, 0, -0.08],
-      plantedL: true, plantedR: true, hipDrop: 0.09,
+      rootPos: [0.04, 0, 0.10], rootYaw: 0.20,
+      footL: [0.18, 0, 0.32], footR: [-0.08, 0, -0.08],
+      plantedL: true, plantedR: true, hipDrop: 0.11,
       bones: {
         hips: [0.06, 0.14, 0], spine: [0.03, 0.08, 0], chest: [0.03, 0.10, 0],
         neck: [-0.02, -0.26, 0], head: [-0.02, -0.30, 0],
@@ -892,7 +895,7 @@ export const MOVE_H2: MoveSpec = {
     },
     {
       // Mid-raise waypoint (keeps armR aligned with weaponAim during raise -> aimErr <= 5°!)
-      t: 0.13, phase: 'windup', ease: 'smooth',
+      t: 0.13, phase: 'windup', ease: 'hermite',
       rootPos: [0.0, 0, -0.04], rootYaw: -0.03,
       footL: [0.18, 0, 0.12], footR: [-0.18, 0, -0.18],
       plantedL: true, plantedR: true, hipDrop: 0.05,
@@ -908,7 +911,7 @@ export const MOVE_H2: MoveSpec = {
     },
     {
       // Block entry (t=0.22): blade overhead horizontal (+19° <= 20°, edge UP!), hat strictly level so blade sits +0.11..+0.16m ABOVE hat top!
-      t: 0.22, phase: 'windup', ease: 'smooth',
+      t: 0.22, phase: 'windup', ease: 'hermite',
       rootPos: [0.0, 0, -0.04], rootYaw: -0.06,
       footL: [0.18, 0, 0.12], footR: [-0.18, 0, -0.18],
       plantedL: true, plantedR: true, hipDrop: 0.05,
@@ -975,7 +978,7 @@ export const MOVE_H2: MoveSpec = {
     },
     {
       // Deflect start (t=0.525): natural UPWARD lift-deflect (挑开, elev=+52°!) aligns with forearm -> aimErr <= 12°, H < C < A < T!
-      t: 0.525, phase: 'burst', ease: 'linear',
+      t: 0.525, phase: 'burst', ease: 'hermite',
       rootPos: [0.00, 0, -0.02], rootYaw: -0.02,
       footL: [0.18, 0, 0.12], footR: [-0.18, 0, -0.18],
       plantedL: true, plantedR: true, hipDrop: 0.11,
@@ -991,7 +994,7 @@ export const MOVE_H2: MoveSpec = {
     },
     {
       // Deflect mid (t=0.565): legs drive straight, waist twists right, blade pushes smoothly up-outward through +18° yaw!
-      t: 0.565, phase: 'burst', ease: 'linear',
+      t: 0.565, phase: 'burst', ease: 'hermite',
       rootPos: [0.01, 0, 0.00], rootYaw: 0.06,
       footL: [0.18, 0, 0.12], footR: [-0.18, 0, -0.18],
       plantedL: true, plantedR: true, hipDrop: 0.08,
@@ -1007,7 +1010,7 @@ export const MOVE_H2: MoveSpec = {
     },
     {
       // Deflect peak (t=0.61, 4 smooth frames total): legs straight (hipDrop 0.05m), waist twisted open, blade finishes outward push!
-      t: 0.61, phase: 'burst', ease: 'linear',
+      t: 0.61, phase: 'burst', ease: 'hermite',
       rootPos: [0.02, 0, 0.02], rootYaw: 0.12,
       footL: [0.18, 0, 0.12], footR: [-0.18, 0, -0.18],
       plantedL: true, plantedR: true, hipDrop: 0.05,
@@ -1018,12 +1021,12 @@ export const MOVE_H2: MoveSpec = {
         armL: [-1.05, 0.22, 0.50], foreL: [-0.52, 0, 0], handL: [0, 0, 0],
       },
       shROff: [0.0, 0.02, 0.02], shLOff: [0, 0, 0],
-      weaponAim: { elevDeg: 34, yawDeg: -16 },
+      weaponAim: { elevDeg: 34, yawDeg: -10 },
       mocapRef: '02_07_f1463',
     },
     {
-      // Follow-through holding deflected line
-      t: 0.82, phase: 'follow', ease: 'smooth',
+      // Follow-through holding deflected line (smooth multi-frame decel!)
+      t: 0.75, phase: 'follow', ease: 'hermite',
       rootPos: [0.02, 0, 0.02], rootYaw: 0.12,
       footL: [0.18, 0, 0.12], footR: [-0.18, 0, -0.18],
       plantedL: true, plantedR: true, hipDrop: 0.06,
@@ -1033,7 +1036,7 @@ export const MOVE_H2: MoveSpec = {
         armR: [-0.95, -0.68, -0.26], foreR: [-0.25, 0, 0], handR: [0, 0, 0],
         armL: [-0.90, 0.20, 0.54], foreL: [-0.60, 0, 0], handL: [0, 0, 0],
       },
-      weaponAim: { elevDeg: 30, yawDeg: -26 },
+      weaponAim: { elevDeg: 30, yawDeg: -32 },
       mocapRef: '02_07_f1495',
     },
     {
@@ -1128,48 +1131,48 @@ export const MOVE_H3: MoveSpec = {
       mocapRef: '02_09_f482',
     },
     {
-      // Mid-rising slash (explicit 3-frame midpoint): hips snapping up & left, blade sweeping up through +18°!
-      t: 0.51, phase: 'burst', ease: 'linear',
+      // Mid-rising slash (explicit 3-frame midpoint): hips snapping up & left, blade sweeping up through +14°!
+      t: 0.515, phase: 'burst', ease: 'hermite',
       rootPos: [-0.64, 0, 0.05], rootYaw: 0.20,
       footL: [-0.48, 0, 0.06], footR: [-0.82, 0, 0.04],
       plantedL: true, plantedR: true, hipDrop: 0.09,
       bones: {
-        hips: [0.08, 0.00, -0.02], spine: [0.04, 0.00, 0.00], chest: [0.02, 0.02, 0.00],
+        hips: [0.08, 0.04, -0.02], spine: [0.04, -0.02, 0.00], chest: [0.02, -0.02, 0.00],
         neck: [-0.02, -0.02, 0], head: [-0.02, -0.02, 0],
         armR: [-0.68, -0.14, -0.04], foreR: [-0.16, 0, 0], handR: [0, 0, 0],
         armL: [-0.35, 0.12, 0.42], foreL: [-0.72, 0, 0], handL: [0, 0, 0],
       },
-      weaponAim: { elevDeg: 18, yawDeg: 4 },
+      weaponAim: { elevDeg: 14, yawDeg: 2 },
       mocapRef: '02_09_f494',
     },
     {
-      // Rising slash peak (t=0.56): legs drive straight, waist snaps open, blade sweeps cleanly upward in front (+58°)!
-      t: 0.56, phase: 'burst', ease: 'linear',
+      // Rising slash peak (t=0.57): legs drive straight, waist snaps open, blade sweeps cleanly upward in front (+45°)!
+      t: 0.57, phase: 'burst', ease: 'hermite',
       rootPos: [-0.62, 0, 0.08], rootYaw: 0.26,
       footL: [-0.48, 0, 0.06], footR: [-0.82, 0, 0.04],
       plantedL: true, plantedR: true, hipDrop: 0.05,
       bones: {
         hips: [0.02, 0.18, 0.04], spine: [-0.04, 0.12, 0.03], chest: [-0.04, 0.14, 0.03],
         neck: [0.04, -0.22, -0.04], head: [0.04, -0.24, -0.04],
-        armR: [-1.36, -0.08, 0.16], foreR: [-0.14, 0, 0], handR: [0, 0, 0],
+        armR: [-1.24, -0.08, 0.14], foreR: [-0.14, 0, 0], handR: [0, 0, 0],
         armL: [0.06, 0.24, 0.56], foreL: [-0.85, 0, 0], handL: [0, 0, 0],
       },
-      weaponAim: { elevDeg: 58, yawDeg: 24 },
+      weaponAim: { elevDeg: 45, yawDeg: 22 },
       mocapRef: '02_09_f504',
     },
     {
-      // Clean upward-forward follow-through (+68° in front — stops cleanly, NO flip behind head, NO extra spin!)
-      t: 0.78, phase: 'follow', ease: 'smooth',
+      // Clean upward-forward follow-through (+70° in front — smooth multi-frame decel, NO flip behind head!)
+      t: 0.74, phase: 'follow', ease: 'hermite',
       rootPos: [-0.62, 0, 0.08], rootYaw: 0.26,
       footL: [-0.48, 0, 0.06], footR: [-0.82, 0, 0.04],
-      plantedL: true, plantedR: true, hipDrop: 0.07,
+      plantedL: true, plantedR: true, hipDrop: 0.06,
       bones: {
         hips: [0.04, 0.20, 0.04], spine: [-0.02, 0.12, 0.03], chest: [-0.02, 0.14, 0.03],
         neck: [0.02, -0.22, -0.04], head: [0.02, -0.24, -0.04],
         armR: [-1.52, -0.10, 0.18], foreR: [-0.18, 0, 0], handR: [0, 0, 0],
         armL: [0.08, 0.26, 0.58], foreL: [-0.88, 0, 0], handL: [0, 0, 0],
       },
-      weaponAim: { elevDeg: 68, yawDeg: 22 },
+      weaponAim: { elevDeg: 70, yawDeg: 24 },
       mocapRef: '02_09_f528',
     },
     {
@@ -1240,26 +1243,107 @@ export const EXCHANGE_E1: ExchangeSpec = {
 
 function applyCurve(u: number, ease: MoveEasing = 'smooth'): number {
   const c = clamp01(u);
-  if (ease === 'linear') return c;
+  if (ease === 'linear' || ease === 'hermite') return c;
   if (ease === 'burst') return smoothstep(c);
-  if (ease === 'snap') return 1 - Math.pow(1 - c, 2.0);
+  if (ease === 'easeIn') return c * c;
+  if (ease === 'snap' || ease === 'easeOut') return 1 - (1 - c) * (1 - c);
+  if (ease === 'cubicOut') return 1 - Math.pow(1 - c, 3);
   return smoothstep(c);
 }
 
-function sampleSeg(keys: readonly MoveKey[], t: number): { k0: MoveKey; k1: MoveKey; u: number; rawU: number } {
-  if (t <= keys[0].t) return { k0: keys[0], k1: keys[0], u: 0, rawU: 0 };
-  const last = keys[keys.length - 1];
-  if (t >= last.t) return { k0: last, k1: last, u: 1, rawU: 1 };
-  for (let i = 0; i < keys.length - 1; i++) {
+interface SegSample {
+  i: number;
+  k0: MoveKey;
+  k1: MoveKey;
+  u: number;
+  rawU: number;
+  span: number;
+}
+
+function sampleSeg(keys: readonly MoveKey[], t: number): SegSample {
+  if (t <= keys[0].t) return { i: 0, k0: keys[0], k1: keys[0], u: 0, rawU: 0, span: 1 };
+  const lastIdx = keys.length - 1;
+  const last = keys[lastIdx];
+  if (t >= last.t) return { i: lastIdx, k0: last, k1: last, u: 1, rawU: 1, span: 1 };
+  for (let i = 0; i < lastIdx; i++) {
     const a = keys[i];
     const b = keys[i + 1];
     if (t >= a.t && t <= b.t) {
       const span = Math.max(1e-5, b.t - a.t);
       const rawU = clamp01((t - a.t) / span);
-      return { k0: a, k1: b, u: applyCurve(rawU, b.ease ?? 'smooth'), rawU };
+      return { i, k0: a, k1: b, u: applyCurve(rawU, b.ease ?? 'smooth'), rawU, span };
     }
   }
-  return { k0: last, k1: last, u: 1, rawU: 1 };
+  return { i: lastIdx, k0: last, k1: last, u: 1, rawU: 1, span: 1 };
+}
+
+function pchipSlope(dtPrev: number, dvPrev: number, dtNext: number, dvNext: number): number {
+  const s0 = dvPrev / Math.max(1e-5, dtPrev);
+  const s1 = dvNext / Math.max(1e-5, dtNext);
+  if (s0 * s1 <= 0) return 0;
+  const w1 = 2 * dtNext + dtPrev;
+  const w2 = dtNext + 2 * dtPrev;
+  return (w1 + w2) / (w1 / s0 + w2 / s1);
+}
+
+/**
+ * Sample a scalar property across `keys` at `seg`.
+ * Uses Fritsch-Carlson monotone cubic Hermite (C1 velocity-continuous, zero overshoot) when `seg.k1.ease === 'hermite'`,
+ * preserving exact legacy behavior for all other easing curves.
+ */
+function sampleTrackScalar(keys: readonly MoveKey[], seg: SegSample, get: (k: MoveKey) => number): number {
+  const v0 = get(seg.k0);
+  const v1 = get(seg.k1);
+  if (seg.k0 === seg.k1 || (seg.k1.ease ?? 'smooth') !== 'hermite') {
+    return lerp(v0, v1, seg.u);
+  }
+  const i = seg.i;
+  const dt1 = seg.span;
+  const dv1 = v1 - v0;
+  const s1 = dv1 / dt1;
+
+  // Incoming tangent m0 at keys[i]
+  let m0 = 0;
+  if (i > 0) {
+    const prevEase = keys[i].ease ?? 'smooth';
+    const dt0 = Math.max(1e-5, keys[i].t - keys[i - 1].t);
+    const dv0 = v0 - get(keys[i - 1]);
+    if (prevEase === 'hermite') {
+      m0 = pchipSlope(dt0, dv0, dt1, dv1);
+    } else if (prevEase === 'linear') {
+      const s0 = dv0 / dt0;
+      m0 = s0 * s1 > 0 ? s0 : 0;
+    } else if (prevEase === 'easeIn') {
+      const s0 = (2 * dv0) / dt0;
+      m0 = s0 * s1 > 0 ? pchipSlope(dt0 * 0.5, dv0, dt1, dv1) : 0;
+    }
+  }
+
+  // Outgoing tangent m1 at keys[i + 1]
+  let m1 = 0;
+  if (i + 2 < keys.length) {
+    const nextEase = keys[i + 2].ease ?? 'smooth';
+    const dt2 = Math.max(1e-5, keys[i + 2].t - keys[i + 1].t);
+    const dv2 = get(keys[i + 2]) - v1;
+    if (nextEase === 'hermite') {
+      m1 = pchipSlope(dt1, dv1, dt2, dv2);
+    } else if (nextEase === 'linear') {
+      const s2 = dv2 / dt2;
+      m1 = s1 * s2 > 0 ? s2 : 0;
+    } else if (nextEase === 'easeOut' || nextEase === 'snap') {
+      const s2 = (2 * dv2) / dt2;
+      m1 = s1 * s2 > 0 ? pchipSlope(dt1, dv1, dt2 * 0.5, dv2) : 0;
+    }
+  }
+
+  const u = seg.rawU;
+  const u2 = u * u;
+  const u3 = u2 * u;
+  const h00 = 2 * u3 - 3 * u2 + 1;
+  const h10 = u3 - 2 * u2 + u;
+  const h01 = -2 * u3 + 3 * u2;
+  const h11 = u3 - u2;
+  return h00 * v0 + h10 * dt1 * m0 + h01 * v1 + h11 * dt1 * m1;
 }
 
 function sampleBoneEuler(
@@ -1268,12 +1352,18 @@ function sampleBoneEuler(
   t: number,
   out: [number, number, number],
 ): void {
-  const { k0, k1, u } = sampleSeg(keys, t);
-  const a = k0.bones[bone] ?? [0, 0, 0];
-  const b = k1.bones[bone] ?? [0, 0, 0];
-  out[0] = lerp(a[0], b[0], u);
-  out[1] = lerp(a[1], b[1], u);
-  out[2] = lerp(a[2], b[2], u);
+  const seg = sampleSeg(keys, t);
+  if ((seg.k1.ease ?? 'smooth') === 'hermite') {
+    out[0] = sampleTrackScalar(keys, seg, k => (k.bones[bone] ?? [0, 0, 0])[0]);
+    out[1] = sampleTrackScalar(keys, seg, k => (k.bones[bone] ?? [0, 0, 0])[1]);
+    out[2] = sampleTrackScalar(keys, seg, k => (k.bones[bone] ?? [0, 0, 0])[2]);
+    return;
+  }
+  const a = seg.k0.bones[bone] ?? [0, 0, 0];
+  const b = seg.k1.bones[bone] ?? [0, 0, 0];
+  out[0] = lerp(a[0], b[0], seg.u);
+  out[1] = lerp(a[1], b[1], seg.u);
+  out[2] = lerp(a[2], b[2], seg.u);
 }
 
 function localToWorldMove(
@@ -1386,6 +1476,82 @@ function aimWeaponViaWrist(
 }
 
 /**
+ * Move-library-only 2-bone Arm IK wrapper that keeps shoulder protraction gentle until 96% extension
+ * (leaving shared `fightChoreo.solveArmIKWorld` 100% untouched vs 96df2b2!).
+ */
+function solveMoveArmIKWorld(
+  actor: BattleActor,
+  side: 'L' | 'R',
+  targetWorld: THREE.Vector3,
+  elbowPoleWorld: THREE.Vector3,
+): void {
+  const b = actor.bones;
+  const arm = b[`arm${side}`];
+  const fore = b[`fore${side}`];
+  const hand = b[`hand${side}`];
+  const sh = b[`sh${side}`];
+  if (!arm || !fore || !hand || !arm.parent) {
+    solveArmIKWorld(actor, side, targetWorld, elbowPoleWorld, { weight: 1.0 });
+    return;
+  }
+  actor.root.updateMatrixWorld(true);
+  if (sh && sh.rest && sh.parent) {
+    sh.position.copy(sh.rest.p);
+    sh.updateMatrixWorld(true);
+    const L1r = fore.position.length();
+    const L2r = hand.position.length();
+    const tgtInShPar = targetWorld.clone();
+    sh.parent.worldToLocal(tgtInShPar);
+    const curS = sh.rest.p.clone().add(arm.position);
+    const toTgt = tgtInShPar.sub(curS);
+    const rawD = toTgt.length();
+    const comfy = (L1r + L2r) * 0.96;
+    if (rawD > comfy && rawD > 1e-4) {
+      const pull = Math.min(0.16, (rawD - comfy) * 0.95);
+      sh.position.addScaledVector(toTgt.multiplyScalar(1 / rawD), pull);
+      sh.updateMatrixWorld(true);
+    }
+  }
+  const parent = arm.parent;
+  const tgtLoc = targetWorld.clone();
+  parent.worldToLocal(tgtLoc);
+  const qParInv = parent.getWorldQuaternion(new THREE.Quaternion()).invert();
+  const poleLoc = elbowPoleWorld.clone().applyQuaternion(qParInv);
+  if (poleLoc.lengthSq() < 1e-6) poleLoc.set(side === 'L' ? 0.6 : -0.6, -0.8, -0.4);
+  poleLoc.normalize();
+
+  const S = arm.position;
+  const delta = tgtLoc.sub(S);
+  const L1 = fore.position.length();
+  const L2 = hand.position.length();
+  const maxReach = Math.sqrt(Math.max(1e-6, L1 * L1 + L2 * L2 + 2 * L1 * L2 * Math.cos(0.06)));
+  const minReach = Math.sqrt(Math.max(1e-6, L1 * L1 + L2 * L2 + 2 * L1 * L2 * Math.cos(2.45)));
+  const rawDist = delta.length();
+  const d = clamp(rawDist, minReach, maxReach);
+  const dir = rawDist > 1e-5 ? delta.multiplyScalar(1 / rawDist) : new THREE.Vector3(0, -1, 0);
+
+  const cosA = clamp((L1 * L1 + d * d - L2 * L2) / (2 * L1 * d), -1, 1);
+  const sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA));
+  const bend = poleLoc.addScaledVector(dir, -poleLoc.dot(dir));
+  if (bend.lengthSq() < 1e-6) bend.set(0, 0, -1).addScaledVector(dir, dir.z);
+  bend.normalize();
+
+  const uDir = dir.clone().multiplyScalar(cosA).addScaledVector(bend, sinA).normalize();
+  const fDir = dir.clone().multiplyScalar(d).addScaledVector(uDir, -L1).normalize();
+  const yAxis = uDir.clone().negate();
+  let xAxis = new THREE.Vector3().crossVectors(yAxis, fDir);
+  if (xAxis.lengthSq() < 1e-6) xAxis = new THREE.Vector3().crossVectors(yAxis, bend);
+  if (xAxis.lengthSq() < 1e-6) xAxis.set(1, 0, 0);
+  xAxis.normalize();
+  const zAxis = new THREE.Vector3().crossVectors(xAxis, yAxis).normalize();
+  const mat = new THREE.Matrix4().makeBasis(xAxis, yAxis, zAxis);
+  arm.quaternion.setFromRotationMatrix(mat);
+  const bendCos = clamp(uDir.dot(fDir), -1, 1);
+  fore.quaternion.setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.acos(bendCos));
+  actor.root.updateMatrixWorld(true);
+}
+
+/**
  * Lock left palm (`offhand` bone center) cleanly onto a local point `[0, offY, offZ]` on `weapon`
  * via 2-bone world IK with 3-pass palm convergence and twist-safe pole selection so `armL` stays
  * well inside [-64°, +84°] and `offhand` lands within <= 2mm on 100% of frames!
@@ -1432,7 +1598,7 @@ function lockLeftPalmToWeaponPoint(
   const gripW = ptAt(zUse);
 
   const solveWithPole = (pole: THREE.Vector3): { err: number; tw: number } => {
-    solveArmIKWorld(actor, 'L', gripW, pole, { weight: 1.0 });
+    solveMoveArmIKWorld(actor, 'L', gripW, pole);
     handL.rotation.set(0, 0, 0);
     if (actor.bones.offhand) {
       let curTgt = gripW.clone();
@@ -1442,7 +1608,7 @@ function lockLeftPalmToWeaponPoint(
         const delta = gripW.clone().sub(offLW);
         if (delta.length() < 0.001) break;
         curTgt.add(delta);
-        solveArmIKWorld(actor, 'L', curTgt, pole, { weight: 1.0 });
+        solveMoveArmIKWorld(actor, 'L', curTgt, pole);
         handL.rotation.set(0, 0, 0);
       }
     }
@@ -1538,11 +1704,11 @@ export function evaluateMoveFrame(
 
   // 1. Sample root position, yaw, hip drop, and foot trajectories
   const segRoot = sampleSeg(keys, t);
-  const rLx = lerp(segRoot.k0.rootPos[0], segRoot.k1.rootPos[0], segRoot.u);
-  const rLy = lerp(segRoot.k0.rootPos[1], segRoot.k1.rootPos[1], segRoot.u);
-  const rLz = lerp(segRoot.k0.rootPos[2], segRoot.k1.rootPos[2], segRoot.u);
-  const rYawLocal = lerp(segRoot.k0.rootYaw, segRoot.k1.rootYaw, segRoot.u);
-  let hipDrop = lerp(segRoot.k0.hipDrop, segRoot.k1.hipDrop, segRoot.u);
+  const rLx = sampleTrackScalar(keys, segRoot, k => k.rootPos[0]);
+  const rLy = sampleTrackScalar(keys, segRoot, k => k.rootPos[1]);
+  const rLz = sampleTrackScalar(keys, segRoot, k => k.rootPos[2]);
+  const rYawLocal = sampleTrackScalar(keys, segRoot, k => k.rootYaw);
+  let hipDrop = sampleTrackScalar(keys, segRoot, k => k.hipDrop);
 
   const rootW = localToWorldMove(origin, originYaw, rLx, rLy, rLz, _wTmp);
   actor.root.position.copy(rootW);
@@ -1633,21 +1799,17 @@ export function evaluateMoveFrame(
   // Natural shoulder clavicular protraction / overhead elevation (clamped <= 0.14m in local space)
   const segArm = sampleSeg(keys, clamp(t - st.arm, 0, spec.duration));
   if (actor.bones.shR?.rest) {
-    const s0 = segArm.k0.shROff ?? [0, 0, 0];
-    const s1 = segArm.k1.shROff ?? [0, 0, 0];
     actor.bones.shR.position.set(
-      actor.bones.shR.rest.p.x + clamp(lerp(s0[0], s1[0], segArm.u), -0.14, 0.14),
-      actor.bones.shR.rest.p.y + clamp(lerp(s0[1], s1[1], segArm.u), -0.10, 0.14),
-      actor.bones.shR.rest.p.z + clamp(lerp(s0[2], s1[2], segArm.u), -0.10, 0.14),
+      actor.bones.shR.rest.p.x + clamp(sampleTrackScalar(keys, segArm, k => (k.shROff ?? [0, 0, 0])[0]), -0.14, 0.14),
+      actor.bones.shR.rest.p.y + clamp(sampleTrackScalar(keys, segArm, k => (k.shROff ?? [0, 0, 0])[1]), -0.10, 0.14),
+      actor.bones.shR.rest.p.z + clamp(sampleTrackScalar(keys, segArm, k => (k.shROff ?? [0, 0, 0])[2]), -0.10, 0.14),
     );
   }
   if (actor.bones.shL?.rest) {
-    const s0 = segArm.k0.shLOff ?? [0, 0, 0];
-    const s1 = segArm.k1.shLOff ?? [0, 0, 0];
     actor.bones.shL.position.set(
-      actor.bones.shL.rest.p.x + clamp(lerp(s0[0], s1[0], segArm.u), -0.14, 0.14),
-      actor.bones.shL.rest.p.y + clamp(lerp(s0[1], s1[1], segArm.u), -0.10, 0.14),
-      actor.bones.shL.rest.p.z + clamp(lerp(s0[2], s1[2], segArm.u), -0.10, 0.14),
+      actor.bones.shL.rest.p.x + clamp(sampleTrackScalar(keys, segArm, k => (k.shLOff ?? [0, 0, 0])[0]), -0.14, 0.14),
+      actor.bones.shL.rest.p.y + clamp(sampleTrackScalar(keys, segArm, k => (k.shLOff ?? [0, 0, 0])[1]), -0.10, 0.14),
+      actor.bones.shL.rest.p.z + clamp(sampleTrackScalar(keys, segArm, k => (k.shLOff ?? [0, 0, 0])[2]), -0.10, 0.14),
     );
   }
 
@@ -1661,17 +1823,15 @@ export function evaluateMoveFrame(
   let rHandGoalW: THREE.Vector3 | null = null;
   let rHandPoleW: THREE.Vector3 | null = null;
   if (segArm.k0.rightHandTarget && segArm.k1.rightHandTarget) {
-    const r0 = segArm.k0.rightHandTarget;
-    const r1 = segArm.k1.rightHandTarget;
     const p0 = segArm.k0.rightHandPole ?? [0.45, -0.45, -0.80];
     const p1 = segArm.k1.rightHandPole ?? [0.45, -0.45, -0.80];
     const effYaw = originYaw + upperDeflectYaw;
     rHandGoalW = localToWorldMove(
       origin,
       effYaw,
-      lerp(r0[0], r1[0], segArm.u),
-      lerp(r0[1], r1[1], segArm.u),
-      lerp(r0[2], r1[2], segArm.u),
+      sampleTrackScalar(keys, segArm, k => (k.rightHandTarget ?? segArm.k0.rightHandTarget!)[0]),
+      sampleTrackScalar(keys, segArm, k => (k.rightHandTarget ?? segArm.k0.rightHandTarget!)[1]),
+      sampleTrackScalar(keys, segArm, k => (k.rightHandTarget ?? segArm.k0.rightHandTarget!)[2]),
       new THREE.Vector3(),
     );
     rHandPoleW = localDirToWorld(
@@ -1692,8 +1852,8 @@ export function evaluateMoveFrame(
   const segWep = sampleSeg(keys, tWep);
   const aim0 = segWep.k0.weaponAim;
   const aim1 = segWep.k1.weaponAim;
-  const elevDeg = lerp(aim0.elevDeg, aim1.elevDeg, segWep.u);
-  const yawDeg = lerp(aim0.yawDeg, aim1.yawDeg, segWep.u);
+  const elevDeg = sampleTrackScalar(keys, segWep, k => k.weaponAim.elevDeg);
+  const yawDeg = sampleTrackScalar(keys, segWep, k => k.weaponAim.yawDeg);
   weaponAimToAttackDir({ elevDeg, yawDeg }, _aimAtk);
   localDirToWorld(originYaw + upperDeflectYaw, _aimAtk.x, _aimAtk.y, _aimAtk.z, _aimW);
 
@@ -1723,9 +1883,9 @@ export function evaluateMoveFrame(
   let activeOffhandZ: number | null = null;
   let activeOffhandY = 0;
   if (spec.twoHanded) {
-    activeOffhandZ = lerp(offZ0 ?? 0.60, offZ1 ?? 0.60, segWep.u);
+    activeOffhandZ = sampleTrackScalar(keys, segWep, k => k.offhandShaftZ ?? 0.60);
   } else if (offZ0 !== undefined && offZ1 !== undefined) {
-    activeOffhandZ = lerp(offZ0, offZ1, segWep.u);
+    activeOffhandZ = sampleTrackScalar(keys, segWep, k => k.offhandShaftZ ?? offZ0);
     activeOffhandY = lerp(offY0, offY1, segWep.u);
   }
 
@@ -1740,7 +1900,7 @@ export function evaluateMoveFrame(
       _offPoleW,
     );
     const minZ = spec.twoHanded ? 0.28 : 0.22;
-    const maxZ = spec.twoHanded ? 0.96 : 0.52;
+    const maxZ = spec.twoHanded ? 1.08 : 0.52;
     activeOffhandZ = lockLeftPalmToWeaponPoint(actor, activeOffhandZ, activeOffhandY, _offPoleW, minZ, maxZ);
   }
 
