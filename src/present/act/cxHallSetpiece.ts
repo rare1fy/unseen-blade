@@ -22,6 +22,10 @@ import { shake } from '../engine/clock';
 import { cue } from '../../audio/cues';
 import { TUNE } from './tune';
 import { effectLimit } from '../look/quality';
+import type { BattleActor } from '../bestiary/battle';
+import type { UiLayer } from '../ui3d/layer';
+import type { SetpieceQteHudState, SetpieceQteInputSnap, SetpieceQteMode, SetpieceQteResult } from './setpieceQte';
+import { CxHallV3Runner, CX_SHIFT_DUR } from './cxHallV3Runner';
 
 const TIMBER_CHIPS = [0x4e3528, CX.redD, CX.tile, CX.snow, 0x362720];
 const STEEL_SPARKS = 0xd8ecff;
@@ -36,11 +40,21 @@ export interface CxHallHost {
   blocks: Blocks;
   refreshNav: () => void;
   heroPos: () => THREE.Vector3;
+  heroActor?: () => BattleActor | null;
+  setHeroScriptPose?: (fn: (() => void) | null) => void;
   placeHeroSafe: (x: number, z: number) => void;
   ensureFoesSafe: () => void;
   bossPos: () => THREE.Vector3 | null;
+  bossActor?: () => BattleActor | null;
+  setBossPos?: (x: number, y: number, z: number, yaw: number) => void;
   setHeroInv: (s: number) => void;
   setOutdoorSky: (on: boolean) => void;
+  uiLayer?: UiLayer;
+  onVibrate?: (level: 'light' | 'medium' | 'heavy') => void;
+  onQteMissDamage?: (dmg: number) => void;
+  onQteComplete?: (res: SetpieceQteResult) => void;
+  onShiftStart?: () => void;
+  onShiftEnd?: () => void;
 }
 
 export interface CxHallCam {
@@ -245,7 +259,7 @@ function buildCollapsibleNorthArchitecture(L: Layout): CollapseChunk[] {
       basePos: V3(cx, 0, nz),
       vel: V3((i - 2.5) * 1.4, 2.4, -7.8 - (2.5 - distFromCenter) * 1.5),
       rotVel: V3(-1.35 - (i % 2) * 0.35, (i - 2.5) * 0.22, (i < 3 ? 0.35 : -0.35)),
-      delay: 1.62 + distFromCenter * 0.08,
+      delay: distFromCenter * 0.08,
       fallen: false,
       isRoof: false,
     });
@@ -283,7 +297,7 @@ function buildCollapsibleNorthArchitecture(L: Layout): CollapseChunk[] {
       basePos: V3(cx, 6.32, cz),
       vel: V3((i - 1.5) * 1.9, 1.8, -8.5),
       rotVel: V3(-1.55, (i - 1.5) * 0.25, (i < 2 ? 0.45 : -0.45)),
-      delay: 1.64 + Math.abs(i - 1.5) * 0.07,
+      delay: 0.04 + Math.abs(i - 1.5) * 0.07,
       fallen: false,
       isRoof: true,
     });
@@ -463,7 +477,8 @@ function buildPhase2ColdSplitAndRuins(L: Layout): {
 
 /** Build crisp large chunky square-pixel snow particles pouring obliquely ONLY into the northern half in Phase 2 (1 draw call!). */
 function buildBreachSnowParticles(L: Layout): { points: THREE.Points; pos: Float32Array; speeds: Float32Array; count: number } {
-  const count = Math.max(180, Math.round(effectLimit(320)));
+  // Keep snow visibly dense across ALL 3 quality tiers (high/mid/low must read identically!)
+  const count = Math.max(220, Math.round(effectLimit(320)));
   const pos = new Float32Array(count * 3);
   const speeds = new Float32Array(count * 3);
   const northLimitZ = L.northWallZ + 14.5;
@@ -546,14 +561,17 @@ export class CxHallSetpiece {
   introT = 0;
   private readonly introDur = 2.65;
 
-  // Phase-2 blade-drop & north-wall collapse (~3.90s, skippable after 0.45s)
+  // Phase-2 v3 Standoff ("万刀落尽，一闪", 16.20s, hold-release QTE with 2 fakeouts & long-press skip)
   shiftActive = false;
   shifted = false;
   shiftT = 0;
-  private readonly shiftDur = 3.90;
-  private bladesTriggered = false;
+  private readonly shiftDur = CX_SHIFT_DUR;
   private collapseTriggered = false;
+  private breachTriggerT = 6.18;
   private breachOpened = false;
+  private warmLightScale = 1.0;
+  private coldLightScale = 0.0;
+  private v3: CxHallV3Runner;
 
   constructor(private host: CxHallHost, playIntro: boolean) {
     this.L = cxHallLayout(host.sp.box);
@@ -634,6 +652,32 @@ export class CxHallSetpiece {
 
     host.root.add(this.group);
 
+    this.v3 = new CxHallV3Runner({
+      root: host.root,
+      layout: L,
+      uiLayer: host.uiLayer,
+      heroPos: host.heroPos,
+      heroActor: host.heroActor,
+      setHeroScriptPose: host.setHeroScriptPose,
+      placeHeroSafe: host.placeHeroSafe,
+      bossPos: host.bossPos,
+      bossActor: host.bossActor,
+      setBossPos: host.setBossPos,
+      ensureFoesSafe: host.ensureFoesSafe,
+      setHeroInv: host.setHeroInv,
+      onVibrate: host.onVibrate,
+      onQteMissDamage: host.onQteMissDamage,
+      onQteComplete: host.onQteComplete,
+      onShiftStart: host.onShiftStart,
+      onShiftEnd: host.onShiftEnd,
+      onTriggerBreach: () => this.triggerNorthBreach(),
+      onSetLightingMix: (w, c) => {
+        this.warmLightScale = w;
+        this.coldLightScale = c;
+      },
+      onFinishWorld: () => this.finalizePhase2World(),
+    });
+
     if (playIntro) {
       this.introActive = true;
       this.introT = 0;
@@ -641,13 +685,13 @@ export class CxHallSetpiece {
     this.syncCeilingVisibility();
   }
 
-  /** Show overhead timber ceiling & north roof during low intro cam (and north roof during shift collapse), hide overhead ceiling in Phase-1 top-down combat so the North Wall & blades shine cleanly! */
+  /** Show overhead timber ceiling & north roof during low intro cam and v3 standoff (before breach collapses), hide in top-down combat! */
   private syncCeilingVisibility() {
     const showNorthRoof = (this.introActive || this.shiftActive) && !this.shifted;
     for (const ch of this.collapseChunks) {
       if (ch.isRoof && !ch.fallen) ch.mesh.visible = showNorthRoof;
     }
-    this.introSouthCeiling.visible = this.introActive;
+    this.introSouthCeiling.visible = this.introActive || this.shiftActive;
   }
 
   private revealOutdoorWorld() {
@@ -731,13 +775,30 @@ export class CxHallSetpiece {
       { x: L.cx + 10.6,       z: L.northWallZ + 1.5, tactical: false, yaw: -0.2, tilt: 0.16 },
     ];
 
+    // Staged 16.20s v3 Standoff blade-drop schedule (100% preserving all 26 exact Phase-2 floor positions & orientations!):
+    //   Wave 1 (1.60..2.98s, 8 far outer blades) -> Wave 2 (3.15..4.74s, 8 closer mid blades) ->
+    //   Fakeout #1 near-hero blade #8 (lands 5.20s, 1.05m beside Liu Bai!) ->
+    //   Wave 3 breach salvo (6.50..9.15s, 7 blades) -> Fakeout #2 blade #23 (lands 10.52s) ->
+    //   Final 26th trigger blade #24 (lands right at 13.00s as Release Window opens!).
+    const schedule = new Map<number, { rattleT: number; launchT: number; flightDur: number }>();
+    const wave1 = [14, 18, 15, 19, 22, 25, 16, 20];
+    wave1.forEach((idx, k) => schedule.set(idx, { rattleT: 0.25 + k * 0.08, launchT: 1.60 + k * 0.135, flightDur: 0.44 }));
+    const wave2 = [0, 4, 1, 5, 2, 6, 11, 12];
+    wave2.forEach((idx, k) => schedule.set(idx, { rattleT: 1.85 + k * 0.10, launchT: 3.15 + k * 0.165, flightDur: 0.44 }));
+    // Blade #8 = Row 3 first blade at (-4.80, +2.74) — 1.05m from Liu Bai! Impacts right at 5.20s during Fakeout #1!
+    schedule.set(8, { rattleT: 4.35, launchT: 4.76, flightDur: 0.44 });
+    const wave3 = [3, 7, 9, 10, 13, 17, 21];
+    wave3.forEach((idx, k) => schedule.set(idx, { rattleT: 5.70 + k * 0.14, launchT: 6.50 + k * 0.36, flightDur: 0.44 }));
+    schedule.set(23, { rattleT: 9.55, launchT: 10.08, flightDur: 0.44 });
+    // Final 26th trigger blade #24 at (+6.2, -18.2) in the snowy breach — impacts right at 13.00s!
+    schedule.set(24, { rattleT: 11.75, launchT: 12.56, flightDur: 0.44 });
+
     const slots: BladeSlot[] = [];
     for (let i = 0; i < 26; i++) {
       const m = wallMounts[i];
       const tgt = targets[i];
-      const wave = i % 4;
-      const launchT = 0.56 + wave * 0.24 + ((i * 7) % 5) * 0.035;
-      // Tip buries -1.25m deep into the wooden floorboards => 2.90m blade stands cleanly at y = +1.65m (≤ 1.70m, never hides hero/boss!)
+      const sc = schedule.get(i) ?? { rattleT: 0.3, launchT: 2.0, flightDur: 0.44 };
+      // Tip buries -1.25m deep into the wooden floorboards => 2.90m blade stands cleanly at y = +1.65m (<= 1.70m, never hides hero/boss!)
       const floorPos = V3(tgt.x, -1.25, tgt.z);
       const floorQuat = makeQuat(tgt.tilt, tgt.yaw, (i % 2 === 0 ? 1 : -1) * tgt.tilt * 0.65);
       slots.push({
@@ -746,9 +807,9 @@ export class CxHallSetpiece {
         floorPos,
         floorQuat,
         tactical: tgt.tactical,
-        rattleT: 0.18 + (i % 5) * 0.04,
-        launchT,
-        flightDur: 0.44 + (i % 3) * 0.04,
+        rattleT: sc.rattleT,
+        launchT: sc.launchT,
+        flightDur: sc.flightDur,
         arcH: 1.8 + (i % 3) * 0.55,
         spinDir: i % 2 === 0 ? 1 : -1,
         warnShown: false,
@@ -799,20 +860,92 @@ export class CxHallSetpiece {
     this.syncCeilingVisibility();
   }
 
-  /** Trigger Cui Xuan's Phase-2 blade-drop & north-wall snowy-Xudu breach setpiece! */
+  setQteMode(mode: SetpieceQteMode) {
+    this.v3.setQteMode(mode);
+  }
+
+  qteHudState(): SetpieceQteHudState | null {
+    return this.v3.qteHudState();
+  }
+
+  renderQteOverlay(anchors: Record<'attack' | 'dash' | 'jump' | 'special' | 'ult', { x: number; y: number; size: number }>) {
+    this.v3.renderQteOverlay(anchors);
+  }
+
+  consumeCameraCut(): boolean {
+    return this.v3.consumeCameraCut();
+  }
+
+  freezeShiftAt(t: number | null) {
+    if (t !== null && !this.shiftActive && !this.shifted) {
+      this.startShift();
+    }
+    this.v3.freezeAt(t);
+    if (t !== null && this.shiftActive) {
+      this.shiftT = this.v3.shiftT;
+      this.syncBladesAndCollapseAt(this.shiftT, true);
+    }
+  }
+
+  /** Trigger Cui Xuan's Phase-2 v3 Standoff ("万刀落尽，一闪")! */
   startShift() {
     if (this.shifted || this.shiftActive) return;
     this.introActive = false;
     this.shiftActive = true;
     this.shiftT = 0;
-    this.bladesTriggered = false;
     this.collapseTriggered = false;
     this.breachOpened = false;
+    this.warmLightScale = 1.0;
+    this.coldLightScale = 0.0;
     this.syncCeilingVisibility();
-    this.host.setHeroInv(25);
-    cue('bladeChorus', 1.0);
-    cue('draw', 0.95);
-    shake(0.32 * TUNE.shake);
+    this.v3.start();
+  }
+
+  private triggerNorthBreach() {
+    if (this.collapseTriggered) return;
+    this.collapseTriggered = true;
+    this.breachTriggerT = Math.min(this.shiftT, 6.18);
+    cue('wallBreak', 1.0);
+    cue('snowWind', 0.95);
+    shake(0.50 * TUNE.shake);
+    this.breachOpened = true;
+    this.revealOutdoorWorld();
+    this.breachRuins.visible = true;
+    this.snow.points.visible = true;
+    for (const dx of [-10, -4, 2, 8]) {
+      const pt = V3(this.L.cx + dx, 3.2, this.L.northWallZ + 0.4);
+      this.host.blocks.debris.burst(pt, TIMBER_CHIPS, {
+        n: Math.max(8, Math.round(effectLimit(14))), big: 4, speed: 6.2, up: 4.5, spread: 2.2, size: 0.18, floor: -2.0,
+      });
+      fxSmoke(pt, 0xc4d6ec, 6, { r: 2.2, spd: 2.8, up: 1.4, s: 0.9, life: 1.0 });
+    }
+  }
+
+  private finalizePhase2World() {
+    this.clearAllWarnings();
+    for (let i = 0; i < this.blades.length; i++) {
+      this.blades[i].landed = true;
+      this.setBladeInstance(i, this.blades[i].floorPos, this.blades[i].floorQuat);
+    }
+    this.bladeBodyIM.instanceMatrix.needsUpdate = true;
+    this.bladeGlintIM.instanceMatrix.needsUpdate = true;
+    for (const ch of this.collapseChunks) {
+      ch.fallen = true;
+      ch.mesh.visible = false;
+    }
+    this.breachOpened = true;
+    this.revealOutdoorWorld();
+    this.breachRuins.visible = true;
+    this.snow.points.visible = true;
+    this.warmLightScale = 1.0;
+    this.coldLightScale = 1.0;
+    for (const l of this.coldLights) l.intensity = 8.5;
+    this.registerBladeSolids();
+    this.shiftActive = false;
+    this.shifted = true;
+    this.syncCeilingVisibility();
+    this.lastGlintStep = -1;
+    this.updateSteppedGlint(Math.floor(this.animT * 12));
   }
 
   /** Register the 14 interior blade-array obstacles + 2 low snow-capped collapsed beam cover chunks! */
@@ -870,57 +1003,147 @@ export class CxHallSetpiece {
   /** Skip the Phase-2 cutscene cleanly: instantly impale all 26 blades, collapse north wall & roof, reveal snowy Xudu breach! */
   skipShift() {
     if (!this.shiftActive) return;
-    this.clearAllWarnings();
-    for (let i = 0; i < this.blades.length; i++) {
-      this.blades[i].landed = true;
-      this.setBladeInstance(i, this.blades[i].floorPos, this.blades[i].floorQuat);
-    }
-    this.bladeBodyIM.instanceMatrix.needsUpdate = true;
-    this.bladeGlintIM.instanceMatrix.needsUpdate = true;
-    for (const ch of this.collapseChunks) {
-      ch.fallen = true;
-      ch.mesh.visible = false;
-    }
-    this.breachOpened = true;
-    this.revealOutdoorWorld();
-    this.breachRuins.visible = true;
-    this.snow.points.visible = true;
-    for (const l of this.coldLights) l.intensity = 8.5;
-    this.registerBladeSolids();
-    this.ensureHeroSafe();
-    this.host.ensureFoesSafe();
-    this.shiftActive = false;
-    this.shifted = true;
-    this.syncCeilingVisibility();
-    this.lastGlintStep = -1;
-    this.updateSteppedGlint(Math.floor(this.animT * 12));
-    this.host.setHeroInv(0.75);
+    this.v3.skip();
   }
 
-  update(dt: number, skipPressed: boolean) {
+  private syncBladesAndCollapseAt(t: number, deterministicScrub: boolean) {
+    let matrixDirty = false;
+    for (let i = 0; i < this.blades.length; i++) {
+      const b = this.blades[i];
+      if (!deterministicScrub && b.landed) continue;
+      if (deterministicScrub && t >= b.launchT + b.flightDur) {
+        b.landed = true;
+        if (b.warnMesh) { b.warnMesh.parent?.remove(b.warnMesh); b.warnMesh = null; }
+        this.setBladeInstance(i, b.floorPos, b.floorQuat);
+        matrixDirty = true;
+        continue;
+      }
+      if (deterministicScrub && t < b.launchT) {
+        b.landed = false;
+        this.setBladeInstance(i, b.wallPos, b.wallQuat);
+        matrixDirty = true;
+        continue;
+      }
+
+      const impactT = b.launchT + b.flightDur;
+      if (!deterministicScrub && !b.warnShown && t >= impactT - 0.34) {
+        b.warnShown = true;
+        const wm = new THREE.Mesh(this.warnGeo, this.warnMat);
+        wm.position.set(b.floorPos.x, 0.04, b.floorPos.z);
+        wm.rotation.y = (i * 0.45) % Math.PI;
+        wm.userData.noBatch = true;
+        this.group.add(wm);
+        b.warnMesh = wm;
+      }
+      if (b.warnMesh) {
+        const p = 0.75 + 0.25 * Math.sin(t * 32);
+        b.warnMesh.scale.set(p, 1, 1);
+      }
+
+      if (t < b.launchT) {
+        if (t >= b.rattleT) {
+          const amp = 0.07 * Math.min(1, (t - b.rattleT) / 0.30);
+          this.tmpPos.copy(b.wallPos).add(V3(
+            Math.sin(t * 58 + i * 3) * amp,
+            Math.cos(t * 64 + i * 5) * amp,
+            Math.sin(t * 52 + i * 7) * amp * 0.6,
+          ));
+          this.setBladeInstance(i, this.tmpPos, b.wallQuat);
+          matrixDirty = true;
+        }
+        continue;
+      }
+
+      const u = Math.min(1, (t - b.launchT) / b.flightDur);
+      if (u >= 1) {
+        b.landed = true;
+        if (b.warnMesh) { b.warnMesh.parent?.remove(b.warnMesh); b.warnMesh = null; }
+        this.setBladeInstance(i, b.floorPos, b.floorQuat);
+        matrixDirty = true;
+        if (!deterministicScrub) {
+          const hit = V3(b.floorPos.x, 0.12, b.floorPos.z);
+          fxSparks(hit, STEEL_SPARKS, i === 8 || i === 24 ? 18 : 9, i === 8 || i === 24 ? 6.4 : 4.8, { life: 0.42 });
+          fxChips(hit, [0x583c2c, 0x362720, CX.gold], 6);
+          fxRing(hit.clone().setY(0.05), 0xdceeff, i === 8 || i === 24 ? 1.55 : 0.95, { life: 0.35 } as never);
+          if (i % 3 === 0 || i === 8 || i === 24) { cue('draw', i === 8 || i === 24 ? 0.85 : 0.52); shake((i === 8 || i === 24 ? 0.20 : 0.10) * TUNE.shake); }
+        }
+        continue;
+      }
+
+      const ease = u * u * (2.2 - 1.2 * u);
+      this.tmpPos.lerpVectors(b.wallPos, b.floorPos, ease);
+      this.tmpPos.y += Math.sin(u * Math.PI) * b.arcH;
+      this.tmpQuat.slerpQuaternions(b.wallQuat, b.floorQuat, Math.min(1, u * 1.15));
+      const spinAngle = (1 - u) * Math.PI * 2 * b.spinDir;
+      this.tmpSpin.setFromAxisAngle(V3(0, 0, 1), spinAngle);
+      this.tmpQuat.multiply(this.tmpSpin);
+      this.setBladeInstance(i, this.tmpPos, this.tmpQuat);
+      matrixDirty = true;
+    }
+    if (matrixDirty) {
+      this.bladeBodyIM.instanceMatrix.needsUpdate = true;
+      this.bladeGlintIM.instanceMatrix.needsUpdate = true;
+    }
+
+    if (this.collapseTriggered) {
+      for (const ch of this.collapseChunks) {
+        const ct = (t - this.breachTriggerT) - ch.delay;
+        if (ct < 0) {
+          if (deterministicScrub) {
+            ch.fallen = false;
+            ch.mesh.visible = !ch.isRoof || this.shiftActive;
+            ch.mesh.position.copy(ch.basePos);
+            ch.mesh.rotation.set(0, 0, 0);
+          }
+          continue;
+        }
+        if (!deterministicScrub && ch.fallen) continue;
+        const ny = ch.basePos.y + ch.vel.y * ct - 10.5 * ct * ct;
+        if (ny < -12.0) {
+          ch.fallen = true;
+          ch.mesh.visible = false;
+        } else {
+          ch.fallen = false;
+          ch.mesh.visible = true;
+          ch.mesh.position.set(
+            ch.basePos.x + ch.vel.x * ct,
+            ny,
+            ch.basePos.z + ch.vel.z * ct,
+          );
+          ch.mesh.rotation.set(ch.rotVel.x * ct, ch.rotVel.y * ct, ch.rotVel.z * ct);
+        }
+      }
+    }
+  }
+
+  update(dt: number, skipPressed: boolean, qteSnap?: SetpieceQteInputSnap) {
     this.animT += dt;
 
     // 12-fps stepped voxel candlelight highlight marching along every blade edge!
     this.updateSteppedGlint(Math.floor(this.animT * 12));
 
-    // Warm candlelight flicker on southern hall walls
+    // Warm candlelight flicker on southern hall walls + dynamic cold split lighting
     const flick = 0.90 + 0.10 * Math.sin(this.animT * 7.8) * Math.cos(this.animT * 3.7);
-    this.warmLights[0].intensity = 4.6 * flick;
-    this.warmLights[1].intensity = 4.6 * (0.92 + 0.08 * Math.cos(this.animT * 8.6));
+    const ws = this.shiftActive ? this.warmLightScale : 1.0;
+    this.warmLights[0].intensity = 4.6 * flick * ws;
+    this.warmLights[1].intensity = 4.6 * (0.92 + 0.08 * Math.cos(this.animT * 8.6)) * ws;
+    if (this.shiftActive) {
+      for (const l of this.coldLights) l.intensity = 8.5 * this.coldLightScale;
+    }
 
-    // Animate chunky oblique snowfall strictly inside the NORTHERN half in Phase 2 (south half remains warm & dry!)
+    // Animate chunky oblique snowfall strictly inside the NORTHERN half in Phase 2 (and across hall during breach standoff!)
     if (this.snow.points.visible) {
       const pos = this.snow.pos, spd = this.snow.speeds, L = this.L;
-      const northLimitZ = L.northWallZ + 14.5;
+      const snowLimitZ = this.shiftActive ? L.southZ + 2.0 : L.northWallZ + 14.5;
       for (let i = 0; i < this.snow.count; i++) {
         const o = i * 3;
         pos[o + 0] += (spd[o + 0] + Math.sin(this.animT * 1.4 + i) * 0.35) * dt;
         pos[o + 1] += spd[o + 1] * dt;
         pos[o + 2] += spd[o + 2] * dt;
-        if (pos[o + 1] < 0.08 || pos[o + 2] > northLimitZ || pos[o + 0] > L.eastWallX + 1.0) {
-          pos[o + 0] = L.cx - 17.0 + Math.random() * 30.0;
+        if (pos[o + 1] < 0.08 || pos[o + 2] > snowLimitZ || pos[o + 0] > L.eastWallX + 1.0) {
+          pos[o + 0] = L.cx - 17.0 + Math.random() * 32.0;
           pos[o + 1] = 5.5 + Math.random() * 3.6;
-          pos[o + 2] = L.northWallZ - 3.2 + Math.random() * 9.8;
+          pos[o + 2] = L.northWallZ - 3.2 + Math.random() * (this.shiftActive ? 22.0 : 9.8);
         }
       }
       (this.snow.points.geometry.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
@@ -935,147 +1158,12 @@ export class CxHallSetpiece {
       }
     }
 
-    // 2) Phase-2 blade-drop & north-wall collapse (~3.90s, skippable after 0.45s)
+    // 2) Phase-2 v3 Standoff ("万刀落尽，一闪", 16.20s)
     if (this.shiftActive) {
-      this.shiftT += dt;
-      this.host.setHeroInv(25);
-      if (skipPressed && this.shiftT > 0.45) {
-        this.skipShift();
-        return;
-      }
-
-      if (!this.bladesTriggered && this.shiftT >= 0.22) {
-        this.bladesTriggered = true;
-        cue('bladeChorus', 0.9);
-      }
-
-      // Beat A–B (0.20..2.15s): All 26 giant wall blades rattle loose, flash narrow landing warnings, spin down & stab into the 4 orthogonal blade rows!
-      let matrixDirty = false;
-      for (let i = 0; i < this.blades.length; i++) {
-        const b = this.blades[i];
-        if (b.landed) continue;
-
-        const impactT = b.launchT + b.flightDur;
-        if (!b.warnShown && this.shiftT >= impactT - 0.34) {
-          b.warnShown = true;
-          const wm = new THREE.Mesh(this.warnGeo, this.warnMat);
-          wm.position.set(b.floorPos.x, 0.04, b.floorPos.z);
-          wm.rotation.y = (i * 0.45) % Math.PI;
-          wm.userData.noBatch = true;
-          this.group.add(wm);
-          b.warnMesh = wm;
-        }
-        if (b.warnMesh) {
-          const p = 0.75 + 0.25 * Math.sin(this.shiftT * 32);
-          b.warnMesh.scale.set(p, 1, 1);
-        }
-
-        if (this.shiftT < b.launchT) {
-          if (this.shiftT >= b.rattleT) {
-            const amp = 0.08 * Math.min(1, (this.shiftT - b.rattleT) / 0.25);
-            this.tmpPos.copy(b.wallPos).add(V3(
-              Math.sin(this.shiftT * 58 + i * 3) * amp,
-              Math.cos(this.shiftT * 64 + i * 5) * amp,
-              Math.sin(this.shiftT * 52 + i * 7) * amp * 0.6,
-            ));
-            this.setBladeInstance(i, this.tmpPos, b.wallQuat);
-            matrixDirty = true;
-          }
-          continue;
-        }
-
-        const u = Math.min(1, (this.shiftT - b.launchT) / b.flightDur);
-        if (u >= 1) {
-          b.landed = true;
-          if (b.warnMesh) { b.warnMesh.parent?.remove(b.warnMesh); b.warnMesh = null; }
-          this.setBladeInstance(i, b.floorPos, b.floorQuat);
-          matrixDirty = true;
-          const hit = V3(b.floorPos.x, 0.12, b.floorPos.z);
-          fxSparks(hit, STEEL_SPARKS, 9, 4.8, { life: 0.38 });
-          fxChips(hit, [0x583c2c, 0x362720, CX.gold], 5);
-          fxRing(hit.clone().setY(0.05), 0xdceeff, 0.95, { life: 0.32 } as never);
-          if (i % 3 === 0) { cue('draw', 0.55); shake(0.14 * TUNE.shake); }
-          continue;
-        }
-
-        const ease = u * u * (2.2 - 1.2 * u);
-        this.tmpPos.lerpVectors(b.wallPos, b.floorPos, ease);
-        this.tmpPos.y += Math.sin(u * Math.PI) * b.arcH;
-        this.tmpQuat.slerpQuaternions(b.wallQuat, b.floorQuat, Math.min(1, u * 1.15));
-        const spinAngle = (1 - u) * Math.PI * 2 * b.spinDir;
-        this.tmpSpin.setFromAxisAngle(V3(0, 0, 1), spinAngle);
-        this.tmpQuat.multiply(this.tmpSpin);
-        this.setBladeInstance(i, this.tmpPos, this.tmpQuat);
-        matrixDirty = true;
-      }
-      if (matrixDirty) {
-        this.bladeBodyIM.instanceMatrix.needsUpdate = true;
-        this.bladeGlintIM.instanceMatrix.needsUpdate = true;
-      }
-
-      // Beat C (1.62..2.65s): Reveal snowy midnight Xudu & shatter North Wall + North Half-Roof outward simultaneously!
-      if (!this.collapseTriggered && this.shiftT >= 1.62) {
-        this.collapseTriggered = true;
-        cue('wallBreak', 1.0);
-        cue('snowWind', 0.95);
-        shake(0.50 * TUNE.shake);
-        this.breachOpened = true;
-        this.revealOutdoorWorld();
-        this.breachRuins.visible = true;
-        this.snow.points.visible = true;
-        for (const dx of [-10, -4, 2, 8]) {
-          const pt = V3(this.L.cx + dx, 3.2, this.L.northWallZ + 0.4);
-          this.host.blocks.debris.burst(pt, TIMBER_CHIPS, {
-            n: Math.max(8, Math.round(effectLimit(14))), big: 4, speed: 6.2, up: 4.5, spread: 2.2, size: 0.18, floor: -2.0,
-          });
-          fxSmoke(pt, 0xc4d6ec, 6, { r: 2.2, spd: 2.8, up: 1.4, s: 0.9, life: 1.0 });
-        }
-      }
-
-      if (this.collapseTriggered) {
-        for (const ch of this.collapseChunks) {
-          if (ch.fallen) continue;
-          const ct = this.shiftT - ch.delay;
-          if (ct < 0) continue;
-          ch.mesh.position.set(
-            ch.basePos.x + ch.vel.x * ct,
-            ch.basePos.y + ch.vel.y * ct - 10.5 * ct * ct,
-            ch.basePos.z + ch.vel.z * ct,
-          );
-          ch.mesh.rotation.set(ch.rotVel.x * ct, ch.rotVel.y * ct, ch.rotVel.z * ct);
-          if (ch.mesh.position.y < -12.0) {
-            ch.fallen = true;
-            ch.mesh.visible = false;
-          }
-        }
-        const coldU = smooth((this.shiftT - 1.60) / 0.85);
-        for (const l of this.coldLights) l.intensity = 8.5 * coldU;
-      }
-
-      // End of shift (3.90s): lock all 26 blades, register 14 tactical floor cover blades + 2 beam cover chunks, ensure safe hero/foes!
-      if (this.shiftT >= this.shiftDur) {
-        this.clearAllWarnings();
-        for (let i = 0; i < this.blades.length; i++) {
-          this.blades[i].landed = true;
-          this.setBladeInstance(i, this.blades[i].floorPos, this.blades[i].floorQuat);
-        }
-        this.bladeBodyIM.instanceMatrix.needsUpdate = true;
-        this.bladeGlintIM.instanceMatrix.needsUpdate = true;
-        for (const ch of this.collapseChunks) { ch.fallen = true; ch.mesh.visible = false; }
-        this.revealOutdoorWorld();
-        this.breachRuins.visible = true;
-        this.snow.points.visible = true;
-        for (const l of this.coldLights) l.intensity = 8.5;
-        this.registerBladeSolids();
-        this.ensureHeroSafe();
-        this.host.ensureFoesSafe();
-        this.shiftActive = false;
-        this.shifted = true;
-        this.syncCeilingVisibility();
-        this.lastGlintStep = -1;
-        this.updateSteppedGlint(Math.floor(this.animT * 12));
-        this.host.setHeroInv(0.75);
-      }
+      this.v3.update(dt, qteSnap);
+      if (!this.v3.active) return; // finished or skipped cleanly inside v3.update!
+      this.shiftT = this.v3.shiftT;
+      this.syncBladesAndCollapseAt(this.shiftT, false);
     }
   }
 
@@ -1121,43 +1209,7 @@ export class CxHallSetpiece {
     }
 
     if (this.shiftActive) {
-      // Beat 1 (0..1.55s): Inside enclosed hall watching all 26 blades rattle & spin down into the 4 orthogonal blade rows!
-      // Beat 2 (1.55..2.65s): North Wall & Half-Roof shatter outward revealing stepped-down snowy Xudu & winter moon!
-      // Beat 3 (2.65..3.35s): Half-beat payoff hold on snowy midnight Xudu panorama!
-      const dropBase = V3(L.cx, 5.4, L.southZ + 4.4);
-      const dropLook = V3(L.cx, 1.8, L.northWallZ + 6.0);
-      const holdBase = V3(L.cx, 7.2, L.southZ + 4.8);
-      const holdLook = V3(L.cx, 1.4, L.northWallZ - 16.0);
-      const wideFov = 55;
-
-      if (this.shiftT < 0.42) {
-        const p = smooth(this.shiftT / 0.42);
-        return {
-          base: normal.base.clone().lerp(dropBase, p),
-          look: normal.look.clone().lerp(dropLook, p),
-          fov: normal.fov + (wideFov - normal.fov) * p,
-        };
-      }
-      if (this.shiftT < 1.55) {
-        return { base: dropBase.clone(), look: dropLook.clone(), fov: wideFov };
-      }
-      if (this.shiftT < 2.65) {
-        const p = smooth((this.shiftT - 1.55) / 1.10);
-        return {
-          base: dropBase.clone().lerp(holdBase, p),
-          look: dropLook.clone().lerp(holdLook, p),
-          fov: wideFov,
-        };
-      }
-      if (this.shiftT < 3.35) {
-        return { base: holdBase.clone(), look: holdLook.clone(), fov: wideFov };
-      }
-      const p = smooth((this.shiftT - 3.35) / (this.shiftDur - 3.35));
-      return {
-        base: holdBase.clone().lerp(normal.base, p),
-        look: holdLook.clone().lerp(normal.look, p),
-        fov: wideFov + (normal.fov - wideFov) * p,
-      };
+      return this.v3.camPose(normal);
     }
 
     return null;
@@ -1172,10 +1224,12 @@ export class CxHallSetpiece {
       shiftT: +this.shiftT.toFixed(2),
       bladesLanded: this.blades.filter(b => b.landed).length,
       breachOpened: this.breachOpened,
+      ...this.v3.telemetry(),
     };
   }
 
   dispose() {
+    this.v3.dispose();
     this.clearAllWarnings();
     for (const s of this.bladeSolids) s.on = false;
     this.bladeSolids = [];

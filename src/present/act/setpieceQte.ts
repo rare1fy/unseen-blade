@@ -23,8 +23,18 @@ import { uiScale, uiSafeInsets } from './uiScale';
 import { paintPixelSkipRing } from './timeline';
 
 export type SetpieceQteKind = 'tap' | 'hold_release' | 'mash';
-export type SetpieceQteMode = null | 'auto' | 'miss';
+export type SetpieceQteMode = null | 'auto' | 'miss' | 'early';
 export type SetpieceBeatOutcome = 'pending' | 'hit' | 'miss';
+
+export interface SetpieceQteFakeout {
+  id: string;
+  /** Timeline start seconds of the fakeout trap window during hold_release prep. */
+  start: number;
+  /** Timeline end seconds of the fakeout trap window during hold_release prep. */
+  end: number;
+  /** Fired once if the player releases early inside this fakeout window. */
+  onEarlyRelease?: () => void;
+}
 
 export interface SetpieceQteBtnState {
   down: boolean;
@@ -57,6 +67,8 @@ export interface SetpieceQteBeat {
   window?: number;
   /** Optional per-beat slow-motion timeline speed multiplier (e.g. 0.35 for in-motion chase prompts; defaults to opts.slowScale). */
   slowScale?: number;
+  /** Optional fakeout windows during a 'hold_release' prep stage; releasing early inside one deducts missDamage and re-prompts hold. */
+  fakeouts?: SetpieceQteFakeout[];
   /** Fired once when entering prep phase (if prepAt is defined). */
   onPrep?: () => void;
   /** Fired once when the beat opens its slowmo window. */
@@ -118,6 +130,7 @@ export interface SetpieceQteResult {
   total: number;
   skipped: boolean;
   outcomes: SetpieceBeatOutcome[];
+  earlyReleases?: number;
 }
 
 export interface SetpieceQteStartOpts {
@@ -267,6 +280,9 @@ export class SetpieceQteChain {
   private readyToRelease = false;
   private mashCount = 0;
   private mashFlashT = 0;
+  private triggeredFakeouts = new Set<string>();
+  private earlyReleaseCount = 0;
+  private fakeoutReholdCd = 0;
   /** Prevents a button still held down from the previous beat (e.g. Beat 3 Attack) from counting as Beat 4's fresh hold. */
   private mustRelease: Partial<Record<BtnName, boolean>> = {};
   private preHeld: Partial<Record<BtnName, boolean>> = {};
@@ -333,6 +349,9 @@ export class SetpieceQteChain {
     this.readyToRelease = false;
     this.mashCount = 0;
     this.mashFlashT = 0;
+    this.triggeredFakeouts.clear();
+    this.earlyReleaseCount = 0;
+    this.fakeoutReholdCd = 0;
     this.mustRelease = {};
     this.preHeld = {};
     this.diamondKey = '';
@@ -364,6 +383,7 @@ export class SetpieceQteChain {
       total: this.outcomes.length,
       skipped,
       outcomes: this.outcomes.slice(),
+      earlyReleases: this.earlyReleaseCount,
     };
     if (!skipped && this.opts.seenKey && this.outcomes.length > 0) {
       preferences.set(PREF_PREFIX + this.opts.seenKey, '1');
@@ -381,6 +401,7 @@ export class SetpieceQteChain {
       total: this.outcomes.length,
       skipped: false,
       outcomes: this.outcomes.slice(),
+      earlyReleases: this.earlyReleaseCount,
     };
   }
 
@@ -450,6 +471,7 @@ export class SetpieceQteChain {
 
     if (this.wrongCd > 0) this.wrongCd = Math.max(0, this.wrongCd - rdt);
     if (this.mashFlashT > 0) this.mashFlashT = Math.max(0, this.mashFlashT - rdt);
+    if (this.fakeoutReholdCd > 0) this.fakeoutReholdCd = Math.max(0, this.fakeoutReholdCd - rdt);
 
     // 3. Post-hit crisp 0.06s hitstop freeze (shared clock holds at 0!)
     if (this.hitstopLeft > 0) {
@@ -471,6 +493,7 @@ export class SetpieceQteChain {
     const kind: SetpieceQteKind = beat.kind ?? 'tap';
     const isAuto = this.debugMode === 'auto';
     const isMiss = this.debugMode === 'miss';
+    const isEarly = this.debugMode === 'early';
 
     // 4. Enter prep stage (for 'hold_release' Beat 4 at prepAt = 8.0s)
     if (this.stage === 'idle' && beat.prepAt != null && timelineT >= beat.prepAt && timelineT < beat.at) {
@@ -485,14 +508,53 @@ export class SetpieceQteChain {
     if (this.stage === 'prep') {
       const bs = snap.b[beat.btn];
       const canHold = !this.mustRelease[beat.btn];
-      const holding = isAuto || (!isMiss && canHold && (bs.down || !!this.preHeld[beat.btn]));
-      if (holding) {
-        this.holdEngaged = true;
-        this.charge = Math.min(1, this.charge + rdt / 0.28);
-      } else {
-        // Released early before slowmo window -> drops charge cleanly, player can re-hold inside the window!
+      const fakeouts = beat.fakeouts;
+      const fireEarly = (fk: SetpieceQteFakeout) => {
+        this.triggeredFakeouts.add(fk.id);
+        this.earlyReleaseCount++;
         this.holdEngaged = false;
-        this.charge = Math.max(0, this.charge - rdt * 3.5);
+        this.charge = 0;
+        this.wrongPulse++;
+        this.hpFlashT = 1.55;
+        this.fakeoutReholdCd = 0.45;
+        this.opts.onVibrate?.('light');
+        this.opts.onMissDamage?.(this.opts.missDamage);
+        fk.onEarlyRelease?.();
+      };
+
+      if (fakeouts && fakeouts.length > 0 && (isMiss || isEarly)) {
+        // Automated verification modes for fakeout standoffs: hold steadily, then flinch-release inside each fakeout window!
+        const fkDue = fakeouts.find(fk => !this.triggeredFakeouts.has(fk.id) && timelineT >= fk.start + 0.30 && timelineT <= fk.end);
+        if (fkDue) {
+          fireEarly(fkDue);
+        } else if (this.fakeoutReholdCd > 0) {
+          this.holdEngaged = false;
+          this.charge = 0;
+        } else {
+          this.holdEngaged = true;
+          this.charge = Math.min(1, this.charge + rdt / 0.28);
+        }
+      } else {
+        const wasHolding = this.holdEngaged;
+        const holding = isAuto || (!isMiss && canHold && (bs.down || !!this.preHeld[beat.btn]));
+        if (holding) {
+          this.holdEngaged = true;
+          this.charge = Math.min(1, this.charge + rdt / 0.28);
+        } else {
+          if (wasHolding && fakeouts && fakeouts.length > 0) {
+            const fkHit = fakeouts.find(fk => !this.triggeredFakeouts.has(fk.id) && timelineT >= fk.start && timelineT <= fk.end);
+            if (fkHit) {
+              fireEarly(fkHit);
+            } else {
+              this.holdEngaged = false;
+              this.charge = Math.max(0, this.charge - rdt * 3.5);
+            }
+          } else {
+            // Released early before slowmo window -> drops charge cleanly, player can re-hold inside the window!
+            this.holdEngaged = false;
+            this.charge = Math.max(0, this.charge - rdt * 3.5);
+          }
+        }
       }
       beat.onHoldProgress?.(this.charge, false);
     }
@@ -513,7 +575,7 @@ export class SetpieceQteChain {
       if (kind === 'hold_release') {
         const bs = snap.b[beat.btn];
         const canHold = !this.mustRelease[beat.btn];
-        if (isAuto || (!isMiss && canHold && (this.holdEngaged || bs.down || !!this.preHeld[beat.btn]))) {
+        if (isAuto || isEarly || (!isMiss && canHold && (this.holdEngaged || bs.down || !!this.preHeld[beat.btn]))) {
           this.holdEngaged = true;
           this.charge = Math.max(this.charge, 0.72);
           this.readyToRelease = true;
@@ -586,7 +648,7 @@ export class SetpieceQteChain {
         }
       } else {
         // 'hold_release': hold to charge (藏锋) -> button flashes white -> release to 破势!
-        if (isAuto) {
+        if (isAuto || isEarly) {
           this.holdEngaged = true;
           this.charge = 1;
           this.readyToRelease = true;

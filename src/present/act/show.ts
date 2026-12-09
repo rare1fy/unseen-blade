@@ -779,6 +779,8 @@ export class ActShow {
   private pendingBaimenPoiseBreak = false;
   private flagshipSetpiece: FlagshipSetpiece | null = null;
   private cxHallSetpiece: CxHallSetpiece | null = null;
+  private cxHallQteMode: SetpieceQteMode = null;
+  private pendingCxHallPoiseBreak = false;
   private kilnSetpiece: KilnSetpiece | null = null;
   private kilnIntroBoss: BattleActor | null = null;
   private yardSetpiece: YardSetpiece | null = null;
@@ -5978,6 +5980,15 @@ export class ActShow {
       flagshipShift: () => { this.flagshipSetpiece?.startShift(); return this.flagshipSetpiece?.state() ?? null; },
       cxHallState: () => this.cxHallSetpiece?.state() ?? null,
       cxHallShift: () => { this.cxHallSetpiece?.startShift(); return this.cxHallSetpiece?.state() ?? null; },
+      cxHallSkip: () => { this.cxHallSetpiece?.skipShift(); return this.cxHallSetpiece?.state() ?? null; },
+      cxHallQte: (m?: SetpieceQteMode) => {
+        if (m !== undefined) {
+          this.cxHallQteMode = m;
+          this.cxHallSetpiece?.setQteMode(m);
+        }
+        return this.cxHallQteMode;
+      },
+      cxHallFreeze: (t: number | null) => { this.cxHallSetpiece?.freezeShiftAt(t); return this.cxHallSetpiece?.state() ?? null; },
       kilnState: () => this.kilnSetpiece?.state() ?? null,
       kilnShift: () => { this.kilnSetpiece?.startShift(); return this.kilnSetpiece?.state() ?? null; },
       yardState: () => this.yardSetpiece?.state() ?? null,
@@ -7140,6 +7151,7 @@ export class ActShow {
     this.baimenSetpiece?.dispose(); this.baimenSetpiece = null;
     this.flagshipSetpiece?.dispose(); this.flagshipSetpiece = null;
     this.cxHallSetpiece?.dispose(); this.cxHallSetpiece = null;
+    this.pendingCxHallPoiseBreak = false;
     this.kilnSetpiece?.dispose(); this.kilnSetpiece = null;
     this.kilnIntroBoss?.dispose(); this.kilnIntroBoss = null;
     this.yardSetpiece?.dispose(); this.yardSetpiece = null;
@@ -7833,6 +7845,8 @@ export class ActShow {
         blocks: this.blocks,
         refreshNav: () => this.refreshGridBlocks(),
         heroPos: () => this.hero.pos,
+        heroActor: () => this.hero?.a ?? null,
+        setHeroScriptPose: fn => { if (this.hero) this.hero.scriptPose = fn; },
         placeHeroSafe: (x, z) => {
           this.hero.pos.set(x, 0, z);
           this.hero.vel.set(0, 0, 0);
@@ -7864,13 +7878,75 @@ export class ActShow {
           }
         },
         bossPos: () => this.foes.find(f => isBoss(f) && f.st !== 'dead')?.pos ?? null,
+        bossActor: () => this.foes.find(f => isBoss(f) && f.st !== 'dead')?.a ?? null,
+        setBossPos: (x, y, z, yaw) => {
+          const boss = this.foes.find(f => isBoss(f) && f.st !== 'dead');
+          if (!boss) return;
+          boss.pos.set(x, y, z);
+          boss.vel.set(0, 0, 0);
+          boss.yaw = yaw;
+        },
         setHeroInv: s => { if (this.hero) this.hero.inv = s; },
         setOutdoorSky: (on: boolean) => {
           if (!this.stage) return;
           const md = this.stage.def.mood;
           applyMood(on ? md : { ...md, sky: false, bg: 0x1a120f, fog: 0x261a15, fogD: 0.009 });
         },
+        uiLayer: this.L,
+        onVibrate: lv => this.platform.vibrate(lv),
+        onQteMissDamage: dmg => {
+          const h = this.hero;
+          if (!h || !h.alive) return;
+          const loss = Math.min(dmg, Math.max(0, h.hp - 1));
+          if (loss > 0) h.hp -= loss;
+          this.hud.flask.hit(loss, { hp: h.hp, maxHp: h.maxHp });
+        },
+        onQteComplete: res => {
+          if (res.skipped) return;
+          if (res.hits >= res.total && res.total > 0) {
+            this.addIntent(1, true);
+            this.pendingCxHallPoiseBreak = true;
+          }
+        },
+        onShiftStart: () => {
+          this.duel.abort();
+          this.banner.hide();
+          for (const ar of this.arrows.slice()) ar.kill();
+          this.arrows.length = 0;
+          for (const f of this.foes) {
+            if (f.st === 'dead') continue;
+            dropTeles(f);
+            f.attacking = false;
+            f.lunge = null;
+            f.combo = 0;
+            f.vel.set(0, 0, 0);
+            if (f.st === 'windup' || f.st === 'strike' || f.st === 'recover') setFoeState(f, 'move', 0);
+            f.cd = Math.max(f.cd, 2.6);
+            if (!isBoss(f)) f.a.root.visible = false;
+          }
+        },
+        onShiftEnd: () => {
+          for (const ar of this.arrows.slice()) ar.kill();
+          this.arrows.length = 0;
+          for (const f of this.foes) {
+            if (f.st === 'dead') continue;
+            dropTeles(f);
+            f.attacking = false;
+            f.lunge = null;
+            f.combo = 0;
+            f.vel.set(0, 0, 0);
+            if (f.st === 'windup' || f.st === 'strike' || f.st === 'recover') setFoeState(f, 'move', 0);
+            f.cd = Math.max(f.cd, isBoss(f) ? 3.2 : 3.6);
+            if (!isBoss(f)) f.a.root.visible = true;
+          }
+          if (this.hero) {
+            this.hero.inv = Math.max(this.hero.inv, 2.6);
+            this.hud.flask.set({ hp: this.hero.hp, maxHp: this.hero.maxHp });
+            this.cam.set(this.hero.pos.x, 0, Math.max(PLAY.z0 + 2.0, Math.min(PLAY.z1 - 3.2, this.hero.pos.z - 0.8)));
+          }
+        },
       }, playCxIntro);
+      this.cxHallSetpiece.setQteMode(this.cxHallQteMode);
       if (playCxIntro) {
         const def = ROSTER.find(d => d.id === 'cx_boss');
         if (def) {
@@ -16368,7 +16444,7 @@ export class ActShow {
     }, busy || this.duel.locks || this.qteT >= 0 || this.botOn);
     this.duel.frame(rdt);   // 11-18 拼刀 / 连环破势: reads the attack button before it is cleared below
     this.hud.duelTapActive = this.duel.locks;
-    const qteSnap: SetpieceQteInputSnap | undefined = (this.templeSetpiece?.shiftActive || this.mintSetpiece?.shiftActive || this.baimenSetpiece?.shiftActive) ? {
+    const qteSnap: SetpieceQteInputSnap | undefined = (this.templeSetpiece?.shiftActive || this.mintSetpiece?.shiftActive || this.baimenSetpiece?.shiftActive || this.cxHallSetpiece?.shiftActive) ? {
       b: {
         attack: { ...this.inp.b.attack },
         dash: { ...this.inp.b.dash },
@@ -16382,6 +16458,7 @@ export class ActShow {
     const templeQteSnap = this.templeSetpiece?.shiftActive ? qteSnap : undefined;
     const mintQteSnap = this.mintSetpiece?.shiftActive ? qteSnap : undefined;
     const baimenQteSnap = this.baimenSetpiece?.shiftActive ? qteSnap : undefined;
+    const cxHallQteSnap = this.cxHallSetpiece?.shiftActive ? qteSnap : undefined;
     if (busy) { for (const b of Object.values(this.inp.b)) { b.pressed = false; b.down = false; b.held = 0; } this.inp.move.x = this.inp.move.y = 0; }
     if (this.phase === 'intro') {
       if (this.heardWalk) this.heardWalkFrame(dt);   // 12-05: the black walk — she moves (at a walk), nothing else
@@ -17011,8 +17088,9 @@ export class ActShow {
     if (this.cxHallSetpiece) {
       const wasIntro = this.cxHallSetpiece.introActive;
       const wasShift = this.cxHallSetpiece.shiftActive;
-      const skip = !bladeBusy() && (this.inp.b.attack.pressed || this.inp.b.dash.pressed || this.inp.b.jump.pressed || this.inp.b.special.pressed);
-      if (!bladeBusy() || this.cxHallSetpiece.shiftActive) this.cxHallSetpiece.update(rdt, skip);
+      const skipIntro = !bladeBusy() && this.cxHallSetpiece.introActive && (this.inp.b.attack.pressed || this.inp.b.dash.pressed || this.inp.b.jump.pressed || this.inp.b.special.pressed);
+      if (!bladeBusy() || this.cxHallSetpiece.shiftActive) this.cxHallSetpiece.update(rdt, skipIntro, cxHallQteSnap);
+      if (this.cxHallSetpiece.consumeCameraCut()) shot('act', () => this.camPose(), { cut: true, speed: this.cxHallSetpiece.shiftActive ? 45 : 8 });
       if (this.cxIntroCui) this.cxIntroCui.update(rdt);
       if (this.cxHallSetpiece.introActive) {
         this.hud.on = false;
@@ -17027,8 +17105,38 @@ export class ActShow {
       }
       if (this.cxHallSetpiece.shiftActive) {
         this.hud.on = false;
+        this.hud.setSetpieceQte(this.cxHallSetpiece.qteHudState());
       } else if (wasShift) {
+        this.hud.setSetpieceQte(null);
+        this.setpieceSkipPtrId = null;
+        this.setpieceSkipKey = false;
+        this.padSetpieceSkip = false;
         this.hud.on = true;
+        this.inp.latch(false);
+      }
+      if (this.pendingCxHallPoiseBreak && !this.cxHallSetpiece.shiftActive) {
+        const boss = this.foes.find(f => isBoss(f) && f.st !== 'dead');
+        if (!boss) {
+          this.pendingCxHallPoiseBreak = false;
+        } else if (boss.st !== 'roar' && !(boss.mem.barrier > 0)) {
+          this.pendingCxHallPoiseBreak = false;
+          boss.poise = 0;
+          boss.brokenT = POISE_BREAK_DUR;
+          boss.brokenStags = 0;
+          dropTeles(boss);
+          boss.attacking = false;
+          boss.lunge = null;
+          boss.combo = 0;
+          setFoeState(boss, 'stagger', 1.25);
+          boss.a.play(new Action('hurt', 1.0, 0.1, { power: 1.7 }));
+          boss.a.tint(0xfff0b0, 0.95);
+          cue('guardBreak', 1);
+          const at = boss.pos.clone().setY(0.16);
+          fxRing(at, 0xffe488, 3.2, { life: 0.55, width: 0.28, fill: 0.08 } as never);
+          fxSparks(boss.a.chest(), 0xffe896, 22, 6.8, { life: 0.5 });
+          fxChips(boss.a.chest(), [0xf2c248, 0xffe896, 0x4b5262], 12, { speed: 5.8, up: 3.8, size: 0.10, glow: 0.8 });
+          popPix('破势', boss.a.head().add(V3(0, 0.58, 0)), { tier: 'highlight', slash: 'gold', color: '#fff4c4', accent: '#ffd258', life: 1.15 });
+        }
       }
     }
     if (this.kilnSetpiece) {
@@ -17780,6 +17888,7 @@ export class ActShow {
     this.templeSetpiece?.renderQteOverlay(this.hud.btnAnchors());
     this.mintSetpiece?.renderQteOverlay(this.hud.btnAnchors());
     this.baimenSetpiece?.renderQteOverlay(this.hud.btnAnchors());
+    this.cxHallSetpiece?.renderQteOverlay(this.hud.btnAnchors());
     if (this.cards.on && this.phase !== 'pick' && !this.hud.on) this.hud.on = wasHudOn;
     this.L.on = true;
   }
@@ -18094,7 +18203,7 @@ export class ActShow {
     if (bladeBusy()) return;
     if (this.demo.on && !this.pause.on) return;   // (11-19: the demonstration plays to the end)
     if (this.timeline.on && e.key === 'Escape') { e.preventDefault(); this.timeline.key(true); return; }
-    if ((this.templeSetpiece?.shiftActive || this.mintSetpiece?.shiftActive || this.baimenSetpiece?.shiftActive) && e.key === 'Escape') { e.preventDefault(); this.setpieceSkipKey = true; return; }
+    if ((this.templeSetpiece?.shiftActive || this.mintSetpiece?.shiftActive || this.baimenSetpiece?.shiftActive || this.cxHallSetpiece?.shiftActive) && e.key === 'Escape') { e.preventDefault(); this.setpieceSkipKey = true; return; }
     if (e.key === 'Escape' && !e.repeat && this.canPause()) { e.preventDefault(); this.pauseGame(); e.stopImmediatePropagation(); return; }   // (the menu must not take the same Esc as its 返回)
     if (e.key === 'Tab' && !e.repeat && !this.dialogue.on && (this.canPause() || (this.cards.on && this.phase === 'pick' && this.room >= 0 && !this.pause.on)) && this.room >= -1) { e.preventDefault(); this.openOwnedQuick(); e.stopImmediatePropagation(); return; }
     if (this.dialogue.on) {
@@ -18166,7 +18275,7 @@ export class ActShow {
       if (n.back) { this.padSkip = true; this.dialogue.holdSkip(true); }
       else if (this.padSkip && !n.backHeld) { this.padSkip = false; this.dialogue.holdSkip(false); }
     } else this.padSkip = false;
-    if (this.templeSetpiece?.shiftActive || this.mintSetpiece?.shiftActive || this.baimenSetpiece?.shiftActive) {
+    if (this.templeSetpiece?.shiftActive || this.mintSetpiece?.shiftActive || this.baimenSetpiece?.shiftActive || this.cxHallSetpiece?.shiftActive) {
       const gp = activePad();
       // Hold Start (9) or Select/View (8) on gamepad to skip QTE setpiece (never B/1 which is Jump!)
       this.padSetpieceSkip = !!(gp && (gp.buttons[9]?.pressed || gp.buttons[8]?.pressed));
