@@ -64,9 +64,9 @@ const T_ARMOR_BREAK = 14.32;
 const T_FREEZE_START = 14.50;
 const T_FREEZE_END = 15.50;
 
-const TELE_FOV = 25.0;
-const TELE_DIST_START = 15.60;
-const TELE_DIST_END = 13.88; // 11.03% total push-in (strictly <= 15%!)
+const TELE_FOV = 26.5;
+const TELE_DIST_START = 17.80;
+const TELE_DIST_END = 15.84; // 11.01% total push-in (strictly <= 15%!)
 
 // ------------------------------------------------------------------ Arm Seam Measurement (<= 1.0 cm Gate)
 const SEAM_PAIRS: ReadonlyArray<readonly [string, string]> = [
@@ -429,16 +429,16 @@ const CUI_BROKEN_KNEEL_TRACK: CineTrack = {
       },
     },
     {
-      t: 1.0, // Heavy drop onto ONE KNEE (破防定格!)
+      t: 1.0, // Heavy grounded drop onto ONE KNEE (right knee planted on floorboards, left foot flat, head bowed — 破防定格!)
       pose: {
-        hipOff: [0, -0.36, 0.04],
+        hipOff: [0, -0.44, 0.02],
         rot: {
-          hips: [0.18, 0.06, 0], spine: [0.34, -0.08, 0.05], chest: [0.26, -0.06, 0.06], head: [0.28, 0.06, -0.06],
-          legL: [-1.18, 0, 0.14], shinL: [1.34, 0, 0], footL: [-0.16, 0, 0],
-          legR: [0.46, 0, -0.10], shinR: [1.56, 0, 0], footR: [0.44, 0, 0],
-          armL: [-0.34, 0.28, 0.24], foreL: [-0.88, 0, 0],
-          armR: [0.34, -0.10, -0.26], foreR: [-0.30, 0, 0],
-          weapon: [0.64, 0, 0],
+          hips: [0.08, 0.08, 0], spine: [0.22, -0.06, 0.04], chest: [0.18, -0.04, 0.04], head: [0.26, 0.04, -0.04],
+          legL: [-1.32, 0, 0.14], shinL: [1.32, 0, 0], footL: [0.02, 0, 0],
+          legR: [0.14, 0, -0.10], shinR: [1.62, 0, 0], footR: [0.54, 0, 0],
+          armL: [-0.28, 0.24, 0.22], foreL: [-0.82, 0, 0],
+          armR: [0.36, -0.10, -0.22], foreR: [-0.28, 0, 0],
+          weapon: [0.72, 0, 0],
         },
       },
     },
@@ -563,13 +563,14 @@ export class CxHallV3Runner {
     const L = this.L;
     const C = MAP_CELL;
 
-    // Exact unobstructed courtyard coordinates:
-    //   Hero (-3.75, +2.74) sits 1.05m east of Row-3 Blade #8 (-4.80, +2.74) for Fakeout #1!
-    //   Boss (+4.75, +0.04) sits 8.92m (>= 8.0m) across the central corridor, framed against North Wall blade columns!
-    this.standoffHero = V3(L.cx - 3.75, 0, L.Z0 + 11.4 * C);
-    this.standoffBoss = V3(L.cx + 4.75, 0, L.Z0 + 10.02 * C);
-    this.postHero = V3(L.cx + 4.75, 0, L.Z0 + 10.02 * C);
-    this.postBoss = V3(L.cx - 3.45, 0, L.Z0 + 11.30 * C); // 1.36m clear of Row-3 Blade #8, 8.58m from postHero!
+    // Exact unobstructed courtyard coordinates (ZERO blades south of either fighter!):
+    //   Hero (L.cx - 3.75, Z0 + 12.37*C) sits 1.05m east of Row-3 Blade #10 (L.cx - 4.80, Z0 + 12.37*C) for Fakeout #1!
+    //   Boss (L.cx + 4.65, Z0 + 14.05*C) sits 2.06m SOUTH of Row 4 -> ZERO blades between camera and either fighter!
+    //   Separation = hypot(8.40, 3.29) = 9.02m (>= 8.0m!).
+    this.standoffHero = V3(L.cx - 3.75, 0, L.Z0 + 11.4 * C + 1.90);
+    this.standoffBoss = V3(L.cx + 4.65, 0, L.Z0 + 14.05 * C);
+    this.postHero = V3(L.cx + 4.65, 0, L.Z0 + 14.05 * C);
+    this.postBoss = V3(L.cx - 3.55, 0, L.Z0 + 11.4 * C + 1.90); // 1.25m clear of Row-3 Blade #10, 8.84m from postHero!
 
     this.axisDir.copy(this.standoffBoss).sub(this.standoffHero).setY(0).normalize();
     // South-pointing perpendicular to H->B (points roughly SSE into the open south hall entrance!)
@@ -625,10 +626,10 @@ export class CxHallV3Runner {
       this.flames.push({ group: g, flame, core, basePos: V3(lx, ly, lz), outAt, extinguished: false, isLast: false });
     }
 
-    // 7th: Prominent "Last Swaying Bronze Lantern" hanging in the upper center-left of the telephoto shot!
+    // 7th: Prominent "Last Swaying Bronze Lantern" hanging in the upper center-left of the telephoto shot (clear of the rising winter moon!)
     // Sways violently during Fakeout #2 (10..11s) and extinguishes right at 13.00s (only visible during shiftActive!).
     const pivot = new THREE.Group();
-    pivot.position.set(L.cx + 0.35, 5.55, L.Z0 + 7.6 * L.C); // z = -4.70, between both fighters in telephoto depth!
+    pivot.position.set(L.cx - 1.25, 5.65, L.Z0 + 7.2 * L.C);
     const bronzeMat = new THREE.MeshLambertMaterial({ color: 0x6b5332 });
     const bronzeHi = new THREE.MeshLambertMaterial({ color: 0x9e7e42 });
     const chain = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.35, 0.08), bronzeMat);
@@ -660,7 +661,7 @@ export class CxHallV3Runner {
       group: lastFlameGroup,
       flame: lFlame,
       core: lCore,
-      basePos: V3(L.cx + 0.35, 2.63, L.Z0 + 7.6 * L.C),
+      basePos: V3(L.cx - 1.25, 2.73, L.Z0 + 7.2 * L.C),
       outAt: T_QTE_RELEASE,
       extinguished: false,
       isLast: true,
@@ -668,22 +669,35 @@ export class CxHallV3Runner {
   }
 
   private buildCrossSlashAndSnow() {
-    // 1) Crisp voxel horizontal slash beam (blazing white-gold core + vermilion edge) for 13.567..14.15s!
+    // 1) Tapered stepped voxel horizontal slash beam (blazing HDR white-gold core + vermilion edge, fog:false so post.ts uImpact > 1.5 lights it up!)
     const sg = new THREE.Group();
     sg.name = 'cxV3CrossSlash';
-    const core = new THREE.Mesh(
-      new THREE.BoxGeometry(15.5, 0.14, 0.14),
-      new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }),
-    );
-    // Boost HDR brightness so post.ts uImpact > 1.5 recognizes it as blazing crimson-gold slash!
-    (core.material as THREE.MeshBasicMaterial).color.setRGB(3.0, 2.8, 2.2);
-    const edge = new THREE.Mesh(
-      new THREE.BoxGeometry(16.2, 0.34, 0.08),
-      new THREE.MeshBasicMaterial({ color: 0xe83820, toneMapped: false }),
-    );
-    (edge.material as THREE.MeshBasicMaterial).color.setRGB(2.0, 0.32, 0.18);
-    edge.position.z = -0.06;
-    sg.add(core, edge);
+    const coreMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.8, 3.3, 2.1), toneMapped: false, fog: false });
+    const edgeMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.5, 0.44, 0.20), toneMapped: false, fog: false });
+    const segs: ReadonlyArray<readonly [number, number, number, number]> = [
+      [-6.8,  0.14, 2.8, 0.08],
+      [-4.2,  0.09, 2.6, 0.14],
+      [-1.6,  0.04, 2.8, 0.22],
+      [ 1.0, -0.02, 2.8, 0.24],
+      [ 3.6, -0.08, 2.6, 0.16],
+      [ 6.2, -0.14, 2.8, 0.09],
+    ];
+    for (const [sx, sy, sw, sh] of segs) {
+      const em = new THREE.Mesh(new THREE.BoxGeometry(sw, sh + 0.10, 0.12), edgeMat);
+      em.position.set(sx, sy, 0.18);
+      em.frustumCulled = false;
+      const cm = new THREE.Mesh(new THREE.BoxGeometry(sw, sh * 0.56, 0.14), coreMat);
+      cm.position.set(sx, sy, 0.24);
+      cm.frustumCulled = false;
+      sg.add(em, cm);
+    }
+    const echo1 = new THREE.Mesh(new THREE.BoxGeometry(11.5, 0.048, 0.10), edgeMat);
+    echo1.position.set(-0.5, 0.34, 0.22);
+    echo1.rotation.z = -0.025;
+    const echo2 = new THREE.Mesh(new THREE.BoxGeometry(10.5, 0.048, 0.10), edgeMat);
+    echo2.position.set(0.6, -0.32, 0.22);
+    echo2.rotation.z = -0.025;
+    sg.add(echo1, echo2);
     sg.position.copy(this.standoffMid).setY(1.26);
     sg.rotation.y = Math.atan2(-this.axisDir.z, this.axisDir.x);
     sg.visible = false;
@@ -691,10 +705,10 @@ export class CxHallV3Runner {
     this.fxGroup.add(sg);
     this.crossSlashGroup = sg;
 
-    // 2) Cleaved Snow Curtain (96 chunky voxel snow blocks split cleanly above & below the slash plane!)
-    const flakeGeo = new THREE.BoxGeometry(0.14, 0.14, 0.14);
-    const flakeMat = new THREE.MeshBasicMaterial({ color: 0xf0f8ff, toneMapped: false });
-    const count = 96;
+    // 2) Delicate Cleaved Snow Curtain (140 fine winter snowflakes parted cleanly above & below the slash plane!)
+    const flakeGeo = new THREE.BoxGeometry(0.045, 0.045, 0.045);
+    const flakeMat = new THREE.MeshBasicMaterial({ color: 0xeef6ff, toneMapped: false, transparent: true, opacity: 0.86, depthWrite: false });
+    const count = 140;
     const cim = new THREE.InstancedMesh(flakeGeo, flakeMat, count);
     cim.frustumCulled = false;
     cim.visible = false;
@@ -704,10 +718,10 @@ export class CxHallV3Runner {
     this.cleavedSnowIM = cim;
     this.cleavedSnowData = [];
     for (let i = 0; i < count; i++) {
-      const along = ((i / (count - 1)) - 0.5) * 14.5 + ((i * 37) % 11 - 5) * 0.08;
+      const along = ((i / (count - 1)) - 0.5) * 14.8 + ((i * 37) % 11 - 5) * 0.09;
       const side = i % 2 === 0 ? 1 : -1;
-      const offY = side * (0.14 + ((i * 19) % 13) * 0.09);
-      const offZ = (((i * 23) % 9) - 4) * 0.32;
+      const offY = side * (0.14 + ((i * 19) % 17) * 0.11);
+      const offZ = (((i * 23) % 11) - 5) * 0.38;
       const wx = this.standoffMid.x + this.axisDir.x * along + this.camSouthDir.x * offZ;
       const wz = this.standoffMid.z + this.axisDir.z * along + this.camSouthDir.z * offZ;
       this.cleavedSnowData.push({
@@ -715,15 +729,17 @@ export class CxHallV3Runner {
         y: 1.26 + offY,
         z: wz,
         side,
-        vx: (i % 3 - 1) * 0.55 + this.axisDir.x * 1.1,
-        vy: side * (1.25 + ((i * 13) % 7) * 0.22),
-        s: 0.75 + ((i * 17) % 5) * 0.22,
+        vx: (i % 3 - 1) * 0.50 + this.axisDir.x * 1.0,
+        vy: side * (1.28 + ((i * 13) % 7) * 0.18),
+        s: 0.65 + ((i * 17) % 5) * 0.16,
       });
     }
 
-    // 3) Foreground Parallax Snow Flakes (36 chunky flakes drifting near camera plane for rich 3-layer parallax on all tiers!)
-    const fgCount = Math.max(28, Math.round(effectLimit(42)));
-    const fgim = new THREE.InstancedMesh(flakeGeo, flakeMat, fgCount);
+    // 3) Fine Parallax Snow Motes kept cleanly 5.8..11.5m ahead of camera (atmospheric winter flakes, NEVER pasted to lens!)
+    const fgGeo = new THREE.BoxGeometry(0.036, 0.036, 0.036);
+    const fgMat = new THREE.MeshBasicMaterial({ color: 0xe8f3ff, toneMapped: false, transparent: true, opacity: 0.64, depthWrite: false });
+    const fgCount = Math.max(48, Math.round(effectLimit(72)));
+    const fgim = new THREE.InstancedMesh(fgGeo, fgMat, fgCount);
     fgim.frustumCulled = false;
     fgim.visible = false;
     fgim.userData.noBatch = true;
@@ -733,12 +749,12 @@ export class CxHallV3Runner {
     this.fgSnowData = [];
     for (let i = 0; i < fgCount; i++) {
       this.fgSnowData.push({
-        rx: (((i * 29) % 100) / 100 - 0.5) * 9.5,
-        ry: (((i * 43) % 100) / 100 - 0.5) * 4.8,
-        rz: 2.2 + (((i * 61) % 100) / 100) * 5.0,
-        vx: 1.8 + ((i * 11) % 7) * 0.25,
-        vy: -(1.4 + ((i * 17) % 7) * 0.20),
-        s: 0.55 + ((i * 7) % 4) * 0.22,
+        rx: (((i * 29) % 100) / 100 - 0.5) * 11.5,
+        ry: (((i * 43) % 100) / 100 - 0.5) * 5.6,
+        rz: 5.8 + (((i * 61) % 100) / 100) * 6.0,
+        vx: 1.6 + ((i * 11) % 7) * 0.24,
+        vy: -(1.25 + ((i * 17) % 7) * 0.18),
+        s: 0.65 + ((i * 7) % 4) * 0.18,
       });
     }
   }
@@ -1044,7 +1060,6 @@ export class CxHallV3Runner {
 
     this.host.ensureFoesSafe();
     this.host.onShiftEnd?.();
-    this.host.setHeroInv(1.2);
   }
 
   /** Play a deep muffled two-pulse heartbeat using WebAudio low-end tone synthesis during The Silence (11..13s). */
@@ -1297,8 +1312,8 @@ export class CxHallV3Runner {
           : t;
         for (let i = 0; i < this.fgSnowData.length; i++) {
           const d = this.fgSnowData[i];
-          const lx = ((((d.rx + d.vx * tSnow) % 9.5) + 14.25) % 9.5) - 4.75;
-          const ly = ((((d.ry + d.vy * tSnow) % 4.8) + 7.2) % 4.8) - 2.4;
+          const lx = ((((d.rx + d.vx * tSnow) % 11.5) + 17.25) % 11.5) - 5.75;
+          const ly = ((((d.ry + d.vy * tSnow) % 5.6) + 8.4) % 5.6) - 2.8;
           this.tmpPos
             .copy(camNow.base)
             .addScaledVector(fwd, d.rz)
@@ -1339,9 +1354,8 @@ export class CxHallV3Runner {
     let bx = this.standoffBoss.x, by = 0, bz = this.standoffBoss.z, bYaw = this.yawBossToHero;
 
     if (t < 1.45) {
-      // Cui Xuan starts facing North (back turned toward Liu Bai), slowly turns toward her over 0.20..1.40s!
-      const turnU = smooth((t - 0.20) / 1.20);
-      // Shortest clockwise angle from PI to yawBossToHero (-1.264): delta = +1.878 rad (turning his chest toward camera!)
+      // Cui Xuan starts clearly back-turned (facing North, 0..0.38s), then slowly turns toward Liu Bai over 0.38..1.45s!
+      const turnU = smooth((t - 0.38) / 1.07);
       const delta = Math.atan2(Math.sin(this.yawBossToHero - Math.PI), Math.cos(this.yawBossToHero - Math.PI));
       bYaw = Math.PI + delta * turnU;
     } else if (t >= T_FAKE1_START && t < T_FAKE1_END) {
@@ -1506,24 +1520,32 @@ export class CxHallV3Runner {
     // Shot 2 (6.00..9.80s) — CUT #1: Over-The-Shoulder behind Liu Bai looking North at collapsing wall & snowy Xudu!
     if (t >= T_BREACH_IN && t < T_BREACH_OUT) {
       const u = smooth((t - T_BREACH_IN) / (T_BREACH_OUT - T_BREACH_IN));
-      const base = V3(lerp(-2.15, -1.85, u), lerp(1.92, 2.28, u), lerp(8.75, 8.20, u));
-      const look = V3(lerp(2.25, 2.05, u), lerp(2.05, 1.75, u), L.northWallZ + 1.5);
-      return { base, look, fov: 44 };
+      const base = V3(
+        this.standoffHero.x + lerp(1.55, 1.85, u),
+        lerp(1.98, 2.38, u),
+        this.standoffHero.z + lerp(6.80, 6.25, u),
+      );
+      const look = V3(L.cx + lerp(1.65, 1.45, u), lerp(2.15, 1.85, u), L.northWallZ + 1.5);
+      return { base, look, fov: 46 };
     }
 
-    // Shot 4 (13.50..13.633s): High-Contrast Silhouette Flash Cross-Over (distance ~11.2m < 16.5m depth cutoff!)
+    // Shot 4 (13.50..13.633s): High-Contrast Silhouette Flash Cross-Over (distance ~11.6m < 16.5m depth cutoff!)
     if (t >= T_FLASH_START && t < T_FLASH_END) {
-      const base = this.standoffMid.clone().addScaledVector(this.camSouthDir, 11.2);
-      base.y = 1.42;
+      const base = this.standoffMid.clone().addScaledVector(this.camSouthDir, 11.6);
+      base.y = 1.32;
       const look = this.standoffMid.clone();
-      look.y = 1.62; // slight upward angle keeps background sky > 16.5m -> pure snow-white silhouette backdrop!
+      look.y = 1.88; // slight upward angle keeps sky & distant hall > 16.5m -> pure snow-white silhouette backdrop!
       return { base, look, fov: 28 };
     }
 
-    // Shot 5 (13.633..15.50s) — CUT #2: Back-to-Back Silhouette Freeze against snowy Xudu breach!
-    const postBase = V3(4.60, 1.38, 14.20);
-    const postLook = V3(0.55, 1.35, 1.25);
-    return { base: postBase, look: postLook, fov: 30 };
+    // Shot 5 (13.633..15.50s) — CUT #2: Back-to-Back Silhouette Freeze against snowy Xudu breach (ZERO blade occlusion, >= 14% margins!)
+    const postMid = this.postHero.clone().add(this.postBoss).multiplyScalar(0.5);
+    postMid.y = 1.32;
+    const postBase = postMid.clone().addScaledVector(this.camSouthDir, 16.4);
+    postBase.y = 1.44;
+    const postLook = postMid.clone();
+    postLook.y = 1.40;
+    return { base: postBase, look: postLook, fov: 27 };
   }
 
   camPose(normal: CxHallCamPose): CxHallCamPose | null {

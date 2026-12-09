@@ -7936,11 +7936,14 @@ export class ActShow {
             f.combo = 0;
             f.vel.set(0, 0, 0);
             if (f.st === 'windup' || f.st === 'strike' || f.st === 'recover') setFoeState(f, 'move', 0);
-            f.cd = Math.max(f.cd, isBoss(f) ? 3.2 : 3.6);
+            f.cd = Math.max(f.cd, isBoss(f) ? 3.8 : 4.0);
+            if (f.kind === 'cx_boss') {
+              f.mem.stone = Math.max(f.mem.stone ?? 0, 5.2);
+            }
             if (!isBoss(f)) f.a.root.visible = true;
           }
           if (this.hero) {
-            this.hero.inv = Math.max(this.hero.inv, 2.6);
+            this.hero.inv = Math.max(this.hero.inv, 3.2);
             this.hud.flask.set({ hp: this.hero.hp, maxHp: this.hero.maxHp });
             this.cam.set(this.hero.pos.x, 0, Math.max(PLAY.z0 + 2.0, Math.min(PLAY.z1 - 3.2, this.hero.pos.z - 0.8)));
           }
