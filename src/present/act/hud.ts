@@ -483,7 +483,18 @@ export class ActHud {
       if (sqte) {
         const isTarget = n === sqTarget;
         const isLead = n === (sqte.leadBtn ?? this.sqteLastBtn);
-        if (this.layoutTouch) {
+        if (sqte.minimalPrompt) {
+          if (isTarget || isLead) {
+            // Cinema-minimal prompt: lone centered "斩" medallion tucked cleanly inside bottom 2.39:1 black bar!
+            b.size = h.size * (0.86 + 0.14 * se);
+            b.x = W * 0.5;
+            b.y = H - Math.round(H * 0.064) + sqSlideY * 0.85;
+          } else {
+            b.x = h.x;
+            b.y = H + h.size * 2;
+            b.size = h.size * 0.6;
+          }
+        } else if (this.layoutTouch) {
           if (isTarget || isLead) {
             const grow = (1 + 0.20 * se) * (0.72 + 0.28 * barEase);
             b.size = h.size * grow;
@@ -610,8 +621,8 @@ export class ActHud {
     const barEase = this.sqteBarK * this.sqteBarK * (3 - 2 * this.sqteBarK);
     const sqteShowBtns = !!sqte && this.sqteBarK > 0.14;
     const sqteTouchBtn = sqte?.leadBtn ?? this.sqteLastBtn;
-    this.stick.root.visible = (this.on && wantTouch) || (sqteShowBtns && wantTouch && inp.stick.id !== null);
-    this.dockRail.visible = (this.on || sqteShowBtns) && !wantTouch;
+    this.stick.root.visible = (this.on && wantTouch) || (sqteShowBtns && wantTouch && !sqte?.minimalPrompt && inp.stick.id !== null);
+    this.dockRail.visible = (this.on || (sqteShowBtns && !sqte?.minimalPrompt)) && !wantTouch;
     if (this.dockRail.visible) {
       const dg = this.dockGeom, u = this.L.px(1, -12);
       const barLift = this.cinemaBarH > 0 ? this.cinemaBarH + 6 : 0;
@@ -630,7 +641,7 @@ export class ActHud {
     for (const n of Object.keys(this.btns) as BtnName[]) {
       const b = this.btns[n];
       const isActBtn = actOnly && b === this.btns.attack;
-      const isSqteBtn = sqteShowBtns && n !== 'ult' && (!wantTouch || n === sqteTouchBtn);
+      const isSqteBtn = sqteShowBtns && n !== 'ult' && (sqte?.minimalPrompt ? (n === sqteTouchBtn) : (!wantTouch || n === sqteTouchBtn));
       const on = isActBtn || isSqteBtn || (this.on && (b !== this.btns.ult || this.ultUp));
       b.root.visible = on;
       if (b instanceof IronBtn) {
@@ -682,7 +693,7 @@ export class ActHud {
       const isDbl = n === 'jump' && b instanceof IronBtn && b.hint === 'dbl';
       const word = isTalk ? '交谈' : isDbl ? '二段跳' : n === 'ult' ? this.ultLabel : ACTION_WORD[n];
       const isActBtn = actOnly && n === 'attack';
-      const isSqteBtn = sqteShowBtns && n !== 'ult' && (!wantTouch || n === sqteTouchBtn);
+      const isSqteBtn = sqteShowBtns && n !== 'ult' && (sqte?.minimalPrompt ? (n === sqteTouchBtn) : (!wantTouch || n === sqteTouchBtn));
       if ((!this.on && !isActBtn && !isSqteBtn) || (n === 'ult' && (!this.on || !this.ultUp))) {
         this.hideBadge(n);
         this.L.text.hide('act.btn.' + n);

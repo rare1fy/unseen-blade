@@ -1239,6 +1239,7 @@ export class CxHallV3Runner {
           skipHoldDur: 0.72,
           skipAfter: 0.45,
           missDamage: 6,
+          minimalPrompt: true,
           onVibrate: this.host.onVibrate,
           onMissDamage: this.host.onQteMissDamage,
           onComplete: this.host.onQteComplete,
@@ -1681,11 +1682,17 @@ export class CxHallV3Runner {
       }
     }
 
-    // CineLens: crisp soft halation around moon (aperture = 0 matches Ref 1-3!); Step 4 upgrades letterbox to 2.39:1
+    // CineLens: 2.39:1 cinemascope black bars throughout the entire setpiece (eases out cleanly over final 1.5s) + soft lunar halation!
     const focusDist = camNow.base.distanceTo(this.standoffMid);
-    const lb = t >= T_RESTORE_START ? 0.075 * (1 - smooth((t - T_RESTORE_START) / (CX_SHIFT_DUR - T_RESTORE_START))) : 0.075;
+    const vw = this.host.uiLayer?.w || 1280;
+    const vh = Math.max(1, this.host.uiLayer?.h || 720);
+    const barFrac239 = Math.max(0, (1 - (vw / vh) / 2.39) * 0.5);
+    const lbFull = barFrac239 / 0.075; // 1.7077 on 16:9 -> 0.1281 top & bottom -> exact 2.39:1 active frame!
+    const lb = t >= T_RESTORE_START
+      ? lbFull * (1 - smooth((t - T_RESTORE_START) / (CX_SHIFT_DUR - T_RESTORE_START)))
+      : lbFull;
     CINE_LENS.apply({
-      enabled: !inBlackSil,
+      enabled: true,
       aperture: 0,
       focusDist,
       focusRange: 4.2,

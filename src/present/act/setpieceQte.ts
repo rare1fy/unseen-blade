@@ -113,6 +113,8 @@ export interface SetpieceQteHudState {
   hpFlashT: number;
   /** 0..1 long-press skip progress. */
   skipFrac: number;
+  /** True when running in cinema-minimal mode (hides dock bar, other action buttons, and diamond tally; shows only target prompt at prep & release). */
+  minimalPrompt?: boolean;
 }
 
 export interface SetpieceBranchPromptState {
@@ -150,6 +152,8 @@ export interface SetpieceQteStartOpts {
   skipAfter?: number;
   /** Damage inflicted on miss (default 6; host ensures hero keeps >= 1 HP). */
   missDamage?: number;
+  /** Cinema-minimal prompt mode: hides full button dock & diamond tally; shows only target button for 1.5s at prepAt and again at release window (default false). */
+  minimalPrompt?: boolean;
   /** Gamepad / device vibration callback. */
   onVibrate?: (level: 'light' | 'medium' | 'heavy') => void;
   /** Called on miss so host applies non-lethal HP chip + flask hit animation. */
@@ -259,10 +263,13 @@ export class SetpieceQteChain {
     skipHoldDur: 0.72,
     skipAfter: 0.45,
     missDamage: 6,
+    minimalPrompt: false,
   };
   private isFirstEncounter = false;
   private idx = 0;
   private stage: 'idle' | 'prep' | 'active' = 'idle';
+  private prepElapsed = 0;
+  private reholdCueT = 0;
   private winElapsed = 0;
   private winDur = 1.1;
   private hitstopLeft = 0;
@@ -326,6 +333,7 @@ export class SetpieceQteChain {
       skipHoldDur: opts.skipHoldDur ?? 0.72,
       skipAfter: opts.skipAfter ?? 0.45,
       missDamage: opts.missDamage ?? 6,
+      minimalPrompt: opts.minimalPrompt ?? false,
       onVibrate: opts.onVibrate,
       onMissDamage: opts.onMissDamage,
       onComplete: opts.onComplete,
@@ -334,6 +342,8 @@ export class SetpieceQteChain {
     this.active = beats.length > 0;
     this.idx = 0;
     this.stage = 'idle';
+    this.prepElapsed = 0;
+    this.reholdCueT = 0;
     this.winElapsed = 0;
     this.winDur = this.isFirstEncounter ? this.opts.firstWindow : this.opts.defaultWindow;
     this.hitstopLeft = 0;
@@ -410,8 +420,13 @@ export class SetpieceQteChain {
     const beat = this.idx < this.beats.length ? this.beats[this.idx] : null;
     const prompted = !!(this.active && beat && (this.stage === 'prep' || this.stage === 'active'));
     const promptStart = beat ? (beat.prepAt ?? beat.at) : 9999;
-    const inLead = !!(this.active && beat && this.stage === 'idle' && this.lastTimelineT >= promptStart - 0.18);
-    const barShow = prompted || inLead;
+    const minimal = !!this.opts.minimalPrompt;
+    const inLead = !minimal && !!(this.active && beat && this.stage === 'idle' && this.lastTimelineT >= promptStart - 0.18);
+    const minimalVisible = !!(this.active && beat && (
+      this.stage === 'active'
+      || (this.stage === 'prep' && (this.prepElapsed < 1.50 || this.reholdCueT > 0))
+    ));
+    const barShow = minimal ? minimalVisible : (prompted || inLead);
     const kind: SetpieceQteKind = beat?.kind ?? 'tap';
     const isMash = !!prompted && kind === 'mash';
     const mashTarget = isMash ? Math.max(2, beat?.mashTarget ?? 3) : 0;
@@ -419,7 +434,7 @@ export class SetpieceQteChain {
       active: this.active,
       barShow,
       leadBtn: barShow && beat ? beat.btn : null,
-      targetBtn: prompted && beat ? beat.btn : null,
+      targetBtn: (minimal ? minimalVisible : prompted) && beat ? beat.btn : null,
       accentColor: barShow && beat ? beat.color : 0xffe070,
       remainFrac: this.active && this.stage === 'active' ? Math.max(0, 1 - this.winElapsed / Math.max(0.05, this.winDur)) : -1,
       holdMode: !!prompted && kind === 'hold_release',
@@ -435,6 +450,7 @@ export class SetpieceQteChain {
       hitPulse: this.hitPulse,
       hpFlashT: this.hpFlashT,
       skipFrac: this.active ? Math.min(1, this.skipHoldT / Math.max(0.1, this.opts.skipHoldDur)) : 0,
+      minimalPrompt: minimal,
     };
   }
 
@@ -472,6 +488,7 @@ export class SetpieceQteChain {
     if (this.wrongCd > 0) this.wrongCd = Math.max(0, this.wrongCd - rdt);
     if (this.mashFlashT > 0) this.mashFlashT = Math.max(0, this.mashFlashT - rdt);
     if (this.fakeoutReholdCd > 0) this.fakeoutReholdCd = Math.max(0, this.fakeoutReholdCd - rdt);
+    if (this.reholdCueT > 0) this.reholdCueT = Math.max(0, this.reholdCueT - rdt);
 
     // 3. Post-hit crisp 0.06s hitstop freeze (shared clock holds at 0!)
     if (this.hitstopLeft > 0) {
@@ -495,9 +512,11 @@ export class SetpieceQteChain {
     const isMiss = this.debugMode === 'miss';
     const isEarly = this.debugMode === 'early';
 
-    // 4. Enter prep stage (for 'hold_release' Beat 4 at prepAt = 8.0s)
+    // 4. Enter prep stage (for 'hold_release' Beat 4 at prepAt)
     if (this.stage === 'idle' && beat.prepAt != null && timelineT >= beat.prepAt && timelineT < beat.at) {
       this.stage = 'prep';
+      this.prepElapsed = 0;
+      this.reholdCueT = 0;
       this.charge = 0;
       this.holdEngaged = false;
       this.readyToRelease = false;
@@ -506,6 +525,7 @@ export class SetpieceQteChain {
 
     // 5. Update prep stage (full speed 1.0x, player can start holding early to charge 藏锋!)
     if (this.stage === 'prep') {
+      this.prepElapsed += rdt;
       const bs = snap.b[beat.btn];
       const canHold = !this.mustRelease[beat.btn];
       const fakeouts = beat.fakeouts;
@@ -517,6 +537,7 @@ export class SetpieceQteChain {
         this.wrongPulse++;
         this.hpFlashT = 1.55;
         this.fakeoutReholdCd = 0.45;
+        this.reholdCueT = 1.15;
         this.opts.onVibrate?.('light');
         this.opts.onMissDamage?.(this.opts.missDamage);
         fk.onEarlyRelease?.();
@@ -799,9 +820,9 @@ export class SetpieceQteChain {
     const safe = uiSafeInsets(L.w, L.h);
     const k = uiScale(L.w, L.h, 0.72, 2.4);
 
-    // 1. Top-center row of sculpted pixel diamonds (drawn strictly ABOVE top cinema letterbox bar, ZERO text!)
+    // 1. Top-center row of sculpted pixel diamonds (drawn strictly ABOVE top cinema letterbox bar, ZERO text!; hidden in minimalPrompt mode!)
     const n = this.outcomes.length;
-    if (n > 0) {
+    if (n > 0 && !this.opts.minimalPrompt) {
       const gap = n > 6 ? 20 : 26;
       const dr = n > 6 ? 6 : 8;
       const W = Math.max(120, n * (gap + 4) + 22);
@@ -840,6 +861,8 @@ export class SetpieceQteChain {
       const topBarH = L.h * 0.075;
       const topY = Math.max(safe.top + 16, Math.round(topBarH * 0.52));
       this.placePlane(dp, L.w * 0.5, topY, Math.round(W * scale), Math.round(H * scale));
+    } else if (this.diamondPlane) {
+      this.diamondPlane.mesh.visible = false;
     }
 
     // 2. Fixed-radius gold countdown border wrapping the lit real button (shows remaining window time, NEVER shrinks!)
