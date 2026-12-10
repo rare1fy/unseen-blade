@@ -79,6 +79,8 @@ export interface TempleRiseSyncState {
 
 /** 转阶段总时长：3.85 秒（严格满足 3~4 秒、只看不按、≤ 4 秒门禁，留足两跳每跳 ≥0.35s 清晰读秒）。 */
 export const T2_SHIFT_DUR = 3.85;
+/** 28f: 转阶段硬保底时长（超过 4.5 秒无论任何异常都强制收尾并打印控制台警告，绝不卡死）。 */
+export const T2_SHIFT_WATCHDOG_SEC = 4.5;
 const T_HALL_SPLIT = 0.18;
 const T_LIFTOFF = 0.65;
 const T_CUT_ASCENT = 1.12;
@@ -381,6 +383,10 @@ export class TempleT2Runner {
   private bossRestSeams: SeamRest | null = null;
 
   private frozenShiftT: number | null = null;
+  private shiftWallStartMs = 0;
+  private lastStepWallMs = 0;
+  private shiftWallElapsedSec = 0;
+  private watchdogTriggered = false;
   private lastShotId = -1;
   private firedCleave = false;
   private firedCleave2 = false;
@@ -498,7 +504,14 @@ export class TempleT2Runner {
     if (b) this.chosenBranch = b;
   }
 
-  private ensureWorldBuilt() {
+  private p1RefsCaptured = false;
+
+  /** 28f: 在一阶段提前构好云顶断崖与下落碎石几何，避免转阶段首帧同步卡顿。 */
+  prewarmGeometry() {
+    this.ensureGeometryBuilt();
+  }
+
+  private ensureGeometryBuilt() {
     if (this.chaseWorld) return;
     this.chaseWorld = buildContinuousTempleChaseWorld();
     this.group.add(this.chaseWorld.root);
@@ -613,7 +626,12 @@ export class TempleT2Runner {
         lastY: y0, lastVy: 0,
       });
     }
+  }
 
+  private ensureWorldBuilt() {
+    this.ensureGeometryBuilt();
+    if (this.p1RefsCaptured) return;
+    this.p1RefsCaptured = true;
     for (const ch of this.host.root.children) {
       if (ch.name === 'templeSetpiece') continue;
       if ((ch as THREE.Light).isLight) continue;
@@ -727,6 +745,11 @@ export class TempleT2Runner {
     this.ensureWorldBuilt();
     this.active = true;
     this.shiftT = 0;
+    const now0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    this.shiftWallStartMs = now0;
+    this.lastStepWallMs = now0;
+    this.shiftWallElapsedSec = 0;
+    this.watchdogTriggered = false;
     this.frozenShiftT = null;
     this.clifftopLockedInShift = false;
     this.lastShotId = -1;
@@ -1360,8 +1383,9 @@ export class TempleT2Runner {
 
   step(realDt: number, qteInput?: SetpieceQteInputSnap): boolean {
     if (!this.active) return false;
-    const dt = Math.min(0.05, Math.max(0, realDt));
-    let simDt = dt;
+    const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const baseDt = Math.min(0.05, Math.max(0, realDt));
+    let simDt = baseDt;
 
     if (this.frozenShiftT != null) {
       this.shiftT = this.frozenShiftT;
@@ -1371,17 +1395,36 @@ export class TempleT2Runner {
         this.skip();
         return true;
       }
-      this.shiftT += simDt;
+      if (this.shiftWallStartMs > 0) {
+        this.shiftWallElapsedSec = (nowMs - this.shiftWallStartMs) / 1000;
+      }
+      if (this.shiftWallElapsedSec >= T2_SHIFT_WATCHDOG_SEC) {
+        console.warn(
+          `[TempleT2Runner] Shift exceeded ${T2_SHIFT_WATCHDOG_SEC}s watchdog (shiftT=${this.shiftT.toFixed(2)}s, wall=${this.shiftWallElapsedSec.toFixed(2)}s); forcing finishClean.`,
+        );
+        this.watchdogTriggered = true;
+        this.finishClean(false);
+        return true;
+      }
+      const prevT = this.shiftT;
+      if (baseDt > 0) {
+        const nextT = this.shiftWallStartMs > 0
+          ? Math.max(prevT + baseDt, Math.min(T2_SHIFT_DUR, this.shiftWallElapsedSec))
+          : prevT + baseDt;
+        simDt = Math.max(baseDt, nextT - prevT);
+        this.shiftT = nextT;
+      }
     }
-
-    this.host.setHeroInv(10);
-    this.cineShot.setTime(this.shiftT);
-    this.updateVisuals(this.shiftT, Math.max(0.001, simDt));
 
     if (this.frozenShiftT == null && this.shiftT >= T2_SHIFT_DUR) {
       this.finishClean(false);
       return true;
     }
+
+    this.lastStepWallMs = nowMs;
+    this.host.setHeroInv(10);
+    this.cineShot.setTime(this.shiftT);
+    this.updateVisuals(this.shiftT, Math.max(0.001, simDt));
     return false;
   }
 
@@ -1509,6 +1552,8 @@ export class TempleT2Runner {
       shiftT: +this.shiftT.toFixed(2),
       shiftTExact: this.shiftT,
       shiftDur: T2_SHIFT_DUR,
+      shiftWallSec: +this.shiftWallElapsedSec.toFixed(2),
+      watchdogTriggered: this.watchdogTriggered,
       platformY: +evalAltarRiseDist(this.shiftT).toFixed(2),
       activeZone: this.shiftT < T_CUT_ASCENT ? 1 : this.shiftT < T_CLIFF_ARRIVE ? 2 : 4,
       branch: 'v3_physics_pillar',

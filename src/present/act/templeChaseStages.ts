@@ -1265,9 +1265,7 @@ function buildCourtyardRockPillar(yTop: number, zCenter: number): THREE.Mesh {
   geo.setIndex(new THREE.BufferAttribute(new IndexArray(idxArr), 1));
   geo.computeBoundingSphere();
 
-  const baseMat = toon(0xffffff, { vertexColors: true, rim: 0.52, self: 0.04 });
-  const mat = baseMat.clone();
-  mat.onBeforeCompile = baseMat.onBeforeCompile;
+  const mat = toon(0xffffff, { vertexColors: true, rim: 0.52, self: 0.04 });
 
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'templeCourtyardRockPillar';

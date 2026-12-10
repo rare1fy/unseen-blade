@@ -4349,13 +4349,12 @@ export class TempleSetpiece {
     if (m) applyMood(m);
   }
 
-  private activateDynamicPieces() {
-    if (!this.p1Static) return;
-    this.disposeObj(this.p1Static);
-    this.p1Static = null;
-    for (const s of this.p1ColSolids) s.on = false;
-    this.p1ColSolids = [];
+  private dynamicPiecesPrewarmed = false;
 
+  /** 28f: 一阶段提前构好大殿/侧翼/回廊塌落块（保持隐藏），避免转阶段 T_HALL_SPLIT 时同步体素构模卡顿 ~1.2s。 */
+  private prewarmDynamicPieces() {
+    if (this.dynamicPiecesPrewarmed || this.roofL) return;
+    this.dynamicPiecesPrewarmed = true;
     this.roofL = buildMainRoofHalf(-1);
     this.roofR = buildMainRoofHalf(1);
     this.wingW = buildHallWing(-1);
@@ -4367,9 +4366,22 @@ export class TempleSetpiece {
       buildCloisterRoofHalf(1, -3.7),
     ];
     for (const obj of [this.roofL, this.roofR, this.wingW, this.wingE, ...this.cloisterRoofs]) {
+      obj.visible = false;
       obj.traverse(o => { if (o instanceof THREE.Mesh) o.castShadow = false; });
-      // Attach to nearDynamicGroup so collapsed hall/cloister roofs drop away downward with the ground layer during Liftoff!
       this.nearDynamicGroup.add(obj);
+    }
+  }
+
+  private activateDynamicPieces() {
+    if (!this.p1Static) return;
+    this.disposeObj(this.p1Static);
+    this.p1Static = null;
+    for (const s of this.p1ColSolids) s.on = false;
+    this.p1ColSolids = [];
+
+    this.prewarmDynamicPieces();
+    for (const obj of [this.roofL, this.roofR, this.wingW, this.wingE, ...this.cloisterRoofs]) {
+      if (obj) obj.visible = true;
     }
 
     const colSpecs: ReadonlyArray<readonly [number, number, boolean]> = [
@@ -5426,6 +5438,12 @@ export class TempleSetpiece {
       dt = step.simDt;
     }
     this.blazeT += dt;
+    if (!this.shifted && !this.shiftActive && this.blazeT > 0.35) {
+      this.t2Runner.prewarmGeometry();
+    }
+    if (!this.shifted && !this.shiftActive && this.blazeT > 0.70) {
+      this.prewarmDynamicPieces();
+    }
     this.fireSea.update(dt, worldCamera.position, this.smokeSpecs);
     this.fieldSmoke.update(dt);
     this.burnWood.update(dt);
@@ -6833,11 +6851,11 @@ export class TempleSetpiece {
       descended: this.descended,
       ruins: {
         p1StaticIntact: !!(this.p1Static && this.p1Static.visible),
-        roofL: snapObj(this.roofL),
-        roofR: snapObj(this.roofR),
-        wingW: snapObj(this.wingW),
-        wingE: snapObj(this.wingE),
-        cloisters: this.cloisterRoofs.map(c => snapObj(c)),
+        roofL: this.p1Static ? null : snapObj(this.roofL),
+        roofR: this.p1Static ? null : snapObj(this.roofR),
+        wingW: this.p1Static ? null : snapObj(this.wingW),
+        wingE: this.p1Static ? null : snapObj(this.wingE),
+        cloisters: this.p1Static ? [] : this.cloisterRoofs.map(c => snapObj(c)),
         hanYueWall: snapObj(this.hanYueWall),
         rubbleVisible: this.rubbleGroup.visible,
         hallFireVisible: (this.woodFireBatch.mesh.visible || this.hallFireGlows.some(h => h.mesh.visible)) && this.nearDynamicGroup.visible,

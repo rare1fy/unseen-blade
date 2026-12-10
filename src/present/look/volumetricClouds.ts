@@ -736,6 +736,52 @@ void main() {
 }
 `;
 
+// Dedicated ultra-lean top-down cloud sea baker for Low tier (compiles in <30ms instead of 55s!)
+const BAKE_SEA_FS = CLOUD_COMMON_GLSL + `
+float p2SeaCrest(vec2 xz) {
+  vec2 pf = xz + vec2(-uTime * 1.45, uTime * 0.14);
+  float n0 = vnoise2(pf * 0.052);
+  float n1 = vnoise2(pf * 0.130 + vec2(9.2, 4.7));
+  float dome = billowDome(n0) * 0.56 + billowDome(n1) * 0.30 + n0 * 0.14;
+  return uCloudY - 2.6 + dome * 7.6;
+}
+float p2MinRift(vec3 p) {
+  vec2 xz = p.xz + vec2(0.0, (p.y - uCloudY) * 0.82);
+  vec2 pf = xz + vec2(-uTime * 0.38, 0.0);
+  float w = (vnoise2(pf * 0.15) - 0.5) * 0.48 + (vnoise2(pf * 0.30 + 4.1) - 0.5) * 0.20;
+  float r1 = length((xz - vec2( -9.5, -26.5)) / vec2(6.4, 5.2)) + w;
+  float r2 = length((xz - vec2( 10.5, -27.5)) / vec2(6.6, 5.4)) + w;
+  float r3 = length((xz - vec2(-22.8,  -5.5)) / vec2(4.8, 5.8)) + w;
+  float r4 = length((xz - vec2( 23.0,  -5.5)) / vec2(4.8, 5.8)) + w;
+  return min(min(r1, r2), min(r3, r4));
+}
+void main() {
+  vec2 worldXZ = (vUv * 2.0 - 1.0) * 80.0;
+  vec2 relP = worldXZ - uPillarXZ;
+  float edgeWarp = (vnoise2(worldXZ * 0.11 + vec2(1.7, -2.3)) - 0.5) * 2.4;
+  float terraceClear = smoothstep(12.0, 15.8, max(abs(relP.x), abs(relP.y + 0.5)) + edgeWarp);
+  if (terraceClear <= 0.005) { gl_FragColor = vec4(0.0); return; }
+  vec3 pMid = vec3(worldXZ.x, uCloudY, worldXZ.y);
+  float minRift = p2MinRift(pMid);
+  float holeMask = smoothstep(0.72, 1.24, minRift);
+  if (holeMask <= 0.005) { gl_FragColor = vec4(0.0); return; }
+  vec3 lightDir = normalize(uMoonDir);
+  float cHere = p2SeaCrest(worldXZ);
+  float cSun = p2SeaCrest(worldXZ + lightDir.xz * 3.4);
+  float slope = clamp(0.56 + (cHere - cSun) * 0.30, 0.10, 1.28);
+  float hN = clamp((cHere - (uCloudY - 6.0)) / 10.0, 0.0, 1.0);
+  float stormTopScale = mix(0.52, 1.0, uMoonVis);
+  vec3 col = mix(vec3(0.012, 0.018, 0.030), vec3(0.11, 0.15, 0.21), hN) * slope * mix(0.68, 1.0, uMoonVis);
+  col += vec3(0.45, 0.52, 0.64) * stormTopScale * smoothstep(0.35, 0.95, hN) * slope * 0.35;
+  if (uFireGlow > 0.01) {
+    float riftGlow = exp(-max(0.0, minRift - 0.66) * 2.35) * (1.0 - smoothstep(0.32, 0.94, hN));
+    col += vec3(1.18, 0.42, 0.060) * uFireGlow * uFirePulse * riftGlow * 0.85;
+  }
+  float a = clamp(terraceClear * holeMask * (0.72 + 0.28 * hN), 0.0, 1.0);
+  gl_FragColor = vec4(col * a, a);
+}
+`;
+
 // ──────────────────────────────────────────────────────────────────────────
 // SHADER B: HERO HOLD & PHASE 2 ABOVE CLOUDS (DISCRETE 3-LAYER CAULIFLOWER CUMULONIMBUS TOWERS + CONTINUOUS CLOUD SEA)
 // ──────────────────────────────────────────────────────────────────────────
@@ -843,22 +889,34 @@ vec2 evalCellTower(vec3 p, float az, float rDist, float cellFreq, float ringR, f
   float side = r5 > 0.5 ? 1.0 : -1.0;
 
   // Tier 1: Broad, flat, dark base massif (wide > tall!)
-  float qBaseA = 1.0 - (dx * dx * 0.68 + dz * dz * 0.80 + pow((hRawN - 0.18) / 0.27, 2.0));
-  float qBaseB = 1.0 - (pow((dx + side * 0.45) / 0.76, 2.0) + dz * dz * 0.88 + pow((hRawN - 0.22) / 0.24, 2.0));
+  float hB1 = (hRawN - 0.18) / 0.27;
+  float qBaseA = 1.0 - (dx * dx * 0.68 + dz * dz * 0.80 + hB1 * hB1);
+  float xB2 = (dx + side * 0.45) / 0.76;
+  float hB2 = (hRawN - 0.22) / 0.24;
+  float qBaseB = 1.0 - (xB2 * xB2 + dz * dz * 0.88 + hB2 * hB2);
 
   // Tier 2: Two UNEQUAL asymmetric mid cumulus shoulders (different sizes, heights, and offsets — NEVER symmetric!)
-  float qMidA = 1.0 - (pow((dxW - side * (0.22 + 0.16 * r3)) / (0.48 + 0.10 * r1), 2.0) + dz * dz * 1.05 + pow((hRawN - (0.46 + 0.09 * r2)) / 0.26, 2.0));
-  float qMidB = 1.0 - (pow((dxW + side * (0.34 + 0.14 * r5)) / (0.33 + 0.07 * r4), 2.0) + dz * dz * 1.18 + pow((hRawN - (0.37 + 0.10 * r3)) / 0.21, 2.0));
+  float xMA = (dxW - side * (0.22 + 0.16 * r3)) / (0.48 + 0.10 * r1);
+  float hMA = (hRawN - (0.46 + 0.09 * r2)) / 0.26;
+  float qMidA = 1.0 - (xMA * xMA + dz * dz * 1.05 + hMA * hMA);
+  float xMB = (dxW + side * (0.34 + 0.14 * r5)) / (0.33 + 0.07 * r4);
+  float hMB = (hRawN - (0.37 + 0.10 * r3)) / 0.21;
+  float qMidB = 1.0 - (xMB * xMB + dz * dz * 1.18 + hMB * hMB);
 
   // Tier 3: Smaller upper cauliflower crown + compact budding turret + optional attached wind-sheared flat crest!
-  float qTop = 1.0 - (pow((dxW - side * (0.05 + 0.16 * r5)) / (0.31 + 0.07 * r2), 2.0) + dz * dz * 1.32 + pow((hRawN - (0.69 + 0.10 * r1)) / 0.22, 2.0));
-  float qBud = 1.0 - (pow((dxW + side * (0.10 + 0.14 * r3) - 0.05) / (0.19 + 0.05 * r4), 2.0) + dz * dz * 1.60 + pow((hRawN - (0.83 + 0.08 * r2)) / 0.15, 2.0));
+  float xT = (dxW - side * (0.05 + 0.16 * r5)) / (0.31 + 0.07 * r2);
+  float hT = (hRawN - (0.69 + 0.10 * r1)) / 0.22;
+  float qTop = 1.0 - (xT * xT + dz * dz * 1.32 + hT * hT);
+  float xBu = (dxW + side * (0.10 + 0.14 * r3) - 0.05) / (0.19 + 0.05 * r4);
+  float hBu = (hRawN - (0.83 + 0.08 * r2)) / 0.15;
+  float qBud = 1.0 - (xBu * xBu + dz * dz * 1.60 + hBu * hBu);
 
   // Attached wind-sheared flat-topped streamer on ~42% of towers (strictly overlaps qTop so NEVER floats detached!)
   float qShear = -1.0;
   if (r4 > 0.58) {
-    float shH = 0.66 + 0.08 * r1;
-    qShear = 1.0 - (pow((dxW - 0.22) / 0.42, 2.0) + dz * dz * 1.30 + pow((hRawN - shH) / 0.12, 2.0));
+    float xSh = (dxW - 0.22) / 0.42;
+    float hSh = (hRawN - (0.66 + 0.08 * r1)) / 0.12;
+    qShear = 1.0 - (xSh * xSh + dz * dz * 1.30 + hSh * hSh);
   }
 
   float rawBlob = max(max(qBaseA, qBaseB), max(max(qMidA, qMidB), max(max(qTop, qBud), qShear)));
@@ -904,20 +962,28 @@ vec3 evalHorizonTowers(vec3 p, vec3 pd, float seaBaseY, float isMode2) {
     }
   }
 
-  // Ring 1 (Near dark foreground puffs, r ~ 72..116m): dark shadowed banks overlapping bright mid towers (moon_over_cumulus_dusk.jpg!)
-  if (rDist > 58.0 && rDist < 118.0) {
-    vec2 t1 = evalCellTower(p, az, rDist, 1.55, 90.0, 24.0, seaBaseY - 1.5, mix(15.0, 10.5, isMode2), mix(11.0, 8.5, isMode2), 1.3, -1.0);
-    if (t1.x > bestEnv) { bestEnv = t1.x; bestH = t1.y; bestTier = 0.0; }
-  }
-  // Ring 2 (Mid hero cumulonimbus massifs, r ~ 106..196m): wide-base asymmetric 3-tier cauliflower cumulus towers!
-  if (rDist > 104.0 && rDist < 198.0) {
-    vec2 t2 = evalCellTower(p, az, rDist, 1.85, 148.0, 35.0, seaBaseY - 1.5, mix(31.0, 22.0, isMode2), mix(24.0, 19.0, isMode2), 4.25, isMode2);
-    if (t2.x > bestEnv) { bestEnv = t2.x; bestH = t2.y; bestTier = 0.5; }
-  }
-  // Ring 3 (Far distant horizon range, r ~ 178..308m): paler, cooler, broad distant cumulus range!
-  if (rDist > 174.0 && rDist < 310.0) {
-    vec2 t3 = evalCellTower(p, az, rDist, 1.48, 234.0, 48.0, seaBaseY - 2.0, mix(40.0, 28.0, isMode2), mix(30.0, 23.0, isMode2), 8.85, isMode2);
-    if (t3.x > bestEnv) { bestEnv = t3.x; bestH = t3.y; bestTier = 1.0; }
+  // Single evalCellTower call selected by radial band (avoids 3x FXC inline blowup while preserving all 3 horizon rings!)
+  if (rDist > 58.0 && rDist < 310.0) {
+    float cFreq = 1.55;
+    float rCent = 90.0;
+    float rWid = 24.0;
+    float bY = seaBaseY - 1.5;
+    float hB = mix(15.0, 10.5, isMode2);
+    float hV = mix(11.0, 8.5, isMode2);
+    float sOff = 1.3;
+    float m2Arg = -1.0;
+    float rTier = 0.0;
+    if (rDist >= 186.0) {
+      cFreq = 1.48; rCent = 234.0; rWid = 48.0; bY = seaBaseY - 2.0;
+      hB = mix(40.0, 28.0, isMode2); hV = mix(30.0, 23.0, isMode2);
+      sOff = 8.85; m2Arg = isMode2; rTier = 1.0;
+    } else if (rDist >= 112.0) {
+      cFreq = 1.85; rCent = 148.0; rWid = 35.0; bY = seaBaseY - 1.5;
+      hB = mix(31.0, 22.0, isMode2); hV = mix(24.0, 19.0, isMode2);
+      sOff = 4.25; m2Arg = isMode2; rTier = 0.5;
+    }
+    vec2 tc = evalCellTower(p, az, rDist, cFreq, rCent, rWid, bY, hB, hV, sOff, m2Arg);
+    if (tc.x > bestEnv) { bestEnv = tc.x; bestH = tc.y; bestTier = rTier; }
   }
   return vec3(bestEnv, bestH, bestTier);
 }
@@ -932,6 +998,8 @@ vec4 evalTopMacro(vec3 p) {
   float sRim = 0.0;
   float rDist = length(p.xz);
 
+  float towerBaseY = uCloudY + 1.2;
+  float isM2 = 1.0;
   if (uMode > 1.5) {
     // Mode 2: Continuous undulating moonlit cloud sea from terrace edge ALL THE WAY to the horizon & tower feet!
     // Gentle distant rolling swell rises slightly toward horizon (r = 55..260m) so low-cam sees a vast unbroken sea of clouds!
@@ -954,9 +1022,8 @@ vec4 evalTopMacro(vec3 p) {
         }
       }
     }
-    vec3 hr = evalHorizonTowers(p, pd, uCloudY + 1.2, 1.0);
-    if (hr.x > macro) { macro = hr.x; hOut = hr.y; zTag = hr.z; }
   } else {
+    isM2 = 0.0;
     // Mode 1: Hero Hold continuous undulating cloud sea stretching ALL THE WAY to the horizon & merging into tower feet!
     // Gentle distant rise beyond r=55m keeps the sea visible as a vast rolling horizon plane behind the terrace wall in Hold & low angles!
     float holdFarLift = smoothstep(48.0, 165.0, rDist) * max(0.0, (-3.2 - uCloudY) * 0.82);
@@ -985,10 +1052,10 @@ vec4 evalTopMacro(vec3 p) {
         }
       }
     }
-    float towerBaseY = uCloudY + max(0.0, (-3.2 - uCloudY) * 0.82) + 2.0;
-    vec3 hr = evalHorizonTowers(p, pd, towerBaseY, 0.0);
-    if (hr.x > macro) { macro = hr.x; hOut = hr.y; zTag = hr.z; sRim = 0.0; }
+    towerBaseY = uCloudY + max(0.0, (-3.2 - uCloudY) * 0.82) + 2.0;
   }
+  vec3 hr = evalHorizonTowers(p, pd, towerBaseY, isM2);
+  if (hr.x > macro) { macro = hr.x; hOut = hr.y; zTag = hr.z; sRim = 0.0; }
   return vec4(clamp(macro, 0.0, 1.32), hOut, zTag, sRim);
 }
 
@@ -1116,13 +1183,13 @@ void main() {
   bool coarseMode = true;
   int emptyStreak = 0;
   float lastCoarse = 3.5;
-#ifdef MID_TIER
   float cachedFarSh = -1.0;
+#ifdef MID_TIER
   const float transCut = 0.035;
   for (int i = 0; i < 30; i++) {
 #else
   const float transCut = 0.015;
-  for (int i = 0; i < 52; i++) {
+  for (int i = 0; i < 44; i++) {
 #endif
     if (i >= uSteps || t >= tEnd || trans < transCut) break;
     float fracT = clamp((t - tStart) / max(1.0, tEnd - tStart), 0.0, 1.0);
@@ -1169,30 +1236,19 @@ void main() {
       float slashDeep = mOut.z < -0.005 ? -mOut.z : 0.0;
       float slashRim = mOut.w;
 
-      // Two-scale directional shadow march toward Moon:
-      //   Tap 1 (3.2m): carves bright lit face & dark shadow side onto EVERY individual cauliflower floret!
-      //   Tap 2 (13.5m): shadows leeward/lower halves of cumulus towers (under MID_TIER, cached once on first solid hit & skipped in P2 top-down combat!)
+      // Two-scale directional shadow march toward Moon (lightweight far noise tap avoids doubling evalTopMacro inlining in D3D11 FXC!)
       float shNear = isSea > 0.5 ? 1.8 : 3.4;
       vec3 shCoord = (detailP + lightDir * shNear) * vec3(dScale, dScale * 1.15, dScale);
-#ifdef MID_TIER
       float shDetail = billowDome(vnoise3(shCoord));
       float shAcc = shDetail * (0.70 + 0.90 * mOut.x);
       if (uMode <= 1.5 || p2LowRay > 0.5) {
         if (cachedFarSh < 0.0 && d > 0.05) {
-          vec4 mFar = evalTopMacro(p + lightDir * (shNear * 4.0));
-          cachedFarSh = mFar.x * 1.25;
+          vec3 pFar = detailP + lightDir * (shNear * 3.8);
+          float fN = billowDome(vnoise3(pFar * vec3(dScale * 0.52, dScale * 0.58, dScale * 0.52)));
+          cachedFarSh = fN * (1.0 - smoothstep(0.62, 1.0, hN)) * 1.15;
         }
         shAcc += max(0.0, cachedFarSh);
       }
-#else
-      float shN0 = billowDome(vnoise3(shCoord));
-      float shN1 = billowDome(vnoise3(shCoord * 2.25 + vec3(13.7, 5.2, 19.1)));
-      float shAcc = (shN0 * 0.58 + shN1 * 0.42) * (0.70 + 0.90 * mOut.x);
-      if (uLightSteps >= 2 && trans > 0.08) {
-        vec4 mFar = evalTopMacro(p + lightDir * (shNear * 4.0));
-        shAcc += mFar.x * 1.25;
-      }
-#endif
 
       float od = shAcc * 1.85;
       float beerDirect = exp(-od);
@@ -1544,6 +1600,8 @@ export class VolumetricCloudSystem implements VolumetricSkyHook {
   private bakedSeaDone = false;
   /** Optional soft-card cloud scene used on Low tier ONLY during the ~2s Cloud Punch interior! */
   lowCloudScene: THREE.Scene | null = null;
+  private prewarmedTop = false;
+  private prewarmedLowTop = false;
 
   private makeCloudUniforms(withDepth: boolean) {
     return {
@@ -1595,7 +1653,7 @@ export class VolumetricCloudSystem implements VolumetricSkyHook {
     };
     this.cloudRt = new THREE.WebGLRenderTarget(16, 16, rtOpts);
     this.cloudBlurRt = new THREE.WebGLRenderTarget(16, 16, rtOpts);
-    this.panoRt = new THREE.WebGLRenderTarget(1536, 768, {
+    this.panoRt = new THREE.WebGLRenderTarget(768, 384, {
       ...rtOpts,
       wrapS: THREE.RepeatWrapping,
       wrapT: THREE.ClampToEdgeWrapping,
@@ -1639,9 +1697,11 @@ export class VolumetricCloudSystem implements VolumetricSkyHook {
       toneMapped: false,
       uniforms: this.makeCloudUniforms(true),
     });
+    // 28f: Use the lean MID_TIER compile-time kernel for cloudMatTop so D3D11 FXC compiles in ~1.4s instead of 58s!
+    // High tier keeps full 1/2 screen resolution & 30 steps; Mid tier shares the exact same compiled program at 1/3 res & 26 steps (0ms tier-drop switch!).
     this.cloudMatTop = new THREE.ShaderMaterial({
       vertexShader: FULL_VS,
-      fragmentShader: CLOUD_TOP_FS_BODY,
+      fragmentShader: '#define MID_TIER 1\n' + CLOUD_TOP_FS_BODY,
       depthTest: false,
       depthWrite: false,
       fog: false,
@@ -1924,7 +1984,7 @@ export class VolumetricCloudSystem implements VolumetricSkyHook {
       if (!this.bakePanoMatTop) {
         this.bakePanoMatTop = new THREE.ShaderMaterial({
           vertexShader: FULL_VS,
-          fragmentShader: '#define BAKE_PANO 1\n' + CLOUD_TOP_FS_BODY,
+          fragmentShader: '#define BAKE_PANO 1\n#define MID_TIER 1\n' + CLOUD_TOP_FS_BODY,
           depthTest: false, depthWrite: false, fog: false, toneMapped: false,
           uniforms: this.makeCloudUniforms(false),
         });
@@ -1955,7 +2015,7 @@ export class VolumetricCloudSystem implements VolumetricSkyHook {
     const useSqrt = wantType === THREE.UnsignedByteType ? 1.0 : 0.0;
     if (this.panoRt.texture.type !== wantType) {
       this.panoRt.dispose();
-      this.panoRt = new THREE.WebGLRenderTarget(1536, 768, {
+      this.panoRt = new THREE.WebGLRenderTarget(768, 384, {
         minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter,
         depthBuffer: false, stencilBuffer: false, generateMipmaps: false,
         type: wantType, wrapS: THREE.RepeatWrapping, wrapT: THREE.ClampToEdgeWrapping,
@@ -1974,8 +2034,8 @@ export class VolumetricCloudSystem implements VolumetricSkyHook {
 
     const isPunchBake = !isTop && this.cfg.punchAmt >= 0.25;
     const key = isPunchBake
-      ? `punch_${Math.round(this.cfg.punchAmt * 4)}_${Math.round(this.cfg.breakout * 4)}_${Math.floor(time * 3)}`
-      : `${modeTag}_${Math.round(this.cfg.cloudY / 4)}_${Math.round(Math.max(1, Math.min(12, camPos.y)) / 3)}`;
+      ? `punch_${Math.round(this.cfg.punchAmt * 4)}_${Math.round(this.cfg.breakout * 4)}_${Math.floor(time * 2)}`
+      : `${modeTag}_${Math.round(this.cfg.cloudY / 8)}_${Math.round(Math.max(1, Math.min(12, camPos.y)) / 6)}`;
     if (this.bakedPanoKey !== key) {
       this.bakedPanoKey = key;
       this.bakedPanoTime = time;
@@ -1996,8 +2056,8 @@ export class VolumetricCloudSystem implements VolumetricSkyHook {
         bakePos,
         0.5, 2.0, 0.0, 0.1, 400,
         time,
-        44,
-        2,
+        24,
+        1,
         firePulse,
       );
       mat.uniforms.uPunchAmt.value = isPunchBake ? this.cfg.punchAmt : 0;
@@ -2014,7 +2074,7 @@ export class VolumetricCloudSystem implements VolumetricSkyHook {
       if (!this.bakeSeaMat) {
         this.bakeSeaMat = new THREE.ShaderMaterial({
           vertexShader: FULL_VS,
-          fragmentShader: '#define BAKE_SEA 1\n' + CLOUD_TOP_FS_BODY,
+          fragmentShader: '#define BAKE_SEA 1\n' + BAKE_SEA_FS,
           depthTest: false, depthWrite: false, fog: false, toneMapped: false,
           uniforms: this.makeCloudUniforms(false),
         });
@@ -2131,27 +2191,26 @@ export class VolumetricCloudSystem implements VolumetricSkyHook {
         }
       }
 
-      let activeMat: THREE.ShaderMaterial;
-      if (this.cfg.mode > 0.5) {
-        if (tier === 'mid') {
-          if (!this.cloudMatTopMid) {
-            this.cloudMatTopMid = new THREE.ShaderMaterial({
-              vertexShader: FULL_VS,
-              fragmentShader: '#define MID_TIER 1\n' + CLOUD_TOP_FS_BODY,
-              depthTest: false,
-              depthWrite: false,
-              fog: false,
-              toneMapped: false,
-              uniforms: this.makeCloudUniforms(true),
-            });
-          }
-          activeMat = this.cloudMatTopMid;
-        } else {
-          activeMat = this.cloudMatTop;
-        }
-      } else {
-        activeMat = this.cloudMatP1;
+      // 28f: Prewarm cloudMatTop once during initial P1 entry (1-step dry draw immediately overwritten by P1) so shifting to P2 mid-fight has 0ms shader compile stall!
+      if (!this.prewarmedTop && this.cfg.mode <= 0.5) {
+        this.prewarmedTop = true;
+        this.cloudMesh.material = this.cloudMatTop;
+        const pu = this.cloudMatTop.uniforms;
+        pu.tDepth.value = targetRt.depthTexture;
+        pu.uEncodeSqrt.value = useSqrt;
+        this.syncCloudUniforms(
+          pu, cw, ch, camera.position,
+          tanHalfFov, aspect, shiftY, camera.near, camera.far,
+          time, 1, 1, firePulse,
+        );
+        pu.uOpacity.value = 0.0;
+        pu.uMode.value = 2;
+        renderer.setRenderTarget(this.cloudRt);
+        renderer.render(this.cloudScene, this.orthoCam);
       }
+
+      // High & Mid share the lean prewarmed cloudMatTop program (zero recompile if auto-quality drops mid-fight!)
+      const activeMat: THREE.ShaderMaterial = this.cfg.mode > 0.5 ? this.cloudMatTop : this.cloudMatP1;
       this.cloudMesh.material = activeMat;
       const cu = activeMat.uniforms;
       cu.tDepth.value = targetRt.depthTexture;
@@ -2160,7 +2219,7 @@ export class VolumetricCloudSystem implements VolumetricSkyHook {
         cu, cw, ch, camera.position,
         tanHalfFov, aspect, shiftY, camera.near, camera.far,
         time,
-        tier === 'high' ? 48 : 26,
+        this.cfg.mode > 0.5 ? (tier === 'high' ? 30 : 26) : (tier === 'high' ? 48 : 26),
         tier === 'high' ? 2 : 1,
         firePulse,
       );
@@ -2186,6 +2245,28 @@ export class VolumetricCloudSystem implements VolumetricSkyHook {
       renderer.render(this.compScene, this.orthoCam);
     } else if (this.cfg.opacity > 0.01) {
       // ── UNIFIED LOW / WebGL1 TIER: EXACT SAME CLOUDS BAKED PER STAGE (INCLUDING CLOUD PUNCH!) ──
+      if (!this.prewarmedLowTop && this.cfg.mode <= 0.5) {
+        this.prewarmedLowTop = true;
+        const mTop = this.getBakeMat(true);
+        this.bakeMesh.material = mTop;
+        this.syncCloudUniforms(mTop.uniforms, this.panoRt.width, this.panoRt.height, camera.position, 0.5, 2.0, 0.0, 0.1, 400, time, 1, 1, firePulse);
+        mTop.uniforms.uOpacity.value = 0.0;
+        mTop.uniforms.uMode.value = 2;
+        renderer.setRenderTarget(this.panoRt);
+        renderer.render(this.bakeScene, this.orthoCam);
+        if (!this.bakeSeaMat) {
+          this.bakeSeaMat = new THREE.ShaderMaterial({
+            vertexShader: FULL_VS,
+            fragmentShader: '#define BAKE_SEA 1\n' + BAKE_SEA_FS,
+            depthTest: false, depthWrite: false, fog: false, toneMapped: false,
+            uniforms: this.makeCloudUniforms(false),
+          });
+        }
+        this.bakeMesh.material = this.bakeSeaMat;
+        this.syncCloudUniforms(this.bakeSeaMat.uniforms, this.seaBakeRt.width, this.seaBakeRt.height, camera.position, 0.5, 1.0, 0.0, 0.1, 400, time, 1, 1, firePulse);
+        renderer.setRenderTarget(this.seaBakeRt);
+        renderer.render(this.bakeScene, this.orthoCam);
+      }
       this.ensureLowPanoramaBaked(renderer, targetRt, camera.position, time, firePulse);
       const pu = this.panoCompMat.uniforms;
       pu.tPano.value = this.panoRt.texture;

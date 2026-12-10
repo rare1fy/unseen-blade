@@ -7799,6 +7799,17 @@ export class ActShow {
         hideBossBanner: () => this.banner.hide(),
         onShiftStart: () => {
           this.duel.abort();
+          this.iaiHeld = false;
+          FX.hitstop = 0;
+          FX.slowmo = 0;
+          this.inp.latch(false);
+          if (this.hero) {
+            this.hero.forceFree();
+            this.hero.clearInput();
+            this.hero.aiming = false;
+            if (this.hero.a.act) { this.hero.a.act.cancel(); this.hero.a.act = null; }
+            this.hero.inv = Math.max(this.hero.inv, 10);
+          }
           for (const ar of this.arrows.slice()) ar.kill();
           this.arrows.length = 0;
           for (const f of this.foes) {
@@ -7828,6 +7839,9 @@ export class ActShow {
             if (!isBoss(f)) f.a.root.visible = true;
           }
           if (this.hero) {
+            this.hero.forceFree();
+            this.hero.clearInput();
+            this.hero.aiming = false;
             this.hero.inv = Math.max(this.hero.inv, 2.8);
             this.hud.flask.set({ hp: this.hero.hp, maxHp: this.hero.maxHp });
             this.cam.set(this.hero.pos.x, 0, Math.max(PLAY.z0 + 2.0, Math.min(PLAY.z1 - 3.2, this.hero.pos.z - 0.8)));
@@ -17341,7 +17355,13 @@ export class ActShow {
         }
       }
     }
-    h.update(dt, this.inp, this.heroWorld);
+    if (!this.templeSetpiece?.shiftActive) {
+      h.update(dt, this.inp, this.heroWorld);
+    } else {
+      h.vel.set(0, 0, 0);
+      h.y = 0;
+      h.vy = 0;
+    }
     if (h.alive && !h.airborne && (!this.grid || !this.grid.pitAt(h.pos.x, h.pos.z)) && !this.baimenSetpiece?.onIceFloe(h.pos.x, h.pos.z)) {
       this.heroSafePos.copy(h.pos);
     }
