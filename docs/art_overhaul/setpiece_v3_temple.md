@@ -180,3 +180,46 @@
   - Bot 与门禁数据：`52_bot_full.json`、`52_gates.json`
   - 总览/可读性/三档/模型对比图：`52_keys.jpg`、`52_readability.jpg`、`52_tier_high.jpg`、`52_tier_mid.jpg`、`52_tier_low.jpg`、`52_models.jpg`
   - `post.ts` 回归对比图：`52_cmp_cxhall.jpg`、`52_cmp_setpieces.jpg`、`52_cmp_core_scenes.jpg`
+
+---
+
+## 九、28b · 破庙玩法返工：高潮、接雷免气、转阶段、一阶段天色
+
+基于 `744c3f3d` 分段返工（依次提交 `00e9038`、`d54cedb`、`403a9cd`、`bb629f2`），逐项落实 `agy_art_28b_temple_play_fix.md` 全部四处要求，未触碰已审过的雷认铜规则、铜钟、雷旗、阙柱与三处模型。
+
+### 1. 四处返工改动记录
+
+1. **三阶段接雷高潮（`00e9038`，`templePlay.ts` / `templeSetpiece.ts` / `show.ts`）**：
+   - 在 `templePlay.ts` 独立挂接 `POST_DOF_EMISSIVES` 粗雷批次与 `DataTexture` 径向电光晕（绕开 `elementFx.ts` 通用雷线 `0.085` 细宽度上限），在原俯视战斗镜头里（不切镜头、不放慢、不闪白屏、抑制 `iaiGo` 白闪与 `iaiCut` 停帧）于高举戟尖与天顶间落下一道超过常规雷 2 倍粗度的天雷，沿戟杆劈入石雷躯干，持续约 `0.38s` 并带 3 次强回闪。
+   - 同步以真实方向光 + 局部点光 + 温和曝光抬升 + 角色轮廓光 + 全屏暴雨雨丝提亮照亮地面、阙柱与雨幕约 `0.3s` 后回暗（全场平均亮度由 `57.84` 升至 `128.91`，比值 **`2.229×`**，显著高于二阶段阙柱自劈 **`1.352×`** 与转阶段峰值 **`51.95`**，为整场最亮一刻），主角与预警圈全程清晰可读。
+   - 石雷全身被冷白雷光晕吃掉轮廓并爬满细电弧，同时在 `show.ts` 的 `f.a.update(dt)` 之后经 `applyBossPostUpdate` 施加纯 FK 单膝跪地姿势（左腿前屈踩稳、右膝触地、铜头戟垂直拄地、低头），完整保持 `2.0s` 后起身；音频叠加最重一档近雷 + 电弧爆响 + 延迟滚雷余震。
+2. **天公降雷期间藏锋免气（`d54cedb`，`hero.ts` / `show.ts`）**：
+   - 在 `HeroWorld` 新增 `freeCharge?(): boolean` 并接入 `templeSetpiece.isSkyCallActive()`：从石雷顿第一下起至接雷窗口结束期间，起手藏锋、连招接藏锋、蓄力保持与松手破势均不要求满气也不扣气；窗口外与全部普通战斗屋保持原有 `QI_COST` 限制。
+3. **转阶段对标「天裂」「升」两张定调帧 + 去月亮去白云片（`403a9cd`，`volumetricClouds.ts` / `pixelSkyCards.ts` / `templeT2Runner.ts` / `templePlay.ts` / `templeSetpiece.ts`）**：
+   - `VolumetricCloudConfig` 新增 `moonVis` 控制开关，破庙场景置为 `0`，转阶段与二/三阶段全程无月亮。
+   - 对体积云（P1/Top/Low 三档）与 `pixelSkyCards` 的雷电云内散射施加软上限（`boltAccum / (1 + boltAccum * 3.8)`）并压低自动闪光与 `onVolCloudFlash` 增益，根治转阶段与二阶段阙柱自劈时云层被照成大片死白纸片的问题。
+   - `TempleT2Runner` 镜头 1「天裂」（`0.00～1.35s`）改为低机位大远景（`z=13.4→13.8`，避开南门横梁穿帮）、人物缩小、墨黑去饱和夜天、收暗院内暖灯，3 道锯齿粗雷齐劈大殿屋脊并将大殿从正中裂开；镜头 2「升」（`1.35～3.00s`）压回冷灰有雾低饱和色调（`GRADE.sat=0.22`）、暗云无月、隐藏下方地面与火海并叠加斜暴雨丝；`3.00～3.60s` 平滑收尾交还战斗镜头，全段非交互实测 `3.63s`、`0` 提示、交还立即可移动。
+4. **一阶段天色随血量由黄昏渐压至墨黑暴雨夜（`bb629f2`，`templeSetpiece.ts` / `templePlay.ts`）**：
+   - 修正 `baseMood` / `stormDarkMood` 未驱动 `stage.ts` 主方向太阳光 `moon / moonI` 的根因：`100%` 血为低角度暖黄昏（`moon: 0xffa04a, moonI: 1.48`、微雨），随石雷血量降至 `66%` 门 1 按平滑曲线连续压暗为定调帧 A/B 墨黑暴雨夜（`moon: 0x546e96, moonI: 0.14`、倾盆大雨与低饱和暗冷色调），同时保留院内灯笼与远处麦田火光为全场唯一暖色，并随天黑温和补强人物光保持俯视战斗与预警圈清晰。
+
+### 2. 28b 验收与回归结果
+
+| 验收 / 回归项 | 实测结果 | 状态 |
+|---|---|---|
+| 接雷高潮亮度比值（Rec.709） | 接雷峰值 `128.91`（`014_1.40.jpg`） / 平时 `57.84` = **`2.229×`**；掉血 `67`（12%）、单膝跪地 `1.95s→0` 完整起身 | 通过 |
+| 二阶段阙柱自劈亮度比值 | 阙柱自劈峰值 `76.18`（`050_7.50.jpg`） / 平时 `56.37` = **`1.352×`**，无平白纸片云 | 通过 |
+| 零气接雷（`run_p3_catch_noqi.webm`） | `qiBefore: 0`、`enteredCharge: true`、`qiDuringCharge: 0`、`catchDmg: 67`、`kneelT: 1.95→0` | 通过 |
+| 普通战斗屋零气回归（`region(0,1,fight)`） | 零气按住斩 `enteredChargeZeroQi: false`；有 1 格气时 `enteredChargeWithQi: true` 且扣 1 格气 | 通过 |
+| 转阶段时长与对标（`run_shift.webm`） | `nonInteractiveSec: 3.63s`（设计 `3.60s`）、`0` 提示、接缝 `0.00cm`、无月亮、无白片云、交还立即可走 | 通过 |
+| 一阶段天色渐暗（`p1_progress.jpg`） | `100% / 85% / 70% / 66%` 连续由暖黄昏过渡至墨黑暴雨夜，院灯与麦田火保留，人物与预警圈清晰 | 通过 |
+| 类型检查与单测 | `npm run typecheck` 0 错；10 组 Vitest（97 用例）全过 | 通过 |
+| 铸钱场 / 白门楼血量回归 | 铸钱场 `76/100`（原 `76`）、白门楼 `70/100`（原 `70`） | 通过 |
+| 机器人全战通关（`bot_full.json`） | `phasesSeen: [1,2,3]`，`sawGate1 / sawShift / sawGate2 / sawSkyCall / bossDead / sawDescent / sawHanYue` 全为 `true`，耗时 `152.4s`，0 控制台报错 | 通过 |
+
+### 3. 28b 覆盖交付物路径
+
+- 验收目录：`%TEMP%\ub_art\v6\temple_play\`
+- 桌面拷贝：`%USERPROFILE%\Desktop\不见刀_美术验收\`（均带 `52_` 前缀）：
+  - `run_p3_catch.webm`、`run_p3_catch_noqi.webm`、`run_shift.webm`、`run_p2_que.webm`
+  - `p1_progress.jpg`、`catch_frames.jpg`、`shift_vs_still.jpg`
+  - `gates.json`、`bot_full.json`
