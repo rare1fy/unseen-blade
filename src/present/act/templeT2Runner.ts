@@ -503,9 +503,9 @@ export class TempleT2Runner {
       kickVy: number; vxPost: number; vzPost: number;
       rotVel: [number, number, number]; scale: number;
     }> = [
-      { kind: 'slab',     x: -9.6, z: 5.4, y0: -0.22, releaseT: 1.30, kickT: 1.50, vy0: -1.1, g: 15.0, kickVy: -4.2, vxPost: -1.4, vzPost: 0.9, rotVel: [ 0.72,  0.45,  0.95], scale: 0.78 },
-      { kind: 'pavilion', x: -7.6, z: 4.0, y0: -0.10, releaseT: 1.56, kickT: 1.92, vy0: -0.9, g: 15.0, kickVy: -4.2, vxPost: -1.1, vzPost: 0.8, rotVel: [-0.65,  0.52,  0.88], scale: 0.74 },
-      { kind: 'slab',     x: -5.6, z: 2.6, y0: -0.05, releaseT: 1.96, kickT: 2.30, vy0: -0.8, g: 15.0, kickVy: -4.2, vxPost: -0.9, vzPost: 0.7, rotVel: [ 0.58, -0.48,  1.05], scale: 0.72 },
+      { kind: 'slab',     x: -11.4, z: 6.4, y0: -0.20, releaseT: 1.30, kickT: 1.52, vy0: -1.1, g: 14.5, kickVy: -4.4, vxPost: -1.6, vzPost: 1.1, rotVel: [ 0.72,  0.45,  0.95], scale: 0.84 },
+      { kind: 'pavilion', x:  -9.0, z: 4.8, y0: -0.08, releaseT: 1.56, kickT: 1.92, vy0: -0.9, g: 14.5, kickVy: -4.4, vxPost: -1.3, vzPost: 0.9, rotVel: [-0.65,  0.52,  0.88], scale: 0.80 },
+      { kind: 'slab',     x:  -6.6, z: 3.2, y0: -0.02, releaseT: 1.96, kickT: 2.30, vy0: -0.8, g: 14.5, kickVy: -4.4, vxPost: -1.0, vzPost: 0.8, rotVel: [ 0.58, -0.48,  1.05], scale: 0.78 },
     ];
     for (let i = 0; i < stepDefs.length; i++) {
       const sd = stepDefs[i];
@@ -627,22 +627,22 @@ export class TempleT2Runner {
         fov: 59,
         lens: { aperture: 0, halation: 0.36, anamorphic: 0.15, grain: 0.09, vignette: 0.25, letterbox: 0.10 },
       },
-      // 镜头 2 · 升 (1.35..3.00s)：西南低广角仰拍——整根粗岩柱托起同一块破庙院子（钟亭/双汉阙/石灯/石雷全在上面），
-      // 边缘土石与残檐全按重力往下掉，刘白踩三块下落碎石连跳跃回升起的庭院！
+      // 镜头 2 · 升 (1.35..3.00s)：西南拉远广角——完整拍到粗岩柱从下方顶起整块破庙院子（钟亭/双汉阙/石灯/石雷清晰入画），
+      // 边缘土石与残檐全按重力往下掉，左前景刘白踩三块下落碎石连跳跃回升起的庭院（零遮挡）！
       {
         t: T_CUT_ASCENT,
         cut: true,
-        base: [-16.6, -5.8, 16.2],
-        look: [-1.8, -1.6, 0.4],
-        fov: 54,
-        lens: { aperture: 0, halation: 0.22, anamorphic: 0.08, grain: 0.08, vignette: 0.26, letterbox: 0.10 },
+        base: [-22.6, -1.2, 24.4],
+        look: [-1.4, -2.2, 0.4],
+        fov: 50,
+        lens: { aperture: 0, halation: 0.22, anamorphic: 0.08, grain: 0.08, vignette: 0.24, letterbox: 0.10 },
       },
       {
         t: T_CLIFF_ARRIVE - 0.02,
-        base: [-13.2, -2.2, 15.2],
-        look: [-0.6, 0.6, -0.6],
-        fov: 50,
-        lens: { aperture: 0, halation: 0.22, anamorphic: 0.09, grain: 0.08, vignette: 0.22, letterbox: 0.10 },
+        base: [-18.4, 4.4, 21.8],
+        look: [-0.6, 0.5, -0.6],
+        fov: 48,
+        lens: { aperture: 0, halation: 0.20, anamorphic: 0.08, grain: 0.08, vignette: 0.20, letterbox: 0.10 },
       },
       // 镜头 3 · 云上交还 (3.00..3.60s)：同一块院子已冲破云层，平滑切回俯视战斗视角（零换景！）
       {
@@ -899,8 +899,8 @@ export class TempleT2Runner {
         midYOverride: -riseDist,
         brakeOvershootY: 0,
         hallSplit: t >= T_HALL_SPLIT,
-        perimeterTrace: t >= 0.42,
-        fractureRimOn: t >= T_LIFTOFF,
+        perimeterTrace: false,
+        fractureRimOn: false,
         stokeCrater: false,
         punchAmt: 0,
         breakout: 0,
@@ -950,21 +950,21 @@ export class TempleT2Runner {
       const c1 = evalSteppingChunk(this.steppingChunks[0], t);
       const c2 = evalSteppingChunk(this.steppingChunks[1], t);
       const c3 = evalSteppingChunk(this.steppingChunks[2], t);
-      const c1Kick = evalSteppingChunk(this.steppingChunks[0], 1.50);
+      const c1Kick = evalSteppingChunk(this.steppingChunks[0], 1.52);
       const c2Land = evalSteppingChunk(this.steppingChunks[1], 1.84);
       const c2Kick = evalSteppingChunk(this.steppingChunks[1], 1.92);
       const c3Land = evalSteppingChunk(this.steppingChunks[2], 2.22);
       const c3Kick = evalSteppingChunk(this.steppingChunks[2], 2.30);
 
-      if (t < 1.50) {
-        // 1.35..1.50s：踩在刚开始下坠的 SW 崩裂块 #1 上屈膝发力
+      if (t < 1.52) {
+        // 1.35..1.52s：踩在刚开始下坠的 SW 崩裂块 #1 上屈膝发力
         this.lastHeroPos.set(c1.x, c1.y, c1.z);
         heroPoseKind = 'leap';
         heroLeapU = 0.05;
       } else if (t < 1.84) {
-        // 1.50..1.84s：第一跃（腾空抛物线跃向正在下坠的块 #2）
-        const lu = (t - 1.50) / 0.34;
-        const arc = 4 * 1.35 * lu * (1 - lu);
+        // 1.52..1.84s：第一跃（腾空抛物线跃向正在下坠的块 #2）
+        const lu = (t - 1.52) / 0.32;
+        const arc = 4 * 1.45 * lu * (1 - lu);
         this.lastHeroPos.set(lerp(c1Kick.x, c2Land.x, lu), lerp(c1Kick.y, c2Land.y, lu) + arc, lerp(c1Kick.z, c2Land.z, lu));
         heroPoseKind = 'leap';
         heroLeapU = 0.15 + 0.75 * lu;
@@ -977,7 +977,7 @@ export class TempleT2Runner {
       } else if (t < 2.22) {
         // 1.92..2.22s：第二跃（腾空跃向正在下坠的块 #3）
         const lu = (t - 1.92) / 0.30;
-        const arc = 4 * 1.45 * lu * (1 - lu);
+        const arc = 4 * 1.55 * lu * (1 - lu);
         this.lastHeroPos.set(lerp(c2Kick.x, c3Land.x, lu), lerp(c2Kick.y, c3Land.y, lu) + arc, lerp(c2Kick.z, c3Land.z, lu));
         heroPoseKind = 'leap';
         heroLeapU = 0.15 + 0.75 * lu;
@@ -987,18 +987,18 @@ export class TempleT2Runner {
         this.lastHeroPos.set(c3.x, c3.y, c3.z);
         heroPoseKind = 'leap';
         heroLeapU = 0.02;
-      } else if (t < 2.64) {
-        // 2.30..2.64s：第三跃（高高跃过锯齿岩石崖沿，稳稳落回升起的庭院地砖上！）
-        const lu = (t - 2.30) / 0.34;
-        const arc = 4 * 1.75 * lu * (1 - lu);
-        this.lastHeroPos.set(lerp(c3Kick.x, -3.2, lu), lerp(c3Kick.y, 0.0, lu) + arc, lerp(c3Kick.z, 1.0, lu));
+      } else if (t < 2.66) {
+        // 2.30..2.66s：第三跃（高高跃过锯齿岩石崖沿，稳稳落回升起的庭院地砖上！）
+        const lu = (t - 2.30) / 0.36;
+        const arc = 4 * 1.95 * lu * (1 - lu);
+        this.lastHeroPos.set(lerp(c3Kick.x, -3.4, lu), lerp(c3Kick.y, 0.0, lu) + arc, lerp(c3Kick.z, 1.1, lu));
         heroPoseKind = 'leap';
         heroLeapU = 0.18 + 0.78 * lu;
         heroAirborne = true;
       } else {
-        // 2.64..3.00s：落地缓冲收步至二阶段站位，藏锋与石雷隔空对峙
-        const su = smooth((t - 2.64) / 0.28);
-        this.lastHeroPos.set(lerp(-3.2, hxEnd, su), 0, lerp(1.0, hzEnd, su));
+        // 2.66..3.00s：落地缓冲收步至二阶段站位，藏锋与石雷隔空对峙
+        const su = smooth((t - 2.66) / 0.28);
+        this.lastHeroPos.set(lerp(-3.4, hxEnd, su), 0, lerp(1.1, hzEnd, su));
         heroPoseKind = 'poise';
       }
 

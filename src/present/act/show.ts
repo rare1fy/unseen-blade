@@ -3440,8 +3440,8 @@ export class ActShow {
           this.clamp(v, r);
           return v;
         };
-        wallPos = V3(9.4, 2.28, -11.9);
-        const landTries: Array<[number, number]> = [[6.4, -6.8], [5.2, -7.2], [4.2, -6.4], [3.2, -7.4]];
+        wallPos = V3(8.2, 2.28, -11.9);
+        const landTries: Array<[number, number]> = [[4.6, -7.0], [3.6, -7.2], [2.8, -6.4], [2.0, -7.2]];
         landPos = safeSpot(landTries[0][0], landTries[0][1], 0.75);
         for (const [lx, lz] of landTries) {
           const cand = safeSpot(lx, lz, 0.75);

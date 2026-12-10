@@ -4950,8 +4950,8 @@ export class TempleSetpiece {
     this.pillarTintMat?.color.setHex(0xffffff);
     this.rushFx.setEnvTint(1, 1, 1);
     this.qteChoreo.setEnvTint(1, 1, 1);
-    // 28c: 保留台沿暗焦地裂光缝，体现石台从地下顶起又落回的裂缝痕迹
-    this.fractureRim.visible = true;
+    // 28c: 地裂靠地面真实碎裂焦痕 (blocks.scar) 与崩塌残垣表现，不亮白条边
+    this.fractureRim.visible = false;
     this.p2WarmRim.visible = false;
     this.actorRimLight.intensity = 0;
     this.p2RimLightN.intensity = 0;
@@ -6227,10 +6227,10 @@ export class TempleSetpiece {
       const u = clamp01(this.descentT / this.descentDur);
       const pull = smooth(Math.min(1, u / 0.22));
       const settle = smooth(Math.max(0, (u - 0.80) / 0.20));
-      const descBaseA = V3(-14.2, 4.6, 17.8);
-      const descBaseB = V3(-7.6, 7.2, 16.4);
-      const descLookA = V3(0.0, -3.2, -3.0);
-      const descLookB = V3(0.0, 1.4, -5.8);
+      const descBaseA = V3(-18.8, 2.8, 21.5);
+      const descBaseB = V3(-9.5, 8.2, 17.5);
+      const descLookA = V3(0.0, -3.8, -2.0);
+      const descLookB = V3(0.0, 1.2, -5.0);
       const midU = smooth(clamp01((u - 0.15) / 0.70));
       const dBase = descBaseA.clone().lerp(descBaseB, midU);
       const dLook = descLookA.clone().lerp(descLookB, midU);
