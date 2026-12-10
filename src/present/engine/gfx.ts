@@ -17,6 +17,7 @@ import { updateStageTiles, installShadowTiles } from './shadowTiles';
 import { syncBatches } from './rigidBatch';
 import { OPT, CAPS } from './perfOpts';
 import { tierNow, onQualityChange, qualityFrame, resetQualityMonitor, isTapMini, effectiveFpsCap, QUALITY } from '../look/quality';
+import { VOLUMETRIC_SKY } from '../look/volumetricClouds';
 
 /** The camera rig: directors write base / look / fov / roll / shift; the loop adds shake and renders. */
 export const CAM = { base: V3(0, 12, 12), look: lightFocus, fov: 30, off: V3(), shift: 0, shakeAmt: 0.22,
@@ -53,12 +54,15 @@ export function createGfx(platform: Platform, canvas: any, o: { preserve?: boole
     padLights(); syncBatches();
     const previous = renderer.getRenderTarget();
     let ready: Promise<unknown> | undefined;
+    let skyReady: Promise<void> | void;
     try {
       renderer.setRenderTarget(post.rt);
       if (renderer.extensions.has('KHR_parallel_shader_compile')) ready = renderer.compileAsync(scene, camera);
       else renderer.compile(scene, camera);
+      skyReady = VOLUMETRIC_SKY.active?.prewarm?.(renderer, post.rt);
     } finally { renderer.setRenderTarget(previous); restoreLights(); }
     if (ready) await ready;
+    if (skyReady) await skyReady;
   });
   const fit = () => {
     // Cap phone canvas DPR at 2; Steam/PC desktop allows native up to 3x DPR for razor-sharp 2K/4K output
