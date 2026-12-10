@@ -223,3 +223,42 @@
   - `run_p3_catch.webm`、`run_p3_catch_noqi.webm`、`run_shift.webm`、`run_p2_que.webm`
   - `p1_progress.jpg`、`catch_frames.jpg`、`shift_vs_still.jpg`
   - `gates.json`、`bot_full.json`
+
+---
+
+## 十、28c · 破庙物理与连续性修正（2026-12-10）
+
+对照用户 12-10 对物理与连续性的 6 条硬规矩，基于 `00e8363d` 完成 6 个提交（`3730ebb`、`d500d2c`、`1ff358a`、`7a64e20`、`2ab7276`、`ea8f13b`），根治「落回地面复原如初」「转阶段静态悬空块」「一/二阶段院子对不上」「云顶外圈残留廊柱碎瓦」与「公用体积云无条件改参」等问题。
+
+### 1. 本次落地改动
+
+1. **公用体积云与像素云卡隔离保护（`3730ebb`，`volumetricClouds.ts` / `pixelSkyCards.ts` / `templeSetpiece.ts`）**：
+   - 在 `VolumetricCloudSystem` 新增 `uStormCap` uniform（默认 `0.0`，与 `8409f94` 数值完全一致），仅在破庙置 `stormFlashCap = 1.0` 启用雷电散射软上限与冷暗调色；`PixelSkyCards` 同样通过 `flashPeakOpacity`（默认 `0.90`，破庙 `0.36`）隔离，保证铸钱场（`mintSetpiece.ts` / `mintSky.ts`）画面与血量零变动。
+2. **一/二阶段统一为同一块破庙庭院（`d500d2c`、`ea8f13b`，`templePlay.ts` / `templeChaseStages.ts` / `templeSetpiece.ts`）**：
+   - 将钟亭、双汉阙铜顶（`[-8.6, 1.8]` / `[8.6, 1.8]`）与四座石灯统一放进 `TemplePlayController.courtyardPropsGroup`，一阶段庭院内即已立好，转阶段、二/三阶段与降落全程共享同一批实物；
+   - 重建 `buildZone4ClifftopAltar()`：顶面 1:1 复刻 `hj_temple.ts` 赭灰汉代大石板与中轴甬道，外圈崩断露出条石/夯土/岩石锯齿断面，移除旧版假玄武岩堆与假辟邪石碑，下方直接焊接 108m 粗岩柱（`buildCourtyardRockPillar`，单次 draw call `VoxelBoxBatch`）；同时新增 `setGroundBlockPiecesVisible()` 与将 `rubbleGroup` 迁入 `nearDynamicGroup`，彻底清零云顶二阶段外圈残留红柱与地面碎瓦。
+3. **转阶段岩柱顶起、全重力坠落与踩落石连跳（`1ff358a`、`2ab7276`，`templeT2Runner.ts` / `templeSetpiece.ts`）**：
+   - 删除旧版静止悬空 `heroSlab` 与独立 `shileiSpire`，镜头 1（`0.00～1.35s`）劈裂大殿并塌落回廊（`floorY` 落地至 `0.72/0.35/0.38m`），`0.72s` 由粗岩柱顶起同一块庭院；
+   - 镜头 2（`1.35～3.00s`）俯仰远景清晰展示粗岩柱岩肋侧面、下沉的燃烧残庙、12 块建筑/岩土碎块与西南侧 3 块踏脚石全按真实重力向下坠落（`vy < 0`，跌破 `-44m` 消失，全程静止悬空数为 `0`），刘白纯 FK 踩 3 块下落石块连跳回升起的石台（接缝 `0.00cm`、全段只看不按实测 `3.65s`、0 提示）；镜头 3（`3.00～3.60s`）平滑切回云顶战斗机位，零切场。
+4. **顺岩柱降落、持久残局与韩越翻墙段（`7a64e20`、`2ab7276`，`templeT2Runner.ts` / `templeSetpiece.ts` / `show.ts`）**：
+   - 移除 1.1s 白闪瞬切，改为 `2.45s`（实测 `2.40s`）肉眼可见顺粗岩柱降回地面；`restoreGroundForDescent()` 保持 `zone4CliffAltar` 在地面原位且绝不恢复完好 `baseSceneryRoots`；
+   - `ensureGroundRuinsSettled()` 保留劈成两半塌落的大殿屋顶（`roofL/roofR`）、倒塌侧翼与四段回廊（`cloisters[0..3]`）、燃烧殿火与地裂焦痕；东北侧新增独立完好墙段 `templeHanYueWall`（`x=7.4..12.2, z=-12.4..-11.6, topY=2.28m`）供韩越翻墙立定与跳落对峙；仅离开破庙重进时才恢复完整破庙。
+
+### 2. 28c 验收与回归结果
+
+| 验收 / 回归项 | 实测结果 | 状态 |
+|---|---|---|
+| 转阶段时长与物理（`run_shift.webm`） | 非交互 `3.65s`（设计 `3.60s`）、`0` 提示、接缝 `0.00cm`、静止悬空物 **`0`**、粗岩柱顶起 + 3 步踩落石跳回、交还立即可走 | 通过 |
+| 一/二阶段同院对标（`p1_vs_p2.jpg`） | 同视角 1:1 对齐方砖/甬道/钟亭/双阙铜顶/四石灯，外圈崩断露岩面，二阶段 `blocksStats.debris = 0`、零悬空廊柱 | 通过 |
+| 降落时长与持久残局（`run_descent.webm`） | 实测 `2.40s`（设计 `2.45s`）、零白闪；降落后 `p1StaticIntact: false`，大殿两半/侧翼/4 段回廊全塌且可见，火仍在烧，韩越沿完好 `templeHanYueWall` 翻墙对峙 | 通过 |
+| 全场连续性机器人通关（`run_full_continuity.webm` / `continuity.md`） | 从进屋到韩越进场共 12 处切镜全部通过，`phasesSeen: [1,2,3]`，全程 `maxStationaryFloat: 0`，耗时 `215.0s`，0 控制台报错 | 通过 |
+| 离屋重进破庙复原 | 离屋进 `region(0,1,'fight')` 再进 `boss(0)`，`p1StaticIntact: true`、`shifted: false`、`descended: false` | 通过 |
+| 铸钱场 / 白门楼回归与 `8409f94` 画面对比 | 铸钱场 `76/100`（原 `76`）、画面与 `8409f94` 一致（`mint_8409f94_vs_28c.jpg`）；白门楼 `70/100`（原 `70`） | 通过 |
+| 类型检查与单测 | `npm run typecheck` 0 错；10 组 Vitest（97 用例）全过 | 通过 |
+
+### 3. 28c 交付物路径
+
+- 验收目录：`%TEMP%\ub_art\v6\temple_play\`（含 `mint_8409f94_vs_28c.jpg`）
+- 桌面拷贝：`%USERPROFILE%\Desktop\不见刀_美术验收\`（均带 `53_` 前缀）：
+  - `53_run_shift.webm`、`53_run_descent.webm`、`53_run_full_continuity.webm`
+  - `53_continuity.md`、`53_p1_vs_p2.jpg`、`53_gates.json`
