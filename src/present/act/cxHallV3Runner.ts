@@ -67,14 +67,18 @@ const CHOICE_WINDOW_REAL = 3.00;
 const SKIP_TARGET_T = T_QTE_RELEASE - 0.50; // long-press skip jumps to 0.5s before "叮" keeping choice active!
 
 // Branch A/C ("斩") local timings (branchT from 0):
-const CUT_FLASH_DUR = 0.10;  // 0.00..0.10s exact 3 frames at 30fps (Ref 4!)
+const CUT_FLASH_DUR = 0.10;      // 0.00..0.10s exact 3 frames at 30fps (Ref 4!)
 const CUT_SHEATHE_T = 0.55;
 const CUT_BLOOD_T = 0.65;
 const CUT_KNEEL_DONE_T = 1.15;
-const CUT_FALL_START_T = 2.15; // holds on one knee ~1.0s, then slowly falls forward!
+const CUT_FALL_START_T = 2.15;   // holds on one knee ~1.0s, then slowly falls forward!
+const CUT_BLADE_DROP_T = 2.38;   // Wen Clan blade slips from Cui Xuan's right hand as he collapses
+const CUT_BLADE_LAND_T = 2.88;   // Wen Clan blade clatters onto lower-center floorboards
 const CUT_FALL_END_T = 3.20;
-const CUT_SWIPE_AT_T = 5.20;   // ~2.0s after falling: show upward swipe "抱起刀" (if C eligible) or walk out!
-const WALK_A_DUR = 2.50;
+const CUT_APPROACH_START_T = 3.30; // Liu Bai turns & walks calmly toward the fallen blade
+const CUT_APPROACH_END_T = 5.10;   // stops 2.35m from the blade looking down at it
+const CUT_SWIPE_AT_T = 5.25;       // ~2.05s after falling: show upward swipe "抱起刀" (if C eligible) or walk out!
+const WALK_A_DUR = 2.60;
 
 // Branch B ("不斩") local timings (branchT from 0):
 const SPARE_HAND_START_T = 0.10;
@@ -676,6 +680,7 @@ export class CxHallV3Runner {
   private looseRackBlade: THREE.Group | null = null;
   private looseRackBase = new THREE.Vector3();
   private spareDroppedBlade: THREE.Group | null = null;
+  private cutDroppedBlade: THREE.Group | null = null;
   private crossSlashGroup: THREE.Group | null = null;
   private cleavedSnowIM: THREE.InstancedMesh | null = null;
   private cleavedSnowMat: THREE.MeshBasicMaterial | null = null;
@@ -698,6 +703,9 @@ export class CxHallV3Runner {
   readonly standoffBoss: THREE.Vector3;
   readonly postHero: THREE.Vector3;
   readonly postBoss: THREE.Vector3;
+  readonly cutBladeRest: THREE.Vector3;
+  readonly cutHeroPause: THREE.Vector3;
+  readonly cutPickupKneel: THREE.Vector3;
   private readonly axisDir = new THREE.Vector3();
   private readonly camSouthDir = new THREE.Vector3();
   private readonly standoffMid = new THREE.Vector3();
@@ -718,6 +726,7 @@ export class CxHallV3Runner {
   private swipePromptTriggered = false;
   private bloodFired = false;
   private fallCueFired = false;
+  private cutBladeDingFired = false;
   private spareBladeDropped = false;
   private spareBladeDingFired = false;
   private walkACueFired = false;
@@ -795,6 +804,18 @@ export class CxHallV3Runner {
 
     this.yawHeroToBoss = Math.atan2(this.axisDir.x, this.axisDir.z);
     this.yawBossToHero = Math.atan2(-this.axisDir.x, -this.axisDir.z);
+
+    // Post-flash fallen Wen Clan blade & approach/kneel anchors (lower-center of post-flash camera, >= 2.85m from Cui Xuan's fallen chest!)
+    this.cutBladeRest = this.postBoss.clone()
+      .addScaledVector(this.axisDir, 1.50)
+      .addScaledVector(this.camSouthDir, 1.10)
+      .setY(0.055);
+    this.cutHeroPause = this.cutBladeRest.clone()
+      .addScaledVector(this.axisDir, 2.35)
+      .setY(0);
+    this.cutPickupKneel = this.cutBladeRest.clone()
+      .addScaledVector(this.axisDir, 0.68)
+      .setY(0);
 
     if (host.uiLayer) {
       this.qte = new SetpieceQteChain(host.uiLayer);
@@ -937,6 +958,12 @@ export class CxHallV3Runner {
     sb.visible = false;
     this.fxGroup.add(sb);
     this.spareDroppedBlade = sb;
+
+    // 11th: Fallen Wen Clan blade for Cut branch ("斩" A/C — drops from Cui Xuan's hand onto lower-center floorboards when he collapses!)
+    const cb = this.buildWenFloorBlade('cxV3CutDroppedBlade');
+    cb.visible = false;
+    this.fxGroup.add(cb);
+    this.cutDroppedBlade = cb;
   }
 
   /** Build an unmistakable crisp voxel Wen-family Han ring-pommel blade (local -X = tip, +X = ring-pommel, +Y = flat face up when lying flat on floorboards). */
@@ -1416,6 +1443,7 @@ export class CxHallV3Runner {
     this.armorBreakFired = false;
     this.bloodFired = false;
     this.fallCueFired = false;
+    this.cutBladeDingFired = false;
     this.spareBladeDropped = false;
     this.spareBladeDingFired = false;
     this.walkACueFired = false;
@@ -1461,6 +1489,9 @@ export class CxHallV3Runner {
     }
     if (this.spareDroppedBlade) {
       this.spareDroppedBlade.visible = false;
+    }
+    if (this.cutDroppedBlade) {
+      this.cutDroppedBlade.visible = false;
     }
     if (this.crossSlashGroup) this.crossSlashGroup.visible = false;
     if (this.cleavedSnowIM) this.cleavedSnowIM.visible = false;
@@ -1655,6 +1686,7 @@ export class CxHallV3Runner {
     if (this.fgSnowIM) this.fgSnowIM.visible = false;
     if (this.eaveSnowClump) this.eaveSnowClump.visible = false;
     if (this.looseRackBlade) this.looseRackBlade.visible = false;
+    if (this.cutDroppedBlade) this.cutDroppedBlade.visible = false;
     if (outcome !== 'b') {
       this.fxGroup.visible = false;
       this.restoreMoodAndCel();
@@ -1795,6 +1827,11 @@ export class CxHallV3Runner {
         const chest = ba ? ba.chest() : this.postBoss.clone().setY(1.15);
         blood.spray(chest, V3(0, 0.15, -1), 14, 0.95);
         blood.pool(this.postBoss.x, this.postBoss.z, 0.95, 300);
+      }
+      if (!this.cutBladeDingFired && this.branchT >= CUT_BLADE_LAND_T) {
+        this.cutBladeDingFired = true;
+        cue('bladeRing', 0.44);
+        fxSparks(this.cutBladeRest.clone().setY(0.10), 0xe8f4ff, 8, 2.4, { life: 0.30 });
       }
       if (!this.fallCueFired && this.branchT >= CUT_FALL_END_T - 0.18) {
         this.fallCueFired = true;
@@ -2004,6 +2041,44 @@ export class CxHallV3Runner {
       }
     }
 
+    // 3e) Cut branch ("斩" A/C) fallen Wen Clan blade slipping from Cui Xuan's right hand onto lower-center floorboards!
+    if (this.cutDroppedBlade) {
+      const showCutBlade =
+        (this.branch === 'cut' && this.branchT >= CUT_BLADE_DROP_T) ||
+        this.branch === 'walk_a';
+      this.cutDroppedBlade.visible = showCutBlade;
+      if (showCutBlade) {
+        const dropStart = this.postBoss.clone()
+          .addScaledVector(this.axisDir, 0.25)
+          .addScaledVector(this.camSouthDir, 0.28)
+          .setY(0.58);
+        const baseYaw = Math.atan2(-this.axisDir.z, this.axisDir.x) - 0.22;
+        if (this.branch === 'cut' && this.branchT < CUT_BLADE_LAND_T) {
+          const u = clamp01((this.branchT - CUT_BLADE_DROP_T) / (CUT_BLADE_LAND_T - CUT_BLADE_DROP_T));
+          const su = smooth(u);
+          this.cutDroppedBlade.position.set(
+            lerp(dropStart.x, this.cutBladeRest.x, su),
+            lerp(dropStart.y, this.cutBladeRest.y, u * u),
+            lerp(dropStart.z, this.cutBladeRest.z, su),
+          );
+          this.cutDroppedBlade.rotation.set(lerp(0.65, 0.0, u), baseYaw - 0.35 * (1 - u), lerp(0.95, 0.0, u));
+        } else if (this.branch === 'cut' && this.branchT < CUT_BLADE_LAND_T + 0.24) {
+          const bt = this.branchT - CUT_BLADE_LAND_T;
+          const bu = clamp01(bt / 0.24);
+          const hop = Math.sin(bu * Math.PI) * 0.075 * (1 - bu);
+          this.cutDroppedBlade.position.set(
+            this.cutBladeRest.x,
+            this.cutBladeRest.y + hop,
+            this.cutBladeRest.z,
+          );
+          this.cutDroppedBlade.rotation.set(0.025 * Math.sin(bu * Math.PI), baseYaw, 0.05 * (1 - bu));
+        } else {
+          this.cutDroppedBlade.position.copy(this.cutBladeRest);
+          this.cutDroppedBlade.rotation.set(0, baseYaw, 0);
+        }
+      }
+    }
+
     // 4) High-contrast Flash-Cross post-processing (exact 3 frames at 30fps black bg + white silhouettes, Ref 4!)
     if (inBlackSil) {
       this.flashFrames++;
@@ -2151,17 +2226,27 @@ export class CxHallV3Runner {
         bx = lerp(this.standoffBoss.x, this.postBoss.x, u);
         bz = lerp(this.standoffBoss.z, this.postBoss.z, u);
       } else {
-        hx = this.postHero.x; hz = this.postHero.z;
         bx = this.postBoss.x; bz = this.postBoss.z;
-        hYaw = this.yawHeroToBoss;
         bYaw = this.yawBossToHero;
+        if (this.branchT < CUT_APPROACH_START_T) {
+          hx = this.postHero.x; hz = this.postHero.z;
+          hYaw = this.yawHeroToBoss;
+        } else if (this.branchT < CUT_APPROACH_END_T) {
+          const u = smooth((this.branchT - CUT_APPROACH_START_T) / (CUT_APPROACH_END_T - CUT_APPROACH_START_T));
+          hx = lerp(this.postHero.x, this.cutHeroPause.x, u);
+          hz = lerp(this.postHero.z, this.cutHeroPause.z, u);
+          hYaw = Math.atan2(this.cutHeroPause.x - this.postHero.x, this.cutHeroPause.z - this.postHero.z);
+        } else {
+          hx = this.cutHeroPause.x; hz = this.cutHeroPause.z;
+          hYaw = Math.atan2(this.cutBladeRest.x - this.cutHeroPause.x, this.cutBladeRest.z - this.cutHeroPause.z);
+        }
       }
     } else if (this.branch === 'walk_a') {
       const u = clamp01(this.branchT / WALK_A_DUR);
-      const walkEnd = V3(this.L.cx + 1.0, 0, this.L.northWallZ - 1.8);
-      hx = lerp(this.postHero.x, walkEnd.x, u);
-      hz = lerp(this.postHero.z, walkEnd.z, u);
-      hYaw = Math.atan2(walkEnd.x - this.postHero.x, walkEnd.z - this.postHero.z);
+      const walkEnd = V3(this.L.cx + 0.5, 0, this.L.northWallZ - 1.6);
+      hx = lerp(this.cutHeroPause.x, walkEnd.x, u);
+      hz = lerp(this.cutHeroPause.z, walkEnd.z, u);
+      hYaw = Math.atan2(walkEnd.x - this.cutHeroPause.x, walkEnd.z - this.cutHeroPause.z);
       bx = this.postBoss.x; bz = this.postBoss.z;
       bYaw = this.yawBossToHero;
     }
@@ -2187,14 +2272,29 @@ export class CxHallV3Runner {
         blendDur = 0.015;
         sampleCineTrack(ha, HERO_FLASH_CROSS_TRACK, 0, this.heroWork);
       } else if (this.branch === 'cut') {
-        clipId = 'cx_postflash';
-        blendDur = 0.05;
-        const u = clamp01((this.branchT - CUT_FLASH_DUR) / (CUT_KNEEL_DONE_T - CUT_FLASH_DUR));
-        sampleCineTrack(ha, HERO_POSTFLASH_SHEATHE_TRACK, u, this.heroWork);
+        if (this.branchT < CUT_APPROACH_START_T) {
+          clipId = 'cx_postflash';
+          blendDur = 0.05;
+          const u = clamp01((this.branchT - CUT_FLASH_DUR) / (CUT_KNEEL_DONE_T - CUT_FLASH_DUR));
+          sampleCineTrack(ha, HERO_POSTFLASH_SHEATHE_TRACK, u, this.heroWork);
+        } else if (this.branchT < CUT_APPROACH_END_T) {
+          // Stride phase strictly synced to actual world distance traveled (~1.12m per full cycle -> ZERO foot sliding!)
+          clipId = 'cx_cut_approach';
+          blendDur = 0.14;
+          const u = smooth((this.branchT - CUT_APPROACH_START_T) / (CUT_APPROACH_END_T - CUT_APPROACH_START_T));
+          const distM = this.postHero.distanceTo(this.cutHeroPause) * u;
+          sampleCineTrack(ha, HERO_WALK_SNOW_TRACK, (distM / 1.12) % 1.0, this.heroWork);
+        } else {
+          clipId = 'cx_cut_pause';
+          blendDur = 0.18;
+          sampleCineTrack(ha, HERO_RELAXED_STAND_TRACK, 0, this.heroWork);
+        }
       } else if (this.branch === 'walk_a') {
         clipId = 'cx_walk_a';
         blendDur = 0.14;
-        sampleCineTrack(ha, HERO_WALK_SNOW_TRACK, (this.branchT * 1.15) % 1.0, this.heroWork);
+        const walkEnd = V3(this.L.cx + 0.5, 0, this.L.northWallZ - 1.6);
+        const distM = this.cutHeroPause.distanceTo(walkEnd) * clamp01(this.branchT / WALK_A_DUR);
+        sampleCineTrack(ha, HERO_WALK_SNOW_TRACK, (distM / 1.12) % 1.0, this.heroWork);
       } else if (this.branch === 'spare') {
         clipId = 'cx_spare_lower';
         blendDur = 0.12;
@@ -2235,7 +2335,11 @@ export class CxHallV3Runner {
       ba.root.position.set(bx, by, bz);
       this.resetArmBonePositions(ba);
       if (ba.bones.fan) ba.bones.fan.visible = false;
-      if (ba.bones.blade) ba.bones.blade.visible = !(this.branch === 'spare' && this.branchT >= SPARE_DROP_START_T);
+      const bossBladeHidden =
+        (this.branch === 'spare' && this.branchT >= SPARE_DROP_START_T) ||
+        (this.branch === 'cut' && this.branchT >= CUT_BLADE_DROP_T) ||
+        this.branch === 'walk_a';
+      if (ba.bones.blade) ba.bones.blade.visible = !bossBladeHidden;
 
       let clipId = 'cui_stand';
       let blendDur = 0.08;
@@ -2346,11 +2450,12 @@ export class CxHallV3Runner {
           fov: 31,
         };
       }
-      const afterDist = 9.45;
+      // Post-flash low ground-hugging wide shot (y = 0.42m, 2.39:1): frames ALL of Cui Xuan kneeling & collapsing prone on left-center,
+      // the fallen Wen Clan blade cleanly in lower-center, and Liu Bai's dark silhouette on right-center against the snowy moonlit breach!
       return {
-        base: V3(mx0 - MOON_DIR_X * afterDist, 0.32, mz0 - MOON_DIR_Z * afterDist),
-        look: V3(mx0 + MOON_DIR_X * 5.0, 2.2, mz0 + MOON_DIR_Z * 5.0),
-        fov: 50,
+        base: V3(mx0 - 1.36, 0.42, mz0 + 8.20),
+        look: V3(mx0 - 0.96, 1.38, mz0),
+        fov: 52,
       };
     }
 
@@ -2508,6 +2613,38 @@ export class CxHallV3Runner {
     const telePushPct = +((1 - this.minTeleDist / Math.max(0.1, this.maxTeleDist)) * 100).toFixed(2);
     const hp = this.host.heroPos();
     const bp = this.host.bossPos();
+    // Exact Box3 screen-space projection helper for 26c gates (checks all 8 corners against NDC & 2.39:1 band!)
+    const projectBox = (obj: THREE.Object3D | null | undefined) => {
+      if (!obj || !obj.visible) return null;
+      obj.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(obj);
+      if (box.isEmpty()) return null;
+      let minX = 99, maxX = -99, minY = 99, maxY = -99, anyFront = false, allFront = true;
+      const c = new THREE.Vector3();
+      for (let ix = 0; ix < 2; ix++) {
+        for (let iy = 0; iy < 2; iy++) {
+          for (let iz = 0; iz < 2; iz++) {
+            c.set(ix ? box.max.x : box.min.x, iy ? box.max.y : box.min.y, iz ? box.max.z : box.min.z).project(worldCamera);
+            if (c.z > -1 && c.z < 1) anyFront = true; else allFront = false;
+            if (c.x < minX) minX = c.x;
+            if (c.x > maxX) maxX = c.x;
+            if (c.y < minY) minY = c.y;
+            if (c.y > maxY) maxY = c.y;
+          }
+        }
+      }
+      const fullIn239 = allFront && minX >= -1 && maxX <= 1 && minY >= -0.745 && maxY <= 0.745;
+      const inFrame = anyFront && maxX > -1 && minX < 1 && maxY > -0.745 && minY < 0.745;
+      return {
+        minX: +minX.toFixed(3), maxX: +maxX.toFixed(3),
+        minY: +minY.toFixed(3), maxY: +maxY.toFixed(3),
+        inFrame, fullIn239,
+      };
+    };
+    const heroBoxProj = projectBox(ha?.root);
+    const bossBoxProj = projectBox(ba?.root);
+    const cutBladeBoxProj = projectBox(this.cutDroppedBlade);
+    const spareBladeBoxProj = projectBox(this.spareDroppedBlade);
     return {
       finaleActive: this.active,
       finaleBranch: this.branch,
@@ -2543,6 +2680,10 @@ export class CxHallV3Runner {
       bossInView,
       bossHeadMinEdgePct,
       bossScreenPct,
+      heroBoxProj,
+      bossBoxProj,
+      cutBladeBoxProj,
+      spareBladeBoxProj,
       heroFacingAngleDeg,
       bossFacingAngleDeg,
       bossHipY,
