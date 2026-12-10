@@ -44,6 +44,7 @@ export interface StillBoltSpec {
   sparks?: number;
   groundArcs?: number;
   groundArcReach?: number;
+  groundArcFrom?: [number, number, number];
   /** Optional blazing impact flare disc / core bloom right at target (e.g. engulfing silhouette in Shot D). */
   impactGlow?: { radius: number; intensity: number; color?: number; yOffset?: number; depthTest?: boolean };
 }
@@ -88,6 +89,65 @@ export interface StillFlagSpec {
   exploding?: boolean;
   bellOnTop?: boolean;
   fireLightIntensity?: number;
+  /** Scale multiplier for the tall Yellow Turban banner-flag (default 1.0 -> ~4.6m tall). */
+  scale?: number;
+  /** Cloth wind direction: +1 billows to local +X, -1 to local -X. */
+  windDir?: 1 | -1;
+}
+
+export interface StillCliffSpec {
+  /** Center X/Z of the sculpted cliff rim */
+  center?: [number, number];
+  /** Half-width along X (default 16m) */
+  halfWidth?: number;
+  /** Back depth behind Z=0 (default 12m) for ground footing */
+  depthBack?: number;
+  /** Optional Han Stone Que Pillar (汉阙) with copper finial placed at [x, z] */
+  quePos?: [number, number] | null;
+  /** Optional second distant broken Que pillar at [x, z] */
+  brokenQuePos?: [number, number] | null;
+  /** Include dark wet flagstone floor deck behind the cliff lip (for Shot D close-up footing) */
+  wetFloor?: boolean;
+  seed?: number;
+}
+
+export interface StillStormSkySpec {
+  /** Overhead pressing storm cloud canopy (upper sky) */
+  overhead?: {
+    y: number;
+    z: number;
+    width: number;
+    layers?: number;
+    opacity?: number;
+    color?: number;
+    litCenter?: [number, number, number];
+    litColor?: number;
+    litRadius?: number;
+    seed?: number;
+  };
+  /** Rolling cloud sea surging up around the cliff foot */
+  sea?: {
+    y: number;
+    z: number;
+    width: number;
+    depth?: number;
+    layers?: number;
+    opacity?: number;
+    color?: number;
+    highlightColor?: number;
+    litCenter?: [number, number, number];
+    litRadius?: number;
+    seed?: number;
+  };
+}
+
+export interface BossHalberdSpec {
+  /** Euler [x, y, z] applied to boss weapon bone so the halberd stands tall & broadside */
+  rot?: [number, number, number];
+  /** Uniform scale multiplier for the weapon bone (default 1.0; e.g. 1.32 makes halberd unmistakable) */
+  scale?: number;
+  /** Add bright copper-bronze head sheathing along the spearhead & crescent blade */
+  copperHead?: boolean;
 }
 
 export interface StillCloudVeilSpec {
@@ -139,14 +199,15 @@ const HERO_DODGE_TRACK: CineTrack = {
     {
       t: 0,
       pose: {
-        bodyRot: [0.22, 0, -0.18],
-        ground: { hipDrop: 0.34, hipZ: 0.08, footLZ: 0.44, footRZ: -0.40, splayL: 0.18, splayR: -0.18 },
+        // Low athletic side-evade / half-crouch: ZERO knock-down roll, level bamboo hat silhouette, drawn blade clearly extended!
+        bodyRot: [0.05, 0, 0.0],
+        ground: { hipDrop: 0.30, hipZ: 0.04, footLZ: 0.44, footRZ: -0.38, splayL: 0.22, splayR: -0.22 },
         rot: {
-          hips: [0.18, -0.30, -0.06], spine: [0.26, 0.22, -0.06], chest: [0.18, 0.20, -0.04], head: [-0.16, -0.26, 0.08],
-          armR: [0.20, 0.26, -0.18], foreR: [-0.90, 0, 0],
-          armL: [0.34, 0.22, 0.40], foreL: [-0.72, 0, 0],
+          hips: [0.10, -0.26, 0], spine: [0.16, 0.20, 0], chest: [0.08, 0.16, 0], head: [-0.14, -0.14, 0],
+          armR: [0.36, -0.28, -0.44], foreR: [-0.30, 0, 0],
+          armL: [-0.22, 0.22, 0.36], foreL: [-0.68, 0, 0],
         },
-        bladeAim: [-0.28, 2.38, -1.18],
+        bladeAim: [-0.45, -1.18, 0.16],
       },
     },
   ],
@@ -176,10 +237,10 @@ const BOSS_SUMMON_TRACK: CineTrack = {
       pose: {
         bodyPos: [0, 0.0, 0],
         rot: {
-          hips: [-0.06, 0.10, 0], spine: [-0.16, 0.08, 0], chest: [-0.12, 0.06, 0], head: [-0.22, -0.06, 0],
-          legL: [-0.22, 0, 0.14], shinL: [0.26, 0, 0], legR: [0.18, 0, -0.14], shinR: [0.20, 0, 0],
-          armR: [-2.72, 0.06, -0.16], foreR: [-0.14, 0, 0],
-          armL: [-0.62, 0.18, 0.44], foreL: [-0.42, 0, 0],
+          hips: [-0.05, 0.08, 0], spine: [-0.14, 0.06, 0], chest: [-0.10, 0.04, 0], head: [-0.20, -0.04, 0],
+          legL: [-0.20, 0, 0.15], shinL: [0.24, 0, 0], legR: [0.16, 0, -0.15], shinR: [0.18, 0, 0],
+          armR: [-2.68, 0.06, -0.24], foreR: [-0.18, 0, 0],
+          armL: [-0.52, 0.16, 0.42], foreL: [-0.46, 0, 0],
         },
       },
     },
@@ -304,6 +365,9 @@ export class TempleStillStage {
   private savedHidden: THREE.Object3D[] = [];
   private heroLock: { x: number; y: number; z: number; yaw: number; pose: HeroStillPose } | null = null;
   private bossLock: { x: number; y: number; z: number; yaw: number; pose: BossStillPose } | null = null;
+  private bossHalberdLock: BossHalberdSpec | null = null;
+  private bossHalberdOverlays: THREE.Object3D[] = [];
+  private heroBlindfoldOverlays: THREE.Object3D[] = [];
   private cleanUiLocked = false;
   private hideMinionsLocked = false;
 
@@ -415,6 +479,15 @@ export class TempleStillStage {
         const track = this.bossLock.pose === 'summon' ? BOSS_SUMMON_TRACK : BOSS_STAND_TRACK;
         const pose = resolvePoseInput(b.a, track.keys[0].pose);
         applyCinePoseToActor(b.a, pose, 1);
+        if (this.bossHalberdLock && b.a.bones.weapon) {
+          const wb = b.a.bones.weapon;
+          if (this.bossHalberdLock.rot) {
+            wb.rotation.set(this.bossHalberdLock.rot[0], this.bossHalberdLock.rot[1], this.bossHalberdLock.rot[2]);
+          }
+          const sc = this.bossHalberdLock.scale ?? 1.0;
+          wb.scale.setScalar(sc);
+        }
+        b.a.root.updateMatrixWorld(true);
       }
     }
     if (this.hideMinionsLocked) {
@@ -598,6 +671,382 @@ export class TempleStillStage {
     return true;
   }
 
+  /** Orient & optionally scale Shi Lei's halberd bone cleanly (FK only) so the copper-headed halberd points skyward & broadside. */
+  setBossHalberd(spec: BossHalberdSpec | null) {
+    this.ensureMounted();
+    for (const o of this.bossHalberdOverlays) o.parent?.remove(o);
+    this.bossHalberdOverlays.length = 0;
+    const b = this.host.boss();
+    if (!spec) {
+      this.bossHalberdLock = null;
+      if (b?.a.bones.weapon) b.a.bones.weapon.scale.setScalar(1);
+      return true;
+    }
+    this.bossHalberdLock = spec;
+    this.tick();
+    if (spec.copperHead && b?.a.bones.weapon) {
+      // Attach a bold sculpted voxel copper-bronze halberd head (铜头戟: spearhead + side crescent 戈 blade + bronze socket collar)
+      // directly onto the weapon bone so it reads unmistakably as a gleaming bronze-headed halberd against lightning!
+      const s = b.a.cx; // fine cell size (~0.035m * scale)
+      const g = new THREE.Group();
+      g.name = 'stillCopperHalberdHead';
+      const bronzeMat = new THREE.MeshLambertMaterial({ color: 0xd8a84a, emissive: 0x3b2608 });
+      const edgeMat = new THREE.MeshBasicMaterial({ color: 0xfff0c8, toneMapped: true });
+      const addPart = (cx: number, cy: number, cz: number, sx: number, sy: number, sz: number, mat: THREE.Material) => {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(sx * s, sy * s, sz * s), mat);
+        m.position.set(cx * s, cy * s, cz * s);
+        g.add(m);
+      };
+      // Heavy ribbed bronze socket collar (local weapon coords: pivot is at (-21, 21, 1) -> shaft along +Z from -18..+43)
+      addPart(-0.5, 0.0, 41.5, 4.4, 4.4, 7.0, bronzeMat);
+      // Tall sharp copper-bronze spear tip (z = 45..62, bold 2-cell thick silhouette!)
+      addPart(-0.5, 0.0, 50.0, 2.2, 4.6, 10.5, bronzeMat);
+      addPart(-0.5, 0.0, 58.0, 1.8, 3.0, 7.5, edgeMat);
+      addPart(-0.5, 0.0, 62.5, 1.4, 1.8, 3.2, edgeMat);
+      // Iconic sweeping side 戈 crescent blade sticking out to -X (x = -16..-2, z = 41..51) with upturned hook tip!
+      addPart(-7.5, 0.0, 42.5, 11.5, 2.2, 5.2, bronzeMat);
+      addPart(-13.2, 0.0, 45.5, 3.8, 2.0, 7.5, edgeMat);
+      addPart(-14.6, 0.0, 49.5, 2.6, 1.8, 4.0, edgeMat);
+      // Counter-prong / rear hook on +X side so the halberd head forms an unmistakable asymmetrical 戟 silhouette!
+      addPart(4.5, 0.0, 42.0, 5.5, 2.0, 3.6, bronzeMat);
+      b.a.bones.weapon.add(g);
+      this.bossHalberdOverlays.push(g);
+      b.a.root.updateMatrixWorld(true);
+    }
+    return true;
+  }
+
+  /** Return exact world coordinates along Shi Lei's raised halberd & body so Shot D lightning lands straight on the halberd tip! */
+  getBossHalberdAnchors() {
+    const b = this.host.boss();
+    if (!b?.a.bones.weapon) return null;
+    b.a.root.updateMatrixWorld(true);
+    const wb = b.a.bones.weapon;
+    const s = b.a.cx;
+    const toArr = (v: THREE.Vector3): [number, number, number] => [+v.x.toFixed(3), +v.y.toFixed(3), +v.z.toFixed(3)];
+    const tip = wb.localToWorld(V3(-0.5 * s, 0, 62 * s));
+    const socket = wb.localToWorld(V3(-0.5 * s, 0, 42 * s));
+    const hand = wb.localToWorld(V3(-0.5 * s, 0, 2 * s));
+    const butt = wb.localToWorld(V3(-0.5 * s, 0, -18 * s));
+    const chest = b.a.bones.chest ? b.a.bones.chest.getWorldPosition(V3(0, 0, 0)) : V3(b.pos.x, b.pos.y + 1.35, b.pos.z);
+    const head = b.a.bones.head ? b.a.bones.head.getWorldPosition(V3(0, 0, 0)) : V3(b.pos.x, b.pos.y + 1.85, b.pos.z);
+    const feet = V3(b.pos.x, b.pos.y + 0.08, b.pos.z);
+    return {
+      tip: toArr(tip),
+      socket: toArr(socket),
+      hand: toArr(hand),
+      butt: toArr(butt),
+      chest: toArr(chest),
+      head: toArr(head),
+      feet: toArr(feet),
+    };
+  }
+
+  /** Attach a conformal crimson-red overlay onto Liu Bai's blindfold & twin trailing ribbons so ONLY her blindfold reads pure RED in low-sat cold moonlight! */
+  boostHeroBlindfoldRed(opts: { enabled?: boolean; color?: number; emissive?: number; muteSash?: boolean } = {}) {
+    this.ensureMounted();
+    for (const o of this.heroBlindfoldOverlays) o.parent?.remove(o);
+    this.heroBlindfoldOverlays.length = 0;
+    if (opts.enabled === false) return true;
+    const h = this.host.hero();
+    if (!h) return false;
+    const s = h.a.cx; // 0.035m fine voxel cell
+    const pad = 0.0028;
+    const redMat = new THREE.MeshLambertMaterial({
+      color: opts.color ?? 0xd81c18,
+      emissive: opts.emissive ?? 0x7c0c0a,
+    });
+    const redLiteMat = new THREE.MeshLambertMaterial({
+      color: 0xf02c24,
+      emissive: 0x98120e,
+    });
+    const darkMat = new THREE.MeshLambertMaterial({
+      color: 0x1e2028,
+      emissive: 0x05060a,
+    });
+    const addBoxOnBone = (
+      boneName: string,
+      ox: number, oy: number, oz: number,
+      x0: number, y0: number, z0: number,
+      x1: number, y1: number, z1: number,
+      mat: THREE.Material,
+    ) => {
+      const bone = h.a.bones[boneName];
+      if (!bone) return;
+      const w = (x1 - x0 + 1) * s + pad * 2;
+      const ht = (y1 - y0 + 1) * s + pad * 2;
+      const d = (z1 - z0 + 1) * s + pad * 2;
+      const cx = ((x0 + x1 + 1) * 0.5 - ox) * s;
+      const cy = ((y0 + y1 + 1) * 0.5 - oy) * s;
+      const cz = ((z0 + z1 + 1) * 0.5 - oz) * s;
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, ht, d), mat);
+      m.position.set(cx, cy, cz);
+      m.name = `stillBlindfold_${boneName}`;
+      bone.add(m);
+      this.heroBlindfoldOverlays.push(m);
+    };
+
+    // 1) Head blindfold wrap & rear knot (exact fine_hat cell coords from heroineFine.ts lines 415-426, head origin = (0, 41, 0))
+    addBoxOnBone('head', 0, 41, 0, -6, 45, -5, -6, 48, 4, redMat);  // right temple strip
+    addBoxOnBone('head', 0, 41, 0,  5, 45, -5,  5, 48, 4, redMat);  // left temple strip
+    addBoxOnBone('head', 0, 41, 0, -4, 45, -7,  3, 48, -7, redMat); // back wrap
+    addBoxOnBone('head', 0, 41, 0, -2, 45, -8,  1, 48, -8, redLiteMat); // back knot
+    // 2) Twin trailing crimson blindfold ribbons (fine_hat mode: bfA1..3, bfB1..2)
+    addBoxOnBone('bfA1', 3.5, 48, -9.5, 3, 42, -10, 4, 48, -8, redLiteMat);
+    addBoxOnBone('bfA1', 3.5, 48, -9.5, 4, 40, -8, 4, 47, -8, redMat);
+    addBoxOnBone('bfA2', 3.5, 39, -9.5, 3, 33, -10, 4, 39, -10, redMat);
+    addBoxOnBone('bfA3', 3.5, 31, -9.5, 3, 26, -10, 3, 32, -10, redMat);
+    addBoxOnBone('bfB1', -4.5, 48, -9.5, -5, 42, -10, -4, 48, -8, redLiteMat);
+    addBoxOnBone('bfB1', -4.5, 48, -9.5, -5, 40, -8, -5, 47, -8, redMat);
+    addBoxOnBone('bfB2', -4.5, 39, -9.5, -5, 32, -10, -4, 39, -10, redMat);
+    addBoxOnBone('bfB2', -4.5, 39, -9.5, -4, 28, -10, -4, 31, -10, redMat);
+    // 3) Hair tie right at knot
+    addBoxOnBone('hrA1', 0, 48, -9.5, -2, 47, -9, 1, 48, -9, redLiteMat);
+    // 4) Optional dark cover on waist sash so ONLY her blindfold & ribbons read red!
+    if (opts.muteSash !== false) {
+      addBoxOnBone('spine', 0, 26, 0, -5, 26, -3, 4, 28, 3, darkMat);
+    }
+    h.a.root.updateMatrixWorld(true);
+    return true;
+  }
+
+  /** Hide Phase-2 rectangular cliff altar & lower chase zones so custom sculpted rock cliff & clean sky take over without outline bleed! */
+  hidePhase2Altar(hidden = true) {
+    const names = new Set([
+      'templeZone4ClifftopAltar',
+      'templeZone4CloudPeaks',
+      'templeZone1Ascent',
+      'templeZone2Branches',
+      'templeZone3CloudSteps',
+      'templePhase1Static',
+      'templeVistaNear',
+      'templeVistaMid',
+      'templeVistaFar',
+      'templeRockPillar',
+      'templeThunderclouds',
+    ]);
+    worldScene.traverse(o => {
+      if (o === this.group) return;
+      if (names.has(o.name)) {
+        if (hidden && o.visible) {
+          o.visible = false;
+          this.savedHidden.push(o);
+        } else if (!hidden) {
+          o.visible = true;
+        }
+      }
+    });
+    return true;
+  }
+
+  /** Build a jagged, natural voxel rocky cliff-top ridge (zero flat black box!) + optional Han Stone Que Pillar (汉阙) with copper finial. */
+  addSculptedCliff(spec: StillCliffSpec = {}) {
+    this.ensureMounted();
+    const wrap = new THREE.Group();
+    wrap.name = 'stillSculptedCliff';
+    const [cx, cz] = spec.center ?? [0, 0];
+    const hw = spec.halfWidth ?? 16.0;
+    const depthBack = spec.depthBack ?? 11.0;
+    const rng = makeRng(spec.seed ?? 7319);
+
+    const CS = 0.22; // Crisp architectural basalt brick scale
+    const w = new VoxWorld(CS, true);
+    const G = (m: number) => Math.round(m / CS);
+    const B = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, col: number, glow = 0) => {
+      w.box(Math.min(x0, x1), Math.min(y0, y1), Math.min(z0, z1), Math.max(x0, x1), Math.max(y0, y1), Math.max(z0, z1), col, glow);
+    };
+
+    const ROCK_DARK = 0x1a202a;
+    const ROCK_MID  = 0x262e3c;
+    const ROCK_LIT  = 0x384354;
+    const ROCK_DEEP = 0x10141c;
+
+    // 1) Stepped jagged cliff rim crest along X: flat enough around actor footing (y=0), ragged rocky notches & crags along outer flanks & front drop!
+    const xStart = G(cx - hw);
+    const xEnd   = G(cx + hw);
+    const zFront = G(cz + 2.4);
+    const zBack  = G(cz - depthBack);
+
+    // Core dark basalt footing shelf behind the ragged front face (stays recessed below y = 0 so actors stand flush!)
+    B(xStart + 6, -5, zBack, xEnd - 6, -1, zFront - 4, ROCK_DARK);
+    if (spec.wetFloor) {
+      // Subtle dark rain-slick stone pavers on top of the footing deck (dark slate-blue, zero bright beige tiles!)
+      for (let gx = xStart + 6; gx <= xEnd - 8; gx += 6) {
+        for (let gz = zBack; gz <= zFront - 6; gz += 6) {
+          const alt = ((gx * 7 + gz * 13) & 3);
+          const col = alt === 0 ? 0x202733 : alt === 1 ? 0x181e28 : 0x27303f;
+          B(gx, -1, gz, Math.min(xEnd - 6, gx + 5), -1, Math.min(zFront - 4, gz + 5), col);
+        }
+      }
+    }
+
+    // Irregular front cliff edge: staggered rocky buttresses, deep vertical notches, overhanging stone ledges, and ragged hanging crag teeth!
+    let gx = xStart;
+    while (gx < xEnd) {
+      const segW = 4 + Math.floor(rng() * 7);
+      const gx1 = Math.min(xEnd, gx + segW);
+      const xm = ((gx + gx1) * 0.5) * CS;
+      const nearCenter = Math.abs(xm - cx) < 7.8;
+      // Front edge Z meanders jaggedly forward/back like sheared mountain rock!
+      const zJut = Math.round((rng() - 0.42) * 8);
+      const zf = zFront + zJut;
+      // Top rim has real rocky relief: outer flanks step up/down into crags & notches; center has subtle stone steps keeping feet grounded
+      const isOuter = Math.abs(xm - cx) > 8.6;
+      const topY = isOuter
+        ? Math.round((rng() - 0.52) * 5)
+        : (nearCenter ? -1 : Math.round((rng() - 0.65) * 2));
+      // Hanging crag depth varies wildly (1.2m to 4.4m) so bottom edge is NEVER a straight horizontal line!
+      const dropCells = 6 + Math.floor(rng() * 14);
+      const colMain = rng() < 0.45 ? ROCK_MID : ROCK_DARK;
+      const colTop = rng() < 0.5 ? ROCK_LIT : ROCK_MID;
+      // Upper rocky ledge
+      B(gx, topY - Math.min(5, dropCells), zf - 9, gx1, topY - 1, zf, colMain);
+      B(gx, topY, zf - 7, gx1, topY, zf - 1, colTop);
+      // Lower tapered hanging crag stone teeth jutting down into the cloud sea
+      if (dropCells > 6) {
+        const subIn = 1 + Math.floor(rng() * 2);
+        const sx0 = gx + subIn, sx1 = Math.max(sx0 + 1, gx1 - subIn);
+        B(sx0, topY - dropCells, zf - 6, sx1, topY - 4, zf - 1, ROCK_DEEP);
+        // Secondary jutting rock rib on ~55% of segments
+        if (rng() < 0.55) {
+          const rx = Math.round((sx0 + sx1) * 0.5);
+          const rDrop = dropCells + 3 + Math.floor(rng() * 6);
+          B(rx - 1, topY - rDrop, zf - 4, rx + 2, topY - 3, zf + 1, ROCK_DARK);
+        }
+      }
+      // Occasional jagged notch gap between rock piers (only outside actor positions!)
+      const gap = isOuter && rng() < 0.40 ? (1 + Math.floor(rng() * 3)) : 0;
+      gx = gx1 + gap;
+    }
+
+    // Sculpted flanking rock boulders at far left & far right edges so cliff silhouette tapers organically into clouds!
+    for (const side of [-1, 1] as const) {
+      const bx = G(cx + side * (hw - 2.0));
+      B(bx - 5, -14, zFront - 8, bx + 5, 1, zFront - 1, ROCK_DARK);
+      B(bx - 3, 1, zFront - 7, bx + 2, 3, zFront - 3, ROCK_MID);
+      B(bx + side * 4, -18, zFront - 6, bx + side * 9, -2, zFront - 2, ROCK_DEEP);
+    }
+
+    // Optional authentic Han Carved Stone Que Pillar (汉阙) with copper-bronze roof finial (铜顶)!
+    let queTop: [number, number, number] | null = null;
+    const stampQue = (qx: number, qz: number, broken: boolean) => {
+      const X = G(qx), Z = G(qz);
+      const h = broken ? 14 : 22;
+      // Stepped stone plinth
+      B(X - 4, -1, Z - 4, X + 4, 1, Z + 4, ROCK_MID);
+      B(X - 3, 2, Z - 3, X + 3, 3, Z + 3, ROCK_LIT);
+      // Carved stone shaft with recessed vertical inscription panel
+      B(X - 3, 4, Z - 3, X + 3, h, Z + 3, 0x3b4454);
+      B(X - 2, 6, Z + 3, X + 2, h - 3, Z + 3, 0x252c38);
+      if (!broken) {
+        // Bracketed Han double-eave stone cap (阙顶)
+        B(X - 5, h + 1, Z - 5, X + 5, h + 2, Z + 5, 0x485468);
+        B(X - 6, h + 3, Z - 6, X + 6, h + 4, Z + 6, 0x323b4a);
+        B(X - 4, h + 5, Z - 4, X + 4, h + 6, Z + 4, 0x465266);
+        // Prominent Copper-Bronze Finial Spire (铜顶) catching the thunderbolt!
+        B(X - 2, h + 7, Z - 2, X + 2, h + 8, Z + 2, 0xc89a42, 1);
+        B(X - 1, h + 9, Z - 1, X + 1, h + 12, Z + 1, 0xe8c468, 1);
+        B(X,     h + 13, Z,    X,     h + 14, Z,     0xfff2cc, 1);
+        queTop = [qx, (h + 14) * CS, qz];
+      } else {
+        B(X - 3, h + 1, Z - 2, X + 1, h + 3, Z + 2, 0x28303d);
+      }
+    };
+    if (spec.quePos) stampQue(spec.quePos[0], spec.quePos[1], false);
+    if (spec.brokenQuePos) stampQue(spec.brokenQuePos[0], spec.brokenQuePos[1], true);
+
+    for (const m of w.build({ glow: 1.25 })) {
+      m.castShadow = true;
+      m.receiveShadow = true;
+      m.userData.noBatch = true;
+      wrap.add(m);
+    }
+    w.cells.clear();
+
+    this.group.add(wrap);
+    this.extraObjects.push(wrap);
+    return { queTop };
+  }
+
+  /** Add smooth, natural pressing overhead storm-cloud banks + rolling cloud sea surging beneath the cliff (zero voxel blocks, zero depth-outline bleed!). */
+  addStormCloudSky(spec: StillStormSkySpec) {
+    this.ensureMounted();
+    if (!this.cloudTex) this.cloudTex = makeSoftCloudTex();
+
+    if (spec.overhead) {
+      const ov = spec.overhead;
+      const rng = makeRng(ov.seed ?? 6103);
+      const n = ov.layers ?? 28;
+      const baseCol = new THREE.Color(ov.color ?? 0x161f2e);
+      const litCol = new THREE.Color(ov.litColor ?? 0x4c6282);
+      const litC = ov.litCenter ? V3(...ov.litCenter) : null;
+      const litR = ov.litRadius ?? 18.0;
+      for (let i = 0; i < n; i++) {
+        const u = i / Math.max(1, n - 1);
+        const px = (u - 0.5) * ov.width + (rng() - 0.5) * 7.5;
+        const py = ov.y + (rng() - 0.35) * 6.5;
+        const pz = ov.z + (rng() - 0.5) * 14.0;
+        let litK = 0;
+        if (litC) {
+          const d = Math.hypot(px - litC.x, (py - litC.y) * 0.7, pz - litC.z);
+          litK = Math.max(0, 1 - d / litR);
+        }
+        const c = baseCol.clone().lerp(litCol, litK * 0.75);
+        const mat = new THREE.SpriteMaterial({
+          map: this.cloudTex,
+          color: c,
+          transparent: true,
+          opacity: (ov.opacity ?? 0.62) * (0.68 + 0.48 * rng()),
+          depthWrite: false,
+          fog: false,
+        });
+        const spr = new THREE.Sprite(mat);
+        spr.position.set(px, py, pz);
+        spr.scale.set(16.0 + rng() * 18.0, 5.2 + rng() * 5.8, 1);
+        spr.renderOrder = 12;
+        this.group.add(spr);
+        this.sprites.push(spr);
+      }
+    }
+
+    if (spec.sea) {
+      const sea = spec.sea;
+      const rng = makeRng(sea.seed ?? 6217);
+      const n = sea.layers ?? 34;
+      const baseCol = new THREE.Color(sea.color ?? 0x222c3c);
+      const hiCol = new THREE.Color(sea.highlightColor ?? 0x627898);
+      const litC = sea.litCenter ? V3(...sea.litCenter) : null;
+      const litR = sea.litRadius ?? 16.0;
+      const dep = sea.depth ?? 14.0;
+      for (let i = 0; i < n; i++) {
+        const u = i / Math.max(1, n - 1);
+        const px = (u - 0.5) * sea.width + (rng() - 0.5) * 5.0;
+        const py = sea.y + (rng() - 0.45) * 2.4;
+        const pz = sea.z + (rng() - 0.5) * dep;
+        let litK = 0;
+        if (litC) {
+          const d = Math.hypot(px - litC.x, (py - litC.y) * 0.5, pz - litC.z);
+          litK = Math.max(0, 1 - d / litR);
+        }
+        const c = baseCol.clone().lerp(hiCol, 0.20 + litK * 0.75);
+        const mat = new THREE.SpriteMaterial({
+          map: this.cloudTex,
+          color: c,
+          transparent: true,
+          opacity: (sea.opacity ?? 0.68) * (0.65 + 0.50 * rng()),
+          depthWrite: false,
+          fog: false,
+        });
+        const spr = new THREE.Sprite(mat);
+        spr.position.set(px, py, pz);
+        spr.scale.set(11.0 + rng() * 14.0, 3.2 + rng() * 3.8, 1);
+        spr.renderOrder = 18;
+        this.group.add(spr);
+        this.sprites.push(spr);
+      }
+    }
+    return true;
+  }
   /** Hide Phase-2 floating outer cloud peaks if they photobomb a wide cliff-horizon shot. */
   hideCloudPeaks(hidden = true) {
     const root = this.host.stageRoot();
@@ -723,79 +1172,185 @@ export class TempleStillStage {
     return true;
   }
 
-  /** Spawn a real Yellow Turban Thunder Flag (雷旗) with a copper bell on top, optional fire & blast explosion! */
+  /** Spawn a monumental, unmistakable Yellow Turban Thunder Flag (黄巾雷旗: tall pole + top copper bell + wide torn burning yellow banner)! */
   addThunderFlag(spec: StillFlagSpec) {
     this.ensureMounted();
-    const def = ROSTER.find(d => d.id === 'totem_flag');
+    const sc = spec.scale ?? 1.0;
+    const wd: 1 | -1 = spec.windDir ?? 1;
     const wrap = new THREE.Group();
     wrap.name = 'stillThunderFlag';
     wrap.position.set(spec.x, 0, spec.z);
     wrap.rotation.set(spec.tiltX ?? 0, spec.yaw ?? 0, spec.tiltZ ?? 0);
+    wrap.scale.setScalar(sc);
 
-    if (def) {
-      const act = new BattleActor(def);
-      act.place(V3(0, 0, 0), 0);
-      act.update(0.016);
-      setActorOcc(act.root, 0);
-      wrap.add(act.root);
-      this.extraActors.push(act);
-    }
+    // Build crisp Han voxel war banner (0.085m cell): ~4.7m tall pole, wide billowing yellow cloth, torn burning edge, bronze bell on top!
+    const CS = 0.085;
+    const w = new VoxWorld(CS, true);
+    const B = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, col: number, glow = 0) => {
+      w.box(Math.min(x0, x1), Math.min(y0, y1), Math.min(z0, z1), Math.max(x0, x1), Math.max(y0, y1), Math.max(z0, z1), col, glow);
+    };
 
-    // Add an unmistakable voxel bronze bell (铜铃) at the top of the flag pole!
-    if (spec.bellOnTop !== false) {
-      const w = new VoxWorld(0.075, true);
-      const B = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, col: number, glow = 0) => {
-        w.box(x0, y0, z0, x1, y1, z1, col, glow);
-      };
-      // Hanging bronze bell dome + golden rim + lightning glow highlight
-      B(-3, 0, -3, 3, 2, 3, 0xd4a444, 1);
-      B(-2, 2, -2, 2, 6, 2, 0x4b5c42, 0);
-      B(-1, 6, -1, 1, 8, 1, 0xe8c462, 1);
-      for (const m of w.build({ glow: 1.35 })) {
-        m.position.set(0, 2.38, 0);
-        m.userData.noBatch = true;
-        wrap.add(m);
+    const IRON_D = 0x2a2e36;
+    const IRON   = 0x464d5c;
+    const WOOD_D = 0x2c1b10;
+    const WOOD   = 0x4c2e19;
+    const YEL_L  = 0xf4cc4c;
+    const YEL    = 0xdca022;
+    const YEL_D  = 0xae7614;
+    const INK_T  = 0x1a1614; // Black-ink Taoist talisman on yellow silk (keeps ONLY Liu Bai's blindfold red!)
+    const CHAR   = 0x16110e;
+    const EMBER  = 0xff7818;
+    const FLAME  = 0xffd258;
+    const BRZ_D  = 0x5c4724;
+    const BRZ    = 0xb88c38;
+    const BRZ_L  = 0xf2cf72;
+
+    // 1) Heavy iron base socket + tall weathered timber flagpole (y = 0..52 cells = 0..4.42m)
+    B(-3, 0, -3, 3, 2, 3, IRON_D);
+    B(-2, 3, -2, 2, 6, 2, IRON);
+    B(-1, 6, -1, 1, 51, 1, WOOD_D);
+    B(0,  6,  0, 1, 51, 1, WOOD);
+    // Iron pole reinforcement rings
+    for (const ry of [12, 24, 38, 48]) B(-1, ry, -1, 1, ry + 1, 1, IRON);
+
+    // 2) Top horizontal yardarm / crossbar (y = 46..47) + bronze finial mount for the copper bell
+    B(-2, 46, -1, wd * 24, 47, 1, WOOD_D);
+    B(wd * 24, 46, -1, wd * 25, 47, 1, IRON);
+
+    // 3) Monumental Yellow Turban yellow flag cloth billowing cleanly along wd * +X (x = 1..25 -> ~2.1m wide, y = 21..45 -> ~2.05m tall!)
+    //    Gentle 3D wind wave in Z + jagged torn & burning outer/lower edge so the flag reads INSTANTLY as a burning torn yellow banner!
+    for (let ix = 1; ix <= 25; ix++) {
+      const u = ix / 25;
+      // Subtle 3D cloth billow curve in Z
+      const zOff = Math.round(Math.sin(u * Math.PI * 1.45) * 1.6);
+      // Jagged torn bottom edge (higher tears near trailing windward end!)
+      const tearWave = ((ix * 7) % 5) - 2;
+      let yMin = 21 + Math.round(u * 5.5) + (ix > 14 ? Math.max(0, tearWave * 2) : 0);
+      // Deep ragged rip notch at ix = 17..20 & shredded trailing streamers at ix = 22..25
+      if (spec.exploding) {
+        if (ix >= 16 && ix <= 19) yMin = 30 + (ix - 16);
+        if (ix >= 22) yMin = (ix % 2 === 0) ? 26 : 36;
       }
-      w.cells.clear();
+      const yMax = 45 - (ix > 21 ? (ix - 21) : 0);
+      if (yMin >= yMax) continue;
+      const gx = wd * ix;
+
+      for (let iy = yMin; iy <= yMax; iy++) {
+        // Check if this voxel is on the torn/burning trailing or bottom edge
+        const isBottomEdge = iy <= yMin + 1;
+        const isTrailingEdge = ix >= 23 || (ix >= 16 && ix <= 19 && iy <= yMin + 2);
+        const isCharEdge = (spec.burning || spec.exploding) && (
+          (isBottomEdge && ix >= 9) ||
+          (isTrailingEdge && iy <= 41) ||
+          (ix >= 14 && iy <= yMin + 2)
+        );
+        if (isCharEdge) {
+          const isHot = ((ix * 13 + iy * 17) % 5) === 0 || iy === yMin;
+          if (isHot && (ix + iy) % 2 === 0) {
+            B(gx, iy, zOff, gx, iy, zOff + 1, iy === yMin ? FLAME : EMBER, 1);
+          } else {
+            B(gx, iy, zOff, gx, iy, zOff + 1, CHAR, 0);
+          }
+          continue;
+        }
+        // Bold black-ink Yellow Turban vertical talisman seal ("黄/雷" bold strokes) in the center of the yellow banner (ix = 7..13, iy = 28..41)
+        const inSeal =
+          (ix >= 9 && ix <= 11 && iy >= 29 && iy <= 41) || // vertical spine
+          (ix >= 7 && ix <= 13 && (iy === 39 || iy === 34 || iy === 30)) || // horizontal bars
+          ((ix === 7 || ix === 13) && iy >= 34 && iy <= 39); // box frame
+        // Top decorative dark charcoal-ink border stripe along yardarm
+        const topTrim = iy === 45 || iy === 44;
+        const col = inSeal ? INK_T : topTrim ? INK_T : ((ix + iy) % 4 === 0 ? YEL_L : (ix % 5 === 0 ? YEL_D : YEL));
+        B(gx, iy, zOff, gx, iy, zOff + 1, col, 0);
+      }
     }
+
+    // 4) Unmistakable flared Cast-Bronze Bell (铜铃) crowning the pole top (y = 51..59 -> 4.34..5.02m)!
+    if (spec.bellOnTop !== false) {
+      // Bronze arched hanger loop at very crown
+      B(-1, 58, -1, 1, 60, 1, BRZ_L, 1);
+      // Flared bronze bell body (stepped bell silhouette: narrow top crown -> wide flared mouth rim!)
+      B(-2, 55, -2, 2, 57, 2, BRZ, 0);
+      B(-3, 52, -3, 3, 54, 3, BRZ_D, 0);
+      // Bright lightning-lit golden-bronze flared lip
+      B(-4, 51, -4, 4, 51, 4, BRZ_L, 1);
+      B(-3, 55, -1, 3, 56, 1, BRZ_L, 1);
+      // Hanging bronze clapper visible under bell mouth
+      B(0, 49, 0, 0, 50, 0, BRZ_L, 1);
+    }
+
+    for (const m of w.build({ glow: 1.35 })) {
+      m.castShadow = true;
+      m.receiveShadow = true;
+      m.userData.noBatch = true;
+      wrap.add(m);
+    }
+    w.cells.clear();
 
     this.group.add(wrap);
     this.extraObjects.push(wrap);
+
+    // World-space positions accounting for yaw/tilt/scale
+    wrap.updateMatrixWorld(true);
+    const bellTopV = wrap.localToWorld(V3(0, 60 * CS, 0));
+    const bellMidV = wrap.localToWorld(V3(0, 54 * CS, 0));
+    const flagMidV = wrap.localToWorld(V3(wd * 12 * CS, 34 * CS, 0));
+    const tearOriginV = wrap.localToWorld(V3(wd * 21 * CS, 31 * CS, 0));
 
     if (spec.burning || spec.exploding) {
       const rng = makeRng(Math.round((spec.x * 73 + spec.z * 31) * 100) + 911);
       const fireBatch = new VoxelBoxBatch(180, {
         name: 'stillFlagFire', emissive: true, shade: false, toneMapped: true, renderOrder: 18,
       });
-      (fireBatch.mesh.material as THREE.MeshBasicMaterial).color.setRGB(1.45, 0.92, 0.42);
-      const debrisBatch = new VoxelBoxBatch(140, {
+      (fireBatch.mesh.material as THREE.MeshBasicMaterial).color.setRGB(1.45, 0.88, 0.36);
+      const debrisBatch = new VoxelBoxBatch(160, {
         name: 'stillFlagDebris', emissive: false, shade: true, toneMapped: true, renderOrder: 16,
       });
 
-      // Crisp voxel flame tongues licking up the banner edges & top bell without hiding the flag silhouette!
-      const flameCount = spec.exploding ? 24 : 16;
+      // Local downwind vector in world space so flames & torn yellow cloth shreds stream OFF the trailing edge (never hiding the flag face!)
+      const windW = wrap.localToWorld(V3(wd * 1, 0, 0)).sub(wrap.localToWorld(V3(0, 0, 0))).normalize();
+      const perpW = V3(-windW.z, 0, windW.x);
+
+      // Crisp flame tongues licking tightly along the torn trailing/bottom edge of the yellow cloth
+      const flameCount = spec.exploding ? 18 : 12;
       for (let i = 0; i < flameCount; i++) {
         const u = i / flameCount;
-        const ang = rng() * Math.PI * 2;
-        const r = (spec.exploding ? 0.25 + rng() * 0.72 : 0.18 + rng() * 0.42) * (0.65 + 0.4 * u);
-        const fy = 1.25 + rng() * (spec.exploding ? 2.15 : 1.55);
-        const sz = (0.04 + rng() * 0.075) * (1.1 - u * 0.35);
+        const along = (0.05 + rng() * 0.72) * sc;
+        const lat = (rng() - 0.5) * 0.30 * sc;
+        const fx = tearOriginV.x + windW.x * along + perpW.x * lat;
+        const fy = tearOriginV.y + (rng() - 0.42) * 1.20 * sc + u * 0.42;
+        const fz = tearOriginV.z + windW.z * along + perpW.z * lat;
+        const sz = (0.028 + rng() * 0.042) * sc;
         const hot = rng();
-        const col = hot < 0.22 ? 0xffe494 : hot < 0.65 ? 0xff7e22 : 0xb82e0e;
-        fireBatch.push(spec.x + Math.cos(ang) * r, fy, spec.z + Math.sin(ang) * r, sz, sz * (1.7 + rng() * 1.6), sz, col);
+        const col = hot < 0.30 ? 0xffe488 : hot < 0.72 ? 0xff8824 : 0xd84c14;
+        fireBatch.push(fx, fy, fz, sz, sz * (1.7 + rng() * 1.5), sz, col);
       }
-      // Flying amber blast embers + charred/yellow cloth shreds & wooden splinters exploding radially from top bell!
+
+      // Torn yellow cloth shreds + charred embers streaming downwind & exploding from top bronze bell!
       if (spec.exploding) {
-        for (let i = 0; i < 48; i++) {
-          const ang = rng() * Math.PI * 2;
-          const dist = 1.15 + rng() * 4.4;
-          const fy = 0.85 + rng() * 3.8;
-          const sz = 0.032 + rng() * 0.068;
-          const isChar = i % 2 === 0;
-          if (isChar) {
-            debrisBatch.push(spec.x + Math.cos(ang) * dist, fy, spec.z + Math.sin(ang) * dist, sz * 1.8, sz * 0.7, sz * 0.9, i % 4 === 0 ? 0x201814 : 0xc49028);
+        for (let i = 0; i < 42; i++) {
+          const isTopBlast = i < 16;
+          let px: number, py: number, pz: number;
+          if (isTopBlast) {
+            const ang = rng() * Math.PI * 2;
+            const dist = (0.55 + rng() * 2.2) * sc;
+            px = bellMidV.x + Math.cos(ang) * dist;
+            py = bellMidV.y + (rng() - 0.35) * 1.6 * sc;
+            pz = bellMidV.z + Math.sin(ang) * dist;
           } else {
-            fireBatch.push(spec.x + Math.cos(ang) * dist, fy, spec.z + Math.sin(ang) * dist, sz * 0.85, sz * 1.15, sz * 0.85, i % 4 === 0 ? 0xd8ecff : 0xff9428);
+            const downwind = (0.35 + rng() * 3.4) * sc;
+            const spread = (rng() - 0.5) * 1.5 * sc;
+            px = tearOriginV.x + windW.x * downwind + perpW.x * spread;
+            py = tearOriginV.y + (rng() - 0.45) * 2.0 * sc;
+            pz = tearOriginV.z + windW.z * downwind + perpW.z * spread;
+          }
+          const sz = (0.026 + rng() * 0.046) * sc;
+          if (i % 3 !== 0) {
+            // Torn yellow banner strip or charred shred
+            const col = i % 3 === 1 ? 0xdca222 : 0x1e1612;
+            debrisBatch.push(px, py, pz, sz * 2.1, sz * 0.55, sz * 0.8, col);
+          } else {
+            fireBatch.push(px, py, pz, sz * 0.75, sz * 1.0, sz * 0.75, i % 6 === 0 ? 0xd8ecff : 0xff9a34);
           }
         }
       }
@@ -804,15 +1359,21 @@ export class TempleStillStage {
       this.group.add(fireBatch.mesh, debrisBatch.mesh);
       this.fxBoxes.push(fireBatch, debrisBatch);
 
+      // Tight local warm key light strictly on the burning yellow flag (short falloff so courtyard floor stays cold blue-gray under lightning!)
       const ltI = spec.fireLightIntensity ?? 12.0;
-      const fireLt = new THREE.PointLight(0xff8e38, ltI * 0.58, 15, 1.45);
-      fireLt.position.set(spec.x, 1.9, spec.z + 1.0);
-      const boltLt = new THREE.PointLight(0xb8d4ff, ltI, 22, 1.35);
-      boltLt.position.set(spec.x, 3.1, spec.z + 1.2);
+      const camSide = wrap.localToWorld(V3(wd * 11 * CS, 34 * CS, 1.5));
+      const fireLt = new THREE.PointLight(0xffa43c, ltI * 0.65, 6.8, 1.85);
+      fireLt.position.set(camSide.x, camSide.y, camSide.z);
+      const boltLt = new THREE.PointLight(0xa4c8ff, ltI * 1.25, 24, 1.35);
+      boltLt.position.set(bellTopV.x, bellTopV.y + 0.6, bellTopV.z + 1.5);
       this.group.add(fireLt, boltLt);
       this.lights.push(fireLt, boltLt);
     }
-    return { top: [spec.x, 2.75, spec.z] };
+    return {
+      top: [+bellTopV.x.toFixed(3), +bellTopV.y.toFixed(3), +bellTopV.z.toFixed(3)],
+      bellMid: [+bellMidV.x.toFixed(3), +bellMidV.y.toFixed(3), +bellMidV.z.toFixed(3)],
+      flagMid: [+flagMidV.x.toFixed(3), +flagMidV.y.toFixed(3), +flagMidV.z.toFixed(3)],
+    };
   }
 
   /** Spawn a real Yellow Turban guard (护法) knocked backward / blown over on the ground (FK only, zero IK). */
@@ -896,14 +1457,15 @@ export class TempleStillStage {
     }
 
     const impact = pts[pts.length - 1];
-    // Creeping ground/surface electric arcs radiating from impact
+    // Creeping ground/surface electric arcs radiating from impact (or custom base origin)
     if ((spec.groundArcs ?? 0) > 0) {
       const rng = makeRng(seed ^ 0x4512);
       const nArcs = spec.groundArcs!;
       const reach = spec.groundArcReach ?? 3.8;
+      const arcOrigin = spec.groundArcFrom ? V3(...spec.groundArcFrom) : impact;
       for (let i = 0; i < nArcs; i++) {
         const baseA = (i / nArcs) * Math.PI * 2 + (rng() - 0.5) * 0.5;
-        let cx = impact.x, cy = impact.y, cz = impact.z;
+        let cx = arcOrigin.x, cy = arcOrigin.y, cz = arcOrigin.z;
         const steps = 4;
         for (let k = 0; k < steps; k++) {
           const stepL = (reach / steps) * (0.7 + rng() * 0.6);
@@ -1080,8 +1642,15 @@ export class TempleStillStage {
     this.hideMinionsLocked = false;
     this.heroLock = null;
     this.bossLock = null;
+    this.bossHalberdLock = null;
     const h = this.host.hero();
     if (h) h.scriptPose = null;
+    const b = this.host.boss();
+    if (b?.a.bones.weapon) b.a.bones.weapon.scale.setScalar(1);
+    for (const o of this.bossHalberdOverlays) o.parent?.remove(o);
+    this.bossHalberdOverlays.length = 0;
+    for (const o of this.heroBlindfoldOverlays) o.parent?.remove(o);
+    this.heroBlindfoldOverlays.length = 0;
 
     this.boltSegs.length = 0;
     this.rainStreaks.length = 0;
