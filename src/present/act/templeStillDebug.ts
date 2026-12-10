@@ -239,7 +239,7 @@ const BOSS_SUMMON_TRACK: CineTrack = {
         rot: {
           hips: [-0.05, 0.08, 0], spine: [-0.14, 0.06, 0], chest: [-0.10, 0.04, 0], head: [-0.20, -0.04, 0],
           legL: [-0.20, 0, 0.15], shinL: [0.24, 0, 0], legR: [0.16, 0, -0.15], shinR: [0.18, 0, 0],
-          armR: [-2.68, 0.06, -0.24], foreR: [-0.18, 0, 0],
+          armR: [-2.58, 0.04, -0.08], foreR: [-0.16, 0, 0],
           armL: [-0.52, 0.16, 0.42], foreL: [-0.46, 0, 0],
         },
       },
@@ -698,17 +698,20 @@ export class TempleStillStage {
         g.add(m);
       };
       // Heavy ribbed bronze socket collar (local weapon coords: pivot is at (-21, 21, 1) -> shaft along +Z from -18..+43)
-      addPart(-0.5, 0.0, 41.5, 4.4, 4.4, 7.0, bronzeMat);
-      // Tall sharp copper-bronze spear tip (z = 45..62, bold 2-cell thick silhouette!)
-      addPart(-0.5, 0.0, 50.0, 2.2, 4.6, 10.5, bronzeMat);
-      addPart(-0.5, 0.0, 58.0, 1.8, 3.0, 7.5, edgeMat);
-      addPart(-0.5, 0.0, 62.5, 1.4, 1.8, 3.2, edgeMat);
-      // Iconic sweeping side 戈 crescent blade sticking out to -X (x = -16..-2, z = 41..51) with upturned hook tip!
-      addPart(-7.5, 0.0, 42.5, 11.5, 2.2, 5.2, bronzeMat);
-      addPart(-13.2, 0.0, 45.5, 3.8, 2.0, 7.5, edgeMat);
-      addPart(-14.6, 0.0, 49.5, 2.6, 1.8, 4.0, edgeMat);
+      addPart(-0.5, 0.0, 41.5, 4.6, 4.6, 7.5, bronzeMat);
+      // Tall sharp copper-bronze spear tip (z = 45..66, bold iconic silhouette!)
+      addPart(-0.5, 0.0, 51.0, 2.4, 4.8, 12.0, bronzeMat);
+      addPart(-0.5, 0.0, 60.0, 2.0, 3.2, 8.5, edgeMat);
+      addPart(-0.5, 0.0, 65.5, 1.5, 1.8, 4.0, edgeMat);
+      // Iconic sweeping side 戈 crescent blade sticking boldly out to -X (x = -20..-2, z = 40..54) with sharp upturned moon-hook!
+      addPart(-8.5, 0.0, 42.5, 14.0, 2.4, 5.4, bronzeMat);
+      addPart(-15.8, 0.0, 46.5, 4.2, 2.2, 8.8, edgeMat);
+      addPart(-17.8, 0.0, 51.8, 2.8, 2.0, 5.4, edgeMat);
+      // Lower curved beard/hook of the crescent blade
+      addPart(-13.5, 0.0, 38.8, 3.6, 2.0, 4.2, bronzeMat);
       // Counter-prong / rear hook on +X side so the halberd head forms an unmistakable asymmetrical 戟 silhouette!
-      addPart(4.5, 0.0, 42.0, 5.5, 2.0, 3.6, bronzeMat);
+      addPart(5.2, 0.0, 42.2, 6.8, 2.2, 3.8, bronzeMat);
+      addPart(8.2, 0.0, 44.5, 2.6, 2.0, 3.2, edgeMat);
       b.a.bones.weapon.add(g);
       this.bossHalberdOverlays.push(g);
       b.a.root.updateMatrixWorld(true);
@@ -724,7 +727,7 @@ export class TempleStillStage {
     const wb = b.a.bones.weapon;
     const s = b.a.cx;
     const toArr = (v: THREE.Vector3): [number, number, number] => [+v.x.toFixed(3), +v.y.toFixed(3), +v.z.toFixed(3)];
-    const tip = wb.localToWorld(V3(-0.5 * s, 0, 62 * s));
+    const tip = wb.localToWorld(V3(-0.5 * s, 0, 66 * s));
     const socket = wb.localToWorld(V3(-0.5 * s, 0, 42 * s));
     const hand = wb.localToWorld(V3(-0.5 * s, 0, 2 * s));
     const butt = wb.localToWorld(V3(-0.5 * s, 0, -18 * s));
@@ -810,7 +813,7 @@ export class TempleStillStage {
     return true;
   }
 
-  /** Hide Phase-2 rectangular cliff altar & lower chase zones so custom sculpted rock cliff & clean sky take over without outline bleed! */
+  /** Hide Phase-2 rectangular cliff altar & ALL lower temple stage geometry so custom sculpted rock cliff & clean sky take over without outline/block bleed! */
   hidePhase2Altar(hidden = true) {
     const names = new Set([
       'templeZone4ClifftopAltar',
@@ -824,7 +827,20 @@ export class TempleStillStage {
       'templeVistaFar',
       'templeRockPillar',
       'templeThunderclouds',
+      'templeSetpiece',
     ]);
+    const root = this.host.stageRoot();
+    if (root) {
+      for (const ch of root.children) {
+        if (ch === this.group || (ch as THREE.Light).isLight) continue;
+        if (hidden && ch.visible) {
+          ch.visible = false;
+          this.savedHidden.push(ch);
+        } else if (!hidden) {
+          ch.visible = true;
+        }
+      }
+    }
     worldScene.traverse(o => {
       if (o === this.group) return;
       if (names.has(o.name)) {
@@ -861,16 +877,16 @@ export class TempleStillStage {
     const ROCK_LIT  = 0x384354;
     const ROCK_DEEP = 0x10141c;
 
-    // 1) Stepped jagged cliff rim crest along X: flat enough around actor footing (y=0), ragged rocky notches & crags along outer flanks & front drop!
+    // 1) Stepped jagged mountain peak cliff (ZERO flat rectangular box!):
+    //    - In `wetFloor` mode (Shot D close-up), provide a dark rain-slick flat stone floor deck.
+    //    - In crag-silhouette mode (Shot C wide epic shot), sculpt a true uneven rocky summit with stepped crags, notches, boulders & deep dark mountain core!
     const xStart = G(cx - hw);
     const xEnd   = G(cx + hw);
     const zFront = G(cz + 2.4);
     const zBack  = G(cz - depthBack);
 
-    // Core dark basalt footing shelf behind the ragged front face (stays recessed below y = 0 so actors stand flush!)
-    B(xStart + 6, -5, zBack, xEnd - 6, -1, zFront - 4, ROCK_DARK);
     if (spec.wetFloor) {
-      // Subtle dark rain-slick stone pavers on top of the footing deck (dark slate-blue, zero bright beige tiles!)
+      B(xStart + 6, -5, zBack, xEnd - 6, -1, zFront - 4, ROCK_DARK);
       for (let gx = xStart + 6; gx <= xEnd - 8; gx += 6) {
         for (let gz = zBack; gz <= zFront - 6; gz += 6) {
           const alt = ((gx * 7 + gz * 13) & 3);
@@ -878,78 +894,87 @@ export class TempleStillStage {
           B(gx, -1, gz, Math.min(xEnd - 6, gx + 5), -1, Math.min(zFront - 4, gz + 5), col);
         }
       }
-    }
+    } else {
+      // Deep solid dark mountain core ONLY below y = -6 so notches & rock clefts in y = -5..+3 read as REAL open mountain silhouettes (zero flat straight top edge, zero bottom hole!)
+      B(xStart + 10, -24, zBack + 4, xEnd - 10, -6, zFront - 2, ROCK_DEEP);
+      // Compact hidden rock ledges strictly under Hero (-5.4), Boss (+2.4), and Que (+5.8) so their feet stand cleanly at y = 0
+      const footPads: Array<[number, number]> = [[-5.4, 1.5], [2.4, 1.5]];
+      if (spec.quePos) footPads.push([spec.quePos[0], 1.8]);
+      for (const [fx, r] of footPads) {
+        const ax = G(fx - r), bx = G(fx + r);
+        B(ax, -16, G(-2.0), bx, -1, G(1.4), ROCK_DARK);
+        B(ax + 1, -1, G(-1.5), bx - 1, -1, G(1.0), ROCK_MID);
+      }
 
-    // Irregular front cliff edge: staggered rocky buttresses, deep vertical notches, overhanging stone ledges, and ragged hanging crag teeth!
-    let gx = xStart;
-    while (gx < xEnd) {
-      const segW = 4 + Math.floor(rng() * 7);
-      const gx1 = Math.min(xEnd, gx + segW);
-      const xm = ((gx + gx1) * 0.5) * CS;
-      const nearCenter = Math.abs(xm - cx) < 7.8;
-      // Front edge Z meanders jaggedly forward/back like sheared mountain rock!
-      const zJut = Math.round((rng() - 0.42) * 8);
-      const zf = zFront + zJut;
-      // Top rim has real rocky relief: outer flanks step up/down into crags & notches; center has subtle stone steps keeping feet grounded
-      const isOuter = Math.abs(xm - cx) > 8.6;
-      const topY = isOuter
-        ? Math.round((rng() - 0.52) * 5)
-        : (nearCenter ? -1 : Math.round((rng() - 0.65) * 2));
-      // Hanging crag depth varies wildly (1.2m to 4.4m) so bottom edge is NEVER a straight horizontal line!
-      const dropCells = 6 + Math.floor(rng() * 14);
-      const colMain = rng() < 0.45 ? ROCK_MID : ROCK_DARK;
-      const colTop = rng() < 0.5 ? ROCK_LIT : ROCK_MID;
-      // Upper rocky ledge
-      B(gx, topY - Math.min(5, dropCells), zf - 9, gx1, topY - 1, zf, colMain);
-      B(gx, topY, zf - 7, gx1, topY, zf - 1, colTop);
-      // Lower tapered hanging crag stone teeth jutting down into the cloud sea
-      if (dropCells > 6) {
-        const subIn = 1 + Math.floor(rng() * 2);
-        const sx0 = gx + subIn, sx1 = Math.max(sx0 + 1, gx1 - subIn);
-        B(sx0, topY - dropCells, zf - 6, sx1, topY - 4, zf - 1, ROCK_DEEP);
-        // Secondary jutting rock rib on ~55% of segments
-        if (rng() < 0.55) {
-          const rx = Math.round((sx0 + sx1) * 0.5);
-          const rDrop = dropCells + 3 + Math.floor(rng() * 6);
-          B(rx - 1, topY - rDrop, zf - 4, rx + 2, topY - 3, zf + 1, ROCK_DARK);
+      // Sculpted asymmetric mountain ridge profile across the entire summit (explicit jagged crags, rocky notches, boulders & hanging basalt strata!)
+      // Format: [x0m, x1m, topYCells, botYCells, zFrontOffCells, col]
+      const crags: Array<[number, number, number, number, number, number]> = [
+        // Far left jagged precipice dropping steeply into the rolling cloud sea
+        [-12.2, -10.2, -8, -22, -2, ROCK_DEEP],
+        [-10.6,  -8.4, -3, -20,  1, ROCK_DARK],
+        [ -8.8,  -7.0,  2, -18,  3, ROCK_MID],  // jagged crag boulder left of Hero
+        [ -7.4,  -6.4, -1, -16,  0, ROCK_DARK],
+        // Hero's rock ledge (-6.4..-4.2) with uneven craggy drop in front
+        [ -6.4,  -4.2, -1, -18,  2, ROCK_DARK],
+        [ -5.8,  -4.6, -2, -22,  4, ROCK_DEEP], // hanging basalt buttress below Hero
+        // Rugged notched center chasm & rocky boulders between Hero & Boss (breaks any flat box line!)
+        [ -4.2,  -2.8, -4, -19,  0, ROCK_DARK], // deep V-notch!
+        [ -3.0,  -1.4, -2, -21,  3, ROCK_MID],  // stepped crag shoulder
+        [ -1.6,  -0.3, -5, -18, -1, ROCK_DEEP], // second deep cleft notch!
+        [ -0.5,   0.9,  1, -22,  4, ROCK_MID],  // jutting weathered center boulder!
+        [  0.7,   1.6, -3, -19,  1, ROCK_DARK], // notch before Boss
+        // Boss's rock ledge (1.4..3.8)
+        [  1.4,   3.8, -1, -20,  2, ROCK_DARK],
+        [  2.0,   3.4, -2, -23,  4, ROCK_MID],  // overhanging cliff rib below Boss
+        // Rugged rocky step up to Que pillar (3.8..7.2)
+        [  3.8,   4.8, -3, -19,  0, ROCK_DARK], // rocky cleft between Boss and Que
+        [  4.6,   7.3, -1, -22,  3, ROCK_MID],  // stout rocky promontory supporting the Que pillar
+        [  5.2,   6.8, -3, -24,  5, ROCK_DARK], // massive jutting cliff face under Que
+        // Far right jagged precipice stepping steeply down into the cloud sea
+        [  7.2,   8.8,  2, -19,  2, ROCK_LIT],  // sharp outer crag tooth right of Que!
+        [  8.6,  10.4, -3, -21,  0, ROCK_DARK],
+        [ 10.2,  12.0, -7, -22, -2, ROCK_DEEP],
+      ];
+      for (const [axm, bxm, topY, botY, zOff, col] of crags) {
+        const ax = G(cx + axm), bx = G(cx + bxm);
+        const zf = zFront + zOff;
+        B(ax, botY, zf - 10, bx, topY - 1, zf, col);
+        B(ax, topY, zf - 8, bx, topY, zf - 1, col === ROCK_DEEP ? ROCK_DARK : ROCK_LIT);
+        // Subtle dark fissure crease on the right flank of major crags for carved stone relief
+        if (bx - ax >= 6) {
+          B(ax + 2, botY + 2, zf, bx - 2, topY - 2, zf + 1, col === ROCK_MID ? ROCK_DARK : ROCK_DEEP);
         }
       }
-      // Occasional jagged notch gap between rock piers (only outside actor positions!)
-      const gap = isOuter && rng() < 0.40 ? (1 + Math.floor(rng() * 3)) : 0;
-      gx = gx1 + gap;
+      // A few loose weathered mountain rock slabs scattered organically on the ridge
+      B(G(-8.3), 2, zFront - 3, G(-7.5), 4, zFront + 1, ROCK_LIT);
+      B(G(-0.2), 1, zFront - 2, G(0.5),  2, zFront + 2, ROCK_LIT);
+      B(G( 7.6), 2, zFront - 3, G(8.4),  4, zFront + 1, ROCK_MID);
     }
-
-    // Sculpted flanking rock boulders at far left & far right edges so cliff silhouette tapers organically into clouds!
-    for (const side of [-1, 1] as const) {
-      const bx = G(cx + side * (hw - 2.0));
-      B(bx - 5, -14, zFront - 8, bx + 5, 1, zFront - 1, ROCK_DARK);
-      B(bx - 3, 1, zFront - 7, bx + 2, 3, zFront - 3, ROCK_MID);
-      B(bx + side * 4, -18, zFront - 6, bx + side * 9, -2, zFront - 2, ROCK_DEEP);
-    }
+    void rng;
 
     // Optional authentic Han Carved Stone Que Pillar (汉阙) with copper-bronze roof finial (铜顶)!
     let queTop: [number, number, number] | null = null;
     const stampQue = (qx: number, qz: number, broken: boolean) => {
       const X = G(qx), Z = G(qz);
-      const h = broken ? 14 : 22;
+      const h = broken ? 12 : 16;
       // Stepped stone plinth
       B(X - 4, -1, Z - 4, X + 4, 1, Z + 4, ROCK_MID);
       B(X - 3, 2, Z - 3, X + 3, 3, Z + 3, ROCK_LIT);
       // Carved stone shaft with recessed vertical inscription panel
-      B(X - 3, 4, Z - 3, X + 3, h, Z + 3, 0x3b4454);
-      B(X - 2, 6, Z + 3, X + 2, h - 3, Z + 3, 0x252c38);
+      B(X - 2, 4, Z - 2, X + 2, h, Z + 2, 0x3b4454);
+      B(X - 1, 6, Z + 2, X + 1, h - 2, Z + 2, 0x252c38);
       if (!broken) {
         // Bracketed Han double-eave stone cap (阙顶)
-        B(X - 5, h + 1, Z - 5, X + 5, h + 2, Z + 5, 0x485468);
-        B(X - 6, h + 3, Z - 6, X + 6, h + 4, Z + 6, 0x323b4a);
-        B(X - 4, h + 5, Z - 4, X + 4, h + 6, Z + 4, 0x465266);
+        B(X - 4, h + 1, Z - 4, X + 4, h + 2, Z + 4, 0x485468);
+        B(X - 5, h + 3, Z - 5, X + 5, h + 4, Z + 5, 0x323b4a);
+        B(X - 3, h + 5, Z - 3, X + 3, h + 6, Z + 3, 0x465266);
         // Prominent Copper-Bronze Finial Spire (铜顶) catching the thunderbolt!
         B(X - 2, h + 7, Z - 2, X + 2, h + 8, Z + 2, 0xc89a42, 1);
-        B(X - 1, h + 9, Z - 1, X + 1, h + 12, Z + 1, 0xe8c468, 1);
-        B(X,     h + 13, Z,    X,     h + 14, Z,     0xfff2cc, 1);
-        queTop = [qx, (h + 14) * CS, qz];
+        B(X - 1, h + 9, Z - 1, X + 1, h + 11, Z + 1, 0xe8c468, 1);
+        B(X,     h + 12, Z,    X,     h + 13, Z,     0xfff2cc, 1);
+        queTop = [qx, (h + 13) * CS, qz];
       } else {
-        B(X - 3, h + 1, Z - 2, X + 1, h + 3, Z + 2, 0x28303d);
+        B(X - 2, h + 1, Z - 2, X + 1, h + 3, Z + 2, 0x28303d);
       }
     };
     if (spec.quePos) stampQue(spec.quePos[0], spec.quePos[1], false);
@@ -1003,7 +1028,8 @@ export class TempleStillStage {
         const spr = new THREE.Sprite(mat);
         spr.position.set(px, py, pz);
         spr.scale.set(16.0 + rng() * 18.0, 5.2 + rng() * 5.8, 1);
-        spr.renderOrder = 12;
+        spr.renderOrder = 21;
+        registerPostDofLayer(spr);
         this.group.add(spr);
         this.sprites.push(spr);
       }
@@ -1040,7 +1066,8 @@ export class TempleStillStage {
         const spr = new THREE.Sprite(mat);
         spr.position.set(px, py, pz);
         spr.scale.set(11.0 + rng() * 14.0, 3.2 + rng() * 3.8, 1);
-        spr.renderOrder = 18;
+        spr.renderOrder = 22;
+        registerPostDofLayer(spr);
         this.group.add(spr);
         this.sprites.push(spr);
       }
