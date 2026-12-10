@@ -77,11 +77,11 @@ const CUT_SWIPE_AT_T = 5.20;   // ~2.0s after falling: show upward swipe "抱起
 const WALK_A_DUR = 2.50;
 
 // Branch B ("不斩") local timings (branchT from 0):
-const SPARE_HAND_START_T = 0.15;
+const SPARE_HAND_START_T = 0.10;
 const SPARE_HAND_END_T = 1.35;
 const SPARE_DROP_START_T = 1.45;
-const SPARE_DROP_LAND_T = 1.85;
-const SPARE_TOTAL_DUR = 3.10;
+const SPARE_DROP_LAND_T = 1.90;
+const SPARE_TOTAL_DUR = 3.40;
 
 // Phase-3 combat cel start -> 26a dark silhouette cel target
 const P3_CEL_START_TINT: readonly [number, number, number] = [0.52, 0.56, 0.64];
@@ -150,6 +150,48 @@ const HERO_RELAXED_STAND_TRACK: CineTrack = {
           armL: [0.06, 0.08, 0.12], foreL: [-0.24, 0, 0],
         },
         bladeAim: [-0.28, 2.38, -1.18],
+      },
+    },
+  ],
+};
+
+/** Liu Bai: Spare branch ("不斩") — smoothly unclenches and lowers right hand off the hilt down to her side while straightening out of crouch (ZERO Arm IK!). */
+const HERO_SPARE_LOWER_HAND_TRACK: CineTrack = {
+  keys: [
+    {
+      t: 0.0,
+      pose: {
+        ground: { hipDrop: 0.11, hipZ: 0.03, footLZ: 0.27, footRZ: -0.25, toeR: 0.10, splayL: 0.12, splayR: -0.12 },
+        rot: {
+          hips: [0.07, -0.07, 0], spine: [0.12, 0.09, 0], chest: [0.08, 0.05, 0], head: [-0.04, -0.07, 0],
+          armR: [0.18, 0.31, -0.12], foreR: [-1.00, 0, 0],
+          armL: [-0.06, 0.22, 0.12], foreL: [-0.63, 0, 0],
+        },
+        bladeAim: [-0.28, 2.42, -1.22],
+      },
+    },
+    {
+      t: 0.45,
+      pose: {
+        ground: { hipDrop: 0.08, hipZ: 0.02, footLZ: 0.22, footRZ: -0.22, splayL: 0.11, splayR: -0.11 },
+        rot: {
+          hips: [0.05, -0.05, 0], spine: [0.07, 0.06, 0], chest: [0.05, 0.03, 0], head: [-0.02, -0.05, 0],
+          armR: [0.12, 0.08, -0.22], foreR: [-0.52, 0, 0],
+          armL: [0.02, 0.14, 0.14], foreL: [-0.40, 0, 0],
+        },
+        bladeAim: [-0.28, 2.38, -1.18],
+      },
+    },
+    {
+      t: 1.0,
+      pose: {
+        ground: { hipDrop: 0.04, hipZ: 0.0, footLZ: 0.16, footRZ: -0.16, splayL: 0.09, splayR: -0.09 },
+        rot: {
+          hips: [0.02, -0.03, 0], spine: [0.03, 0.02, 0], chest: [0.02, 0.01, 0], head: [0.0, -0.02, 0],
+          armR: [0.06, -0.14, -0.26], foreR: [-0.14, 0, 0],
+          armL: [0.06, 0.06, 0.16], foreL: [-0.18, 0, 0],
+        },
+        bladeAim: [-0.28, 2.36, -1.16],
       },
     },
   ],
@@ -681,6 +723,7 @@ export class CxHallV3Runner {
   private walkACueFired = false;
   get inFogRise(): boolean { return this.active && this.branch === 'standoff' && (this.freezeT ?? this.shiftT) < T_VAST_IN; }
   private lastOutcome: CxFinaleOutcome | null = null;
+  get outcome(): CxFinaleOutcome | null { return this.lastOutcome; }
   private minNonFlashTorsoDist = 99;
   private closeFrames = 0;
   private flashFrames = 0;
@@ -889,13 +932,53 @@ export class CxHallV3Runner {
     this.fxGroup.add(lb);
     this.looseRackBlade = lb;
 
-    // 10th: Dropped Wen Clan blade for Spare branch ("不斩" — slips from Cui Xuan's hand onto floorboards with a softer "叮"!)
-    const sb = lb.clone();
-    sb.name = 'cxV3SpareDroppedBlade';
+    // 10th: Dropped Wen Clan blade for Spare branch ("不斩" — bold unmistakable voxel Han ring-pommel blade with gleaming steel edge, gilded guard/ring & crimson tassel!)
+    const sb = this.buildWenFloorBlade('cxV3SpareDroppedBlade');
     sb.visible = false;
-    sb.userData.noBatch = true;
     this.fxGroup.add(sb);
     this.spareDroppedBlade = sb;
+  }
+
+  /** Build an unmistakable crisp voxel Wen-family Han ring-pommel blade (local -X = tip, +X = ring-pommel, +Y = flat face up when lying flat on floorboards). */
+  private buildWenFloorBlade(name: string): THREE.Group {
+    const g = new THREE.Group();
+    g.name = name;
+    const spineMat = new THREE.MeshLambertMaterial({ color: 0xb6c6d8, emissive: 0x1a2230, emissiveIntensity: 0.6 });
+    const edgeMat = new THREE.MeshLambertMaterial({ color: 0xf2f8ff, emissive: 0x3a4c62, emissiveIntensity: 0.75 });
+    const hiltMat = new THREE.MeshLambertMaterial({ color: 0x2a1d18 });
+    const goldMat = new THREE.MeshLambertMaterial({ color: 0xe6b848, emissive: 0x322208, emissiveIntensity: 0.5 });
+    const tasselMat = new THREE.MeshLambertMaterial({ color: 0xd82824, emissive: 0x340808, emissiveIntensity: 0.45 });
+
+    // Broad crisp steel blade body (~1.38m overall length)
+    const spine = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.055, 0.105), spineMat);
+    spine.position.set(-0.20, 0, -0.02);
+    const edge = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.042, 0.055), edgeMat);
+    edge.position.set(-0.21, 0.004, 0.052);
+    const tip = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.044, 0.088), edgeMat);
+    tip.position.set(-0.88, 0.002, 0.014);
+    const guard = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.088, 0.26), goldMat);
+    guard.position.set(0.41, 0, 0);
+    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.062, 0.082), hiltMat);
+    grip.position.set(0.59, 0, 0);
+    // Hollow square Han ring-pommel (4 straight voxel bars)
+    const rN = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.052, 0.032), goldMat);
+    rN.position.set(0.81, 0, -0.055);
+    const rS = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.052, 0.032), goldMat);
+    rS.position.set(0.81, 0, 0.055);
+    const rE = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.052, 0.14), goldMat);
+    rE.position.set(0.87, 0, 0);
+    const rW = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.052, 0.14), goldMat);
+    rW.position.set(0.75, 0, 0);
+    // Crimson silk tassel trailing cleanly beside the pommel
+    const tasA = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.036, 0.065), tasselMat);
+    tasA.position.set(0.96, -0.005, 0.055);
+    tasA.rotation.y = -0.32;
+    const tasB = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.032, 0.055), tasselMat);
+    tasB.position.set(1.10, -0.006, 0.125);
+    tasB.rotation.y = -0.52;
+    g.add(spine, edge, tip, guard, grip, rN, rS, rE, rW, tasA, tasB);
+    g.userData.noBatch = true;
+    return g;
   }
 
   private buildCrossSlashAndSnow() {
@@ -1771,7 +1854,11 @@ export class CxHallV3Runner {
     if (!this.spareBladeDingFired && this.branchT >= SPARE_DROP_LAND_T) {
       this.spareBladeDingFired = true;
       cue('bladeRing', 0.48); // softer "叮" than the earlier falling rack blade!
-      fxSparks(V3(this.standoffBoss.x - 0.55, 0.10, this.standoffBoss.z + 0.35), 0xdceeff, 6, 2.2, { life: 0.28 });
+      const landPt = this.standoffBoss.clone()
+        .addScaledVector(this.axisDir, -1.05)
+        .addScaledVector(this.camSouthDir, 0.42)
+        .setY(0.10);
+      fxSparks(landPt, 0xe8f4ff, 10, 2.8, { life: 0.34 });
     }
     this.applyVisualsAt(this.shiftT, rdt, false);
     if (this.branchT >= SPARE_TOTAL_DUR) {
@@ -1881,13 +1968,20 @@ export class CxHallV3Runner {
       }
     }
 
-    // 3d) Spare branch ("不斩") dropped Wen Clan blade slipping from Cui Xuan's right hand onto floorboards!
+    // 3d) Spare branch ("不斩") dropped Wen Clan blade slipping from Cui Xuan's right hand onto open moonlight floorboards!
     if (this.spareDroppedBlade) {
       const showSpare = this.branch === 'spare' && this.branchT >= SPARE_DROP_START_T;
       this.spareDroppedBlade.visible = showSpare;
       if (showSpare) {
-        const dropStart = V3(this.standoffBoss.x - 0.45, 0.92, this.standoffBoss.z + 0.28);
-        const dropEnd = V3(this.standoffBoss.x - 0.62, 0.08, this.standoffBoss.z + 0.42);
+        const dropStart = this.standoffBoss.clone()
+          .addScaledVector(this.axisDir, -0.52)
+          .addScaledVector(this.camSouthDir, 0.24)
+          .setY(0.96);
+        const dropEnd = this.standoffBoss.clone()
+          .addScaledVector(this.axisDir, -1.05)
+          .addScaledVector(this.camSouthDir, 0.42)
+          .setY(0.055);
+        const baseYaw = Math.atan2(-this.axisDir.z, this.axisDir.x) + 0.28;
         if (this.branchT < SPARE_DROP_LAND_T) {
           const u = clamp01((this.branchT - SPARE_DROP_START_T) / (SPARE_DROP_LAND_T - SPARE_DROP_START_T));
           this.spareDroppedBlade.position.set(
@@ -1895,13 +1989,17 @@ export class CxHallV3Runner {
             lerp(dropStart.y, dropEnd.y, u * u),
             lerp(dropStart.z, dropEnd.z, u),
           );
-          this.spareDroppedBlade.rotation.set(lerp(0.2, Math.PI * 0.5 - 0.04, u), 0.42, lerp(-0.5, 0.12, u));
+          this.spareDroppedBlade.rotation.set(lerp(0.55, 0.0, u), baseYaw, lerp(-0.85, 0.0, u));
         } else {
-          const bt = Math.min(0.20, this.branchT - SPARE_DROP_LAND_T);
-          const bu = bt / 0.20;
-          const hop = Math.sin(bu * Math.PI) * 0.06 * (1 - bu);
-          this.spareDroppedBlade.position.set(dropEnd.x - 0.05 * bu, 0.075 + hop, dropEnd.z + 0.04 * bu);
-          this.spareDroppedBlade.rotation.set(Math.PI * 0.5 - 0.04, 0.48, 0.06 * (1 - bu));
+          const bt = Math.min(0.24, this.branchT - SPARE_DROP_LAND_T);
+          const bu = bt / 0.24;
+          const hop = Math.sin(bu * Math.PI) * 0.09 * (1 - bu);
+          this.spareDroppedBlade.position.set(
+            dropEnd.x - this.axisDir.x * 0.10 * bu,
+            dropEnd.y + hop,
+            dropEnd.z - this.axisDir.z * 0.10 * bu,
+          );
+          this.spareDroppedBlade.rotation.set(0.03 * Math.sin(bu * Math.PI), baseYaw + 0.06 * bu, 0.06 * (1 - bu));
         }
       }
     }
@@ -2097,6 +2195,11 @@ export class CxHallV3Runner {
         clipId = 'cx_walk_a';
         blendDur = 0.14;
         sampleCineTrack(ha, HERO_WALK_SNOW_TRACK, (this.branchT * 1.15) % 1.0, this.heroWork);
+      } else if (this.branch === 'spare') {
+        clipId = 'cx_spare_lower';
+        blendDur = 0.12;
+        const dropU = clamp01((this.branchT - SPARE_HAND_START_T) / Math.max(0.1, SPARE_HAND_END_T - SPARE_HAND_START_T));
+        sampleCineTrack(ha, HERO_SPARE_LOWER_HAND_TRACK, smooth(dropU), this.heroWork);
       } else {
         // Blend smoothly between Relaxed (hand off hilt) and 藏锋 (hand on hilt) based on heroHandOnHiltK!
         const holdU = clamp01((t - T_QTE_PREP) / (T_QTE_RELEASE - T_QTE_PREP));
@@ -2261,11 +2364,12 @@ export class CxHallV3Runner {
     }
 
     if (this.branch === 'spare') {
-      // Calm pair framing of both standing figures as Liu Bai drops her hand & Wen's blade falls to the floor
+      // Wide low pair framing with generous margins so Liu Bai's hand lowering off the hilt, Cui Xuan's dropped Wen blade & both standing silhouettes read cleanly!
+      const spareDist = 9.45;
       return {
-        base: V3(mx0 - MOON_DIR_X * PAIR_DIST_END, 0.32, mz0 - MOON_DIR_Z * PAIR_DIST_END),
-        look: V3(mx0 + MOON_DIR_X * 5.0, 2.2, mz0 + MOON_DIR_Z * 5.0),
-        fov: 50,
+        base: V3(mx0 - MOON_DIR_X * spareDist, 0.42, mz0 - MOON_DIR_Z * spareDist),
+        look: V3(mx0 + MOON_DIR_X * 5.0, 2.02, mz0 + MOON_DIR_Z * 5.0),
+        fov: 52,
       };
     }
 

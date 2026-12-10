@@ -2186,8 +2186,28 @@ export class CxHallSetpiece {
       this.v3.update(dt, qteSnap);
       this.syncCeilingVisibility();
       const inFlash = this.v3.active && this.v3.branch === 'cut' && this.v3.branchT < 0.10;
-      this.snow.points.visible = this.v3.active && !inFlash;
+      this.snow.points.visible = (this.v3.active || this.v3.outcome === 'b') && !inFlash;
     }
+  }
+
+  /** Keep gentle snowfall drifting across the breached hall during Ending B's dialogue & walk-out (never alters mood/cel!). */
+  tickEndingSnow(dt: number) {
+    this.snow.points.visible = true;
+    this.animT += dt;
+    const pos = this.snow.pos, spd = this.snow.speeds, L = this.L;
+    const snowLimitZ = L.southZ + 2.0;
+    for (let i = 0; i < this.snow.count; i++) {
+      const o = i * 3;
+      pos[o + 0] += (spd[o + 0] + Math.sin(this.animT * 1.4 + i) * 0.35) * dt;
+      pos[o + 1] += spd[o + 1] * dt;
+      pos[o + 2] += spd[o + 2] * dt;
+      if (pos[o + 1] < 0.08 || pos[o + 2] > snowLimitZ || pos[o + 0] > L.eastWallX + 1.0) {
+        pos[o + 0] = L.cx - 17.0 + Math.random() * 32.0;
+        pos[o + 1] = 5.5 + Math.random() * 3.6;
+        pos[o + 2] = L.northWallZ - 3.2 + Math.random() * 22.0;
+      }
+    }
+    (this.snow.points.geometry.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
   }
 
   /** Compute blended camera framing during intro reveal or Phase-2 blade-drop & breach collapse; returns null in normal combat. */

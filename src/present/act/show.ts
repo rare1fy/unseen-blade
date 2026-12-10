@@ -15377,6 +15377,14 @@ export class ActShow {
         const idx = this.foes.indexOf(this.cxFinaleBoss);
         if (idx >= 0) this.foes.splice(idx, 1);
         this.cxFinaleBoss = null;
+        this.endCui.dead = false;
+        this.endCui.act = null;
+        this.endCui.setRunning(false);
+        this.endCui.body.position.set(0, 0, 0);
+        this.endCui.body.rotation.set(0, 0, 0);
+        this.endCui.off.set(0, 0, 0);
+        if (this.endCui.bones.fan) this.endCui.bones.fan.visible = false;
+        if (this.endCui.bones.blade) this.endCui.bones.blade.visible = false;
       }
       await this.ending('b', { skipIntroCut: true, cuiStanding: true });
       return;
@@ -15452,13 +15460,48 @@ export class ActShow {
     } else if (id === 'b') {
       // Ending B (act-255 de-narrated): interactive 「归鞘放刀」 swipe lays down 4 Wen-family blades → spoken exchange → UI-free firelight corridor glance → walk out into snow!
       const cuiStanding = !!opts?.cuiStanding;
+      // Live standoff geometry for Finale-to-Ending-B (computed strictly from actual hero & Cui Xuan positions!)
+      const bHp = this.hero.pos.clone().setY(0);
+      const bCp = this.endCui ? this.endCui.home.clone().setY(0) : bHp.clone().add(V3(8.0, 0, -2.0));
+      const bMid = bHp.clone().add(bCp).multiplyScalar(0.5);
+      const bAxis = bCp.clone().sub(bHp).setY(0);
+      if (bAxis.lengthSq() < 1e-4) bAxis.set(1, 0, 0);
+      bAxis.normalize();
+      const bSouth = V3(-bAxis.z, 0, bAxis.x).normalize();
+      if (bSouth.z < 0) bSouth.negate();
+      // Match Finale's unobstructed south-central corridor vector so zero pillars/walls clip the camera!
+      const bMoonX = 0.215, bMoonZ = -0.95;
+
       if (cuiStanding && this.endCui) {
-        const cp = this.endCui.home;
+        const yawH = Math.atan2(bCp.x - bHp.x, bCp.z - bHp.z);
+        const yawC = Math.atan2(bHp.x - bCp.x, bHp.z - bCp.z);
+        this.hero.pos.copy(bHp);
+        this.hero.a.home.copy(bHp);
+        this.hero.a.root.position.copy(bHp);
+        this.hero.a.yaw = yawH;
+        this.hero.a.root.rotation.y = yawH;
+        motionOf(this.hero.a).run = 0;
+
+        this.endCui.home.copy(bCp);
+        this.endCui.root.position.copy(bCp);
+        this.endCui.yaw = yawC;
+        this.endCui.root.rotation.y = yawC;
+        if (this.endCui.bones.fan) this.endCui.bones.fan.visible = false;
         if (this.endCui.bones.blade) this.endCui.bones.blade.visible = false;
         this.talkTick = (dt: number) => {
-          if (this.endCui) this.endCui.update(dt);
+          if (this.endCui) {
+            this.endCui.update(dt);
+            if (this.endCui.bones.blade) this.endCui.bones.blade.visible = false;
+          }
+          this.cxHallSetpiece?.tickEndingSnow(dt);
         };
-        this.cutCam([cp.x - 3.6, 2.35, cp.z + 4.4], [(this.hero.pos.x + cp.x) * 0.5, 1.05, (this.hero.pos.z + cp.z) * 0.5], 36, { drift: [0.16, -0.02, -0.16], fovDrift: -0.8 });
+        // Shot 1 ("归鞘放刀" swipe): crisp wide two-shot framing BOTH standing figures + dropped Wen blade!
+        this.cutCam(
+          [bMid.x - bMoonX * 9.0, 1.50, bMid.z - bMoonZ * 9.0],
+          [bMid.x, 1.05, bMid.z],
+          48,
+          { drift: [0.04, -0.02, -0.18], fovDrift: -0.8, noResolve: true },
+        );
       }
       let laid: THREE.Group | null = null;
       const layBladesDown = () => {
@@ -15468,45 +15511,119 @@ export class ActShow {
         cue('sheathe', 0.95);
         if (this.stage) {
           laid = buildLaidBlades();
-          laid.position.set(this.hero.pos.x, 0.02, this.hero.pos.z - 1.05);
+          if (cuiStanding) {
+            laid.position.set(bHp.x + bAxis.x * 1.15, 0.02, bHp.z + bAxis.z * 1.15);
+            laid.rotation.y = Math.atan2(bAxis.x, bAxis.z);
+          } else {
+            laid.position.set(this.hero.pos.x, 0.02, this.hero.pos.z - 1.05);
+          }
           this.stage.root.add(laid);
           this.roadExtras.push(laid);
           cue('parry', 0.45);
           fxSparks(laid.position.clone().setY(0.18), 0xffe4a0, 12, 2.8);
-          this.cutCam([this.hero.pos.x + 2.8, 2.05, this.hero.pos.z + 2.1], [laid.position.x, 0.35, laid.position.z], 34, { drift: [-0.18, -0.02, -0.18], fovDrift: -1.0 });
+          if (cuiStanding) {
+            // Shot 2 (放下四柄刀): angled two-shot from SW of Liu Bai showing her, the 4 laid blades in front of her, AND standing Cui Xuan across the hall!
+            this.cutCam(
+              [bHp.x - bAxis.x * 2.4 + bSouth.x * 3.6, 1.78, bHp.z - bAxis.z * 2.4 + bSouth.z * 3.6],
+              [bMid.x - bAxis.x * 1.2, 0.76, bMid.z - bAxis.z * 1.2],
+              46,
+              { drift: [0.10, -0.02, -0.12], fovDrift: -0.8, noResolve: true },
+            );
+          } else {
+            this.cutCam([this.hero.pos.x + 2.8, 2.05, this.hero.pos.z + 2.1], [laid.position.x, 0.35, laid.position.z], 34, { drift: [-0.18, -0.02, -0.18], fovDrift: -1.0 });
+          }
         }
       };
       await this.talk(toLines(ENDING.b), (_idx, l) => {
         if (l.who === 'jiangjin') {
           layBladesDown();
-          this.cutCam([this.hero.pos.x + 3.1, 2.25, this.hero.pos.z - 2.3], [this.hero.pos.x, 1.08, this.hero.pos.z], 35, { drift: [-0.16, -0.02, 0.16], fovDrift: -0.9 });
+          if (cuiStanding) {
+            // Shot 3 (刘白对白): clear two-shot favoring Liu Bai + 4 blades on left while keeping standing Cui Xuan visible on right!
+            this.cutCam(
+              [bMid.x - bAxis.x * 2.0 + bSouth.x * 7.2, 1.82, bMid.z - bAxis.z * 2.0 + bSouth.z * 7.2],
+              [bMid.x - bAxis.x * 0.4, 1.02, bMid.z - bAxis.z * 0.4],
+              48,
+              { drift: [-0.08, -0.02, -0.16], fovDrift: -0.8, noResolve: true },
+            );
+          } else {
+            this.cutCam([this.hero.pos.x + 3.1, 2.25, this.hero.pos.z - 2.3], [this.hero.pos.x, 1.08, this.hero.pos.z], 35, { drift: [-0.16, -0.02, 0.16], fovDrift: -0.9 });
+          }
         } else if (l.who === 'cuixuan' && this.endCui) {
           const cp = this.endCui.home;
-          this.cutCam([cp.x - 3.3, 2.32, cp.z + 4.1], [cp.x, 0.95, cp.z + 0.15], 34, { drift: [0.18, -0.03, -0.18], fovDrift: -1.0 });
+          if (cuiStanding) {
+            // Shot 4 (崔玄对白): clear two-shot favoring standing Cui Xuan + dropped Wen blade on right while keeping Liu Bai in frame on left!
+            this.cutCam(
+              [bMid.x + bAxis.x * 1.6 + bSouth.x * 7.4, 1.82, bMid.z + bAxis.z * 1.6 + bSouth.z * 7.4],
+              [bMid.x + bAxis.x * 0.5, 1.05, bMid.z + bAxis.z * 0.5],
+              48,
+              { drift: [0.08, -0.02, -0.16], fovDrift: -0.8, noResolve: true },
+            );
+          } else {
+            this.cutCam([cp.x - 3.3, 2.32, cp.z + 4.1], [cp.x, 0.95, cp.z + 0.15], 34, { drift: [0.18, -0.03, -0.18], fovDrift: -1.0 });
+          }
         }
       }, undefined, {
         onActionDone: () => { layBladesDown(); },
       });
       layBladesDown();
-      const gateAt = V3(0, 0.6, PLAY.z1 - 0.8);
+      const gateAt = cuiStanding ? V3(bMid.x, 0.6, PLAY.z1 - 0.8) : V3(0, 0.6, PLAY.z1 - 0.8);
       cue('warHorn', 0.9); cue('fire', 0.75);
       fxGlow(gateAt, 0xff6a24, 3.8, 1.5, 2.4);
       fxEmbers(gateAt, 0xff8a30, 22, { r: 2.2, up: 3.4, life: 1.6 });
       fxRing(gateAt.clone().setY(0.1), 0xff4a2a, 3.6, { life: 1.15, width: 0.14, bright: 1.5 } as never);
-      this.cutCam([2.4, 2.65, this.hero.pos.z - 1.2], [0, 1.25, PLAY.z1 - 0.6], 37, { drift: [-0.18, 0.04, 0.25], fovDrift: -1.2 });
+      if (cuiStanding) {
+        // Shot 5 (门外火光): from north of both figures looking south across Liu Bai & Cui Xuan directly toward the burning south front doorway!
+        this.cutCam(
+          [bMid.x + 0.60, 2.45, Math.max(PLAY.z0 + 1.4, bMid.z - 7.8)],
+          [bMid.x, 1.10, PLAY.z1 - 1.2],
+          52,
+          { drift: [-0.08, 0.03, 0.20], fovDrift: -1.0, allowNorthSide: true, noResolve: true },
+        );
+      } else {
+        this.cutCam([2.4, 2.65, this.hero.pos.z - 1.2], [0, 1.25, PLAY.z1 - 0.6], 37, { drift: [-0.18, 0.04, 0.25], fovDrift: -1.2 });
+      }
       await new Promise(r => after(1.45, () => r(null)));
       const fromPos: [number, number] = [this.hero.pos.x, this.hero.pos.z];
-      const toPos: [number, number] = [0, Math.min(PLAY.z1 - 0.9, this.hero.pos.z + 5.6)];
+      const toPos: [number, number] = cuiStanding
+        ? [bHp.x + 1.8, Math.max(PLAY.z0 + 1.2, bHp.z - 6.4)]
+        : [0, Math.min(PLAY.z1 - 0.9, this.hero.pos.z + 5.6)];
       const cui = this.endCui; let ct = 0;
       this.talkTick = null;
-      await this.cine(endingWalkShots(
-        this.hero, fromPos, toPos, 3.8,
-        { pos: [4.2, 3.6, fromPos[1] + 3.4], look: [0, 0.9, fromPos[1] - 0.8], fov: 38 },
-        { pos: [3.2, 4.2, toPos[1] + 4.8], look: [0, 0.9, toPos[1] - 1.4], fov: 40 },
-        { hold: (p, r) => this.clamp(p, r),
-          at: [[0.4, () => cue('snowWind', 0.65)]],
-          tickExtra: (_t, dt) => { ct += dt; if (cui) { cui.update(dt); if (!cuiStanding) cuiKneelDefeatPose(cui, ct); } } },
-      ));
+      if (cuiStanding) {
+        // Shot 6 (走进雪里): Liu Bai walks northward past the 4 laid blades into the breached snowy night while Cui Xuan stands watching on the right!
+        await this.cine(
+          endingWalkShots(
+            this.hero, fromPos, toPos, 3.8,
+            { pos: [bMid.x - bMoonX * 8.8, 1.85, bMid.z - bMoonZ * 8.8], look: [bMid.x - 0.3, 1.05, bMid.z - 1.0], fov: 50 },
+            { pos: [bMid.x - bMoonX * 8.4, 2.30, bMid.z - bMoonZ * 8.4], look: [(toPos[0] + bCp.x) * 0.5 - 0.8, 1.10, (toPos[1] + bCp.z) * 0.5], fov: 52 },
+            {
+              hold: (p, r) => this.clamp(p, r),
+              at: [[0.4, () => cue('snowWind', 0.65)]],
+              tickExtra: (_t, dt) => {
+                ct += dt;
+                if (cui) {
+                  cui.yaw = Math.atan2(this.hero.pos.x - cui.home.x, this.hero.pos.z - cui.home.z);
+                  cui.root.rotation.y = cui.yaw;
+                  cui.update(dt);
+                  if (cui.bones.blade) cui.bones.blade.visible = false;
+                }
+                this.cxHallSetpiece?.tickEndingSnow(dt);
+              },
+            },
+          ),
+          undefined,
+          { noResolve: true },
+        );
+      } else {
+        await this.cine(endingWalkShots(
+          this.hero, fromPos, toPos, 3.8,
+          { pos: [4.2, 3.6, fromPos[1] + 3.4], look: [0, 0.9, fromPos[1] - 0.8], fov: 38 },
+          { pos: [3.2, 4.2, toPos[1] + 4.8], look: [0, 0.9, toPos[1] - 1.4], fov: 40 },
+          { hold: (p, r) => this.clamp(p, r),
+            at: [[0.4, () => cue('snowWind', 0.65)]],
+            tickExtra: (_t, dt) => { ct += dt; if (cui) { cui.update(dt); cuiKneelDefeatPose(cui, ct); } } },
+        ));
+      }
     } else {
       // Ending C (act-255 de-narrated): lethal slash → 1.55s UI-free hold → warm dusk Hideout 3-shot cine → interactive 「解开蒙眼布」 & 「捧起热汤」 swipes!
       this.hero.scriptPose = null; this.talkTick = null;
