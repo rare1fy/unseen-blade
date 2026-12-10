@@ -597,7 +597,11 @@ void main() {
   bool coarseMode = true;
   int emptyStreak = 0;
   float lastCoarse = 3.0;
+#ifdef BAKE_PANO
+  for (int i = 0; i < 24; i++) {
+#else
   for (int i = 0; i < 52; i++) {
+#endif
     if (i >= uSteps || t >= tEnd || trans < 0.015) break;
     float fracT = clamp((t - tStart) / max(1.0, tEnd - tStart), 0.0, 1.0);
     vec3 p = rayOrig + rayDir * t;
@@ -686,7 +690,9 @@ void main() {
         localLight = mix(cloudLit, smokeLit, smkW);
       }
 
+#ifndef BAKE_PANO
       // In-cloud lantern lightning (uStormCap=0 -> original 8409f94; uStormCap=1 -> Temple storm-capped pale grey)
+      // Skipped during BAKE_PANO because ensureLowPanoramaBaked zeroes uBoltPow (Low tier adds live bolts in PANO_COMP_FS).
       float fgBoltMask = (isPunch > 0.5 && mOut.z < 0.25) ? 0.02 : 1.0;
       vec3 boltAccum = vec3(0.0);
       float p1BpK = mix(0.42, 0.65, uStormCap);
@@ -713,6 +719,7 @@ void main() {
         }
       }
       localLight += boltAccum / (vec3(1.0) + boltAccum * mix(0.58, 3.8, uStormCap));
+#endif
 
       float aerial = 1.0 - exp(-max(0.0, t - 95.0) * 0.0020);
       localLight = mix(localLight, airHorCol, clamp(aerial * 0.28, 0.0, 0.32));
@@ -723,6 +730,427 @@ void main() {
       trans *= (1.0 - stepAlpha);
     }
     t += stepLen;
+  }
+
+  vec3 outRgb = max(vec3(0.0), accCol * uOpacity);
+  float outA = clamp((1.0 - trans) * uOpacity, 0.0, 1.0);
+  if (uEncodeSqrt > 0.5) {
+    float td = triDither(gl_FragCoord.xy) * (0.85 / 255.0);
+    outRgb = clamp(sqrt(outRgb) + vec3(td), 0.0, 1.0);
+    outA = clamp(outA + td * 0.5, 0.0, 1.0);
+  }
+  gl_FragColor = vec4(outRgb, outA);
+}
+`;
+
+// Dedicated ultra-lean equirectangular P1/Punch panorama baker for Low/WebGL1 tier (ZERO raymarch loops -> compiles in <40ms!)
+const BAKE_PANO_P1_FS = CLOUD_COMMON_GLSL + `
+void main() {
+  if (uOpacity <= 0.01) { gl_FragColor = vec4(0.0); return; }
+  float azP = (vUv.x - 0.5) * 6.283185307;
+  float elP = mix(-0.55, 1.15, vUv.y);
+  float cosEl = cos(elP);
+  vec3 rayOrig = uCamPos;
+  vec3 rayDir = normalize(vec3(sin(azP) * cosEl, sin(elP), -cos(azP) * cosEl));
+  float viewUp = clamp((rayDir.y + 0.15) / 0.75, 0.0, 1.0);
+
+  float cloudW = 1.0 - min(1.0, abs(uSkyMood - 1.0));
+  float topW   = clamp(uSkyMood - 1.0, 0.0, 1.0);
+  float p1W    = clamp(1.0 - uSkyMood, 0.0, 1.0);
+  vec3 lightDir = normalize(mix(vec3(-0.34, 0.62, -0.70), uMoonDir, topW));
+  float cosTheta = dot(rayDir, lightDir);
+  float hgTotal = mix(hgPhase(cosTheta, -0.22), hgPhase(cosTheta, 0.68), 0.44) * 2.2;
+
+  float stormScale = mix(0.36, 1.0, uMoonVis);
+  vec3 p1KeyCol  = mix(vec3(0.110, 0.138, 0.168), vec3(0.095, 0.118, 0.145), uStormCap);
+  vec3 p1AmbTop  = mix(vec3(0.040, 0.052, 0.066), vec3(0.036, 0.046, 0.058), uStormCap);
+  vec3 keyCol    = p1KeyCol * p1W + vec3(0.46, 0.58, 0.76) * stormScale * cloudW + vec3(0.58, 0.72, 0.90) * stormScale * topW;
+  vec3 ambTop    = p1AmbTop * p1W + vec3(0.15, 0.205, 0.285) * mix(0.44, 1.0, uMoonVis) * cloudW + vec3(0.08, 0.12, 0.17) * mix(0.55, 1.0, uMoonVis) * topW;
+  vec3 ambBot    = vec3(0.008, 0.010, 0.013) * p1W + vec3(0.012, 0.019, 0.030) * cloudW + vec3(0.006, 0.011, 0.020) * topW;
+  vec3 airHorCol = vec3(0.012, 0.014, 0.017) * p1W + vec3(0.034, 0.048, 0.068) * mix(0.55, 1.0, uMoonVis) * cloudW + vec3(0.032, 0.050, 0.072) * mix(0.55, 1.0, uMoonVis) * topW;
+  vec3 fireCol   = vec3(1.18, 0.54, 0.035);
+
+  float trans = 1.0;
+  vec3 accCol = vec3(0.0);
+
+  // 1) Fire-lit volumetric smoke columns behind temple (evaluated at z=-68 & z=-82 planes)
+  if (uFireGlow > 0.12 && uPunchAmt < 0.35 && rayDir.z < -0.10) {
+    float hSpanMain = clamp((uCloudY + 8.0) - uFireSeaY, 20.0, 30.0);
+    float smkEnv = 0.0;
+    float smkH = 0.5;
+    float smkCrev = 0.5;
+    float smkPy = uFireSeaY;
+    float tP1 = (-68.0 - rayOrig.z) / rayDir.z;
+    if (tP1 > 18.0 && tP1 < 180.0) {
+      vec3 p = rayOrig + rayDir * tP1;
+      float hRaw = p.y - uFireSeaY;
+      if (hRaw > -2.0 && hRaw < hSpanMain + 6.0) {
+        float h1 = clamp(hRaw / hSpanMain, 0.0, 1.0);
+        float v1 = smoothstep(-1.5, 2.2, hRaw) * (1.0 - smoothstep(0.62, 1.02, hRaw / hSpanMain));
+        float cx1 = -10.0 + hRaw * 0.22 + h1 * h1 * 8.0 + sin(hRaw * 0.14 - uTime * 0.34) * 1.6;
+        float rx1 = mix(6.5, 17.5, pow(h1, 0.65)) + smoothstep(0.42, 0.92, h1) * 10.0;
+        float n1 = vnoise2(vec2(p.x * 0.085, p.y * 0.095 - uTime * 0.32));
+        float b1 = billowDome(n1);
+        float e1 = (1.0 - smoothstep(0.24, 1.16, abs(p.x - cx1) / rx1 + (b1 - 0.5) * 0.42)) * v1 * mix(1.05, 0.55, smoothstep(0.42, 0.92, h1));
+        if (e1 > smkEnv) { smkEnv = e1; smkH = h1; smkCrev = b1; smkPy = p.y; }
+        float hSpan3 = hSpanMain * 0.52;
+        if (hRaw < hSpan3 + 4.0) {
+          float h3 = clamp(hRaw / hSpan3, 0.0, 1.0);
+          float v3 = smoothstep(-1.5, 2.0, hRaw) * (1.0 - smoothstep(0.55, 1.0, hRaw / hSpan3));
+          float cx3 = -42.0 + hRaw * 0.16 + h3 * h3 * 4.0;
+          float rx3 = mix(4.2, 9.8, pow(h3, 0.68));
+          float n3 = vnoise2(vec2(p.x * 0.105, p.y * 0.115 - uTime * 0.42) + vec2(31.4, 9.2));
+          float b3 = billowDome(n3);
+          float e3 = (1.0 - smoothstep(0.24, 1.12, abs(p.x - cx3) / rx3 + (b3 - 0.5) * 0.40)) * v3 * mix(0.92, 0.48, h3);
+          if (e3 > smkEnv) { smkEnv = e3; smkH = h3 * 0.68; smkCrev = b3; smkPy = p.y; }
+        }
+      }
+    }
+    float tP2 = (-82.0 - rayOrig.z) / rayDir.z;
+    if (tP2 > 18.0 && tP2 < 190.0) {
+      vec3 p = rayOrig + rayDir * tP2;
+      float hRaw = p.y - uFireSeaY;
+      float hSpan2 = hSpanMain * 0.68;
+      if (hRaw > -2.0 && hRaw < hSpan2 + 5.0) {
+        float h2 = clamp(hRaw / hSpan2, 0.0, 1.0);
+        float v2 = smoothstep(-1.5, 2.0, hRaw) * (1.0 - smoothstep(0.58, 1.0, hRaw / hSpan2));
+        float cx2 = 36.0 + hRaw * 0.18 + h2 * h2 * 5.5;
+        float rx2 = mix(4.8, 12.8, pow(h2, 0.65));
+        float n2 = vnoise2(vec2(p.x * 0.095, p.y * 0.105 - uTime * 0.38) + vec2(19.1, 4.7));
+        float b2 = billowDome(n2);
+        float e2 = (1.0 - smoothstep(0.24, 1.14, abs(p.x - cx2) / rx2 + (b2 - 0.5) * 0.42)) * v2 * mix(0.96, 0.50, h2);
+        if (e2 > smkEnv) { smkEnv = e2; smkH = h2 * 0.80; smkCrev = b2; smkPy = p.y; }
+      }
+    }
+    smkEnv *= smoothstep(0.35, 0.04, uPunchAmt) * smoothstep(0.12, 0.42, uFireGlow);
+    if (smkEnv > 0.01) {
+      float hPhys = max(0.0, smkPy - uFireSeaY);
+      float rootGlow = exp(-hPhys * 0.22) * pow(clamp(1.0 - smkH * 2.0, 0.0, 1.0), 1.35);
+      float midAmber = exp(-hPhys * 0.095) * pow(clamp(1.0 - smkH * 1.15, 0.0, 1.0), 1.35);
+      float topCool  = smoothstep(0.42, 0.92, smkH);
+      vec3 smokeLit = mix(vec3(0.016, 0.015, 0.016), vec3(0.082, 0.078, 0.076), smkCrev * (0.34 + 0.66 * smkH));
+      smokeLit += vec3(0.042, 0.052, 0.068) * topCool * pow(smkCrev, 1.2) * 0.65;
+      smokeLit += (vec3(0.95, 0.34, 0.030) * rootGlow + vec3(0.46, 0.17, 0.020) * midAmber * smkCrev) * uFireGlow * uFirePulse;
+      float sa = clamp(smkEnv * 0.88, 0.0, 0.94);
+      accCol += (trans * sa) * smokeLit;
+      trans *= (1.0 - sa);
+    }
+  }
+
+  // 2) Phase 1 Low Looming Chunky Structured Storm Cloud Deck (2-layer analytical deck: fire-lit mammatus belly + deep brooding canopy)
+  float deckKeep = (1.0 - smoothstep(0.18, 0.62, uPunchAmt)) * (1.0 - uBreakout * smoothstep(0.15, 0.82, viewUp));
+  if (deckKeep > 0.01 && rayDir.y > -0.02 && trans > 0.02) {
+    float effY = max(0.035, rayDir.y + 0.02);
+    // Layer A: Lower mammatus cloud belly (~uCloudY - 6.5m) catches warm amber fire glow from burning wheatfield
+    float tLo = clamp((uCloudY - 6.5 - rayOrig.y) / effY, 24.0, 210.0);
+    vec3 pLo = rayOrig + rayDir * tLo;
+    vec2 pdLo = pLo.xz + vec2(-uTime * uDriftSpeed, uTime * uDriftSpeed * 0.10);
+    float wl1 = vnoise2(pdLo * 0.020 + vec2(2.3, -1.8));
+    float wl2 = vnoise2(pdLo * 0.050 + vec2(-4.1, 6.2));
+    float wl3 = vnoise2(pdLo * 0.100 + vec2(8.4, -3.7));
+    float crevLo = clamp(billowDome(wl1) * 0.56 + billowDome(wl2) * 0.44, 0.0, 1.0);
+    float maskLo = wl1 * 0.56 + wl2 * 0.30 + wl3 * 0.14;
+    float covLo = smoothstep(0.32, 0.64, maskLo + 0.08 * smoothstep(70.0, 165.0, tLo)) * smoothstep(-0.02, 0.05, rayDir.y) * deckKeep;
+    if (covLo > 0.01) {
+      float crevAo = mix(0.24, 1.0, crevLo);
+      float directVis = mix(0.26, 0.72, crevLo);
+      vec3 cLit = mix(ambBot, ambTop, 0.22 + 0.42 * crevLo) * (0.46 + 0.54 * directVis);
+      cLit += keyCol * (directVis * hgTotal * 0.34 * crevAo);
+      if (uFireGlow > 0.01 && uPunchAmt < 0.60) {
+        float vertFall = exp(-max(0.0, (uCloudY - 7.5) - uFireSeaY) * 0.064);
+        float horBoost = smoothstep(0.28, 0.02, rayDir.y);
+        float fireZone = smoothstep(24.0, -52.0, pLo.z) * (1.0 - smoothstep(95.0, 185.0, abs(pLo.x)));
+        cLit += fireCol * uFireGlow * uFirePulse * vertFall * fireZone * (0.28 + 0.72 * crevLo) * (0.32 + 0.52 * horBoost);
+      }
+      float aerial = 1.0 - exp(-max(0.0, tLo - 95.0) * 0.0020);
+      cLit = mix(cLit, airHorCol, clamp(aerial * 0.25, 0.0, 0.30));
+      float ca = clamp(covLo * 0.78, 0.0, 0.86);
+      accCol += (trans * ca) * cLit;
+      trans *= (1.0 - ca);
+    }
+
+    // Layer B: Upper thick brooding storm canopy (~uCloudY + 7.0m) closes thin sky holes into dark stormy mass
+    if (trans > 0.02 && rayDir.y > 0.01) {
+      float tHi = clamp((uCloudY + 7.0 - rayOrig.y) / max(0.04, rayDir.y), 26.0, 235.0);
+      vec3 pHi = rayOrig + rayDir * tHi;
+      vec2 pdHi = pHi.xz + vec2(-uTime * uDriftSpeed * 0.85, uTime * uDriftSpeed * 0.08);
+      float wh1 = vnoise2(pdHi * 0.018 + vec2(-3.7, 4.1));
+      float wh2 = vnoise2(pdHi * 0.044 + vec2(6.5, -2.9));
+      float crevHi = clamp(billowDome(wh1) * 0.58 + billowDome(wh2) * 0.42, 0.0, 1.0);
+      float covHi = smoothstep(0.24, 0.62, wh1 * 0.62 + wh2 * 0.38 + 0.06 * smoothstep(85.0, 180.0, tHi)) * smoothstep(0.01, 0.08, rayDir.y) * deckKeep;
+      if (covHi > 0.01) {
+        float crevAo = mix(0.22, 0.92, crevHi);
+        float directVis = mix(0.24, 0.70, crevHi);
+        vec3 cLit = mix(ambBot, ambTop, 0.20 + 0.58 * crevHi) * (0.48 + 0.52 * directVis);
+        cLit += keyCol * (directVis * hgTotal * 0.46 * crevAo);
+        float aerial = 1.0 - exp(-max(0.0, tHi - 95.0) * 0.0020);
+        cLit = mix(cLit, airHorCol, clamp(aerial * 0.28, 0.0, 0.32));
+        float ca = clamp(covHi * 0.90, 0.0, 0.95);
+        accCol += (trans * ca) * cLit;
+        trans *= (1.0 - ca);
+      }
+    }
+  }
+
+  // 3) Cloud Punch 3-layer vertical parallax shelves (3 fixed distances, ZERO loop!)
+  if (uPunchAmt > 0.02 && trans > 0.02) {
+    float punchVis = smoothstep(0.02, 0.22, uPunchAmt);
+    float breakDrop = uBreakout * smoothstep(-0.08, 0.52, viewUp - 0.18 + uBreakout * 0.42);
+    // Near shelf (t=24)
+    {
+      vec3 p = rayOrig + rayDir * 24.0;
+      vec2 q = vec2((p.x - 2.4 * uTime - p.y * 0.22) * 0.036 + p.z * 0.016, (p.y + uTime * 54.0) * 0.095) + vec2(47.3, 19.8);
+      float cM = vnoise2(q) * 0.62 + vnoise2(q * 2.0 + vec2(31.2, 53.7)) * 0.38;
+      float cutT = mix(0.56, 0.92, breakDrop);
+      float a = smoothstep(cutT, cutT + 0.22, cM) * punchVis * (1.0 - uBreakout * 0.55) * 0.72;
+      if (a > 0.01) {
+        vec3 cl = mix(ambBot, ambTop, 0.35 + 0.45 * cM) * 0.28 + keyCol * 0.14 * cM;
+        accCol += (trans * a) * cl;
+        trans *= (1.0 - a);
+      }
+    }
+    // Mid shelf (t=58)
+    if (trans > 0.02) {
+      vec3 p = rayOrig + rayDir * 58.0;
+      vec2 q = vec2((p.x - 1.85 * uTime - p.y * 0.22) * 0.024 + p.z * 0.011, (p.y + uTime * 38.0) * 0.064) + vec2(57.1, 25.4);
+      float cM = vnoise2(q) * 0.62 + vnoise2(q * 2.0 + vec2(27.5, 53.7)) * 0.38;
+      float cutT = mix(0.44, 0.92, breakDrop);
+      float a = smoothstep(cutT, cutT + 0.22, cM) * punchVis * (1.0 - uBreakout * 0.55) * 0.80;
+      if (a > 0.01) {
+        vec3 cl = mix(ambBot, ambTop, 0.30 + 0.60 * cM) + keyCol * 0.32 * cM * hgTotal;
+        accCol += (trans * a) * cl;
+        trans *= (1.0 - a);
+      }
+    }
+    // Far shelf (t=122)
+    if (trans > 0.02) {
+      vec3 p = rayOrig + rayDir * 122.0;
+      vec2 q = vec2((p.x - 1.3 * uTime - p.y * 0.22) * 0.017 + p.z * 0.008, (p.y + uTime * 24.0) * 0.044) + vec2(67.0, 31.1);
+      float cM = vnoise2(q) * 0.62 + vnoise2(q * 2.0 + vec2(23.8, 53.7)) * 0.38;
+      float cutT = mix(0.34, 0.92, breakDrop);
+      float a = smoothstep(cutT, cutT + 0.22, cM) * punchVis * (1.0 - uBreakout * 0.55) * 0.86;
+      if (a > 0.01) {
+        vec3 cl = (mix(ambBot, ambTop, 0.35 + 0.65 * cM) + keyCol * 0.45 * cM * hgTotal) * 1.32;
+        if (uBreakout > 0.01) cl += vec3(0.28, 0.42, 0.58) * uBreakout * smoothstep(0.14, 0.85, viewUp);
+        accCol += (trans * a) * cl;
+        trans *= (1.0 - a);
+      }
+    }
+  }
+
+  vec3 outRgb = max(vec3(0.0), accCol * uOpacity);
+  float outA = clamp((1.0 - trans) * uOpacity, 0.0, 1.0);
+  if (uEncodeSqrt > 0.5) {
+    float td = triDither(gl_FragCoord.xy) * (0.85 / 255.0);
+    outRgb = clamp(sqrt(outRgb) + vec3(td), 0.0, 1.0);
+    outA = clamp(outA + td * 0.5, 0.0, 1.0);
+  }
+  gl_FragColor = vec4(outRgb, outA);
+}
+`;
+
+// Dedicated ultra-lean equirectangular Above-Clouds panorama baker for Low/WebGL1 tier (ZERO raymarch loops -> compiles in <50ms!)
+const BAKE_PANO_TOP_FS = CLOUD_COMMON_GLSL + `
+float rayExitCylLow(vec2 ro, vec2 rd, float R) {
+  float a = dot(rd, rd);
+  if (a <= 0.00001) return -1.0;
+  float b = dot(ro, rd);
+  float c = dot(ro, ro) - R * R;
+  float disc = b * b - a * c;
+  if (disc <= 0.0) return -1.0;
+  return (-b + sqrt(disc)) / a;
+}
+float p2MinRiftLow(vec3 p) {
+  vec2 xz = p.xz + vec2(0.0, (p.y - uCloudY) * 0.82);
+  vec2 pf = xz + vec2(-uTime * 0.38, 0.0);
+  float w = (vnoise2(pf * 0.15) - 0.5) * 0.48 + (vnoise2(pf * 0.30 + 4.1) - 0.5) * 0.20;
+  float r1 = length((xz - vec2( -9.5, -26.5)) / vec2(6.4, 5.2)) + w;
+  float r2 = length((xz - vec2( 10.5, -27.5)) / vec2(6.6, 5.4)) + w;
+  float r3 = length((xz - vec2(-22.8,  -5.5)) / vec2(4.8, 5.8)) + w;
+  float r4 = length((xz - vec2( 23.0,  -5.5)) / vec2(4.8, 5.8)) + w;
+  return min(min(r1, r2), min(r3, r4));
+}
+// Seam-free rounded asymmetric cauliflower tower evaluator: fades smoothly to 0 strictly inside |f| < 0.49!
+// Returns vec3(cov, hN, crev)
+vec3 evalRingLow(vec3 p, float az, float baseY, float hB, float hV, float freq, float seedOff, float isM2) {
+  float u = az * freq + seedOff;
+  float id = floor(u);
+  float f = fract(u) - 0.5;
+  float cellMask = smoothstep(0.49, 0.30, abs(f));
+  if (cellMask <= 0.005) return vec3(0.0, 0.5, 0.5);
+
+  float r1 = hash21(vec2(id, seedOff + 3.1));
+  float r2 = hash21(vec2(id, seedOff + 11.7));
+  float r3 = hash21(vec2(id, seedOff + 27.3));
+  float r4 = hash21(vec2(id, seedOff + 43.9));
+  float cellAz = (id + 0.5 - seedOff) / freq;
+  float underMoon = exp(-((cellAz + 0.30) / 0.24) * ((cellAz + 0.30) / 0.24));
+  float rightM = exp(-((cellAz - 0.44) / 0.58) * ((cellAz - 0.44) / 0.58));
+  float leftM  = exp(-((cellAz + 1.08) / 0.46) * ((cellAz + 1.08) / 0.46));
+  float flankK = max(rightM, leftM * 0.90);
+  float tH = (hB + hV * (0.34 + 0.66 * r2)) * (0.68 + 0.48 * flankK) * (1.0 - 0.40 * underMoon);
+  float h = p.y - baseY;
+  if (h < -4.0 || h > tH * 1.15) return vec3(0.0, 0.5, 0.5);
+  float hRawN = h / max(10.0, tH);
+  float hN = clamp(hRawN, 0.0, 1.0);
+
+  // Broad rounded 3-lobe asymmetric cumulus massif (wide > tall, ZERO pointy cone!)
+  float dx = (f - (r1 - 0.5) * 0.08) / (0.29 + 0.04 * r2);
+  float dxW = dx - (0.10 + 0.16 * r4) * hRawN;
+  float side = r3 > 0.5 ? 1.0 : -1.0;
+  float hB1 = (hRawN - 0.22) / 0.32;
+  float qBase = 1.0 - (dx * dx * 0.72 + hB1 * hB1);
+  float xMA = (dxW - side * 0.26) / 0.52;
+  float hMA = (hRawN - (0.50 + 0.08 * r2)) / 0.30;
+  float qMidA = 1.0 - (xMA * xMA + hMA * hMA);
+  float xMB = (dxW + side * 0.34) / 0.40;
+  float hMB = (hRawN - (0.40 + 0.08 * r1)) / 0.24;
+  float qMidB = 1.0 - (xMB * xMB + hMB * hMB);
+  float xTop = (dxW - side * 0.06) / 0.36;
+  float hTop = (hRawN - (0.72 + 0.07 * r1)) / 0.24;
+  float qTop = 1.0 - (xTop * xTop + hTop * hTop);
+  float rawBlob = max(max(qBase, qTop), max(qMidA, qMidB));
+  if (rawBlob <= -0.22) return vec3(0.0, hN, 0.5);
+
+  // Continuous world-space cauliflower lobe carving (ZERO id seam!)
+  float n1 = billowDome(vnoise2(vec2(az * freq * 4.2 + seedOff, p.y * 0.058)));
+  float n2 = billowDome(vnoise2(vec2(az * freq * 9.0 - seedOff, p.y * 0.115)));
+  float crev = clamp(n1 * 0.62 + n2 * 0.38, 0.0, 1.0);
+  float carved = rawBlob + (crev - 0.46) * 0.44;
+  if (carved <= 0.01) return vec3(0.0, hN, crev);
+  float botFlat = smoothstep(-0.04, 0.10, hRawN);
+  float cov = smoothstep(0.01, 0.28, carved) * botFlat * cellMask;
+  if (isM2 < -0.5 && r3 < 0.34) cov *= 0.24;
+  return vec3(cov, hN, crev);
+}
+void main() {
+  if (uOpacity <= 0.01) { gl_FragColor = vec4(0.0); return; }
+  float azP = (vUv.x - 0.5) * 6.283185307;
+  float elP = mix(-0.55, 1.15, vUv.y);
+  float cosEl = cos(elP);
+  vec3 rayOrig = uCamPos;
+  vec3 rayDir = normalize(vec3(sin(azP) * cosEl, sin(elP), -cos(azP) * cosEl));
+  vec3 lightDir = normalize(uMoonDir);
+  float cosTheta = dot(rayDir, lightDir);
+  float hgTotal = mix(hgPhase(cosTheta, -0.18), hgPhase(cosTheta, 0.64), 0.38) * 2.35;
+  float silverLobe = pow(clamp(cosTheta, 0.0, 1.0), 6.0);
+
+  vec3 keyCol    = vec3(0.90, 0.99, 1.15);
+  vec3 ambTop    = vec3(0.105, 0.142, 0.198);
+  vec3 ambBot    = vec3(0.004, 0.008, 0.016);
+  vec3 airHorCol = vec3(0.032, 0.048, 0.072);
+  float stormTopScale = mix(0.52, 1.0, uMoonVis);
+  float ambScale = mix(0.68, 1.0, uMoonVis);
+  float isM2 = uMode > 1.5 ? 1.0 : 0.0;
+  float farLiftMax = uMode > 1.5 ? 0.0 : max(0.0, (-3.2 - uCloudY) * 0.82);
+  float towerBaseY = uMode > 1.5 ? (uCloudY + 1.2) : (uCloudY + farLiftMax + 2.0);
+  float azDrift = azP - uTime * 0.004;
+
+  float trans = 1.0;
+  vec3 accCol = vec3(0.0);
+
+  // Ring 1 (near dark shadowed foreground cumulus bank at R=90m)
+  float tR1 = rayExitCylLow(rayOrig.xz, rayDir.xz, 90.0);
+  if (tR1 > 10.0 && tR1 < 220.0) {
+    vec3 p = rayOrig + rayDir * tR1;
+    vec3 r = evalRingLow(p, azDrift, towerBaseY - 1.5, mix(15.0, 10.5, isM2), mix(11.0, 8.5, isM2), 1.55, 1.3, -1.0);
+    if (r.x > 0.01) {
+      float hN = r.y, crev = r.z;
+      float crevAo = mix(0.28, 1.0, crev);
+      float directLit = mix(0.16, 0.42, crev) * smoothstep(0.22, 0.86, hN);
+      vec3 cl = mix(ambBot, ambTop, mix(0.06, 0.88, smoothstep(0.10, 0.86, hN)) * crevAo) * 0.38 * ambScale;
+      cl += keyCol * stormTopScale * (directLit * hgTotal * crevAo * 0.38 + silverLobe * 0.14 * smoothstep(0.55, 0.96, hN) * mix(0.35, 1.0, uMoonVis));
+      float a = clamp(r.x * 0.92, 0.0, 0.96);
+      accCol += (trans * a) * cl;
+      trans *= (1.0 - a);
+    }
+  }
+  // Ring 2 (mid brooding storm cumulonimbus range at R=148m)
+  if (trans > 0.02) {
+    float tR2 = rayExitCylLow(rayOrig.xz, rayDir.xz, 148.0);
+    if (tR2 > 10.0 && tR2 < 260.0) {
+      vec3 p = rayOrig + rayDir * tR2;
+      vec3 r = evalRingLow(p, azDrift, towerBaseY - 1.5, mix(31.0, 22.0, isM2), mix(24.0, 19.0, isM2), 1.85, 4.25, isM2);
+      if (r.x > 0.01) {
+        float hN = r.y, crev = r.z;
+        float crevAo = mix(0.28, 1.0, crev);
+        float directLit = mix(0.18, 0.46, crev) * smoothstep(0.26, 0.84, hN);
+        vec3 cl = mix(ambBot, ambTop, mix(0.06, 0.90, smoothstep(0.10, 0.86, hN)) * crevAo) * (0.45 + 0.55 * crev) * ambScale;
+        cl += keyCol * stormTopScale * (directLit * hgTotal * crevAo * 0.42 + silverLobe * 0.22 * smoothstep(0.52, 0.95, hN) * mix(0.35, 1.0, uMoonVis));
+        cl = mix(cl, airHorCol, 0.18);
+        float a = clamp(r.x * 0.94, 0.0, 0.97);
+        accCol += (trans * a) * cl;
+        trans *= (1.0 - a);
+      }
+    }
+  }
+  // Continuous unbroken dark cumulus base ridge connecting all towers' feet (100% seam-free!)
+  if (trans > 0.02) {
+    float tBk = rayExitCylLow(rayOrig.xz, rayDir.xz, 138.0);
+    if (tBk > 12.0 && tBk < 280.0) {
+      vec3 p = rayOrig + rayDir * tBk;
+      float w1 = billowDome(vnoise2(vec2(azDrift * 3.2 + 1.4, 2.0)));
+      float w2 = billowDome(vnoise2(vec2(azDrift * 7.5 - 2.1, 4.0)));
+      float bankH = mix(10.5, 7.5, isM2) + (w1 * 0.65 + w2 * 0.35) * mix(10.5, 7.2, isM2);
+      float hBank = p.y - (towerBaseY - 3.5);
+      float cov = smoothstep(-2.0, 2.2, hBank) * (1.0 - smoothstep(bankH - 4.0, bankH + 1.5, hBank));
+      if (cov > 0.01) {
+        float hBN = clamp(hBank / max(6.0, bankH), 0.0, 1.0) * 0.50;
+        vec3 cl = mix(ambBot, ambTop, mix(0.06, 0.72, hBN) * (0.45 + 0.55 * w1)) * ambScale;
+        cl = mix(cl, airHorCol, 0.24);
+        float a = clamp(cov * 0.92, 0.0, 0.96);
+        accCol += (trans * a) * cl;
+        trans *= (1.0 - a);
+      }
+    }
+  }
+  // Ring 3 (far hazy horizon massif at R=234m)
+  if (trans > 0.02) {
+    float tR3 = rayExitCylLow(rayOrig.xz, rayDir.xz, 234.0);
+    if (tR3 > 10.0 && tR3 < 340.0) {
+      vec3 p = rayOrig + rayDir * tR3;
+      vec3 r = evalRingLow(p, azDrift, towerBaseY - 2.0, mix(40.0, 28.0, isM2), mix(30.0, 23.0, isM2), 1.48, 8.85, isM2);
+      if (r.x > 0.01) {
+        float hN = r.y, crev = r.z;
+        float crevAo = mix(0.30, 1.0, crev);
+        float directLit = mix(0.16, 0.42, crev) * smoothstep(0.28, 0.86, hN);
+        vec3 cl = mix(ambBot, ambTop, mix(0.08, 0.88, smoothstep(0.10, 0.86, hN)) * crevAo) * (0.48 + 0.52 * crev) * ambScale;
+        cl += keyCol * stormTopScale * (directLit * hgTotal * crevAo * 0.36 + silverLobe * 0.16 * smoothstep(0.52, 0.95, hN) * mix(0.35, 1.0, uMoonVis));
+        cl = mix(cl, airHorCol, 0.50);
+        float a = clamp(r.x * 0.90, 0.0, 0.94);
+        accCol += (trans * a) * cl;
+        trans *= (1.0 - a);
+      }
+    }
+  }
+  // Continuous undulating storm cloud sea below horizon (respects Mode-2 rifts & terrace clearance so rifts stay open!)
+  if (trans > 0.02 && rayDir.y < -0.008) {
+    float seaY = uCloudY + 1.5;
+    float tSea = (seaY - rayOrig.y) / rayDir.y;
+    if (tSea > 14.0 && tSea < 340.0) {
+      vec3 p = rayOrig + rayDir * tSea;
+      float riftKeep = 1.0;
+      float riftGlow = 0.0;
+      if (isM2 > 0.5) {
+        float mr = p2MinRiftLow(p);
+        riftKeep = smoothstep(0.72, 1.24, mr);
+        if (uFireGlow > 0.01) riftGlow = exp(-max(0.0, mr - 0.66) * 2.35);
+      }
+      if (riftKeep > 0.01) {
+        vec2 pf = p.xz + vec2(-uTime * 1.45, uTime * 0.14);
+        float w0 = billowDome(vnoise2(pf * 0.052)) * 0.64 + billowDome(vnoise2(pf * 0.125 + vec2(9.2, 4.7))) * 0.36;
+        float w1 = billowDome(vnoise2((pf + lightDir.xz * 3.4) * 0.052)) * 0.64 + billowDome(vnoise2((pf + lightDir.xz * 3.4) * 0.125 + vec2(9.2, 4.7))) * 0.36;
+        float slope = clamp(0.52 + (w0 - w1) * 1.45, 0.12, 1.25);
+        vec3 cl = mix(ambBot, ambTop, smoothstep(0.12, 0.88, w0)) * slope * ambScale;
+        cl += keyCol * stormTopScale * 0.12 * smoothstep(0.32, 0.92, w0) * slope;
+        if (riftGlow > 0.01) cl += vec3(1.18, 0.42, 0.060) * uFireGlow * uFirePulse * riftGlow * (1.0 - w0 * 0.65) * 0.65;
+        float aerial = 1.0 - exp(-max(0.0, tSea - 92.0) * 0.0036);
+        cl = mix(cl, airHorCol, clamp(aerial * 0.52, 0.0, 0.62));
+        float a = clamp(smoothstep(14.0, 26.0, tSea) * riftKeep * (0.80 + 0.20 * w0), 0.0, 0.96);
+        accCol += (trans * a) * cl;
+        trans *= (1.0 - a);
+      }
+    }
   }
 
   vec3 outRgb = max(vec3(0.0), accCol * uOpacity);
@@ -768,16 +1196,17 @@ void main() {
   vec3 lightDir = normalize(uMoonDir);
   float cHere = p2SeaCrest(worldXZ);
   float cSun = p2SeaCrest(worldXZ + lightDir.xz * 3.4);
-  float slope = clamp(0.56 + (cHere - cSun) * 0.30, 0.10, 1.28);
-  float hN = clamp((cHere - (uCloudY - 6.0)) / 10.0, 0.0, 1.0);
+  float slope = clamp(0.50 + (cHere - cSun) * 0.34, 0.10, 1.26);
+  float hN = clamp((cHere - (uCloudY - 3.0)) / 8.2, 0.0, 1.0);
   float stormTopScale = mix(0.52, 1.0, uMoonVis);
-  vec3 col = mix(vec3(0.012, 0.018, 0.030), vec3(0.11, 0.15, 0.21), hN) * slope * mix(0.68, 1.0, uMoonVis);
-  col += vec3(0.45, 0.52, 0.64) * stormTopScale * smoothstep(0.35, 0.95, hN) * slope * 0.35;
+  float ambScale = mix(0.68, 1.0, uMoonVis);
+  vec3 col = mix(vec3(0.004, 0.008, 0.016), vec3(0.105, 0.142, 0.198), smoothstep(0.10, 0.88, hN)) * slope * ambScale;
+  col += vec3(0.45, 0.52, 0.64) * stormTopScale * smoothstep(0.38, 0.94, hN) * slope * 0.14;
   if (uFireGlow > 0.01) {
     float riftGlow = exp(-max(0.0, minRift - 0.66) * 2.35) * (1.0 - smoothstep(0.32, 0.94, hN));
-    col += vec3(1.18, 0.42, 0.060) * uFireGlow * uFirePulse * riftGlow * 0.85;
+    col += vec3(1.18, 0.42, 0.060) * uFireGlow * uFirePulse * riftGlow * 0.72;
   }
-  float a = clamp(terraceClear * holeMask * (0.72 + 0.28 * hN), 0.0, 1.0);
+  float a = clamp(terraceClear * holeMask * (0.76 + 0.24 * hN), 0.0, 1.0);
   gl_FragColor = vec4(col * a, a);
 }
 `;
@@ -1184,7 +1613,10 @@ void main() {
   int emptyStreak = 0;
   float lastCoarse = 3.5;
   float cachedFarSh = -1.0;
-#ifdef MID_TIER
+#ifdef BAKE_PANO
+  const float transCut = 0.035;
+  for (int i = 0; i < 24; i++) {
+#elif defined(MID_TIER)
   const float transCut = 0.035;
   for (int i = 0; i < 30; i++) {
 #else
@@ -1313,6 +1745,7 @@ void main() {
         localLight += fireCol * warmAmt;
       }
 
+#ifndef BAKE_PANO
       // Localized internal cloud lightning lantern (uStormCap=0 -> original 8409f94; uStormCap=1 -> Temple storm-capped pale grey)
       vec3 topBoltAccum = vec3(0.0);
       float topBpK = mix(0.40, 0.65, uStormCap);
@@ -1340,6 +1773,7 @@ void main() {
         }
       }
       localLight += mix(topBoltAccum, topBoltAccum / (vec3(1.0) + topBoltAccum * 3.8), uStormCap);
+#endif
 
       // 3-layer distance aerial perspective: Ring 1 dark/contrasty, Ring 2 crisp moonlit, Ring 3 paler/cooler/lower-contrast!
       float aerial = 1.0 - exp(-max(0.0, t - 92.0) * 0.0036);
@@ -1984,7 +2418,7 @@ export class VolumetricCloudSystem implements VolumetricSkyHook {
       if (!this.bakePanoMatTop) {
         this.bakePanoMatTop = new THREE.ShaderMaterial({
           vertexShader: FULL_VS,
-          fragmentShader: '#define BAKE_PANO 1\n#define MID_TIER 1\n' + CLOUD_TOP_FS_BODY,
+          fragmentShader: '#define BAKE_PANO 1\n' + BAKE_PANO_TOP_FS,
           depthTest: false, depthWrite: false, fog: false, toneMapped: false,
           uniforms: this.makeCloudUniforms(false),
         });
@@ -1994,7 +2428,7 @@ export class VolumetricCloudSystem implements VolumetricSkyHook {
     if (!this.bakePanoMatP1) {
       this.bakePanoMatP1 = new THREE.ShaderMaterial({
         vertexShader: FULL_VS,
-        fragmentShader: '#define BAKE_PANO 1\n' + CLOUD_P1_FS_BODY,
+        fragmentShader: '#define BAKE_PANO 1\n' + BAKE_PANO_P1_FS,
         depthTest: false, depthWrite: false, fog: false, toneMapped: false,
         uniforms: this.makeCloudUniforms(false),
       });
@@ -2245,14 +2679,17 @@ export class VolumetricCloudSystem implements VolumetricSkyHook {
       renderer.render(this.compScene, this.orthoCam);
     } else if (this.cfg.opacity > 0.01) {
       // ── UNIFIED LOW / WebGL1 TIER: EXACT SAME CLOUDS BAKED PER STAGE (INCLUDING CLOUD PUNCH!) ──
-      if (!this.prewarmedLowTop && this.cfg.mode <= 0.5) {
+      // Stagger prewarm of bakePanoMatTop + bakeSeaMat to the frame AFTER P1 pano is baked so a mid->low drop never compiles both in one frame.
+      const hadPanoBefore = this.bakedPanoKey !== '';
+      this.ensureLowPanoramaBaked(renderer, targetRt, camera.position, time, firePulse);
+      if (hadPanoBefore && !this.prewarmedLowTop && this.cfg.mode <= 0.5) {
         this.prewarmedLowTop = true;
         const mTop = this.getBakeMat(true);
         this.bakeMesh.material = mTop;
-        this.syncCloudUniforms(mTop.uniforms, this.panoRt.width, this.panoRt.height, camera.position, 0.5, 2.0, 0.0, 0.1, 400, time, 1, 1, firePulse);
+        this.syncCloudUniforms(mTop.uniforms, this.seaBakeRt.width, this.seaBakeRt.height, camera.position, 0.5, 2.0, 0.0, 0.1, 400, time, 1, 1, firePulse);
         mTop.uniforms.uOpacity.value = 0.0;
         mTop.uniforms.uMode.value = 2;
-        renderer.setRenderTarget(this.panoRt);
+        renderer.setRenderTarget(this.seaBakeRt);
         renderer.render(this.bakeScene, this.orthoCam);
         if (!this.bakeSeaMat) {
           this.bakeSeaMat = new THREE.ShaderMaterial({
@@ -2267,7 +2704,6 @@ export class VolumetricCloudSystem implements VolumetricSkyHook {
         renderer.setRenderTarget(this.seaBakeRt);
         renderer.render(this.bakeScene, this.orthoCam);
       }
-      this.ensureLowPanoramaBaked(renderer, targetRt, camera.position, time, firePulse);
       const pu = this.panoCompMat.uniforms;
       pu.tPano.value = this.panoRt.texture;
       (pu.uPanoRes.value as THREE.Vector2).set(this.panoRt.width, this.panoRt.height);
