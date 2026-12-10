@@ -1346,15 +1346,15 @@ export class TemplePlayController {
       if (this.flashDecay <= 0) this.lightningFlashLight.intensity = 0;
     }
 
-    // 一阶段血量 100% -> 66% 驱动天色从黄昏一点点压暗到暴雨
+    // 一阶段血量 100% -> 66% 驱动天色从暖黄昏一点点压暗到墨黑暴雨夜，雨势同步越下越大
     const phase = this.cb.getPhase();
     const boss = this.cb.getBoss();
     if (phase === 'p1') {
       const hpFrac = boss && boss.maxHp > 0 ? boss.hp / boss.maxHp : 1;
       const targetProg = Math.max(0, Math.min(1, (1.0 - hpFrac) / 0.34));
-      this.p1StormProgress += (targetProg - this.p1StormProgress) * Math.min(1, dt * 3.5);
-      // 一阶段雨从微雨逐步加重到暴雨
-      this.rainIntensity = 0.14 + this.p1StormProgress * 0.62;
+      this.p1StormProgress += (targetProg - this.p1StormProgress) * Math.min(1, dt * 4.2);
+      // 一阶段雨从初落零星细雨连续加重到倾盆暴雨
+      this.rainIntensity = 0.06 + Math.pow(this.p1StormProgress, 1.15) * 0.84;
     } else if (phase === 'p2') {
       // 二阶段/三阶段崖顶大暴雨 + 阙柱 6~9 秒随机自劈
       this.rainIntensity = boss && boss.phase >= 3 ? 1.0 : 0.90;
@@ -1399,20 +1399,21 @@ export class TemplePlayController {
       this.rainIntensity = Math.max(0, this.rainIntensity - dt * 1.5);
     }
 
-    // 温和的人物光（俯视战斗时确保人物、预警圈、落点都清楚；非战斗或收尾下降时清除）
+    // 温和的人物光（俯视战斗时确保人物、预警圈、落点都清楚；一阶段黄昏轻补、暴雨夜渐强，非战斗或收尾下降时清除）
     if (inCombatView && (phase === 'p1' || phase === 'p2')) {
       const hp = this.cb.getHeroPos();
       const bp = boss?.pos ?? hp;
       const mx = (hp.x + bp.x) * 0.5;
       const mz = (hp.z + bp.z) * 0.5;
-      const darkWeight = phase === 'p2' ? 0.78 : (0.18 + this.p1StormProgress * 0.42);
+      const darkWeight = phase === 'p2' ? 0.78 : (0.10 + this.p1StormProgress * 0.68);
       this.combatActorLight.position.set(mx, 5.5, mz + 2.4);
-      this.combatActorLight.intensity = 2.6 + darkWeight * 2.2;
-      // 照藏刀阁三阶段做法：温和冷蓝灰人物受光，既保冷色调氛围又绝不发黑丢轮廓
+      this.combatActorLight.color.setHex(phase === 'p1' && this.p1StormProgress < 0.35 ? 0xf2d0a8 : 0xb8c8e2);
+      this.combatActorLight.intensity = phase === 'p1' ? (1.1 + this.p1StormProgress * 2.8) : (2.6 + darkWeight * 2.2);
+      // 照藏刀阁三阶段做法：温和人物受光，暗雨夜下人、预警圈与落点清晰可读，黄昏下保留暖黄昏质感
       setActorCelOverride({
-        tint: [0.58, 0.64, 0.76],
+        tint: phase === 'p1' && this.p1StormProgress < 0.35 ? [0.84, 0.70, 0.56] : [0.58, 0.64, 0.76],
         dir: [0.30, 0.78, 0.54],
-        shadow: [0.46, 0.52, 0.66],
+        shadow: phase === 'p1' && this.p1StormProgress < 0.35 ? [0.42, 0.34, 0.32] : [0.46, 0.52, 0.66],
         weight: darkWeight * 0.72,
       });
       this.celApplied = true;

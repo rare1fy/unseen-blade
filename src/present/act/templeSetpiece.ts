@@ -3008,6 +3008,7 @@ export class TempleSetpiece {
   private t2Runner: TempleT2Runner;
   readonly play: TemplePlayController;
   private lastP1StormK = -1;
+  private savedP1Grade: { sat: number; exposure: number } | null = null;
   private qteMode: SetpieceQteMode = null;
   /** Soft rushing storm cloud wisps (near large blurred + far small dense) streaming top-to-bottom during 5.20..7.90s ascent! */
   private rushCloudGroup = new THREE.Group();
@@ -3066,19 +3067,22 @@ export class TempleSetpiece {
       const baseStyle = m0.skyStyle && typeof m0.skyStyle === 'object' ? m0.skyStyle : undefined;
       this.baseMood = {
         ...m0,
-        bg: 0x0c1018, fog: 0x1e130c, fogD: 0.0018,
-        hemiSky: 0x565c68, hemiGround: 0x904e22, hemiI: m0.hemiI * 0.96,
-        key: 0xebd0a8, keyI: m0.keyI * 0.96,
-        skyTop: 0x090c14, skyMid: 0x131620, skyHor: 0x2c1b12,
+        // 28b: 一阶段 100% 血起始为低斜暖黄昏（绝非大晴天正午硬白光！）
+        bg: 0x161116, fog: 0x261810, fogD: 0.0024,
+        hemiSky: 0x5c4c5c, hemiGround: 0x82441c, hemiI: 0.50,
+        moon: 0xffa04a, moonI: 1.48, moonPos: [-16, 7.2, -14],
+        key: 0xeba05e, keyI: 0.36,
+        skyTop: 0x10101c, skyMid: 0x241a24, skyHor: 0x542c16,
         skyStyle: baseStyle ? { ...baseStyle, voxClouds: 0 } : undefined,
       };
       applyMood(this.baseMood);
       this.stormDarkMood = {
         ...m0,
+        // 28b: 一阶段 66% 锁血一压暗至定调帧 A/B 的墨黑暴雨夜（院内暖灯与远火留作唯一暖色）
         bg: 0x010205, fog: 0x020409, fogD: 0.0044,
-        hemiSky: 0x162236, hemiGround: 0x10141c, hemiI: 0.14,
-        key: 0x8ca4c8, keyI: 0.08,
-        moon: 0x5c7296, moonI: 0.06,
+        hemiSky: 0x18263c, hemiGround: 0x0e141e, hemiI: 0.24,
+        key: 0x6c88b2, keyI: 0.12,
+        moon: 0x546e96, moonI: 0.14, moonPos: [-14, 11, -18],
         skyTop: 0x010205, skyMid: 0x03060c, skyHor: 0x080c14,
         skyStyle: { ...(baseStyle ?? {}), discKind: 'none', discSize: 0, horGlow: 0x181414, groundCol: 0x080a10, cloudCol: 0x0c1018, cloudTop: 0x1a2230, cloudLit: 0x382820, cloudCover: 0.52, voxClouds: 0 },
       };
@@ -5103,17 +5107,29 @@ export class TempleSetpiece {
     const inCombatView = !this.introActive && !this.shiftActive && !this.descentActive && !this.descended;
     this.play.update(dt, inCombatView);
 
-    // 28a: 一阶段天色随血量 (100% -> 66%) 从黄昏一点点压暗到暴雨
+    // 28b: 一阶段天色随石雷血量 (100% -> 66%) 从暖低黄昏连续压暗到墨黑暴雨夜（留住院内暖灯与远火）
     if (!this.shifted && !this.shiftActive && !this.introActive && !this.descended && this.baseMood && this.stormDarkMood) {
-      const sk = this.play.getP1StormProgress();
-      if (Math.abs(sk - this.lastP1StormK) > 0.015) {
-        this.lastP1StormK = sk;
-        applyMood(this.baseMood, this.stormDarkMood, sk);
-        this.volClouds.cfg.opacity = 0.36 + sk * 0.22;
-        this.volClouds.cfg.fireGlow = Math.max(0.28, 0.72 - sk * 0.38);
-        this.volClouds.cfg.duskRim = Math.max(0.04, 0.32 - sk * 0.26);
-        this.volClouds.cfg.cloudY = 23.0 - sk * 4.5;
+      if (!this.savedP1Grade) {
+        this.savedP1Grade = { sat: GRADE.sat, exposure: GRADE.exposure };
       }
+      const sk = this.play.getP1StormProgress();
+      if (Math.abs(sk - this.lastP1StormK) > 0.008) {
+        this.lastP1StormK = sk;
+        applyMood(this.baseMood, this.stormDarkMood, Math.pow(sk, 1.25));
+        GRADE.sat = this.savedP1Grade.sat * (0.94 - sk * 0.28);
+        GRADE.exposure = this.savedP1Grade.exposure * (0.96 - sk * 0.08);
+        this.volClouds.cfg.opacity = 0.30 + sk * 0.24;
+        this.volClouds.cfg.fireGlow = Math.max(0.28, 0.58 - sk * 0.26);
+        this.volClouds.cfg.duskRim = Math.max(0.02, 0.48 - sk * 0.45);
+        this.volClouds.cfg.cloudY = 23.5 - sk * 5.0;
+        this.volClouds.cfg.moonVis = 0;
+        // 院内与麦田暖火留作唯一暖色，天越黑越凸显暖光对比
+        this.fireLight.setBaseIntensity(2.4 + sk * 1.4);
+      }
+    } else if (this.savedP1Grade && (this.shifted || this.shiftActive || this.descended)) {
+      GRADE.sat = this.savedP1Grade.sat;
+      GRADE.exposure = this.savedP1Grade.exposure;
+      this.savedP1Grade = null;
     }
 
     // Emit buoyant rising sparks from live burning cells on the wildfire map!
@@ -6276,6 +6292,11 @@ export class TempleSetpiece {
   }
 
   dispose() {
+    if (this.savedP1Grade) {
+      GRADE.sat = this.savedP1Grade.sat;
+      GRADE.exposure = this.savedP1Grade.exposure;
+      this.savedP1Grade = null;
+    }
     this.play.dispose();
     this.t2Runner.dispose();
     this.cineShot.stop();
