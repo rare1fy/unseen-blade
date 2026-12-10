@@ -3770,17 +3770,14 @@ export class TempleSetpiece {
       this.lightning.spawnPerimeterTrace([[0, z0], [x1, z0], [x1, z1], [0, z1]], { y: 0.09, stepMs: 22, holdS: 1.45, thick: 0.14 });
     }
 
-    // 2) Real double-eave hall cleave + falling roof halves, cloister collapse, bronze bell strike & clinging rock debris!
+    // 2) Real double-eave hall cleave + falling roof halves & cloister collapse (triggered immediately on s.hallSplit in 3.6s watch-only shift!)
     if (s.hallSplit && this.p1Static) {
       this.activateDynamicPieces();
     }
-    if (s.hallSplit && !this.hallDropped && s.shiftT >= 1.56) {
+    if (s.hallSplit && !this.hallDropped) {
       this.dropMainHall();
     }
-    if (s.hallSplit && !this.bellStruck && s.shiftT >= 1.66) {
-      this.strikeBell();
-    }
-    if (s.hallSplit && !this.cloistersDropped && s.shiftT >= 1.72) {
+    if (s.hallSplit && !this.cloistersDropped && s.shiftT >= 0.72) {
       this.dropCloisters();
     }
     if (this.clingSlabs.length) {
@@ -4194,8 +4191,8 @@ export class TempleSetpiece {
     return deflected;
   }
 
-  ruleSnapshot(): TempleRuleSnapshot {
-    return this.play.getRuleSnapshot();
+  ruleSnapshot(): TempleRuleSnapshot & { shift: ReturnType<TempleT2Runner['measureState']> } {
+    return { ...this.play.getRuleSnapshot(), shift: this.t2Runner.measureState() };
   }
 
   private resetMinionPoses() {
