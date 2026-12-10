@@ -462,7 +462,7 @@ export class TemplePlayController {
       conduct: false,
       lightIntensity: 14.0,
     });
-    this.cb.onVolCloudFlash?.(bx, 18.0, bz - 2.0, 2.2, 38.0, 0.34);
+    this.cb.onVolCloudFlash?.(bx, 18.0, bz - 2.0, 1.15, 28.0, 0.30);
     this.pulseAreaFlash(bx, 3.2, bz, 16.0);
 
     // 铜钟大响 + 摇晃 + 4 圈层叠声纹（照定调帧 A）
@@ -597,7 +597,7 @@ export class TemplePlayController {
       });
       // 沿旗杆泄电到地面
       this.lightning.arcBetween(bellTop, V3(f.pos.x, 0.15, f.pos.z), { thick: 0.08, life: 0.28 });
-      this.cb.onVolCloudFlash?.(f.pos.x, 18.0, f.pos.z - 2.0, 2.4, 38.0, 0.34);
+      this.cb.onVolCloudFlash?.(f.pos.x, 18.0, f.pos.z - 2.0, 1.25, 28.0, 0.30);
       this.pulseAreaFlash(f.pos.x, 3.6, f.pos.z, 18.0);
       this.cb.onFlagBlast?.(f, top);
       return true;
@@ -630,7 +630,7 @@ export class TemplePlayController {
       });
       this.lightning.arcBetween(finial, V3(qp[0], 0.16, qp[2]), { thick: 0.09, life: 0.30 });
       fxSparks(finial, 0xffe4a0, 18, 6.8, { life: 0.42 });
-      this.cb.onVolCloudFlash?.(qp[0], 14.0, qp[2] - 4.0, 2.6, 40.0, 0.36);
+      this.cb.onVolCloudFlash?.(qp[0], 14.0, qp[2] - 4.0, 1.15, 26.0, 0.32);
       this.pulseAreaFlash(qp[0], 4.5, qp[2], 22.0);
       this.cb.onQueStrike?.(best.queId, V3(qp[0], 0, qp[2]), dmg, !!owner);
       return true;
@@ -665,7 +665,7 @@ export class TemplePlayController {
     });
     this.lightning.arcBetween(finial, V3(qp[0], 0.16, qp[2]), { thick: 0.10, life: 0.32 });
     fxSparks(finial, 0xffe6a8, 22, 7.2, { life: 0.45 });
-    this.cb.onVolCloudFlash?.(qp[0], 15.0, qp[2] - 4.0, 2.8, 42.0, 0.38);
+    this.cb.onVolCloudFlash?.(qp[0], 15.0, qp[2] - 4.0, 1.20, 26.0, 0.32);
     this.pulseAreaFlash(qp[0], 4.8, qp[2], 24.0);
     const dmg = Math.round(14 * TUNE.enemyDmg);
     this.cb.onQueStrike?.(qid, V3(qp[0], 0, qp[2]), dmg, false);
@@ -1017,7 +1017,7 @@ export class TemplePlayController {
           conduct: false,
           lightIntensity: 26.0,
         });
-        this.cb.onVolCloudFlash?.(wp.x, 16.0, wp.z - 4.0, 2.8, 44.0, 0.40);
+        this.cb.onVolCloudFlash?.(wp.x, 16.0, wp.z - 4.0, 1.30, 30.0, 0.34);
         this.pulseAreaFlash(wp.x, 4.2, wp.z, 26.0);
         this.recordExternalBolt([wp.x, wp.z], [wp.x, 0.1, wp.z], 'sky_ground', false);
         const dmg = Math.round(14 * TUNE.enemyDmg * TUNE.templeSkyMissMul);

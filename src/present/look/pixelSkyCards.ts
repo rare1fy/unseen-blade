@@ -762,7 +762,7 @@ export class PixelSkyCardRing {
         const mat = c.coreMesh.material as THREE.MeshBasicMaterial;
         if (c.flashAge < c.flashLife) {
           const u = c.flashAge / c.flashLife;
-          mat.opacity = u < 0.20 ? 0.90 : Math.pow(Math.max(0, 1 - (u - 0.20) / 0.80), 1.8) * 0.90;
+          mat.opacity = u < 0.20 ? 0.36 : Math.pow(Math.max(0, 1 - (u - 0.20) / 0.80), 1.8) * 0.36;
         } else {
           mat.opacity = 0;
         }

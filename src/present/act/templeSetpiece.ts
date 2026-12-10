@@ -3075,20 +3075,21 @@ export class TempleSetpiece {
       applyMood(this.baseMood);
       this.stormDarkMood = {
         ...m0,
-        bg: 0x0a0f18, fog: 0x14161e, fogD: 0.0024,
-        hemiSky: 0x526078, hemiGround: 0x48362a, hemiI: m0.hemiI * 0.86,
-        key: 0xd0ccca, keyI: m0.keyI * 0.86,
-        skyTop: 0x070b15, skyMid: 0x0e1422, skyHor: 0x1c202c,
-        skyStyle: { ...(baseStyle ?? {}), discKind: 'none', discSize: 0, horGlow: 0x44342c, groundCol: 0x16161c, cloudCol: 0x1a1e28, cloudTop: 0x303848, cloudLit: 0x7c5032, cloudCover: 0.36, voxClouds: 0 },
+        bg: 0x010205, fog: 0x020409, fogD: 0.0044,
+        hemiSky: 0x162236, hemiGround: 0x10141c, hemiI: 0.14,
+        key: 0x8ca4c8, keyI: 0.08,
+        moon: 0x5c7296, moonI: 0.06,
+        skyTop: 0x010205, skyMid: 0x03060c, skyHor: 0x080c14,
+        skyStyle: { ...(baseStyle ?? {}), discKind: 'none', discSize: 0, horGlow: 0x181414, groundCol: 0x080a10, cloudCol: 0x0c1018, cloudTop: 0x1a2230, cloudLit: 0x382820, cloudCover: 0.52, voxClouds: 0 },
       };
       this.cloudInteriorMood = {
         ...m0,
-        bg: 0x09101a, fog: 0x0e1828, fogD: 0.042,
-        hemiSky: 0x627898, hemiGround: 0x263244, hemiI: m0.hemiI * 0.74,
-        key: 0xd8e2f0, keyI: m0.keyI * 0.80,
-        moon: 0xb0c8e8, moonI: 0.45,
-        skyTop: 0x080f1a, skyMid: 0x0e1828, skyHor: 0x16243a,
-        skyStyle: { ...(baseStyle ?? {}), discKind: 'none', discSize: 0, horGlow: 0x20324a, groundCol: 0x0c1422, cloudCol: 0x142032, cloudTop: 0x283a54, cloudLit: 0x58769e, cloudCover: 0.86, voxClouds: 0 },
+        bg: 0x141921, fog: 0x1d242e, fogD: 0.015,
+        hemiSky: 0x4c586b, hemiGround: 0x1d232d, hemiI: 0.50,
+        key: 0x9aa8bc, keyI: 0.36,
+        moon: 0x7c8ea6, moonI: 0.08,
+        skyTop: 0x10151d, skyMid: 0x181f29, skyHor: 0x222a36,
+        skyStyle: { ...(baseStyle ?? {}), discKind: 'none', discSize: 0, horGlow: 0x222a36, groundCol: 0x12171f, cloudCol: 0x1b222c, cloudTop: 0x2c3644, cloudLit: 0x445062, cloudCover: 0.82, voxClouds: 0 },
       };
       // Phase 2 & Freeze atop cloud sea: cool moonlit silver-blue air + subtle warm brazier point light on altar rim only (character local colors 100% pure!)
       this.phase2CoolMood = {
@@ -3120,6 +3121,7 @@ export class TempleSetpiece {
 
     // Pixel-quantized volumetric thunderclouds + crisp banded dusk sky (High & Mid tiers; Low falls back to PixelSkyCardRing!)
     this.volClouds = new VolumetricCloudSystem();
+    this.volClouds.cfg.moonVis = 0; // 28b: 破庙全流程暴雨无月（对齐定调帧天裂/升/C/D）
     setVolumetricSky(this.volClouds);
 
     if (host.uiLayer) {
@@ -3830,10 +3832,11 @@ export class TempleSetpiece {
 
     // 3) 1:1 true-altitude vertical sink for world below (burning hall, walls, wheatfields, villages & river at -riseDist!)
     this.applyRiseOffset(s.riseDist, 0, s.cloudMode, s.cloudY, s.midYOverride ?? -s.riseDist);
-    // 28a: 云上二/三阶段隐藏地面火海与残垣层，避免从崖边俯视穿帮漏出橘色底火，同时省 draw calls
-    const onCloudPeak = s.cloudMode === 'p2';
-    this.midDynamicGroup.visible = !onCloudPeak;
-    this.nearDynamicGroup.visible = !onCloudPeak;
+    // 28a/28b: 云上二/三阶段及升空镜头 2 隐藏地面火海与残垣层，避免从崖边或升空底边穿帮漏出橘色底火/地平线
+    const hideGroundLayers = s.cloudMode === 'p2' || s.riseDist >= 100;
+    this.midDynamicGroup.visible = !hideGroundLayers;
+    this.nearDynamicGroup.visible = !hideGroundLayers;
+    if (this.play) this.play.setBellVisible(!this.shiftActive && !this.shifted);
     // Keep zone4CliffAltar's own rock cliff skirt active during the entire rise (hide legacy pillarSkirt to avoid overlapping skirts!)
     this.pillarSkirt.visible = false;
     const vc = this.volClouds.cfg;
@@ -3843,7 +3846,8 @@ export class TempleSetpiece {
     vc.stars = s.stars;
     vc.fireGlow = s.fireGlow;
     vc.duskRim = s.duskRim;
-    vc.opacity = this.cloudsForcedOff ? 0 : 1.0;
+    vc.moonVis = 0;
+    vc.opacity = this.cloudsForcedOff ? 0 : (s.cloudOpacity ?? 1.0);
 
     this.blazeT += s.dt;
     this.fireSea.update(s.dt, worldCamera.position, this.smokeSpecs);
@@ -4877,10 +4881,10 @@ export class TempleSetpiece {
       // Split & crack the double-eave roof outward onto the blazing hall timber frame (floorY = 3.1m) so the burning
       // hall silhouette stays tall & sinks frame-by-frame during the 2.0..4.5s liftoff instead of vanishing in 1 frame!
       this.fallChunks.push(
-        { obj: this.roofL, vel: V3(-1.35, 0.55, 0.35), rotVel: V3(0.32, -0.14,  0.42), floorY: 3.10, done: false, scars: [-5.2, -10.6] },
-        { obj: this.roofR, vel: V3( 1.40, 0.55, 0.35), rotVel: V3(0.34,  0.14, -0.44), floorY: 3.10, done: false, scars: [ 5.4, -10.4] },
-        { obj: this.wingW, vel: V3(-0.45, 0.15, 0.15), rotVel: V3(0.14,  0.06,  0.18), floorY: 0.65, done: false },
-        { obj: this.wingE, vel: V3( 0.45, 0.15, 0.15), rotVel: V3(0.14, -0.06, -0.18), floorY: 0.65, done: false },
+        { obj: this.roofL, vel: V3(-3.10, 0.85, 0.45), rotVel: V3(0.32, -0.16,  0.62), floorY: 2.85, done: false, scars: [-5.2, -10.6] },
+        { obj: this.roofR, vel: V3( 3.15, 0.85, 0.45), rotVel: V3(0.34,  0.16, -0.64), floorY: 2.85, done: false, scars: [ 5.4, -10.4] },
+        { obj: this.wingW, vel: V3(-0.75, 0.22, 0.18), rotVel: V3(0.14,  0.06,  0.22), floorY: 0.65, done: false },
+        { obj: this.wingE, vel: V3( 0.75, 0.22, 0.18), rotVel: V3(0.14, -0.06, -0.22), floorY: 0.65, done: false },
       );
     }
     for (let i = 0; i < this.hallPieces.length; i++) {

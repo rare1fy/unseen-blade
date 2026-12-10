@@ -45,6 +45,8 @@ export interface VolumetricCloudConfig {
   pillarZ: number;
   /** Force tier override for QA tier comparison screenshots ('auto' follows QUALITY.tier) */
   tierOverride: 'auto' | 'high' | 'mid' | 'low';
+  /** 28b: 0..1 multiplier for moon disc & shafts (0 hides moon completely for dark storm clifftop/ascent). Default 1. */
+  moonVis?: number;
 }
 
 export interface VolumetricSkyHook {
@@ -97,7 +99,7 @@ precision highp float;
 uniform vec2 uRes;
 uniform vec3 uCamRight, uCamUp, uCamFwd;
 uniform vec3 uMoonDir;
-uniform float uTanHalfFov, uAspect, uShiftY, uSkyMood, uStars, uTime, uBreakout, uTarget8Bit;
+uniform float uTanHalfFov, uAspect, uShiftY, uSkyMood, uStars, uTime, uBreakout, uTarget8Bit, uMoonVis;
 varying vec2 vUv;
 
 float hash21(vec2 p) {
@@ -184,13 +186,13 @@ void main() {
   col += topW * vec3(0.010, 0.018, 0.028) * horBand * (0.55 + 0.45 * northBias);
 
   // Delicate high-altitude wispy veil clouds in clear moonlit sky
-  if (topW > 0.05 && y > 0.10) {
+  if (topW > 0.05 && y > 0.10 && uMoonVis > 0.01) {
     vec2 skyUv = rayDir.xz / max(0.18, y + 0.16);
     float wisp = fbm2(skyUv * 1.05 + vec2(-uTime * 0.008, uTime * 0.003));
     float wispMask = smoothstep(0.56, 0.85, wisp) * smoothstep(0.10, 0.26, y) * (1.0 - smoothstep(0.54, 0.88, y));
     float mCosW = max(0.0, dot(rayDir, uMoonDir));
     vec3 wispCol = mix(vec3(0.012, 0.020, 0.032), vec3(0.09, 0.13, 0.19), pow(mCosW, 3.0));
-    col += wispCol * wispMask * topW * 0.30;
+    col += wispCol * wispMask * topW * 0.30 * uMoonVis;
   }
 
   // ── 2. Natural pinpoint stars (smooth radial Gaussian sub-pixel dots, ZERO blocks!) ──
@@ -214,7 +216,7 @@ void main() {
   }
 
   // ── 3. Luminous Soft Moon Disc + Atmospheric Halo + Lunar Corona (月华) ──
-  float moonVis = clamp(topW + uBreakout * 0.65, 0.0, 1.0);
+  float moonVis = clamp(topW + uBreakout * 0.65, 0.0, 1.0) * uMoonVis;
   if (moonVis > 0.01) {
     float mCos = dot(rayDir, uMoonDir);
     float mAng = acos(clamp(mCos, -1.0, 1.0));
@@ -241,7 +243,7 @@ void main() {
   }
 
   // ── 4. Smooth Volumetric Crepuscular Light Shafts (天光) + Floating Dust Motes ──
-  float shaftVis = clamp(uBreakout * 0.90 + topW * 0.28, 0.0, 1.0);
+  float shaftVis = clamp(uBreakout * 0.90 + topW * 0.28, 0.0, 1.0) * uMoonVis;
   if (shaftVis > 0.02) {
     float mCos = max(0.0, dot(rayDir, uMoonDir));
     vec3 mRight = normalize(cross(vec3(0.0, 1.0, 0.0), uMoonDir));
@@ -278,7 +280,7 @@ uniform vec2 uCloudRes;
 uniform vec3 uCamPos, uCamRight, uCamUp, uCamFwd;
 uniform vec3 uMoonDir;
 uniform float uTanHalfFov, uAspect, uShiftY, uNear, uFar;
-uniform float uTime, uCloudY, uMode, uPunchAmt, uBreakout, uFireGlow, uDuskRim, uOpacity, uDriftSpeed, uFireSeaY, uSkyMood, uEncodeSqrt;
+uniform float uTime, uCloudY, uMode, uPunchAmt, uBreakout, uFireGlow, uDuskRim, uOpacity, uDriftSpeed, uFireSeaY, uSkyMood, uEncodeSqrt, uMoonVis;
 uniform vec2 uPillarXZ;
 uniform int uSteps;
 uniform int uLightSteps;
@@ -568,13 +570,14 @@ void main() {
   float cosTheta = dot(rayDir, lightDir);
   float hgTotal = mix(hgPhase(cosTheta, -0.22), hgPhase(cosTheta, 0.68), 0.44) * 2.2;
 
-  // Phase 1 storm deck = crisp dark structured charcoal-slate; Cloud Punch = high-contrast lead blue-grey (ZERO purple!)
-  vec3 keyCol    = vec3(0.110, 0.138, 0.168) * p1W + vec3(0.46, 0.58, 0.76) * cloudW + vec3(0.58, 0.72, 0.90) * topW;
-  vec3 ambTop    = vec3(0.040, 0.052, 0.066) * p1W + vec3(0.15, 0.205, 0.285) * cloudW + vec3(0.08, 0.12, 0.17) * topW;
+  // Phase 1 storm deck = crisp dark structured charcoal-slate; Cloud Punch = moody steel grey when moonless (28b: NEVER flat white paper sheets!)
+  float stormScale = mix(0.36, 1.0, uMoonVis);
+  vec3 keyCol    = vec3(0.095, 0.118, 0.145) * p1W + vec3(0.46, 0.58, 0.76) * stormScale * cloudW + vec3(0.58, 0.72, 0.90) * stormScale * topW;
+  vec3 ambTop    = vec3(0.036, 0.046, 0.058) * p1W + vec3(0.15, 0.205, 0.285) * mix(0.44, 1.0, uMoonVis) * cloudW + vec3(0.08, 0.12, 0.17) * mix(0.55, 1.0, uMoonVis) * topW;
   vec3 ambBot    = vec3(0.008, 0.010, 0.013) * p1W + vec3(0.012, 0.019, 0.030) * cloudW + vec3(0.006, 0.011, 0.020) * topW;
-  vec3 airHorCol = vec3(0.012, 0.014, 0.017) * p1W + vec3(0.034, 0.048, 0.068) * cloudW + vec3(0.032, 0.050, 0.072) * topW;
+  vec3 airHorCol = vec3(0.012, 0.014, 0.017) * p1W + vec3(0.034, 0.048, 0.068) * mix(0.55, 1.0, uMoonVis) * cloudW + vec3(0.032, 0.050, 0.072) * mix(0.55, 1.0, uMoonVis) * topW;
   vec3 fireCol   = vec3(1.18, 0.54, 0.035); // pure golden-amber (G high relative to B so alpha-blending over navy sky NEVER crosses into magenta/purple!)
-  vec3 boltCol   = vec3(1.05, 1.28, 1.72);  // crisp cool lightning white-blue
+  vec3 boltCol   = vec3(0.72, 0.84, 1.06);  // restrained cool storm-grey lightning scatter (brightest = pale grey, NEVER flat white sheet!)
 
 #if defined(BAKE_PANO) || defined(BAKE_SEA)
   float jitter = 0.5;
@@ -679,28 +682,27 @@ void main() {
         localLight = mix(cloudLit, smokeLit, smkW);
       }
 
-      // In-cloud lantern lightning (lightning_inside_silhouette.jpg!): illuminates sculpted Layer 2/3 cauliflower domes BEHIND dark opaque Layer 1 silhouettes!
-      // Soft-knee highlight compression keeps cauliflower bumps richly sculpted (NEVER clips to flat white!)
+      // In-cloud lantern lightning: subtle sculpted glow that NEVER blows clouds into flat white paper cutouts (max pale storm-grey!)
       float fgBoltMask = (isPunch > 0.5 && mOut.z < 0.25) ? 0.02 : 1.0;
       vec3 boltAccum = vec3(0.0);
       for (int li = 0; li < 4; li++) {
         float bpRaw = uBoltPow[li].x;
         if (bpRaw > 0.01) {
-          float bp = bpRaw / (1.0 + bpRaw * 0.42);
+          float bp = bpRaw / (1.0 + bpRaw * 0.65);
           vec3 lp = uBoltPos[li].xyz;
-          float lr = clamp(uBoltPos[li].w * 0.72, 16.0, 44.0);
+          float lr = clamp(uBoltPos[li].w * 0.64, 14.0, 34.0);
           vec3 toL = lp - p;
           float d2 = dot(toL, toL);
-          float maxR = lr * 2.05;
+          float maxR = lr * 1.85;
           if (d2 < maxR * maxR) {
             float dNorm = sqrt(d2) / lr;
-            float radial = exp(-dNorm * dNorm * 1.95) * (1.0 - smoothstep(0.85, 2.05, dNorm));
-            float bumpReveal = smoothstep(0.06, 0.44, d) * (0.14 + 1.15 * pow(crev, 1.45)) * (0.28 + 0.72 * directVis);
-            boltAccum += boltCol * bp * radial * bumpReveal * fgBoltMask * 1.35;
+            float radial = exp(-dNorm * dNorm * 2.25) * (1.0 - smoothstep(0.80, 1.85, dNorm));
+            float bumpReveal = smoothstep(0.08, 0.48, d) * (0.14 + 0.92 * pow(crev, 1.45)) * (0.28 + 0.72 * directVis);
+            boltAccum += boltCol * bp * radial * bumpReveal * fgBoltMask * 0.52;
           }
         }
       }
-      localLight += boltAccum / (vec3(1.0) + boltAccum * 0.58);
+      localLight += boltAccum / (vec3(1.0) + boltAccum * 3.8);
 
       float aerial = 1.0 - exp(-max(0.0, t - 95.0) * 0.0020);
       localLight = mix(localLight, airHorCol, clamp(aerial * 0.28, 0.0, 0.32));
@@ -1219,10 +1221,11 @@ void main() {
       // Near dark foreground ridge (Ring 1, tier 0) stays deeply shadowed so bright mid towers shine behind it (moon_over_cumulus_dusk.jpg!)
       float nearDarkK = (mOut.z >= 0.0 && mOut.z < 0.15) ? 0.38 : 1.0;
 
-      vec3 localLight = mix(ambBot, ambTop, cavityAo) * (0.50 + 0.50 * directVis) * seaShade * nearDarkK;
-      localLight += keyCol * (directLit * hgTotal * heightLit * crevAo * seaShade * nearDarkK + silver * 1.45 * nearDarkK);
+      float stormTopScale = mix(0.52, 1.0, uMoonVis);
+      vec3 localLight = mix(ambBot, ambTop, cavityAo) * (0.50 + 0.50 * directVis) * seaShade * nearDarkK * mix(0.68, 1.0, uMoonVis);
+      localLight += keyCol * stormTopScale * (directLit * hgTotal * heightLit * crevAo * seaShade * nearDarkK + silver * 1.45 * nearDarkK * mix(0.35, 1.0, uMoonVis));
       if (seaMoonCrest > 0.002) {
-        localLight += vec3(0.46, 0.56, 0.70) * seaMoonCrest * (0.55 + 0.85 * clamp(cosTheta, 0.0, 1.0));
+        localLight += vec3(0.46, 0.56, 0.70) * seaMoonCrest * (0.55 + 0.85 * clamp(cosTheta, 0.0, 1.0)) * mix(0.28, 1.0, uMoonVis);
       }
 
       if (slashDeep > 0.01) localLight *= (1.0 - slashDeep * 0.72);
@@ -1244,24 +1247,26 @@ void main() {
         localLight += fireCol * warmAmt;
       }
 
-      // Localized internal cloud lightning lantern
+      // Localized internal cloud lightning lantern — soft-capped to pale storm grey (28b: NEVER turns clouds into flat white paper sheets!)
+      vec3 topBoltAccum = vec3(0.0);
       for (int li = 0; li < 4; li++) {
         float bpRaw = uBoltPow[li].x;
         if (bpRaw > 0.01) {
-          float bp = bpRaw / (1.0 + bpRaw * 0.40);
+          float bp = bpRaw / (1.0 + bpRaw * 0.65);
           vec3 lp = uBoltPos[li].xyz;
-          float lr = clamp(uBoltPos[li].w * 0.58, 12.0, 32.0);
+          float lr = clamp(uBoltPos[li].w * 0.52, 11.0, 26.0);
           vec3 toL = lp - p;
           float d2 = dot(toL, toL);
-          float maxR = lr * 1.85;
+          float maxR = lr * 1.75;
           if (d2 < maxR * maxR) {
             float dNorm = sqrt(d2) / lr;
-            float radial = exp(-dNorm * dNorm * 2.2) * (1.0 - smoothstep(0.82, 1.85, dNorm));
-            float bumpReveal = smoothstep(0.08, 0.48, d) * (0.30 + 0.90 * crev);
-            localLight += boltCol * bp * radial * bumpReveal * 1.45;
+            float radial = exp(-dNorm * dNorm * 2.4) * (1.0 - smoothstep(0.78, 1.75, dNorm));
+            float bumpReveal = smoothstep(0.10, 0.50, d) * (0.24 + 0.82 * crev);
+            topBoltAccum += vec3(0.68, 0.80, 1.02) * bp * radial * bumpReveal * 0.58;
           }
         }
       }
+      localLight += topBoltAccum / (vec3(1.0) + topBoltAccum * 3.8);
 
       // 3-layer distance aerial perspective: Ring 1 dark/contrasty, Ring 2 crisp moonlit, Ring 3 paler/cooler/lower-contrast!
       float aerial = 1.0 - exp(-max(0.0, t - 92.0) * 0.0036);
@@ -1432,10 +1437,10 @@ void main() {
       float cd = max(0.0, dot(rayDir, uBoltDir[i].xyz));
       float bp = pwr / (1.0 + pwr * 0.65);
       float spot = pow(cd, 44.0) * bp;
-      litAdd += vec3(0.34, 0.46, 0.68) * spot * (0.18 + 0.62 * clamp(lum * 3.0, 0.0, 1.0)) * c.a;
+      litAdd += vec3(0.22, 0.28, 0.40) * spot * (0.16 + 0.52 * clamp(lum * 3.0, 0.0, 1.0)) * c.a;
     }
   }
-  litAdd = litAdd / (vec3(1.0) + litAdd * 0.85);
+  litAdd = litAdd / (vec3(1.0) + litAdd * 3.8);
   vec3 finalRgb = (c.rgb + litAdd) * uOpacity;
   if (uTarget8Bit > 0.5) {
     finalRgb = max(vec3(0.0), finalRgb + vec3(triDither(gl_FragCoord.xy) * (0.85 / 255.0)));
@@ -1460,6 +1465,7 @@ export class VolumetricCloudSystem implements VolumetricSkyHook {
     pillarX: 0,
     pillarZ: 0,
     tierOverride: 'auto',
+    moonVis: 1.0,
   };
 
   /** Optional world-space origin offset during 1-world T2 skyward ascent (0,0,0 in steady P1/P2 -> bit-identical!). */
@@ -1546,6 +1552,7 @@ export class VolumetricCloudSystem implements VolumetricSkyHook {
       uFireSeaY: { value: -6.8 },
       uSkyMood: { value: 0 },
       uEncodeSqrt: { value: 0 },
+      uMoonVis: { value: 1.0 },
       uPillarXZ: { value: new THREE.Vector2(0, 0) },
       uSteps: { value: 48 },
       uLightSteps: { value: 2 },
@@ -1596,6 +1603,7 @@ export class VolumetricCloudSystem implements VolumetricSkyHook {
         uTime: { value: 0 },
         uBreakout: { value: 0 },
         uTarget8Bit: { value: 0 },
+        uMoonVis: { value: 1.0 },
       },
     });
     const skyMesh = new THREE.Mesh(this.quadGeo, this.skyMat);
@@ -1828,18 +1836,18 @@ export class VolumetricCloudSystem implements VolumetricSkyHook {
       if (this.cfg.mode > 1.5) {
         const fx = (Math.random() - 0.5) * 68;
         const fz = -24 - Math.random() * 28;
-        this.flashAt(fx, this.cfg.cloudY + 1.0, fz, 1.55, 22.0, 0.28);
+        this.flashAt(fx, this.cfg.cloudY + 1.0, fz, 0.82, 20.0, 0.26);
       } else if (this.cfg.mode > 0.5) {
         const rightPeak = Math.random() < 0.72;
         const fx = rightPeak ? 112 + (Math.random() - 0.5) * 30 : -118 + (Math.random() - 0.5) * 32;
         const fy = this.cfg.cloudY + 34 + Math.random() * 26;
         const fz = rightPeak ? -124 + (Math.random() - 0.5) * 20 : -140 + (Math.random() - 0.5) * 20;
-        this.flashAt(fx, fy, fz, 1.65, 30.0, 0.28);
+        this.flashAt(fx, fy, fz, 0.92, 26.0, 0.26);
       } else {
         const fx = (Math.random() - 0.5) * 140;
         const fy = this.cfg.cloudY + 8 + Math.random() * 18;
         const fz = -75 - Math.random() * 85;
-        this.flashAt(fx, fy, fz, 1.95, 50.0, 0.30);
+        this.flashAt(fx, fy, fz, 1.05, 38.0, 0.28);
       }
     }
   }
@@ -1880,6 +1888,7 @@ export class VolumetricCloudSystem implements VolumetricSkyHook {
     cu.uDriftSpeed.value = this.cfg.driftSpeed;
     cu.uFireSeaY.value = this.cfg.fireSeaY;
     cu.uSkyMood.value = this.cfg.skyMood;
+    cu.uMoonVis.value = this.cfg.moonVis ?? 1.0;
     (cu.uPillarXZ.value as THREE.Vector2).set(this.cfg.pillarX, this.cfg.pillarZ);
     cu.uSteps.value = steps;
     cu.uLightSteps.value = lightSteps;
@@ -2048,6 +2057,7 @@ export class VolumetricCloudSystem implements VolumetricSkyHook {
     su.uTime.value = time;
     su.uBreakout.value = this.cfg.breakout;
     su.uTarget8Bit.value = target8Bit;
+    su.uMoonVis.value = this.cfg.moonVis ?? 1.0;
 
     renderer.setRenderTarget(targetRt);
     renderer.render(this.skyScene, this.orthoCam);
