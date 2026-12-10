@@ -6033,7 +6033,17 @@ export class ActShow {
         const proj = (obj: THREE.Object3D | null | undefined) => {
           if (!obj || !obj.visible) return null;
           obj.updateMatrixWorld(true);
-          const box = new THREE.Box3().setFromObject(obj);
+          const box = new THREE.Box3();
+          const tmp = new THREE.Box3();
+          obj.traverseVisible(ch => {
+            if (ch instanceof THREE.Mesh && ch.geometry) {
+              if (!ch.geometry.boundingBox) ch.geometry.computeBoundingBox();
+              if (ch.geometry.boundingBox) {
+                tmp.copy(ch.geometry.boundingBox).applyMatrix4(ch.matrixWorld);
+                box.union(tmp);
+              }
+            }
+          });
           if (box.isEmpty()) return null;
           let minX = 99, maxX = -99, minY = 99, maxY = -99, anyFront = false, allFront = true;
           const v = new THREE.Vector3();
@@ -15616,6 +15626,7 @@ export class ActShow {
         onActionDone: () => { layBladesDown(); },
       });
       layBladesDown();
+      if (cuiStanding) this.hud.on = false;
       const gateAt = cuiStanding ? V3(bMid.x, 0.6, PLAY.z1 - 0.8) : V3(0, 0.6, PLAY.z1 - 0.8);
       cue('warHorn', 0.9); cue('fire', 0.75);
       fxGlow(gateAt, 0xff6a24, 3.8, 1.5, 2.4);

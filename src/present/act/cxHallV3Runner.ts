@@ -2776,11 +2776,21 @@ export class CxHallV3Runner {
     const telePushPct = +((1 - this.minTeleDist / Math.max(0.1, this.maxTeleDist)) * 100).toFixed(2);
     const hp = this.host.heroPos();
     const bp = this.host.bossPos();
-    // Exact Box3 screen-space projection helper for 26c gates (checks all 8 corners against NDC & 2.39:1 band!)
+    // Exact visible-mesh Box3 screen-space projection helper for 26c gates (checks all 8 corners against NDC & 2.39:1 band!)
     const projectBox = (obj: THREE.Object3D | null | undefined) => {
       if (!obj || !obj.visible) return null;
       obj.updateMatrixWorld(true);
-      const box = new THREE.Box3().setFromObject(obj);
+      const box = new THREE.Box3();
+      const tmp = new THREE.Box3();
+      obj.traverseVisible(ch => {
+        if (ch instanceof THREE.Mesh && ch.geometry) {
+          if (!ch.geometry.boundingBox) ch.geometry.computeBoundingBox();
+          if (ch.geometry.boundingBox) {
+            tmp.copy(ch.geometry.boundingBox).applyMatrix4(ch.matrixWorld);
+            box.union(tmp);
+          }
+        }
+      });
       if (box.isEmpty()) return null;
       let minX = 99, maxX = -99, minY = 99, maxY = -99, anyFront = false, allFront = true;
       const c = new THREE.Vector3();
