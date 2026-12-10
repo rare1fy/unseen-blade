@@ -485,6 +485,8 @@ export class PixelSkyCardRing {
   private skyMood = 0;
   private t = 0;
   private flashTimer = 2.1;
+  /** 28c: peak flash opacity (default 0.90 matches 8409f94; Temple sets 0.36 to avoid white paper glare). */
+  flashPeakOpacity = 0.90;
 
   constructor() {
     this.group.name = 'pixelSkyCardRing';
@@ -762,7 +764,7 @@ export class PixelSkyCardRing {
         const mat = c.coreMesh.material as THREE.MeshBasicMaterial;
         if (c.flashAge < c.flashLife) {
           const u = c.flashAge / c.flashLife;
-          mat.opacity = u < 0.20 ? 0.36 : Math.pow(Math.max(0, 1 - (u - 0.20) / 0.80), 1.8) * 0.36;
+          mat.opacity = u < 0.20 ? this.flashPeakOpacity : Math.pow(Math.max(0, 1 - (u - 0.20) / 0.80), 1.8) * this.flashPeakOpacity;
         } else {
           mat.opacity = 0;
         }

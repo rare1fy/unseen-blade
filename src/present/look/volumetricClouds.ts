@@ -47,6 +47,8 @@ export interface VolumetricCloudConfig {
   tierOverride: 'auto' | 'high' | 'mid' | 'low';
   /** 28b: 0..1 multiplier for moon disc & shafts (0 hides moon completely for dark storm clifftop/ascent). Default 1. */
   moonVis?: number;
+  /** 28c: 0..1 storm flash & glare cap (0 = original 8409f94 defaults for shared callers; 1 = Temple storm-capped clouds). Default 0. */
+  stormFlashCap?: number;
 }
 
 export interface VolumetricSkyHook {
@@ -280,7 +282,7 @@ uniform vec2 uCloudRes;
 uniform vec3 uCamPos, uCamRight, uCamUp, uCamFwd;
 uniform vec3 uMoonDir;
 uniform float uTanHalfFov, uAspect, uShiftY, uNear, uFar;
-uniform float uTime, uCloudY, uMode, uPunchAmt, uBreakout, uFireGlow, uDuskRim, uOpacity, uDriftSpeed, uFireSeaY, uSkyMood, uEncodeSqrt, uMoonVis;
+uniform float uTime, uCloudY, uMode, uPunchAmt, uBreakout, uFireGlow, uDuskRim, uOpacity, uDriftSpeed, uFireSeaY, uSkyMood, uEncodeSqrt, uMoonVis, uStormCap;
 uniform vec2 uPillarXZ;
 uniform int uSteps;
 uniform int uLightSteps;
@@ -570,14 +572,16 @@ void main() {
   float cosTheta = dot(rayDir, lightDir);
   float hgTotal = mix(hgPhase(cosTheta, -0.22), hgPhase(cosTheta, 0.68), 0.44) * 2.2;
 
-  // Phase 1 storm deck = crisp dark structured charcoal-slate; Cloud Punch = moody steel grey when moonless (28b: NEVER flat white paper sheets!)
+  // Phase 1 storm deck = crisp dark structured charcoal-slate; Cloud Punch = moody steel grey when moonless (28c: gated by uStormCap so default 0 matches 8409f94!)
   float stormScale = mix(0.36, 1.0, uMoonVis);
-  vec3 keyCol    = vec3(0.095, 0.118, 0.145) * p1W + vec3(0.46, 0.58, 0.76) * stormScale * cloudW + vec3(0.58, 0.72, 0.90) * stormScale * topW;
-  vec3 ambTop    = vec3(0.036, 0.046, 0.058) * p1W + vec3(0.15, 0.205, 0.285) * mix(0.44, 1.0, uMoonVis) * cloudW + vec3(0.08, 0.12, 0.17) * mix(0.55, 1.0, uMoonVis) * topW;
+  vec3 p1KeyCol  = mix(vec3(0.110, 0.138, 0.168), vec3(0.095, 0.118, 0.145), uStormCap);
+  vec3 p1AmbTop  = mix(vec3(0.040, 0.052, 0.066), vec3(0.036, 0.046, 0.058), uStormCap);
+  vec3 keyCol    = p1KeyCol * p1W + vec3(0.46, 0.58, 0.76) * stormScale * cloudW + vec3(0.58, 0.72, 0.90) * stormScale * topW;
+  vec3 ambTop    = p1AmbTop * p1W + vec3(0.15, 0.205, 0.285) * mix(0.44, 1.0, uMoonVis) * cloudW + vec3(0.08, 0.12, 0.17) * mix(0.55, 1.0, uMoonVis) * topW;
   vec3 ambBot    = vec3(0.008, 0.010, 0.013) * p1W + vec3(0.012, 0.019, 0.030) * cloudW + vec3(0.006, 0.011, 0.020) * topW;
   vec3 airHorCol = vec3(0.012, 0.014, 0.017) * p1W + vec3(0.034, 0.048, 0.068) * mix(0.55, 1.0, uMoonVis) * cloudW + vec3(0.032, 0.050, 0.072) * mix(0.55, 1.0, uMoonVis) * topW;
   vec3 fireCol   = vec3(1.18, 0.54, 0.035); // pure golden-amber (G high relative to B so alpha-blending over navy sky NEVER crosses into magenta/purple!)
-  vec3 boltCol   = vec3(0.72, 0.84, 1.06);  // restrained cool storm-grey lightning scatter (brightest = pale grey, NEVER flat white sheet!)
+  vec3 boltCol   = mix(vec3(1.05, 1.28, 1.72), vec3(0.72, 0.84, 1.06), uStormCap);
 
 #if defined(BAKE_PANO) || defined(BAKE_SEA)
   float jitter = 0.5;
@@ -682,27 +686,33 @@ void main() {
         localLight = mix(cloudLit, smokeLit, smkW);
       }
 
-      // In-cloud lantern lightning: subtle sculpted glow that NEVER blows clouds into flat white paper cutouts (max pale storm-grey!)
+      // In-cloud lantern lightning (uStormCap=0 -> original 8409f94; uStormCap=1 -> Temple storm-capped pale grey)
       float fgBoltMask = (isPunch > 0.5 && mOut.z < 0.25) ? 0.02 : 1.0;
       vec3 boltAccum = vec3(0.0);
+      float p1BpK = mix(0.42, 0.65, uStormCap);
+      float p1LrMul = mix(0.72, 0.64, uStormCap);
+      float p1LrMin = mix(16.0, 14.0, uStormCap);
+      float p1LrMax = mix(44.0, 34.0, uStormCap);
+      float p1MaxRMul = mix(2.05, 1.85, uStormCap);
+      float p1Gain = mix(1.35, 0.52, uStormCap);
       for (int li = 0; li < 4; li++) {
         float bpRaw = uBoltPow[li].x;
         if (bpRaw > 0.01) {
-          float bp = bpRaw / (1.0 + bpRaw * 0.65);
+          float bp = bpRaw / (1.0 + bpRaw * p1BpK);
           vec3 lp = uBoltPos[li].xyz;
-          float lr = clamp(uBoltPos[li].w * 0.64, 14.0, 34.0);
+          float lr = clamp(uBoltPos[li].w * p1LrMul, p1LrMin, p1LrMax);
           vec3 toL = lp - p;
           float d2 = dot(toL, toL);
-          float maxR = lr * 1.85;
+          float maxR = lr * p1MaxRMul;
           if (d2 < maxR * maxR) {
             float dNorm = sqrt(d2) / lr;
-            float radial = exp(-dNorm * dNorm * 2.25) * (1.0 - smoothstep(0.80, 1.85, dNorm));
-            float bumpReveal = smoothstep(0.08, 0.48, d) * (0.14 + 0.92 * pow(crev, 1.45)) * (0.28 + 0.72 * directVis);
-            boltAccum += boltCol * bp * radial * bumpReveal * fgBoltMask * 0.52;
+            float radial = exp(-dNorm * dNorm * mix(1.95, 2.25, uStormCap)) * (1.0 - smoothstep(mix(0.85, 0.80, uStormCap), p1MaxRMul, dNorm));
+            float bumpReveal = smoothstep(mix(0.06, 0.08, uStormCap), mix(0.44, 0.48, uStormCap), d) * (0.14 + mix(1.15, 0.92, uStormCap) * pow(crev, 1.45)) * (0.28 + 0.72 * directVis);
+            boltAccum += boltCol * bp * radial * bumpReveal * fgBoltMask * p1Gain;
           }
         }
       }
-      localLight += boltAccum / (vec3(1.0) + boltAccum * 3.8);
+      localLight += boltAccum / (vec3(1.0) + boltAccum * mix(0.58, 3.8, uStormCap));
 
       float aerial = 1.0 - exp(-max(0.0, t - 95.0) * 0.0020);
       localLight = mix(localLight, airHorCol, clamp(aerial * 0.28, 0.0, 0.32));
@@ -1247,26 +1257,33 @@ void main() {
         localLight += fireCol * warmAmt;
       }
 
-      // Localized internal cloud lightning lantern — soft-capped to pale storm grey (28b: NEVER turns clouds into flat white paper sheets!)
+      // Localized internal cloud lightning lantern (uStormCap=0 -> original 8409f94; uStormCap=1 -> Temple storm-capped pale grey)
       vec3 topBoltAccum = vec3(0.0);
+      float topBpK = mix(0.40, 0.65, uStormCap);
+      float topLrMul = mix(0.58, 0.52, uStormCap);
+      float topLrMin = mix(12.0, 11.0, uStormCap);
+      float topLrMax = mix(32.0, 26.0, uStormCap);
+      float topMaxRMul = mix(1.85, 1.75, uStormCap);
+      vec3 topBoltCol = mix(boltCol, vec3(0.68, 0.80, 1.02), uStormCap);
+      float topGain = mix(1.45, 0.58, uStormCap);
       for (int li = 0; li < 4; li++) {
         float bpRaw = uBoltPow[li].x;
         if (bpRaw > 0.01) {
-          float bp = bpRaw / (1.0 + bpRaw * 0.65);
+          float bp = bpRaw / (1.0 + bpRaw * topBpK);
           vec3 lp = uBoltPos[li].xyz;
-          float lr = clamp(uBoltPos[li].w * 0.52, 11.0, 26.0);
+          float lr = clamp(uBoltPos[li].w * topLrMul, topLrMin, topLrMax);
           vec3 toL = lp - p;
           float d2 = dot(toL, toL);
-          float maxR = lr * 1.75;
+          float maxR = lr * topMaxRMul;
           if (d2 < maxR * maxR) {
             float dNorm = sqrt(d2) / lr;
-            float radial = exp(-dNorm * dNorm * 2.4) * (1.0 - smoothstep(0.78, 1.75, dNorm));
-            float bumpReveal = smoothstep(0.10, 0.50, d) * (0.24 + 0.82 * crev);
-            topBoltAccum += vec3(0.68, 0.80, 1.02) * bp * radial * bumpReveal * 0.58;
+            float radial = exp(-dNorm * dNorm * mix(2.2, 2.4, uStormCap)) * (1.0 - smoothstep(mix(0.82, 0.78, uStormCap), topMaxRMul, dNorm));
+            float bumpReveal = smoothstep(mix(0.08, 0.10, uStormCap), mix(0.48, 0.50, uStormCap), d) * (mix(0.30, 0.24, uStormCap) + mix(0.90, 0.82, uStormCap) * crev);
+            topBoltAccum += topBoltCol * bp * radial * bumpReveal * topGain;
           }
         }
       }
-      localLight += topBoltAccum / (vec3(1.0) + topBoltAccum * 3.8);
+      localLight += mix(topBoltAccum, topBoltAccum / (vec3(1.0) + topBoltAccum * 3.8), uStormCap);
 
       // 3-layer distance aerial perspective: Ring 1 dark/contrasty, Ring 2 crisp moonlit, Ring 3 paler/cooler/lower-contrast!
       float aerial = 1.0 - exp(-max(0.0, t - 92.0) * 0.0036);
@@ -1397,7 +1414,7 @@ precision highp float;
 uniform sampler2D tPano;
 uniform vec2 uPanoRes;
 uniform vec3 uCamRight, uCamUp, uCamFwd;
-uniform float uTanHalfFov, uAspect, uShiftY, uOpacity, uDriftAz, uEncodeSqrt, uTarget8Bit;
+uniform float uTanHalfFov, uAspect, uShiftY, uOpacity, uDriftAz, uEncodeSqrt, uTarget8Bit, uStormCap;
 uniform vec4 uBoltDir[4];
 varying vec2 vUv;
 float triDither(vec2 p) {
@@ -1431,16 +1448,17 @@ void main() {
 
   float lum = dot(c.rgb, vec3(0.30, 0.40, 0.30));
   vec3 litAdd = vec3(0.0);
+  vec3 panoCol = mix(vec3(0.34, 0.46, 0.68), vec3(0.22, 0.28, 0.40), uStormCap);
   for (int i = 0; i < 4; i++) {
     float pwr = uBoltDir[i].w;
     if (pwr > 0.01) {
       float cd = max(0.0, dot(rayDir, uBoltDir[i].xyz));
       float bp = pwr / (1.0 + pwr * 0.65);
       float spot = pow(cd, 44.0) * bp;
-      litAdd += vec3(0.22, 0.28, 0.40) * spot * (0.16 + 0.52 * clamp(lum * 3.0, 0.0, 1.0)) * c.a;
+      litAdd += panoCol * spot * (mix(0.18, 0.16, uStormCap) + mix(0.62, 0.52, uStormCap) * clamp(lum * 3.0, 0.0, 1.0)) * c.a;
     }
   }
-  litAdd = litAdd / (vec3(1.0) + litAdd * 3.8);
+  litAdd = litAdd / (vec3(1.0) + litAdd * mix(0.85, 3.8, uStormCap));
   vec3 finalRgb = (c.rgb + litAdd) * uOpacity;
   if (uTarget8Bit > 0.5) {
     finalRgb = max(vec3(0.0), finalRgb + vec3(triDither(gl_FragCoord.xy) * (0.85 / 255.0)));
@@ -1466,6 +1484,7 @@ export class VolumetricCloudSystem implements VolumetricSkyHook {
     pillarZ: 0,
     tierOverride: 'auto',
     moonVis: 1.0,
+    stormFlashCap: 0.0,
   };
 
   /** Optional world-space origin offset during 1-world T2 skyward ascent (0,0,0 in steady P1/P2 -> bit-identical!). */
@@ -1553,6 +1572,7 @@ export class VolumetricCloudSystem implements VolumetricSkyHook {
       uSkyMood: { value: 0 },
       uEncodeSqrt: { value: 0 },
       uMoonVis: { value: 1.0 },
+      uStormCap: { value: 0.0 },
       uPillarXZ: { value: new THREE.Vector2(0, 0) },
       uSteps: { value: 48 },
       uLightSteps: { value: 2 },
@@ -1664,6 +1684,7 @@ export class VolumetricCloudSystem implements VolumetricSkyHook {
         uDriftAz: { value: 0 },
         uEncodeSqrt: { value: 0 },
         uTarget8Bit: { value: 0 },
+        uStormCap: { value: 0.0 },
         uBoltDir: { value: this.boltDirArr },
       },
     });
@@ -1833,21 +1854,23 @@ export class VolumetricCloudSystem implements VolumetricSkyHook {
     this.autoFlashTimer -= dt;
     if (this.autoFlashTimer <= 0 && this.cfg.opacity > 0.15) {
       this.autoFlashTimer = 2.4 + Math.random() * 2.2;
+      const cap = this.cfg.stormFlashCap ?? 0.0;
+      const mixN = (a: number, b: number) => a + (b - a) * cap;
       if (this.cfg.mode > 1.5) {
         const fx = (Math.random() - 0.5) * 68;
         const fz = -24 - Math.random() * 28;
-        this.flashAt(fx, this.cfg.cloudY + 1.0, fz, 0.82, 20.0, 0.26);
+        this.flashAt(fx, this.cfg.cloudY + 1.0, fz, mixN(1.55, 0.82), mixN(22.0, 20.0), mixN(0.28, 0.26));
       } else if (this.cfg.mode > 0.5) {
         const rightPeak = Math.random() < 0.72;
         const fx = rightPeak ? 112 + (Math.random() - 0.5) * 30 : -118 + (Math.random() - 0.5) * 32;
         const fy = this.cfg.cloudY + 34 + Math.random() * 26;
         const fz = rightPeak ? -124 + (Math.random() - 0.5) * 20 : -140 + (Math.random() - 0.5) * 20;
-        this.flashAt(fx, fy, fz, 0.92, 26.0, 0.26);
+        this.flashAt(fx, fy, fz, mixN(1.65, 0.92), mixN(30.0, 26.0), mixN(0.28, 0.26));
       } else {
         const fx = (Math.random() - 0.5) * 140;
         const fy = this.cfg.cloudY + 8 + Math.random() * 18;
         const fz = -75 - Math.random() * 85;
-        this.flashAt(fx, fy, fz, 1.05, 38.0, 0.28);
+        this.flashAt(fx, fy, fz, mixN(1.95, 1.05), mixN(50.0, 38.0), mixN(0.30, 0.28));
       }
     }
   }
@@ -1889,6 +1912,7 @@ export class VolumetricCloudSystem implements VolumetricSkyHook {
     cu.uFireSeaY.value = this.cfg.fireSeaY;
     cu.uSkyMood.value = this.cfg.skyMood;
     cu.uMoonVis.value = this.cfg.moonVis ?? 1.0;
+    cu.uStormCap.value = this.cfg.stormFlashCap ?? 0.0;
     (cu.uPillarXZ.value as THREE.Vector2).set(this.cfg.pillarX, this.cfg.pillarZ);
     cu.uSteps.value = steps;
     cu.uLightSteps.value = lightSteps;
@@ -2176,6 +2200,7 @@ export class VolumetricCloudSystem implements VolumetricSkyHook {
       pu.uDriftAz.value = this.cfg.punchAmt >= 0.25 ? 0 : (((time - this.bakedPanoTime) * 0.003) % 6.283185307);
       pu.uEncodeSqrt.value = useSqrt;
       pu.uTarget8Bit.value = target8Bit;
+      pu.uStormCap.value = this.cfg.stormFlashCap ?? 0.0;
 
       renderer.setRenderTarget(targetRt);
       renderer.render(this.panoCompScene, this.orthoCam);

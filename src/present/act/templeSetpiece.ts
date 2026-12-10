@@ -3126,6 +3126,7 @@ export class TempleSetpiece {
     // Pixel-quantized volumetric thunderclouds + crisp banded dusk sky (High & Mid tiers; Low falls back to PixelSkyCardRing!)
     this.volClouds = new VolumetricCloudSystem();
     this.volClouds.cfg.moonVis = 0; // 28b: 破庙全流程暴雨无月（对齐定调帧天裂/升/C/D）
+    this.volClouds.cfg.stormFlashCap = 1.0; // 28c: 仅在破庙压低云内雷光与泛白上限，公用默认值保持 8409f94 原样
     setVolumetricSky(this.volClouds);
 
     if (host.uiLayer) {
@@ -3153,6 +3154,7 @@ export class TempleSetpiece {
 
     // Smooth natural soft-card fallback cloud deck (rendered by VolumetricCloudSystem on Low / WebGL1 tier right after SKY_FS!)
     this.skyCards = new PixelSkyCardRing();
+    this.skyCards.flashPeakOpacity = 0.36;
     this.volClouds.lowCloudScene = this.skyCards.lowScene;
     this.skyCards.setLowFallback(!this.volClouds.isVolumetricActive());
 
