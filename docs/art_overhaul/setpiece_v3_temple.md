@@ -310,3 +310,89 @@
   - `54_run_shift.webm`、`54_shift_frames.jpg`、`54_pillar_close.jpg`
   - `54_run_descent.webm`、`54_descent_frames.jpg`、`54_ground_after.jpg`
   - `54_mint_same_moment.jpg`、`54_tier_high.jpg`、`54_tier_mid.jpg`、`54_tier_low.jpg`、`54_gates.json`
+
+---
+
+## 十二、28e～28h · 破庙收尾：着色器零卡顿优化、定稿画面逐像素验收与最终整场录像（2026-12-10～12-11）
+
+在 28d 物理与连续性过关的基础上，28e～28h 连续推进四轮收尾（提交链：`1eec15fc` → `dbf0dde8` → `b76b60ae` → `3c7d7a19` → `919bc912` → `08237e1d`），彻底根治 Windows ANGLE D3D11（FXC 循环展开）下的战斗中着色器编译长卡顿，修回二阶段赭黄地砖与坑烟遮挡，完成全部定稿画面与普通战斗屋的逐像素回归核验，并录制最终无卡顿整场实机录像。
+
+### 1. 四轮核心改动摘要
+
+1. **28e · 坑烟避让与降落横幅清理（`1eec15fc`）**：
+   - 将残局地坑淡烟迁至倒塌大殿后方及场外侧翼，保证战斗俯视镜头活动区域内 `smokeInPlayAreaGameplayCam = 0`（覆盖高/中/低三档及五个边角机位），且自然流程降落期间不再误弹房间横幅（`roomBannerDuringDescentNaturalRun = false`）。
+2. **28f · 转阶段卡顿根治、4.5 秒保底与二阶段赭黄地砖（`dbf0dde8`、`b76b60ae`）**：
+   - 定位 28e 录像中转阶段冻结 48～55 秒的根因：ANGLE D3D11 下 FXC 对体积云大循环嵌套噪声做整段展开，首次编译顶层云海耗时超 60 秒；同步为 `TempleT2Runner` 增设 4.5 秒看门狗保底，并实测 6 种主角起手状态（`hurt 3.99s` / `air 3.91s` / `dash 3.96s` / `charge 3.86s` / `dart 3.92s` / `lowHp 3.97s`）均可正常走完且不触发保底。
+   - 修正二阶段暴雨夜天光下庭院石板偏冷灰的问题，恢复与一阶段一脉相承的暖赭黄汉代方砖观感（见 `55_p1_vs_p2_color.jpg`）。
+3. **28g · 体积云全变体做轻、加载异步预编译与全链路零战斗卡顿（`3c7d7a19`、`919bc912`、`08237e1d`）**：
+   - **256×256 周期噪声贴图 `tNoise` + 零循环低档全景烘焙**（`3c7d7a19`、`919bc912`，`volumetricClouds.ts`）：以单次硬件双线性采样替代 Raymarch 内全部 8-hash/4-hash 噪声，`CLOUD_P1_FS` 收至 24 步、`CLOUD_TOP_FS` 收至 16 步且高中档共用程序；低档 `BAKE_PANO_P1_FS` / `BAKE_PANO_TOP_FS` / `BAKE_SEA_FS` 改为纯解析零循环，保留风暴云层与四裂口位置（见 `55_low_tier_clouds_before_after.jpg`），并将 `panoRt` 规整为 `1024×512` 消除 WebGL1 非幂次纹理告警。
+   - **加载预热与非阻塞升降档**（`919bc912`、`08237e1d`，`gfx.ts` / `world.ts` / `post.ts` / `cineLens.ts` / `fightWarm.ts` / `toon.ts` / `voxkit.ts`）：
+     - 进屋转场期间通过 `KHR_parallel_shader_compile`（`compileAsync`）并行预编译当前档与低档云着色器、`CineLens` 镜头管线及隐藏子树；无并行扩展的 WebGL1 路径则在加载转场内同步预编译并 1×1 强链接（实测多花 `524.6 ms`，完全落在 2 秒竹帘转场内）。
+     - 自动画质降档时若目标云着色器未编完则先沿用旧路径、后台编完无缝切换；`padLights()` 锁定已编译点光槽位、`shadowTier()` 降档暂停阴影更新而不剥离 `USE_SHADOWMAP`、`fightWarm.ts` 固定核心 `toon`/`voxToon` 程序、`toon.ts`/`voxkit.ts` 将 `uRimK`/`uSelf`/`uVoxEdge` 统一为纯 uniform 共享程序，消除战斗中升/降档与瞬态刷怪引发的同步重编。
+4. **28h · 定稿画面逐像素比对、最终整场录像与回归封板（本轮验收，无代码回退）**：
+   - 对 `08237e1d` 相对 `919bc912` 的全部定稿画面及普通战斗屋做 `vt` 模式固定镜头逐像素比对，确认 0 处非动态像素退化，`08237e1d` 完整保留。
+   - 独占环境录制最终整场破庙实机录像（140.51 秒、6,423 帧），全程 `rAF` 监测主线程最大停顿仅 `308.7 ms`（远低于 `500 ms` 门槛）。
+
+### 2. 云着色器全变体编译耗时对比（ANGLE D3D11，改前 `1eec15fc` vs 改后）
+
+测试环境：无头 Chrome（ANGLE D3D11，`NVIDIA GeForce RTX 3060 Direct3D11 vs_5_0 ps_5_0`，WebGL2，`KHR_parallel_shader_compile` 可用）；每个变体在全新上下文中单独编译、链接并 `gl.finish()` 计时。
+
+| 着色器变体 | 适用画质 / 阶段 | 改前 `1eec15fc`（ms） | 改后（ms） | 提速倍数 | 坏着色器 |
+|---|---|---:|---:|---:|---:|
+| `skyMat` (`SKY_FS`) | 全档位夜空背景 | 571.2 | 444.1 | 1.3× | 0 |
+| `blurMat` (`BLUR_FS`) | 高 / 中档双边滤波 | 106.8 | 76.5 | 1.4× | 0 |
+| `compMat` (`COMP_FS`) | 高 / 中档云合成 | 16.6 | 13.7 | 1.2× | 0 |
+| `panoCompMat` (`PANO_COMP_FS`) | 低档 / WebGL1 全景合成 | 80.6 | 73.5 | 1.1× | 0 |
+| `cloudMatP1` (`CLOUD_P1_FS`) | 高 / 中档一阶段 & 穿云（mode=0） | 3,060.7 | 1,264.2 | 2.4× | 0 |
+| `cloudMatTop` (`CLOUD_TOP_FS`) | 高 / 中档共用顶层云海（mode=1,2） | 64,263.3 | 1,458.3 | 44.1× | 0 |
+| `cloudMatTopMid` | 中档顶层云海（mode=1,2） | 63,222.0 | 0.0（与 `cloudMatTop` 共用程序） | — | 0 |
+| `bakePanoMatP1` (`BAKE_PANO_P1_FS`) | 低档一阶段全景烘焙（mode=0） | 2,367.9 | 415.8 | 5.7× | 0 |
+| `bakePanoMatTop` (`BAKE_PANO_TOP_FS`) | 低档二阶段全景烘焙（mode=1,2） | 65,196.9 | 698.8 | 93.3× | 0 |
+| `bakeSeaMat` (`BAKE_SEA_FS`) | 低档二阶段俯视云海烘焙（mode=2） | 57,401.7 | 110.0 | 521.8× | 0 |
+| **最慢单变体（`shaderCompileMsMaxVariant`）** | 门槛 `< 2,000 ms` | **65,196.9** | **1,458.3** | **44.7×** | **0** |
+| **全部变体冷编译总计** | — | **256,287.7** | **4,554.9** | **56.3×** | **0** |
+
+> 加载预编译与战斗切档实测：有 `KHR_parallel_shader_compile` 时异步 `prewarmMs = 1,671.2 ms`（藏在 2 秒转场内不卡主线程）；微信真 WebGL1 模拟同步 `prewarmMs = 524.6 ms`、`badShaders = 0`。一/二阶段 6 次连续画质互切（`high ↔ mid ↔ low`）最大帧间隔 `tierSwitchStallMs = 19.0 ms`（`< 500 ms`）。
+
+### 3. 定稿画面与普通战斗屋逐像素比对（`919bc91` vs `08237e1`，`vt` 模式 1280×720）
+
+对照图见 `56_approved_screens_diff.jpg`，详细指标见 `56_approved_screens_diff.json`。
+
+| 画面 | 差异像素数（占比） | 最大色差 | 非动态静态差异 | 动态跳动说明 | 判定 |
+|---|---:|---:|---:|---|---|
+| 开始画面（雪夜破庙） | 4,319（0.47%） | 178 | **0** | 建筑、积雪、明月、环首刀、红绸、标题与菜单全部 0 差异；仅远景火舌与飘雪粒子跳动 | 通过 |
+| 开场 CG（寒山雪夜） | 64,969（7.05%） | 159 | **0** | 建筑、积雪、明月与字幕 0 差异；仅中殿火点光动态闪烁及飘雪/火苗粒子随帧跳动 | 通过 |
+| 序章第 1 间（雪夜伏兵） | 38,341（4.16%） | 223 | **0** | 雪地、院墙、灯笼、屋檐与刘白静帧区域 0 差异；仅飘雪、敌人步态微动及底部 3D 按钮流苏 | 通过 |
+| 序章第 2 间（荒村断桥） | 22,737（2.47%） | 237 | **0** | 断桥、水面、积雪与界面 0 差异；仅飘雪、敌人微动与随机喊话气泡 | 通过 |
+| 据点 · 白天 | 761（0.08%） | 223 | **0** | 庭院、断碑、古窑、地砖、灯柱与刘白全画面 0 差异；仅底部 3D 按钮流苏微摆 | 通过 |
+| 据点 · 夜里 | 1,620（0.18%） | 223 | **0** | 夜色庭院、石灯暖光、断碑、古窑与刘白 0 差异（对齐 `vt` 曾实测 0 / 921,600 精确 0 像素）；仅余烬与按钮流苏微动 | 通过 |
+| 普通战斗屋（`hj_alley`，刘白 + 3 敌） | 20,765（2.25%） | 223 | **0** | 刘白与 3 名敌人的描边光（`uRimK`/`uSelf`）、体素边（`uVoxEdge`）、建筑、地面与阴影全为 0 差异；仅场外弓手箭迹线与底部按钮流苏 | 通过 |
+
+### 4. 最终门禁（`gates.json`）与全项回归汇总
+
+| 验收 / 回归项 | 标准 | 实测结果（`08237e1d`） | 状态 |
+|---|---|---|---|
+| `shiftDurNaturalRun`（自然流程转阶段时长） | `≤ 4.5s`（设计 `3.85s`） | **`3.88s`**（`watchdogTriggered: false`） | 通过 |
+| `shiftDurByHeroState`（6 种起手状态） | 均无卡死 | `hurt 3.99s` / `air 3.91s` / `dash 3.96s` / `charge 3.86s` / `dart 3.92s` / `lowHp 3.97s` | 通过 |
+| `maxMainThreadStallMsNaturalRun` | `< 500 ms` | **`308.7 ms`**（全程仅 1 次 > 200ms；实战自动降档 `mid → low` 无卡顿） | 通过 |
+| `longestStaticStretchSec`（非对话静止） | `< 3.0s` | **`0.00s`**（70 帧每 2 秒抽检，无任何冻结段） | 通过 |
+| `shaderCompileMsMaxVariant` | `< 2,000 ms` | **`1,458.3 ms`**（较改前 `65,196.9 ms` 提速 `44.7×`） | 通过 |
+| `tierSwitchStallMs` | `< 500 ms` | **`19.0 ms`**（一/二阶段 6 次高低互切） | 通过 |
+| `smokeInPlayAreaGameplayCam` | `0` | **`0`**（降落后实战与多机位均清零） | 通过 |
+| `roomBannerDuringDescentNaturalRun` | `false` | **`false`** | 通过 |
+| `mintLumaDeltaByTier`（铸钱场三档 vs `8409f94`） | 高/中档无肉眼区别 | 最大绝对亮度差：高档 **`0.13`** / 中档 **`0.03`** / 低档 **`0.01`**（`55_mint_tiers_before_after.jpg`） | 通过 |
+| 最终整场实机录像（`55_破庙_整场.webm`） | 正常流程、三阶段接雷、无红屏、到韩越结束 | 时长 **`140.51s`**（6,423 帧），`phasesSeen: [1,2,3]`，三阶段成功接雷（67 伤、单膝跪地 `1.96s`），二阶段地砖赭黄，降落残局与韩越对峙对话完好，0 红屏，0 报错 | 通过 |
+| `approvedScreensDiff` | 静态差异 `0` | 7 组画面非动态静态差异全为 **`0`**（`56_approved_screens_diff.jpg`） | 通过 |
+| 类型检查与 10 组核心单测 | `0` 错 / 全过 | `npm run typecheck` **0 错**；10 组 Vitest（**357** 条用例）全部通过 | 通过 |
+| 微信开发者工具模拟（`tools/wx-devtools-sim.mjs`） | WebGL1 禁四扩展，0 坏着色器 | `webgl2: false`、`parallelCompile: false`、`badShaders: 0`、`simErrors: []`、`totalPrograms: 107` | 通过 |
+
+### 5. 28e～28h 交付物路径
+
+- 验收目录：`%TEMP%\ub_art\v6\temple_play\`
+- 桌面同步目录：`%USERPROFILE%\Desktop\不见刀_美术验收\`
+- 清单：
+  - `55_破庙_整场.webm`、`55_full_frames.jpg`
+  - `55_p1_vs_p2_color.jpg`、`55_shader_compile.md`
+  - `55_low_tier_clouds_before_after.jpg`、`55_mint_tiers_before_after.jpg`
+  - `55_gates.json`（同步自 `%TEMP%\ub_art\v6\temple_play\gates.json`）
+  - `56_approved_screens_diff.jpg`、`56_approved_screens_diff.json`
