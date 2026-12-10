@@ -262,3 +262,51 @@
 - 桌面拷贝：`%USERPROFILE%\Desktop\不见刀_美术验收\`（均带 `53_` 前缀）：
   - `53_run_shift.webm`、`53_run_descent.webm`、`53_run_full_continuity.webm`
   - `53_continuity.md`、`53_p1_vs_p2.jpg`、`53_gates.json`
+
+---
+
+## 十一、28d · 破庙物理连续性返工（2026-12-10）
+
+在保留 28c 已通过项（同院升空、一/二阶段场地 1:1 对齐、降落可见岩柱、落地后持续坍塌残局、重进屋恢复完好、0 静止悬空物）的基础上，针对 28c 验收暴露的 5 项视觉与连续性缺陷逐节返工，每节独立提交推送：
+
+### 1. 五项返工改动
+
+1. **岩柱质感与地质分层重构（提交 `9d8cbd64`，`src/present/act/templeChaseStages.ts`）**
+   - 撤掉原 `VoxelBoxBatch`（无光照 `MeshBasicMaterial` 浅米黄大光滑箱体），改为单 Draw Call 受光 `MeshToonMaterial`（`vertexColors: true`、冷雨缘光），由大/中/小不同尺度的正交方块自上而下分层堆叠：撕裂悬挑院砖 → 湿润夯土层与悬垂土块 → 两皮错缝汉代地基条石 → 8 层深灰～青灰湿岩层（横贯凸出与束腰收进、雨湿顶缘冷青银高光，无半透反光片、无斜向楼梯、无单格杂点）。
+2. **「升」镜头（Shot 2）可读性与节拍重做（提交 `8494b8d3`，`src/present/act/templeT2Runner.ts`、`src/present/act/templeSetpiece.ts`）**
+   - 总时长保持 `3.85s`（`≤ 4.0s`），3 步碎跳合并为 **2 步大跳**（两块巨型崩落石块宽于刘白 2 倍以上，落脚均严格下坠 `vy < -1.4m/s`、`maxStationaryFloat = 0`，每脚落地清晰停顿 `0.36s`，跳位避开西阙柱）。
+   - 新增云后雷光背景层（挂 `POST_DOF_EMISSIVES`，位于刘白/院子之后、`VOLUMETRIC_SKY` 之前）并同步三拍落点雷闪，抬升 Shot 2 整体亮度至 `meanLuma = 55.47`（p10 `22.45`，无死黑团块，对标 `定调_破庙_2_升.jpg` 的 `48.8`）。
+   - 延长 `nearDynamicGroup` 下退距离（`4.2m → 46m`）并抬高隐藏阈值，保证倒塌回廊与地面随升空清晰退出画底。
+3. **落地后去地面岩浆发光、做深黑地洞 + 翻土断砖 + 木头簇火（提交 `6937f269`，`src/present/act/fireSeaSim.ts`、`src/present/act/templeSetpiece.ts`）**
+   - `fireSeaSim.ts` 新增 `uGroundGlow` 统一开关（落地后置 `0`），关闭地面自发光火带与外围大片野火（并同步门控 `nearFireGroup.visible`），将地面还原为雨夜湿暗土砖。
+   - 岩柱冲出/落回处新增深黑地洞（`y = -16.8..-0.25m`）与四圈正交堆叠的翻起夯土和断砖，加 5 缕淡烟与零星上飘火星（同时封死起升瞬间的白色底座露缝）。
+   - 撤除大殿断口 `BREACH_RIM` 整块自发光橙面与悬空火晕片，改为 8 簇体素明火严格燃在劈裂倒塌的大殿屋顶、房梁与东西回廊木柱/椽子上，并配局部暖点光。
+4. **韩越翻墙镜头拍空地 + 石雷尸体消失修复（提交 `8b6c71e1`，`src/present/act/show.ts`、`src/present/act/cutscenes.ts`）**
+   - 查明 `8409f94` 时 `stageBossAfterScene` 的 `cleanup()` 就存在 `after(0.75, () => disposeTarget.dispose())`（属于老问题），且 `execute()` 内未受清理保护的 `after(0.52, setAfterCam)` 在韩越进场瞬间抢回机位拍向空地，叠加 `findFieldEncounterStage` 将刘白瞬移至北侧导致石雷尸体被甩出对峙画面。
+   - 修复：为 `0.52s` 延迟回调加 `cleanedUp` 守卫；新增 `persistedBossCorpse` 留住石雷倒地尸体直至离屋/重建房间；韩越进 `cine()` 前预置于实际完好砖墙 `wallPos` 并按实际 `wallPos`/`landPos` 动态取景；对峙站位锚定于石雷尸体左右两侧，使双人对峙镜头与对话画面清晰呈现刘白、石雷尸体与韩越同框。
+5. **铸钱场同刻对比图重拍与 `post.ts` 排查（无需改动运行时代码）**
+   - 用临时只读 worktree 检出 `8409f94`，以 `vt` 模式在 `t = 1.50s / 4.60s / 10.50s / 14.12s`（含体积火烟云与第四拍接招强闪）同秒对比 `8409f94` 与 `8b6c71e1`：平均亮度差分别仅 `+0.00 / +0.02 / -0.02 / +0.04`（`t=1.50s` 逐像素 `meanAbsRGBDiff = 0.00`）。证实 28c 对比图偏暗纯系未开 `vt` 拍到不同秒所致，`look/post.ts` 雷光绘制顺序调整对铸钱场零变暗影响。
+
+### 2. `gates.json` 与回归验收汇总
+
+| 门禁 / 回归项 | 实测结果（`8b6c71e1`） | 状态 |
+|---|---|---|
+| `shot2MeanLuma`（`shift_frames.jpg`） | `55.47`（p10 `22.45`，p90 `126.43`，对标定调图 `48.8`） | 通过 |
+| `heroLegibleFramesInShot2` | 纯 Shot 2（`t=1.20..3.20s` 共 21 帧）遥测 `21/21` 在镜且占比 `≥ 10%`，逐帧目视清晰无遮挡 **`19/21`**（仅 `t=2.20/2.30s` 起跳瞬间擦过西阙柱边） | 通过 |
+| 转阶段时长与物理（`run_shift.webm`） | 非交互 `3.87s`（设计 `3.85s ≤ 4.0s`）、`0` 提示、接缝 `0.00cm`、静止悬空物 **`0`**、2 步巨石大跳、落地推杆立即可走 | 通过 |
+| `glowingGroundTiles`（`ground_after.jpg`） | **`0`**；`pitCraterVisible: true`、`woodFireClusters: 8`、`fireSeaGroundGlow: 0` | 通过 |
+| `hanYueInFrameAtLand`（`run_descent.webm`） | **`true`**（落地瞬间胸口投影 `u=0.499, v=0.500` 居中清晰） | 通过 |
+| `shiLeiBodyVisibleInStandoff`（`descent_frames.jpg`） | **`true`**（对峙及对话画面石雷尸体投影 `u=0.494, v=0.604` 清晰倒在二人之间） | 通过 |
+| 铸钱场同刻对比（`mint_same_moment.jpg`） | `vt` 同秒 `t=14.12s`（`44.20` vs `44.24`）与 `t=4.60s`（`55.37` vs `55.38`），标签已修正，零变暗回归 | 通过 |
+| 三档画质落地画面 | `tier_high.jpg` / `tier_mid.jpg` / `tier_low.jpg` 均正常呈现深黑地洞、残局与木头簇火 | 通过 |
+| 机器人整场通关 + 重进屋复原 | `phasesSeen: [1,2,3]`、全段通过、耗时 `197.6s`、`0` 报错；重进 `boss(0)` 复原 `p1StaticIntact: true / shifted: false / descended: false` | 通过 |
+| 铸钱场 / 白门楼血量回归 | 铸钱场 `76/100`（不变）；白门楼掉血 `30` 即 `70/100`（不变） | 通过 |
+| 类型检查与核心单测 | `npm run typecheck` 0 错；10 组核心 Vitest（65 用例含 `i18n` / `cutsceneStaging` / `skyRestore`）全过 | 通过 |
+
+### 3. 28d 交付物路径
+
+- 验收目录：`%TEMP%\ub_art\v6\temple_play\`
+- 桌面拷贝：`%USERPROFILE%\Desktop\不见刀_美术验收\`（均带 `54_` 前缀）：
+  - `54_run_shift.webm`、`54_shift_frames.jpg`、`54_pillar_close.jpg`
+  - `54_run_descent.webm`、`54_descent_frames.jpg`、`54_ground_after.jpg`
+  - `54_mint_same_moment.jpg`、`54_tier_high.jpg`、`54_tier_mid.jpg`、`54_tier_low.jpg`、`54_gates.json`
