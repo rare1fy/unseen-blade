@@ -77,13 +77,12 @@ export interface TempleRiseSyncState {
   dt: number;
 }
 
-/** 转阶段总时长：3.60 秒（严格满足 3~4 秒、只看不按、≤ 4 秒门禁）。 */
-export const T2_SHIFT_DUR = 3.60;
-const T_HALL_SPLIT = 0.20;
-const T_LIFTOFF = 0.72;
-const T_CUT_ASCENT = 1.35;
-const T_CLOUD_PUNCH = 1.92;
-const T_CLIFF_ARRIVE = 3.00;
+/** 转阶段总时长：3.85 秒（严格满足 3~4 秒、只看不按、≤ 4 秒门禁，留足两跳每跳 ≥0.35s 清晰读秒）。 */
+export const T2_SHIFT_DUR = 3.85;
+const T_HALL_SPLIT = 0.18;
+const T_LIFTOFF = 0.65;
+const T_CUT_ASCENT = 1.12;
+const T_CLIFF_ARRIVE = 3.25;
 
 const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
 const smooth = (t: number) => {
@@ -326,11 +325,16 @@ export function evalAltarRiseDist(t: number): number {
   if (t <= T_LIFTOFF) return 0;
   if (t < T_CUT_ASCENT) {
     const u = (t - T_LIFTOFF) / (T_CUT_ASCENT - T_LIFTOFF);
-    return 6.2 * u * u;
+    return 4.2 * u * u;
+  }
+  if (t < 2.75) {
+    // 升镜前中段匀速稳升（4.2m -> 46m），让下方燃烧大殿与西廊火光肉眼可见地一帧帧往下退！
+    const u = (t - T_CUT_ASCENT) / (2.75 - T_CUT_ASCENT);
+    return 4.2 + 41.8 * Math.pow(u, 1.15);
   }
   if (t < T_CLIFF_ARRIVE) {
-    const u = (t - T_CUT_ASCENT) / (T_CLIFF_ARRIVE - T_CUT_ASCENT);
-    return 6.2 + 103.8 * Math.pow(u, 1.12);
+    const u = (t - 2.75) / (T_CLIFF_ARRIVE - 2.75);
+    return 46.0 + 64.0 * smooth(u);
   }
   return 110.0;
 }
@@ -356,11 +360,13 @@ export class TempleT2Runner {
   private heroScabbard: THREE.Group | null = null;
   private maxStationaryFloatObserved = 0;
 
-  // 28b: 转阶段专属三道粗雷（天裂）+ 冷灰暴雨丝（升）+ 场景暖灯与调色压暗恢复记录
+  // 28b/28d: 转阶段专属粗雷（天裂 & 远雷剪影闪光）+ 冷灰暴雨丝 + 柔和远云雷光背板（零硬边，照出刘白剪影）
   private shiftBoltHalo: LightningRibbonBatch;
   private shiftBoltCore: LightningRibbonBatch;
   private shiftRainBatch: LightningRibbonBatch;
   private shiftRainDrops: Array<{ rx: number; ry: number; rz: number; len: number; w: number; spd: number }> = [];
+  private cloudBackdropMesh: THREE.Mesh | null = null;
+  private cloudBackdropTex: THREE.CanvasTexture | null = null;
   private savedShiftLights = new Map<THREE.Light, number>();
   private shiftLightsDimmed = false;
   private shiftCelApplied = false;
@@ -378,8 +384,9 @@ export class TempleT2Runner {
   private lastShotId = -1;
   private firedCleave = false;
   private firedCleave2 = false;
-  private firedCloudBolt = false;
-  private firedCloudBolt2 = false;
+  private firedJumpFlash1 = false;
+  private firedJumpFlash2 = false;
+  private firedJumpFlash3 = false;
   private lastHeroPos = V3(-2.1, 0, 2.2);
   private lastBossPos = V3(2.4, 0, -2.5);
 
@@ -473,6 +480,7 @@ export class TempleT2Runner {
     this.shiftBoltCore.commit();
     this.shiftRainBatch.reset();
     this.shiftRainBatch.commit();
+    if (this.cloudBackdropMesh) this.cloudBackdropMesh.visible = false;
     this.dimCourtyardLightsForShot1(false);
     if (this.shiftCelApplied) {
       setActorCelOverride(null);
@@ -495,7 +503,59 @@ export class TempleT2Runner {
     this.chaseWorld = buildContinuousTempleChaseWorld();
     this.group.add(this.chaseWorld.root);
 
-    // 28c: 3 块从西南台沿崩裂并按真实重力加速下坠的碎石块——刘白踩着它们连跳三步跃回升起的庭院石台！
+    // 28d: 柔和远云雷光背板（多团水平展布的积雨云柔光贴图，杜绝圆形聚光球感！每次落脚随远雷照亮整片云层，挑出刘白剪影）
+    if (typeof document !== 'undefined') {
+      const cv = document.createElement('canvas');
+      cv.width = 256; cv.height = 128;
+      const g2 = cv.getContext('2d');
+      if (g2) {
+        const lobes: ReadonlyArray<readonly [number, number, number, number, number]> = [
+          [ 62, 68, 56, 32, 0.58],
+          [116, 56, 68, 40, 0.72],
+          [176, 66, 62, 34, 0.62],
+          [214, 76, 40, 26, 0.42],
+          [ 34, 78, 34, 22, 0.36],
+          [138, 80, 74, 28, 0.46],
+        ];
+        for (const [cxL, cyL, rxL, ryL, alpha] of lobes) {
+          g2.save();
+          g2.translate(cxL, cyL);
+          g2.scale(rxL, ryL);
+          const gr = g2.createRadialGradient(0, 0, 0.08, 0, 0, 1.0);
+          gr.addColorStop(0.00, `rgba(210, 224, 240, ${alpha})`);
+          gr.addColorStop(0.45, `rgba(155, 172, 194, ${alpha * 0.55})`);
+          gr.addColorStop(0.80, `rgba(104, 120, 140, ${alpha * 0.16})`);
+          gr.addColorStop(1.00, 'rgba(60, 74, 92, 0.00)');
+          g2.fillStyle = gr;
+          g2.beginPath();
+          g2.arc(0, 0, 1.0, 0, Math.PI * 2);
+          g2.fill();
+          g2.restore();
+        }
+      }
+      this.cloudBackdropTex = new THREE.CanvasTexture(cv);
+      const bm = new THREE.Mesh(
+        new THREE.PlaneGeometry(58, 24),
+        new THREE.MeshBasicMaterial({
+          map: this.cloudBackdropTex,
+          transparent: true,
+          opacity: 0.42,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+          fog: false,
+          toneMapped: true,
+        }),
+      );
+      bm.name = 'templeShiftCloudFlashBackdrop';
+      bm.visible = false;
+      bm.frustumCulled = false;
+      bm.renderOrder = 18;
+      registerPostDofLayer(bm);
+      this.ascentGroup.add(bm);
+      this.cloudBackdropMesh = bm;
+    }
+
+    // 28d: 2 块比刘白更大的崩裂下落大石块（~4.4m×4.8m，放在西汉阙外侧纯净亮云背景下，严格重力下坠 vy < -1.4，每跳落脚清晰停留 ≥0.36s）
     const stepDefs: ReadonlyArray<{
       kind: 'slab' | 'pavilion' | 'roof';
       x: number; z: number; y0: number;
@@ -503,9 +563,8 @@ export class TempleT2Runner {
       kickVy: number; vxPost: number; vzPost: number;
       rotVel: [number, number, number]; scale: number;
     }> = [
-      { kind: 'slab',     x: -11.4, z: 6.4, y0: -0.20, releaseT: 1.30, kickT: 1.52, vy0: -1.1, g: 14.5, kickVy: -4.4, vxPost: -1.6, vzPost: 1.1, rotVel: [ 0.72,  0.45,  0.95], scale: 0.84 },
-      { kind: 'pavilion', x:  -9.0, z: 4.8, y0: -0.08, releaseT: 1.56, kickT: 1.92, vy0: -0.9, g: 14.5, kickVy: -4.4, vxPost: -1.3, vzPost: 0.9, rotVel: [-0.65,  0.52,  0.88], scale: 0.80 },
-      { kind: 'slab',     x:  -6.6, z: 3.2, y0: -0.02, releaseT: 1.96, kickT: 2.30, vy0: -0.8, g: 14.5, kickVy: -4.4, vxPost: -1.0, vzPost: 0.8, rotVel: [ 0.58, -0.48,  1.05], scale: 0.78 },
+      { kind: 'slab',     x: -15.4, z: 5.8, y0: 1.55, releaseT: 1.06, kickT: 1.48, vy0: -1.5, g: 7.8, kickVy: -6.4, vxPost: -1.8, vzPost: 1.3, rotVel: [ 0.65,  0.40,  0.85], scale: 1.45 },
+      { kind: 'pavilion', x: -12.0, z: 5.0, y0: 2.55, releaseT: 1.52, kickT: 2.20, vy0: -1.5, g: 8.0, kickVy: -6.4, vxPost: -1.5, vzPost: 1.1, rotVel: [-0.60,  0.48,  0.90], scale: 1.38 },
     ];
     for (let i = 0; i < stepDefs.length; i++) {
       const sd = stepDefs[i];
@@ -627,22 +686,22 @@ export class TempleT2Runner {
         fov: 59,
         lens: { aperture: 0, halation: 0.36, anamorphic: 0.15, grain: 0.09, vignette: 0.25, letterbox: 0.10 },
       },
-      // 镜头 2 · 升 (1.35..3.00s)：西南拉远广角——完整拍到粗岩柱从下方顶起整块破庙院子（钟亭/双汉阙/石灯/石雷清晰入画），
-      // 边缘土石与残檐全按重力往下掉，左前景刘白踩三块下落碎石连跳跃回升起的庭院（零遮挡）！
+      // 镜头 2 · 升 (1.12..3.25s)：西南低广角（远景不拉中景），左侧亮云天空专门留给刘白踩两块下落巨石凌空两跳（彻底避开汉阙重叠），
+      // 右中为分层湿岩柱顶起整块庭院，左下可见燃烧塌廊与主殿火光随上升一帧帧往下退！
       {
         t: T_CUT_ASCENT,
         cut: true,
-        base: [-22.6, -1.2, 24.4],
-        look: [-1.4, -2.2, 0.4],
+        base: [-22.8, -2.4, 21.4],
+        look: [-5.2, -1.6, 0.2],
         fov: 50,
-        lens: { aperture: 0, halation: 0.22, anamorphic: 0.08, grain: 0.08, vignette: 0.24, letterbox: 0.10 },
+        lens: { aperture: 0, halation: 0.16, anamorphic: 0.05, grain: 0.05, vignette: 0.12, letterbox: 0.10 },
       },
       {
         t: T_CLIFF_ARRIVE - 0.02,
-        base: [-18.4, 4.4, 21.8],
-        look: [-0.6, 0.5, -0.6],
+        base: [-19.8, 0.8, 19.6],
+        look: [-3.2, 0.2, -0.6],
         fov: 48,
-        lens: { aperture: 0, halation: 0.20, anamorphic: 0.08, grain: 0.08, vignette: 0.20, letterbox: 0.10 },
+        lens: { aperture: 0, halation: 0.15, anamorphic: 0.05, grain: 0.05, vignette: 0.10, letterbox: 0.10 },
       },
       // 镜头 3 · 云上交还 (3.00..3.60s)：同一块院子已冲破云层，平滑切回俯视战斗视角（零换景！）
       {
@@ -673,8 +732,9 @@ export class TempleT2Runner {
     this.lastShotId = -1;
     this.firedCleave = false;
     this.firedCleave2 = false;
-    this.firedCloudBolt = false;
-    this.firedCloudBolt2 = false;
+    this.firedJumpFlash1 = false;
+    this.firedJumpFlash2 = false;
+    this.firedJumpFlash3 = false;
     this.maxStationaryFloatObserved = 0;
     for (const sc of this.steppingChunks) {
       sc.kickBurstDone = false;
@@ -826,6 +886,7 @@ export class TempleT2Runner {
       GRADE.vig = 0.68;
 
       this.hideP1TempleExtras(false);
+      if (this.cloudBackdropMesh) this.cloudBackdropMesh.visible = false;
       this.ascentGroup.visible = t >= T_LIFTOFF;
       if (t >= T_LIFTOFF) {
         // 0.72s 起外圈地皮崩断，同一块院子连同下方粗岩柱破土拔升（地面与碎殿向下相对沉退）
@@ -920,14 +981,28 @@ export class TempleT2Runner {
       });
       this.setMoodState('omen');
     } else if (t < T_CLIFF_ARRIVE) {
-      // ── 镜头 2 · 升 (1.35..3.00s)：粗岩柱顶起同一块破庙院子，松碎石按重力下坠，刘白踩三块下落碎石连跳回台！ ──
+      // ── 镜头 2 · 升 (1.12..3.25s)：分层湿岩柱顶起同一块院子，燃烧残殿在下方越退越远，刘白踩两大块下落碎石两跳回台，远雷照亮云面挑出剪影！ ──
       const u = clamp01((t - T_CUT_ASCENT) / (T_CLIFF_ARRIVE - T_CUT_ASCENT));
       if (!this.savedGrade) {
         this.savedGrade = { sat: GRADE.sat, exposure: GRADE.exposure, vig: GRADE.vig };
       }
-      GRADE.sat = 0.24;
-      GRADE.exposure = 0.94;
-      GRADE.vig = 0.52;
+
+      // 每次落脚配一道远雷闪光（落脚 1: 1.12..1.48s, 落脚 2: 1.84..2.20s, 上台落脚 3: 2.58..2.94s）
+      const flashPulse = (tStart: number, dur = 0.36) => {
+        const dtF = t - tStart;
+        if (dtF < 0 || dtF > dur) return 0;
+        const p = dtF / dur;
+        return p < 0.18 ? (p / 0.18) : Math.pow(1 - (p - 0.18) / 0.82, 1.35);
+      };
+      const f1 = flashPulse(1.12, 0.36);
+      const f2 = flashPulse(1.84, 0.36);
+      const f3 = flashPulse(2.58, 0.36);
+      const flashAmp = Math.max(f1, f2, f3);
+
+      // 亮度照着定调帧「升」（mean ~48.8）抬高一档，暗部不死黑，远雷落脚瞬间再轻提亮
+      GRADE.sat = 0.26;
+      GRADE.exposure = 1.24 + 0.18 * flashAmp;
+      GRADE.vig = 0.18;
 
       this.dimCourtyardLightsForShot1(false);
       this.hideP1TempleExtras(false);
@@ -935,88 +1010,106 @@ export class TempleT2Runner {
       this.ascentGroup.visible = true;
       this.stepGravityChunks(t, this.frozenShiftT == null);
 
+      // 刘白与石雷采用暗剪影人物光（在被远雷照亮的雾灰云前轮廓一眼读出！）
       setActorCelOverride({
-        tint: [0.42, 0.46, 0.54],
-        dir: [0.55, 0.65, 0.50],
-        shadow: [0.18, 0.21, 0.26],
-        weight: 0.74,
+        tint: [0.22, 0.26, 0.32],
+        dir: [-0.45, 0.60, 0.65],
+        shadow: [0.10, 0.12, 0.16],
+        weight: 0.86,
       });
       this.shiftCelApplied = true;
 
       // 石雷始终稳立在升起的同一块庭院石台上（二阶段站位旁）
       this.lastBossPos.set(bxEnd, 0, bzEnd);
 
-      // 刘白脚下西南角块崩开往下掉 → 踩三块正在加速下坠的碎石连跳三步，跃回升起的庭院石台！
+      // 刘白两跳：每块下落碎石都比她大（~4.4m），每跳落脚清晰停留 0.36s！
       const c1 = evalSteppingChunk(this.steppingChunks[0], t);
       const c2 = evalSteppingChunk(this.steppingChunks[1], t);
-      const c3 = evalSteppingChunk(this.steppingChunks[2], t);
-      const c1Kick = evalSteppingChunk(this.steppingChunks[0], 1.52);
+      const c1Kick = evalSteppingChunk(this.steppingChunks[0], 1.48);
       const c2Land = evalSteppingChunk(this.steppingChunks[1], 1.84);
-      const c2Kick = evalSteppingChunk(this.steppingChunks[1], 1.92);
-      const c3Land = evalSteppingChunk(this.steppingChunks[2], 2.22);
-      const c3Kick = evalSteppingChunk(this.steppingChunks[2], 2.30);
+      const c2Kick = evalSteppingChunk(this.steppingChunks[1], 2.20);
 
-      if (t < 1.52) {
-        // 1.35..1.52s：踩在刚开始下坠的 SW 崩裂块 #1 上屈膝发力
+      if (t < 1.48) {
+        // 1.12..1.48s (0.36s)：踏在正在下坠的大石块 #1 上蓄力助跑（剪影清晰立于远雷亮云前）
         this.lastHeroPos.set(c1.x, c1.y, c1.z);
         heroPoseKind = 'leap';
-        heroLeapU = 0.05;
+        heroLeapU = 0.06 + 0.12 * clamp01((t - T_CUT_ASCENT) / 0.36);
       } else if (t < 1.84) {
-        // 1.52..1.84s：第一跃（腾空抛物线跃向正在下坠的块 #2）
-        const lu = (t - 1.52) / 0.32;
-        const arc = 4 * 1.45 * lu * (1 - lu);
+        // 1.48..1.84s (0.36s)：第一跃（腾空大弧度跃向正在下坠的大石块 #2）
+        const lu = (t - 1.48) / 0.36;
+        const arc = 4 * 2.25 * lu * (1 - lu);
         this.lastHeroPos.set(lerp(c1Kick.x, c2Land.x, lu), lerp(c1Kick.y, c2Land.y, lu) + arc, lerp(c1Kick.z, c2Land.z, lu));
         heroPoseKind = 'leap';
-        heroLeapU = 0.15 + 0.75 * lu;
+        heroLeapU = 0.18 + 0.72 * lu;
         heroAirborne = true;
-      } else if (t < 1.92) {
-        // 1.84..1.92s：短暂踏上下坠中的块 #2 借力蹬开（随块 #2 一起向下沉 0.08s 再蹬出）
+      } else if (t < 2.20) {
+        // 1.84..2.20s (0.36s)：稳踏正在下坠的大石块 #2 缓冲发力（随石块下沉 0.36s，清晰可读！）
         this.lastHeroPos.set(c2.x, c2.y, c2.z);
         heroPoseKind = 'leap';
-        heroLeapU = 0.02;
-      } else if (t < 2.22) {
-        // 1.92..2.22s：第二跃（腾空跃向正在下坠的块 #3）
-        const lu = (t - 1.92) / 0.30;
-        const arc = 4 * 1.55 * lu * (1 - lu);
-        this.lastHeroPos.set(lerp(c2Kick.x, c3Land.x, lu), lerp(c2Kick.y, c3Land.y, lu) + arc, lerp(c2Kick.z, c3Land.z, lu));
+        heroLeapU = 0.04 + 0.14 * clamp01((t - 1.84) / 0.36);
+      } else if (t < 2.60) {
+        // 2.20..2.60s (0.40s)：第二跃（高高跃过撕裂崖沿，落回升起的庭院地砖上！）
+        const lu = (t - 2.20) / 0.40;
+        const arc = 4 * 2.65 * lu * (1 - lu);
+        this.lastHeroPos.set(lerp(c2Kick.x, -4.0, lu), lerp(c2Kick.y, 0.0, lu) + arc, lerp(c2Kick.z, 1.1, lu));
         heroPoseKind = 'leap';
-        heroLeapU = 0.15 + 0.75 * lu;
-        heroAirborne = true;
-      } else if (t < 2.30) {
-        // 2.22..2.30s：短暂踏上下坠中的块 #3 借力最后蹬跃
-        this.lastHeroPos.set(c3.x, c3.y, c3.z);
-        heroPoseKind = 'leap';
-        heroLeapU = 0.02;
-      } else if (t < 2.66) {
-        // 2.30..2.66s：第三跃（高高跃过锯齿岩石崖沿，稳稳落回升起的庭院地砖上！）
-        const lu = (t - 2.30) / 0.36;
-        const arc = 4 * 1.95 * lu * (1 - lu);
-        this.lastHeroPos.set(lerp(c3Kick.x, -3.4, lu), lerp(c3Kick.y, 0.0, lu) + arc, lerp(c3Kick.z, 1.1, lu));
-        heroPoseKind = 'leap';
-        heroLeapU = 0.18 + 0.78 * lu;
+        heroLeapU = 0.18 + 0.76 * lu;
         heroAirborne = true;
       } else {
-        // 2.66..3.00s：落地缓冲收步至二阶段站位，藏锋与石雷隔空对峙
-        const su = smooth((t - 2.66) / 0.28);
-        this.lastHeroPos.set(lerp(-3.4, hxEnd, su), 0, lerp(1.1, hzEnd, su));
+        // 2.60..3.25s (0.65s)：落地缓冲滑步至二阶段站位，与石雷隔空对峙
+        const su = smooth((t - 2.60) / 0.42);
+        this.lastHeroPos.set(lerp(-4.0, hxEnd, su), 0, lerp(1.1, hzEnd, su));
         heroPoseKind = 'poise';
       }
 
-      if (!this.firedCloudBolt && t >= T_CLOUD_PUNCH) {
-        this.firedCloudBolt = true;
-        this.volClouds.flashAt(-6.0, 12.0, -24.0, 0.75, 30.0, 0.28);
-        cue('spThunderFar', 0.75, 0);
+      // 每次落脚触发对应位置的远雷体积云闪光 + 柔和远云光晕背板（把刘白剪影牢牢托在亮云前面！）
+      if (!this.firedJumpFlash1 && t >= 1.12) {
+        this.firedJumpFlash1 = true;
+        this.volClouds.flashAt(-5.0, 10.0, -18.0, 1.45, 44.0, 0.42);
+        cue('spThunderFar', 0.72, 0);
       }
-      if (!this.firedCloudBolt2 && t >= 2.48) {
-        this.firedCloudBolt2 = true;
-        this.volClouds.flashAt(8.0, 10.0, -22.0, 0.72, 28.0, 0.28);
-        cue('spThunderMid', 0.65, 1);
+      if (!this.firedJumpFlash2 && t >= 1.84) {
+        this.firedJumpFlash2 = true;
+        this.volClouds.flashAt(-2.0, 11.0, -20.0, 1.55, 46.0, 0.42);
+        cue('spThunderMid', 0.78, 1);
+      }
+      if (!this.firedJumpFlash3 && t >= 2.58) {
+        this.firedJumpFlash3 = true;
+        this.volClouds.flashAt(2.5, 11.5, -20.0, 1.40, 44.0, 0.40);
+        cue('spThunderFar', 0.68, 2);
       }
 
-      // 镜头 2 冷灰暴雨丝（对齐 定调_破庙_2_升.jpg，随石台位于 y=0 附近）
+      if (this.cloudBackdropMesh) {
+        this.cloudBackdropMesh.visible = true;
+        // 宽幅多瓣积雨云雷光层放在远云背景处（绝不形成圆球，整片云随远雷一起亮起！）
+        const bx = lerp(-9.5, -2.5, u);
+        const by = lerp(4.6, 6.4, u);
+        const bz = -25.0;
+        this.cloudBackdropMesh.position.set(bx, by, bz);
+        this.cloudBackdropMesh.quaternion.copy(worldCamera.quaternion);
+        const sMul = 1.0 + 0.22 * flashAmp;
+        this.cloudBackdropMesh.scale.set(sMul, sMul * 0.96, 1);
+        (this.cloudBackdropMesh.material as THREE.MeshBasicMaterial).opacity = 0.34 + 0.40 * flashAmp;
+      }
+
+      // 镜头 2 远雷闪电（藏在远云背景中，随三次落脚闪亮）+ 冷灰斜暴雨丝（对齐 定调_破庙_2_升.jpg）
       this.shiftBoltHalo.reset();
       this.shiftBoltCore.reset();
       this.shiftRainBatch.reset();
+      const pushDistantBolt = (amp: number, bx: number, seedBase: number) => {
+        if (amp <= 0.08) return;
+        const segs = buildJaggedBoltSegs(V3(bx - 1.2, 24.0, -26.0), V3(bx + 1.4, -2.0, -26.0), seedBase, 2);
+        for (const s of segs) {
+          const tw = s.tier === 0 ? 1.0 : s.tier === 1 ? 0.68 : 0.42;
+          const cw = 0.095 * tw * (0.65 + 0.35 * amp);
+          this.shiftBoltHalo.pushSeg(s.ax, s.ay, s.az, s.bx, s.by, s.bz, cw * 5.2, cw * 4.6, 0xa8c2e8, 0.58 * amp);
+          this.shiftBoltCore.pushSeg(s.ax, s.ay, s.az, s.bx, s.by, s.bz, cw, cw * 0.85, 0xf2f7ff, 1.35 * amp);
+        }
+      };
+      pushDistantBolt(f1, -13.5, 28401);
+      pushDistantBolt(f2,  -9.0, 28417);
+      pushDistantBolt(f3,  -1.5, 28431);
+
       for (const rd of this.shiftRainDrops) {
         rd.ry -= rd.spd * dt;
         rd.rx -= 0.34 * rd.spd * dt;
@@ -1024,13 +1117,13 @@ export class TempleT2Runner {
           rd.ry += 22;
           rd.rx = ((rd.rx + 17) % 34 + 34) % 34 - 17;
         }
-        const wx = rd.rx - 2.0;
+        const wx = rd.rx - 4.0;
         const wy = rd.ry + 3.0;
         const wz = rd.rz + 3.0;
         this.shiftRainBatch.pushSeg(
           wx, wy, wz,
           wx - 0.34 * rd.len, wy - rd.len, wz + 0.05 * rd.len,
-          rd.w, rd.w * 0.7, 0xc8d2de, 0.38,
+          rd.w * 1.15, rd.w * 0.8, 0xd8e2ee, 0.44 + 0.14 * flashAmp,
         );
       }
       this.shiftBoltHalo.commit();
@@ -1047,23 +1140,24 @@ export class TempleT2Runner {
         perimeterTrace: false,
         fractureRimOn: false,
         stokeCrater: false,
-        punchAmt: lerp(0.06, 0.16, Math.sin(u * Math.PI)),
+        punchAmt: lerp(0.12, 0.24, Math.sin(u * Math.PI)),
         breakout: 0.0,
-        skyMood: lerp(0.55, 1.55, u),
+        skyMood: lerp(0.65, 1.45, u),
         stars: 0,
-        fireGlow: Math.max(0, 0.10 * (1 - u * 1.4)),
+        fireGlow: Math.max(0.06, 0.24 * (1 - u * 0.9)),
         duskRim: 0.0,
-        cloudMode: u < 0.72 ? 'p1' : 'p2',
-        cloudY: lerp(14.0, -6.2, smooth(u)),
-        cloudOpacity: lerp(0.48, 0.92, u),
+        cloudMode: u < 0.82 ? 'p1' : 'p2',
+        cloudY: lerp(15.0, -5.8, smooth(u)),
+        cloudOpacity: lerp(0.56, 0.90, u),
         rushAmt: 0,
-        stormRim: 0.18,
+        stormRim: 0.28 + 0.16 * flashAmp,
         groundReflectAmt: 0,
         coldRimOn: false,
         holdGlow: 0,
         dt,
       });
-      this.setMoodState(u < 0.72 ? 'cloud' : 'p2');
+      // 全段保持雾灰冷调 cloudInteriorMood（对齐定调帧「升」，绝不在中途掉进死黑）
+      this.setMoodState('cloud');
     } else {
       // ── 镜头 3 · 云上交还 + 平滑抬回俯视战斗镜头 (3.00..3.60s，同一块院子零换景！) ──
       this.clearShiftFx();
@@ -1435,9 +1529,13 @@ export class TempleT2Runner {
     unregisterPostDofLayer(this.shiftBoltHalo.mesh);
     unregisterPostDofLayer(this.shiftBoltCore.mesh);
     unregisterPostDofLayer(this.shiftRainBatch.mesh);
+    if (this.cloudBackdropMesh) unregisterPostDofLayer(this.cloudBackdropMesh);
     this.shiftBoltHalo.dispose();
     this.shiftBoltCore.dispose();
     this.shiftRainBatch.dispose();
+    this.cloudBackdropTex?.dispose();
+    this.cloudBackdropTex = null;
+    this.cloudBackdropMesh = null;
     this.cineShot.stop();
     CINE_LENS.reset();
     GRADE.flash = 0;

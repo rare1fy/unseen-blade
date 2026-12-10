@@ -3118,12 +3118,12 @@ export class TempleSetpiece {
       };
       this.cloudInteriorMood = {
         ...m0,
-        bg: 0x141921, fog: 0x1d242e, fogD: 0.015,
-        hemiSky: 0x4c586b, hemiGround: 0x1d232d, hemiI: 0.50,
-        key: 0x9aa8bc, keyI: 0.36,
-        moon: 0x7c8ea6, moonI: 0.08,
-        skyTop: 0x10151d, skyMid: 0x181f29, skyHor: 0x222a36,
-        skyStyle: { ...(baseStyle ?? {}), discKind: 'none', discSize: 0, horGlow: 0x222a36, groundCol: 0x12171f, cloudCol: 0x1b222c, cloudTop: 0x2c3644, cloudLit: 0x445062, cloudCover: 0.82, voxClouds: 0 },
+        bg: 0x26303d, fog: 0x344152, fogD: 0.0085,
+        hemiSky: 0x8a9db6, hemiGround: 0x3b4758, hemiI: 0.94,
+        key: 0xd4e0ee, keyI: 0.84,
+        moon: 0xb0c4de, moonI: 0.34,
+        skyTop: 0x1d2633, skyMid: 0x2d3949, skyHor: 0x414f62,
+        skyStyle: { ...(baseStyle ?? {}), discKind: 'none', discSize: 0, horGlow: 0x414f62, groundCol: 0x1f2834, cloudCol: 0x323e4e, cloudTop: 0x4b5a6e, cloudLit: 0x6f829a, cloudCover: 0.84, voxClouds: 0 },
       };
       // Phase 2 & Freeze atop cloud sea: cool moonlit silver-blue air + subtle warm brazier point light on altar rim only (character local colors 100% pure!)
       this.phase2CoolMood = {
@@ -3829,8 +3829,8 @@ export class TempleSetpiece {
       this.lightning.spawnPerimeterTrace([[0, z0], [x1, z0], [x1, z1], [0, z1]], { y: 0.09, stepMs: 22, holdS: 1.45, thick: 0.14 });
     }
 
-    // 2) Real double-eave hall cleave + falling roof halves & cloister collapse (triggered immediately on s.hallSplit in 3.6s watch-only shift!)
-    const hideGroundLayers = s.cloudMode === 'p2' || s.riseDist >= 82;
+    // 2) Real double-eave hall cleave + falling roof halves & cloister collapse (triggered immediately on s.hallSplit in watch-only shift!)
+    const hideGroundLayers = s.cloudMode === 'p2' || s.riseDist >= 88;
     if (s.hallSplit && hideGroundLayers) {
       // 28c: 已在云顶二阶段（含跳过转阶段直入 P2）时，直接把地面残局定格在 nearDynamicGroup 隐藏态，绝不在云顶外圈生成悬空木柱或地面碎块！
       this.ensureGroundRuinsSettled(false);
