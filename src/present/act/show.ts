@@ -195,6 +195,7 @@ import { HeardOpening, heardOpeningOn, HEARD_AHEAD, HEARD_PROPS, setHeardOpening
 import { GiantHandSequence, GiantHandRig, giantHandOn, setGiantHand } from './giantHand';
 import { MintSetpiece } from './mintSetpiece';
 import { TempleSetpiece } from './templeSetpiece';
+import { TempleStillStage } from './templeStillDebug';
 import type { SetpieceQteInputSnap, SetpieceQteMode } from './setpieceQte';
 import { isLightningOwningGrade, getActiveLightning, AdvancingFireFront, BuoyantSparks, SmokePlumeField } from './elementFx';
 import { BaimenSetpiece } from './baimenSetpiece';
@@ -768,6 +769,7 @@ export class ActShow {
   private mintQteMode: SetpieceQteMode = null;
   private pendingMintPoiseBreak = false;
   private templeSetpiece: TempleSetpiece | null = null;
+  private templeStillStage: TempleStillStage | null = null;
   private templeQteMode: SetpieceQteMode = null;
   private pendingTemplePoiseBreak = false;
   private setpieceSkipPtrId: number | null = null;
@@ -5926,6 +5928,31 @@ export class ActShow {
         cueLog: cueLog.slice(),
         stats: audio.setpieceStats(),
       }),
+      templeStill: () => (this.templeStillStage ??= new TempleStillStage({
+        hideUi: () => {
+          this.hud.on = false;
+          this.banner.hide();
+          this.barks?.clear();
+          this.hideWorldPlates();
+          this.L.on = false;
+          this.L.scene.visible = false;
+          this.ring.visible = false;
+          this.blob.visible = false;
+          if (this.fullRing) this.fullRing.visible = false;
+        },
+        setCam: (pos, look, fov) => {
+          this.camOverride = { base: V3(pos[0], pos[1], pos[2]), look: V3(look[0], look[1], look[2]), fov };
+        },
+        hero: () => this.hero ?? null,
+        boss: () => this.foes.find(f => f.kind === 'hj_boss' && f.st !== 'dead') ?? null,
+        foes: () => this.foes,
+        templeSetpiece: () => (this.templeSetpiece as unknown as {
+          volClouds?: { cfg: Record<string, unknown>; flashAt: (x: number, y: number, z: number, p: number, r: number, l: number) => void };
+          bellGroup?: THREE.Group;
+          lightning?: { clear: () => void };
+        }) ?? null,
+        stageRoot: () => this.stage?.root ?? null,
+      })),
       demoBolt: (x = 0.0, z = -4.0, seed = 2026) => {
         const lx = getActiveLightning();
         if (!lx) return false;
