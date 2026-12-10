@@ -182,9 +182,11 @@ export class TemplePlayController {
   private bellSwayAmp = 0;
   private queCds: Record<'que_w' | 'que_e', number> = { que_w: 0, que_e: 0 };
   private quePositions: Record<'que_w' | 'que_e', [number, number, number]> = {
-    que_w: [-8.6, 4.95, 1.8],
-    que_e: [ 8.6, 4.95, 1.8],
+    que_w: [-8.6, 5.25, 1.8],
+    que_e: [ 8.6, 5.25, 1.8],
   };
+  private queAutoTimer = 6.5;
+  private queAutoPending: { id: 'que_w' | 'que_e'; t: number; dur: number; sparkT: number } | null = null;
   private recentBolts: BoltRuleRecord[] = [];
   private clockT = 0;
   private flashDecay = 0;
@@ -466,7 +468,7 @@ export class TemplePlayController {
         abortedTo: V3(orig.x, 6.0, orig.z),
         to: finial,
         groundArcFrom: V3(qp[0], 0.15, qp[2]),
-        thickness: 0.20,
+        thickness: 0.21,
         branches: 4,
         restrikes: 2,
         screenFlash: false,
@@ -479,6 +481,8 @@ export class TemplePlayController {
         conduct: false,
         lightIntensity: 22.0,
       });
+      this.lightning.arcBetween(finial, V3(qp[0], 0.16, qp[2]), { thick: 0.09, life: 0.30 });
+      fxSparks(finial, 0xffe4a0, 18, 6.8, { life: 0.42 });
       this.cb.onVolCloudFlash?.(qp[0], 14.0, qp[2] - 4.0, 2.6, 40.0, 0.36);
       this.pulseAreaFlash(qp[0], 4.5, qp[2], 22.0);
       this.cb.onQueStrike?.(best.queId, V3(qp[0], 0, qp[2]), dmg, !!owner);
@@ -486,6 +490,42 @@ export class TemplePlayController {
     }
 
     return false;
+  }
+
+  /** 二/三阶段天雷自劈单根阙柱（铜顶起电预兆后落雷，柱脚 1.8m 电弧伤人并进入 5 秒冷却）。 */
+  private fireQueAutoStrike(qid: 'que_w' | 'que_e') {
+    const qp = this.quePositions[qid];
+    const finial = V3(qp[0], qp[1], qp[2]);
+    const top = V3(qp[0] + (Math.random() - 0.5) * 2.2, 26.0, qp[2] + (Math.random() - 0.5) * 1.8);
+    this.queCds[qid] = TUNE.templeCopperCd;
+    this.recordExternalBolt([qp[0], qp[2]], [qp[0], qp[1], qp[2]], `${qid}_auto`, false);
+    this.lightning.strike({
+      from: top,
+      to: finial,
+      groundArcFrom: V3(qp[0], 0.15, qp[2]),
+      thickness: 0.22,
+      branches: 4,
+      restrikes: 2,
+      screenFlash: false,
+      sound: true,
+      soundVol: 0.88,
+      shakeAmt: 0.34,
+      groundArcs: true,
+      groundArcCount: 4,
+      groundArcReach: 3.4,
+      conduct: false,
+      lightIntensity: 24.0,
+    });
+    this.lightning.arcBetween(finial, V3(qp[0], 0.16, qp[2]), { thick: 0.10, life: 0.32 });
+    fxSparks(finial, 0xffe6a8, 22, 7.2, { life: 0.45 });
+    this.cb.onVolCloudFlash?.(qp[0], 15.0, qp[2] - 4.0, 2.8, 42.0, 0.38);
+    this.pulseAreaFlash(qp[0], 4.8, qp[2], 24.0);
+    const dmg = Math.round(14 * TUNE.enemyDmg);
+    this.cb.onQueStrike?.(qid, V3(qp[0], 0, qp[2]), dmg, false);
+  }
+
+  private rollQueAutoTimer(): number {
+    return TUNE.templeQueAutoMin + Math.random() * Math.max(0.5, TUNE.templeQueAutoMax - TUNE.templeQueAutoMin);
   }
 
   /** 设置阙柱冷却（用于二阶段随机自劈时同步 5 秒冷却）。 */
@@ -557,6 +597,8 @@ export class TemplePlayController {
     this.bellCd = 0;
     this.queCds.que_w = 0;
     this.queCds.que_e = 0;
+    this.queAutoPending = null;
+    this.queAutoTimer = this.rollQueAutoTimer();
   }
 
   setBellVisible(vis: boolean) {
@@ -606,9 +648,46 @@ export class TemplePlayController {
       // 一阶段雨从微雨逐步加重到暴雨
       this.rainIntensity = 0.14 + this.p1StormProgress * 0.62;
     } else if (phase === 'p2') {
-      // 二阶段/三阶段崖顶大暴雨
-      this.rainIntensity = boss && boss.phase >= 3 ? 1.0 : 0.88;
+      // 二阶段/三阶段崖顶大暴雨 + 阙柱 6~9 秒随机自劈
+      this.rainIntensity = boss && boss.phase >= 3 ? 1.0 : 0.90;
+      if (inCombatView && boss && boss.st !== 'dead') {
+        if (this.queAutoPending) {
+          this.queAutoPending.t += dt;
+          this.queAutoPending.sparkT -= dt;
+          const qp = this.quePositions[this.queAutoPending.id];
+          if (this.queAutoPending.sparkT <= 0) {
+            this.queAutoPending.sparkT = 0.14;
+            fxSparks(V3(qp[0], qp[1], qp[2]), 0xffe49c, 5, 3.2, { life: 0.22 });
+          }
+          if (this.queAutoPending.t >= this.queAutoPending.dur) {
+            const qid = this.queAutoPending.id;
+            this.queAutoPending = null;
+            this.queAutoTimer = this.rollQueAutoTimer();
+            this.fireQueAutoStrike(qid);
+          }
+        } else {
+          this.queAutoTimer -= dt;
+          if (this.queAutoTimer <= 0) {
+            const avail = (['que_w', 'que_e'] as const).filter(id => this.queCds[id] <= 0);
+            if (avail.length > 0) {
+              const pick = avail[Math.floor(Math.random() * avail.length)];
+              const qp = this.quePositions[pick];
+              this.queAutoPending = { id: pick, t: 0, dur: 0.72, sparkT: 0 };
+              // 铜顶聚电 + 柱脚 1.8m 收缩电圈预兆（盲女凭雷声与柱脚电光避让）
+              fxRing(V3(qp[0], 0.14, qp[2]), 0xc8e4ff, TUNE.templeQueArcR, { life: 0.72, width: 0.18, fill: 0.08 } as never);
+              this.emitSoundRing(qp[0], 0.18, qp[2], { r0: TUNE.templeQueArcR, r1: 0.35, life: 0.72, width: 0.030, col: 0xe6f2ff, haloCol: 0x7aa4ff, intensity: 1.05 });
+              fxSparks(V3(qp[0], qp[1], qp[2]), 0xffe49c, 10, 4.2, { life: 0.30 });
+              cue('parry', 0.34);
+            } else {
+              this.queAutoTimer = 0.45;
+            }
+          }
+        }
+      } else {
+        this.queAutoPending = null;
+      }
     } else if (phase === 'descent') {
+      this.queAutoPending = null;
       this.rainIntensity = Math.max(0, this.rainIntensity - dt * 1.5);
     }
 

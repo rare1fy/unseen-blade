@@ -3826,6 +3826,10 @@ export class TempleSetpiece {
 
     // 3) 1:1 true-altitude vertical sink for world below (burning hall, walls, wheatfields, villages & river at -riseDist!)
     this.applyRiseOffset(s.riseDist, 0, s.cloudMode, s.cloudY, s.midYOverride ?? -s.riseDist);
+    // 28a: 云上二/三阶段隐藏地面火海与残垣层，避免从崖边俯视穿帮漏出橘色底火，同时省 draw calls
+    const onCloudPeak = s.cloudMode === 'p2';
+    this.midDynamicGroup.visible = !onCloudPeak;
+    this.nearDynamicGroup.visible = !onCloudPeak;
     // Keep zone4CliffAltar's own rock cliff skirt active during the entire rise (hide legacy pillarSkirt to avoid overlapping skirts!)
     this.pillarSkirt.visible = false;
     const vc = this.volClouds.cfg;

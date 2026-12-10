@@ -7668,6 +7668,7 @@ export class ActShow {
         foes: () => this.foes,
         bossFoe: () => this.foes.find(f => f.kind === 'hj_boss' && f.st !== 'dead') ?? null,
         onFlagBlast: (flag, boltFrom) => this.handleTempleFlagBlast(flag, boltFrom),
+        onQueStrike: (queId, pos, dmg, fromBoss) => this.handleTempleQueStrike(queId, pos, dmg, fromBoss),
         minions: () => this.foes
           .filter(f => !isBoss(f) && f.st !== 'dead' && f.kind !== 'totem_flag')
           .map(f => ({ id: f.uid, a: f.a, pos: f.pos })),
@@ -15415,6 +15416,25 @@ export class ActShow {
     flag.st = 'dead';
     dropTeles(flag);
     this.killFoe(flag, boltFrom);
+  }
+
+  /** 28a: 阙柱铜顶引雷或随机自劈后，柱脚 1.8m 窜地电弧伤主角（同现有一道雷伤害，可冲刺闪避）。 */
+  private handleTempleQueStrike(_queId: 'que_w' | 'que_e', pos: THREE.Vector3, dmg: number, _fromBoss: boolean) {
+    const r = TUNE.templeQueArcR;
+    const g = V3(pos.x, 0.14, pos.z);
+    fxRing(g, 0xb8dcff, r + 0.15, { life: 0.42, width: 0.24, fill: 0.08 } as never);
+    fxRing(V3(pos.x, 0.22, pos.z), 0xffe6a0, r * 0.72, { life: 0.30, width: 0.14, fill: 0.03 } as never);
+    fxSparks(V3(pos.x, 0.35, pos.z), 0xd8ecff, 22, 6.4, { life: 0.42 });
+    const h = this.hero;
+    if (!h || !h.alive) return;
+    const d = Math.hypot(pos.x - h.pos.x, pos.z - h.pos.z);
+    const dodge = this.foeWorld.heroDodge;
+    if (d <= r + h.r) {
+      if (dodge) this.perfectDodge(g);
+      else this.foeWorld.hurtHero(dmg, g);
+    } else if (dodge && d <= r + h.r + 0.6) {
+      this.perfectDodge(g);
+    }
   }
 
   /** 28a: 调试快速跳转至破庙石雷任意段落（__dh.templeJump），不进玩家界面。 */

@@ -246,10 +246,10 @@ function addCrimsonColumn(B: CellBx, cx: number, yBase: number, cz: number, h: n
   }
 }
 
-/** Authentic Han stone 汉阙 ritual gate-pillar (stepped plinth -> coursed shaft -> relief panel -> bracket collar -> tiled cap + optional storm rod!). */
+/** Authentic Han stone 汉阙 ritual gate-pillar (stepped plinth -> coursed shaft -> relief panel -> bracket collar -> tiled cap + optional copper finial / storm rod!). */
 function addHanQuePillar(
   B: CellBx, cx: number, yBase: number, cz: number, h: number,
-  o: { subSide?: -1 | 1; glowCap?: number; broken?: boolean } = {},
+  o: { subSide?: -1 | 1; glowCap?: number; copperFinial?: boolean; broken?: boolean } = {},
 ) {
   const hw = 4, hd = 4;
   B(cx - hw - 1, yBase, cz - hd - 1, cx + hw + 1, yBase + 2, cz + hd + 1, HC.stoneD);
@@ -275,7 +275,14 @@ function addHanQuePillar(
     for (let y = yBase + 6; y < yBase + sh - 2; y += 5) B(sx - 3, y, cz - 3, sx + 3, y, cz + 3, HC.stoneD);
     addHanRoof(B, sx - 4, sx + 4, cz - 4, cz + 4, yBase + sh + 1, [[0, 2], [1, 1]]);
   }
-  if (o.glowCap) {
+  if (o.copperFinial) {
+    // 28a: 汉阙铜顶（对照 定调_破庙_C_云上.jpg：宽铜座 + 阶梯暖金青铜体 + 尖铜刹，横平竖直大块，冷雨夜里一眼认出是铜）
+    B(cx - 3, yBase + h + 7, cz - 3, cx + 3, yBase + h + 8, cz + 3, 0x8a5f2c);
+    B(cx - 2, yBase + h + 9, cz - 2, cx + 2, yBase + h + 11, cz + 2, 0xc89342);
+    B(cx - 2, yBase + h + 11, cz - 2, cx + 2, yBase + h + 11, cz + 2, 0xe4b862, 1);
+    B(cx - 1, yBase + h + 12, cz - 1, cx + 1, yBase + h + 14, cz + 1, 0xefd080, 1);
+    B(cx, yBase + h + 15, cz, cx, yBase + h + 16, cz, 0xffe49c, 1);
+  } else if (o.glowCap) {
     // Crackling lightning rod / Yellow Turban thunder finial crowning the pillar
     B(cx - 1, yBase + h + 8, cz - 1, cx + 1, yBase + h + 11, cz + 1, o.glowCap, 1);
     B(cx, yBase + h + 12, cz, cx, yBase + h + 13, cz, 0xffffff, 1);
@@ -934,81 +941,108 @@ function buildZone4ClifftopAltar(): THREE.Group {
   const Y = P2_TEMPLE_OFFSET_Y;
   const Z = P2_TEMPLE_OFFSET_Z;
   const yTopCell = G(Y) - 1;
+  const rockD = 0x1d222b;
+  const rockM = 0x2a313d;
+  const rockL = 0x3a4352;
+  const slabD = 0x333a46;
+  const slabM = 0x414a58;
+  const slabL = 0x4d5768;
 
   // 1) All Walkable Clifftop Sky-Altar Stone Decks matching P2_TEMPLE_CLIFF_LAYOUT.dryRects 1:1
-  //    with uprooted earth-and-bedrock underside (hanging roots, dirt strata, rock clumps) + staggered weathered Han courtyard flagstones!
+  //    Deep jagged dark basalt cliff-rock underside plunging into the cloud sea + wet storm slate flagstones!
   for (const r of P2_TEMPLE_CLIFF_LAYOUT.dryRects) {
     const x0 = G(r.x0), x1 = G(r.x1), z0 = G(Z + r.z0), z1 = G(Z + r.z1);
-    addUprootedAltarUnderside(B, x0, z0, x1, z1, yTopCell);
-    paveHanFlagstones(w, x0 + 1, x1 - 1, z0 + 1, z1 - 1, yTopCell, 10, 8);
-    // Weathered stone cliff coping kerb flush along outer cliff edge
-    B(x0, yTopCell, z0, x1, yTopCell, z0 + 1, HC.stoneL);
-    B(x0, yTopCell, z1 - 1, x1, yTopCell, z1, HC.stoneL);
-    B(x0, yTopCell, z0, x0 + 1, yTopCell, z1, HC.stoneL);
-    B(x1 - 1, yTopCell, z0, x1, yTopCell, z1, HC.stoneL);
+    // Deep craggy dark basalt cliff body underneath (no flat white/tan box!)
+    B(x0, yTopCell - 10, z0, x1, yTopCell - 1, z1, rockM);
+    B(x0 + 4, yTopCell - 22, z0 + 4, x1 - 4, yTopCell - 11, z1 - 4, rockD);
+    B(x0 + 10, yTopCell - 34, z0 + 10, x1 - 10, yTopCell - 23, z1 - 10, 0x151921);
+    // Staggered dark storm-wet flagstones (clean large blocks, high contrast for lightning & red/white telegraphs)
+    for (let z = z0; z <= z1; z += 7) {
+      const row = Math.floor((z - z0) / 7);
+      const off = (row & 1) ? 4 : 0;
+      for (let x = x0; x <= x1; x += 9) {
+        const sx0 = Math.max(x0, x + off - 4);
+        const sx1 = Math.min(x1, sx0 + 8);
+        const sz1 = Math.min(z1, z + 6);
+        const h = ((x * 73856093) ^ (z * 19349663)) >>> 0;
+        const c = (h % 3 === 0) ? slabL : (h % 3 === 1) ? slabM : slabD;
+        B(sx0, yTopCell, z, sx1, yTopCell, sz1, c);
+        if (sx1 < x1) B(sx1, yTopCell, z, sx1, yTopCell, sz1, rockM);
+        if (sz1 < z1) B(sx0, yTopCell, sz1, sx1, yTopCell, sz1, rockM);
+      }
+    }
   }
 
-  // 2) Flush-Inlaid Ornate Han Octagonal Bagua & Thunder-Seal Ritual Dais (strictly at yTopCell -> ZERO raised lip, ZERO flat yellow block!)
+  // 1B) Sculpted stepped dark basalt cliff-rock rim wrapping outside the outer perimeter (matches 定调_破庙_C_云上.jpg jagged rocky cliff edge!)
+  const addCliffCrag = (mx: number, mz: number, wx: number, wz: number, topH: number, downH = 22) => {
+    const cx = G(mx), cz = G(Z + mz);
+    const hx = Math.max(2, Math.round(wx / C)), hz = Math.max(2, Math.round(wz / C));
+    const hTop = Math.round(topH / C);
+    B(cx - hx, yTopCell - downH, cz - hz, cx + hx, yTopCell, cz + hz, rockD);
+    B(cx - hx + 1, yTopCell - Math.round(downH * 0.55), cz - hz + 1, cx + hx - 1, yTopCell + Math.max(1, hTop - 2), cz + hz - 1, rockM);
+    if (hTop >= 3) {
+      B(cx - Math.max(1, hx - 3), yTopCell + 1, cz - Math.max(1, hz - 3), cx + Math.max(1, hx - 3), yTopCell + hTop, cz + Math.max(1, hz - 3), rockL);
+    }
+  };
+  // North, West, East & South-flank rocky basalt outcrops breaking up straight rectangular cliff edges
+  addCliffCrag(-9.6, -11.4, 2.2, 1.5, 1.15, 28);
+  addCliffCrag(-4.4, -14.0, 2.0, 1.2, 0.85, 26);
+  addCliffCrag( 0.8, -14.2, 2.4, 1.3, 1.05, 30);
+  addCliffCrag( 5.8, -13.6, 1.8, 1.2, 0.70, 26);
+  addCliffCrag( 9.8, -11.2, 2.3, 1.5, 1.10, 28);
+  addCliffCrag(-13.4, -5.2, 1.4, 2.2, 1.25, 28);
+  addCliffCrag(-13.2,  0.4, 1.3, 1.9, 0.90, 24);
+  addCliffCrag(-11.2,  4.8, 1.7, 1.4, 1.05, 26);
+  addCliffCrag( 13.4, -4.8, 1.4, 2.3, 1.20, 28);
+  addCliffCrag( 13.2,  0.6, 1.3, 1.9, 0.85, 24);
+  addCliffCrag( 11.2,  4.8, 1.7, 1.4, 1.00, 26);
+  addCliffCrag( -6.2,  5.2, 1.8, 1.2, 0.65, 24);
+  addCliffCrag(  6.2,  5.2, 1.8, 1.2, 0.70, 24);
+
+  // 2) Subtle Flush-Inlaid Dark Stone Ritual Dais (clean dark slate contrast, NO bright yellow square)
   const paintFlush = (x0: number, z0: number, x1: number, z1: number, col: number) => {
     B(G(x0), yTopCell, G(Z + z0), G(x1), yTopCell, G(Z + z1), col);
   };
-  paintFlush(-5.5, -5.5, 5.5, 5.5, HC.stoneD);
-  paveHanFlagstones(w, G(-5.1), G(5.1), G(Z - 5.1), G(Z + 5.1), yTopCell, 7, 7);
-  // Recessed antique bronze-gilt ceremonial border & cardinal axial stone runners
-  for (const s of [-5.2, 5.2]) {
-    paintFlush(-5.2, s - 0.14, 5.2, s + 0.14, HC.yelD);
-    paintFlush(s - 0.14, -5.2, s + 0.14, 5.2, HC.yelD);
+  paintFlush(-5.2, -5.2, 5.2, 5.2, 0x2c323e);
+  paintFlush(-4.8, -4.8, 4.8, 4.8, slabM);
+  paintFlush(-2.8, -2.8, 2.8, 2.8, 0x262c36);
+  paintFlush(-2.4, -2.4, 2.4, 2.4, slabL);
+  paintFlush(-0.20, -2.7, 0.20, 2.7, 0x262c36);
+  paintFlush(-2.7, -0.20, 2.7, 0.20, 0x262c36);
+  paintFlush(-0.55, -0.55, 0.55, 0.55, 0x5c6678);
+
+  // 3) Weathered Dark Basalt Rock Outcrop on West Altar rim (matching solids[0]: hx=1.5, hz=1.5 — replaces old cracked white-slit bell)
+  {
+    const rx = G(-6.4), rz = G(Z - 3.6);
+    B(rx - 10, yTopCell + 1, rz - 10, rx + 10, yTopCell + 5, rz + 10, rockD);
+    B(rx - 8,  yTopCell + 6, rz - 8,  rx + 7,  yTopCell + 11, rz + 7, rockM);
+    B(rx - 5,  yTopCell + 12, rz - 4, rx + 4,  yTopCell + 15, rz + 4, rockL);
+    B(rx - 2,  yTopCell + 16, rz - 2, rx + 2,  yTopCell + 17, rz + 1, 0x4b5566);
   }
-  paintFlush(-3.2, -3.2, 3.2, 3.2, HC.stoneDD);
-  paintFlush(-2.8, -2.8, 2.8, 2.8, HC.stone);
-  paintFlush(-0.22, -3.1, 0.22, 3.1, HC.stoneDD);
-  paintFlush(-3.1, -0.22, 3.1, 0.22, HC.stoneDD);
-  paintFlush(-1.0, -1.0, 1.0, 1.0, HC.stoneD);
-  paintFlush(-0.42, -0.42, 0.42, 0.42, HC.gilt);
 
-  // 3) Ornate Cracked Great Bronze Temple Bell resting on West Altar rim (matching solids[0]!)
-  addOrnateBronzeBell(B, G(-6.4), yTopCell + 1, G(Z - 3.6), 10, 16, true);
-
-  // 4) True Half-Collapsed Han Temple Pavilion Corner on NE Cliff Rim (matching solids[1]: rammed-earth + crimson plaster + 斗拱 + broken 筒瓦垄 Han roof!)
+  // 4) Half-Collapsed Storm-Wet Han Temple Stone Wall Corner on NE Cliff Rim (matching solids[1], zero orange glow!)
   {
     const px = G(7.2), pz = G(Z - 8.8);
-    // Stone foundation + peeling crimson plaster wall with rammed-earth courses
-    B(px - 14, yTopCell + 1, pz - 5, px + 14, yTopCell + 4, pz + 5, HC.stoneD);
-    B(px - 13, yTopCell + 5, pz - 4, px + 13, yTopCell + 19, pz + 4, HC.earth);
-    for (let y = yTopCell + 8; y < yTopCell + 18; y += 4) B(px - 13, y, pz - 4, px + 13, y, pz + 4, HC.earthD);
-    B(px - 12, yTopCell + 5, pz + 4, px + 5, yTopCell + 15, pz + 4, HC.red);
-    B(px - 12, yTopCell + 5, pz + 4, px + 5, yTopCell + 6, pz + 4, HC.redD);
-    // Flanking charred crimson lacquer columns + 斗拱 brackets!
-    addCrimsonColumn(B, px - 12, yTopCell + 1, pz + 4, 18, { bracket: true });
-    addCrimsonColumn(B, px + 11, yTopCell + 1, pz + 4, 15, { broken: true, char: true });
-    // Stepped Han tiled roof half-cleaved by lightning (cutE -> charred rafters & glowing ember seam!)
-    addHanRoof(B, px - 16, px + 4, pz - 8, pz + 8, yTopCell + 20, [[0, 2], [2, 2], [2, 2]], { cutE: true, ridgeAlongX: true });
-    B(px + 3, yTopCell + 16, pz - 3, px + 9, yTopCell + 20, pz + 3, HC.ember, 1);
+    B(px - 14, yTopCell + 1, pz - 5, px + 14, yTopCell + 4, pz + 5, rockD);
+    B(px - 13, yTopCell + 5, pz - 4, px + 12, yTopCell + 17, pz + 4, rockM);
+    for (let y = yTopCell + 8; y < yTopCell + 17; y += 4) B(px - 13, y, pz - 4, px + 12, y, pz + 4, rockD);
+    B(px - 12, yTopCell + 5, pz + 4, px + 5, yTopCell + 14, pz + 4, 0x4b2420);
+    addCrimsonColumn(B, px - 12, yTopCell + 1, pz + 4, 17, { bracket: true, char: true });
+    addCrimsonColumn(B, px + 11, yTopCell + 1, pz + 4, 14, { broken: true, char: true });
+    addHanRoof(B, px - 16, px + 4, pz - 8, pz + 8, yTopCell + 18, [[0, 2], [2, 2], [2, 2]], { cutE: true, ridgeAlongX: true });
   }
 
   // 5) Twin Carved Han Stone Que Ritual Thunder Pillars flanking the South Altar entry (matching solids[2..3]!)
-  addHanQuePillar(B, G(-8.6), yTopCell + 1, G(Z + 1.8), 22, { glowCap: 0xd8e8ff });
-  addHanQuePillar(B, G( 8.6), yTopCell + 1, G(Z + 1.8), 22, { glowCap: 0xd8e8ff, broken: true });
+  //    28a: 两座汉阙全部完整并冠以暖金青铜顶（铜顶引雷！），成为崖顶最醒目的铜器地标
+  addHanQuePillar(B, G(-8.6), yTopCell + 1, G(Z + 1.8), 22, { copperFinial: true });
+  addHanQuePillar(B, G( 8.6), yTopCell + 1, G(Z + 1.8), 22, { copperFinial: true });
 
-  // 6) Authentic Han Ruined Temple Perimeter Landmarks (ZERO gameplay interference — strictly on outer promontory / wing corners!)
-  // Two crouching Han stone guardian beasts (辟邪) guarding the North cloud-sea cliff promontory!
+  // 6) Weathered Stone Guardians & Stele on outer cliff promontory (dark storm slate, zero bright campfires)
   addStoneBixie(B, G(-5.4), yTopCell + 1, G(Z - 11.8), 1);
   addStoneBixie(B, G( 5.4), yTopCell + 1, G(Z - 11.8), 1);
-  // Two three-legged bronze ritual cauldrons (铜鼎) blazing on the West & East cliff wings!
-  addBronzeDing(B, G(-11.4), yTopCell + 1, G(Z - 3.6));
-  addBronzeDing(B, G( 11.4), yTopCell + 1, G(Z - 3.6));
-  // Lightning-broken turtle-base Han stele + blazing iron fire bowls + fluttering Yellow Turban banners framing the North cloud-sea promontory & South bridge!
   addHanStele(B, G(-11.2), yTopCell + 1, G(Z + 0.2), true);
-  addIronFireBowl(B, G(-9.8), yTopCell + 1, G(Z - 9.8), 5);
-  addIronFireBowl(B, G( 9.8), yTopCell + 1, G(Z - 9.8), 5);
-  addIronFireBowl(B, G(-5.6), yTopCell + 1, G(Z - 12.6), 4);
-  addIronFireBowl(B, G( 5.6), yTopCell + 1, G(Z - 12.6), 4);
-  addYellowBannerPole(B, G(-7.6), yTopCell + 1, G(Z - 10.6), 26, 1);
-  addYellowBannerPole(B, G( 7.6), yTopCell + 1, G(Z - 10.6), 26, 1);
-  addYellowBannerPole(B, G(-3.6), yTopCell + 1, G(Z + 12.6), 24, -1);
-  addYellowBannerPole(B, G( 3.6), yTopCell + 1, G(Z + 12.6), 24, -1);
 
-  const g = finishStageVox(w, 1.45, false);
+  const g = finishStageVox(w, 1.35, false);
   g.name = 'templeZone4ClifftopAltar';
   return g;
 }
