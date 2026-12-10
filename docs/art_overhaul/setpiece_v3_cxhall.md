@@ -157,3 +157,17 @@
 | 斩线 `+0.00–0.10` | 一瞬 | `flash`（图 4，精确 3 帧） | 黑底白人剪影、纯白细横斩刀光、两人换位 | 碎雪尺寸缩小至普通雪花、数量减至 1/3 |
 | 斩线 `+0.10–5.50` | 余与倒下 | `pair`（宽距） | 刘白归刀入鞘；崔玄单膝跪地停约 `1.0s` 后缓慢前倒，少量血雾与血泊 | 倒下 `2.0s` 后：可走 C 弹上划节点「抱起刀」等 `5.0s`（划→C，未划→步出北墙入雪→A）；不可走 C 直接步出北墙→A |
 | 不斩线 `+0.00–3.20` | 放手与落刀 | `pair`（图 2） | 风声回来；刘白右手自动从刀柄缓慢放下；崔玄垂刀、文家刀脱手落地轻「叮」 | 直接接 `ending('b', { skipIntroCut: true })`，无结局卡 |
+
+
+### 6.3 26b 实测门禁、回归与交付清单（commit `795ec02` 实录）
+
+- **交付目录**：`%TEMP%\ub_art\v6\cxhall_finale\`（桌面 `%USERPROFILE%\Desktop\不见刀_美术验收\` 已同步复制 `50_*` 全套 14 份文件）
+- **66% 转阶段实测**：总时长 `3.60s`（3–4s 内），26 把墙刀全数落地插板，北墙坍塌开洞并吹灭半数烛火，动态重算落点后刀与所有活体最小距离 `1.997m`（主角硬压默认刀位 `(-4.80, 2.74)` 压测不卡人），收镜无缝接原 6.0s 走气眼结界（`barrier=1, fleeT=6.0`），`draw calls = 56`。
+- **三阶段（33%→0）实测**：1.0s 灭余烛 + 1.5s 渐入 26a 雪雾光（`GRADE.sat=0.3, vig=0.4, exposure=1.25`，点光 `×0.2`，半球光 `×0.5`），铺 `y=0.017m` 浅灰薄雪底板与中等 `P3_COMBAT_CEL`，俯视下刘白深斗笠、崔玄白袍、影卫黑衣与银白脚步声纹、击筑客、受击读数均一眼可辨；`draw calls = 79`。
+- **收尾「静」四路实测（均 0 扣血、0 报错、0 坏 Shader）**：
+  - 斩→未划→A：`outcome="a"`, `hp: 100→100`, `swipeShown=true`, `flashFrames=6`（30fps 精准 3 帧）, `minNonFlashTorsoDist=7.971m`, `closeFrames=0`, 接缝 `0.00 cm`, `draw calls=44`。
+  - 斩→划「抱起刀」→C：`outcome="c"`, `hp: 100→100`, `swipeShown=true`, `swipedTriggered=true`, `draw calls=58`。
+  - 不斩（按过叮+3.0s）→B：`outcome="b"`, `hp: 100→100`, `choiceWinElapsed=3.0s`, `heroHandDroppedTo=0`, `minNonFlashTorsoDist=7.971m`, 接缝 `0.00 cm`, `draw calls=49`。
+  - 叮前松手一次→重按→斩：`earlyReleaseCount=1`, `hpAfterEarly=100/100`, `handDroppedOnEarlyRelease=true`, `outcome="a"`, `draw calls=57`。
+  - 长按跳过核验：从 `1.0167s` 精准跳至 `10.70s`（叮前 0.50s），抉择态保持开启。
+- **回归全过**：`npm run typecheck` 0 错；25_0 指定的 10 套 vitest 测试（97/97）全过；破庙 / 铸钱场 / 白门楼全中均 `100/100 HP`；第一章石雷收尾（跪地、按灰抹喉、韩越翻墙）完整跑通；`actorFace.ts` 未改，断碑古窑据点、开场雪夜序章、常规战斗屋、藏刀阁一/二阶段常态光均逐帧回归无异常。
