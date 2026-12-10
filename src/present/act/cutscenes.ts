@@ -896,6 +896,7 @@ export function huanyueFieldIntroShots(
   wallPos: THREE.Vector3,
   landPos: THREE.Vector3,
   stopPos: THREE.Vector3,
+  corpsePos?: THREE.Vector3 | null,
 ): CineShot[] {
   const hp = h.hero.pos.clone();
   const [nx, nz] = perpCamSide(hp.x, hp.z, landPos.x, landPos.z);
@@ -915,9 +916,17 @@ export function huanyueFieldIntroShots(
 
   const shot1: CineShot = {
     dur: CREST_DUR + AIR_DUR + LAND_DUR, ease: 'inOut',
-    // Live-track Han Yue's vertical arc from wall/dais perch -> mid-air scissor apex -> 0m landing so he is NEVER clipped by top letterbox!
-    from: () => safeCam([landPos.x + camSideX, lowPerch ? 2.15 : 2.58, landPos.z + 6.4], [actor.home.x, Math.max(1.02, actor.home.y + 0.88), actor.home.z], 44),
-    to: () => safeCam([landPos.x + camSideX * 0.82, lowPerch ? 1.96 : 2.26, landPos.z + 5.2], [actor.home.x, Math.max(1.02, actor.home.y + 0.82), actor.home.z], 40),
+    // 28d: 按实际翻墙位 wallPos 与落点 landPos 动态取景，完整清晰拍到韩越踞墙、凌空翻下、稳落院砖！
+    from: () => safeCam(
+      [wallPos.x * 0.40 + landPos.x * 0.60 + camSideX * 0.85, lowPerch ? 2.25 : 2.78, landPos.z + 5.8],
+      [actor.home.x, Math.max(0.95, actor.home.y + 0.90), actor.home.z],
+      44,
+    ),
+    to: () => safeCam(
+      [landPos.x + camSideX * 0.72, lowPerch ? 2.02 : 2.38, landPos.z + 4.9],
+      [actor.home.x, Math.max(0.95, actor.home.y + 0.85), actor.home.z],
+      40,
+    ),
     at: [
       [0, () => {
         cue('bladeRing', 0.85);
@@ -989,12 +998,24 @@ export function huanyueFieldIntroShots(
   const shot2: CineShot = {
     dur: 2.45, ease: 'out',
     from: () => {
-      const fx = hp.x * 0.42 + actor.home.x * 0.58, fz = hp.z * 0.42 + actor.home.z * 0.58;
-      return safeCam([fx + nx * 5.6, 2.55, fz + nz * 5.6 + 1.8], [fx, 1.12, fz], 40);
+      const fx = corpsePos
+        ? hp.x * 0.34 + actor.home.x * 0.42 + corpsePos.x * 0.24
+        : hp.x * 0.42 + actor.home.x * 0.58;
+      const fz = corpsePos
+        ? hp.z * 0.34 + actor.home.z * 0.42 + corpsePos.z * 0.24
+        : hp.z * 0.42 + actor.home.z * 0.58;
+      const d = corpsePos ? 6.0 : 5.6;
+      return safeCam([fx + nx * d, corpsePos ? 2.82 : 2.55, fz + nz * d + 1.8], [fx, corpsePos ? 0.88 : 1.12, fz], corpsePos ? 42 : 40);
     },
     to: () => {
-      const fx = hp.x * 0.46 + actor.home.x * 0.54, fz = hp.z * 0.46 + actor.home.z * 0.54;
-      return safeCam([fx + nx * 4.9, 2.38, fz + nz * 4.9 + 1.4], [fx, 1.12, fz], 38);
+      const fx = corpsePos
+        ? hp.x * 0.36 + actor.home.x * 0.38 + corpsePos.x * 0.26
+        : hp.x * 0.46 + actor.home.x * 0.54;
+      const fz = corpsePos
+        ? hp.z * 0.36 + actor.home.z * 0.38 + corpsePos.z * 0.26
+        : hp.z * 0.46 + actor.home.z * 0.54;
+      const d = corpsePos ? 5.4 : 4.9;
+      return safeCam([fx + nx * d, corpsePos ? 2.68 : 2.38, fz + nz * d + 1.4], [fx, corpsePos ? 0.84 : 1.12, fz], corpsePos ? 40 : 38);
     },
     caption: { text: '前羽林郎 · 韩越', at: 0.42, hold: 1.70 },
     at: [

@@ -839,6 +839,8 @@ export class ActShow {
   private allyGen: AllyGeneral | null = null;
   private duelGen: { f: Foe; region: number; t: number; parries: number; done: boolean } | null = null;
   private endCui: BattleActor | null = null;
+  private persistedBossCorpse: BattleActor | null = null;
+  private activeFieldNpc: FieldNpcActor | null = null;
   private talkTick: ((dt: number) => void) | null = null;
   private pendingDeathTalk = false;
   private forceGeneral: number | null = null;
@@ -3400,7 +3402,7 @@ export class ActShow {
     h.vel.set(0, 0, 0);
     h.a.place(heroSpot, h.a.yaw);
 
-    const faceHeroYaw = Math.atan2(heroSpot.x - stopPos.x, heroSpot.z - stopPos.z);
+    let faceHeroYaw = Math.atan2(heroSpot.x - stopPos.x, heroSpot.z - stopPos.z);
 
     const actor = new BattleActor(HIDEOUT_PEOPLE[which]) as FieldNpcActor;
     trimShadows(actor.root, 4);
@@ -3408,6 +3410,7 @@ export class ActShow {
     actor.walkW = 0;
     actor.stand = true;
     this.stage.root.add(actor.root);
+    this.activeFieldNpc = actor;
     const sh = contactShadow();
     sh.scale.setScalar(which === 'fengtiebi' ? 0.55 : 0.42);
     sh.position.set(stopPos.x, 0.025, stopPos.z);
@@ -3417,6 +3420,9 @@ export class ActShow {
     let prop: THREE.Group | null = null;
     let anvilPos: THREE.Vector3 | null = null;
     let cartPos: THREE.Vector3 | null = null;
+    let vaultWallPos: THREE.Vector3 | null = null;
+    let vaultLandPos: THREE.Vector3 | null = null;
+    let corpsePos: THREE.Vector3 | null = null;
 
     let introShots;
     if (which === 'fengtiebi') {
@@ -3429,7 +3435,7 @@ export class ActShow {
       sh.position.set(startPos.x, 0.025, startPos.z);
       introShots = fengFieldIntroShots(this.cineHost, actor, anvilPos, startPos, stopPos);
     } else if (which === 'huanyue') {
-      // 28c: 破庙打完石雷落回地面后，大殿与回廊保持劈裂塌落状态，东北侧幸存完好砖墙 templeHanYueWall (x=7.4..12.2, z=-12.4..-11.6, 顶高 2.28m) 供韩越真正翻墙登场！
+      // 28c/28d: 破庙打完石雷落回地面后，大殿与回廊保持劈裂塌落状态，东北侧幸存完好砖墙 templeHanYueWall (x=7.4..12.2, z=-12.4..-11.6, 顶高 2.28m) 供韩越真正翻墙登场！
       let wallPos: THREE.Vector3, landPos: THREE.Vector3;
       if (this.templeSetpiece) {
         const safeSpot = (x: number, z: number, r = 0.72) => {
@@ -3447,11 +3453,57 @@ export class ActShow {
           const cand = safeSpot(lx, lz, 0.75);
           if (this.solids.free(cand.x, cand.z, 1.35, 0.3)) { landPos = cand; break; }
         }
+        // 28d: 石雷尸体留在原地，把刘白与韩越对峙站位锚定在石雷尸体左右两侧（约 2m 间距），
+        // 既不踩进尸体，又让对峙双人镜头（shot2 与对话 two 镜）自然把石雷倒地身躯收进前景中央！
+        if (this.persistedBossCorpse) {
+          const cp = this.persistedBossCorpse.home.clone().setY(0);
+          corpsePos = cp;
+          const heroTries: Array<[number, number]> = [
+            [-1.95, 0.55], [-2.15, 0.25], [-1.75, 0.95], [-2.35, -0.25], [1.95, 0.65],
+          ];
+          for (const [dx, dz] of heroTries) {
+            const cand = safeSpot(cp.x + dx, cp.z + dz, 0.68);
+            if (Math.hypot(cand.x - cp.x, cand.z - cp.z) >= 1.45 && this.solids.free(cand.x, cand.z, 0.85, 0.3)) {
+              heroSpot.copy(cand);
+              break;
+            }
+          }
+          const stopTries: Array<[number, number]> = [
+            [2.05, -0.55], [2.25, -0.20], [1.85, -0.95], [2.35, 0.35], [-2.05, -0.65],
+          ];
+          for (const [dx, dz] of stopTries) {
+            const cand = safeSpot(cp.x + dx, cp.z + dz, 0.68);
+            if (
+              Math.hypot(cand.x - cp.x, cand.z - cp.z) >= 1.55
+              && Math.hypot(cand.x - heroSpot.x, cand.z - heroSpot.z) >= 2.8
+              && this.solids.free(cand.x, cand.z, 0.85, 0.3)
+            ) {
+              stopPos.copy(cand);
+              break;
+            }
+          }
+          h.pos.copy(heroSpot);
+          h.a.place(heroSpot, Math.atan2(stopPos.x - heroSpot.x, stopPos.z - heroSpot.z));
+          sh.position.set(stopPos.x, 0.025, stopPos.z);
+          faceHeroYaw = Math.atan2(heroSpot.x - stopPos.x, heroSpot.z - stopPos.z);
+          if (Math.hypot(exitPos.x - stopPos.x, exitPos.z - stopPos.z) < 2.2) {
+            exitPos.copy(safeSpot(stopPos.x + 3.0, stopPos.z + 0.8, 0.68));
+          }
+        }
       } else {
         wallPos = staged.wallPos!;
         landPos = staged.landPos!.clone().setY(0);
       }
-      introShots = huanyueFieldIntroShots(this.cineHost, actor, wallPos, landPos, stopPos);
+      // 28d: 进 cine() 之前就先把韩越摆到实际墙头 wallPos，防止 resolveCineKey 首次采样读到 (0,0,0) 偏景！
+      const initYaw = Math.atan2(landPos.x - wallPos.x, landPos.z - wallPos.z);
+      actor.home.set(wallPos.x, wallPos.y, wallPos.z);
+      actor.off.set(0, 0, 0);
+      actor.root.position.set(wallPos.x, wallPos.y, wallPos.z);
+      actor.yaw = initYaw;
+      actor.root.rotation.y = initYaw;
+      vaultWallPos = wallPos.clone();
+      vaultLandPos = landPos.clone();
+      introShots = huanyueFieldIntroShots(this.cineHost, actor, wallPos, landPos, stopPos, corpsePos);
     } else {
       cartPos = staged.propPos!.clone().setY(0);
       const emergeStart = staged.startPos.clone().setY(0);
@@ -3486,8 +3538,16 @@ export class ActShow {
     };
 
     const midX = (heroSpot.x + stopPos.x) * 0.5, midZ = (heroSpot.z + stopPos.z) * 0.5;
-    const fieldSubjects = [heroSpot, stopPos];
-    const introSubjects = [heroSpot, stopPos, ...(anvilPos ? [anvilPos] : []), ...(cartPos ? [cartPos] : [])];
+    const fieldSubjects = [heroSpot, stopPos, ...(corpsePos ? [corpsePos] : [])];
+    const introSubjects = [
+      heroSpot,
+      stopPos,
+      ...(corpsePos ? [corpsePos] : []),
+      ...(vaultWallPos ? [vaultWallPos] : []),
+      ...(vaultLandPos ? [vaultLandPos] : []),
+      ...(anvilPos ? [anvilPos] : []),
+      ...(cartPos ? [cartPos] : []),
+    ];
     const cutFieldCam = (shotMode: 'two' | 'hero' | 'npc') => {
       const dx = stopPos.x - heroSpot.x, dz = stopPos.z - heroSpot.z;
       const l = Math.hypot(dx, dz) || 1, fx = dx / l, fz = dz / l;
@@ -3507,10 +3567,11 @@ export class ActShow {
           { subjects: fieldSubjects, drift: [nx * 0.16, -0.02, nz * 0.16], fovDrift: -0.9 },
         );
       } else {
+        const dTwo = corpsePos ? 5.85 : 5.2;
         this.cutCam(
-          [midX + nx * 5.2, 3.05, midZ + nz * 5.2 + 1.0],
-          [midX, 1.02, midZ],
-          38,
+          [midX + nx * dTwo, corpsePos ? 3.15 : 3.05, midZ + nz * dTwo + 1.15],
+          [midX, corpsePos ? 0.84 : 1.02, midZ],
+          corpsePos ? 40 : 38,
           { subjects: fieldSubjects, drift: [-nx * 0.20, -0.04, -nz * 0.20], fovDrift: -0.9 },
         );
       }
@@ -3598,6 +3659,7 @@ export class ActShow {
       else if (which === 'huanyue') this.feed.push('boon', () => '韩越扛走旧刀架往古窑去 · 回据点可立刀廊试锋碑', 0, 'met:hy');
       else this.feed.push('boon', () => '卢昭已往嵩山古窑去 · 回据点可启建竹溪药圃', 0, 'met:lz');
     } finally {
+      this.activeFieldNpc = null;
       this.talkTick = null;
       h.scriptPose = null;
       this.releaseCutCam();
@@ -5927,6 +5989,38 @@ export class ActShow {
         cueLog: cueLog.slice(),
         stats: audio.setpieceStats(),
       }),
+      templeAfterDiag: () => {
+        camera.updateMatrixWorld(true);
+        const proj = (x: number, y: number, z: number) => {
+          const v = V3(x, y, z).project(camera);
+          const u = (v.x + 1) * 0.5;
+          const vy = (1 - v.y) * 0.5;
+          return {
+            u: +u.toFixed(3),
+            v: +vy.toFixed(3),
+            z: +v.z.toFixed(3),
+            inFrame: v.z > -1 && v.z < 1 && u >= 0.04 && u <= 0.96 && vy >= 0.06 && vy <= 0.94,
+          };
+        };
+        const hy = this.activeFieldNpc;
+        const cp = this.persistedBossCorpse;
+        return {
+          phase: this.phase,
+          hanYue: hy ? {
+            pos: [+hy.home.x.toFixed(2), +hy.home.y.toFixed(2), +hy.home.z.toFixed(2)],
+            vault: hy.vault ? { phase: hy.vault.phase, u: +hy.vault.u.toFixed(3) } : null,
+            chest: proj(hy.home.x, hy.home.y + 1.0, hy.home.z),
+            feet: proj(hy.home.x, hy.home.y + 0.1, hy.home.z),
+          } : null,
+          corpse: cp ? {
+            present: !!cp.root.parent,
+            visible: cp.root.visible && cp.body.visible,
+            dead: cp.dead,
+            pos: [+cp.home.x.toFixed(2), +cp.home.y.toFixed(2), +cp.home.z.toFixed(2)],
+            screen: proj(cp.home.x, cp.home.y + 0.35, cp.home.z),
+          } : null,
+        };
+      },
       ...(__DEBUG_UI__ ? (() => {
         let stage: TempleStillStage | null = null;
         return {
@@ -7284,6 +7378,7 @@ export class ActShow {
     if (this.generalEvent) { this.generalEvent.dispose(); this.generalEvent = null; }
     this.duelGen = null;
     if (this.endCui) { this.endCui.dispose(); this.endCui = null; }
+    if (this.persistedBossCorpse) { this.persistedBossCorpse.dispose(); this.persistedBossCorpse = null; }
     this.duel?.newRoom(); this.bossHitTaken = false; this.lastHurtHazard = false; for (const f of this.foes) { dropTeles(f); f.a.dispose(); } this.foes.length = 0; for (const q of this.falling) q.f.a.dispose(); this.falling.length = 0; for (const d of this.drops) d.f.a.dispose(); this.drops.length = 0; for (const a of this.arrows) a.kill(); this.arrows.length = 0; for (const w of this.waves) w.kill(); this.waves = []; for (const d of this.darts) d.kill(); this.darts = []; this.entering.length = 0; this.clearBossDrops(); this.clearFleeing(); this.foeWorld.foes = this.foes; this.foeWorld.arrows = this.arrows; this.bossDefeated = false; this.poolBossRoom = false; this.kneelingBoss = null; this.waveQueue = []; this.wavePending = 0; this.waveGen++; this.bossIntroActive = false; this.encState = null; if (this.establishShot.stop()) this.hud.on = true;
     this.gates?.dispose(); this.gates = null; this.pieces?.dispose(); this.pieces = null; this.darkOverlay?.dispose(); this.darkOverlay = null; this.darkness = null; this.indoorDoorQueue = createIndoorDoorQueue(); this.entryLog = []; disposeFloodCanal(this.floodCanal); this.floodCanal = null; disposeAmbushHost(this.ambush); this.ambush = null; this.disposeWaterFx(); this.leaves?.dispose(); this.leaves = null; this.clearNpcs(); this.clearRoadActors();
     for (const d of this.doors) d.g.parent?.remove(d.g); this.doors = []; this.stations?.dispose(); this.stations = null; this.coinsFx.clear();
@@ -15149,6 +15244,10 @@ export class ActShow {
     const bossR = bossFoe ? bossFoe.d.r : (EDEFS[bossKind]?.r ?? 0.65);
     const gap = Math.max(2.35, 1.74 + bossR * 1.15);
     const bossPos = bossFoe ? bossFoe.pos.clone().setY(0) : V3(0, 0, -2.0);
+    if (this.templeSetpiece) {
+      bossPos.x = Math.max(-3.0, Math.min(2.2, bossPos.x));
+      bossPos.z = Math.max(-4.6, Math.min(0.4, bossPos.z));
+    }
     const heroPos = V3(bossPos.x, 0, bossPos.z + gap);
     // act-169: Re-stage boss execution pair onto guaranteed clear interior floor (>= 2.8m from walls) so falling corpse never clips walls
     this.stageSafePair(heroPos, bossPos, gap, 2.8, 'ns');
@@ -15184,6 +15283,7 @@ export class ActShow {
     const throatStop = V3(bossPos.x, throatY, bossPos.z + Math.max(0.34, bossR * 0.62));
     let afterT = kb ? Math.max(0.45, kb.t) : 0.6;
     let executed = false;
+    let cleanedUp = false;
     let coilSparked = false;
     const bossPose = (t: number) => defiant ? bossDefiantPose(actor, t) : bossKneelDefeatPose(actor, t);
     this.hero.scriptPose = () => heroHoldThroatPose(this.hero.a, throatStop, afterT);
@@ -15242,6 +15342,7 @@ export class ActShow {
         lacquerBox = null;
       }
       after(0.52, () => {
+        if (cleanedUp) return;
         cue('bladeRing', 0.78);
         fxRing(this.hero.pos.clone().setY(0.08), 0xffe4a0, 2.2, { life: 0.75, width: 0.08, bright: 1.5 } as never);
         setAfterCam([heroPos.x - 2.6, 2.3, heroPos.z + 3.0], [heroPos.x, 1.05, heroPos.z], 34);
@@ -15281,13 +15382,21 @@ export class ActShow {
 
     const cleanup = () => {
       if (!executed) execute();
+      cleanedUp = true;
       if (lacquerBox) { lacquerBox.parent?.remove(lacquerBox); lacquerBox = null; }
       this.hero.scriptPose = null; this.talkTick = null; this.releaseCutCam(); this.kneelingBoss = null;
-      const disposeTarget = actor;
-      after(0.75, () => {
-        disposeTarget.dispose();
-        if (bossFoe) { const idx = this.foes.indexOf(bossFoe); if (idx >= 0) this.foes.splice(idx, 1); }
-      });
+      // 28d: 保持石雷（及首领）倒地尸体留在原处，绝不在 0.75s 后凭空删掉！直到离屋/重建房间才清理
+      if (bossFoe) {
+        const idx = this.foes.indexOf(bossFoe);
+        if (idx >= 0) this.foes.splice(idx, 1);
+      }
+      if (this.persistedBossCorpse && this.persistedBossCorpse !== actor) {
+        this.persistedBossCorpse.dispose();
+      }
+      this.persistedBossCorpse = actor;
+      actor.dead = true;
+      actor.root.visible = true;
+      actor.body.visible = true;
     };
 
     return { execute, onLine, hooks, cleanup, wasExecuted: () => executed };
@@ -15310,6 +15419,7 @@ export class ActShow {
   }
   private stageCh5ThroatScene() {
     if (this.endCui) { this.endCui.dispose(); this.endCui = null; }
+    if (this.persistedBossCorpse) { this.persistedBossCorpse.dispose(); this.persistedBossCorpse = null; }
     for (const f of this.foes) { dropTeles(f); f.a.dispose(); }
     this.foes.length = 0;
     const cx = 0, cz = -2.4;
@@ -15352,6 +15462,7 @@ export class ActShow {
     this.hud.on = false;
     this.talkTick = null; this.hero.scriptPose = null;
     if (this.endCui) { this.endCui.dispose(); this.endCui = null; }
+    if (this.persistedBossCorpse) { this.persistedBossCorpse.dispose(); this.persistedBossCorpse = null; }
     for (const f of this.foes) f.a.dispose(); this.foes.length = 0;
     this.clearNpcs(); this.yard?.dispose(); this.yard = null;
     this.gates?.dispose(); this.gates = null; this.pieces?.dispose(); this.pieces = null; this.darkOverlay?.dispose(); this.darkOverlay = null; this.darkness = null; disposeFloodCanal(this.floodCanal); this.floodCanal = null; disposeAmbushHost(this.ambush); this.ambush = null; this.disposeWaterFx();
@@ -15728,6 +15839,7 @@ export class ActShow {
     if (outcome === 'b') {
       // Hand standing Cui Xuan cleanly to ending('b') (blade dropped on floor, never kneels!)
       if (this.endCui) { this.endCui.dispose(); this.endCui = null; }
+    if (this.persistedBossCorpse) { this.persistedBossCorpse.dispose(); this.persistedBossCorpse = null; }
       if (this.cxFinaleBoss) {
         this.endCui = this.cxFinaleBoss.a;
         const idx = this.foes.indexOf(this.cxFinaleBoss);
@@ -16071,6 +16183,7 @@ export class ActShow {
     this.hatForcedOff = false;
     this.talkTick = null; this.hero.scriptPose = null; this.releaseCutCam();
     if (this.endCui) { this.endCui.dispose(); this.endCui = null; }
+    if (this.persistedBossCorpse) { this.persistedBossCorpse.dispose(); this.persistedBossCorpse = null; }
     this.musicHold = null; this.hud.on = true; this.end(true, id === 'b');
   }
   /** Shared debug/tune-panel helper: preview any act of Du Wu's 4-Act arc, North Three Kingdoms Generals & dual-route endings */
@@ -17081,6 +17194,7 @@ export class ActShow {
         this.leaves?.update(dt, this.cam.x, this.cam.z); this.gates?.update(dt);
       }
       for (const f of this.puppets) if (this.phase === 'talk' && !f.a.root.userData.still) f.a.update(dt);   // (act-30: the dead stay still)
+      if (this.persistedBossCorpse) this.persistedBossCorpse.update(dt);
       blood.update(dt);   // (11-18: the prologue's wound bleeds through the cutscene and the talk — the drops fall instead of hanging in the air)
       const prevHud = this.hud.on; this.hud.on = false;
       this.hud.setActionPrompt(this.dialogue.actionState());
@@ -17413,6 +17527,7 @@ export class ActShow {
       f.a.update(dt);
       if (f.kind === 'hj_boss' && this.templeSetpiece) this.templeSetpiece.postBossActorUpdate(f, dt);
     }
+    if (this.persistedBossCorpse) this.persistedBossCorpse.update(dt);
     this.duel.flush();   // 11-18 拼刀: a blow 破势 met in the loop above locks blades now (not a frame later)
     // act-114 三国友军名将（赵云 / 陆逊）并肩作战与交锋名将（吕布 / 夏侯惇）计时收招
     if (this.allyGen && this.allyGen.active && this.phase === 'fight') {
