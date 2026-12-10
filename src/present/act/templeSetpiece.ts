@@ -3279,13 +3279,13 @@ export class TempleSetpiece {
       { x:  4.5, y: 4.6, z: -14.6, baseW: 2.1, ceilingH: 23.0, windX: 2.5, windZ: -0.8, puffs: 12 },
       { x:  9.8, y: 4.0, z: -14.6, baseW: 1.9, ceilingH: 21.0, windX: 2.3, windZ: -0.7, puffs: 11 },
     ], { name: 'templeHallSmokePlumes', natural: true });
-    this.nearDynamicGroup.add(this.hallBase, this.hanYueWall, this.p1Static, this.burnWood.mesh, this.hallSmoke.mesh);
+    this.rubbleGroup = buildPhase2RubbleCovers();
+    this.rubbleGroup.traverse(o => { if (o instanceof THREE.Mesh) o.castShadow = false; });
+    this.nearDynamicGroup.add(this.hallBase, this.hanYueWall, this.p1Static, this.burnWood.mesh, this.hallSmoke.mesh, this.rubbleGroup);
 
     // Arena-bound objects (stay on the rising stone terrace at y = 0!)
     this.bellGroup = buildGreatBronzeBell();
     this.bellGroup.visible = false; // 28a: 一阶段由悬吊庭院铜钟 (this.play.bellGroup) 取代旧倒钟
-    this.rubbleGroup = buildPhase2RubbleCovers();
-    this.rubbleGroup.traverse(o => { if (o instanceof THREE.Mesh) o.castShadow = false; });
     this.fireLight = new SteppedFireLight(V3(-0.6, 3.2, -16.2), 3.4, 22, 1.35);
     // Localized warm altar brazier firelight visible atop the moonlit cloud sea (only kisses altar stone/braziers, never washes characters!)
     this.p2AltarFireLight = new THREE.PointLight(0xff9438, 0, 11.5, 1.6);
@@ -3306,7 +3306,6 @@ export class TempleSetpiece {
       this.p2RimLightN,
       this.rushFx.mesh,
       this.bellGroup,
-      this.rubbleGroup,
       this.fireLight.light,
       this.holdFgClouds,
       this.stageEdgeMist,
@@ -3342,6 +3341,7 @@ export class TempleSetpiece {
         this.play.courtyardPropsGroup.visible = true;
         this.play.setLanternIntensity(hide ? 0.35 : 1.0);
         this.rubbleGroup.visible = false;
+        this.setGroundBlockPiecesVisible(!hide);
         if (hide) this.pillarSkirt.visible = false;
         this.fractureRim.visible = false;
         this.p2WarmRim.visible = false;
@@ -3830,14 +3830,20 @@ export class TempleSetpiece {
     }
 
     // 2) Real double-eave hall cleave + falling roof halves & cloister collapse (triggered immediately on s.hallSplit in 3.6s watch-only shift!)
-    if (s.hallSplit && this.p1Static) {
-      this.activateDynamicPieces();
-    }
-    if (s.hallSplit && !this.hallDropped) {
-      this.dropMainHall();
-    }
-    if (s.hallSplit && !this.cloistersDropped && s.shiftT >= 0.55) {
-      this.dropCloisters();
+    const hideGroundLayers = s.cloudMode === 'p2' || s.riseDist >= 82;
+    if (s.hallSplit && hideGroundLayers) {
+      // 28c: 已在云顶二阶段（含跳过转阶段直入 P2）时，直接把地面残局定格在 nearDynamicGroup 隐藏态，绝不在云顶外圈生成悬空木柱或地面碎块！
+      this.ensureGroundRuinsSettled(false);
+    } else {
+      if (s.hallSplit && this.p1Static) {
+        this.activateDynamicPieces();
+      }
+      if (s.hallSplit && !this.hallDropped) {
+        this.dropMainHall();
+      }
+      if (s.hallSplit && !this.cloistersDropped && s.shiftT >= 0.55) {
+        this.dropCloisters();
+      }
     }
     if (this.clingSlabs.length) {
       this.clearClingingDebris();
@@ -3886,9 +3892,18 @@ export class TempleSetpiece {
     // 3) 1:1 true-altitude vertical sink for world below (burning hall, walls, wheatfields, villages & river at -riseDist!)
     this.applyRiseOffset(s.riseDist, 0, s.cloudMode, s.cloudY, s.midYOverride ?? -s.riseDist);
     // 28c: 升空前期保持地面残殿与麦田火海真实下沉可见，穿过云层后 (riseDist >= 82 或进入云顶二阶段) 才由云海自然遮没
-    const hideGroundLayers = s.cloudMode === 'p2' || s.riseDist >= 82;
     this.midDynamicGroup.visible = !hideGroundLayers;
     this.nearDynamicGroup.visible = !hideGroundLayers;
+    if (hideGroundLayers) {
+      this.rubbleGroup.visible = false;
+      this.setGroundBlockPiecesVisible(false);
+    } else if (s.riseDist > 0.15) {
+      // 尚未倒完的廊柱同步随地面一起下沉，避免在庭院升起时停在半空
+      const dy = this.nearDynamicGroup.position.y;
+      for (const p of this.hallPieces) if (p.state === 'idle') p.g.position.y = 0.70 + dy;
+      for (const p of this.cloisterPiecesW) if (p.state === 'idle') p.g.position.y = dy;
+      for (const p of this.cloisterPiecesE) if (p.state === 'idle') p.g.position.y = dy;
+    }
     if (this.vistaNear) this.vistaNear.visible = !hideGroundLayers;
     if (this.vistaMid) this.vistaMid.visible = !hideGroundLayers;
     if (this.vistaFar) this.vistaFar.visible = !hideGroundLayers;
@@ -4799,8 +4814,16 @@ export class TempleSetpiece {
     this.cineShot.start(knots, { impulses, driveLens: true, skipAfter: 0.45 });
   }
 
+  /** 28c: 统一控制挂载在地面 blocks 层的廊柱/殿柱与地面碎块池在云顶二阶段隐藏，杜绝悬空物。 */
+  private setGroundBlockPiecesVisible(vis: boolean) {
+    for (const p of this.hallPieces) p.g.visible = vis && p.state === 'idle';
+    for (const p of this.cloisterPiecesW) p.g.visible = vis && p.state === 'idle';
+    for (const p of this.cloisterPiecesE) p.g.visible = vis && p.state === 'idle';
+    if (!vis) this.host.blocks.debris.clear();
+  }
+
   /** 28c: 确保转阶段后的地面残局（劈成两半的大殿、塌掉的东西回廊、倒柱与地裂）始终就位且永不复原。 */
-  private ensureGroundRuinsSettled() {
+  private ensureGroundRuinsSettled(spawnGroundDebris = true) {
     if (this.p1Static) {
       this.activateDynamicPieces();
     }
@@ -4831,10 +4854,17 @@ export class TempleSetpiece {
     }
     for (const p of [...this.hallPieces, ...this.cloisterPiecesW, ...this.cloisterPiecesE]) {
       if (p.state === 'idle') {
-        this.host.blocks.collapse(p, { dir: [0, 1], chunks: 3 });
+        if (spawnGroundDebris) {
+          this.host.blocks.collapse(p, { dir: [0, 1], chunks: 3 });
+        } else {
+          p.g.visible = false;
+        }
       }
     }
-    if (!this.groundCracksScarred) {
+    if (!spawnGroundDebris) {
+      this.host.blocks.debris.clear();
+    }
+    if (spawnGroundDebris && !this.groundCracksScarred) {
       this.groundCracksScarred = true;
       // 庭院地裂与塌落焦痕（留在地表永久可见）
       for (const [sx, sz, sr] of [
@@ -4847,8 +4877,8 @@ export class TempleSetpiece {
       }
     }
     this.hanYueWall.visible = true;
-    this.rubbleGroup.visible = true;
-    this.rubbleSettled = true;
+    this.rubbleGroup.visible = spawnGroundDebris;
+    this.rubbleSettled = spawnGroundDebris;
   }
 
   /**
@@ -4861,7 +4891,9 @@ export class TempleSetpiece {
       return;
     }
     if (this.shiftActive) this.skipShift();
-    this.ensureGroundRuinsSettled();
+    this.ensureGroundRuinsSettled(false);
+    this.rubbleGroup.visible = true;
+    this.rubbleSettled = true;
     this.descentActive = true;
     this.descentT = 0;
     this.descentStartDist = Math.max(85.0, this.riseDist || 110.0);
