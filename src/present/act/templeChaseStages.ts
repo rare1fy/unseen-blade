@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { VoxWorld } from '../look/voxkit';
 import { HC } from '../asm/hanmo/hj_temple_kit';
-import { VoxelBoxBatch } from './elementFx';
+import { toon } from '../look/toon';
 import type { Rect } from '../asm/types';
 
 export const P2_TEMPLE_OFFSET_Y = 26.0;
@@ -937,35 +937,115 @@ function buildZone3CloudSteps(): THREE.Group {
 }
 
 /**
- * 28c: 粗岩柱（直接撑在一/二阶段同一块庭院石台下方，向下扎深 108m 直到裂开的地底或云海深处，1 次 draw call）。
- * 含四象限错层岩脉、收腰、竖向岩肋与暗裂缝、土块与悬根，横平竖直体素大块。
+ * 28d: 粗岩柱（直接撑在一/二阶段同一块庭院石台下方，向下扎深 110m 直到裂开的地底或云海深处，1 次 draw call，走正式场景光照 toon 材质）。
+ * 严格横向分层 + 大小不一正交石块垒砌（零斜线阶梯、零逐格碎点、零半透明面片）：
+ *   - 顶层：庭院方砖（由 zone4CliffAltar 承载）下方撕裂露出的参差夯土与倒挂土块；
+ *   - 中上层：错缝叠砌的汉代条石地基块；
+ *   - 中下层：雨淋湿润的深灰～青灰岩层，大块进退收腰、竖向裂隙与顶面/棱缘冷光高光。
  */
 function buildCourtyardRockPillar(yTop: number, zCenter: number): THREE.Mesh {
-  const batch = new VoxelBoxBatch(460, {
-    name: 'templeCourtyardRockPillar',
-    emissive: false,
-    shade: true,
-    toneMapped: true,
-  });
-  let seed = 28311;
+  const posArr: number[] = [];
+  const normArr: number[] = [];
+  const colArr: number[] = [];
+  const idxArr: number[] = [];
+  let vBase = 0;
+
+  const cSide = new THREE.Color();
+  const cTop = new THREE.Color();
+  const cBot = new THREE.Color();
+  const cTmp = new THREE.Color();
+  const WET_SHEEN = new THREE.Color(0x7892aa);
+  const DARK_COOL = new THREE.Color(0x161c24);
+
+  const pushLitBox = (
+    x0: number, y0: number, z0: number,
+    x1: number, y1: number, z1: number,
+    sideHex: number,
+    topHex?: number,
+    botHex?: number,
+  ) => {
+    const ax = Math.min(x0, x1), bx = Math.max(x0, x1);
+    const ay = Math.min(y0, y1), by = Math.max(y0, y1);
+    const az = Math.min(z0, z1), bz = Math.max(z0, z1);
+    if (bx - ax < 0.02 || by - ay < 0.02 || bz - az < 0.02) return;
+
+    cSide.setHex(sideHex);
+    cTop.setHex(topHex ?? sideHex);
+    cBot.setHex(botHex ?? sideHex);
+
+    const writeFace = (
+      p0: [number, number, number],
+      p1: [number, number, number],
+      p2: [number, number, number],
+      p3: [number, number, number],
+      nx: number, ny: number, nz: number,
+      col: THREE.Color,
+      mul: number,
+    ) => {
+      const r = Math.min(1, col.r * mul);
+      const g = Math.min(1, col.g * mul);
+      const b = Math.min(1, col.b * mul);
+      const pts = [p0, p1, p2, p3];
+      for (let i = 0; i < 4; i++) {
+        posArr.push(pts[i][0], pts[i][1], pts[i][2]);
+        normArr.push(nx, ny, nz);
+        colArr.push(r, g, b);
+      }
+      idxArr.push(vBase, vBase + 1, vBase + 2, vBase, vBase + 2, vBase + 3);
+      vBase += 4;
+    };
+
+    // +Y top (rain-slicked upward surface catches cool sky)
+    writeFace([ax, by, bz], [bx, by, bz], [bx, by, az], [ax, by, az], 0, 1, 0, cTop, 1.06);
+    // -Y bottom (deep wet shadow)
+    writeFace([ax, ay, az], [bx, ay, az], [bx, ay, bz], [ax, ay, bz], 0, -1, 0, cBot, 0.58);
+    // +Z south
+    writeFace([ax, ay, bz], [bx, ay, bz], [bx, by, bz], [ax, by, bz], 0, 0, 1, cSide, 1.00);
+    // -Z north
+    writeFace([bx, ay, az], [ax, ay, az], [ax, by, az], [bx, by, az], 0, 0, -1, cSide, 0.80);
+    // +X east
+    writeFace([bx, ay, bz], [bx, ay, az], [bx, by, az], [bx, by, bz], 1, 0, 0, cSide, 0.86);
+    // -X west
+    writeFace([ax, ay, az], [ax, ay, bz], [ax, by, bz], [ax, by, az], -1, 0, 0, cSide, 0.94);
+  };
+
+  /** Add a thin opaque rain-wet cool highlight bevel along the upper arris of protruding rock ledges (zero translucent planes!). */
+  const pushWetLedgeBlock = (
+    x0: number, y0: number, z0: number,
+    x1: number, y1: number, z1: number,
+    sideHex: number,
+    wetStrength = 0.34,
+    addEdgeLip = true,
+  ) => {
+    const ax = Math.min(x0, x1), bx = Math.max(x0, x1);
+    const ay = Math.min(y0, y1), by = Math.max(y0, y1);
+    const az = Math.min(z0, z1), bz = Math.max(z0, z1);
+    cTmp.setHex(sideHex).lerp(WET_SHEEN, wetStrength);
+    const topHex = cTmp.getHex();
+    cTmp.setHex(sideHex).lerp(DARK_COOL, 0.35);
+    const botHex = cTmp.getHex();
+    if (addEdgeLip && by - ay >= 0.65) {
+      const lipH = 0.14;
+      pushLitBox(ax, ay, az, bx, by - lipH, bz, sideHex, topHex, botHex);
+      cTmp.setHex(sideHex).lerp(WET_SHEEN, Math.min(0.62, wetStrength + 0.16));
+      const lipSide = cTmp.getHex();
+      cTmp.setHex(sideHex).lerp(WET_SHEEN, Math.min(0.75, wetStrength + 0.28));
+      const lipTop = cTmp.getHex();
+      pushLitBox(ax, by - lipH, az, bx, by, bz, lipSide, lipTop, sideHex);
+    } else {
+      pushLitBox(ax, ay, az, bx, by, bz, sideHex, topHex, botHex);
+    }
+  };
+
+  let seed = 28417;
   const rng = () => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
     return seed / 4294967296;
   };
-  const cTmp = new THREE.Color();
-  const tint = (hex: number, lit: boolean, df = 0): number => {
-    cTmp.setHex(hex);
-    if (lit) {
-      cTmp.r = Math.min(1, cTmp.r * 1.12 + 0.015);
-      cTmp.g = Math.min(1, cTmp.g * 1.09 + 0.012);
-      cTmp.b = Math.min(1, cTmp.b * 1.06 + 0.010);
-    } else {
-      cTmp.r *= 0.74;
-      cTmp.g *= 0.75;
-      cTmp.b = Math.min(1, cTmp.b * 0.86 + 0.016);
-    }
-    if (df > 0) cTmp.lerp(new THREE.Color(0x20222e), Math.min(0.55, df));
-    return cTmp.getHex();
+  const pick = <T,>(arr: readonly T[]): T => arr[Math.floor(rng() * arr.length)];
+  const depthCool = (hex: number, depthM: number): number => {
+    const k = Math.max(0, Math.min(0.42, (depthM - 24) / 95));
+    return cTmp.setHex(hex).lerp(DARK_COOL, k).getHex();
   };
 
   // 岩柱中心对齐庭院主体 (x: -10.5..+10.5, z: zCenter - 10.5 .. zCenter + 4.5)
@@ -974,109 +1054,228 @@ function buildCourtyardRockPillar(yTop: number, zCenter: number): THREE.Mesh {
   const hw = 10.2;
   const hd = 7.4;
 
-  // 顶部条石台基与夯土断层 (yTop - 0.9 .. yTop - 3.6)
-  batch.pushBounds(cx - hw, yTop - 2.0, cz - hd, cx + hw, yTop - 0.85, cz + hd, 0x62584c, 0x766b5c, 0x4b433a);
-  batch.pushBounds(cx - hw * 0.96, yTop - 3.7, cz - hd * 0.96, cx + hw * 0.96, yTop - 2.0, cz + hd * 0.96, 0x5c4a39, 0x705a46, 0x46382b);
-  // 南延桥尾下方支岩墩 (x: -4.1..+4.1, z: zCenter+4.2..+13.8)
-  batch.pushBounds(-4.1, yTop - 4.2, zCenter + 4.0, 4.1, yTop - 0.85, zCenter + 13.8, 0x52483e, 0x665b4f, 0x3b342d);
-  batch.pushBounds(-3.4, yTop - 10.5, zCenter + 4.0, 3.4, yTop - 4.2, zCenter + 11.4, 0x423a35, 0x524842, 0x2f2926);
-  batch.pushBounds(-2.6, yTop - 18.0, zCenter + 4.0, 2.6, yTop - 10.5, zCenter + 8.6, 0x36302d, 0x453e3a, 0x262221);
-  // 北凸台下方支岩墩 (x: -6.6..+6.6, z: zCenter-13.0..-10.0)
-  batch.pushBounds(-6.6, yTop - 6.8, zCenter - 13.0, 6.6, yTop - 0.85, zCenter - 9.8, 0x4c433b, 0x5e544a, 0x38312c);
-  batch.pushBounds(-5.4, yTop - 15.5, zCenter - 12.0, 5.4, yTop - 6.8, zCenter - 9.8, 0x3c3632, 0x4b4440, 0x2b2725);
+  // ── 0) 深色内部实心岩核（杜绝缝隙穿帮，块与块之间露出的接缝全部呈现深湿暗裂） ──
+  pushLitBox(cx - hw * 0.86, yTop - 16.0, cz - hd * 0.84, cx + hw * 0.86, yTop - 0.9, cz + hd * 0.84, 0x1a1f25, 0x242b33, 0x12161b);
+  pushLitBox(cx - hw * 0.66, yTop - 44.0, cz - hd * 0.66, cx + hw * 0.66, yTop - 15.5, cz + hd * 0.66, 0x161b21, 0x202730, 0x101419);
+  pushLitBox(cx - hw * 0.72, yTop - 112.0, cz - hd * 0.70, cx + hw * 0.72, yTop - 43.0, cz + hd * 0.70, 0x141920, 0x1c232c, 0x0e1217);
 
-  const strataS = [0x4c4239, 0x3e3733, 0x332e2e, 0x55493f];
-  const strataT = [0x615549, 0x514842, 0x443e3e, 0x6b5d50];
-  const seamHex = 0x736658;
+  // 通用四面环垒大块函数：沿指定高度带与半宽/半深，在南/北/西/东四面垒出大小不一、横平竖直错缝进退的石块！
+  const layPerimeterBlocks = (
+    yBot: number,
+    yTopBand: number,
+    bandHW: number,
+    bandHD: number,
+    palette: readonly number[],
+    opts: {
+      minW: number;
+      maxW: number;
+      jutMin: number;
+      jutMax: number;
+      gap: number;
+      wet: number;
+      edgeLip: boolean;
+      yJitter?: number;
+      thickDepth?: number;
+    },
+  ) => {
+    const depthM = yTop - yTopBand;
+    const thick = opts.thickDepth ?? 2.0;
+    const yJit = opts.yJitter ?? 0.25;
 
-  const slices: ReadonlyArray<{ yt: number; yb: number; wSW: number; wSE: number; wNW: number; wNE: number; dS: number; dN: number; si: number }> = [
-    { yt:  -3.7, yb:  -7.5, wSW: 0.98, wSE: 0.92, wNW: 0.94, wNE: 0.96, dS: 0.96, dN: 0.92, si: 0 },
-    { yt:  -7.5, yb: -12.5, wSW: 1.04, wSE: 0.88, wNW: 0.90, wNE: 0.95, dS: 1.02, dN: 0.88, si: 1 },
-    { yt: -12.5, yb: -18.5, wSW: 0.86, wSE: 0.96, wNW: 0.84, wNE: 0.88, dS: 0.90, dN: 0.84, si: 2 },
-    { yt: -18.5, yb: -26.0, wSW: 0.76, wSE: 0.80, wNW: 0.78, wNE: 0.75, dS: 0.80, dN: 0.76, si: 3 },
-    { yt: -26.0, yb: -35.0, wSW: 0.72, wSE: 0.76, wNW: 0.74, wNE: 0.72, dS: 0.76, dN: 0.72, si: 1 },
-    { yt: -35.0, yb: -46.0, wSW: 0.84, wSE: 0.74, wNW: 0.80, wNE: 0.82, dS: 0.82, dN: 0.76, si: 0 },
-    { yt: -46.0, yb: -62.0, wSW: 0.78, wSE: 0.86, wNW: 0.78, wNE: 0.82, dS: 0.82, dN: 0.78, si: 2 },
-    { yt: -62.0, yb: -84.0, wSW: 0.86, wSE: 0.88, wNW: 0.84, wNE: 0.86, dS: 0.86, dN: 0.82, si: 3 },
-    { yt: -84.0, yb: -112., wSW: 0.94, wSE: 0.92, wNW: 0.90, wNE: 0.92, dS: 0.92, dN: 0.88, si: 1 },
-  ];
-  const fault = { sw: 0.0, se: -1.3, nw: 0.85, ne: -0.65 };
-
-  for (let idx = 0; idx < slices.length; idx++) {
-    const sl = slices[idx];
-    const df = Math.max(0, (-sl.yt - 18) / 85);
-    const bS = strataS[sl.si], bT = strataT[sl.si];
-    const aS = strataS[(sl.si + 1) % 4], aT = strataT[(sl.si + 1) % 4];
-    const cw = Math.min(sl.wSW, sl.wSE, sl.wNW, sl.wNE) * 0.76;
-    const cd = Math.min(sl.dS, sl.dN) * 0.76;
-    batch.pushBounds(cx - hw * cw, yTop + sl.yb, cz - hd * cd, cx + hw * cw, yTop + sl.yt, cz + hd * cd, tint(0x3a3432, false, df), tint(0x4a423e, false, df));
-
-    const pushQ = (x0: number, x1: number, z0: number, z1: number, ys: number, lit: boolean, alt: boolean) => {
-      const yt = yTop + Math.min(-3.6, sl.yt + ys);
-      const yb = yTop + sl.yb + ys * 0.85;
-      if (yt - yb < 0.5) return;
-      const sc = tint(alt ? aS : bS, lit, df);
-      const tc = tint(alt ? aT : bT, lit, df);
-      batch.pushBounds(x0, yb, z0, x1, yt, z1, sc, tc, tint(0x2e2928, false, df));
-      if (idx > 0 && idx < 7) {
-        const sm = tint(seamHex, lit, df * 0.6);
-        batch.pushBounds(x0 - 0.1, yt - 0.34, z0 - 0.1, x1 + 0.1, yt + 0.04, z1 + 0.1, sm, sm, sc);
+    // South (+Z) & North (-Z) faces
+    for (const sz of [1, -1] as const) {
+      let x = cx - bandHW;
+      const xEnd = cx + bandHW;
+      while (x < xEnd - 0.4) {
+        const w = Math.min(xEnd - x, opts.minW + rng() * (opts.maxW - opts.minW));
+        if (w < 0.7) break;
+        const jut = opts.jutMin + rng() * (opts.jutMax - opts.jutMin);
+        const yB = yBot + (rng() - 0.5) * yJit;
+        const yT = yTopBand + (rng() - 0.5) * yJit;
+        const col = depthCool(pick(palette), depthM);
+        const zFace = cz + sz * bandHD;
+        const zA = sz > 0 ? zFace - thick : zFace - jut;
+        const zB = sz > 0 ? zFace + jut : zFace + thick;
+        pushWetLedgeBlock(x + opts.gap * 0.5, yB, zA, x + w - opts.gap * 0.5, yT, zB, col, opts.wet, opts.edgeLip && jut > 0.25);
+        x += w;
       }
-    };
-    pushQ(cx - hw * sl.wSW, cx + hw * 0.04, cz - hd * 0.08, cz + hd * sl.dS, fault.sw, true, false);
-    pushQ(cx - hw * 0.02, cx + hw * sl.wSE, cz - hd * 0.08, cz + hd * sl.dS * 0.94, fault.se, false, true);
-    pushQ(cx - hw * sl.wNW, cx + hw * 0.06, cz - hd * sl.dN, cz + hd * 0.08, fault.nw, true, true);
-    pushQ(cx - hw * 0.04, cx + hw * sl.wNE, cz - hd * sl.dN, cz + hd * 0.08, fault.ne, false, false);
-  }
+    }
+    // West (-X) & East (+X) faces
+    for (const sx of [-1, 1] as const) {
+      let z = cz - bandHD;
+      const zEnd = cz + bandHD;
+      while (z < zEnd - 0.4) {
+        const d = Math.min(zEnd - z, opts.minW + rng() * (opts.maxW - opts.minW));
+        if (d < 0.7) break;
+        const jut = opts.jutMin + rng() * (opts.jutMax - opts.jutMin);
+        const yB = yBot + (rng() - 0.5) * yJit;
+        const yT = yTopBand + (rng() - 0.5) * yJit;
+        const col = depthCool(pick(palette), depthM);
+        const xFace = cx + sx * bandHW;
+        const xA = sx < 0 ? xFace - jut : xFace - thick;
+        const xB = sx < 0 ? xFace + thick : xFace + jut;
+        pushWetLedgeBlock(xA, yB, z + opts.gap * 0.5, xB, yT, z + d - opts.gap * 0.5, col, opts.wet, opts.edgeLip && jut > 0.25);
+        z += d;
+      }
+    }
+  };
 
-  // 南/西/东三面竖向粗岩肋与暗裂缝，让升起时岩柱侧面体积感十足
-  for (const xf of [-0.74, -0.32, 0.16, 0.62]) {
-    const lit = xf < 0;
-    let curX = cx + xf * hw * 0.88;
-    for (let k = 0; k < 7; k++) {
-      const yt = yTop - 4.0 - k * 8.0;
-      const yb = yt - 8.6;
-      const sc = k < 2 ? 0.95 : k < 4 ? 0.78 : 0.84;
-      const zF = cz + hd * sc;
-      const rw = 1.4 + rng() * 1.1;
-      const jut = 1.1 + rng() * 1.3;
-      const df = Math.max(0, (k * 8 - 16) / 70);
-      batch.pushBounds(curX - rw, yb, zF - 0.7, curX + rw, yt, zF + jut, tint(strataS[k % 4], lit, df), tint(strataT[k % 4], lit, df), 0x2c2726);
-      batch.pushBounds(curX + rw - 0.1, yb + 0.1, zF + jut * 0.35, curX + rw + 0.55, yt - 0.1, zF + jut + 0.12, 0x231f23, 0x2e282d, 0x1c191d);
-      curX += (rng() - 0.5) * 1.1;
+  // ── 1) 第一层：撕裂方砖层下的参差夯土层 (yTop - 2.35 .. yTop - 0.65) ──
+  // 紧贴顶面方砖下缘，湿褐黄夯土块高低参差撕裂露出（颜色略提温以和下方冷青灰岩层形成鲜明分层！）
+  const rammedEarthPal = [0x765a3f, 0x674e36, 0x826548, 0x5c4530];
+  layPerimeterBlocks(yTop - 2.35, yTop - 0.62, hw * 0.985, hd * 0.975, rammedEarthPal, {
+    minW: 1.4, maxW: 2.9, jutMin: -0.15, jutMax: 0.65, gap: 0.14, wet: 0.12, edgeLip: false, yJitter: 0.42, thickDepth: 1.9,
+  });
+
+  // ── 2) 第二层：错缝垒砌的汉代地基条石层 (yTop - 4.75 .. yTop - 2.20，两皮错缝石块) ──
+  // 粗琢灰褐地基条石，块体较规整扁长，和上方参差夯土、下方深青灰湿岩层形成明确三段过渡
+  const foundationStonePal = [0x6d6961, 0x5e5b55, 0x7a756c, 0x53514d];
+  layPerimeterBlocks(yTop - 3.45, yTop - 2.20, hw * 1.00, hd * 0.99, foundationStonePal, {
+    minW: 1.8, maxW: 3.5, jutMin: 0.10, jutMax: 0.62, gap: 0.12, wet: 0.24, edgeLip: true, yJitter: 0.14, thickDepth: 2.1,
+  });
+  layPerimeterBlocks(yTop - 4.80, yTop - 3.40, hw * 0.97, hd * 0.96, foundationStonePal, {
+    minW: 2.0, maxW: 3.9, jutMin: 0.0, jutMax: 0.72, gap: 0.12, wet: 0.28, edgeLip: true, yJitter: 0.16, thickDepth: 2.2,
+  });
+
+  // ── 3) 第三层起：雨淋湿润的深灰～青灰岩层（横向分层、大块进退、收腰与突岩、顶面与棱上冷光高光） ──
+  const rockStrata: ReadonlyArray<{
+    yt: number;
+    yb: number;
+    wf: number;
+    df: number;
+    minW: number;
+    maxW: number;
+    jutMin: number;
+    jutMax: number;
+    pal: readonly number[];
+    wet: number;
+    courses: number;
+  }> = [
+    // 岩层 1：深灰岩层，中等石块略收进
+    { yt:  -4.75, yb:  -9.2, wf: 0.93, df: 0.92, minW: 2.0, maxW: 3.7, jutMin: 0.05, jutMax: 0.90, pal: [0x464f59, 0x3b434d, 0x505a65, 0x333b44], wet: 0.36, courses: 2 },
+    // 岩层 2：青灰巨岩挑檐层，宽厚大块明显探出
+    { yt:  -9.2, yb: -15.4, wf: 0.98, df: 0.97, minW: 2.8, maxW: 5.0, jutMin: 0.45, jutMax: 1.60, pal: [0x344352, 0x2c3946, 0x3f5061, 0x26323e], wet: 0.44, courses: 2 },
+    // 岩层 3：深炭灰收腰断层，块体偏小偏密、明显内收
+    { yt: -15.4, yb: -23.0, wf: 0.80, df: 0.80, minW: 1.8, maxW: 3.4, jutMin: -0.05, jutMax: 0.75, pal: [0x2a313a, 0x333b45, 0x232931, 0x3b4550], wet: 0.34, courses: 3 },
+    // 岩层 4：青灰厚块承托层，再次外凸撑开体量
+    { yt: -23.0, yb: -32.4, wf: 0.88, df: 0.86, minW: 3.0, maxW: 5.5, jutMin: 0.35, jutMax: 1.50, pal: [0x384655, 0x2e3b48, 0x435465, 0x283440], wet: 0.40, courses: 2 },
+    // 岩层 5：深灰板岩层
+    { yt: -32.4, yb: -44.5, wf: 0.79, df: 0.78, minW: 2.3, maxW: 4.3, jutMin: 0.10, jutMax: 1.00, pal: [0x2c343e, 0x353f4b, 0x252c35, 0x3d4856], wet: 0.32, courses: 3 },
+    // 岩层 6：深青灰岩基大块
+    { yt: -44.5, yb: -62.5, wf: 0.85, df: 0.84, minW: 3.3, maxW: 6.0, jutMin: 0.25, jutMax: 1.35, pal: [0x303d4b, 0x27323e, 0x3a4959], wet: 0.30, courses: 3 },
+    // 岩层 7：深地底岩柱根部（扎入云海/地底）
+    { yt: -62.5, yb: -86.5, wf: 0.88, df: 0.86, minW: 3.8, maxW: 6.6, jutMin: 0.20, jutMax: 1.15, pal: [0x26303b, 0x2e3946, 0x202832], wet: 0.24, courses: 3 },
+    { yt: -86.5, yb: -112., wf: 0.92, df: 0.90, minW: 4.2, maxW: 7.2, jutMin: 0.20, jutMax: 1.05, pal: [0x212933, 0x293340], wet: 0.20, courses: 2 },
+  ];
+
+  for (const st of rockStrata) {
+    const ch = (st.yt - st.yb) / st.courses;
+    for (let ci = 0; ci < st.courses; ci++) {
+      const cTopY = yTop + st.yt - ci * ch;
+      const cBotY = cTopY - ch - 0.12;
+      const stepScale = ci === 0 ? 1.0 : (ci % 2 === 1 ? 0.96 : 1.02);
+      layPerimeterBlocks(cBotY, cTopY, hw * st.wf * stepScale, hd * st.df * stepScale, st.pal, {
+        minW: st.minW,
+        maxW: st.maxW,
+        jutMin: st.jutMin,
+        jutMax: st.jutMax,
+        gap: 0.16,
+        wet: st.wet,
+        edgeLip: ci === 0,
+        yJitter: 0.24,
+        thickDepth: 2.6,
+      });
     }
   }
-  for (const side of [-1, 1] as const) {
-    const lit = side < 0;
-    for (let k = 0; k < 7; k++) {
-      const yt = yTop - 4.2 - k * 8.2;
-      const yb = yt - (5.6 + rng() * 3.0);
-      const sc = k < 2 ? 0.96 : k < 4 ? 0.78 : 0.84;
-      const xF = cx + side * hw * sc;
-      const zc = cz + (rng() - 0.5) * hd * sc * 1.15;
-      const zd = 2.0 + rng() * 2.2;
-      const jut = 1.0 + rng() * 1.5;
-      const df = Math.max(0, (k * 8 - 16) / 70);
-      const sH = tint(strataS[(k + (side > 0 ? 2 : 0)) % 4], lit, df);
-      const tH = tint(strataT[(k + (side > 0 ? 2 : 0)) % 4], lit, df);
-      if (side < 0) batch.pushBounds(xF - jut, yb, zc - zd, xF + 0.6, yt, zc + zd, sH, tH, 0x2c2726);
-      else batch.pushBounds(xF - 0.6, yb, zc - zd, xF + jut, yt, zc + zd, sH, tH, 0x2c2726);
+
+  // ── 4) 南延桥尾与北凸台下方支岩墩——X/Z 双轴全部分块垒砌（杜绝任何长条光滑侧面盒！） ──
+  const buildPierBlocks = (px0: number, px1: number, pz0: number, pz1: number, tiers: ReadonlyArray<{ yt: number; yb: number; shrink: number; pal: readonly number[]; wet: number; edgeLip: boolean }>) => {
+    for (const tr of tiers) {
+      const a = px0 + tr.shrink, b = px1 - tr.shrink;
+      const c = pz0 + tr.shrink * 0.45, d = pz1 - tr.shrink * 0.65;
+      if (b - a < 1.2 || d - c < 1.0) continue;
+      // Dark inner core
+      pushLitBox(a + 0.35, yTop + tr.yb, c + 0.35, b - 0.35, yTop + tr.yt, d - 0.35, 0x1d232b, 0x28313b, 0x141920);
+      // Segmented blocks along South (+Z) & North (-Z) ends
+      const nx = Math.max(2, Math.round((b - a) / 2.0));
+      const bw = (b - a) / nx;
+      for (let ix = 0; ix < nx; ix++) {
+        const bx0 = a + ix * bw + 0.07;
+        const bx1 = a + (ix + 1) * bw - 0.07;
+        const jutS = (rng() - 0.15) * 0.62;
+        const col = depthCool(pick(tr.pal), -tr.yt);
+        pushWetLedgeBlock(bx0, yTop + tr.yb + (rng() - 0.5) * 0.18, d - 1.4, bx1, yTop + tr.yt + (rng() - 0.5) * 0.18, d + jutS, col, tr.wet, tr.edgeLip);
+      }
+      // Segmented blocks along West (-X) & East (+X) flanks so side walls have rich masonry & rock courses!
+      const nz = Math.max(2, Math.round((d - c) / 2.2));
+      const bd = (d - c) / nz;
+      for (const sx of [-1, 1] as const) {
+        for (let iz = 0; iz < nz; iz++) {
+          const bz0 = c + iz * bd + 0.07;
+          const bz1 = c + (iz + 1) * bd - 0.07;
+          const jutX = 0.05 + rng() * 0.58;
+          const col = depthCool(pick(tr.pal), -tr.yt);
+          const xA = sx < 0 ? a - jutX : b - 1.3;
+          const xB = sx < 0 ? a + 1.3 : b + jutX;
+          pushWetLedgeBlock(xA, yTop + tr.yb + (rng() - 0.5) * 0.20, bz0, xB, yTop + tr.yt + (rng() - 0.5) * 0.20, bz1, col, tr.wet, tr.edgeLip);
+        }
+      }
     }
-  }
-  // 边缘垂挂土块与树根
-  for (const [tx, ty, tz, tw, th] of [
-    [-7.6, yTop - 1.2, cz + hd + 0.3, 1.8, 1.9],
-    [ 5.8, yTop - 1.4, cz + hd + 0.3, 2.0, 2.1],
-    [-hw - 0.25, yTop - 1.4, cz + 1.2, 0.9, 2.0],
-    [ hw + 0.25, yTop - 1.5, cz - 1.6, 0.9, 2.1],
-  ] as const) {
-    batch.pushBounds(tx - tw, ty - th, tz - 0.5, tx + tw, ty, tz + 0.5, 0x5a4836, 0x6d5843, 0x3e3226);
+  };
+  buildPierBlocks(-4.1, 4.1, zCenter + 4.0, zCenter + 13.8, [
+    { yt: -0.62, yb: -2.25, shrink: 0.04, pal: rammedEarthPal, wet: 0.12, edgeLip: false },
+    { yt: -2.25, yb: -3.55, shrink: 0.14, pal: foundationStonePal, wet: 0.24, edgeLip: true },
+    { yt: -3.55, yb: -4.95, shrink: 0.24, pal: foundationStonePal, wet: 0.28, edgeLip: true },
+    { yt: -4.95, yb: -9.20, shrink: 0.45, pal: [0x424c57, 0x363f49, 0x4d5865], wet: 0.38, edgeLip: true },
+    { yt: -9.20, yb: -14.8, shrink: 0.88, pal: [0x313e4c, 0x283440, 0x3b4b5c], wet: 0.40, edgeLip: true },
+    { yt: -14.8, yb: -21.0, shrink: 1.40, pal: [0x26303b, 0x2e3946], wet: 0.30, edgeLip: true },
+  ]);
+  // 北凸台下方支岩墩 (x: -6.6..+6.6, z: zCenter-13.0..-9.8)
+  buildPierBlocks(-6.6, 6.6, zCenter - 13.0, zCenter - 9.8, [
+    { yt: -0.62, yb: -2.30, shrink: 0.04, pal: rammedEarthPal, wet: 0.12, edgeLip: false },
+    { yt: -2.30, yb: -4.60, shrink: 0.18, pal: foundationStonePal, wet: 0.26, edgeLip: true },
+    { yt: -4.60, yb: -10.5, shrink: 0.55, pal: [0x3d4854, 0x313c47, 0x475462], wet: 0.38, edgeLip: true },
+    { yt: -10.5, yb: -17.5, shrink: 1.10, pal: [0x2a3542, 0x222b36], wet: 0.30, edgeLip: true },
+  ]);
+
+  // ── 5) 撕裂柱顶下缘的垂挂夯土块与残断条石（紧贴方砖层下方，强化破土撕裂感） ──
+  const tornClods: ReadonlyArray<readonly [number, number, number, number, number, number]> = [
+    [-8.4, yTop - 0.65, cz + hd + 0.38, 1.45, 1.55, 0x74583e],
+    [-4.2, yTop - 0.68, cz + hd + 0.45, 1.65, 1.35, 0x806346],
+    [ 2.8, yTop - 0.65, cz + hd + 0.40, 1.50, 1.65, 0x654c35],
+    [ 7.6, yTop - 0.70, cz + hd + 0.35, 1.55, 1.45, 0x72563c],
+    [-hw - 0.35, yTop - 0.68, cz + 2.4, 0.75, 1.60, 0x765a3f],
+    [-hw - 0.30, yTop - 0.66, cz - 3.6, 0.80, 1.45, 0x674e36],
+    [ hw + 0.32, yTop - 0.68, cz + 1.4, 0.76, 1.55, 0x74583e],
+    [ hw + 0.30, yTop - 0.66, cz - 3.2, 0.78, 1.40, 0x826548],
+    [-4.25, yTop - 0.65, zCenter + 8.6, 0.72, 1.45, 0x75593e],
+    [ 4.25, yTop - 0.65, zCenter + 9.2, 0.72, 1.45, 0x684f37],
+  ];
+  for (const [tx, ty, tz, tw, th, col] of tornClods) {
+    pushLitBox(tx - tw, ty - th, tz - 0.55, tx + tw, ty, tz + 0.55, col, 0x8c6e50, 0x4b3828);
+    // Lower smaller torn clod hanging beneath
+    pushLitBox(tx - tw * 0.55, ty - th - 0.88, tz - 0.38, tx + tw * 0.48, ty - th, tz + 0.38, 0x5c4530, col, 0x3b2c1f);
   }
 
-  batch.commit();
-  batch.mesh.frustumCulled = false;
-  batch.mesh.userData.noBatch = true;
-  return batch.mesh;
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(posArr, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(normArr, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colArr, 3));
+  const IndexArray = vBase > 65535 ? Uint32Array : Uint16Array;
+  geo.setIndex(new THREE.BufferAttribute(new IndexArray(idxArr), 1));
+  geo.computeBoundingSphere();
+
+  const baseMat = toon(0xffffff, { vertexColors: true, rim: 0.52, self: 0.04 });
+  const mat = baseMat.clone();
+  mat.onBeforeCompile = baseMat.onBeforeCompile;
+
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.name = 'templeCourtyardRockPillar';
+  mesh.frustumCulled = false;
+  mesh.castShadow = false;
+  mesh.receiveShadow = true;
+  mesh.userData.noBatch = true;
+  return mesh;
 }
 
 /**
@@ -1100,25 +1299,36 @@ function buildZone4ClifftopAltar(): THREE.Group {
   const mortarEdge = 0x585146;
   const mortarRun  = 0x676054;
   const edgeSlab   = 0x706758;
-  const rockD = 0x2d2825;
-  const rockM = 0x3e3731;
-  const rockL = 0x52483f;
-  const ashlarD = 0x5c5348;
-  const ashlarL = 0x74695b;
-  const earthP  = 0x5e4c3b;
+  const ashlarD = 0x646058;
+  const ashlarL = 0x7a756c;
+  const earthP  = 0x765a3f;
+  const earthD  = 0x5c4530;
 
   const hashTile = (a: number, b: number, salt: number) => {
     const h = Math.imul((a * 73856093) ^ (b * 19349663) ^ (salt * 83492791), 2654435761) >>> 0;
     return (h % 1000) / 1000;
   };
 
-  // 1) 顶面可走区域（1:1 对齐 P2_TEMPLE_CLIFF_LAYOUT.dryRects）+ 条石/夯土/岩石断面裙边
+  // 1) 顶面可走区域（1:1 对齐 P2_TEMPLE_CLIFF_LAYOUT.dryRects）+ 撕裂方砖下的参差夯土与条石地基
   for (const r of P2_TEMPLE_CLIFF_LAYOUT.dryRects) {
     const x0 = G(r.x0), x1 = G(r.x1), z0 = G(Z + r.z0), z1 = G(Z + r.z1);
-    // 庭院地砖正下方的条石台基与夯土断面
-    B(x0, yTopCell - 4, z0, x1, yTopCell - 1, z1, ashlarD);
-    B(x0 + 1, yTopCell - 8, z0 + 1, x1 - 1, yTopCell - 5, z1 - 1, earthP);
-    B(x0 + 2, yTopCell - 14, z0 + 2, x1 - 2, yTopCell - 9, z1 - 2, rockM);
+    // 方砖层正下方的撕裂夯土（略内收并带分段参差齿口，让顶层方砖边缘呈真实撕裂悬挑感，下面露出参差夯土！）
+    B(x0 + 1, yTopCell - 4, z0 + 1, x1 - 1, yTopCell - 1, z1 - 1, earthP);
+    B(x0 + 2, yTopCell - 8, z0 + 2, x1 - 2, yTopCell - 5, z1 - 2, earthD);
+    B(x0 + 3, yTopCell - 12, z0 + 3, x1 - 3, yTopCell - 9, z1 - 3, ashlarD);
+    // 沿外缘切出横平竖直的夯土撕裂错层块，绝无平直盒边
+    for (let sx = x0 + 3; sx <= x1 - 5; sx += 11) {
+      const h1 = 2 + Math.floor(hashTile(sx, z1, 31) * 4);
+      const h2 = 2 + Math.floor(hashTile(sx, z0, 37) * 4);
+      B(sx, yTopCell - h1, z1, sx + 6, yTopCell - 1, z1 + 1, (sx & 1) ? earthP : earthD);
+      B(sx, yTopCell - h2, z0 - 1, sx + 6, yTopCell - 1, z0, (sx & 1) ? earthD : earthP);
+    }
+    for (let sz = z0 + 3; sz <= z1 - 5; sz += 11) {
+      const h1 = 2 + Math.floor(hashTile(x0, sz, 41) * 4);
+      const h2 = 2 + Math.floor(hashTile(x1, sz, 43) * 4);
+      B(x0 - 1, yTopCell - h1, sz, x0, yTopCell - 1, sz + 6, (sz & 1) ? earthP : earthD);
+      B(x1, yTopCell - h2, sz, x1 + 1, yTopCell - 1, sz + 6, (sz & 1) ? earthD : earthP);
+    }
 
     // 1:1 复刻 hj_temple.ts 的中轴甬道 (|x| < 2.15m) 与 1.26m (9×9 cell @ 0.14m) 庭院大石板
     for (let z = z0; z <= z1; z++) {
@@ -1146,16 +1356,25 @@ function buildZone4ClifftopAltar(): THREE.Group {
     }
   }
 
-  // 2) 外圈崩断露出的锯齿状岩石断面与残缺条石（让边缘一眼看得出是硬生生崩裂撕开的一圈，绝非整齐方盒）
+  // 2) 外圈撕裂断面：方砖悬边下方参差露出湿褐夯土 + 残缺条石 + 深青灰湿岩大块（横平竖直进退，零平盒子裙边）
+  const wetRockRimD = 0x242c35;
+  const wetRockRimM = 0x303b46;
+  const wetRockRimL = 0x4d6073; // 雨湿顶棱冷光
   const addFracturedEdge = (mx: number, mz: number, wx: number, wz: number, topH: number, downH = 18) => {
     const cx = G(mx), cz = G(Z + mz);
-    const hx = Math.max(2, Math.round(wx / C)), hz = Math.max(2, Math.round(wz / C));
+    const hx = Math.max(3, Math.round(wx / C)), hz = Math.max(3, Math.round(wz / C));
     const hTop = Math.round(topH / C);
-    B(cx - hx, yTopCell - downH, cz - hz, cx + hx, yTopCell - 1, cz + hz, rockD);
-    B(cx - hx + 1, yTopCell - Math.round(downH * 0.52), cz - hz + 1, cx + hx - 1, yTopCell, cz + hz - 1, rockM);
-    // 残断条石与灰石边缘块（露出崩裂面）
+    // 深青灰湿岩基块
+    B(cx - hx + 1, yTopCell - downH, cz - hz + 1, cx + hx - 1, yTopCell - 9, cz + hz - 1, wetRockRimD);
+    // 中段错出条石/地基石块
+    B(cx - hx, yTopCell - 11, cz - hz, cx + hx, yTopCell - 5, cz + hz, ashlarD);
+    // 紧贴方砖层下方撕裂露出的参差夯土（宽窄错位，露出褐色夯土断面）
+    B(cx - hx + 2, yTopCell - 5, cz - hz + 1, cx + hx - 1, yTopCell - 1, cz + hz - 2, earthP);
+    B(cx - hx + 1, yTopCell - 3, cz - hz + 2, cx + hx - 2, yTopCell - 1, cz + hz - 1, 0x4b3929);
+    // 顶面残断方砖/条石与一点雨湿冷光顶面
+    B(cx - hx + 1, yTopCell - 5, cz - hz, cx + hx - 1, yTopCell - 5, cz + hz, wetRockRimL);
     if (hTop >= 1) {
-      B(cx - Math.max(1, hx - 2), yTopCell, cz - Math.max(1, hz - 2), cx + Math.max(1, hx - 2), yTopCell + hTop, cz + Math.max(1, hz - 2), hTop >= 3 ? ashlarL : rockL);
+      B(cx - Math.max(2, hx - 2), yTopCell, cz - Math.max(2, hz - 2), cx + Math.max(2, hx - 2), yTopCell + hTop, cz + Math.max(2, hz - 2), hTop >= 3 ? ashlarL : wetRockRimM);
     }
   };
   addFracturedEdge(-9.6, -11.2, 2.2, 1.4, 0.42, 22);
