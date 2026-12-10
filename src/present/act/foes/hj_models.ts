@@ -534,14 +534,19 @@ function boss(): V {
   cbox2(v, 'hat', -4, 67, -4, 3, 69, 3, YR, 2);
   cbox2(v, 'hat', -4, 67, -4, 3, 67, 3, YR_D, 2);
   cbox2(v, 'hat', -3, 70, -3, 2, 71, 2, YR_L, 1);
-  // the 戟: a long dark haft with an iron butt, a red tassel, an iron socket, a straight spearhead one cell thin with bright edges, and
-  // the 戈 blade out to the side, one cell thin, with an upturned tip
-  const ST = 0xc8d0dc, ED = 0xeef2f8;
-  B(v, 'weapon', -22, 20, -18, -21, 21, 43, 0x3a2418).box(-23, 19, -19, -20, 22, -19, IRON_D);
-  B(v, 'weapon', -23, 18, 34, -20, 23, 37, 0xb82a22).box(-23, 18, 34, -20, 18, 37, 0x8a1e18);
-  B(v, 'weapon', -23, 19, 40, -20, 22, 45, IRON);
-  B(v, 'weapon', -22, 19, 46, -22, 22, 54, ST).box(-22, 19, 46, -22, 19, 54, ED).box(-22, 22, 46, -22, 22, 54, ED).box(-22, 20, 55, -22, 21, 57, ED);
-  B(v, 'weapon', -32, 21, 41, -24, 21, 44, ST).box(-32, 21, 41, -24, 21, 41, ED).box(-32, 21, 45, -31, 21, 47, ED);
+  // 28a: 铜头单耳戟（深木长杆 + 红缨 + 重铜箍 + 上头直铜矛尖 + 仅单侧 -X 弯月戈刃，无对称十字尖）
+  const BRZ_D = 0x865a28, BRZ = 0xc8903e, BRZ_L = 0xecc46a, BRZ_E = 0xffe6a0;
+  B(v, 'weapon', -22, 20, -18, -21, 21, 43, 0x3a2418).box(-23, 19, -19, -20, 22, -19, BRZ_D);
+  B(v, 'weapon', -23, 18, 34, -20, 23, 38, 0xb82a22).box(-23, 18, 34, -20, 18, 38, 0x8a1e18);
+  // 重青铜戟箍
+  B(v, 'weapon', -23, 19, 39, -20, 22, 45, BRZ_D).box(-23, 20, 41, -20, 21, 44, BRZ);
+  // 上头直矛尖（青铜主体 + 亮铜刃口）
+  B(v, 'weapon', -22, 19, 46, -21, 22, 54, BRZ).box(-22, 19, 46, -22, 19, 54, BRZ_L).box(-22, 22, 46, -22, 22, 54, BRZ_L)
+    .box(-22, 20, 55, -21, 21, 59, BRZ_E);
+  // 单侧 -X 弯月戈刃（横平竖直大块，上挑月钩 + 下垂胡须，+X 侧留空绝不对称）
+  B(v, 'weapon', -31, 20, 41, -24, 21, 44, BRZ).box(-31, 20, 41, -24, 21, 41, BRZ_L)
+    .box(-34, 20, 43, -31, 21, 47, BRZ_L).box(-34, 20, 48, -33, 21, 50, BRZ_E)
+    .box(-31, 20, 39, -29, 21, 40, BRZ_D);
   return v;
 }
 

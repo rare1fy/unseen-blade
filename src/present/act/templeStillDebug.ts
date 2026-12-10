@@ -14,7 +14,7 @@ import { HC } from '../asm/hanmo/hj_temple_kit';
 import { BattleActor } from '../bestiary/battle';
 import { ROSTER } from '../bestiary/models';
 import { setPopsVisible } from '../v2/pix';
-import { buildSplittableBronzeBell } from './templeV3Props';
+import { buildCourtyardBellFrame } from './templePlay';
 import { LightningRibbonBatch, VoxelBoxBatch, buildJaggedBoltSegs } from './elementFx';
 import {
   applyCinePoseToActor,
@@ -703,15 +703,12 @@ export class TempleStillStage {
       addPart(-0.5, 0.0, 51.0, 2.4, 4.8, 12.0, bronzeMat);
       addPart(-0.5, 0.0, 60.0, 2.0, 3.2, 8.5, edgeMat);
       addPart(-0.5, 0.0, 65.5, 1.5, 1.8, 4.0, edgeMat);
-      // Iconic sweeping side 戈 crescent blade sticking boldly out to -X (x = -20..-2, z = 40..54) with sharp upturned moon-hook!
+      // Iconic sweeping side 戈 crescent blade sticking boldly out to -X ONLY (28a: 单侧弯月刃 + 直矛尖，去掉 +X 对称叉避免像洋十字)
       addPart(-8.5, 0.0, 42.5, 14.0, 2.4, 5.4, bronzeMat);
       addPart(-15.8, 0.0, 46.5, 4.2, 2.2, 8.8, edgeMat);
       addPart(-17.8, 0.0, 51.8, 2.8, 2.0, 5.4, edgeMat);
-      // Lower curved beard/hook of the crescent blade
+      // Lower curved beard/hook of the single-sided crescent blade
       addPart(-13.5, 0.0, 38.8, 3.6, 2.0, 4.2, bronzeMat);
-      // Counter-prong / rear hook on +X side so the halberd head forms an unmistakable asymmetrical 戟 silhouette!
-      addPart(5.2, 0.0, 42.2, 6.8, 2.2, 3.8, bronzeMat);
-      addPart(8.2, 0.0, 44.5, 2.6, 2.0, 3.2, edgeMat);
       b.a.bones.weapon.add(g);
       this.bossHalberdOverlays.push(g);
       b.a.root.updateMatrixWorld(true);
@@ -1095,48 +1092,10 @@ export class TempleStillStage {
     wrap.position.set(x, 0, z);
     wrap.rotation.y = yaw;
 
-    // 1) Authentic Han voxel timber bell frame (钟架: twin stepped stone plinths, crimson posts, heavy crossbeam & tiled eaves)
-    const w = new VoxWorld(0.14, true);
-    const B = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, col: number) => {
-      w.box(Math.min(x0, x1), Math.min(y0, y1), Math.min(z0, z1), Math.max(x0, x1), Math.max(y0, y1), Math.max(z0, z1), col);
-    };
-    for (const sx of [-15, 15]) {
-      // Stone plinths (柱础)
-      B(sx - 3, 0, -4, sx + 3, 2, 4, HC.stoneD);
-      B(sx - 2, 2, -3, sx + 2, 4, 3, HC.stoneL);
-      // Tall weathered crimson pillars
-      B(sx - 1, 4, -1, sx + 1, 29, 1, HC.redD);
-      B(sx - 1, 4, 0, sx + 1, 29, 1, HC.red);
-      // Fore-and-aft timber foot braces
-      B(sx - 1, 0, -7, sx + 1, 3, -3, HC.woodD);
-      B(sx - 1, 0, 3, sx + 1, 3, 7, HC.woodD);
-      B(sx - 1, 3, -5, sx + 1, 7, -2, HC.woodD);
-      B(sx - 1, 3, 2, sx + 1, 7, 5, HC.woodD);
-    }
-    // Heavy overhead crossbeam + bracket caps + short slate roof hood
-    B(-19, 28, -2, 19, 31, 2, HC.woodD);
-    B(-18, 29, -2, 18, 30, 2, HC.redD);
-    B(-21, 31, -5, 21, 32, 5, HC.tile);
-    B(-19, 33, -3, 19, 33, 3, HC.tileD);
-    B(-18, 34, -1, 18, 34, 1, HC.tileL);
-    // Hanging iron chain rod
-    B(-1, 23, -1, 1, 28, 1, 0x2c323c);
-    for (const m of w.build({ glow: 1.0 })) {
-      m.castShadow = true;
-      m.receiveShadow = true;
-      m.userData.noBatch = true;
-      wrap.add(m);
-    }
-    w.cells.clear();
-
-    // 2) Intact Great Bronze Temple Bell suspended cleanly from the crossbeam (local y = 1.95m, lip ~0.85m above ground)
-    const bell = buildSplittableBronzeBell();
-    bell.root.visible = true;
+    // 28a: 复用汉式四柱小瓦顶钟亭（与战斗庭院一致，横平竖直无日系鸟居感）
     const sc = opts.scale ?? 1.05;
-    bell.root.scale.setScalar(sc);
-    bell.root.position.set(0, 1.98, 0);
-    wrap.add(bell.root);
-
+    const built = buildCourtyardBellFrame({ scale: sc });
+    wrap.add(built.root);
     this.group.add(wrap);
     this.extraObjects.push(wrap);
 
@@ -1280,14 +1239,11 @@ export class TempleStillStage {
           }
           continue;
         }
-        // Bold black-ink Yellow Turban vertical talisman seal ("黄/雷" bold strokes) in the center of the yellow banner (ix = 7..13, iy = 28..41)
-        const inSeal =
-          (ix >= 9 && ix <= 11 && iy >= 29 && iy <= 41) || // vertical spine
-          (ix >= 7 && ix <= 13 && (iy === 39 || iy === 34 || iy === 30)) || // horizontal bars
-          ((ix === 7 || ix === 13) && iy >= 34 && iy <= 39); // box frame
-        // Top decorative dark charcoal-ink border stripe along yardarm
+        // 28a: 干净素面黄巾残旗（横平竖直大色块 + 纵褶明暗 + 上下双道墨红横条，彻底去掉 Φ 洋字与碎噪点）
         const topTrim = iy === 45 || iy === 44;
-        const col = inSeal ? INK_T : topTrim ? INK_T : ((ix + iy) % 4 === 0 ? YEL_L : (ix % 5 === 0 ? YEL_D : YEL));
+        const barTrim = iy === 40 || iy === 39 || iy === 26 || iy === 25;
+        const isFold = (ix >= 6 && ix <= 8) || (ix >= 15 && ix <= 17);
+        const col = topTrim ? INK_T : barTrim ? 0x8b241c : (isFold ? YEL_D : YEL);
         B(gx, iy, zOff, gx, iy, zOff + 1, col, 0);
       }
     }

@@ -8,22 +8,30 @@ import { ROSTER, type ModelDef } from '../../bestiary/models';
 function buildThunderFlag() {
   const v = new VoxChar(CELL / 2);
   const WOOD_D = 0x3b2616, WOOD = 0x5c3c22, IRON = 0x444854;
-  const GOLD = 0xf2c848, GOLD_L = 0xfff0a0, YEL = 0xd69e2e, RED = 0x9c241c;
-  // Ground socket & upright wooden pole
+  const YEL = 0xd8a234, YEL_D = 0xb58122, INK = 0x261d18, RED = 0x9c281c;
+  const BRZ_D = 0x7c5426, BRZ = 0xc48e3c, BRZ_L = 0xf0ca6e;
+  // Ground socket & upright wooden pole + horizontal yardarm
   v.bone('hips', 'root', 0, 14, 0).part('hips')
     .box(-4, 0, -4, 3, 2, 3, IRON)
     .box(-2, 3, -2, 1, 5, 1, WOOD_D)
-    .box(-1, 6, -1, 0, 46, 0, WOOD)
-    // Crossbar near top
-    .box(-9, 40, -1, 8, 41, 0, WOOD_D)
-    // Yellow Turban cloth banner hanging from crossbar (axis-aligned crisp voxel slab)
-    .box(-7, 16, 1, 6, 39, 1, YEL)
-    .box(-6, 18, 2, 5, 37, 2, GOLD)
-    // Crimson talisman stripe down center
-    .box(-1, 20, 2, 0, 35, 2, RED);
-  v.bone('head', 'hips', 0, 48, 0).part('head')
-    .box(-2, 47, -2, 1, 50, 1, GOLD_L, 1)
-    .box(-1, 51, -1, 0, 52, 0, 0xffffff, 1);
+    .box(-1, 6, -1, 0, 44, 0, WOOD)
+    .box(-9, 39, -1, 8, 40, 0, WOOD_D)
+    // 28a: 纯净黄巾残旗（横平竖直大色块、无洋字/Φ纹、无杂点，带垂褶与上下墨红边条）
+    .box(-7, 17, 1, 6, 38, 1, YEL)
+    .box(-7, 15, 1, -3, 16, 1, YEL)
+    .box(1, 14, 1, 5, 16, 1, YEL)
+    .box(-3, 18, 1, -2, 37, 1, YEL_D)
+    .box(3, 18, 1, 4, 37, 1, YEL_D)
+    .box(-7, 37, 1, 6, 38, 2, INK)
+    .box(-6, 34, 2, 5, 35, 2, RED)
+    .box(-6, 21, 2, 5, 22, 2, RED);
+  // 28a: 旗杆顶大口青铜铃（明确呈铜色与铃口外撇轮廓，玩家一眼认出“铜引雷”）
+  v.bone('head', 'hips', 0, 46, 0).part('head')
+    .box(-4, 44, -4, 3, 45, 3, BRZ_L, 1)
+    .box(-3, 46, -3, 2, 49, 2, BRZ)
+    .box(-2, 50, -2, 1, 51, 1, BRZ_D)
+    .box(-1, 52, -1, 0, 53, 0, BRZ_L, 1)
+    .box(-1, 42, -1, 0, 43, 0, BRZ_L, 1);
   return v;
 }
 
