@@ -1552,8 +1552,12 @@ export class TemplePlayController {
       const mz = (hp.z + bp.z) * 0.5;
       const darkWeight = phase === 'p2' ? 0.78 : (0.10 + this.p1StormProgress * 0.68);
       this.combatActorLight.position.set(mx, 5.5, mz + 2.4);
-      this.combatActorLight.color.setHex(phase === 'p1' && this.p1StormProgress < 0.35 ? 0xf2d0a8 : 0xb8c8e2);
-      this.combatActorLight.intensity = phase === 'p1' ? (1.1 + this.p1StormProgress * 2.8) : (2.6 + darkWeight * 2.2);
+      this.combatActorLight.color.setHex(
+        phase === 'p1'
+          ? (this.p1StormProgress < 0.35 ? 0xf2d0a8 : 0xcfc2ad)
+          : 0xd6c4a8,
+      );
+      this.combatActorLight.intensity = phase === 'p1' ? (1.1 + this.p1StormProgress * 1.6) : 1.55;
       // 照藏刀阁三阶段做法：温和人物受光，暗雨夜下人、预警圈与落点清晰可读，黄昏下保留暖黄昏质感
       setActorCelOverride({
         tint: phase === 'p1' && this.p1StormProgress < 0.35 ? [0.84, 0.70, 0.56] : [0.58, 0.64, 0.76],

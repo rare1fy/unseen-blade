@@ -3138,7 +3138,7 @@ export class TempleSetpiece {
   private audioHoldAmbDone = false;
   private audioMusicBackDone = false;
   private audioAccelModT = 0;
-  private activeMoodKey: 'base' | 'omen' | 'cloud' | 'p2' = 'base';
+  private activeMoodKey: 'base' | 'omen' | 'cloud' | 'p2' | null = 'base';
   private activeCamShot = -1;
   private pendingCameraCut = false;
   private brakeOvershootY = 0;
@@ -3240,15 +3240,15 @@ export class TempleSetpiece {
         skyTop: 0x1d2633, skyMid: 0x2d3949, skyHor: 0x414f62,
         skyStyle: { ...(baseStyle ?? {}), discKind: 'none', discSize: 0, horGlow: 0x414f62, groundCol: 0x1f2834, cloudCol: 0x323e4e, cloudTop: 0x4b5a6e, cloudLit: 0x6f829a, cloudCover: 0.84, voxClouds: 0 },
       };
-      // Phase 2 & Freeze atop cloud sea: cool moonlit silver-blue air + subtle warm brazier point light on altar rim only (character local colors 100% pure!)
+      // 28f: Phase 2 cloud-top storm night — cool stormy sky & slightly cooled/darkened ochre courtyard bricks (same flagstones as P1, matching P1 66% brightness!)
       this.phase2CoolMood = {
         ...m0,
-        bg: 0x0a1324, fog: 0x111f36, fogD: 0.0014,
-        hemiSky: 0x6e84a6, hemiGround: 0x3a4658, hemiI: m0.hemiI * 1.02,
-        key: 0xe2e8f2, keyI: m0.keyI * 0.96,
-        moon: 0xc6d8f2, moonI: Math.max(0.56, m0.moonI * 1.12),
-        skyTop: 0x091224, skyMid: 0x12223a, skyHor: 0x243b58,
-        skyStyle: { ...(baseStyle ?? {}), discKind: 'none', discSize: 0, stars: 0.62, horGlow: 0x304868, groundCol: 0x101c2e, cloudCol: 0x1a2840, cloudTop: 0x526c90, cloudLit: 0x866248, cloudCover: 0.14, voxClouds: 0 },
+        bg: 0x060b16, fog: 0x0c1526, fogD: 0.0018,
+        hemiSky: 0x4e6280, hemiGround: 0x705134, hemiI: 0.44,
+        key: 0xd6b282, keyI: 0.26,
+        moon: 0xbab0a0, moonI: 0.72, moonPos: [-14, 10.5, -16],
+        skyTop: 0x050a14, skyMid: 0x0c1628, skyHor: 0x182840,
+        skyStyle: { ...(baseStyle ?? {}), discKind: 'none', discSize: 0, stars: 0.0, horGlow: 0x1e3048, groundCol: 0x0c1422, cloudCol: 0x142034, cloudTop: 0x3a4d68, cloudLit: 0x584434, cloudCover: 0.28, voxClouds: 0 },
       };
       this.moodWork = { ...this.baseMood };
     }
@@ -3491,7 +3491,7 @@ export class TempleSetpiece {
         // 28c: 钟亭、双汉阙、石灯是同一块庭院的共享实物，转阶段与二三阶段始终保留可见！
         this.play.setBellVisible(true);
         this.play.courtyardPropsGroup.visible = true;
-        this.play.setLanternIntensity(hide ? 0.35 : 1.0);
+        this.play.setLanternIntensity(hide ? 1.0 : 1.0);
         this.rubbleGroup.visible = false;
         this.setGroundBlockPiecesVisible(!hide);
         if (hide) this.pillarSkirt.visible = false;
@@ -4064,7 +4064,7 @@ export class TempleSetpiece {
     if (this.play) {
       this.play.setBellVisible(true);
       this.play.courtyardPropsGroup.visible = true;
-      this.play.setLanternIntensity(s.cloudMode === 'p2' ? 0.38 : s.shiftT >= 1.35 ? 0.45 : 0.72);
+      this.play.setLanternIntensity(s.cloudMode === 'p2' ? 1.0 : s.shiftT >= 1.35 ? 0.55 : 0.72);
     }
     // Keep zone4CliffAltar's own rock cliff skirt active during the entire rise (hide legacy pillarSkirt to avoid overlapping skirts!)
     this.pillarSkirt.visible = false;
@@ -4268,7 +4268,11 @@ export class TempleSetpiece {
     // Disable legacy full-screen purple additive halo planes (caused Shi Lei whitewash & saturated purple sky!)
     this.hideHoldBoltGlow();
     const bp = this.host.bossPos() ?? V3(2.6, 0, -1.0);
-    if (s.holdGlow > 0.02) {
+    if (s.cloudMode === 'p2' && s.holdGlow <= 0.02) {
+      // 28f: Do not leak a cold spotlight onto the Phase-2 ochre flagstones after shift completes
+      this.actorRimLight.intensity = 0;
+      this.p2RimLightN.intensity = 0;
+    } else if (s.holdGlow > 0.02) {
       const mx = (hp.x + bp.x) * 0.5;
       const mz = (hp.z + bp.z) * 0.5;
       this.actorRimLight.color.setHex(0xdceaff);
@@ -4285,9 +4289,10 @@ export class TempleSetpiece {
       this.p2RimLightN.intensity = s.shiftT >= 17.0 ? 1.0 : 0.0;
     }
 
-    // 6b) Continuous 4-stage color script progression aligned with v3 21.4s timeline:
-    //     warm orange hall (0..2.4s) -> smoothly cooling spiral climb (2.4..14.8s) -> cold blue-black storm cloud (14.8..16.8s) -> moonlit cold silver + localized altar warmth (17.0..21.4s)!
-    this.applyColorScript(s.shiftT);
+    // 6b) Only run legacy 21.4s color script outside TempleT2Runner (TempleT2Runner drives setMoodState explicitly!)
+    if (!this.t2Runner.active && !this.t2Runner.shifted) {
+      this.applyColorScript(s.shiftT);
+    }
     if (this.p2AltarFireLight) {
       this.p2AltarFireLight.intensity = s.shiftT >= 17.0 ? 1.65 * smooth((s.shiftT - 17.0) / 0.6) : 0;
     }
@@ -5536,6 +5541,7 @@ export class TempleSetpiece {
       const sk = this.play.getP1StormProgress();
       if (Math.abs(sk - this.lastP1StormK) > 0.008) {
         this.lastP1StormK = sk;
+        this.activeMoodKey = null;
         applyMood(this.baseMood, this.stormDarkMood, Math.pow(sk, 1.25));
         GRADE.sat = this.savedP1Grade.sat * (0.94 - sk * 0.28);
         GRADE.exposure = this.savedP1Grade.exposure * (0.96 - sk * 0.08);

@@ -1302,7 +1302,7 @@ export class TempleT2Runner {
         ch.visible = true;
       }
     }
-    cw.altarLight.intensity = 1.6;
+    cw.altarLight.intensity = 0.0;
     this.volClouds.clearBolts();
 
     this.syncRiseVisuals({
