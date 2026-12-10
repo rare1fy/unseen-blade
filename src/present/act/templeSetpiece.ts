@@ -47,6 +47,12 @@ import {
 import { TempleQteChoreo } from './templeQteChoreo';
 import { TempleT2Runner, type TempleBranchChoice, type TempleRiseSyncState } from './templeT2Runner';
 import {
+  TemplePlayController,
+  TEMPLE_BELL_POS,
+  type TempleRuleSnapshot,
+} from './templePlay';
+import type { Foe } from './enemy';
+import {
   applyBreathOverlay,
   createZeroPose,
   resolvePoseInput,
@@ -112,6 +118,10 @@ export interface TempleHost {
   placeHeroSafe: (x: number, z: number) => void;
   bossPos: () => THREE.Vector3 | null;
   bossActor: () => BattleActor | null;
+  foes?: () => Foe[];
+  bossFoe?: () => Foe | null;
+  onFlagBlast?: (flag: Foe, boltFrom: THREE.Vector3) => void;
+  onQueStrike?: (queId: 'que_w' | 'que_e', pos: THREE.Vector3, dmg: number, fromBoss: boolean) => void;
   minions?: () => Array<{ id: number; a: BattleActor; pos: THREE.Vector3 }>;
   setHeroInv: (s: number) => void;
   stageMood: () => Mood | null;
@@ -2994,6 +3004,8 @@ export class TempleSetpiece {
   readonly qte: SetpieceQteChain | null = null;
   private qteChoreo: TempleQteChoreo;
   private t2Runner: TempleT2Runner;
+  readonly play: TemplePlayController;
+  private lastP1StormK = -1;
   private qteMode: SetpieceQteMode = null;
   /** Soft rushing storm cloud wisps (near large blurred + far small dense) streaming top-to-bottom during 5.20..7.90s ascent! */
   private rushCloudGroup = new THREE.Group();
@@ -3229,6 +3241,7 @@ export class TempleSetpiece {
 
     // Arena-bound objects (stay on the rising stone terrace at y = 0!)
     this.bellGroup = buildGreatBronzeBell();
+    this.bellGroup.visible = false; // 28a: 一阶段由悬吊庭院铜钟 (this.play.bellGroup) 取代旧倒钟
     this.rubbleGroup = buildPhase2RubbleCovers();
     this.rubbleGroup.traverse(o => { if (o instanceof THREE.Mesh) o.castShadow = false; });
     this.fireLight = new SteppedFireLight(V3(-0.6, 3.2, -16.2), 3.4, 22, 1.35);
@@ -3258,6 +3271,17 @@ export class TempleSetpiece {
       this.distantRainVeil,
       this.qteChoreo.group,
     );
+    this.play = new TemplePlayController(this.lightning, {
+      getPhase: () => (this.descentActive || this.descended ? 'descent' : this.shiftActive ? 'shift' : this.elevated ? 'p2' : 'p1'),
+      getFoes: () => this.host.foes?.() ?? [],
+      getHeroPos: () => this.host.heroPos(),
+      getBoss: () => this.host.bossFoe?.() ?? null,
+      onFlagBlast: (flag, boltFrom) => this.host.onFlagBlast?.(flag, boltFrom),
+      onQueStrike: (queId, pos, dmg, fromBoss) => this.host.onQueStrike?.(queId, pos, dmg, fromBoss),
+      onVolCloudFlash: (x, y, z, pow, rad, life) => this.volClouds.flashAt(x, y, z, pow, rad, life),
+    });
+    this.group.add(this.play.group);
+
     this.t2Runner = new TempleT2Runner(
       this.host,
       this.qte,
@@ -3268,7 +3292,8 @@ export class TempleSetpiece {
         this.nearDynamicGroup.visible = !hide;
         // Keep midDynamicGroup (560m LivingFireSea + smoke plumes) visible so burning valley glows below during ascent & through cloud cracks!
         this.midDynamicGroup.visible = true;
-        this.bellGroup.visible = !hide;
+        this.bellGroup.visible = false;
+        this.play.setBellVisible(!hide);
         this.rubbleGroup.visible = false;
         if (hide) this.pillarSkirt.visible = false;
         this.fractureRim.visible = false;
@@ -3603,7 +3628,7 @@ export class TempleSetpiece {
     }
     this.bellSolid = host.solids.add({
       kind: 'cover', shape: 'box',
-      x: BELL_START.x, z: BELL_START.z, hx: 1.05, hz: 0.85, maxY: 1.65, baseY: 0, slam: true,
+      x: TEMPLE_BELL_POS[0], z: TEMPLE_BELL_POS[1], hx: 1.65, hz: 1.15, maxY: 3.4, baseY: 0, slam: true,
     });
     host.refreshNav();
 
@@ -4161,16 +4186,16 @@ export class TempleSetpiece {
   pingBell(x: number, z: number) {
     // Cause-and-effect: whenever Shi Lei calls down lightning on the terrace, ignite a distant patch on the wildfire map below!
     this.fireSea.igniteAt(x * 3.8 + (Math.random() - 0.5) * 40, -45 - Math.random() * 85, 9.0);
-    if (this.bellRingCd > 0) return;
-    const d = Math.hypot(x - this.bellRestingPos.x, z - this.bellRestingPos.z);
-    if (d > 3.2) return;
-    this.bellRingCd = 0.85;
-    this.bellShakeT = 0.45;
-    cue('bell', 0.95);
-    cue('parry', 0.60);
-    const bp = this.bellRestingPos.clone().setY(0.85);
-    fxRing(bp.clone().setY(0.15), 0xd8d0ff, 2.8, { life: 0.48, width: 0.24, fill: 0.06 } as never);
-    fxSparks(bp, 0xeee8ff, 14, 5.2, { life: 0.45 });
+  }
+
+  resolveThunderCopper(orig: THREE.Vector3, dmg: number, owner: Foe | null, r: number): boolean {
+    const deflected = this.play.resolveThunderCopper(orig, dmg, owner, r);
+    this.fireSea.igniteAt(orig.x * 3.8 + (Math.random() - 0.5) * 40, -45 - Math.random() * 85, 9.0);
+    return deflected;
+  }
+
+  ruleSnapshot(): TempleRuleSnapshot {
+    return this.play.getRuleSnapshot();
   }
 
   private resetMinionPoses() {
@@ -4700,7 +4725,9 @@ export class TempleSetpiece {
     this.t2Runner.restoreGroundForDescent();
     this.nearDynamicGroup.visible = true;
     this.midDynamicGroup.visible = true;
-    this.bellGroup.visible = true;
+    this.bellGroup.visible = false;
+    this.play.setBellVisible(true);
+    this.play.setRainIntensity(0);
     this.fireLight.light.visible = true;
     this.descentActive = false;
     this.descended = true;
@@ -5033,6 +5060,21 @@ export class TempleSetpiece {
     }
     this.lightning.update(dt);
     this.fireLight.update(dt);
+    const inCombatView = !this.introActive && !this.shiftActive && !this.descentActive && !this.descended;
+    this.play.update(dt, inCombatView);
+
+    // 28a: 一阶段天色随血量 (100% -> 66%) 从黄昏一点点压暗到暴雨
+    if (!this.shifted && !this.shiftActive && !this.introActive && !this.descended && this.baseMood && this.stormDarkMood) {
+      const sk = this.play.getP1StormProgress();
+      if (Math.abs(sk - this.lastP1StormK) > 0.015) {
+        this.lastP1StormK = sk;
+        applyMood(this.baseMood, this.stormDarkMood, sk);
+        this.volClouds.cfg.opacity = 0.36 + sk * 0.22;
+        this.volClouds.cfg.fireGlow = Math.max(0.28, 0.72 - sk * 0.38);
+        this.volClouds.cfg.duskRim = Math.max(0.04, 0.32 - sk * 0.26);
+        this.volClouds.cfg.cloudY = 23.0 - sk * 4.5;
+      }
+    }
 
     // Emit buoyant rising sparks from live burning cells on the wildfire map!
     this.sparkAcc += dt;
@@ -6194,6 +6236,7 @@ export class TempleSetpiece {
   }
 
   dispose() {
+    this.play.dispose();
     this.t2Runner.dispose();
     this.cineShot.stop();
     this.hideMidAscentVisuals();

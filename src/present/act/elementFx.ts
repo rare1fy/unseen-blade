@@ -501,6 +501,12 @@ export interface LightningStrikeOpts {
   lightIntensity?: number;
   /** Optional hold duration in seconds for the B&W silhouette frame (default 0.018s; use ~0.11s for cloud-punch strobe beats). */
   silhouetteHold?: number;
+  /** Optional intermediate bend waypoint (e.g. "雷认铜" deflected bolt: sky -> bendAt -> copper target). */
+  bendAt?: THREE.Vector3;
+  /** Optional aborted faint leader tip continuing partway toward the original ground point after bendAt. */
+  abortedTo?: THREE.Vector3;
+  /** Optional ground origin for ground arcs (defaults to `to` when omitted). */
+  groundArcFrom?: THREE.Vector3;
 }
 
 interface OrthoSeg {
@@ -889,7 +895,15 @@ export class LightningSystem {
     const thick = o.thickness ?? 0.12;
     const branches = o.branches ?? 3;
     const restrikes = o.restrikes ?? 2;
-    const segs = buildJaggedBoltSegs(o.from, o.to, seed, branches);
+    const segs = o.bendAt
+      ? [
+          ...buildJaggedBoltSegs(o.from, o.bendAt, seed, Math.max(1, Math.floor(branches * 0.6))),
+          ...buildJaggedBoltSegs(o.bendAt, o.to, seed + 97, branches),
+          ...(o.abortedTo
+            ? buildJaggedBoltSegs(o.bendAt, o.abortedTo, seed + 193, 0).map(s => ({ ...s, tier: 3 as const }))
+            : []),
+        ]
+      : buildJaggedBoltSegs(o.from, o.to, seed, branches);
     const elbows: BoltElbow[] = [];
 
     // Build exact restrike pulse schedule:
@@ -938,7 +952,7 @@ export class LightningSystem {
     if (o.groundArcs !== false) {
       const arcCount = Math.max(2, Math.round((o.groundArcCount ?? 4) * Math.max(0.5, effectLimit(100) / 100)));
       const reach = o.groundArcReach ?? 4.2;
-      const arcs = buildGroundCreepArcs(o.to, seed, arcCount, reach);
+      const arcs = buildGroundCreepArcs(o.groundArcFrom ?? o.to, seed, arcCount, reach);
       for (const a of arcs) this.groundArcs.push(a);
     }
 

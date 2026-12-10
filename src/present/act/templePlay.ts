@@ -1,0 +1,738 @@
+// 28a · 破庙 · 石雷 玩法与规则系统（雷认铜、铜钟、雷旗爆炸、阙柱落雷、天公降雷、暴雨与人物可读性光）
+// 独立于 show.ts 之外，供 templeSetpiece.ts 与 show.ts 通过清晰接口调用。
+import * as THREE from 'three';
+import { V3, camera as worldCamera } from '../engine/world';
+import { VoxWorld } from '../look/voxkit';
+import { HC } from '../asm/hanmo/hj_temple_kit';
+import { registerPostDofLayer, unregisterPostDofLayer } from '../look/cineLens';
+import { setActorCelOverride } from '../look/actorFace';
+import { effectLimit } from '../look/quality';
+import { LightningRibbonBatch, type LightningSystem } from './elementFx';
+import { buildSplittableBronzeBell } from './templeV3Props';
+import { fxRing, fxSparks, fxSmoke } from '../fx/fx';
+import { cue } from '../../audio/cues';
+import { shake } from '../engine/clock';
+import { TUNE } from './tune';
+import type { Foe } from './enemy';
+
+export const TEMPLE_BELL_POS: readonly [number, number] = [-4.4, -3.6];
+export const TEMPLE_BELL_YAW = 0.30;
+export const TEMPLE_BELL_TOP_Y = 2.85;
+
+export type CopperKind = 'bell' | 'flag' | 'que' | 'boss_halberd';
+
+export interface CopperEntrySnapshot {
+  id: string;
+  kind: CopperKind;
+  pos: [number, number, number];
+  cd: number;
+  active: boolean;
+}
+
+export interface BoltRuleRecord {
+  orig: [number, number];
+  actual: [number, number, number];
+  target: string;
+  deflected: boolean;
+  t: number;
+}
+
+export interface TempleRuleSnapshot {
+  copperRange: number;
+  copperCd: number;
+  coppers: CopperEntrySnapshot[];
+  recentBolts: BoltRuleRecord[];
+}
+
+export interface TemplePlayCallbacks {
+  getPhase: () => 'p1' | 'shift' | 'p2' | 'descent';
+  getFoes: () => Foe[];
+  getHeroPos: () => THREE.Vector3;
+  getBoss: () => Foe | null;
+  onFlagBlast?: (flag: Foe, boltFrom: THREE.Vector3) => void;
+  onQueStrike?: (queId: 'que_w' | 'que_e', pos: THREE.Vector3, dmg: number, fromBoss: boolean) => void;
+  onVolCloudFlash?: (x: number, y: number, z: number, pow: number, rad: number, life: number) => void;
+}
+
+interface ActiveSoundRing {
+  cx: number;
+  cy: number;
+  cz: number;
+  r0: number;
+  r1: number;
+  age: number;
+  life: number;
+  width: number;
+  col: number;
+  haloCol: number;
+  intensity: number;
+}
+
+interface RainDrop {
+  rx: number;
+  ry: number;
+  rz: number;
+  len: number;
+  w: number;
+  spd: number;
+  phase: number;
+}
+
+function makeRng(seed: number) {
+  let s = (seed * 2654435761) >>> 0;
+  return () => {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+
+/**
+ * 庭院铜钟模型（带钟架与悬吊大铜钟；第 6 节升级为汉式小瓦顶钟亭）。
+ * 保持横平竖直体素大块，无斜线阶梯、无随机碎点。
+ */
+export function buildCourtyardBellFrame(opts: { scale?: number } = {}): {
+  root: THREE.Group;
+  bellPivot: THREE.Group;
+} {
+  const root = new THREE.Group();
+  root.name = 'templeCourtyardBell';
+  const sc = opts.scale ?? 0.96;
+
+  // 1) 汉式木构钟架（先建双柱横梁基础架，第 6 节统一重塑为带小瓦顶的汉式钟亭，绝不似鸟居）
+  const w = new VoxWorld(0.14, true);
+  const B = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, col: number) => {
+    w.box(Math.min(x0, x1), Math.min(y0, y1), Math.min(z0, z1), Math.max(x0, x1), Math.max(y0, y1), Math.max(z0, z1), col);
+  };
+  // 四角石础与四柱小钟亭基座（宽 2.5m × 深 1.9m，横平竖直不出挑鸟居耳）
+  for (const sx of [-11, 11]) {
+    for (const sz of [-7, 7]) {
+      B(sx - 2, 0, sz - 2, sx + 2, 2, sz + 2, HC.stoneD);
+      B(sx - 1, 2, sz - 1, sx + 1, 3, sz + 1, HC.stoneL);
+      B(sx - 1, 4, sz - 1, sx + 1, 24, sz + 1, HC.woodD);
+    }
+    // 侧向纵枋连柱
+    B(sx - 1, 22, -7, sx + 1, 24, 7, HC.wood);
+    B(sx - 1, 5, -6, sx + 1, 7, 6, HC.woodD);
+  }
+  // 顶承重横梁（严格收在柱框内，不出挑）
+  B(-11, 23, -2, 11, 25, 2, HC.woodD);
+  B(-10, 24, -1, 10, 26, 1, HC.wood);
+  // 汉式小瓦顶（平直三层退台青灰瓦 + 筒瓦垄，绝无日系鸟居感）
+  B(-14, 26, -10, 14, 27, 10, HC.tileD);
+  B(-14, 27, -10, 14, 27, 10, HC.tile);
+  for (let x = -13; x <= 13; x += 3) B(x, 27, -10, x, 27, 10, HC.tileL);
+  B(-12, 28, -7, 12, 29, 7, HC.tile);
+  for (let x = -11; x <= 11; x += 3) B(x, 29, -7, x, 29, 7, HC.tileL);
+  B(-9, 30, -4, 9, 30, 4, HC.tileD);
+  B(-9, 31, -1, 9, 31, 1, HC.tileL);
+  // 悬钟铁钩与链
+  B(-1, 20, -1, 1, 24, 1, 0x2c323c);
+
+  for (const m of w.build({ glow: 1.0 })) {
+    m.castShadow = true;
+    m.receiveShadow = true;
+    m.userData.noBatch = true;
+    root.add(m);
+  }
+  w.cells.clear();
+
+  // 2) 悬吊青铜大钟（以顶部钮为枢轴，被劈时可真实摇晃！）
+  const bellPivot = new THREE.Group();
+  bellPivot.name = 'templeBellSwingPivot';
+  bellPivot.position.set(0, 2.85, 0);
+  const bell = buildSplittableBronzeBell();
+  bell.root.visible = true;
+  bell.root.scale.setScalar(0.84);
+  bell.root.position.set(0, -1.25, 0);
+  bellPivot.add(bell.root);
+  root.add(bellPivot);
+
+  root.scale.setScalar(sc);
+  return { root, bellPivot };
+}
+
+/**
+ * 破庙玩法主控制器：
+ *   - 雷认铜规则（铜钟 / 雷旗铜铃 / 阙柱铜顶）+ 最近 10 道雷记录
+ *   - 声纹圈扩散渲染（POST_DOF_EMISSIVES，不被体积云天空吃掉）
+ *   - 战斗可见暴雨雨丝（POST_DOF_EMISSIVES，一阶段渐强、二三阶段大暴雨）
+ *   - 俯视战斗可读性人物光（温和人物光 + 雷劈瞬时照亮）
+ */
+export class TemplePlayController {
+  readonly group = new THREE.Group();
+  readonly bellGroup: THREE.Group;
+  private bellPivot: THREE.Group;
+  private bellLight: THREE.PointLight;
+  private combatActorLight: THREE.PointLight;
+  private lightningFlashLight: THREE.PointLight;
+
+  // 声纹圈（用于铜钟被劈与三阶段戟杆顿地）
+  private ringHalo: LightningRibbonBatch;
+  private ringCore: LightningRibbonBatch;
+  private soundRings: ActiveSoundRing[] = [];
+
+  // 战斗暴雨雨丝（挂在 POST_DOF_EMISSIVES，确保体积云天空开启时依然清晰可见）
+  private rainBatch: LightningRibbonBatch;
+  private rainDrops: RainDrop[] = [];
+  private rainIntensity = 0;
+
+  // 雷认铜状态与日志
+  private bellCd = 0;
+  private bellSwayT = 0;
+  private bellSwayAmp = 0;
+  private queCds: Record<'que_w' | 'que_e', number> = { que_w: 0, que_e: 0 };
+  private quePositions: Record<'que_w' | 'que_e', [number, number, number]> = {
+    que_w: [-8.6, 4.95, 1.8],
+    que_e: [ 8.6, 4.95, 1.8],
+  };
+  private recentBolts: BoltRuleRecord[] = [];
+  private clockT = 0;
+  private flashDecay = 0;
+  private p1StormProgress = 0;
+  private celApplied = false;
+
+  constructor(
+    private lightning: LightningSystem,
+    private cb: TemplePlayCallbacks,
+  ) {
+    this.group.name = 'templePlayController';
+
+    // 1) 一阶段庭院铜钟
+    const built = buildCourtyardBellFrame({ scale: 0.96 });
+    this.bellGroup = built.root;
+    this.bellPivot = built.bellPivot;
+    this.bellGroup.position.set(TEMPLE_BELL_POS[0], 0, TEMPLE_BELL_POS[1]);
+    this.bellGroup.rotation.y = TEMPLE_BELL_YAW;
+    this.group.add(this.bellGroup);
+
+    this.bellLight = new THREE.PointLight(0xb6d4ff, 0, 18, 1.35);
+    this.bellLight.position.set(TEMPLE_BELL_POS[0], 2.5, TEMPLE_BELL_POS[1] + 1.2);
+    this.group.add(this.bellLight);
+
+    // 2) 温和的人物可读性补光（照藏刀阁三阶段做法，跟随战场中点，保证俯视战斗人物与预警圈清楚）
+    this.combatActorLight = new THREE.PointLight(0xb8c8e2, 0, 26, 1.4);
+    this.combatActorLight.position.set(0, 5.2, 1.0);
+    this.group.add(this.combatActorLight);
+
+    // 3) 雷劈瞬时照亮全场的冷白电光
+    this.lightningFlashLight = new THREE.PointLight(0xc8e0ff, 0, 48, 1.15);
+    this.lightningFlashLight.position.set(0, 9.0, -2.0);
+    this.group.add(this.lightningFlashLight);
+
+    // 4) 声纹扩散圈（POST_DOF_EMISSIVES）
+    this.ringHalo = new LightningRibbonBatch(640, {
+      name: 'templeSoundRingHalo',
+      additive: true,
+      useGlowTex: true,
+      opacity: 0.56,
+      renderOrder: 18,
+    });
+    this.ringCore = new LightningRibbonBatch(640, {
+      name: 'templeSoundRingCore',
+      additive: true,
+      useGlowTex: false,
+      opacity: 0.92,
+      renderOrder: 19,
+    });
+    this.ringHalo.mesh.userData.cineHdrBoost = [0.95, 1.12, 1.50];
+    this.ringCore.mesh.userData.cineHdrBoost = [1.45, 1.62, 2.05];
+    registerPostDofLayer(this.ringHalo.mesh);
+    registerPostDofLayer(this.ringCore.mesh);
+    this.group.add(this.ringHalo.mesh, this.ringCore.mesh);
+
+    // 5) 战斗雨丝（POST_DOF_EMISSIVES，按画质缩放密度）
+    const qRatio = Math.max(0.45, Math.min(1.0, effectLimit(100) / 100));
+    const maxRain = Math.round(280 * qRatio);
+    this.rainBatch = new LightningRibbonBatch(maxRain, {
+      name: 'templeCombatRain',
+      additive: true,
+      useGlowTex: false,
+      opacity: 0.36,
+      renderOrder: 17,
+    });
+    this.rainBatch.mesh.userData.cineHdrBoost = [0.90, 1.02, 1.24];
+    registerPostDofLayer(this.rainBatch.mesh);
+    this.group.add(this.rainBatch.mesh);
+
+    const rng = makeRng(28011);
+    for (let i = 0; i < maxRain; i++) {
+      this.rainDrops.push({
+        rx: (rng() - 0.5) * 32,
+        ry: rng() * 14,
+        rz: (rng() - 0.5) * 28,
+        len: 1.05 + rng() * 1.15,
+        w: 0.014 + rng() * 0.012,
+        spd: 19 + rng() * 9,
+        phase: rng(),
+      });
+    }
+  }
+
+  /** 发射一圈从 (x, y, z) 荡开的声纹（用于铜钟被劈 / 石雷顿地三下）。 */
+  emitSoundRing(
+    x: number, y: number, z: number,
+    opts: { r0?: number; r1?: number; life?: number; width?: number; col?: number; haloCol?: number; intensity?: number } = {},
+  ) {
+    this.soundRings.push({
+      cx: x, cy: y, cz: z,
+      r0: opts.r0 ?? 0.9,
+      r1: opts.r1 ?? 7.8,
+      age: 0,
+      life: opts.life ?? 0.95,
+      width: opts.width ?? 0.032,
+      col: opts.col ?? 0xd8ecff,
+      haloCol: opts.haloCol ?? 0x6e98f8,
+      intensity: opts.intensity ?? 1.15,
+    });
+  }
+
+  /** 触碰铜钟（或主动引雷劈钟）后的表现：大响、摇晃、4 圈声纹、不伤人、进入 5 秒余音冷却。 */
+  strikeBellVisual(origX: number, origZ: number) {
+    const bx = TEMPLE_BELL_POS[0], bz = TEMPLE_BELL_POS[1], by = TEMPLE_BELL_TOP_Y;
+    const from = V3(origX + (Math.random() - 0.5) * 1.2, 22.0, origZ + (Math.random() - 0.5) * 1.2);
+    const bend = V3(origX, 8.6, origZ);
+    const aborted = V3(origX, 4.8, origZ);
+    const to = V3(bx, by, bz);
+
+    this.lightning.strike({
+      from,
+      bendAt: bend,
+      abortedTo: aborted,
+      to,
+      groundArcFrom: V3(bx, 0.08, bz),
+      thickness: 0.17,
+      branches: 3,
+      restrikes: 2,
+      screenFlash: false,
+      sound: true,
+      soundVol: 0.72,
+      shakeAmt: 0.28,
+      groundArcs: true,
+      groundArcCount: 3,
+      groundArcReach: 3.2,
+      conduct: false,
+      lightIntensity: 14.0,
+    });
+    this.cb.onVolCloudFlash?.(bx, 18.0, bz - 2.0, 2.2, 38.0, 0.34);
+    this.pulseAreaFlash(bx, 3.2, bz, 16.0);
+
+    // 铜钟大响 + 摇晃 + 4 圈层叠声纹（照定调帧 A）
+    this.bellCd = TUNE.templeCopperCd;
+    this.bellSwayT = 0;
+    this.bellSwayAmp = 0.26;
+    this.bellLight.intensity = 15.0;
+
+    cue('bell', 1.0);
+    cue('parry', 0.52);
+    shake(0.28 * TUNE.shake);
+
+    const ringBaseY = 1.55;
+    this.emitSoundRing(bx, ringBaseY, bz, { r0: 1.4, r1: 8.2, life: 1.05, width: 0.036, intensity: 1.28 });
+    this.emitSoundRing(bx, ringBaseY, bz, { r0: 1.1, r1: 6.4, life: 0.85, width: 0.028, intensity: 1.02 });
+    this.emitSoundRing(bx, ringBaseY, bz, { r0: 0.9, r1: 4.8, life: 0.68, width: 0.024, intensity: 0.88 });
+    fxRing(V3(bx, 0.14, bz), 0xb8d8ff, 3.4, { life: 0.52, width: 0.22, fill: 0.05 } as never);
+    fxSparks(V3(bx, by, bz), 0xe6f2ff, 18, 6.2, { life: 0.48 });
+  }
+
+  /** 瞬时电光照亮全场。 */
+  pulseAreaFlash(x: number, y: number, z: number, intensity = 18.0) {
+    this.lightningFlashLight.position.set(x, y, z);
+    this.lightningFlashLight.intensity = Math.max(this.lightningFlashLight.intensity, intensity);
+    this.flashDecay = 1.0;
+  }
+
+  private pushBoltRecord(rec: BoltRuleRecord) {
+    this.recentBolts.push(rec);
+    if (this.recentBolts.length > 10) this.recentBolts.shift();
+  }
+
+  /** 记录一道直接落在指定目标（如石雷自己、阙柱自劈）的雷，供 __dh.templeRule() 查询。 */
+  recordExternalBolt(orig: [number, number], actual: [number, number, number], target: string, deflected: boolean) {
+    this.pushBoltRecord({
+      orig: [+orig[0].toFixed(2), +orig[1].toFixed(2)],
+      actual: [+actual[0].toFixed(2), +actual[1].toFixed(2), +actual[2].toFixed(2)],
+      target,
+      deflected,
+      t: +this.clockT.toFixed(2),
+    });
+  }
+
+  /**
+   * 雷认铜核心裁决：每当石雷的雷准备落在 `orig` 时调用。
+   * 返回 true 表示雷已拐弯劈向某件铜器（调用方跳过默认地面伤害与雷光）；
+   * 返回 false 表示附近无可用铜器（记录落点后走原有地面落雷）。
+   */
+  resolveThunderCopper(orig: THREE.Vector3, dmg: number, owner: Foe | null, _r: number): boolean {
+    const phase = this.cb.getPhase();
+    const range = TUNE.templeCopperRange;
+    type Cand = {
+      id: string;
+      kind: CopperKind;
+      dist: number;
+      pos: [number, number, number];
+      flag?: Foe;
+      queId?: 'que_w' | 'que_e';
+    };
+    const cands: Cand[] = [];
+
+    // 1) 一阶段铜钟（仅在地面庭院生效，被劈后 5 秒冷却）
+    if (phase === 'p1' && this.bellGroup.visible && this.bellCd <= 0) {
+      const d = Math.hypot(orig.x - TEMPLE_BELL_POS[0], orig.z - TEMPLE_BELL_POS[1]);
+      if (d < range) {
+        cands.push({ id: 'bell', kind: 'bell', dist: d, pos: [TEMPLE_BELL_POS[0], TEMPLE_BELL_TOP_Y, TEMPLE_BELL_POS[1]] });
+      }
+    }
+
+    // 2) 场上存活的雷旗（旗杆顶铜铃，一阶段与二阶段锁血通用同一规则！）
+    for (const f of this.cb.getFoes()) {
+      if (f.kind !== 'totem_flag' || f.st === 'dead') continue;
+      const d = Math.hypot(orig.x - f.pos.x, orig.z - f.pos.z);
+      if (d < range) {
+        cands.push({ id: `flag_${f.uid}`, kind: 'flag', dist: d, pos: [f.pos.x, 3.1, f.pos.z], flag: f });
+      }
+    }
+
+    // 3) 二/三阶段崖边双阙柱铜顶（各自独立 5 秒冷却）
+    if (phase === 'p2') {
+      for (const qid of ['que_w', 'que_e'] as const) {
+        if (this.queCds[qid] > 0) continue;
+        const qp = this.quePositions[qid];
+        const d = Math.hypot(orig.x - qp[0], orig.z - qp[2]);
+        if (d < range) {
+          cands.push({ id: qid, kind: 'que', dist: d, pos: qp, queId: qid });
+        }
+      }
+    }
+
+    if (cands.length === 0) {
+      this.recordExternalBolt([orig.x, orig.z], [orig.x, 0.1, orig.z], 'ground', false);
+      // 即便没拐弯，落雷瞬间也照亮全场
+      this.pulseAreaFlash(orig.x, 4.5, orig.z, 12.0);
+      this.cb.onVolCloudFlash?.(orig.x, 16.0, orig.z - 4.0, 1.5, 32.0, 0.24);
+      return false;
+    }
+
+    cands.sort((a, b) => a.dist - b.dist);
+    const best = cands[0];
+    this.recordExternalBolt([orig.x, orig.z], best.pos, best.id, true);
+
+    if (best.kind === 'bell') {
+      this.strikeBellVisual(orig.x, orig.z);
+      return true;
+    }
+
+    if (best.kind === 'flag' && best.flag) {
+      const f = best.flag;
+      const top = V3(orig.x + (Math.random() - 0.5) * 1.1, 22.0, orig.z + (Math.random() - 0.5) * 1.1);
+      const bend = V3(orig.x, 8.8, orig.z);
+      const bellTop = V3(f.pos.x, 3.25, f.pos.z);
+      this.lightning.strike({
+        from: top,
+        bendAt: bend,
+        abortedTo: V3(orig.x, 5.2, orig.z),
+        to: bellTop,
+        groundArcFrom: V3(f.pos.x, 0.12, f.pos.z),
+        thickness: 0.19,
+        branches: 3,
+        restrikes: 2,
+        screenFlash: false,
+        sound: true,
+        soundVol: 0.85,
+        shakeAmt: 0.36,
+        groundArcs: true,
+        groundArcCount: 4,
+        groundArcReach: 3.6,
+        conduct: false,
+        charWood: true,
+        lightIntensity: 18.0,
+      });
+      // 沿旗杆泄电到地面
+      this.lightning.arcBetween(bellTop, V3(f.pos.x, 0.15, f.pos.z), { thick: 0.08, life: 0.28 });
+      this.cb.onVolCloudFlash?.(f.pos.x, 18.0, f.pos.z - 2.0, 2.4, 38.0, 0.34);
+      this.pulseAreaFlash(f.pos.x, 3.6, f.pos.z, 18.0);
+      this.cb.onFlagBlast?.(f, top);
+      return true;
+    }
+
+    if (best.kind === 'que' && best.queId) {
+      const qp = this.quePositions[best.queId];
+      const top = V3(orig.x + (Math.random() - 0.5) * 1.2, 24.0, orig.z + (Math.random() - 0.5) * 1.2);
+      const bend = V3(orig.x, 10.5, orig.z);
+      const finial = V3(qp[0], qp[1], qp[2]);
+      this.queCds[best.queId] = TUNE.templeCopperCd;
+      this.lightning.strike({
+        from: top,
+        bendAt: bend,
+        abortedTo: V3(orig.x, 6.0, orig.z),
+        to: finial,
+        groundArcFrom: V3(qp[0], 0.15, qp[2]),
+        thickness: 0.20,
+        branches: 4,
+        restrikes: 2,
+        screenFlash: false,
+        sound: true,
+        soundVol: 0.85,
+        shakeAmt: 0.34,
+        groundArcs: true,
+        groundArcCount: 4,
+        groundArcReach: 3.4,
+        conduct: false,
+        lightIntensity: 22.0,
+      });
+      this.cb.onVolCloudFlash?.(qp[0], 14.0, qp[2] - 4.0, 2.6, 40.0, 0.36);
+      this.pulseAreaFlash(qp[0], 4.5, qp[2], 22.0);
+      this.cb.onQueStrike?.(best.queId, V3(qp[0], 0, qp[2]), dmg, !!owner);
+      return true;
+    }
+
+    return false;
+  }
+
+  /** 设置阙柱冷却（用于二阶段随机自劈时同步 5 秒冷却）。 */
+  setQueCooldown(qid: 'que_w' | 'que_e', sec = TUNE.templeCopperCd) {
+    this.queCds[qid] = Math.max(this.queCds[qid], sec);
+  }
+
+  getQueCooldown(qid: 'que_w' | 'que_e'): number {
+    return this.queCds[qid];
+  }
+
+  getQuePos(qid: 'que_w' | 'que_e'): [number, number, number] {
+    return this.quePositions[qid];
+  }
+
+  setQuePos(qid: 'que_w' | 'que_e', pos: [number, number, number]) {
+    this.quePositions[qid] = pos;
+  }
+
+  setRainIntensity(v: number) {
+    this.rainIntensity = Math.max(0, Math.min(1, v));
+  }
+
+  getP1StormProgress(): number {
+    return this.p1StormProgress;
+  }
+
+  /** 返回所有铜器位置、冷却，以及最近 10 道雷的原本落点 → 实际劈中谁（供 __dh.templeRule()）。 */
+  getRuleSnapshot(): TempleRuleSnapshot {
+    const phase = this.cb.getPhase();
+    const coppers: CopperEntrySnapshot[] = [];
+    coppers.push({
+      id: 'bell',
+      kind: 'bell',
+      pos: [TEMPLE_BELL_POS[0], TEMPLE_BELL_TOP_Y, TEMPLE_BELL_POS[1]],
+      cd: +Math.max(0, this.bellCd).toFixed(2),
+      active: phase === 'p1' && this.bellGroup.visible,
+    });
+    for (const f of this.cb.getFoes()) {
+      if (f.kind !== 'totem_flag' || f.st === 'dead') continue;
+      coppers.push({
+        id: `flag_${f.uid}`,
+        kind: 'flag',
+        pos: [+f.pos.x.toFixed(2), 3.1, +f.pos.z.toFixed(2)],
+        cd: 0,
+        active: true,
+      });
+    }
+    for (const qid of ['que_w', 'que_e'] as const) {
+      const qp = this.quePositions[qid];
+      coppers.push({
+        id: qid,
+        kind: 'que',
+        pos: [qp[0], qp[1], qp[2]],
+        cd: +Math.max(0, this.queCds[qid]).toFixed(2),
+        active: phase === 'p2',
+      });
+    }
+    return {
+      copperRange: TUNE.templeCopperRange,
+      copperCd: TUNE.templeCopperCd,
+      coppers,
+      recentBolts: this.recentBolts.slice(),
+    };
+  }
+
+  /** 重置铜器冷却（供 __dh.templeJump 切段时清理）。 */
+  resetCooldowns() {
+    this.bellCd = 0;
+    this.queCds.que_w = 0;
+    this.queCds.que_e = 0;
+  }
+
+  setBellVisible(vis: boolean) {
+    this.bellGroup.visible = vis;
+    if (!vis) this.bellLight.intensity = 0;
+  }
+
+  /** 每帧更新：铜器冷却、钟摆与余音、声纹扩散圈、暴雨雨丝、人物可读性光。 */
+  update(dt: number, inCombatView: boolean) {
+    this.clockT += dt;
+    if (this.bellCd > 0) this.bellCd = Math.max(0, this.bellCd - dt);
+    if (this.queCds.que_w > 0) this.queCds.que_w = Math.max(0, this.queCds.que_w - dt);
+    if (this.queCds.que_e > 0) this.queCds.que_e = Math.max(0, this.queCds.que_e - dt);
+
+    // 铜钟摇晃与余音微光
+    if (this.bellSwayAmp > 0.002) {
+      this.bellSwayT += dt;
+      this.bellSwayAmp *= Math.exp(-dt * 2.1);
+      this.bellPivot.rotation.z = Math.sin(this.bellSwayT * 10.5) * this.bellSwayAmp;
+      this.bellPivot.rotation.x = Math.cos(this.bellSwayT * 7.8) * this.bellSwayAmp * 0.35;
+    } else {
+      this.bellPivot.rotation.set(0, 0, 0);
+    }
+    if (this.bellLight.intensity > 0.05) {
+      this.bellLight.intensity *= Math.exp(-dt * 5.2);
+    } else if (this.bellCd > 0 && this.bellGroup.visible) {
+      // 余音未散微弱冷蓝指示（冷却中不再引雷）
+      this.bellLight.intensity = 0.75 + 0.35 * Math.sin(this.clockT * 8.0);
+    } else {
+      this.bellLight.intensity = 0;
+    }
+
+    // 雷劈瞬时全场冷电光衰减
+    if (this.flashDecay > 0) {
+      this.flashDecay = Math.max(0, this.flashDecay - dt * 4.5);
+      this.lightningFlashLight.intensity *= Math.exp(-dt * 7.5);
+      if (this.flashDecay <= 0) this.lightningFlashLight.intensity = 0;
+    }
+
+    // 一阶段血量 100% -> 66% 驱动天色从黄昏一点点压暗到暴雨
+    const phase = this.cb.getPhase();
+    const boss = this.cb.getBoss();
+    if (phase === 'p1') {
+      const hpFrac = boss && boss.maxHp > 0 ? boss.hp / boss.maxHp : 1;
+      const targetProg = Math.max(0, Math.min(1, (1.0 - hpFrac) / 0.34));
+      this.p1StormProgress += (targetProg - this.p1StormProgress) * Math.min(1, dt * 3.5);
+      // 一阶段雨从微雨逐步加重到暴雨
+      this.rainIntensity = 0.14 + this.p1StormProgress * 0.62;
+    } else if (phase === 'p2') {
+      // 二阶段/三阶段崖顶大暴雨
+      this.rainIntensity = boss && boss.phase >= 3 ? 1.0 : 0.88;
+    } else if (phase === 'descent') {
+      this.rainIntensity = Math.max(0, this.rainIntensity - dt * 1.5);
+    }
+
+    // 温和的人物光（俯视战斗时确保人物、预警圈、落点都清楚；非战斗或收尾下降时清除）
+    if (inCombatView && (phase === 'p1' || phase === 'p2')) {
+      const hp = this.cb.getHeroPos();
+      const bp = boss?.pos ?? hp;
+      const mx = (hp.x + bp.x) * 0.5;
+      const mz = (hp.z + bp.z) * 0.5;
+      const darkWeight = phase === 'p2' ? 0.78 : (0.18 + this.p1StormProgress * 0.42);
+      this.combatActorLight.position.set(mx, 5.5, mz + 2.4);
+      this.combatActorLight.intensity = 2.6 + darkWeight * 2.2;
+      // 照藏刀阁三阶段做法：温和冷蓝灰人物受光，既保冷色调氛围又绝不发黑丢轮廓
+      setActorCelOverride({
+        tint: [0.58, 0.64, 0.76],
+        dir: [0.30, 0.78, 0.54],
+        shadow: [0.46, 0.52, 0.66],
+        weight: darkWeight * 0.72,
+      });
+      this.celApplied = true;
+    } else if (this.celApplied) {
+      setActorCelOverride(null);
+      this.combatActorLight.intensity = 0;
+      this.celApplied = false;
+    }
+
+    this.updateSoundRings(dt);
+    this.updateCombatRain(dt);
+  }
+
+  private updateSoundRings(dt: number) {
+    this.ringHalo.reset();
+    this.ringCore.reset();
+    for (let i = this.soundRings.length - 1; i >= 0; i--) {
+      const sr = this.soundRings[i];
+      sr.age += dt;
+      if (sr.age >= sr.life) {
+        this.soundRings.splice(i, 1);
+        continue;
+      }
+      const u = sr.age / sr.life;
+      const ease = 1 - Math.pow(1 - u, 2.2);
+      const r = sr.r0 + (sr.r1 - sr.r0) * ease;
+      const fade = Math.sin(Math.min(1, u * 4.5) * Math.PI * 0.5) * Math.pow(1 - u, 1.35);
+      const pow = sr.intensity * fade;
+      if (pow <= 0.02) continue;
+      const segN = Math.max(24, Math.min(44, Math.round(r * 6)));
+      for (let k = 0; k < segN; k++) {
+        const a0 = (k / segN) * Math.PI * 2;
+        const a1 = ((k + 1) / segN) * Math.PI * 2;
+        const x0 = sr.cx + Math.cos(a0) * r, z0 = sr.cz + Math.sin(a0) * r;
+        const x1 = sr.cx + Math.cos(a1) * r, z1 = sr.cz + Math.sin(a1) * r;
+        this.ringHalo.pushSeg(x0, sr.cy, z0, x1, sr.cy, z1, sr.width * 3.6, sr.width * 3.6, sr.haloCol, pow * 0.52);
+        this.ringCore.pushSeg(x0, sr.cy, z0, x1, sr.cy, z1, sr.width, sr.width, sr.col, pow);
+      }
+    }
+    this.ringHalo.commit();
+    this.ringCore.commit();
+  }
+
+  private updateCombatRain(dt: number) {
+    this.rainBatch.reset();
+    if (this.rainIntensity <= 0.02) {
+      this.rainBatch.commit();
+      return;
+    }
+    const hp = this.cb.getHeroPos();
+    const activeN = Math.round(this.rainDrops.length * this.rainIntensity);
+    const slantX = -0.28;
+    const slantZ = 0.06;
+    const litPos = this.lightningFlashLight.intensity > 2.0 ? this.lightningFlashLight.position : null;
+    const flashBoost = this.lightningFlashLight.intensity > 2.0 ? Math.min(1.0, this.lightningFlashLight.intensity / 18.0) : 0;
+
+    for (let i = 0; i < activeN; i++) {
+      const d = this.rainDrops[i];
+      d.ry -= d.spd * dt;
+      d.rx += slantX * d.spd * dt * 0.32;
+      if (d.ry < 0) {
+        d.ry += 14.0;
+        d.rx = ((d.rx + 16) % 32 + 32) % 32 - 16;
+      }
+      const wx = hp.x + d.rx;
+      const wy = d.ry;
+      const wz = hp.z + d.rz - 2.0;
+      const dx = slantX * d.len;
+      const dy = -d.len;
+      const dz = slantZ * d.len;
+      let col = 0x8eaad6;
+      let pow = 0.42 + 0.25 * this.rainIntensity;
+      if (litPos) {
+        const dd = Math.hypot(wx - litPos.x, wz - litPos.z);
+        const k = Math.max(0, 1 - dd / 18.0) * flashBoost;
+        if (k > 0.15) {
+          col = 0xdcecff;
+          pow += k * 0.95;
+        }
+      }
+      this.rainBatch.pushSeg(wx, wy, wz, wx + dx, wy + dy, wz + dz, d.w, d.w * 0.65, col, pow);
+    }
+    this.rainBatch.commit();
+    void worldCamera;
+  }
+
+  /** 清理所有资源与临时人物光覆盖。 */
+  dispose() {
+    if (this.celApplied) {
+      setActorCelOverride(null);
+      this.celApplied = false;
+    }
+    unregisterPostDofLayer(this.ringHalo.mesh);
+    unregisterPostDofLayer(this.ringCore.mesh);
+    unregisterPostDofLayer(this.rainBatch.mesh);
+    this.ringHalo.dispose();
+    this.ringCore.dispose();
+    this.rainBatch.dispose();
+    this.bellGroup.traverse(o => {
+      if (o instanceof THREE.Mesh) {
+        o.geometry?.dispose();
+        const m = o.material;
+        if (Array.isArray(m)) m.forEach(x => x.dispose());
+        else m?.dispose();
+      }
+    });
+    this.group.parent?.remove(this.group);
+    void fxSmoke;
+  }
+}

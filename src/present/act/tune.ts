@@ -63,6 +63,23 @@ export const TUNE = {
   stickFixed: 0,
   // 镜头
   camH: 11.6, camD: 16.4, camFov: 45, camLead: 0.45,
+  // 28a 破庙 · 石雷（雷认铜 + 阙柱 + 天公降雷）
+  templeCopperRange: 2.6,     // 雷认铜吸引半径（米）
+  templeCopperCd: 5.0,        // 铜钟 / 阙柱被劈后冷却（秒，余音未散）
+  templeFlagBlastR: 2.2,      // 雷旗被雷劈中炸开半径（米）
+  templeFlagBlastDmg: 30,     // 雷旗炸开对旁边护法的伤害
+  templeQueAutoMin: 6.0,      // 二阶段阙柱自己挨雷间隔下限（秒）
+  templeQueAutoMax: 9.0,      // 二阶段阙柱自己挨雷间隔上限（秒）
+  templeQueArcR: 1.8,         // 阙柱脚地面电弧伤人半径（米）
+  templeSkyCallCd: 11.0,      // 三阶段新招「天公降雷」间隔（秒）
+  templeSkyStampGap: 0.55,    // 戟杆顿地三下间隔（秒）
+  templeSkyWarnR: 3.2,        // 天公降雷大圈预警半径（米）
+  templeSkyWinStart: 0.15,    // 第三下顿地后破势接雷窗口起点（秒）
+  templeSkyWinEnd: 0.55,      // 第三下顿地后破势接雷窗口终点（秒）
+  templeSkyCatchRange: 7.0,   // 破势接雷最大距离（米）
+  templeSkyCatchPct: 0.12,    // 接住后雷劈进石雷的最大血量比例（12%）
+  templeSkyKneelDur: 2.0,     // 接住后石雷跪地时间（秒）
+  templeSkyMissMul: 1.5,      // 没接住时大圈落雷伤害倍率（现有单道雷的 1.5 倍）
 };
 export type TuneKey = keyof typeof TUNE;
 /** 面板里显示的范围和中文名 */

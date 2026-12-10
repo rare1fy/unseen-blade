@@ -5917,6 +5917,9 @@ export class ActShow {
       templeCloudTier: (t: 'auto' | 'high' | 'mid' | 'low' | 'off') => this.templeSetpiece?.setCloudTier(t) ?? null,
       templeCloudFlash: (x: number, y: number, z: number, pow = 2.4, rad = 64, life = 0.24) => { this.templeSetpiece?.triggerCloudFlash(x, y, z, pow, rad, life); },
       templeP2Bolt: (x = -10.5, z = -22.0) => { this.templeSetpiece?.triggerP2CloudBolt(x, z); },
+      templeRule: () => this.templeSetpiece?.ruleSnapshot() ?? null,
+      templeJump: (stage: 'p1' | 'gate1' | 'shift' | 'p2' | 'gate2' | 'p3' | 'end') => this.debugTempleJump(stage),
+      templeCall: () => this.debugTempleCall(),
       templeFreeze: (t: number | null) => { this.templeSetpiece?.freezeShiftAt(t); return this.templeSetpiece?.state() ?? null; },
       templeFireStep: (sec = 6) => { this.templeSetpiece?.fireSea.advanceSeconds(sec); },
       templeFireIgnite: (x: number, z: number, r = 12) => { this.templeSetpiece?.fireSea.igniteAt(x, z, r); },
@@ -7662,6 +7665,8 @@ export class ActShow {
         },
         bossPos: () => this.foes.find(f => isBoss(f) && f.st !== 'dead')?.pos ?? null,
         bossActor: () => this.foes.find(f => isBoss(f) && f.st !== 'dead')?.a ?? null,
+        foes: () => this.foes,
+        bossFoe: () => this.foes.find(f => f.kind === 'hj_boss' && f.st !== 'dead') ?? null,
         minions: () => this.foes
           .filter(f => !isBoss(f) && f.st !== 'dead' && f.kind !== 'totem_flag')
           .map(f => ({ id: f.uid, a: f.a, pos: f.pos })),
@@ -10177,6 +10182,7 @@ export class ActShow {
       if (f.kind === 'nr1_boss' && this.yardSetpiece && !this.yardSetpiece.shifted) { clearShiftConflict(); this.yardSetpiece.startShift(); }
     },
     onThunder: (x, z) => { this.templeSetpiece?.pingBell(x, z); },
+    resolveThunderCopper: (orig, dmg, owner, r) => this.templeSetpiece?.resolveThunderCopper(orig, dmg, owner, r) ?? false,
   };
   /** act-23: did the swing being felt cut flesh (not only the wooden dummies)? picks the hit sound's flesh layers */
   private fleshHit = false;
@@ -15363,6 +15369,115 @@ export class ActShow {
     await this.talk(CH_AFTER[4], (_idx, l) => ch5Cut(l));
     await this.ending();
   }
+  /** 28a: 调试快速跳转至破庙石雷任意段落（__dh.templeJump），不进玩家界面。 */
+  private debugTempleJump(stage: 'p1' | 'gate1' | 'shift' | 'p2' | 'gate2' | 'p3' | 'end') {
+    if (!this.templeSetpiece) return null;
+    this.templeSetpiece.skipIntro();
+    this.bossIntroActive = false;
+    this.talkTick = null;
+    if (this.hero) this.hero.scriptPose = null;
+    for (let i = 0; i < 20 && this.dialogue.on; i++) this.dialogue.botAdvance();
+    this.releaseCutCam(true);
+    if (this.phase === 'intro') {
+      this.phase = 'fight';
+      this.hud.on = true;
+    }
+    let boss = this.foes.find(f => f.kind === 'hj_boss' && f.st !== 'dead') ?? null;
+    if (!boss) {
+      const waves = this.plan?.waves ?? [];
+      const bwi = waves.findIndex(w => w.some(k => kindOr(k).kind === 'hj_boss'));
+      if (bwi >= 0) this.wave = bwi;
+      this.waveQueue = [];
+      this.wavePending = 0;
+      const bPos = V3(2.8, 0, -4.5);
+      this.clamp(bPos, 0.9);
+      boss = spawnFoe('hj_boss', bPos, this.hero?.pos.clone() ?? V3(0, 0, 2));
+      this.foes.push(boss);
+      this.bossDrops.length = 0;
+    }
+    this.bossDrops.length = 0;
+    this.bossIntroActive = false;
+    this.talkTick = null;
+    for (let i = 0; i < 20 && this.dialogue.on; i++) this.dialogue.botAdvance();
+    const clearAdds = () => {
+      for (const f of this.foes.slice()) {
+        if (f !== boss && f.st !== 'dead') {
+          dropTeles(f);
+          f.hp = 0; f.st = 'dead'; f.a.root.visible = false;
+        }
+      }
+      for (const ar of this.arrows.slice()) ar.kill();
+      this.arrows.length = 0;
+    };
+    const clearBarrier = () => {
+      boss!.inv = 0; boss!.mem.barrier = 0; boss!.mem.barrierMode = ''; boss!.mem.barrierLabel = '';
+      boss!.mem.fleeT = 0; boss!.attacking = false; boss!.lunge = null; dropTeles(boss!);
+      setFoeState(boss!, 'move', 0); boss!.cd = 0.4;
+    };
+    this.templeSetpiece.play.resetCooldowns();
+    if (stage === 'p1') {
+      clearAdds(); clearBarrier();
+      boss.phase = 1; boss.hp = boss.maxHp; boss.thunderCd = 0.3;
+      this.hero?.pos.set(-2.6, 0, -2.2);
+      boss.pos.set(2.8, 0, -4.5);
+    } else if (stage === 'gate1') {
+      clearAdds(); clearBarrier();
+      boss.phase = 1; boss.hp = Math.floor(boss.maxHp * 0.66);
+      this.hero?.pos.set(0, 0, 2.5);
+      boss.pos.set(0, 0, -4.5);
+    } else if (stage === 'shift') {
+      clearAdds(); clearBarrier();
+      boss.phase = 2; boss.hp = Math.floor(boss.maxHp * 0.64);
+      this.templeSetpiece.startShift();
+    } else if (stage === 'p2') {
+      clearAdds(); clearBarrier();
+      if (!this.templeSetpiece.shifted) {
+        this.templeSetpiece.startShift();
+        this.templeSetpiece.skipShift();
+      }
+      boss.phase = 2; boss.hp = Math.floor(boss.maxHp * 0.60); boss.thunderCd = 0.8;
+    } else if (stage === 'gate2') {
+      clearAdds(); clearBarrier();
+      if (!this.templeSetpiece.shifted) {
+        this.templeSetpiece.startShift();
+        this.templeSetpiece.skipShift();
+      }
+      boss.phase = 2; boss.hp = Math.floor(boss.maxHp * 0.33);
+    } else if (stage === 'p3') {
+      clearAdds(); clearBarrier();
+      if (!this.templeSetpiece.shifted) {
+        this.templeSetpiece.startShift();
+        this.templeSetpiece.skipShift();
+      }
+      boss.phase = 3; boss.hp = Math.floor(boss.maxHp * 0.30); boss.cd = 0.5;
+      boss.mem.skyCallCd = 0.8;
+    } else if (stage === 'end') {
+      clearAdds(); clearBarrier();
+      boss.phase = 3; boss.hp = 1;
+      this.hitFoe(boss, 50, this.hero.pos.clone(), { knock: 1.0, heavy: true, kind: 'rel' });
+    }
+    return {
+      ok: true,
+      stage,
+      bossHp: boss.hp,
+      bossMaxHp: boss.maxHp,
+      bossPhase: boss.phase,
+      shifted: this.templeSetpiece.shifted,
+      shiftActive: this.templeSetpiece.shiftActive,
+    };
+  }
+
+  /** 28a: 立即触发一次三阶段新招「天公降雷」（__dh.templeCall）。 */
+  private debugTempleCall() {
+    const boss = this.foes.find(f => f.kind === 'hj_boss' && f.st !== 'dead') ?? null;
+    if (!boss || !this.templeSetpiece) return false;
+    boss.phase = Math.max(3, boss.phase);
+    boss.inv = 0; boss.mem.barrier = 0;
+    boss.mem.skyCallForce = 1;
+    boss.mem.skyCallCd = 0;
+    return true;
+  }
+
   /** 26b: Cui Xuan HP reaches 0 in cx_hall — keep him standing, escort foes retreat into snow, enter Finale "静" directly! */
   private startCxHallFinale(boss: Foe) {
     if (!this.cxHallSetpiece || this.cxHallSetpiece.finaleActive) return;

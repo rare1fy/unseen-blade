@@ -168,6 +168,12 @@ export interface FoeWorld {
   onBossPhase2?(f: Foe): void;
   /** Optional hook when a Thunder bolt strikes (x, z) — used by hj_boss_temple's great bronze bell. */
   onThunder?(x: number, z: number): void;
+  /** 28a: Resolve "雷认铜" (lightning seeks copper) before a Thunder bolt lands. Returns true if deflected to a copper object. */
+  resolveThunderCopper?(orig: THREE.Vector3, dmg: number, owner: Foe | null, r: number): boolean;
+  /** 28a: Called when a boss shatters its impervious barrier (e.g. hj_boss Gate 1 cleared -> trigger 3-4s shift). */
+  onBossBarrierShatter?(f: Foe, barrier: number): void;
+  /** 28a: Optional Phase-3 special attack tick for hj_boss ("天公降雷"). Returns true while handling boss state. */
+  templeBossSpecialTick?(f: Foe, w: FoeWorld, dt: number): boolean;
   /** a foe's own clamp: knocked back hard or thrown, it can go over a pit's edge (and falls); walking, the edge holds it (absent = clamp) */
   clampFoe?(f: Foe): void;
   /** the way round to the hero over the floor grid: a unit direction to walk, or null = straight at her (absent = always straight) */
@@ -1192,6 +1198,10 @@ export class Thunder extends Arrow {
   }
   private bolt(w: FoeWorld) {
     const g = V3(this.p.x, 0.1, this.p.z), top = V3(this.p.x + R(-1.2, 1.2), 18, this.p.z + R(-1.2, 1.2));
+    if (w.resolveThunderCopper?.(g, this.dmg, this.owner, this.r)) {
+      this.tele?.flash(); this.fade = 0.3;
+      return;
+    }
     // ElementFx v2 orthogonal Han-fretwork lightning (only visuals swapped; timing, radius, damage & telegraph unchanged!)
     const lx = getActiveLightning();
     if (lx) {
