@@ -40,7 +40,7 @@ import { bindSetpieceAudioClock, cue, syncSetpieceAudioEpoch } from '../../audio
 
 type Layout = ReturnType<typeof cxHallLayout>;
 export type CxFinaleOutcome = 'a' | 'b' | 'c';
-export type CxFinaleBranch = 'standoff' | 'cut' | 'walk_a' | 'spare';
+export type CxFinaleBranch = 'standoff' | 'cut' | 'walk_a' | 'pickup_c' | 'spare';
 
 const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
 const smooth = (t: number) => {
@@ -79,6 +79,13 @@ const CUT_APPROACH_START_T = 3.30; // Liu Bai turns & walks calmly toward the fa
 const CUT_APPROACH_END_T = 5.10;   // stops 2.35m from the blade looking down at it
 const CUT_SWIPE_AT_T = 5.25;       // ~2.05s after falling: show upward swipe "抱起刀" (if C eligible) or walk out!
 const WALK_A_DUR = 2.60;
+
+// Branch C ("抱起刀") local timings (branchT from 0, total 2.95s strictly within 2-3s!):
+const PICKUP_WALK_END_T = 0.90;    // 0.00..0.90s walk ~1.67m to fallen Wen blade (zero foot slip!)
+const PICKUP_GRAB_T = 1.42;        // 1.42s hands reach blade on floorboards & lock cleanly onto palms
+const PICKUP_KNEEL_END_T = 1.50;   // 0.90..1.50s kneel on one knee beside blade
+const PICKUP_CRADLE_END_T = 2.10;  // 1.50..2.10s lift blade smoothly & cradle horizontally across chest
+const PICKUP_C_DUR = 2.95;         // 2.10..2.95s quiet 0.85s hold (>= 0.8s) -> bamboo wipe into Ending C!
 
 // Branch B ("不斩") local timings (branchT from 0):
 const SPARE_HAND_START_T = 0.10;
@@ -196,6 +203,52 @@ const HERO_SPARE_LOWER_HAND_TRACK: CineTrack = {
           armL: [0.06, 0.06, 0.16], foreL: [-0.18, 0, 0],
         },
         bladeAim: [-0.28, 2.36, -1.16],
+      },
+    },
+  ],
+};
+
+/** Liu Bai: Ending C ("抱起刀") — smooth one-knee kneel reaching down to fallen Wen blade (t=0.48), then lifting & cradling horizontally across chest (t=1.0, ZERO Arm IK!). */
+const HERO_PICKUP_KNEEL_TRACK: CineTrack = {
+  keys: [
+    {
+      t: 0.0,
+      pose: {
+        ground: { hipDrop: 0.06, hipZ: 0.01, footLZ: 0.18, footRZ: -0.18, splayL: 0.08, splayR: -0.08 },
+        rot: {
+          hips: [0.03, 0, 0], spine: [0.06, 0, 0], chest: [0.04, 0, 0], head: [0.10, 0, 0],
+          armL: [-0.08, -0.06, 0.12], foreL: [-0.24, 0, 0],
+          armR: [-0.08, 0.06, -0.12], foreR: [-0.24, 0, 0],
+        },
+        bladeAim: [-0.28, 2.38, -1.18],
+      },
+    },
+    {
+      t: 0.48, // Grounded one-knee kneel right beside the fallen blade, both hands reaching cleanly down to grip it
+      pose: {
+        hipOff: [0, -0.33, -0.02],
+        rot: {
+          hips: [0.04, 0, 0], spine: [0.36, 0, 0], chest: [0.20, 0, 0], neck: [0.12, 0, 0], head: [0.26, 0, 0],
+          legL: [-1.42, 0, 0.12], shinL: [1.44, 0, 0], footL: [-0.02, 0, 0],
+          legR: [0.06, 0, -0.06], shinR: [1.50, 0, 0], footR: [0.32, 0, 0],
+          armL: [-0.94, -0.16, 0.14], foreL: [-0.36, 0, 0],
+          armR: [-0.94, 0.16, -0.14], foreR: [-0.36, 0, 0],
+        },
+        bladeAim: [-0.28, 2.38, -1.18],
+      },
+    },
+    {
+      t: 1.0, // Still knelt on one knee, torso upright & head respectfully bowed, cradling Wen blade horizontally across chest with both hands!
+      pose: {
+        hipOff: [0, -0.33, -0.02],
+        rot: {
+          hips: [0.04, 0, 0], spine: [0.12, 0, 0], chest: [0.08, 0, 0], neck: [0.10, 0, 0], head: [0.22, 0, 0],
+          legL: [-1.42, 0, 0.12], shinL: [1.44, 0, 0], footL: [-0.02, 0, 0],
+          legR: [0.06, 0, -0.06], shinR: [1.50, 0, 0], footR: [0.32, 0, 0],
+          armL: [-0.56, -0.18, 0.16], foreL: [-1.02, 0, 0],
+          armR: [-0.56, 0.18, -0.16], foreR: [-1.02, 0, 0],
+        },
+        bladeAim: [-0.28, 2.38, -1.18],
       },
     },
   ],
@@ -730,6 +783,7 @@ export class CxHallV3Runner {
   private spareBladeDropped = false;
   private spareBladeDingFired = false;
   private walkACueFired = false;
+  private pickupGrabCueFired = false;
   get inFogRise(): boolean { return this.active && this.branch === 'standoff' && (this.freezeT ?? this.shiftT) < T_VAST_IN; }
   private lastOutcome: CxFinaleOutcome | null = null;
   get outcome(): CxFinaleOutcome | null { return this.lastOutcome; }
@@ -814,7 +868,8 @@ export class CxHallV3Runner {
       .addScaledVector(this.axisDir, 2.35)
       .setY(0);
     this.cutPickupKneel = this.cutBladeRest.clone()
-      .addScaledVector(this.axisDir, 0.68)
+      .addScaledVector(this.axisDir, 0.55)
+      .addScaledVector(this.camSouthDir, -0.48)
       .setY(0);
 
     if (host.uiLayer) {
@@ -1447,6 +1502,7 @@ export class CxHallV3Runner {
     this.spareBladeDropped = false;
     this.spareBladeDingFired = false;
     this.walkACueFired = false;
+    this.pickupGrabCueFired = false;
     this.swipePromptOpen = false;
     this.swipePromptTriggered = false;
     this.lastOutcome = null;
@@ -1844,7 +1900,10 @@ export class CxHallV3Runner {
           this.host.promptGatherBlade(
             () => {
               this.swipePromptOpen = false;
-              this.finishFinale('c');
+              this.branch = 'pickup_c';
+              this.branchT = 0;
+              this.cameraCutPending = true;
+              this.cutCount++;
             },
             () => {
               this.swipePromptOpen = false;
@@ -1875,6 +1934,20 @@ export class CxHallV3Runner {
       this.applyVisualsAt(this.shiftT, rdt, false);
       if (this.branchT >= WALK_A_DUR) {
         this.finishFinale('a');
+      }
+      return rdt;
+    }
+
+    // ------------------------------------------------------------------ C2) Ending C Pickup ("抱起刀": Walk -> One-Knee Kneel -> Lift & Cradle -> Hold 0.85s -> C)
+    if (this.branch === 'pickup_c') {
+      this.branchT += rdt;
+      if (!this.pickupGrabCueFired && this.branchT >= PICKUP_GRAB_T) {
+        this.pickupGrabCueFired = true;
+        cue('sheathe', 0.42);
+      }
+      this.applyVisualsAt(this.shiftT, rdt, false);
+      if (this.branchT >= PICKUP_C_DUR) {
+        this.finishFinale('c');
       }
       return rdt;
     }
@@ -1913,6 +1986,7 @@ export class CxHallV3Runner {
       this.branch === 'cut' ? (inBlackSil ? 5 : 6) :
       this.branch === 'walk_a' ? 7 :
       this.branch === 'spare' ? 8 :
+      this.branch === 'pickup_c' ? 9 :
       t < T_VAST_IN ? 0 :
       t < T_PAIR_IN ? 1 :
       t < T_HAT_IN ? 2 :
@@ -2045,9 +2119,10 @@ export class CxHallV3Runner {
     if (this.cutDroppedBlade) {
       const showCutBlade =
         (this.branch === 'cut' && this.branchT >= CUT_BLADE_DROP_T) ||
-        this.branch === 'walk_a';
+        this.branch === 'walk_a' ||
+        this.branch === 'pickup_c';
       this.cutDroppedBlade.visible = showCutBlade;
-      if (showCutBlade) {
+      if (showCutBlade && !(this.branch === 'pickup_c' && this.branchT >= PICKUP_GRAB_T)) {
         const dropStart = this.postBoss.clone()
           .addScaledVector(this.axisDir, 0.25)
           .addScaledVector(this.camSouthDir, 0.28)
@@ -2249,6 +2324,13 @@ export class CxHallV3Runner {
       hYaw = Math.atan2(walkEnd.x - this.cutHeroPause.x, walkEnd.z - this.cutHeroPause.z);
       bx = this.postBoss.x; bz = this.postBoss.z;
       bYaw = this.yawBossToHero;
+    } else if (this.branch === 'pickup_c') {
+      const walkU = smooth(this.branchT / PICKUP_WALK_END_T);
+      hx = lerp(this.cutHeroPause.x, this.cutPickupKneel.x, walkU);
+      hz = lerp(this.cutHeroPause.z, this.cutPickupKneel.z, walkU);
+      hYaw = Math.atan2(this.cutBladeRest.x - this.cutPickupKneel.x, this.cutBladeRest.z - this.cutPickupKneel.z);
+      bx = this.postBoss.x; bz = this.postBoss.z;
+      bYaw = this.yawBossToHero;
     }
 
     // Winter breeze keeps ribbons, white hair & robe hems alive in real time (even while paused waiting for hold!)
@@ -2295,6 +2377,24 @@ export class CxHallV3Runner {
         const walkEnd = V3(this.L.cx + 0.5, 0, this.L.northWallZ - 1.6);
         const distM = this.cutHeroPause.distanceTo(walkEnd) * clamp01(this.branchT / WALK_A_DUR);
         sampleCineTrack(ha, HERO_WALK_SNOW_TRACK, (distM / 1.12) % 1.0, this.heroWork);
+      } else if (this.branch === 'pickup_c') {
+        if (this.branchT < PICKUP_WALK_END_T) {
+          // Foot-synced walk right to the edge of the fallen blade (ZERO foot sliding!)
+          clipId = 'cx_pickup_walk';
+          blendDur = 0.12;
+          const distM = this.cutHeroPause.distanceTo(this.cutPickupKneel) * smooth(this.branchT / PICKUP_WALK_END_T);
+          sampleCineTrack(ha, HERO_WALK_SNOW_TRACK, (distM / 1.12) % 1.0, this.heroWork);
+        } else if (this.branchT < PICKUP_KNEEL_END_T) {
+          clipId = 'cx_pickup_kneel';
+          blendDur = 0.10;
+          const u = smooth((this.branchT - PICKUP_WALK_END_T) / (PICKUP_KNEEL_END_T - PICKUP_WALK_END_T));
+          sampleCineTrack(ha, HERO_PICKUP_KNEEL_TRACK, lerp(0.0, 0.48, u), this.heroWork);
+        } else {
+          clipId = 'cx_pickup_cradle';
+          blendDur = 0.08;
+          const u = smooth((this.branchT - PICKUP_KNEEL_END_T) / (PICKUP_CRADLE_END_T - PICKUP_KNEEL_END_T));
+          sampleCineTrack(ha, HERO_PICKUP_KNEEL_TRACK, lerp(0.48, 1.0, u), this.heroWork);
+        }
       } else if (this.branch === 'spare') {
         clipId = 'cx_spare_lower';
         blendDur = 0.12;
@@ -2325,6 +2425,40 @@ export class CxHallV3Runner {
       ha.yaw = hYaw;
       ha.root.rotation.y = hYaw;
       this.resetArmBonePositions(ha);
+
+      // Ending C ("抱起刀"): lock the Wen Clan blade cleanly between Liu Bai's live world handL & handR palms (ZERO clipping, ZERO floating!)
+      if (this.branch === 'pickup_c' && this.cutDroppedBlade && this.branchT >= PICKUP_GRAB_T) {
+        ha.root.updateMatrixWorld(true);
+        const bL = ha.bones.handL ?? ha.bones.foreL;
+        const bR = ha.bones.handR ?? ha.bones.foreR;
+        if (bL && bR) {
+          const pL = new THREE.Vector3();
+          const pR = new THREE.Vector3();
+          bL.getWorldPosition(pL);
+          bR.getWorldPosition(pR);
+          const fwdH = V3(Math.sin(hYaw), 0, Math.cos(hYaw));
+          const span = pR.clone().sub(pL).setY(0);
+          if (span.lengthSq() < 1e-5) span.set(Math.cos(hYaw), 0, -Math.sin(hYaw));
+          span.normalize();
+          const cradlePos = pL.clone().add(pR).multiplyScalar(0.5)
+            .addScaledVector(fwdH, 0.055)
+            .add(V3(0, 0.048, 0));
+          const restYaw = Math.atan2(-this.axisDir.z, this.axisDir.x) - 0.22;
+          const targetYaw = Math.atan2(-span.z, span.x);
+          // Shortest angular delta so the blade never spins wildly during pickup
+          let dYaw = targetYaw - restYaw;
+          while (dYaw > Math.PI) dYaw -= Math.PI * 2;
+          while (dYaw < -Math.PI) dYaw += Math.PI * 2;
+          const attachK = smooth((this.branchT - PICKUP_GRAB_T) / 0.16);
+          const liftK = smooth((this.branchT - PICKUP_KNEEL_END_T) / (PICKUP_CRADLE_END_T - PICKUP_KNEEL_END_T));
+          this.cutDroppedBlade.position.lerpVectors(this.cutBladeRest, cradlePos, attachK);
+          this.cutDroppedBlade.rotation.set(
+            lerp(0.0, 0.28, liftK) * attachK,
+            restYaw + dYaw * attachK,
+            0,
+          );
+        }
+      }
     }
 
     if (ba) {
@@ -2338,7 +2472,8 @@ export class CxHallV3Runner {
       const bossBladeHidden =
         (this.branch === 'spare' && this.branchT >= SPARE_DROP_START_T) ||
         (this.branch === 'cut' && this.branchT >= CUT_BLADE_DROP_T) ||
-        this.branch === 'walk_a';
+        this.branch === 'walk_a' ||
+        this.branch === 'pickup_c';
       if (ba.bones.blade) ba.bones.blade.visible = !bossBladeHidden;
 
       let clipId = 'cui_stand';
@@ -2350,11 +2485,11 @@ export class CxHallV3Runner {
         clipId = 'cui_flash';
         blendDur = 0.015;
         sampleCineTrack(ba, CUI_FLASH_LUNGE_TRACK, 0, this.bossWork);
-      } else if (this.branch === 'cut' || this.branch === 'walk_a') {
-        if (this.branch === 'walk_a' || this.branchT >= CUT_FALL_START_T) {
+      } else if (this.branch === 'cut' || this.branch === 'walk_a' || this.branch === 'pickup_c') {
+        if (this.branch === 'walk_a' || this.branch === 'pickup_c' || this.branchT >= CUT_FALL_START_T) {
           clipId = 'cui_fall';
           blendDur = 0.08;
-          const u = this.branch === 'walk_a'
+          const u = (this.branch === 'walk_a' || this.branch === 'pickup_c')
             ? 1.0
             : clamp01((this.branchT - CUT_FALL_START_T) / (CUT_FALL_END_T - CUT_FALL_START_T));
           sampleCineTrack(ba, CUI_FALL_FORWARD_TRACK, smooth(u), this.bossWork);
@@ -2373,7 +2508,7 @@ export class CxHallV3Runner {
         sampleCineTrack(ba, CUI_STAND_TRACK, 0, this.bossWork);
       }
       this.bossWork.yaw = bYaw;
-      if (!(this.branch === 'cut' && this.branchT < CUT_FLASH_DUR) && !(this.branch === 'walk_a' || (this.branch === 'cut' && this.branchT >= CUT_FALL_END_T))) {
+      if (!(this.branch === 'cut' && this.branchT < CUT_FLASH_DUR) && !(this.branch === 'walk_a' || this.branch === 'pickup_c' || (this.branch === 'cut' && this.branchT >= CUT_FALL_END_T))) {
         applyBreathOverlay(this.bossWork, et + 1.1, { period: 4.0, amp: 0.32, sway: 0 });
       }
       this.bossCtrl.apply(ba, clipId, this.bossWork, et, {
@@ -2384,8 +2519,8 @@ export class CxHallV3Runner {
       ba.yaw = bYaw;
       ba.root.rotation.y = bYaw;
       const b = ba.bones;
-      const kneelU = (this.branch === 'cut' || this.branch === 'walk_a')
-        ? smooth((this.branch === 'walk_a' ? 1 : (this.branchT - 0.55) / 0.45))
+      const kneelU = (this.branch === 'cut' || this.branch === 'walk_a' || this.branch === 'pickup_c')
+        ? smooth(((this.branch === 'walk_a' || this.branch === 'pickup_c') ? 1 : (this.branchT - 0.55) / 0.45))
         : 0;
       const robeWave = 0.10 * Math.sin(et * 2.9) * (1 - 0.72 * kneelU);
       if (b.robe1) {
@@ -2465,6 +2600,24 @@ export class CxHallV3Runner {
         base: V3(mx0 - MOON_DIR_X * 9.4, 0.55, mz0 - MOON_DIR_Z * 9.4),
         look: V3(mx0 + MOON_DIR_X * 6.0, 2.8, mz0 + MOON_DIR_Z * 6.0),
         fov: 62,
+      };
+    }
+
+    if (this.branch === 'pickup_c') {
+      // Intimate low close-up (极近, y = 0.54..0.62m, 2.39:1) framing Liu Bai's 3/4 front walk-in, one-knee kneel, two-hand horizontal cradle of Wen Clan blade, AND fallen Cui Xuan in the snow!
+      const u = smooth(this.branchT / PICKUP_CRADLE_END_T);
+      const camDist = lerp(4.65, 4.05, u);
+      const camY = lerp(0.62, 0.54, u);
+      const lookY = lerp(0.68, 0.64, u);
+      return {
+        base: this.cutBladeRest.clone()
+          .addScaledVector(this.axisDir, -0.55)
+          .addScaledVector(this.camSouthDir, camDist)
+          .setY(camY),
+        look: this.cutBladeRest.clone()
+          .addScaledVector(this.axisDir, -0.25)
+          .setY(lookY),
+        fov: 46,
       };
     }
 
