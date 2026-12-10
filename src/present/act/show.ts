@@ -3429,10 +3429,7 @@ export class ActShow {
       sh.position.set(startPos.x, 0.025, startPos.z);
       introShots = fengFieldIntroShots(this.cineHost, actor, anvilPos, startPos, stopPos);
     } else if (which === 'huanyue') {
-      // act-253 / 13h: on the collapsed temple setpiece (hj_boss_temple) the north hall and brick wall have fallen, leaving the
-      // carved limestone hall dais (templeHallBase: x=±[2.52..13.16], z=[-16.30..-12.66], top y=0.70m) — Han Yue perches on its
-      // east end (clear of the rolled bronze bell at x=-3.6, z=3.3) and lands in an open spot of the courtyard; elsewhere the
-      // flat-ground encounter staging (findFieldEncounterStage) picks both.
+      // 28c: 破庙打完石雷落回地面后，大殿与回廊保持劈裂塌落状态，东北侧幸存完好砖墙 templeHanYueWall (x=7.4..12.2, z=-12.4..-11.6, 顶高 2.28m) 供韩越真正翻墙登场！
       let wallPos: THREE.Vector3, landPos: THREE.Vector3;
       if (this.templeSetpiece) {
         const safeSpot = (x: number, z: number, r = 0.72) => {
@@ -3443,8 +3440,8 @@ export class ActShow {
           this.clamp(v, r);
           return v;
         };
-        wallPos = V3(4.35, 0.70, -14.15);
-        const landTries: Array<[number, number]> = [[2.8, -8.2], [1.6, -8.4], [3.4, -7.4], [0.8, -7.8]];
+        wallPos = V3(9.4, 2.28, -11.9);
+        const landTries: Array<[number, number]> = [[6.4, -6.8], [5.2, -7.2], [4.2, -6.4], [3.2, -7.4]];
         landPos = safeSpot(landTries[0][0], landTries[0][1], 0.75);
         for (const [lx, lz] of landTries) {
           const cand = safeSpot(lx, lz, 0.75);
@@ -14039,7 +14036,22 @@ export class ActShow {
         return;
       }
       if (!boss) slowmo(lastWave ? 0.7 : 0.35, 0.3);
-      if (lastWave) { this.floodRoomCleared = true; after(1.0, () => this.roomClear()); }
+      if (lastWave) {
+        this.floodRoomCleared = true;
+        if (bossClear && f.kind === 'hj_boss' && this.templeSetpiece?.descentActive) {
+          const waitDescent = () => {
+            if (this.phase !== 'fight') return;
+            if (this.templeSetpiece?.descentActive) {
+              after(0.1, waitDescent);
+            } else {
+              after(0.35, () => this.roomClear());
+            }
+          };
+          after(0.25, waitDescent);
+        } else {
+          after(1.0, () => this.roomClear());
+        }
+      }
       else if (this.stageOf.length && this.stageOf[this.wave + 1] !== this.stageOf[this.wave]) {
         // 11-18 定死的屋子: this piece of the floor is clear — its doors on to the next open; the next wave comes when she walks in there
         const from = this.stageZ[this.stageOf[this.wave]], to = this.stageZ[this.stageOf[this.wave + 1]]; this.wave++;
@@ -14395,8 +14407,26 @@ export class ActShow {
           return;
         }
       } else {
-        // (11-19 / act-114 / act-131 / act-137 / act-255: canonical first-kill story boss kneels on-field with blade at throat until player executes via Detroit swipe!)
-        if (this.region === 0 && this.templeSetpiece) this.templeSetpiece.snapToGround();
+        // 28c: 破庙石台正在顺岩柱降回地面时，等它真正落定再进处决与韩越翻墙（绝不提前切场打断降落！）
+        if (this.region === 0 && this.templeSetpiece) {
+          if (this.templeSetpiece.descentActive) {
+            await new Promise<void>(resolve => {
+              let waited = 0;
+              const waitPoll = () => {
+                if (!this.templeSetpiece || !this.templeSetpiece.descentActive || waited >= 4.0) {
+                  resolve();
+                  return;
+                }
+                waited += 0.05;
+                after(0.05, waitPoll);
+              };
+              waitPoll();
+            });
+          }
+          if (this.templeSetpiece && !this.templeSetpiece.descended) {
+            this.templeSetpiece.snapToGround();
+          }
+        }
         const ai = this.region, last = ai === BOSS_AFTER.length - 1;
         if (!this.poolBossRoom && CH_AFTER[ai]?.length && (last || seeOnce(BOSS_AFTER[ai]))) {
           this.musicHold = 'bgm_afterkill'; void audio.playMusic('bgm_afterkill', 1.0);
@@ -15581,6 +15611,10 @@ export class ActShow {
       if (this.hero) this.hero.qi = Hero.QI_MAX;
     } else if (stage === 'end') {
       clearAdds(); clearBarrier();
+      if (!this.templeSetpiece.shifted) {
+        this.templeSetpiece.startShift();
+        this.templeSetpiece.skipShift();
+      }
       boss.phase = 3; boss.hp = 1;
       this.hitFoe(boss, 50, this.hero.pos.clone(), { knock: 1.0, heavy: true, kind: 'rel' });
     }
@@ -17613,8 +17647,9 @@ export class ActShow {
     if (this.templeSetpiece) {
       const wasIntro = this.templeSetpiece.introActive;
       const wasShift = this.templeSetpiece.shiftActive;
+      const wasDescent = this.templeSetpiece.descentActive;
       const skipIntro = !bladeBusy() && this.templeSetpiece.introActive && (this.inp.b.attack.pressed || this.inp.b.dash.pressed || this.inp.b.jump.pressed || this.inp.b.special.pressed);
-      if (!bladeBusy() || this.templeSetpiece.shiftActive) this.templeSetpiece.update(rdt, skipIntro, templeQteSnap);
+      if (!bladeBusy() || this.templeSetpiece.shiftActive || this.templeSetpiece.descentActive) this.templeSetpiece.update(rdt, skipIntro, templeQteSnap);
       if (this.templeSetpiece.consumeCameraCut()) shot('act', () => this.camPose(), { cut: true, speed: this.templeSetpiece.shiftActive ? 45 : 8 });
       if (this.templeSetpiece.introActive) {
         this.hud.on = false;
@@ -17625,10 +17660,10 @@ export class ActShow {
           if (!this.tryGeneralEncounter()) this.spawnWave();
         }
       }
-      if (this.templeSetpiece.shiftActive) {
+      if (this.templeSetpiece.shiftActive || this.templeSetpiece.descentActive) {
         this.hud.on = false;
         this.hud.setSetpieceQte(this.templeSetpiece.qteHudState());
-      } else if (wasShift) {
+      } else if (wasShift || wasDescent) {
         this.hud.setSetpieceQte(null);
         this.setpieceSkipPtrId = null;
         this.setpieceSkipKey = false;

@@ -1218,18 +1218,50 @@ export class TempleT2Runner {
     lightFocus.set(0, 0, 0);
   }
 
+  /** 28c: 降落回地面时保留同一块破庙庭院（含崩裂岩边）与当前已崩塌的周围残垣，绝不把外圈与大殿恢复成完好如初！ */
   restoreGroundForDescent() {
     this.ascentGroup.visible = false;
-    if (this.chaseWorld) this.chaseWorld.root.visible = false;
-    for (const s of this.p2ArenaSolids) s.on = false;
-    for (const s of this.p1ArenaSolids) s.on = true;
-    this.host.grid.set(this.host.sp.box, FLOOR);
-    for (const rec of this.baseSceneryRoots) {
-      rec.obj.visible = true;
-      rec.obj.position.y = rec.baseY;
-      if (!rec.obj.matrixAutoUpdate) rec.obj.updateMatrix();
+    if (this.shifted || this.p2TopologyApplied) {
+      this.ensureWorldBuilt();
+      const cw = this.chaseWorld!;
+      for (const rec of this.baseSceneryRoots) {
+        rec.obj.visible = false;
+        rec.obj.position.y = rec.baseY;
+        if (!rec.obj.matrixAutoUpdate) rec.obj.updateMatrix();
+      }
+      cw.root.visible = true;
+      cw.root.position.set(0, -P2_TEMPLE_OFFSET_Y, -P2_TEMPLE_OFFSET_Z);
+      cw.zone1Ascent.visible = false;
+      cw.zone2Branches.visible = false;
+      cw.zone3CloudSteps.visible = false;
+      cw.zone4CliffAltar.visible = true;
+      cw.zone4CloudPeaks.visible = false;
+      cw.sweepingBeam.visible = false;
+      for (const s of this.p1ArenaSolids) s.on = false;
+      for (const s of this.p2ArenaSolids) s.on = true;
+    } else {
+      if (this.chaseWorld) this.chaseWorld.root.visible = false;
+      for (const s of this.p2ArenaSolids) s.on = false;
+      for (const s of this.p1ArenaSolids) s.on = true;
+      for (const rec of this.baseSceneryRoots) {
+        rec.obj.visible = true;
+        rec.obj.position.y = rec.baseY;
+        if (!rec.obj.matrixAutoUpdate) rec.obj.updateMatrix();
+      }
     }
+    this.host.grid.set(this.host.sp.box, FLOOR);
     this.host.refreshNav();
+  }
+
+  /** 28c: 返回庭院地板切换状态（供 gates.json 核验降落后未恢复原样）。 */
+  getArenaContinuityInfo() {
+    const baseVisible = this.baseSceneryRoots.filter(r => r.obj.visible).length;
+    return {
+      zone4AltarVisible: !!(this.chaseWorld?.root.visible && this.chaseWorld?.zone4CliffAltar.visible),
+      baseSceneryTotal: this.baseSceneryRoots.length,
+      baseSceneryVisible: baseVisible,
+      maxStationaryFloatObserved: this.maxStationaryFloatObserved,
+    };
   }
 
   step(realDt: number, qteInput?: SetpieceQteInputSnap): boolean {

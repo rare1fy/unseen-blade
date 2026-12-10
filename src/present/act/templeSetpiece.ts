@@ -1270,6 +1270,30 @@ interface FallChunk {
   scars?: [number, number];
 }
 
+/** 28c: 破庙东北侧幸存完好砖墙（立于大殿东侧翼与东回廊前外沿 x=7.4..12.2, z=-12.4..-11.6, 顶高 2.28m），一阶段即存在、转阶段留在地面不被劈塌、打完落回地面后供韩越真正翻墙登场！ */
+function buildHanYueStandingWall(): THREE.Group {
+  const w = new VoxWorld(HALL_VOX, true);
+  const bx = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, col: number) => {
+    w.box(Math.min(x0, x1), Math.min(y0, y1), Math.min(z0, z1), Math.max(x0, x1), Math.max(y0, y1), Math.max(z0, z1), col);
+  };
+  const cx = (m: number) => Math.round(m / HALL_VOX);
+  const cz = (m: number) => Math.round(m / HALL_VOX);
+  const x0 = cx(7.4), x1 = cx(12.2);
+  const z0 = cz(-12.4), z1 = cz(-11.6);
+  // 石砌墙基 + 夯土灰砖墙身 + 青灰汉瓦墙帽（顶高 16 * 0.14 = 2.24m ~ 2.28m）
+  bx(x0, 0, z0, x1, 3, z1, HC.stoneD);
+  bx(x0, 4, z0, x1, 13, z1, HC.earth);
+  for (let y = 6; y <= 12; y += 3) bx(x0, y, z1, x1, y, z1, HC.earthD);
+  bx(x0, 4, z0, x0 + 2, 13, z1, HC.stone);
+  bx(x1 - 2, 4, z0, x1, 13, z1, HC.stone);
+  bx(x0 - 1, 14, z0 - 1, x1 + 1, 15, z1 + 1, HC.tile);
+  for (let x = x0; x <= x1; x += 3) bx(x, 15, z0 - 1, x, 15, z1 + 1, HC.tileL);
+  bx(x0, 16, Math.round((z0 + z1) * 0.5), x1, 16, Math.round((z0 + z1) * 0.5), HC.tileD);
+  const g = finishVox(w, 1.0);
+  g.name = 'templeHanYueWall';
+  return g;
+}
+
 function buildPermanentHallBase(): THREE.Group {
   const w = new VoxWorld(HALL_VOX, true);
   const bx = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, col: number) => {
@@ -2892,6 +2916,7 @@ export class TempleSetpiece {
   private fireLight: SteppedFireLight;
 
   private hallBase: THREE.Group;
+  private hanYueWall: THREE.Group;
   private hallFireGlows: Array<{ mesh: THREE.Mesh; baseX: number; baseY: number; baseZ: number; baseS: number; phase: number }> = [];
   private hallFireTex: THREE.CanvasTexture | null = null;
   private hallSmoke: SmokePlumeField;
@@ -2953,12 +2978,14 @@ export class TempleSetpiece {
   shiftT = 0;
   private readonly shiftDur = 10.60;
 
-  // Boss-Death Descent back to Ground (~1.15s during slowmo!)
+  // 28c: Boss-Death Descent back to Ground (2.45s visible descent down rock pillar, ZERO white flash!)
   descentActive = false;
   descended = false;
   private descentT = 0;
-  private readonly descentDur = 1.10;
-  private descentFlashed = false;
+  private readonly descentDur = 2.45;
+  private descentStartDist = 110.0;
+  private descentTouchedDown = false;
+  private groundCracksScarred = false;
 
   // Timeline event flags
   private omenBoltFired = [false, false, false];
@@ -3202,6 +3229,8 @@ export class TempleSetpiece {
     // Phase-1 ruined hall & cloisters -> live in nearDynamicGroup (1.0× parallax, stay behind on ground & shear away downward!)
     this.hallBase = buildPermanentHallBase();
     this.hallBase.traverse(o => { if (o instanceof THREE.Mesh) o.castShadow = false; });
+    this.hanYueWall = buildHanYueStandingWall();
+    this.hanYueWall.traverse(o => { if (o instanceof THREE.Mesh) o.castShadow = false; });
     this.p1Static = buildPhase1StaticHall();
     // Soft feathered organic fire glow puffs (NO blocky red cubes!) riding along the burning Main Hall roof & doorway
     {
@@ -3250,7 +3279,7 @@ export class TempleSetpiece {
       { x:  4.5, y: 4.6, z: -14.6, baseW: 2.1, ceilingH: 23.0, windX: 2.5, windZ: -0.8, puffs: 12 },
       { x:  9.8, y: 4.0, z: -14.6, baseW: 1.9, ceilingH: 21.0, windX: 2.3, windZ: -0.7, puffs: 11 },
     ], { name: 'templeHallSmokePlumes', natural: true });
-    this.nearDynamicGroup.add(this.hallBase, this.p1Static, this.burnWood.mesh, this.hallSmoke.mesh);
+    this.nearDynamicGroup.add(this.hallBase, this.hanYueWall, this.p1Static, this.burnWood.mesh, this.hallSmoke.mesh);
 
     // Arena-bound objects (stay on the rising stone terrace at y = 0!)
     this.bellGroup = buildGreatBronzeBell();
@@ -4215,8 +4244,8 @@ export class TempleSetpiece {
     this.clearClingingDebris();
   }
 
-  get active(): boolean { return this.introActive || this.shiftActive; }
-  get locksInput(): boolean { return this.shiftActive; }
+  get active(): boolean { return this.introActive || this.shiftActive || this.descentActive; }
+  get locksInput(): boolean { return this.shiftActive || this.descentActive; }
 
   skipIntro() {
     if (!this.introActive) return;
@@ -4770,10 +4799,61 @@ export class TempleSetpiece {
     this.cineShot.start(knots, { impulses, driveLens: true, skipAfter: 0.45 });
   }
 
+  /** 28c: 确保转阶段后的地面残局（劈成两半的大殿、塌掉的东西回廊、倒柱与地裂）始终就位且永不复原。 */
+  private ensureGroundRuinsSettled() {
+    if (this.p1Static) {
+      this.activateDynamicPieces();
+    }
+    this.hallDropped = true;
+    this.cloistersDropped = true;
+    // 若转阶段被跳过（如调试跳 p2）导致 fallChunks 未走完，直接把劈开的大殿与倒塌回廊放到塌落地面终位
+    const settleObj = (obj: THREE.Object3D | null, pos: [number, number, number], rot: [number, number, number]) => {
+      if (!obj) return;
+      const chunk = this.fallChunks.find(c => c.obj === obj);
+      if (chunk && chunk.done) {
+        obj.visible = true;
+        return;
+      }
+      if (chunk) chunk.done = true;
+      obj.visible = true;
+      obj.position.set(pos[0], pos[1], pos[2]);
+      obj.rotation.set(rot[0], rot[1], rot[2]);
+    };
+    settleObj(this.roofL, [-5.75, 0.72, -14.2], [0.24, -0.10,  0.48]);
+    settleObj(this.roofR, [ 5.75, 0.72, -14.2], [0.24,  0.10, -0.48]);
+    settleObj(this.wingW, [-10.85, 0.35, -14.4], [0.12,  0.05,  0.22]);
+    settleObj(this.wingE, [ 10.85, 0.35, -14.4], [0.12, -0.05, -0.22]);
+    if (this.cloisterRoofs.length >= 4) {
+      settleObj(this.cloisterRoofs[0], [-12.6, 0.38, -8.1], [ 0.25,  0.14, -1.05]);
+      settleObj(this.cloisterRoofs[1], [-12.4, 0.38, -3.5], [-0.20,  0.12, -0.98]);
+      settleObj(this.cloisterRoofs[2], [ 12.6, 0.38, -8.1], [ 0.25, -0.14,  1.05]);
+      settleObj(this.cloisterRoofs[3], [ 12.4, 0.38, -3.5], [-0.20, -0.12,  0.98]);
+    }
+    for (const p of [...this.hallPieces, ...this.cloisterPiecesW, ...this.cloisterPiecesE]) {
+      if (p.state === 'idle') {
+        this.host.blocks.collapse(p, { dir: [0, 1], chunks: 3 });
+      }
+    }
+    if (!this.groundCracksScarred) {
+      this.groundCracksScarred = true;
+      // 庭院地裂与塌落焦痕（留在地表永久可见）
+      for (const [sx, sz, sr] of [
+        [-5.2, -10.4, 1.8], [5.4, -10.4, 1.8],
+        [-10.2, -4.4, 1.6], [10.2, -4.4, 1.6],
+        [-6.8, 3.6, 1.5], [6.8, 3.6, 1.5],
+        [0.0, -9.8, 1.7],
+      ] as const) {
+        this.host.blocks.scar(sx, sz, 'slam', { r: sr });
+      }
+    }
+    this.hanYueWall.visible = true;
+    this.rubbleGroup.visible = true;
+    this.rubbleSettled = true;
+  }
+
   /**
-   * CRITICAL: Triggered when Shi Lei's HP hits 0 (during boss-death slowmo)!
-   * Disperses the thunderclouds & brings the stone terrace cleanly back down to solid ground
-   * so post-boss execution, dialogue, AND Han Yue's north-wall vault play cleanly with zero clipping!
+   * 28c: 打完石雷后，石台顺着粗岩柱稳稳降回地面（2.45s 肉眼可见下降速度，无白闪切场），
+   * 周围始终保持转阶段后的残破原貌（大殿劈裂、回廊倒塌、火仍在烧、地有裂缝、韩越翻墙段完好立着）。
    */
   startDescent() {
     if (!this.elevated && !this.shiftActive) {
@@ -4781,25 +4861,51 @@ export class TempleSetpiece {
       return;
     }
     if (this.shiftActive) this.skipShift();
+    this.ensureGroundRuinsSettled();
     this.descentActive = true;
     this.descentT = 0;
-    this.descentFlashed = false;
+    this.descentStartDist = Math.max(85.0, this.riseDist || 110.0);
+    this.descentTouchedDown = false;
     this.lightning.clear();
-    // Fade out Phase-2 summit ambient loops, play rock_descend (wallSlam layers on impact!)
+    // 立即显露下方的残破地面与燃烧火海，让石台顺着粗岩柱一路降下来贴回地裂！
+    this.nearDynamicGroup.visible = true;
+    this.midDynamicGroup.visible = true;
+    if (this.vistaNear) this.vistaNear.visible = true;
+    if (this.vistaMid) this.vistaMid.visible = true;
+    if (this.vistaFar) this.vistaFar.visible = true;
+    this.fireLight.light.visible = true;
+    this.fireLight.setBaseIntensity(4.4);
+    this.hallSmoke.mesh.visible = true;
+    this.fieldSmoke.mesh.visible = true;
+    for (const hf of this.hallFireGlows) hf.mesh.visible = true;
+    this.play.setRainIntensity(0.22);
+    this.play.setLanternIntensity(0.82);
+    this.applyRiseOffset(this.descentStartDist, 0, 'p1');
     audio.stopLoop('high_wind', 0.55);
     audio.stopLoop('firesea', 0.55);
     cue('spRockDescend', 0.92);
   }
 
-  /** Instant guaranteed ground return (called as safeguard before boss execution / Han Yue wall vault!). */
+  /** 落地定格（仅收尾状态，绝不销毁已劈裂的大殿/回廊，也不把场地恢复成一阶段完好原样）。 */
   snapToGround() {
+    if (this.shifted) {
+      this.ensureGroundRuinsSettled();
+    }
     this.t2Runner.restoreGroundForDescent();
     this.nearDynamicGroup.visible = true;
     this.midDynamicGroup.visible = true;
+    if (this.vistaNear) this.vistaNear.visible = true;
+    if (this.vistaMid) this.vistaMid.visible = true;
+    if (this.vistaFar) this.vistaFar.visible = true;
     this.bellGroup.visible = false;
     this.play.setBellVisible(true);
+    this.play.courtyardPropsGroup.visible = true;
+    this.play.setLanternIntensity(0.90);
     this.play.setRainIntensity(0);
     this.fireLight.light.visible = true;
+    this.hallSmoke.mesh.visible = true;
+    this.fieldSmoke.mesh.visible = true;
+    for (const hf of this.hallFireGlows) hf.mesh.visible = true;
     this.descentActive = false;
     this.descended = true;
     this.elevated = false;
@@ -4824,18 +4930,14 @@ export class TempleSetpiece {
     this.rushFx.clear();
     this.lightning.clear();
 
-    if (this.p1Static) {
-      this.disposeObj(this.p1Static);
-      this.p1Static = null;
-    }
     for (const s of this.p1ColSolids) s.on = false;
     this.p1ColSolids = [];
-    this.cleanupFallenDynamics();
-    if (!this.bellSettled) this.settleBell();
-    if (!this.rubbleSettled) this.settlePhase2Rubble();
+    this.clearClingingDebris();
+    this.rubbleGroup.visible = true;
+    this.rubbleSettled = true;
 
-    // Restore ground elevation (y = 0) & lift clouds high overhead so burnt ruins + Han Yue's wall are 100% grounded!
-    this.applyRiseOffset(0, 30);
+    // 落定地面 (y = 0)，云层散去，保留裂开的残殿、倒塌回廊、燃烧火海与地裂！
+    this.applyRiseOffset(0, 30, 'p1');
     this.clouds.group.visible = false;
     this.skyCards.group.visible = false;
     this.volClouds.cfg.opacity = 0;
@@ -4848,11 +4950,12 @@ export class TempleSetpiece {
     this.pillarTintMat?.color.setHex(0xffffff);
     this.rushFx.setEnvTint(1, 1, 1);
     this.qteChoreo.setEnvTint(1, 1, 1);
-    this.fractureRim.visible = false;
+    // 28c: 保留台沿暗焦地裂光缝，体现石台从地下顶起又落回的裂缝痕迹
+    this.fractureRim.visible = true;
     this.p2WarmRim.visible = false;
     this.actorRimLight.intensity = 0;
     this.p2RimLightN.intensity = 0;
-    this.fireLight.setBaseIntensity(4.4);
+    this.fireLight.setBaseIntensity(4.6);
     this.setMoodState('base');
     if (this.p2FlashT > 0) {
       this.p2FlashT = 0;
@@ -6010,26 +6113,50 @@ export class TempleSetpiece {
       }
     }
 
-    // ---------------------------------------------------------------- Boss-Death Descent back to Ground (~1.10s!)
+    // 28c: 地面可见时持续更新残殿火光与烟柱，确保打完降落回地面后火仍在烧
+    if (this.nearDynamicGroup.visible) {
+      this.hallSmoke.mesh.visible = true;
+      this.hallSmoke.update(dt);
+      const showHallFire = this.riseDist < 78.0;
+      for (const hf of this.hallFireGlows) {
+        hf.mesh.visible = showHallFire;
+        if (showHallFire) {
+          const ph = this.blazeT * 6.5 + hf.phase;
+          const flick = 0.86 + 0.20 * Math.sin(ph) + 0.10 * Math.cos(ph * 1.7);
+          const boost = this.hallDropped ? 1.16 : 0.85;
+          hf.mesh.position.set(hf.baseX + Math.sin(ph * 0.7) * 0.25, hf.baseY + Math.cos(ph * 0.9) * 0.22, hf.baseZ);
+          hf.mesh.scale.set(flick * boost, (0.92 + 0.22 * flick) * boost, 1);
+          hf.mesh.quaternion.copy(worldCamera.quaternion);
+          (hf.mesh.material as THREE.MeshBasicMaterial).opacity = (this.hallDropped ? 0.78 : 0.56) * (0.85 + 0.15 * Math.sin(ph * 1.3));
+        }
+      }
+    }
+
+    // ---------------------------------------------------------------- Boss-Death Descent back to Ground (2.45s visible descent along rock pillar, ZERO white flash!)
     if (this.descentActive) {
       this.descentT += dt;
       const u = clamp01(this.descentT / this.descentDur);
-      // Clouds rapidly scatter upward while stone terrace drops cleanly back to y = 0!
-      const dist = RISE_TARGET * Math.pow(1 - u, 2.2);
-      const cloudLift = smooth(u) * 34.0;
-      this.applyRiseOffset(dist, cloudLift);
+      // 平滑减速降落：先快降穿过云层，最后 0.6s 沉重坐回地裂（看得清岩柱一节节沉回地面！）
+      const easeDown = 1 - Math.pow(1 - u, 1.75);
+      const dist = this.descentStartDist * (1 - easeDown);
+      const cloudLift = smooth(u) * 32.0;
+      this.applyRiseOffset(dist, cloudLift, u < 0.35 ? 'p2' : 'p1');
+      this.volClouds.cfg.skyMood = (1 - smooth(u)) * 1.6;
       this.volClouds.cfg.opacity = Math.max(0, 1 - smooth(u * 1.15));
+      this.pillarSkirt.visible = false; // 粗岩柱直接焊在 zone4CliffAltar 下方，降落全程实打实可见！
 
-      if (!this.descentFlashed && u >= 0.62) {
-        this.descentFlashed = true;
-        GRADE.flashCol.setHex(0xf4f2e8);
-        GRADE.flash = 0.52;
+      // 坐回地裂时的沉重顿震与尘烟（绝无白屏闪切！）
+      if (!this.descentTouchedDown && u >= 0.94) {
+        this.descentTouchedDown = true;
         cue('wallSlam', 0.95);
-        shake(0.45 * TUNE.shake);
+        shake(0.42 * TUNE.shake);
+        fxSmoke(V3(0, 0.35, -11.5), 0x766c5e, 14, { r: 7.5, spd: 3.0, up: 1.3, s: 0.80, life: 1.15 });
+        fxSmoke(V3(-9.5, 0.35, 1.5), 0x766c5e, 10, { r: 4.5, spd: 2.5, up: 1.0, s: 0.72, life: 1.0 });
+        fxSmoke(V3( 9.5, 0.35, 1.5), 0x766c5e, 10, { r: 4.5, spd: 2.5, up: 1.0, s: 0.72, life: 1.0 });
+        fxChips(V3(0, 0.25, -10.5), [HC.stoneD, HC.earthD, HC.slab], 14, { speed: 5.2, up: 3.4, size: 0.13 });
       }
       if (u >= 1) {
         this.snapToGround();
-        fxSmoke(V3(0, 0.3, -12), 0x766c5e, 12, { r: 6.0, spd: 2.5, up: 1.0, s: 0.7, life: 1.0 });
       }
     }
   }
@@ -6093,6 +6220,32 @@ export class TempleSetpiece {
           cam.look.y -= this.brakeOvershootY * 0.14;
         }
       });
+    }
+
+    if (this.descentActive) {
+      // 28c: 降落跟拍镜头——先拉低看粗岩柱带着整块庭院一路沉回劈裂的破庙残垣与燃烧大殿，落地后平稳过渡回地面视角
+      const u = clamp01(this.descentT / this.descentDur);
+      const pull = smooth(Math.min(1, u / 0.22));
+      const settle = smooth(Math.max(0, (u - 0.80) / 0.20));
+      const descBaseA = V3(-14.2, 4.6, 17.8);
+      const descBaseB = V3(-7.6, 7.2, 16.4);
+      const descLookA = V3(0.0, -3.2, -3.0);
+      const descLookB = V3(0.0, 1.4, -5.8);
+      const midU = smooth(clamp01((u - 0.15) / 0.70));
+      const dBase = descBaseA.clone().lerp(descBaseB, midU);
+      const dLook = descLookA.clone().lerp(descLookB, midU);
+      const vib = u < 0.94 ? 0.045 * (1 - u * 0.5) : 0;
+      dBase.x += Math.sin(this.descentT * 46) * vib;
+      dBase.y += Math.cos(this.descentT * 53) * vib;
+      let base = normal.base.clone().lerp(dBase, pull);
+      let look = normal.look.clone().lerp(dLook, pull);
+      let fov = normal.fov + (52 - normal.fov) * pull;
+      if (settle > 0.001) {
+        base = base.lerp(normal.base, settle);
+        look = look.lerp(normal.look, settle);
+        fov = fov + (normal.fov - fov) * settle;
+      }
+      return { base, look, fov };
     }
 
     return null;
@@ -6275,6 +6428,11 @@ export class TempleSetpiece {
     const valleyEl = Math.atan2(farY - worldCamera.position.y, 160.0);
     const valHorNdc = Math.tan(valleyEl - camPitch) / Math.max(1e-4, tanHalf);
     const valleyHorPct = +(((valHorNdc + 1) * 0.5) * 100).toFixed(1);
+    const snapObj = (o: THREE.Object3D | null) => o ? {
+      visible: o.visible && this.nearDynamicGroup.visible,
+      pos: [+o.position.x.toFixed(2), +o.position.y.toFixed(2), +o.position.z.toFixed(2)],
+      rot: [+o.rotation.x.toFixed(2), +o.rotation.y.toFixed(2), +o.rotation.z.toFixed(2)],
+    } : null;
     const base = {
       introActive: this.introActive,
       introT: +this.introT.toFixed(2),
@@ -6287,7 +6445,24 @@ export class TempleSetpiece {
       cameraLocalY: +worldCamera.position.y.toFixed(2),
       elevated: this.elevated,
       descentActive: this.descentActive,
+      descentT: +this.descentT.toFixed(2),
+      descentDur: this.descentDur,
       descended: this.descended,
+      ruins: {
+        p1StaticIntact: !!(this.p1Static && this.p1Static.visible),
+        roofL: snapObj(this.roofL),
+        roofR: snapObj(this.roofR),
+        wingW: snapObj(this.wingW),
+        wingE: snapObj(this.wingE),
+        cloisters: this.cloisterRoofs.map(c => snapObj(c)),
+        hanYueWall: snapObj(this.hanYueWall),
+        rubbleVisible: this.rubbleGroup.visible,
+        hallFireVisible: this.hallFireGlows.some(h => h.mesh.visible) && this.nearDynamicGroup.visible,
+        fractureRimVisible: this.fractureRim.visible,
+        courtyardPropsVisible: this.play.courtyardPropsGroup.visible,
+        bellVisible: this.play.bellGroup.visible,
+        ...this.t2Runner.getArenaContinuityInfo(),
+      },
       cloudTier: this.volClouds.effectiveTier(),
       camDistOrigin: +worldCamera.position.length().toFixed(1),
       camPitchDeg: +(camPitch * 180 / Math.PI).toFixed(1),
