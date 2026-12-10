@@ -10105,6 +10105,7 @@ export class ActShow {
     },
     guard: o => this.guard(o), incoming: r => this.incoming(r), iaiCatch: win => this.iaiCatch(win),
     iaiGo: o => this.iaiGo(o), iaiCut: o => this.iaiCut(o), iaiBusy: () => this.iaiHeld,
+    freeCharge: () => this.templeSetpiece?.isSkyCallActive() ?? false,
     // B6 双资源区分：刀息(Qi)只靠主动进攻攒、精准见切成功全额返还；杀意(煞印)不再靠消耗刀息暗涨，专由见切/破势/完美闪避/斩箭/拼刀/斩精英等高光博弈点亮
     spentQi: () => {},
   };

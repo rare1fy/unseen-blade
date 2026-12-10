@@ -173,6 +173,8 @@ export interface HeroWorld {
   iaiCut?(o: { a: THREE.Vector3; b: THREE.Vector3; r: number; dmg: number; knock: number }): void;
   /** that beat is still being held (no cancelling out of it) */
   iaiBusy?(): boolean;
+  /** 28b: 破庙三阶段「天公降雷」顿地到窗口结束期间，藏锋免气且不扣气 */
+  freeCharge?(): boolean;
   /** Hades-2 Selene loop: spending Qi on 藏锋 skills feeds 杀意 toward 不见刀 ultimate */
   spentQi?(bars: number): void;
   /** the plunge lands: a ring of impact round the hero (highDrop = true when plunging off an elevated platform / high leap!) */
@@ -512,7 +514,8 @@ export class Hero {
     const A = B.attack, bdt = w.iaiBusy?.() ? 0 : dt;
     if (A.pressed) { this.atkEaten = false; this.qiHoldWarned = false; }
     // act-214: holding Attack with < 1 Qi always surfaces clear 「气竭」 visual/audio feedback (even when instant tap-cut ate the initial press!)
-    const canChargeAny = this.qi >= QI_COST - 1e-6 || (this.weaponId === 'blunt' && this.freeFlash);
+    const freeCharge = !!w.freeCharge?.();
+    const canChargeAny = this.qi >= QI_COST - 1e-6 || (this.weaponId === 'blunt' && this.freeFlash) || freeCharge;
     if (!canChargeAny && A.down && A.held >= TUNE.holdToCharge && !this.qiHoldWarned && this.qiDenyCd <= 0 && !this.airborne && this.st !== 'dead' && this.st !== 'hurt') {
       this.qiHoldWarned = true; this.qiDenied = true; this.qiDenyCd = 0.68;
     }
@@ -615,7 +618,7 @@ export class Hero {
         if (canDash) { this.coilT = 0; this.buf.dash = 0; this.startDash(w); break; }
         if (canJump) { this.coilT = 0; this.buf.jump = 0; this.startJump(); break; }
         // act-188: when Qi is below 1 bar (cannot enter 藏锋 anyway), fire the opening slash immediately on PRESS — zero release lag and zero swallowed taps!
-        const canChargeNow = this.qi >= QI_COST - 1e-6 || (this.weaponId === 'blunt' && this.freeFlash);
+        const canChargeNow = this.qi >= QI_COST - 1e-6 || (this.weaponId === 'blunt' && this.freeFlash) || freeCharge;
         if (canChargeNow && A.down && !this.atkEaten && !holding) {
           if (this.coilT <= 0) { this.aim(w); this.readyT = 2.2; }
           this.coilT += dt;
@@ -636,7 +639,7 @@ export class Hero {
           this.pendT = 0; this.pendStep = null; this.startCut(n, w, false, false, false, skip, stp); break;
         }
         if (!A.down) this.coilT = 0;
-        if (holding) { this.coilT = 0; this.tryCharge(); }
+        if (holding) { this.coilT = 0; this.tryCharge(freeCharge); }
         break;
       }
       case 'air': {
@@ -817,11 +820,11 @@ export class Hero {
         if (A.pressed) {
           this.pendNext = nextPose; this.pendStep = nextIdx; this.pendT = 0.45;
           // act-109: when Qi < 1 bar (and no freeFlash), queue the next cut on press with 0 release latency
-          if (this.qi < QI_COST - 1e-6 && !this.freeFlash && nextPose) { this.next = nextPose; this.nextStep = nextIdx; this.atkEaten = true; }
+          if (this.qi < QI_COST - 1e-6 && !this.freeFlash && !freeCharge && nextPose) { this.next = nextPose; this.nextStep = nextIdx; this.atkEaten = true; }
         }
         if (this.buf.atk > 0 && nextPose) { this.next = nextPose; this.nextStep = nextIdx; }
         // act-125: 无锋断刃 zeroCancelCharge allows entering 藏锋 on ANY frame of a cut; other weapons after hitDone
-        if ((this.hitDone || wdef.zeroCancelCharge) && holding) { if (this.tryCharge()) break; }
+        if ((this.hitDone || wdef.zeroCancelCharge) && holding) { if (this.tryCharge(freeCharge)) break; }
         // 按武器特性决定游身连斩：霜鳞短刃与无锋断刃冲刺可无缝保留连段
         if (canDash) { if (wdef.keepComboDash) { const nx = this.hitDone ? nextPose : cut; const ns = this.hitDone ? nextIdx : this.comboIdx; if (nx) { this.keepNext = nx; this.keepStep = ns; this.keepT = TUNE.dashTime + TUNE.linkKeep; } } this.buf.dash = 0; this.startDash(w); break; }
         const linkOn = this.hitDone || this.linkT > 0;
@@ -865,14 +868,14 @@ export class Hero {
         // for nothing, and the button's release does nothing (no camping in the stance waiting for the cue)
         if (this.chargeK >= 1 && B.attack.down) {
           this.heldFull += dt;
-          if (this.heldFull >= TUNE.stanceHold) { m.charge = 0; this.qi = Math.max(0, this.qi - QI_COST); this.exhaled = true; this.atkEaten = true; this.set('free', 0); cue('whoosh', 0.3); break; }
+          if (this.heldFull >= TUNE.stanceHold) { m.charge = 0; if (!freeCharge) this.qi = Math.max(0, this.qi - QI_COST); this.exhaled = true; this.atkEaten = true; this.set('free', 0); cue('whoosh', 0.3); break; }
         }
         if (!B.attack.down) {
           const wdef = weaponDef(this.weaponId);
           const usingFreeFlash = this.weaponId === 'blunt' && this.freeFlash;
           m.charge = 0; this.iaiBonus = false;
           if (usingFreeFlash) this.freeFlash = false;
-          else { this.qi = Math.max(0, this.qi - QI_COST); w.spentQi?.(QI_COST); }
+          else if (!freeCharge) { this.qi = Math.max(0, this.qi - QI_COST); w.spentQi?.(QI_COST); }
           const parryWin = TUNE.iaiWin * wdef.parryWinMul * (this.parryWinBoostT > 0 ? 1.25 : 1);
           const caught = w.iaiCatch(parryWin);
           let len = TUNE.relDist * (0.6 + 0.4 * this.chargeK);
@@ -1025,8 +1028,8 @@ export class Hero {
   /** 11-17: the stance needs a bar of 气 in hand; without it the hold is refused once (the button shakes, dull red) and its release
    *  does nothing. Returns whether the stance began */
   private relMode: 'dash' | 'cleave' | 'detonate' | 'flash' = 'dash';
-  private tryCharge() {
-    if (this.qi >= QI_COST - 1e-6 || (this.weaponId === 'blunt' && this.freeFlash)) { this.startCharge(); return true; }
+  private tryCharge(freeCharge = false) {
+    if (this.qi >= QI_COST - 1e-6 || (this.weaponId === 'blunt' && this.freeFlash) || freeCharge) { this.startCharge(); return true; }
     this.atkEaten = true; this.qiDenied = true; return false;
   }
   /** a held dart volley's id (迎面镖 / 回身镖): its first strike fills 气 */
