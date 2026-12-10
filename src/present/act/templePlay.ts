@@ -22,6 +22,16 @@ import { dropTeles, type Foe } from './enemy';
 export const TEMPLE_BELL_POS: readonly [number, number] = [-4.4, -3.6];
 export const TEMPLE_BELL_YAW = 0.30;
 export const TEMPLE_BELL_TOP_Y = 2.85;
+export const TEMPLE_QUE_POS: ReadonlyArray<readonly [number, number]> = [
+  [-8.6, 1.8],
+  [ 8.6, 1.8],
+];
+export const TEMPLE_LANTERN_POS: ReadonlyArray<readonly [number, number]> = [
+  [-5.4, -10.2],
+  [ 5.4, -10.2],
+  [-3.6,   4.4],
+  [ 3.6,   4.4],
+];
 
 export type CopperKind = 'bell' | 'flag' | 'que' | 'boss_halberd';
 
@@ -204,6 +214,100 @@ export function buildCourtyardBellFrame(opts: { scale?: number } = {}): {
 }
 
 /**
+ * 28c: 庭院共享汉阙（带暖金青铜顶）——一阶段院子里就立着，转阶段连同院子一起被岩柱托起，二三阶段原地接雷，打完再落回地面。
+ * 与原二阶段 addHanQuePillar 完全一致的横平竖直汉代石阙形制。
+ */
+export function buildCourtyardQuePillar(name: string): THREE.Group {
+  const root = new THREE.Group();
+  root.name = name;
+  const w = new VoxWorld(0.14, true);
+  const B = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, col: number, glow = 0) => {
+    w.box(Math.min(x0, x1), Math.min(y0, y1), Math.min(z0, z1), Math.max(x0, x1), Math.max(y0, y1), Math.max(z0, z1), col, glow);
+  };
+  const hw = 4, hd = 4, h = 22;
+  // 阶梯石基与阙身
+  B(-hw - 1, 0, -hd - 1, hw + 1, 2, hd + 1, HC.stoneD);
+  B(-hw, 3, -hd, hw, 3, hd, HC.stoneL);
+  B(-hw, 4, -hd, hw, h, hd, HC.stone);
+  for (let y = 8; y < h - 3; y += 5) {
+    B(-hw, y, -hd, hw, y, hd, HC.stoneD);
+  }
+  // 正面浅浮雕框
+  B(-2, 9, hd, 2, h - 6, hd, HC.stoneD);
+  B(-1, 10, hd, 1, h - 7, hd, HC.stoneL);
+  // 斗拱颈部与出挑石斗
+  B(-hw - 1, h + 1, -hd - 1, hw + 1, h + 2, hd + 1, HC.stoneDD);
+  for (const a of [-3, 0, 3]) {
+    B(a, h + 2, -hd - 2, a, h + 3, hd + 2, HC.stoneD);
+    B(-hw - 2, h + 2, a, hw + 2, h + 3, a, HC.stoneD);
+  }
+  // 汉式小瓦顶（两级退台 + 筒瓦垄）
+  B(-hw - 3, h + 4, -hd - 3, hw + 3, h + 5, hd + 3, HC.tile);
+  for (let x = -hw - 2; x <= hw + 2; x += 3) B(x, h + 5, -hd - 3, x, h + 5, hd + 3, HC.tileL);
+  B(-hw - 3, h + 4, -hd - 3, hw + 3, h + 4, -hd - 3, HC.tileD);
+  B(-hw - 3, h + 4,  hd + 3, hw + 3, h + 4,  hd + 3, HC.tileD);
+  B(-hw - 1, h + 6, -hd - 1, hw + 1, h + 7, hd + 1, HC.tile);
+  for (let x = -hw; x <= hw; x += 3) B(x, h + 7, -hd - 1, x, h + 7, hd + 1, HC.tileL);
+  // 暖金青铜顶（铜刹顶高 y ≈ 38 * 0.14 = 5.32m，与 quePositions 5.25m 精确对齐）
+  B(-3, h + 7, -3, 3, h + 8, 3, 0x8a5f2c);
+  B(-2, h + 9, -2, 2, h + 11, 2, 0xc89342);
+  B(-2, h + 11, -2, 2, h + 11, 2, 0xe4b862, 1);
+  B(-1, h + 12, -1, 1, h + 14, 1, 0xefd080, 1);
+  B(0, h + 15, 0, 0, h + 16, 0, 0xffe49c, 1);
+
+  for (const m of w.build({ glow: 1.35 })) {
+    m.castShadow = true;
+    m.receiveShadow = true;
+    m.frustumCulled = false;
+    m.userData.noBatch = true;
+    root.add(m);
+  }
+  w.cells.clear();
+  return root;
+}
+
+/**
+ * 28c: 庭院共享汉式石灯（横平竖直体素大块，一阶段与二阶段同一批石灯，升起与落回都在原地）。
+ */
+export function buildCourtyardStoneLantern(name: string): THREE.Group {
+  const root = new THREE.Group();
+  root.name = name;
+  const w = new VoxWorld(0.14, true);
+  const B = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, col: number, glow = 0) => {
+    w.box(Math.min(x0, x1), Math.min(y0, y1), Math.min(z0, z1), Math.max(x0, x1), Math.max(y0, y1), Math.max(z0, z1), col, glow);
+  };
+  // 石座与灯柱
+  B(-3, 0, -3, 3, 1, 3, HC.stoneD);
+  B(-2, 2, -2, 2, 2, 2, HC.stoneL);
+  B(-1, 3, -1, 1, 8, 1, HC.stone);
+  // 托盘
+  B(-3, 9, -3, 3, 9, 3, HC.stoneL);
+  // 四角石柱与内嵌暖灯芯
+  for (const sx of [-2, 2]) {
+    for (const sz of [-2, 2]) {
+      B(sx, 10, sz, sx, 12, sz, HC.stoneD);
+    }
+  }
+  B(-1, 10, -1, 1, 12, 1, HC.flame, 1);
+  B(0, 11, 0, 0, 12, 0, HC.flameL, 1);
+  // 青灰小瓦盖顶
+  B(-4, 13, -4, 4, 13, 4, HC.tileD);
+  B(-3, 14, -3, 3, 14, 3, HC.tile);
+  B(-2, 15, -2, 2, 15, 2, HC.tileL);
+  B(-1, 16, -1, 1, 16, 1, HC.stoneL);
+
+  for (const m of w.build({ glow: 1.45 })) {
+    m.castShadow = true;
+    m.receiveShadow = true;
+    m.frustumCulled = false;
+    m.userData.noBatch = true;
+    root.add(m);
+  }
+  w.cells.clear();
+  return root;
+}
+
+/**
  * 破庙玩法主控制器：
  *   - 雷认铜规则（铜钟 / 雷旗铜铃 / 阙柱铜顶）+ 最近 10 道雷记录
  *   - 声纹圈扩散渲染（POST_DOF_EMISSIVES，不被体积云天空吃掉）
@@ -212,7 +316,12 @@ export function buildCourtyardBellFrame(opts: { scale?: number } = {}): {
  */
 export class TemplePlayController {
   readonly group = new THREE.Group();
+  /** 28c: 庭院共享物件组（钟亭 + 双汉阙铜顶 + 四座石灯），一阶段、转阶段升起、二三阶段云顶、打完降落全程复用同一批物件。 */
+  readonly courtyardPropsGroup = new THREE.Group();
   readonly bellGroup: THREE.Group;
+  readonly queGroups: THREE.Group[] = [];
+  readonly lanternGroups: THREE.Group[] = [];
+  private lanternLights: THREE.PointLight[] = [];
   private bellPivot: THREE.Group;
   private bellLight: THREE.PointLight;
   private combatActorLight: THREE.PointLight;
@@ -296,17 +405,43 @@ export class TemplePlayController {
   ) {
     this.group.name = 'templePlayController';
 
-    // 1) 一阶段庭院铜钟
+    // 1) 庭院共享物件：钟亭 + 双汉阙铜顶 + 四座汉式石灯（一、二、三阶段与降落全程同一批实物）
+    this.courtyardPropsGroup.name = 'templeCourtyardSharedProps';
     const built = buildCourtyardBellFrame({ scale: 0.96 });
     this.bellGroup = built.root;
     this.bellPivot = built.bellPivot;
     this.bellGroup.position.set(TEMPLE_BELL_POS[0], 0, TEMPLE_BELL_POS[1]);
     this.bellGroup.rotation.y = TEMPLE_BELL_YAW;
-    this.group.add(this.bellGroup);
+    this.courtyardPropsGroup.add(this.bellGroup);
+
+    for (let i = 0; i < TEMPLE_QUE_POS.length; i++) {
+      const [qx, qz] = TEMPLE_QUE_POS[i];
+      const q = buildCourtyardQuePillar(i === 0 ? 'templeCourtyardQueW' : 'templeCourtyardQueE');
+      q.position.set(qx, 0, qz);
+      this.courtyardPropsGroup.add(q);
+      this.queGroups.push(q);
+    }
+
+    for (let i = 0; i < TEMPLE_LANTERN_POS.length; i++) {
+      const [lx, lz] = TEMPLE_LANTERN_POS[i];
+      const lt = buildCourtyardStoneLantern(`templeCourtyardLantern_${i}`);
+      lt.position.set(lx, 0, lz);
+      this.courtyardPropsGroup.add(lt);
+      this.lanternGroups.push(lt);
+    }
+    // 两盏院内石灯暖光（北对、南对各一盏低开销补光，一阶段黄昏/雨夜作院内暖色，二阶段风暴里转弱）
+    const lNorth = new THREE.PointLight(0xff9b44, 1.85, 16, 1.5);
+    lNorth.position.set(0, 2.2, -9.8);
+    const lSouth = new THREE.PointLight(0xff9b44, 1.55, 15, 1.5);
+    lSouth.position.set(0, 2.2, 4.4);
+    this.courtyardPropsGroup.add(lNorth, lSouth);
+    this.lanternLights.push(lNorth, lSouth);
+
+    this.group.add(this.courtyardPropsGroup);
 
     this.bellLight = new THREE.PointLight(0xb6d4ff, 0, 18, 1.35);
     this.bellLight.position.set(TEMPLE_BELL_POS[0], 2.5, TEMPLE_BELL_POS[1] + 1.2);
-    this.group.add(this.bellLight);
+    this.courtyardPropsGroup.add(this.bellLight);
 
     // 2) 温和的人物可读性补光（照藏刀阁三阶段做法，跟随战场中点，保证俯视战斗人物与预警圈清楚）
     this.combatActorLight = new THREE.PointLight(0xb8c8e2, 0, 26, 1.4);
@@ -1314,6 +1449,16 @@ export class TemplePlayController {
     if (!vis) this.bellLight.intensity = 0;
   }
 
+  /** 28c: 同步共享庭院物件（钟亭、双汉阙、石灯）的抬升/降落高度与风暴暖光强度。 */
+  setCourtyardPropsY(y: number) {
+    this.courtyardPropsGroup.position.y = y;
+  }
+
+  setLanternIntensity(scale: number) {
+    if (this.lanternLights[0]) this.lanternLights[0].intensity = 1.85 * scale;
+    if (this.lanternLights[1]) this.lanternLights[1].intensity = 1.55 * scale;
+  }
+
   /** 每帧更新：铜器冷却、钟摆与余音、声纹扩散圈、暴雨雨丝、人物可读性光。 */
   update(dt: number, inCombatView: boolean) {
     this.clockT += dt;
@@ -1528,7 +1673,7 @@ export class TemplePlayController {
     this.ringHalo.dispose();
     this.ringCore.dispose();
     this.rainBatch.dispose();
-    this.bellGroup.traverse(o => {
+    this.courtyardPropsGroup.traverse(o => {
       if (o instanceof THREE.Mesh) {
         o.geometry?.dispose();
         const m = o.material;

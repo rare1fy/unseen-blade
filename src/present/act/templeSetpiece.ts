@@ -49,6 +49,8 @@ import { TempleT2Runner, type TempleBranchChoice, type TempleRiseSyncState } fro
 import {
   TemplePlayController,
   TEMPLE_BELL_POS,
+  TEMPLE_QUE_POS,
+  TEMPLE_LANTERN_POS,
   type TempleRuleSnapshot,
 } from './templePlay';
 import type { Foe } from './enemy';
@@ -2920,6 +2922,7 @@ export class TempleSetpiece {
   private cloisterPiecesW: Piece[] = [];
   private cloisterPiecesE: Piece[] = [];
   private bellSolid: Solid;
+  private sharedPropSolids: Solid[] = [];
   private p2Solids: Solid[] = [];
   private fallChunks: FallChunk[] = [];
   private warnTeles: Tele[] = [];
@@ -3305,7 +3308,10 @@ export class TempleSetpiece {
         // Keep midDynamicGroup (560m LivingFireSea + smoke plumes) visible so burning valley glows below during ascent & through cloud cracks!
         this.midDynamicGroup.visible = true;
         this.bellGroup.visible = false;
-        this.play.setBellVisible(!hide);
+        // 28c: 钟亭、双汉阙、石灯是同一块庭院的共享实物，转阶段与二三阶段始终保留可见！
+        this.play.setBellVisible(true);
+        this.play.courtyardPropsGroup.visible = true;
+        this.play.setLanternIntensity(hide ? 0.35 : 1.0);
         this.rubbleGroup.visible = false;
         if (hide) this.pillarSkirt.visible = false;
         this.fractureRim.visible = false;
@@ -3334,6 +3340,7 @@ export class TempleSetpiece {
         this.holdFgClouds.visible = false;
         for (const s of this.p1ColSolids) s.on = !hide;
         this.bellSolid.on = !hide;
+        for (const s of this.sharedPropSolids) s.on = !hide;
       },
       s => this.syncT2Rise(s),
     );
@@ -3642,6 +3649,17 @@ export class TempleSetpiece {
       kind: 'cover', shape: 'box',
       x: TEMPLE_BELL_POS[0], z: TEMPLE_BELL_POS[1], hx: 1.65, hz: 1.15, maxY: 3.4, baseY: 0, slam: true,
     });
+    // 28c: 一阶段庭院里同步立着双汉阙铜顶与四座石灯的真实碰撞（与二阶段 P2_TEMPLE_CLIFF_LAYOUT.solids 一一对应）
+    for (const [qx, qz] of TEMPLE_QUE_POS) {
+      this.sharedPropSolids.push(host.solids.add({
+        kind: 'cover', shape: 'box', x: qx, z: qz, hx: 1.0, hz: 1.0, maxY: 3.8, baseY: 0, slam: true,
+      }));
+    }
+    for (const [lx, lz] of TEMPLE_LANTERN_POS) {
+      this.sharedPropSolids.push(host.solids.add({
+        kind: 'cover', shape: 'box', x: lx, z: lz, hx: 0.42, hz: 0.42, maxY: 1.9, baseY: 0, slam: true,
+      }));
+    }
     host.refreshNav();
 
     if (playIntro) {
@@ -3842,7 +3860,11 @@ export class TempleSetpiece {
     const hideGroundLayers = s.cloudMode === 'p2' || s.riseDist >= 100;
     this.midDynamicGroup.visible = !hideGroundLayers;
     this.nearDynamicGroup.visible = !hideGroundLayers;
-    if (this.play) this.play.setBellVisible(!this.shiftActive && !this.shifted);
+    if (this.play) {
+      this.play.setBellVisible(true);
+      this.play.courtyardPropsGroup.visible = true;
+      this.play.setLanternIntensity(s.cloudMode === 'p2' ? 0.38 : s.shiftT >= 1.35 ? 0.45 : 0.72);
+    }
     // Keep zone4CliffAltar's own rock cliff skirt active during the entire rise (hide legacy pillarSkirt to avoid overlapping skirts!)
     this.pillarSkirt.visible = false;
     const vc = this.volClouds.cfg;

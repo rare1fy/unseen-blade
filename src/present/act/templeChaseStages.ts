@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { VoxWorld } from '../look/voxkit';
 import { HC } from '../asm/hanmo/hj_temple_kit';
+import { VoxelBoxBatch } from './elementFx';
 import type { Rect } from '../asm/types';
 
 export const P2_TEMPLE_OFFSET_Y = 26.0;
@@ -75,13 +76,14 @@ export const P2_TEMPLE_CLIFF_LAYOUT: {
     { x0: -4.2, z0: 3.8, x1: 4.2, z1: 14.2 },
   ],
   solids: [
-    // Ornate Cracked Great Bronze Temple Bell resting on West Altar rim
-    { x: -6.4, z: -3.6, hx: 1.5, hz: 1.5, maxY: 2.3 },
-    // Half-Collapsed Han Temple Pavilion Double-Eave Corner on NE Cliff Rim
-    { x: 7.2, z: -8.8, hx: 2.1, hz: 0.9, maxY: 3.4 },
-    // Twin Carved Han Stone Que Ritual Thunder Pillars flanking the South Altar entry
-    { x: -8.6, z: 1.8, hx: 1.0, hz: 1.0, maxY: 3.8 },
-    { x:  8.6, z: 1.8, hx: 1.0, hz: 1.0, maxY: 3.8 },
+    // 28c: 碰撞 1:1 对齐一/二阶段共享庭院物件（钟亭 + 双汉阙铜顶 + 四座石灯，绝无隐形空气墙或凭空物件）
+    { x: -4.4, z: -3.6, hx: 1.65, hz: 1.15, maxY: 3.4 },
+    { x: -8.6, z:  1.8, hx: 1.0,  hz: 1.0,  maxY: 3.8 },
+    { x:  8.6, z:  1.8, hx: 1.0,  hz: 1.0,  maxY: 3.8 },
+    { x: -5.4, z: -10.2, hx: 0.42, hz: 0.42, maxY: 1.9 },
+    { x:  5.4, z: -10.2, hx: 0.42, hz: 0.42, maxY: 1.9 },
+    { x: -3.6, z:   4.4, hx: 0.42, hz: 0.42, maxY: 1.9 },
+    { x:  3.6, z:   4.4, hx: 0.42, hz: 0.42, maxY: 1.9 },
   ],
   heroStand: [-2.6, 0.6],
   bossStand: [ 2.6, -1.0],
@@ -934,115 +936,245 @@ function buildZone3CloudSteps(): THREE.Group {
   return g;
 }
 
-/** Build Zone 4: BRAND-NEW Permanent Phase-2 Battlefield ("云海断崖雷坛") centered at (0, +26.0, -118.0)! */
+/**
+ * 28c: 粗岩柱（直接撑在一/二阶段同一块庭院石台下方，向下扎深 108m 直到裂开的地底或云海深处，1 次 draw call）。
+ * 含四象限错层岩脉、收腰、竖向岩肋与暗裂缝、土块与悬根，横平竖直体素大块。
+ */
+function buildCourtyardRockPillar(yTop: number, zCenter: number): THREE.Mesh {
+  const batch = new VoxelBoxBatch(460, {
+    name: 'templeCourtyardRockPillar',
+    emissive: false,
+    shade: true,
+    toneMapped: true,
+  });
+  let seed = 28311;
+  const rng = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  const cTmp = new THREE.Color();
+  const tint = (hex: number, lit: boolean, df = 0): number => {
+    cTmp.setHex(hex);
+    if (lit) {
+      cTmp.r = Math.min(1, cTmp.r * 1.12 + 0.015);
+      cTmp.g = Math.min(1, cTmp.g * 1.09 + 0.012);
+      cTmp.b = Math.min(1, cTmp.b * 1.06 + 0.010);
+    } else {
+      cTmp.r *= 0.74;
+      cTmp.g *= 0.75;
+      cTmp.b = Math.min(1, cTmp.b * 0.86 + 0.016);
+    }
+    if (df > 0) cTmp.lerp(new THREE.Color(0x20222e), Math.min(0.55, df));
+    return cTmp.getHex();
+  };
+
+  // 岩柱中心对齐庭院主体 (x: -10.5..+10.5, z: zCenter - 10.5 .. zCenter + 4.5)
+  const cx = 0.0;
+  const cz = zCenter - 3.0;
+  const hw = 10.2;
+  const hd = 7.4;
+
+  // 顶部条石台基与夯土断层 (yTop - 0.9 .. yTop - 3.6)
+  batch.pushBounds(cx - hw, yTop - 2.0, cz - hd, cx + hw, yTop - 0.85, cz + hd, 0x62584c, 0x766b5c, 0x4b433a);
+  batch.pushBounds(cx - hw * 0.96, yTop - 3.7, cz - hd * 0.96, cx + hw * 0.96, yTop - 2.0, cz + hd * 0.96, 0x5c4a39, 0x705a46, 0x46382b);
+  // 南延桥尾下方支岩墩 (x: -4.1..+4.1, z: zCenter+4.2..+13.8)
+  batch.pushBounds(-4.1, yTop - 4.2, zCenter + 4.0, 4.1, yTop - 0.85, zCenter + 13.8, 0x52483e, 0x665b4f, 0x3b342d);
+  batch.pushBounds(-3.4, yTop - 10.5, zCenter + 4.0, 3.4, yTop - 4.2, zCenter + 11.4, 0x423a35, 0x524842, 0x2f2926);
+  batch.pushBounds(-2.6, yTop - 18.0, zCenter + 4.0, 2.6, yTop - 10.5, zCenter + 8.6, 0x36302d, 0x453e3a, 0x262221);
+  // 北凸台下方支岩墩 (x: -6.6..+6.6, z: zCenter-13.0..-10.0)
+  batch.pushBounds(-6.6, yTop - 6.8, zCenter - 13.0, 6.6, yTop - 0.85, zCenter - 9.8, 0x4c433b, 0x5e544a, 0x38312c);
+  batch.pushBounds(-5.4, yTop - 15.5, zCenter - 12.0, 5.4, yTop - 6.8, zCenter - 9.8, 0x3c3632, 0x4b4440, 0x2b2725);
+
+  const strataS = [0x4c4239, 0x3e3733, 0x332e2e, 0x55493f];
+  const strataT = [0x615549, 0x514842, 0x443e3e, 0x6b5d50];
+  const seamHex = 0x736658;
+
+  const slices: ReadonlyArray<{ yt: number; yb: number; wSW: number; wSE: number; wNW: number; wNE: number; dS: number; dN: number; si: number }> = [
+    { yt:  -3.7, yb:  -7.5, wSW: 0.98, wSE: 0.92, wNW: 0.94, wNE: 0.96, dS: 0.96, dN: 0.92, si: 0 },
+    { yt:  -7.5, yb: -12.5, wSW: 1.04, wSE: 0.88, wNW: 0.90, wNE: 0.95, dS: 1.02, dN: 0.88, si: 1 },
+    { yt: -12.5, yb: -18.5, wSW: 0.86, wSE: 0.96, wNW: 0.84, wNE: 0.88, dS: 0.90, dN: 0.84, si: 2 },
+    { yt: -18.5, yb: -26.0, wSW: 0.76, wSE: 0.80, wNW: 0.78, wNE: 0.75, dS: 0.80, dN: 0.76, si: 3 },
+    { yt: -26.0, yb: -35.0, wSW: 0.72, wSE: 0.76, wNW: 0.74, wNE: 0.72, dS: 0.76, dN: 0.72, si: 1 },
+    { yt: -35.0, yb: -46.0, wSW: 0.84, wSE: 0.74, wNW: 0.80, wNE: 0.82, dS: 0.82, dN: 0.76, si: 0 },
+    { yt: -46.0, yb: -62.0, wSW: 0.78, wSE: 0.86, wNW: 0.78, wNE: 0.82, dS: 0.82, dN: 0.78, si: 2 },
+    { yt: -62.0, yb: -84.0, wSW: 0.86, wSE: 0.88, wNW: 0.84, wNE: 0.86, dS: 0.86, dN: 0.82, si: 3 },
+    { yt: -84.0, yb: -112., wSW: 0.94, wSE: 0.92, wNW: 0.90, wNE: 0.92, dS: 0.92, dN: 0.88, si: 1 },
+  ];
+  const fault = { sw: 0.0, se: -1.3, nw: 0.85, ne: -0.65 };
+
+  for (let idx = 0; idx < slices.length; idx++) {
+    const sl = slices[idx];
+    const df = Math.max(0, (-sl.yt - 18) / 85);
+    const bS = strataS[sl.si], bT = strataT[sl.si];
+    const aS = strataS[(sl.si + 1) % 4], aT = strataT[(sl.si + 1) % 4];
+    const cw = Math.min(sl.wSW, sl.wSE, sl.wNW, sl.wNE) * 0.76;
+    const cd = Math.min(sl.dS, sl.dN) * 0.76;
+    batch.pushBounds(cx - hw * cw, yTop + sl.yb, cz - hd * cd, cx + hw * cw, yTop + sl.yt, cz + hd * cd, tint(0x3a3432, false, df), tint(0x4a423e, false, df));
+
+    const pushQ = (x0: number, x1: number, z0: number, z1: number, ys: number, lit: boolean, alt: boolean) => {
+      const yt = yTop + Math.min(-3.6, sl.yt + ys);
+      const yb = yTop + sl.yb + ys * 0.85;
+      if (yt - yb < 0.5) return;
+      const sc = tint(alt ? aS : bS, lit, df);
+      const tc = tint(alt ? aT : bT, lit, df);
+      batch.pushBounds(x0, yb, z0, x1, yt, z1, sc, tc, tint(0x2e2928, false, df));
+      if (idx > 0 && idx < 7) {
+        const sm = tint(seamHex, lit, df * 0.6);
+        batch.pushBounds(x0 - 0.1, yt - 0.34, z0 - 0.1, x1 + 0.1, yt + 0.04, z1 + 0.1, sm, sm, sc);
+      }
+    };
+    pushQ(cx - hw * sl.wSW, cx + hw * 0.04, cz - hd * 0.08, cz + hd * sl.dS, fault.sw, true, false);
+    pushQ(cx - hw * 0.02, cx + hw * sl.wSE, cz - hd * 0.08, cz + hd * sl.dS * 0.94, fault.se, false, true);
+    pushQ(cx - hw * sl.wNW, cx + hw * 0.06, cz - hd * sl.dN, cz + hd * 0.08, fault.nw, true, true);
+    pushQ(cx - hw * 0.04, cx + hw * sl.wNE, cz - hd * sl.dN, cz + hd * 0.08, fault.ne, false, false);
+  }
+
+  // 南/西/东三面竖向粗岩肋与暗裂缝，让升起时岩柱侧面体积感十足
+  for (const xf of [-0.74, -0.32, 0.16, 0.62]) {
+    const lit = xf < 0;
+    let curX = cx + xf * hw * 0.88;
+    for (let k = 0; k < 7; k++) {
+      const yt = yTop - 4.0 - k * 8.0;
+      const yb = yt - 8.6;
+      const sc = k < 2 ? 0.95 : k < 4 ? 0.78 : 0.84;
+      const zF = cz + hd * sc;
+      const rw = 1.4 + rng() * 1.1;
+      const jut = 1.1 + rng() * 1.3;
+      const df = Math.max(0, (k * 8 - 16) / 70);
+      batch.pushBounds(curX - rw, yb, zF - 0.7, curX + rw, yt, zF + jut, tint(strataS[k % 4], lit, df), tint(strataT[k % 4], lit, df), 0x2c2726);
+      batch.pushBounds(curX + rw - 0.1, yb + 0.1, zF + jut * 0.35, curX + rw + 0.55, yt - 0.1, zF + jut + 0.12, 0x231f23, 0x2e282d, 0x1c191d);
+      curX += (rng() - 0.5) * 1.1;
+    }
+  }
+  for (const side of [-1, 1] as const) {
+    const lit = side < 0;
+    for (let k = 0; k < 7; k++) {
+      const yt = yTop - 4.2 - k * 8.2;
+      const yb = yt - (5.6 + rng() * 3.0);
+      const sc = k < 2 ? 0.96 : k < 4 ? 0.78 : 0.84;
+      const xF = cx + side * hw * sc;
+      const zc = cz + (rng() - 0.5) * hd * sc * 1.15;
+      const zd = 2.0 + rng() * 2.2;
+      const jut = 1.0 + rng() * 1.5;
+      const df = Math.max(0, (k * 8 - 16) / 70);
+      const sH = tint(strataS[(k + (side > 0 ? 2 : 0)) % 4], lit, df);
+      const tH = tint(strataT[(k + (side > 0 ? 2 : 0)) % 4], lit, df);
+      if (side < 0) batch.pushBounds(xF - jut, yb, zc - zd, xF + 0.6, yt, zc + zd, sH, tH, 0x2c2726);
+      else batch.pushBounds(xF - 0.6, yb, zc - zd, xF + jut, yt, zc + zd, sH, tH, 0x2c2726);
+    }
+  }
+  // 边缘垂挂土块与树根
+  for (const [tx, ty, tz, tw, th] of [
+    [-7.6, yTop - 1.2, cz + hd + 0.3, 1.8, 1.9],
+    [ 5.8, yTop - 1.4, cz + hd + 0.3, 2.0, 2.1],
+    [-hw - 0.25, yTop - 1.4, cz + 1.2, 0.9, 2.0],
+    [ hw + 0.25, yTop - 1.5, cz - 1.6, 0.9, 2.1],
+  ] as const) {
+    batch.pushBounds(tx - tw, ty - th, tz - 0.5, tx + tw, ty, tz + 0.5, 0x5a4836, 0x6d5843, 0x3e3226);
+  }
+
+  batch.commit();
+  batch.mesh.frustumCulled = false;
+  batch.mesh.userData.noBatch = true;
+  return batch.mesh;
+}
+
+/**
+ * 28c: 二阶段云上断崖 = 一阶段同一块破庙庭院被粗岩柱顶起后的样子！
+ * - 顶面地砖：与 hj_temple.ts 一阶段完全同款的大块赭灰汉代方砖 + 中轴甬道石板；
+ * - 外圈边缘：外围一圈崩断掉落，露出锯齿状条石、夯土与岩石断面（绝无凭空多出来的假建筑/假石兽）；
+ * - 下方：直接连着粗岩柱扎入云海/地裂；
+ * - 钟亭、双汉阙铜顶、四座石灯由 TemplePlayController 共享挂载，一/二/三阶段与降落全程为同一批实物！
+ */
 function buildZone4ClifftopAltar(): THREE.Group {
   const w = new VoxWorld(C, true);
   const B = makeBox(w);
   const Y = P2_TEMPLE_OFFSET_Y;
   const Z = P2_TEMPLE_OFFSET_Z;
   const yTopCell = G(Y) - 1;
-  const rockD = 0x1d222b;
-  const rockM = 0x2a313d;
-  const rockL = 0x3a4352;
-  const slabD = 0x333a46;
-  const slabM = 0x414a58;
-  const slabL = 0x4d5768;
 
-  // 1) All Walkable Clifftop Sky-Altar Stone Decks matching P2_TEMPLE_CLIFF_LAYOUT.dryRects 1:1
-  //    Deep jagged dark basalt cliff-rock underside plunging into the cloud sea + wet storm slate flagstones!
+  // 与 hj_temple.ts:120-138 完全一致的一阶段庭院地砖与中轴甬道色板！
+  const bossSlabs = [0x847a68, 0x7c7260, 0x8b816e];
+  const runnerSlabs = [0x918876, 0x89806e, 0x978e7c];
+  const mortarMain = 0x635c50;
+  const mortarEdge = 0x585146;
+  const mortarRun  = 0x676054;
+  const edgeSlab   = 0x706758;
+  const rockD = 0x2d2825;
+  const rockM = 0x3e3731;
+  const rockL = 0x52483f;
+  const ashlarD = 0x5c5348;
+  const ashlarL = 0x74695b;
+  const earthP  = 0x5e4c3b;
+
+  const hashTile = (a: number, b: number, salt: number) => {
+    const h = Math.imul((a * 73856093) ^ (b * 19349663) ^ (salt * 83492791), 2654435761) >>> 0;
+    return (h % 1000) / 1000;
+  };
+
+  // 1) 顶面可走区域（1:1 对齐 P2_TEMPLE_CLIFF_LAYOUT.dryRects）+ 条石/夯土/岩石断面裙边
   for (const r of P2_TEMPLE_CLIFF_LAYOUT.dryRects) {
     const x0 = G(r.x0), x1 = G(r.x1), z0 = G(Z + r.z0), z1 = G(Z + r.z1);
-    // Deep craggy dark basalt cliff body underneath (no flat white/tan box!)
-    B(x0, yTopCell - 10, z0, x1, yTopCell - 1, z1, rockM);
-    B(x0 + 4, yTopCell - 22, z0 + 4, x1 - 4, yTopCell - 11, z1 - 4, rockD);
-    B(x0 + 10, yTopCell - 34, z0 + 10, x1 - 10, yTopCell - 23, z1 - 10, 0x151921);
-    // Staggered dark storm-wet flagstones (clean large blocks, high contrast for lightning & red/white telegraphs)
-    for (let z = z0; z <= z1; z += 7) {
-      const row = Math.floor((z - z0) / 7);
-      const off = (row & 1) ? 4 : 0;
-      for (let x = x0; x <= x1; x += 9) {
-        const sx0 = Math.max(x0, x + off - 4);
-        const sx1 = Math.min(x1, sx0 + 8);
-        const sz1 = Math.min(z1, z + 6);
-        const h = ((x * 73856093) ^ (z * 19349663)) >>> 0;
-        const c = (h % 3 === 0) ? slabL : (h % 3 === 1) ? slabM : slabD;
-        B(sx0, yTopCell, z, sx1, yTopCell, sz1, c);
-        if (sx1 < x1) B(sx1, yTopCell, z, sx1, yTopCell, sz1, rockM);
-        if (sz1 < z1) B(sx0, yTopCell, sz1, sx1, yTopCell, sz1, rockM);
+    // 庭院地砖正下方的条石台基与夯土断面
+    B(x0, yTopCell - 4, z0, x1, yTopCell - 1, z1, ashlarD);
+    B(x0 + 1, yTopCell - 8, z0 + 1, x1 - 1, yTopCell - 5, z1 - 1, earthP);
+    B(x0 + 2, yTopCell - 14, z0 + 2, x1 - 2, yTopCell - 9, z1 - 2, rockM);
+
+    // 1:1 复刻 hj_temple.ts 的中轴甬道 (|x| < 2.15m) 与 1.26m (9×9 cell @ 0.14m) 庭院大石板
+    for (let z = z0; z <= z1; z++) {
+      const wz = (z - G(Z)) * C;
+      for (let x = x0; x <= x1; x++) {
+        const wx = x * C;
+        let col: number;
+        if (Math.abs(wx) < 2.15) {
+          const row = Math.floor(z / 6);
+          const lz = ((z % 6) + 6) % 6;
+          const sx = x + (row & 1 ? 4 : 0);
+          const lx = ((sx % 8) + 8) % 8;
+          col = (lz === 5 || lx === 7)
+            ? mortarRun
+            : runnerSlabs[Math.floor(hashTile(Math.floor(sx / 8), row, 11) * 3)];
+        } else {
+          const gx = Math.floor(x / 9), gz = Math.floor(z / 9);
+          const lx = ((x % 9) + 9) % 9, lz = ((z % 9) + 9) % 9;
+          const edgeBand = Math.abs(wx) > 9.4 || wz < -9.4 || wz > 3.6;
+          if (lx === 8 || lz === 8) col = edgeBand ? mortarEdge : mortarMain;
+          else col = edgeBand ? edgeSlab : bossSlabs[Math.floor(hashTile(gx, gz, 23) * 3)];
+        }
+        w.set(x, yTopCell, z, col);
       }
     }
   }
 
-  // 1B) Sculpted stepped dark basalt cliff-rock rim wrapping outside the outer perimeter (matches 定调_破庙_C_云上.jpg jagged rocky cliff edge!)
-  const addCliffCrag = (mx: number, mz: number, wx: number, wz: number, topH: number, downH = 22) => {
+  // 2) 外圈崩断露出的锯齿状岩石断面与残缺条石（让边缘一眼看得出是硬生生崩裂撕开的一圈，绝非整齐方盒）
+  const addFracturedEdge = (mx: number, mz: number, wx: number, wz: number, topH: number, downH = 18) => {
     const cx = G(mx), cz = G(Z + mz);
     const hx = Math.max(2, Math.round(wx / C)), hz = Math.max(2, Math.round(wz / C));
     const hTop = Math.round(topH / C);
-    B(cx - hx, yTopCell - downH, cz - hz, cx + hx, yTopCell, cz + hz, rockD);
-    B(cx - hx + 1, yTopCell - Math.round(downH * 0.55), cz - hz + 1, cx + hx - 1, yTopCell + Math.max(1, hTop - 2), cz + hz - 1, rockM);
-    if (hTop >= 3) {
-      B(cx - Math.max(1, hx - 3), yTopCell + 1, cz - Math.max(1, hz - 3), cx + Math.max(1, hx - 3), yTopCell + hTop, cz + Math.max(1, hz - 3), rockL);
+    B(cx - hx, yTopCell - downH, cz - hz, cx + hx, yTopCell - 1, cz + hz, rockD);
+    B(cx - hx + 1, yTopCell - Math.round(downH * 0.52), cz - hz + 1, cx + hx - 1, yTopCell, cz + hz - 1, rockM);
+    // 残断条石与灰石边缘块（露出崩裂面）
+    if (hTop >= 1) {
+      B(cx - Math.max(1, hx - 2), yTopCell, cz - Math.max(1, hz - 2), cx + Math.max(1, hx - 2), yTopCell + hTop, cz + Math.max(1, hz - 2), hTop >= 3 ? ashlarL : rockL);
     }
   };
-  // North, West, East & South-flank rocky basalt outcrops breaking up straight rectangular cliff edges
-  addCliffCrag(-9.6, -11.4, 2.2, 1.5, 1.15, 28);
-  addCliffCrag(-4.4, -14.0, 2.0, 1.2, 0.85, 26);
-  addCliffCrag( 0.8, -14.2, 2.4, 1.3, 1.05, 30);
-  addCliffCrag( 5.8, -13.6, 1.8, 1.2, 0.70, 26);
-  addCliffCrag( 9.8, -11.2, 2.3, 1.5, 1.10, 28);
-  addCliffCrag(-13.4, -5.2, 1.4, 2.2, 1.25, 28);
-  addCliffCrag(-13.2,  0.4, 1.3, 1.9, 0.90, 24);
-  addCliffCrag(-11.2,  4.8, 1.7, 1.4, 1.05, 26);
-  addCliffCrag( 13.4, -4.8, 1.4, 2.3, 1.20, 28);
-  addCliffCrag( 13.2,  0.6, 1.3, 1.9, 0.85, 24);
-  addCliffCrag( 11.2,  4.8, 1.7, 1.4, 1.00, 26);
-  addCliffCrag( -6.2,  5.2, 1.8, 1.2, 0.65, 24);
-  addCliffCrag(  6.2,  5.2, 1.8, 1.2, 0.70, 24);
+  addFracturedEdge(-9.6, -11.2, 2.2, 1.4, 0.42, 22);
+  addFracturedEdge(-4.4, -13.8, 2.0, 1.1, 0.28, 20);
+  addFracturedEdge( 0.8, -14.0, 2.4, 1.2, 0.35, 22);
+  addFracturedEdge( 5.8, -13.4, 1.8, 1.1, 0.28, 20);
+  addFracturedEdge( 9.8, -11.0, 2.2, 1.4, 0.42, 22);
+  addFracturedEdge(-13.2, -5.0, 1.2, 2.1, 0.48, 22);
+  addFracturedEdge(-13.0,  0.4, 1.1, 1.8, 0.32, 20);
+  addFracturedEdge(-11.0,  4.6, 1.6, 1.3, 0.42, 20);
+  addFracturedEdge( 13.2, -4.6, 1.2, 2.2, 0.46, 22);
+  addFracturedEdge( 13.0,  0.6, 1.1, 1.8, 0.32, 20);
+  addFracturedEdge( 11.0,  4.6, 1.6, 1.3, 0.42, 20);
+  addFracturedEdge( -6.2,  5.0, 1.7, 1.1, 0.28, 18);
+  addFracturedEdge(  6.2,  5.0, 1.7, 1.1, 0.28, 18);
 
-  // 2) Subtle Flush-Inlaid Dark Stone Ritual Dais (clean dark slate contrast, NO bright yellow square)
-  const paintFlush = (x0: number, z0: number, x1: number, z1: number, col: number) => {
-    B(G(x0), yTopCell, G(Z + z0), G(x1), yTopCell, G(Z + z1), col);
-  };
-  paintFlush(-5.2, -5.2, 5.2, 5.2, 0x2c323e);
-  paintFlush(-4.8, -4.8, 4.8, 4.8, slabM);
-  paintFlush(-2.8, -2.8, 2.8, 2.8, 0x262c36);
-  paintFlush(-2.4, -2.4, 2.4, 2.4, slabL);
-  paintFlush(-0.20, -2.7, 0.20, 2.7, 0x262c36);
-  paintFlush(-2.7, -0.20, 2.7, 0.20, 0x262c36);
-  paintFlush(-0.55, -0.55, 0.55, 0.55, 0x5c6678);
-
-  // 3) Weathered Dark Basalt Rock Outcrop on West Altar rim (matching solids[0]: hx=1.5, hz=1.5 — replaces old cracked white-slit bell)
-  {
-    const rx = G(-6.4), rz = G(Z - 3.6);
-    B(rx - 10, yTopCell + 1, rz - 10, rx + 10, yTopCell + 5, rz + 10, rockD);
-    B(rx - 8,  yTopCell + 6, rz - 8,  rx + 7,  yTopCell + 11, rz + 7, rockM);
-    B(rx - 5,  yTopCell + 12, rz - 4, rx + 4,  yTopCell + 15, rz + 4, rockL);
-    B(rx - 2,  yTopCell + 16, rz - 2, rx + 2,  yTopCell + 17, rz + 1, 0x4b5566);
-  }
-
-  // 4) Half-Collapsed Storm-Wet Han Temple Stone Wall Corner on NE Cliff Rim (matching solids[1], zero orange glow!)
-  {
-    const px = G(7.2), pz = G(Z - 8.8);
-    B(px - 14, yTopCell + 1, pz - 5, px + 14, yTopCell + 4, pz + 5, rockD);
-    B(px - 13, yTopCell + 5, pz - 4, px + 12, yTopCell + 17, pz + 4, rockM);
-    for (let y = yTopCell + 8; y < yTopCell + 17; y += 4) B(px - 13, y, pz - 4, px + 12, y, pz + 4, rockD);
-    B(px - 12, yTopCell + 5, pz + 4, px + 5, yTopCell + 14, pz + 4, 0x4b2420);
-    addCrimsonColumn(B, px - 12, yTopCell + 1, pz + 4, 17, { bracket: true, char: true });
-    addCrimsonColumn(B, px + 11, yTopCell + 1, pz + 4, 14, { broken: true, char: true });
-    addHanRoof(B, px - 16, px + 4, pz - 8, pz + 8, yTopCell + 18, [[0, 2], [2, 2], [2, 2]], { cutE: true, ridgeAlongX: true });
-  }
-
-  // 5) Twin Carved Han Stone Que Ritual Thunder Pillars flanking the South Altar entry (matching solids[2..3]!)
-  //    28a: 两座汉阙全部完整并冠以暖金青铜顶（铜顶引雷！），成为崖顶最醒目的铜器地标
-  addHanQuePillar(B, G(-8.6), yTopCell + 1, G(Z + 1.8), 22, { copperFinial: true });
-  addHanQuePillar(B, G( 8.6), yTopCell + 1, G(Z + 1.8), 22, { copperFinial: true });
-
-  // 6) Weathered Stone Guardians & Stele on outer cliff promontory (dark storm slate, zero bright campfires)
-  addStoneBixie(B, G(-5.4), yTopCell + 1, G(Z - 11.8), 1);
-  addStoneBixie(B, G( 5.4), yTopCell + 1, G(Z - 11.8), 1);
-  addHanStele(B, G(-11.2), yTopCell + 1, G(Z + 0.2), true);
-
-  const g = finishStageVox(w, 1.35, false);
+  const g = finishStageVox(w, 1.25, false);
+  // 3) 整根粗岩柱直接焊在庭院石台下方，随石台一起升起、立于云海之上、再沿原路沉回地裂！
+  g.add(buildCourtyardRockPillar(Y, Z));
   g.name = 'templeZone4ClifftopAltar';
   return g;
 }
