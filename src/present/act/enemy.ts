@@ -466,6 +466,7 @@ export function updateFoe(f: Foe, w: FoeWorld, dt: number) {
   // wp/regB: a region-four / -five foe runs its own frame first (hiding under the planks, the boss's machinery, its phases)
   const ai = f.role === 'ext' ? FOE_AI[f.kind] : undefined;
   if (ai?.tick?.(f, w, dt)) { teleStep(f, dt); ai.post?.(f, w, dt); integrate(f, w, dt); return; }
+  if (f.kind === 'hj_boss' && w.templeBossSpecialTick?.(f, w, dt)) { teleStep(f, dt); integrate(f, w, dt); return; }
   if ((f.st as St) === 'dead') return;
   const free = f.st === 'move';
   if (f.st === 'enter') { if (f.t >= f.dur) setSt(f, 'move', 0); }

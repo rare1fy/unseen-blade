@@ -13,7 +13,9 @@ import { fxRing, fxSparks, fxSmoke } from '../fx/fx';
 import { cue } from '../../audio/cues';
 import { shake } from '../engine/clock';
 import { TUNE } from './tune';
-import type { Foe } from './enemy';
+import { Action } from '../actors/rig';
+import { Tele } from './tele';
+import { dropTeles, type Foe } from './enemy';
 
 export const TEMPLE_BELL_POS: readonly [number, number] = [-4.4, -3.6];
 export const TEMPLE_BELL_YAW = 0.30;
@@ -42,6 +44,17 @@ export interface TempleRuleSnapshot {
   copperCd: number;
   coppers: CopperEntrySnapshot[];
   recentBolts: BoltRuleRecord[];
+  skyCall: {
+    active: boolean;
+    t: number;
+    stampsDone: number;
+    inWindow: boolean;
+    cd: number;
+    kneelT: number;
+    winStart: number;
+    winEnd: number;
+    catchRange: number;
+  };
 }
 
 export interface TemplePlayCallbacks {
@@ -51,6 +64,8 @@ export interface TemplePlayCallbacks {
   getBoss: () => Foe | null;
   onFlagBlast?: (flag: Foe, boltFrom: THREE.Vector3) => void;
   onQueStrike?: (queId: 'que_w' | 'que_e', pos: THREE.Vector3, dmg: number, fromBoss: boolean) => void;
+  onSkyCallCatch?: (boss: Foe, dmg: number, kneelDur: number) => void;
+  onSkyCallMiss?: (pos: THREE.Vector3, r: number, dmg: number) => void;
   onVolCloudFlash?: (x: number, y: number, z: number, pow: number, rad: number, life: number) => void;
 }
 
@@ -187,6 +202,17 @@ export class TemplePlayController {
   };
   private queAutoTimer = 6.5;
   private queAutoPending: { id: 'que_w' | 'que_e'; t: number; dur: number; sparkT: number } | null = null;
+  // 三阶段新招「天公降雷」状态机（顿地三下 + 半拍破势窗口 + 单膝跪地 2 秒）
+  private skyCallCd = 4.5;
+  private skyCall: {
+    active: boolean;
+    t: number;
+    stampsDone: number;
+    warnPos: THREE.Vector3;
+    tele: Tele | null;
+    sparkT: number;
+  } = { active: false, t: 0, stampsDone: 0, warnPos: V3(), tele: null, sparkT: 0 };
+  private kneelT = 0;
   private recentBolts: BoltRuleRecord[] = [];
   private clockT = 0;
   private flashDecay = 0;
@@ -528,7 +554,249 @@ export class TemplePlayController {
     return TUNE.templeQueAutoMin + Math.random() * Math.max(0.5, TUNE.templeQueAutoMax - TUNE.templeQueAutoMin);
   }
 
-  /** 设置阙柱冷却（用于二阶段随机自劈时同步 5 秒冷却）。 */
+  /** 28a: 立即发起一次三阶段新招「天公降雷」（供战斗循环与 __dh.templeCall 共用）。 */
+  triggerSkyCall(boss: Foe | null): boolean {
+    if (!boss || boss.st === 'dead') return false;
+    this.cancelSkyCall();
+    this.kneelT = 0;
+    boss.a.body.position.y = 0;
+    boss.a.body.rotation.x = 0;
+    dropTeles(boss);
+    boss.attacking = false;
+    boss.lunge = null;
+    boss.combo = 0;
+    boss.vel.set(0, 0, 0);
+    boss.st = 'windup';
+    boss.t = 0;
+    boss.dur = 2 * TUNE.templeSkyStampGap + TUNE.templeSkyWinEnd + 0.4;
+    boss.atk = 'sky_call';
+    const hp = this.cb.getHeroPos();
+    this.skyCall.active = true;
+    this.skyCall.t = 0;
+    this.skyCall.stampsDone = 0;
+    this.skyCall.warnPos.set(hp.x, 0, hp.z);
+    this.skyCall.tele = new Tele({ k: 'circle', ahead: 0, r: TUNE.templeSkyWarnR });
+    this.skyCall.tele.set(hp.x, hp.z, 0, 0.01, 2 * TUNE.templeSkyStampGap + TUNE.templeSkyWinEnd);
+    this.skyCall.sparkT = 0;
+    this.skyCallCd = TUNE.templeSkyCallCd;
+    return true;
+  }
+
+  private cancelSkyCall() {
+    this.skyCall.active = false;
+    this.skyCall.tele?.dispose();
+    this.skyCall.tele = null;
+  }
+
+  /** 是否正处于「天公降雷」三下顿地后的半拍破势接雷窗口。 */
+  isSkyCallInWindow(): boolean {
+    if (!this.skyCall.active) return false;
+    const t3 = 2 * TUNE.templeSkyStampGap;
+    return this.skyCall.t >= t3 + TUNE.templeSkyWinStart && this.skyCall.t <= t3 + TUNE.templeSkyWinEnd;
+  }
+
+  /** 主角藏锋松手（破势）尝试接住「天公降雷」：窗口内且距离石雷 <= 7m -> 天雷劈到石雷铜头戟上（零停顿零闪白零提示）。 */
+  tryCatchSkyCall(heroPos: THREE.Vector3): THREE.Vector3 | null {
+    if (!this.isSkyCallInWindow()) return null;
+    const boss = this.cb.getBoss();
+    if (!boss || boss.st === 'dead') return null;
+    const dist = Math.hypot(heroPos.x - boss.pos.x, heroPos.z - boss.pos.z);
+    if (dist > TUNE.templeSkyCatchRange) return null;
+
+    const warnX = this.skyCall.warnPos.x, warnZ = this.skyCall.warnPos.z;
+    this.cancelSkyCall();
+    this.skyCallCd = TUNE.templeSkyCallCd;
+
+    // 整场最亮、最粗的一道雷：从天顶直劈石雷高举的铜头戟，顺戟杆灌满全身（照 定调_破庙_D_引雷.jpg，绝不闪白停顿）
+    const bx = boss.pos.x, bz = boss.pos.z;
+    const halberdTip = V3(bx, 3.28, bz);
+    const skyTop = V3(bx + (Math.random() - 0.5) * 1.4, 30.0, bz - 0.8);
+    this.lightning.strike({
+      from: skyTop,
+      to: halberdTip,
+      groundArcFrom: V3(bx, 0.14, bz),
+      thickness: 0.36,
+      branches: 5,
+      restrikes: 3,
+      screenFlash: false,
+      sound: true,
+      soundVol: 1.0,
+      shakeAmt: 0.45,
+      groundArcs: true,
+      groundArcCount: 5,
+      groundArcReach: 4.8,
+      conduct: false,
+      lightIntensity: 36.0,
+    });
+    this.lightning.arcBetween(halberdTip, V3(bx, 0.16, bz), { thick: 0.15, life: 0.48 });
+    this.lightning.arcBetween(V3(bx - 0.45, 2.5, bz), V3(bx + 0.5, 0.5, bz), { thick: 0.08, life: 0.34 });
+    fxSparks(halberdTip, 0xffffff, 38, 9.2, { life: 0.56 });
+    fxSparks(V3(bx, 1.35, bz), 0xcce6ff, 26, 7.6, { life: 0.48 });
+    fxRing(V3(bx, 0.14, bz), 0xe6f4ff, 4.2, { life: 0.55, width: 0.32, fill: 0.10 } as never);
+    this.emitSoundRing(bx, 0.28, bz, { r0: 1.2, r1: 10.5, life: 0.78, width: 0.046, col: 0xffffff, haloCol: 0x86b4ff, intensity: 1.55 });
+    this.cb.onVolCloudFlash?.(bx, 18.0, bz - 4.0, 3.4, 52.0, 0.48);
+    this.pulseAreaFlash(bx, 4.8, bz, 34.0);
+
+    cue('parry', 1.0);
+    cue('guardBreak', 1.0);
+    cue('thunder', 1.0);
+    shake(0.45 * TUNE.shake);
+
+    this.recordExternalBolt([warnX, warnZ], [bx, 3.28, bz], 'boss_halberd', true);
+    this.kneelT = TUNE.templeSkyKneelDur;
+    const dmg = Math.round(boss.maxHp * TUNE.templeSkyCatchPct);
+    this.cb.onSkyCallCatch?.(boss, dmg, TUNE.templeSkyKneelDur);
+    return boss.pos.clone();
+  }
+
+  /** 三阶段石雷特招与跪地硬直帧推进（挂在 enemy.ts stepFoe 的 templeBossSpecialTick）。 */
+  stepBossSpecial(boss: Foe, dt: number): boolean {
+    if (boss.st === 'dead') {
+      if (this.skyCall.active) this.cancelSkyCall();
+      this.kneelT = 0;
+      boss.a.body.position.y = 0;
+      boss.a.body.rotation.x = 0;
+      return false;
+    }
+
+    // 1) 接雷反劈后的 2 秒单膝跪地破防硬直（可被普通平砍/藏锋正常输出）
+    if (this.kneelT > 0) {
+      this.kneelT = Math.max(0, this.kneelT - dt);
+      boss.vel.multiplyScalar(Math.exp(-dt * 10));
+      boss.brokenT = Math.max(boss.brokenT, this.kneelT);
+      boss.st = 'stagger';
+      boss.t = 0;
+      boss.dur = Math.max(0.1, this.kneelT);
+      const k = Math.min(1, this.kneelT / 0.22);
+      boss.a.body.position.y = -0.34 * k;
+      boss.a.body.rotation.x = 0.26 * k;
+      if (Math.random() < dt * 16) {
+        fxSparks(V3(boss.pos.x + (Math.random() - 0.5) * 0.9, 1.0 + Math.random() * 0.8, boss.pos.z), 0xc8e4ff, 3, 3.4, { life: 0.22 });
+      }
+      if (this.kneelT <= 0) {
+        boss.a.body.position.y = 0;
+        boss.a.body.rotation.x = 0;
+        boss.st = 'move';
+        boss.cd = 0.55;
+      }
+      return true;
+    }
+
+    // 2) 正在释放「天公降雷」
+    if (this.skyCall.active) {
+      const gap = TUNE.templeSkyStampGap;
+      const t3 = 2 * gap;
+      const totalDur = t3 + TUNE.templeSkyWinEnd;
+      const hp = this.cb.getHeroPos();
+      const yawTo = Math.atan2(hp.x - boss.pos.x, hp.z - boss.pos.z);
+      let dy = yawTo - boss.yaw;
+      while (dy > Math.PI) dy -= Math.PI * 2;
+      while (dy < -Math.PI) dy += Math.PI * 2;
+      boss.yaw += dy * Math.min(1, dt * 8);
+      boss.vel.multiplyScalar(Math.exp(-dt * 12));
+
+      // 顿地三下：0.00s / 0.55s / 1.10s（每下发出一圈清晰声纹与沉闷顿地声）
+      while (this.skyCall.stampsDone < 3 && this.skyCall.t >= this.skyCall.stampsDone * gap) {
+        const idx = this.skyCall.stampsDone;
+        this.skyCall.stampsDone++;
+        const bx = boss.pos.x, bz = boss.pos.z;
+        if (idx < 2) {
+          boss.a.play(new Action('hjSlam', 0.44, 0.36));
+          cue('foeHeavy', 0.92 + idx * 0.04);
+          cue('boom', 0.45 + idx * 0.12);
+          this.emitSoundRing(bx, 0.26, bz, {
+            r0: 0.9, r1: 6.8 + idx * 1.4, life: 0.72, width: 0.036,
+            col: 0xffe6a0, haloCol: 0x7ea6ff, intensity: 1.25 + idx * 0.12,
+          });
+          fxSparks(V3(bx, 0.22, bz), 0xffe498, 14, 5.2, { life: 0.34 });
+          shake(0.18 * TUNE.shake);
+        } else {
+          // 第三下顿地后高举铜头戟向天引雷，预警圈锁定！
+          boss.a.play(new Action('hjThunder', 1.25, 0.32));
+          cue('foeHeavy', 1.0);
+          cue('thunder', 0.68);
+          this.emitSoundRing(bx, 0.28, bz, {
+            r0: 1.1, r1: 9.4, life: 0.84, width: 0.044,
+            col: 0xe8f4ff, haloCol: 0x7ea6ff, intensity: 1.48,
+          });
+          fxSparks(V3(bx, 3.15, bz), 0xffe8a0, 26, 7.0, { life: 0.45 });
+          shake(0.28 * TUNE.shake);
+        }
+      }
+
+      // 前两拍预警圈柔和跟人，第三拍锁定落点让玩家可冲刺躲开或破势接雷
+      if (this.skyCall.stampsDone < 3) {
+        this.skyCall.warnPos.x += (hp.x - this.skyCall.warnPos.x) * Math.min(1, dt * 4.5);
+        this.skyCall.warnPos.z += (hp.z - this.skyCall.warnPos.z) * Math.min(1, dt * 4.5);
+      }
+      if (this.skyCall.tele) {
+        const p = Math.min(1, this.skyCall.t / Math.max(0.1, totalDur));
+        const left = Math.max(0, totalDur - this.skyCall.t);
+        this.skyCall.tele.set(this.skyCall.warnPos.x, this.skyCall.warnPos.z, 0, p, left);
+        this.skyCall.tele.update(dt);
+      }
+
+      // 半拍窗口内：铜头戟尖噼啪吸电，提示天雷即将劈落
+      if (this.isSkyCallInWindow()) {
+        this.skyCall.sparkT -= dt;
+        if (this.skyCall.sparkT <= 0) {
+          this.skyCall.sparkT = 0.08;
+          const tip = V3(boss.pos.x, 3.25, boss.pos.z);
+          fxSparks(tip, 0xffffff, 8, 5.2, { life: 0.22 });
+          this.lightning.arcBetween(V3(boss.pos.x + (Math.random() - 0.5) * 1.6, 5.4, boss.pos.z), tip, { thick: 0.06, life: 0.14 });
+        }
+      }
+
+      this.skyCall.t += dt;
+      if (this.skyCall.t >= totalDur) {
+        // 没按 / 没接住：巨雷直劈 3.2m 预警圈（1.5 倍单雷伤害，可冲刺闪避）
+        const wp = this.skyCall.warnPos.clone();
+        this.cancelSkyCall();
+        const top = V3(wp.x + (Math.random() - 0.5) * 1.4, 28.0, wp.z - 0.6);
+        this.lightning.strike({
+          from: top,
+          to: V3(wp.x, 0.12, wp.z),
+          thickness: 0.28,
+          branches: 4,
+          restrikes: 2,
+          screenFlash: false,
+          sound: true,
+          soundVol: 1.0,
+          shakeAmt: 0.38,
+          groundArcs: true,
+          groundArcCount: 4,
+          groundArcReach: 4.2,
+          conduct: false,
+          lightIntensity: 26.0,
+        });
+        this.cb.onVolCloudFlash?.(wp.x, 16.0, wp.z - 4.0, 2.8, 44.0, 0.40);
+        this.pulseAreaFlash(wp.x, 4.2, wp.z, 26.0);
+        this.recordExternalBolt([wp.x, wp.z], [wp.x, 0.1, wp.z], 'sky_ground', false);
+        const dmg = Math.round(14 * TUNE.enemyDmg * TUNE.templeSkyMissMul);
+        this.cb.onSkyCallMiss?.(wp, TUNE.templeSkyWarnR, dmg);
+        boss.st = 'recover';
+        boss.t = 0;
+        boss.dur = 0.55;
+        boss.cd = 0.8;
+        this.skyCallCd = TUNE.templeSkyCallCd;
+      }
+      return true;
+    }
+
+    // 3) 仅三阶段且无护盾时：每隔 ~11 秒穿插一次「天公降雷」（或响应 __dh.templeCall 强制标记）
+    const phase = this.cb.getPhase();
+    if (boss.mem.skyCallForce) {
+      boss.mem.skyCallForce = 0;
+      return this.triggerSkyCall(boss);
+    }
+    if (phase === 'p2' && boss.phase >= 3 && !(boss.mem.barrier > 0)) {
+      this.skyCallCd -= dt;
+      if (this.skyCallCd <= 0 && boss.st === 'move' && !boss.attacking) {
+        return this.triggerSkyCall(boss);
+      }
+    }
+    return false;
+  }
   setQueCooldown(qid: 'que_w' | 'que_e', sec = TUNE.templeCopperCd) {
     this.queCds[qid] = Math.max(this.queCds[qid], sec);
   }
@@ -589,8 +857,21 @@ export class TemplePlayController {
       copperCd: TUNE.templeCopperCd,
       coppers,
       recentBolts: this.recentBolts.slice(),
+      skyCall: {
+        active: this.skyCall.active,
+        t: +this.skyCall.t.toFixed(2),
+        stampsDone: this.skyCall.stampsDone,
+        inWindow: this.isSkyCallInWindow(),
+        cd: +Math.max(0, this.skyCallCd).toFixed(2),
+        kneelT: +Math.max(0, this.kneelT).toFixed(2),
+        winStart: TUNE.templeSkyWinStart,
+        winEnd: TUNE.templeSkyWinEnd,
+        catchRange: TUNE.templeSkyCatchRange,
+      },
     };
   }
+
+  /** 设置阙柱冷却（用于二阶段随机自劈时同步 5 秒冷却）。 */
 
   /** 重置铜器冷却（供 __dh.templeJump 切段时清理）。 */
   resetCooldowns() {
@@ -599,6 +880,9 @@ export class TemplePlayController {
     this.queCds.que_e = 0;
     this.queAutoPending = null;
     this.queAutoTimer = this.rollQueAutoTimer();
+    this.cancelSkyCall();
+    this.kneelT = 0;
+    this.skyCallCd = 4.5;
   }
 
   setBellVisible(vis: boolean) {
@@ -793,6 +1077,7 @@ export class TemplePlayController {
 
   /** 清理所有资源与临时人物光覆盖。 */
   dispose() {
+    this.cancelSkyCall();
     if (this.celApplied) {
       setActorCelOverride(null);
       this.celApplied = false;

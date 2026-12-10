@@ -7669,6 +7669,8 @@ export class ActShow {
         bossFoe: () => this.foes.find(f => f.kind === 'hj_boss' && f.st !== 'dead') ?? null,
         onFlagBlast: (flag, boltFrom) => this.handleTempleFlagBlast(flag, boltFrom),
         onQueStrike: (queId, pos, dmg, fromBoss) => this.handleTempleQueStrike(queId, pos, dmg, fromBoss),
+        onSkyCallCatch: (boss, dmg, kneelDur) => this.handleTempleSkyCallCatch(boss, dmg, kneelDur),
+        onSkyCallMiss: (pos, r, dmg) => this.handleTempleSkyCallMiss(pos, r, dmg),
         minions: () => this.foes
           .filter(f => !isBoss(f) && f.st !== 'dead' && f.kind !== 'totem_flag')
           .map(f => ({ id: f.uid, a: f.a, pos: f.pos })),
@@ -10191,6 +10193,7 @@ export class ActShow {
     },
     onThunder: (x, z) => { this.templeSetpiece?.pingBell(x, z); },
     resolveThunderCopper: (orig, dmg, owner, r) => this.templeSetpiece?.resolveThunderCopper(orig, dmg, owner, r) ?? false,
+    templeBossSpecialTick: (f, _w, dt) => this.templeSetpiece?.stepBossSpecial(f, dt) ?? false,
   };
   /** act-23: did the swing being felt cut flesh (not only the wooden dummies)? picks the hit sound's flesh layers */
   private fleshHit = false;
@@ -12450,6 +12453,13 @@ export class ActShow {
   private tutParryTarget: Foe | null = null;
   /** the draw from the stance meets an attack about to land: 见切 now — the attack broken off, the attacker thrown, arrows sent back */
   private iaiCatch(win: number) {
+    // 28a: 破庙三阶段新招「天公降雷」——三下顿地后半拍内藏锋松手（破势），将天雷引劈到石雷的铜头戟上（零停顿零闪白零提示）
+    const skyCatchPos = this.templeSetpiece?.tryCatchSkyCall(this.hero.pos);
+    if (skyCatchPos) {
+      this.hero.qi = Math.min(Hero.QI_MAX, this.hero.qi + 1);
+      this.hero.inv = Math.max(this.hero.inv, 0.45);
+      return skyCatchPos;
+    }
     const tutTgt = this.tutParryTarget ?? this.tut.consumePendingParryTarget(this.hero);
     this.tutParryTarget = null;
     if (tutTgt && tutTgt.st !== 'dead' && this.foes.includes(tutTgt)) {
@@ -15437,6 +15447,46 @@ export class ActShow {
     }
   }
 
+  /** 28a: 接住三阶段「天公降雷」：天雷反劈石雷铜头戟，直接打掉 12% maxHP + 单膝跪地 2 秒硬直（零闪白、零停顿帧、零弹窗）。 */
+  private handleTempleSkyCallCatch(boss: Foe, dmg: number, kneelDur: number) {
+    if (boss.st === 'dead') return;
+    boss.hp = Math.max(0, boss.hp - dmg);
+    boss.lastDmg = dmg;
+    boss.a.tint(0xe8f4ff, 0.95);
+    popPix(`-${dmg}`, boss.a.head().add(V3(0, 0.65, 0)), { tier: 'highlight', color: '#ffffff', accent: '#7eb2ff', h: 0.86, life: 0.95 });
+    if (boss.hp <= 0) {
+      this.killFoe(boss, this.hero.pos.clone());
+      return;
+    }
+    dropTeles(boss);
+    boss.attacking = false;
+    boss.lunge = null;
+    boss.combo = 0;
+    boss.poise = 0;
+    boss.brokenT = Math.max(boss.brokenT, kneelDur);
+    boss.st = 'stagger';
+    boss.t = 0;
+    boss.dur = kneelDur;
+    boss.a.play(new Action('hurt', kneelDur, 0.10, { power: 1.85 }));
+  }
+
+  /** 28a: 未接住「天公降雷」：3.2m 预警圈劈下 1.5 倍单雷伤害，可冲刺闪避。 */
+  private handleTempleSkyCallMiss(pos: THREE.Vector3, r: number, dmg: number) {
+    const g = V3(pos.x, 0.14, pos.z);
+    fxRing(g, 0xd8ecff, r + 0.3, { life: 0.50, width: 0.28, fill: 0.08 } as never);
+    fxSparks(V3(pos.x, 0.4, pos.z), 0xe8f4ff, 26, 7.2, { life: 0.48 });
+    const h = this.hero;
+    if (!h || !h.alive) return;
+    const d = Math.hypot(pos.x - h.pos.x, pos.z - h.pos.z);
+    const dodge = this.foeWorld.heroDodge;
+    if (d <= r + h.r) {
+      if (dodge) this.perfectDodge(g);
+      else this.foeWorld.hurtHero(dmg, g);
+    } else if (dodge && d <= r + h.r + 0.6) {
+      this.perfectDodge(g);
+    }
+  }
+
   /** 28a: 调试快速跳转至破庙石雷任意段落（__dh.templeJump），不进玩家界面。 */
   private debugTempleJump(stage: 'p1' | 'gate1' | 'shift' | 'p2' | 'gate2' | 'p3' | 'end') {
     if (!this.templeSetpiece) return null;
@@ -15517,8 +15567,9 @@ export class ActShow {
         this.templeSetpiece.startShift();
         this.templeSetpiece.skipShift();
       }
+      this.templeSetpiece.resetPlayCooldowns();
       boss.phase = 3; boss.hp = Math.floor(boss.maxHp * 0.30); boss.cd = 0.5;
-      boss.mem.skyCallCd = 0.8;
+      if (this.hero) this.hero.qi = Hero.QI_MAX;
     } else if (stage === 'end') {
       clearAdds(); clearBarrier();
       boss.phase = 3; boss.hp = 1;
@@ -15541,9 +15592,7 @@ export class ActShow {
     if (!boss || !this.templeSetpiece) return false;
     boss.phase = Math.max(3, boss.phase);
     boss.inv = 0; boss.mem.barrier = 0;
-    boss.mem.skyCallForce = 1;
-    boss.mem.skyCallCd = 0;
-    return true;
+    return this.templeSetpiece.triggerSkyCall(boss);
   }
 
   /** 26b: Cui Xuan HP reaches 0 in cx_hall — keep him standing, escort foes retreat into snow, enter Finale "静" directly! */

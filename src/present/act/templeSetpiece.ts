@@ -122,6 +122,8 @@ export interface TempleHost {
   bossFoe?: () => Foe | null;
   onFlagBlast?: (flag: Foe, boltFrom: THREE.Vector3) => void;
   onQueStrike?: (queId: 'que_w' | 'que_e', pos: THREE.Vector3, dmg: number, fromBoss: boolean) => void;
+  onSkyCallCatch?: (boss: Foe, dmg: number, kneelDur: number) => void;
+  onSkyCallMiss?: (pos: THREE.Vector3, r: number, dmg: number) => void;
   minions?: () => Array<{ id: number; a: BattleActor; pos: THREE.Vector3 }>;
   setHeroInv: (s: number) => void;
   stageMood: () => Mood | null;
@@ -3278,6 +3280,8 @@ export class TempleSetpiece {
       getBoss: () => this.host.bossFoe?.() ?? null,
       onFlagBlast: (flag, boltFrom) => this.host.onFlagBlast?.(flag, boltFrom),
       onQueStrike: (queId, pos, dmg, fromBoss) => this.host.onQueStrike?.(queId, pos, dmg, fromBoss),
+      onSkyCallCatch: (boss, dmg, kneelDur) => this.host.onSkyCallCatch?.(boss, dmg, kneelDur),
+      onSkyCallMiss: (pos, r, dmg) => this.host.onSkyCallMiss?.(pos, r, dmg),
       onVolCloudFlash: (x, y, z, pow, rad, life) => this.volClouds.flashAt(x, y, z, pow, rad, life),
     });
     this.group.add(this.play.group);
@@ -4197,6 +4201,23 @@ export class TempleSetpiece {
 
   ruleSnapshot(): TempleRuleSnapshot & { shift: ReturnType<TempleT2Runner['measureState']> } {
     return { ...this.play.getRuleSnapshot(), shift: this.t2Runner.measureState() };
+  }
+
+  stepBossSpecial(boss: Foe, dt: number): boolean {
+    if (this.shiftActive || this.descentActive) return false;
+    return this.play.stepBossSpecial(boss, dt);
+  }
+
+  tryCatchSkyCall(heroPos: THREE.Vector3): THREE.Vector3 | null {
+    return this.play.tryCatchSkyCall(heroPos);
+  }
+
+  triggerSkyCall(boss: Foe | null): boolean {
+    return this.play.triggerSkyCall(boss);
+  }
+
+  resetPlayCooldowns() {
+    this.play.resetCooldowns();
   }
 
   private resetMinionPoses() {
