@@ -7886,6 +7886,7 @@ export class ActShow {
           boss.vel.set(0, 0, 0);
           boss.yaw = yaw;
         },
+        allFoePositions: () => this.foes.filter(f => f.st !== 'dead').map(f => f.pos.clone()),
         setHeroInv: s => { if (this.hero) this.hero.inv = s; },
         setOutdoorSky: (on: boolean) => {
           if (!this.stage) return;
@@ -7894,19 +7895,11 @@ export class ActShow {
         },
         uiLayer: this.L,
         onVibrate: lv => this.platform.vibrate(lv),
-        onQteMissDamage: dmg => {
-          const h = this.hero;
-          if (!h || !h.alive) return;
-          const loss = Math.min(dmg, Math.max(0, h.hp - 1));
-          if (loss > 0) h.hp -= loss;
-          this.hud.flask.hit(loss, { hp: h.hp, maxHp: h.maxHp });
+        onQteMissDamage: () => {
+          // 26b: Finale has no HP penalty (choice only, no win/loss).
         },
-        onQteComplete: res => {
-          if (res.skipped) return;
-          if (res.hits >= res.total && res.total > 0) {
-            this.addIntent(1, true);
-            this.pendingCxHallPoiseBreak = true;
-          }
+        onQteComplete: () => {
+          // 26b: 66% shift no longer grants 26a +1 intent / 2s poise break rewards.
         },
         onShiftStart: () => {
           this.duel.abort();
@@ -7922,7 +7915,6 @@ export class ActShow {
             f.vel.set(0, 0, 0);
             if (f.st === 'windup' || f.st === 'strike' || f.st === 'recover') setFoeState(f, 'move', 0);
             f.cd = Math.max(f.cd, 2.6);
-            if (!isBoss(f)) f.a.root.visible = false;
           }
         },
         onShiftEnd: () => {
@@ -7943,7 +7935,7 @@ export class ActShow {
             if (!isBoss(f)) f.a.root.visible = true;
           }
           if (this.hero) {
-            this.hero.inv = Math.max(this.hero.inv, 3.2);
+            this.hero.inv = Math.max(this.hero.inv, 0.8);
             this.hud.flask.set({ hp: this.hero.hp, maxHp: this.hero.maxHp });
             this.cam.set(this.hero.pos.x, 0, Math.max(PLAY.z0 + 2.0, Math.min(PLAY.z1 - 3.2, this.hero.pos.z - 0.8)));
           }
