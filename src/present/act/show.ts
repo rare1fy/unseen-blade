@@ -5952,6 +5952,8 @@ export class ActShow {
           lightning?: { clear: () => void };
         }) ?? null,
         stageRoot: () => this.stage?.root ?? null,
+        hideBreakables: (hidden: boolean) => { if (this.props) this.props.root.visible = !hidden; },
+        clearFoeTeles: () => { for (const f of this.foes) { dropTeles(f); f.attacking = false; f.lunge = null; f.cd = 99; f.t = 99; } },
       })),
       demoBolt: (x = 0.0, z = -4.0, seed = 2026) => {
         const lx = getActiveLightning();

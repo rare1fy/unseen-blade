@@ -7,6 +7,7 @@ import { shot } from '../director';
 import { setActorCelOverride, type ActorCelOverride } from '../look/actorFace';
 import { setActorOcc } from '../look/occlude';
 import { registerPostDofLayer, unregisterPostDofLayer } from '../look/cineLens';
+import { GRADE } from '../look/post';
 import { UI3D } from '../look/pixel';
 import { VoxWorld } from '../look/voxkit';
 import { HC } from '../asm/hanmo/hj_temple_kit';
@@ -44,7 +45,7 @@ export interface StillBoltSpec {
   groundArcs?: number;
   groundArcReach?: number;
   /** Optional blazing impact flare disc / core bloom right at target (e.g. engulfing silhouette in Shot D). */
-  impactGlow?: { radius: number; intensity: number; color?: number; yOffset?: number };
+  impactGlow?: { radius: number; intensity: number; color?: number; yOffset?: number; depthTest?: boolean };
 }
 
 export interface StillRainSpec {
@@ -112,6 +113,8 @@ export interface TempleStillHost {
     lightning?: { clear: () => void };
   } | null;
   stageRoot: () => THREE.Object3D | null;
+  hideBreakables?: (hidden: boolean) => void;
+  clearFoeTeles?: () => void;
 }
 
 const HERO_STAND_TRACK: CineTrack = {
@@ -367,6 +370,10 @@ export class TempleStillStage {
   private tick() {
     if (this.cleanUiLocked) {
       this.host.hideUi();
+      this.host.clearFoeTeles?.();
+      this.host.templeSetpiece()?.lightning?.clear();
+      GRADE.flash = 0;
+      GRADE.impact = 0;
       if (UI3D.layer) UI3D.layer.on = false;
       setPopsVisible(false);
     }
@@ -547,8 +554,18 @@ export class TempleStillStage {
     return true;
   }
 
-  /** Hide small glowing torches / fire bowls on Phase-2 cliff altar so lightning is the single light source. */
-  dimEmissiveProps(keepNames: string[] = []) {
+  hideBreakables(hidden = true) {
+    this.host.hideBreakables?.(hidden);
+    return true;
+  }
+
+  projectPoint(x: number, y: number, z: number) {
+    const v = V3(x, y, z).project(worldCamera);
+    return { x: +v.x.toFixed(3), y: +v.y.toFixed(3), z: +v.z.toFixed(3) };
+  }
+
+  /** Hide small glowing torches / fire bowls / un-struck emissive caps on Phase-2 cliff altar so lightning is the single light source. */
+  dimEmissiveProps(keepNames: string[] = [], glowMul = 0.08) {
     const keep = new Set(keepNames);
     const root = this.host.stageRoot();
     if (!root) return false;
@@ -563,7 +580,32 @@ export class TempleStillStage {
             m.visible = false;
             this.savedHidden.push(m);
           }
+          return;
         }
+        // Also dim baked unlit MeshBasicMaterial glow voxels inside zone4CliffAltar (fire bowls & un-struck Que finial caps)
+        const mats = Array.isArray(m.material) ? m.material : [m.material];
+        for (const mat of mats) {
+          if ((mat as THREE.MeshBasicMaterial).isMeshBasicMaterial && (mat as THREE.MeshBasicMaterial).toneMapped === false) {
+            const bm = mat as THREE.MeshBasicMaterial;
+            if (!m.userData.__stillOrigCol) {
+              m.userData.__stillOrigCol = bm.color.clone();
+            }
+            bm.color.copy(m.userData.__stillOrigCol).multiplyScalar(glowMul);
+          }
+        }
+      }
+    });
+    return true;
+  }
+
+  /** Hide Phase-2 floating outer cloud peaks if they photobomb a wide cliff-horizon shot. */
+  hideCloudPeaks(hidden = true) {
+    const root = this.host.stageRoot();
+    if (!root) return false;
+    root.traverse(o => {
+      if (o.name === 'templeZone4CloudPeaks' || o.name.toLowerCase().includes('cloudpeaks')) {
+        o.visible = !hidden;
+        if (hidden) this.savedHidden.push(o);
       }
     });
     return true;
@@ -701,15 +743,15 @@ export class TempleStillStage {
 
     // Add an unmistakable voxel bronze bell (铜铃) at the top of the flag pole!
     if (spec.bellOnTop !== false) {
-      const w = new VoxWorld(0.07, true);
+      const w = new VoxWorld(0.075, true);
       const B = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, col: number, glow = 0) => {
         w.box(x0, y0, z0, x1, y1, z1, col, glow);
       };
       // Hanging bronze bell dome + golden rim + lightning glow highlight
-      B(-3, 0, -3, 3, 2, 3, 0xc89a42, 1);
-      B(-2, 2, -2, 2, 5, 2, 0x5c6c4e, 0);
-      B(-1, 5, -1, 1, 7, 1, 0xd8b256, 1);
-      for (const m of w.build({ glow: 1.5 })) {
+      B(-3, 0, -3, 3, 2, 3, 0xd4a444, 1);
+      B(-2, 2, -2, 2, 6, 2, 0x4b5c42, 0);
+      B(-1, 6, -1, 1, 8, 1, 0xe8c462, 1);
+      for (const m of w.build({ glow: 1.35 })) {
         m.position.set(0, 2.38, 0);
         m.userData.noBatch = true;
         wrap.add(m);
@@ -723,37 +765,37 @@ export class TempleStillStage {
     if (spec.burning || spec.exploding) {
       const rng = makeRng(Math.round((spec.x * 73 + spec.z * 31) * 100) + 911);
       const fireBatch = new VoxelBoxBatch(180, {
-        name: 'stillFlagFire', emissive: true, shade: false, toneMapped: false, renderOrder: 18,
+        name: 'stillFlagFire', emissive: true, shade: false, toneMapped: true, renderOrder: 18,
       });
-      (fireBatch.mesh.material as THREE.MeshBasicMaterial).color.setRGB(2.0, 1.5, 0.9);
+      (fireBatch.mesh.material as THREE.MeshBasicMaterial).color.setRGB(1.45, 0.92, 0.42);
       const debrisBatch = new VoxelBoxBatch(140, {
         name: 'stillFlagDebris', emissive: false, shade: true, toneMapped: true, renderOrder: 16,
       });
 
-      // Blazing voxel flame tongues wrapping the burning banner & exploding top!
-      const flameCount = spec.exploding ? 52 : 28;
+      // Crisp voxel flame tongues licking up the banner edges & top bell without hiding the flag silhouette!
+      const flameCount = spec.exploding ? 24 : 16;
       for (let i = 0; i < flameCount; i++) {
         const u = i / flameCount;
         const ang = rng() * Math.PI * 2;
-        const r = (spec.exploding ? 0.15 + rng() * 1.45 : 0.12 + rng() * 0.55) * (0.45 + 0.7 * u);
-        const fy = 0.55 + rng() * (spec.exploding ? 2.55 : 2.05);
-        const sz = (0.06 + rng() * 0.14) * (1.2 - u * 0.5);
+        const r = (spec.exploding ? 0.25 + rng() * 0.72 : 0.18 + rng() * 0.42) * (0.65 + 0.4 * u);
+        const fy = 1.25 + rng() * (spec.exploding ? 2.15 : 1.55);
+        const sz = (0.04 + rng() * 0.075) * (1.1 - u * 0.35);
         const hot = rng();
-        const col = hot < 0.25 ? 0xfff6d0 : hot < 0.65 ? 0xff9830 : 0xd84414;
-        fireBatch.push(spec.x + Math.cos(ang) * r, fy, spec.z + Math.sin(ang) * r, sz, sz * (1.5 + rng() * 1.6), sz, col);
+        const col = hot < 0.22 ? 0xffe494 : hot < 0.65 ? 0xff7e22 : 0xb82e0e;
+        fireBatch.push(spec.x + Math.cos(ang) * r, fy, spec.z + Math.sin(ang) * r, sz, sz * (1.7 + rng() * 1.6), sz, col);
       }
-      // Flying white-hot & amber blast sparks + burning cloth/timber splinters shooting outward!
+      // Flying amber blast embers + charred/yellow cloth shreds & wooden splinters exploding radially from top bell!
       if (spec.exploding) {
-        for (let i = 0; i < 64; i++) {
+        for (let i = 0; i < 48; i++) {
           const ang = rng() * Math.PI * 2;
-          const dist = 0.8 + rng() * 4.4;
-          const fy = 0.35 + rng() * 3.8;
-          const sz = 0.04 + rng() * 0.09;
-          const isChar = i % 3 === 0;
+          const dist = 1.15 + rng() * 4.4;
+          const fy = 0.85 + rng() * 3.8;
+          const sz = 0.032 + rng() * 0.068;
+          const isChar = i % 2 === 0;
           if (isChar) {
-            debrisBatch.push(spec.x + Math.cos(ang) * dist, fy, spec.z + Math.sin(ang) * dist, sz * 1.8, sz * 0.8, sz * 1.1, i % 6 === 0 ? 0x241c18 : 0xb88628);
+            debrisBatch.push(spec.x + Math.cos(ang) * dist, fy, spec.z + Math.sin(ang) * dist, sz * 1.8, sz * 0.7, sz * 0.9, i % 4 === 0 ? 0x201814 : 0xc49028);
           } else {
-            fireBatch.push(spec.x + Math.cos(ang) * dist, fy, spec.z + Math.sin(ang) * dist, sz, sz * 1.2, sz, i % 4 === 0 ? 0xeef6ff : 0xffb448);
+            fireBatch.push(spec.x + Math.cos(ang) * dist, fy, spec.z + Math.sin(ang) * dist, sz * 0.85, sz * 1.15, sz * 0.85, i % 4 === 0 ? 0xd8ecff : 0xff9428);
           }
         }
       }
@@ -762,11 +804,11 @@ export class TempleStillStage {
       this.group.add(fireBatch.mesh, debrisBatch.mesh);
       this.fxBoxes.push(fireBatch, debrisBatch);
 
-      const ltI = spec.fireLightIntensity ?? 18.0;
-      const fireLt = new THREE.PointLight(0xffb868, ltI * 0.65, 18, 1.35);
-      fireLt.position.set(spec.x, 2.2, spec.z + 0.8);
-      const boltLt = new THREE.PointLight(0xc8deff, ltI, 24, 1.25);
-      boltLt.position.set(spec.x, 3.0, spec.z + 1.2);
+      const ltI = spec.fireLightIntensity ?? 12.0;
+      const fireLt = new THREE.PointLight(0xff8e38, ltI * 0.58, 15, 1.45);
+      fireLt.position.set(spec.x, 1.9, spec.z + 1.0);
+      const boltLt = new THREE.PointLight(0xb8d4ff, ltI, 22, 1.35);
+      boltLt.position.set(spec.x, 3.1, spec.z + 1.2);
       this.group.add(fireLt, boltLt);
       this.lights.push(fireLt, boltLt);
     }
@@ -843,7 +885,7 @@ export class TempleStillStage {
       const tierWidth = (tier: number) =>
         tier === 0 ? 1.15 : tier === 1 ? 0.86 : tier === 2 ? 0.62 : tier === 3 ? 0.38 : 0.20;
       for (const s of segs) {
-        const coreW = Math.min(0.24, Math.max(0.022, thick * 0.48 * tierWidth(s.tier)));
+        const coreW = Math.min(0.22, Math.max(0.014, thick * 0.40 * tierWidth(s.tier)));
         const haloW = coreW * haloScale;
         this.boltSegs.push({
           ax: s.ax, ay: s.ay, az: s.az,
@@ -908,7 +950,7 @@ export class TempleStillStage {
         opacity: 0.92,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
-        depthTest: false,
+        depthTest: spec.impactGlow.depthTest ?? true,
         fog: false,
         toneMapped: false,
       });
@@ -1069,6 +1111,20 @@ export class TempleStillStage {
     this.savedLights.clear();
     for (const o of this.savedHidden) o.visible = true;
     this.savedHidden.length = 0;
+    const root = this.host.stageRoot();
+    if (root) {
+      root.traverse(o => {
+        if ((o as THREE.Mesh).isMesh && o.userData.__stillOrigCol) {
+          const mats = Array.isArray((o as THREE.Mesh).material) ? (o as THREE.Mesh).material as THREE.Material[] : [(o as THREE.Mesh).material as THREE.Material];
+          for (const mat of mats) {
+            if ((mat as THREE.MeshBasicMaterial).isMeshBasicMaterial) {
+              (mat as THREE.MeshBasicMaterial).color.copy(o.userData.__stillOrigCol);
+            }
+          }
+          delete o.userData.__stillOrigCol;
+        }
+      });
+    }
     setActorCelOverride(null);
     this.group.parent?.remove(this.group);
     return true;
