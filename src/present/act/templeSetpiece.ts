@@ -3807,7 +3807,7 @@ export class TempleSetpiece {
     if (s.hallSplit && !this.hallDropped) {
       this.dropMainHall();
     }
-    if (s.hallSplit && !this.cloistersDropped && s.shiftT >= 0.72) {
+    if (s.hallSplit && !this.cloistersDropped && s.shiftT >= 0.55) {
       this.dropCloisters();
     }
     if (this.clingSlabs.length) {
@@ -3818,7 +3818,7 @@ export class TempleSetpiece {
     // Step tumbling roof/cloister chunks + flung Yellow Turban grunts during liftoff & wildfire climb!
     for (const fc of this.fallChunks) {
       if (fc.done) continue;
-      fc.vel.y -= 17.5 * s.dt;
+      fc.vel.y -= 22.0 * s.dt;
       fc.obj.position.addScaledVector(fc.vel, s.dt);
       fc.obj.rotation.x += fc.rotVel.x * s.dt;
       fc.obj.rotation.y += fc.rotVel.y * s.dt;
@@ -3856,10 +3856,13 @@ export class TempleSetpiece {
 
     // 3) 1:1 true-altitude vertical sink for world below (burning hall, walls, wheatfields, villages & river at -riseDist!)
     this.applyRiseOffset(s.riseDist, 0, s.cloudMode, s.cloudY, s.midYOverride ?? -s.riseDist);
-    // 28a/28b: 云上二/三阶段及升空镜头 2 隐藏地面火海与残垣层，避免从崖边或升空底边穿帮漏出橘色底火/地平线
-    const hideGroundLayers = s.cloudMode === 'p2' || s.riseDist >= 100;
+    // 28c: 升空前期保持地面残殿与麦田火海真实下沉可见，穿过云层后 (riseDist >= 82 或进入云顶二阶段) 才由云海自然遮没
+    const hideGroundLayers = s.cloudMode === 'p2' || s.riseDist >= 82;
     this.midDynamicGroup.visible = !hideGroundLayers;
     this.nearDynamicGroup.visible = !hideGroundLayers;
+    if (this.vistaNear) this.vistaNear.visible = !hideGroundLayers;
+    if (this.vistaMid) this.vistaMid.visible = !hideGroundLayers;
+    if (this.vistaFar) this.vistaFar.visible = !hideGroundLayers;
     if (this.play) {
       this.play.setBellVisible(true);
       this.play.courtyardPropsGroup.visible = true;
@@ -4906,13 +4909,12 @@ export class TempleSetpiece {
     shake(0.46 * TUNE.shake);
 
     if (this.roofL && this.roofR && this.wingW && this.wingE) {
-      // Split & crack the double-eave roof outward onto the blazing hall timber frame (floorY = 3.1m) so the burning
-      // hall silhouette stays tall & sinks frame-by-frame during the 2.0..4.5s liftoff instead of vanishing in 1 frame!
+      // 28c: 劈开的重檐大殿与东西侧翼真实按重力砸落到残殿台基与地面上（绝不悬在半空），打完落回地面后仍保持劈裂塌落状态！
       this.fallChunks.push(
-        { obj: this.roofL, vel: V3(-3.10, 0.85, 0.45), rotVel: V3(0.32, -0.16,  0.62), floorY: 2.85, done: false, scars: [-5.2, -10.6] },
-        { obj: this.roofR, vel: V3( 3.15, 0.85, 0.45), rotVel: V3(0.34,  0.16, -0.64), floorY: 2.85, done: false, scars: [ 5.4, -10.4] },
-        { obj: this.wingW, vel: V3(-0.75, 0.22, 0.18), rotVel: V3(0.14,  0.06,  0.22), floorY: 0.65, done: false },
-        { obj: this.wingE, vel: V3( 0.75, 0.22, 0.18), rotVel: V3(0.14, -0.06, -0.22), floorY: 0.65, done: false },
+        { obj: this.roofL, vel: V3(-3.35, 0.75, 0.40), rotVel: V3(0.30, -0.14,  0.74), floorY: 0.72, done: false, scars: [-5.2, -10.6] },
+        { obj: this.roofR, vel: V3( 3.35, 0.75, 0.40), rotVel: V3(0.30,  0.14, -0.74), floorY: 0.72, done: false, scars: [ 5.4, -10.4] },
+        { obj: this.wingW, vel: V3(-0.85, 0.20, 0.16), rotVel: V3(0.14,  0.06,  0.26), floorY: 0.35, done: false },
+        { obj: this.wingE, vel: V3( 0.85, 0.20, 0.16), rotVel: V3(0.14, -0.06, -0.26), floorY: 0.35, done: false },
       );
     }
     for (let i = 0; i < this.hallPieces.length; i++) {
@@ -4950,10 +4952,10 @@ export class TempleSetpiece {
     this.cloistersDropped = true;
     if (this.cloisterRoofs.length >= 4) {
       this.fallChunks.push(
-        { obj: this.cloisterRoofs[0], vel: V3( 2.2, 0.6, -0.3), rotVel: V3( 0.45,  0.25, -1.65), floorY: 0.95, done: false },
-        { obj: this.cloisterRoofs[1], vel: V3( 2.6, 0.4,  0.4), rotVel: V3(-0.35,  0.20, -1.55), floorY: 0.95, done: false, scars: [-10.6, -4.4] },
-        { obj: this.cloisterRoofs[2], vel: V3(-2.2, 0.6, -0.3), rotVel: V3( 0.45, -0.25,  1.65), floorY: 0.95, done: false },
-        { obj: this.cloisterRoofs[3], vel: V3(-2.6, 0.4,  0.4), rotVel: V3(-0.35, -0.20,  1.55), floorY: 0.95, done: false, scars: [ 10.6, -4.4] },
+        { obj: this.cloisterRoofs[0], vel: V3( 2.2, 0.5, -0.3), rotVel: V3( 0.45,  0.25, -1.65), floorY: 0.38, done: false },
+        { obj: this.cloisterRoofs[1], vel: V3( 2.6, 0.4,  0.4), rotVel: V3(-0.35,  0.20, -1.55), floorY: 0.38, done: false, scars: [-10.6, -4.4] },
+        { obj: this.cloisterRoofs[2], vel: V3(-2.2, 0.5, -0.3), rotVel: V3( 0.45, -0.25,  1.65), floorY: 0.38, done: false },
+        { obj: this.cloisterRoofs[3], vel: V3(-2.6, 0.4,  0.4), rotVel: V3(-0.35, -0.20,  1.55), floorY: 0.38, done: false, scars: [ 10.6, -4.4] },
       );
     }
     for (let i = 0; i < this.cloisterPiecesW.length; i++) {

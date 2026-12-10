@@ -29,8 +29,10 @@ import {
 import {
   buildSpiralDebrisPlatform,
   buildAmbientTempleFragment,
-  buildShiLeiRockSpire,
 } from './templeV3Props';
+import { VoxWorld } from '../look/voxkit';
+import { HC } from '../asm/hanmo/hj_temple_kit';
+import { fxChips, fxSmoke } from '../fx/fx';
 import {
   CineActorController,
   applyBreathOverlay,
@@ -77,9 +79,10 @@ export interface TempleRiseSyncState {
 
 /** 转阶段总时长：3.60 秒（严格满足 3~4 秒、只看不按、≤ 4 秒门禁）。 */
 export const T2_SHIFT_DUR = 3.60;
-const T_HALL_SPLIT = 0.22;
+const T_HALL_SPLIT = 0.20;
+const T_LIFTOFF = 0.72;
 const T_CUT_ASCENT = 1.35;
-const T_CLOUD_PUNCH = 1.85;
+const T_CLOUD_PUNCH = 1.92;
 const T_CLIFF_ARRIVE = 3.00;
 
 const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
@@ -193,15 +196,141 @@ function measureMaxSeamErrCm(a: BattleActor | null, rest: SeamRest | null): numb
   return +(m * 100).toFixed(2);
 }
 
+/** 刘白踩下落碎石腾空跃起姿（纯前向 FK，刀在鞘内，零手臂 IK）。 */
+const HERO_LEAP_POSE: CineTrack = {
+  keys: [
+    {
+      t: 0.0,
+      pose: {
+        bodyPos: [0, -0.14, 0],
+        rot: {
+          hips: [0.24, -0.10, 0], spine: [0.30, 0.08, 0], chest: [0.14, 0.06, 0], head: [-0.26, 0.04, 0],
+          legL: [-0.92, 0, 0.12], shinL: [1.32, 0, 0], legR: [0.36, 0, -0.10], shinR: [0.82, 0, 0],
+          armR: [0.32, 0.22, -0.26], foreR: [-0.94, 0, 0],
+          armL: [-0.46, 0.16, 0.34], foreL: [-0.72, 0, 0],
+        },
+        bladeAim: [-0.28, 2.38, -1.18],
+      },
+    },
+    {
+      t: 0.5,
+      pose: {
+        bodyPos: [0, 0.02, 0],
+        rot: {
+          hips: [0.16, 0.06, 0], spine: [0.22, -0.06, 0], chest: [0.10, -0.04, 0], head: [-0.20, 0.02, 0],
+          legL: [-1.14, 0, 0.14], shinL: [1.46, 0, 0], legR: [-0.52, 0, -0.12], shinR: [1.10, 0, 0],
+          armR: [0.24, 0.26, -0.18], foreR: [-0.98, 0, 0],
+          armL: [-0.74, 0.14, 0.44], foreL: [-0.54, 0, 0],
+        },
+        bladeAim: [-0.28, 2.38, -1.18],
+      },
+    },
+    {
+      t: 1.0,
+      pose: {
+        bodyPos: [0, -0.04, 0],
+        rot: {
+          hips: [0.12, -0.08, 0], spine: [0.18, 0.08, 0], chest: [0.08, 0.06, 0], head: [-0.14, 0.0, 0],
+          legL: [-0.56, 0, 0.12], shinL: [0.48, 0, 0], legR: [0.26, 0, -0.10], shinR: [0.64, 0, 0],
+          armR: [0.20, 0.28, -0.16], foreR: [-0.92, 0, 0],
+          armL: [-0.36, 0.20, 0.30], foreL: [-0.66, 0, 0],
+        },
+        bladeAim: [-0.28, 2.38, -1.18],
+      },
+    },
+  ],
+};
+
+/** 28c: 制作岩柱剥落土石块（横平竖直体素大块，纯重力下坠）。 */
+function buildFallingRockClod(seed: number): THREE.Group {
+  const w = new VoxWorld(0.14, true);
+  const hx = 3 + (seed % 3);
+  const hy = 2 + ((seed >> 2) % 3);
+  const hz = 3 + ((seed >> 4) % 3);
+  w.box(-hx, -hy, -hz, hx, hy, hz, seed & 1 ? HC.stoneD : HC.earthD);
+  w.box(-hx + 1, hy, -hz + 1, hx - 1, hy + 1, hz - 1, seed & 2 ? HC.slab : HC.stone);
+  const g = new THREE.Group();
+  g.name = `templeFallingRockClod_${seed}`;
+  for (const m of w.build({ glow: 1.0 })) {
+    m.castShadow = false;
+    m.receiveShadow = true;
+    m.frustumCulled = false;
+    m.userData.noBatch = true;
+    g.add(m);
+  }
+  w.cells.clear();
+  return g;
+}
+
+interface SteppingChunkSpec {
+  mesh: THREE.Group;
+  x: number;
+  z: number;
+  y0: number;
+  releaseT: number;
+  kickT: number;
+  vy0: number;
+  g: number;
+  kickVy: number;
+  vxPost: number;
+  vzPost: number;
+  rotVel: [number, number, number];
+  kickBurstDone: boolean;
+  lastY: number;
+  lastVy: number;
+}
+
+interface GravityDebrisSpec {
+  mesh: THREE.Group;
+  x0: number;
+  y0: number;
+  z0: number;
+  vx: number;
+  vy0: number;
+  vz: number;
+  g: number;
+  releaseT: number;
+  rot0: [number, number, number];
+  rotVel: [number, number, number];
+  lastY: number;
+  lastVy: number;
+}
+
+function evalSteppingChunk(sc: SteppingChunkSpec, t: number): { visible: boolean; x: number; y: number; z: number; vy: number; rx: number; ry: number; rz: number } {
+  if (t < sc.releaseT) {
+    return { visible: false, x: sc.x, y: sc.y0, z: sc.z, vy: 0, rx: 0, ry: 0, rz: 0 };
+  }
+  const age = t - sc.releaseT;
+  let y = sc.y0 + sc.vy0 * age - 0.5 * sc.g * age * age;
+  let vy = sc.vy0 - sc.g * age;
+  let x = sc.x;
+  let z = sc.z;
+  let rx = 0.05 * age;
+  let ry = 0.08 * age;
+  let rz = -0.06 * age;
+  if (t > sc.kickT) {
+    const ka = t - sc.kickT;
+    y += sc.kickVy * ka;
+    vy += sc.kickVy;
+    x += sc.vxPost * ka;
+    z += sc.vzPost * ka;
+    rx += sc.rotVel[0] * ka;
+    ry += sc.rotVel[1] * ka;
+    rz += sc.rotVel[2] * ka;
+  }
+  const visible = y > -44.0;
+  return { visible, x, y, z, vy, rx, ry, rz };
+}
+
 export function evalAltarRiseDist(t: number): number {
-  if (t <= T_HALL_SPLIT) return 0;
+  if (t <= T_LIFTOFF) return 0;
   if (t < T_CUT_ASCENT) {
-    const u = (t - T_HALL_SPLIT) / (T_CUT_ASCENT - T_HALL_SPLIT);
-    return 4.5 * u * u;
+    const u = (t - T_LIFTOFF) / (T_CUT_ASCENT - T_LIFTOFF);
+    return 6.2 * u * u;
   }
   if (t < T_CLIFF_ARRIVE) {
     const u = (t - T_CUT_ASCENT) / (T_CLIFF_ARRIVE - T_CUT_ASCENT);
-    return 4.5 + 105.5 * Math.pow(u, 1.15);
+    return 6.2 + 103.8 * Math.pow(u, 1.12);
   }
   return 110.0;
 }
@@ -216,15 +345,16 @@ export class TempleT2Runner {
 
   private chaseWorld: ContinuousTempleWorld | null = null;
   private ascentGroup = new THREE.Group();
-  private heroSlab: THREE.Group | null = null;
-  private shileiSpire: THREE.Group | null = null;
-  private ambientFrags: Array<{ mesh: THREE.Group; base: [number, number, number]; fallSpd: number; rot: [number, number, number] }> = [];
+  // 28c: 零稳稳悬空浮台！只有崩裂下落的3块踩脚碎石 + 沿岩柱/台沿重力下坠的建筑与土石碎块（全程 vy < 0 加速下坠直至出画）
+  private steppingChunks: SteppingChunkSpec[] = [];
+  private gravityDebris: GravityDebrisSpec[] = [];
   private baseSceneryRoots: Array<{ obj: THREE.Object3D; baseY: number }> = [];
   private p1ArenaSolids: Solid[] = [];
   private p2ArenaSolids: Solid[] = [];
   private p2TopologyApplied = false;
   private clifftopLockedInShift = false;
   private heroScabbard: THREE.Group | null = null;
+  private maxStationaryFloatObserved = 0;
 
   // 28b: 转阶段专属三道粗雷（天裂）+ 冷灰暴雨丝（升）+ 场景暖灯与调色压暗恢复记录
   private shiftBoltHalo: LightningRibbonBatch;
@@ -365,27 +495,63 @@ export class TempleT2Runner {
     this.chaseWorld = buildContinuousTempleChaseWorld();
     this.group.add(this.chaseWorld.root);
 
-    // 刘白脚下升空的碎石台 + 石雷脚下高耸岩柱（对齐 定调_破庙_2_升.jpg）
-    this.heroSlab = buildSpiralDebrisPlatform('slab', 1);
-    this.shileiSpire = buildShiLeiRockSpire();
-    this.ascentGroup.add(this.heroSlab, this.shileiSpire);
-
-    // 4 块大型汉式残殿建筑块（屋檐、红柱、残墙）在镜头右侧与远景视差下坠（对齐 定调_破庙_2_升.jpg）
-    const fragSpecs: ReadonlyArray<readonly [number, number, number, number]> = [
-      [  9.8, 28, -2.8, 12],
-      [  8.4, 16, -4.5, 10],
-      [ 11.4, 34, -7.2, 15],
-      [ -9.8, 30, -8.5, 13],
+    // 28c: 3 块从西南台沿崩裂并按真实重力加速下坠的碎石块——刘白踩着它们连跳三步跃回升起的庭院石台！
+    const stepDefs: ReadonlyArray<{
+      kind: 'slab' | 'pavilion' | 'roof';
+      x: number; z: number; y0: number;
+      releaseT: number; kickT: number; vy0: number; g: number;
+      kickVy: number; vxPost: number; vzPost: number;
+      rotVel: [number, number, number]; scale: number;
+    }> = [
+      { kind: 'slab',     x: -9.6, z: 5.4, y0: -0.22, releaseT: 1.30, kickT: 1.50, vy0: -1.1, g: 15.0, kickVy: -4.2, vxPost: -1.4, vzPost: 0.9, rotVel: [ 0.72,  0.45,  0.95], scale: 0.78 },
+      { kind: 'pavilion', x: -7.6, z: 4.0, y0: -0.10, releaseT: 1.56, kickT: 1.92, vy0: -0.9, g: 15.0, kickVy: -4.2, vxPost: -1.1, vzPost: 0.8, rotVel: [-0.65,  0.52,  0.88], scale: 0.74 },
+      { kind: 'slab',     x: -5.6, z: 2.6, y0: -0.05, releaseT: 1.96, kickT: 2.30, vy0: -0.8, g: 15.0, kickVy: -4.2, vxPost: -0.9, vzPost: 0.7, rotVel: [ 0.58, -0.48,  1.05], scale: 0.72 },
     ];
-    for (let i = 0; i < fragSpecs.length; i++) {
-      const [fx, fy, fz, spd] = fragSpecs[i];
-      const m = buildAmbientTempleFragment(i);
-      this.ascentGroup.add(m);
-      this.ambientFrags.push({
-        mesh: m,
-        base: [fx, fy, fz],
-        fallSpd: spd,
-        rot: [0.12 * (i % 2 ? 1 : -1), i * 0.85, 0.08 * (i % 3 - 1)],
+    for (let i = 0; i < stepDefs.length; i++) {
+      const sd = stepDefs[i];
+      const mesh = buildSpiralDebrisPlatform(sd.kind, 20 + i);
+      mesh.scale.setScalar(sd.scale);
+      mesh.visible = false;
+      this.ascentGroup.add(mesh);
+      this.steppingChunks.push({
+        mesh,
+        x: sd.x, z: sd.z, y0: sd.y0,
+        releaseT: sd.releaseT, kickT: sd.kickT,
+        vy0: sd.vy0, g: sd.g, kickVy: sd.kickVy,
+        vxPost: sd.vxPost, vzPost: sd.vzPost,
+        rotVel: sd.rotVel, kickBurstDone: false,
+        lastY: sd.y0, lastVy: 0,
+      });
+    }
+
+    // 28c: 12 块从粗岩柱侧面与石台外圈崩落的碎砖/残檐/断梁/土石块，全部按真实重力加速下坠到看不见为止（0 悬空静止！）
+    const debSpecs: ReadonlyArray<readonly [boolean, number, number, number, number, number, number, number, number, number]> = [
+      // [isArch, archOrSeed, x0, y0, z0, vx, vy0, vz, g, releaseT]
+      [true,  0,  11.4, -0.4,  2.4,  2.2, -1.6,  0.8, 20.0, 0.92],
+      [true,  1, -11.6, -0.3, -1.8, -2.5, -1.8, -0.4, 21.0, 1.04],
+      [true,  2,   9.6, -0.5, -9.2,  1.8, -1.4, -1.6, 22.0, 1.18],
+      [true,  3, -10.8, -0.4,  4.8, -2.1, -1.5,  1.5, 20.0, 1.38],
+      [true,  0,   8.2, -0.6,  5.2,  2.4, -2.0,  1.8, 22.0, 1.54],
+      [true,  1,  -6.4, -0.5, -11.2,-1.6, -1.8, -1.9, 23.0, 1.72],
+      [false, 11, -8.8, -2.6,  5.0, -1.8, -2.4,  1.6, 24.0, 1.36],
+      [false, 17, -3.4, -4.2,  6.2, -0.8, -2.8,  2.1, 25.0, 1.46],
+      [false, 23,  4.6, -3.5,  5.8,  1.6, -2.6,  1.8, 24.0, 1.62],
+      [false, 31, -9.2, -6.5,  0.8, -2.2, -3.0,  0.6, 25.0, 1.82],
+      [false, 37,  7.4, -5.2,  3.2,  2.1, -2.8,  1.4, 24.0, 2.02],
+      [false, 43, -4.8, -3.8,  5.4, -1.4, -2.5,  1.9, 25.0, 2.22],
+    ];
+    for (let i = 0; i < debSpecs.length; i++) {
+      const [isArch, key, x0, y0, z0, vx, vy0, vz, g, releaseT] = debSpecs[i];
+      const mesh = isArch ? buildAmbientTempleFragment(key) : buildFallingRockClod(key);
+      if (isArch) mesh.scale.setScalar(0.72);
+      mesh.visible = false;
+      this.ascentGroup.add(mesh);
+      this.gravityDebris.push({
+        mesh,
+        x0, y0, z0, vx, vy0, vz, g, releaseT,
+        rot0: [0.08 * (i % 3 - 1), i * 0.7, 0.06 * (i % 2 ? 1 : -1)],
+        rotVel: [(i % 2 ? 1 : -1) * 1.15, (i % 3 - 1) * 0.85, (i % 2 ? -1 : 1) * 1.35],
+        lastY: y0, lastVy: 0,
       });
     }
 
@@ -446,44 +612,46 @@ export class TempleT2Runner {
 
   private buildCineKnots(): CineShotKnot[] {
     return [
-      // 镜头 1 · 天裂 (0.00..1.35s)：院内极低机位大广角仰拍（z<=13.6 绝不穿南门横梁！），人小居底，墨黑夜空，三道粗雷劈裂殿顶！
+      // 镜头 1 · 天裂与破土顶起 (0.00..1.35s)：院内极低机位大广角仰拍，三道粗雷劈裂大殿，0.72s 起粗岩柱顶起同一块院子！
       {
         t: 0.0,
-        base: [0.0, 0.72, 13.4],
-        look: [0.0, 6.0, -12.5],
+        base: [0.0, 0.78, 13.4],
+        look: [0.0, 5.6, -12.5],
         fov: 58,
         lens: { aperture: 0, halation: 0.34, anamorphic: 0.14, grain: 0.08, vignette: 0.24, letterbox: 0.10 },
       },
       {
         t: T_CUT_ASCENT - 0.02,
-        base: [0.0, 0.80, 13.8],
-        look: [0.0, 6.5, -12.5],
+        base: [0.0, 1.05, 13.8],
+        look: [0.0, 5.2, -12.5],
         fov: 59,
-        lens: { aperture: 0, halation: 0.38, anamorphic: 0.16, grain: 0.09, vignette: 0.26, letterbox: 0.10 },
+        lens: { aperture: 0, halation: 0.36, anamorphic: 0.15, grain: 0.09, vignette: 0.25, letterbox: 0.10 },
       },
-      // 镜头 2 · 升 (1.35..3.00s)：冷灰雾雨低广角，左浮石台刘白 + 右高岩柱石雷 + 右侧残垣，无月无白纸云！
+      // 镜头 2 · 升 (1.35..3.00s)：西南低广角仰拍——整根粗岩柱托起同一块破庙院子（钟亭/双汉阙/石灯/石雷全在上面），
+      // 边缘土石与残檐全按重力往下掉，刘白踩三块下落碎石连跳跃回升起的庭院！
       {
         t: T_CUT_ASCENT,
         cut: true,
-        base: () => V3(0.4, this.lastHeroPos.y + 0.55, 17.6),
-        look: () => V3(0.2, this.lastHeroPos.y + 2.6, -2.0),
-        fov: 50,
+        base: [-16.6, -5.8, 16.2],
+        look: [-1.8, -1.6, 0.4],
+        fov: 54,
         lens: { aperture: 0, halation: 0.22, anamorphic: 0.08, grain: 0.08, vignette: 0.26, letterbox: 0.10 },
       },
       {
         t: T_CLIFF_ARRIVE - 0.02,
-        base: () => V3(0.2, this.lastHeroPos.y + 0.75, 17.2),
-        look: () => V3(0.2, this.lastHeroPos.y + 2.4, -2.0),
-        fov: 49,
-        lens: { aperture: 0, halation: 0.24, anamorphic: 0.10, grain: 0.08, vignette: 0.24, letterbox: 0.10 },
+        base: [-13.2, -2.2, 15.2],
+        look: [-0.6, 0.6, -0.6],
+        fov: 50,
+        lens: { aperture: 0, halation: 0.22, anamorphic: 0.09, grain: 0.08, vignette: 0.22, letterbox: 0.10 },
       },
+      // 镜头 3 · 云上交还 (3.00..3.60s)：同一块院子已冲破云层，平滑切回俯视战斗视角（零换景！）
       {
         t: T_CLIFF_ARRIVE,
         cut: true,
-        base: [0.0, 2.2, 18.5],
-        look: [0.0, 2.6, -2.0],
+        base: [0.0, 5.6, 17.8],
+        look: [0.0, 1.6, -1.2],
         fov: 48,
-        lens: { aperture: 0, halation: 0.18, anamorphic: 0.06, grain: 0.04, vignette: 0.12, letterbox: 0.05 },
+        lens: { aperture: 0, halation: 0.16, anamorphic: 0.05, grain: 0.04, vignette: 0.10, letterbox: 0.04 },
       },
       {
         t: T2_SHIFT_DUR,
@@ -507,6 +675,16 @@ export class TempleT2Runner {
     this.firedCleave2 = false;
     this.firedCloudBolt = false;
     this.firedCloudBolt2 = false;
+    this.maxStationaryFloatObserved = 0;
+    for (const sc of this.steppingChunks) {
+      sc.kickBurstDone = false;
+      sc.mesh.visible = false;
+      sc.lastVy = 0;
+    }
+    for (const gd of this.gravityDebris) {
+      gd.mesh.visible = false;
+      gd.lastVy = 0;
+    }
     this.pendingCameraCut = true;
     this.heroCtrl.reset();
     this.bossCtrl.reset();
@@ -544,6 +722,81 @@ export class TempleT2Runner {
     return 2;
   }
 
+  /** 28c: 将同一块破庙庭院石台（带崩裂岩边与下方粗岩柱）摆在 y=0 处并隐藏外围原地表，零换景无缝衔接！ */
+  private showElevatedCourtyardPlatform() {
+    this.ensureWorldBuilt();
+    const cw = this.chaseWorld!;
+    for (const rec of this.baseSceneryRoots) {
+      rec.obj.visible = false;
+      rec.obj.position.y = rec.baseY;
+      if (!rec.obj.matrixAutoUpdate) rec.obj.updateMatrix();
+    }
+    cw.root.visible = true;
+    cw.root.position.set(0, -P2_TEMPLE_OFFSET_Y, -P2_TEMPLE_OFFSET_Z);
+    cw.zone1Ascent.visible = false;
+    cw.zone2Branches.visible = false;
+    cw.zone3CloudSteps.visible = false;
+    cw.zone4CliffAltar.rotation.z = 0;
+    cw.zone4CliffAltar.visible = true;
+    cw.zone4CloudPeaks.visible = false;
+    cw.sweepingBeam.visible = false;
+    for (const ch of cw.zone4CliffAltar.children) {
+      if (ch.name === 'shadowTile' || ch === cw.forkChevrons || ch === cw.bianzhongRack || cw.bianzhongBells.includes(ch as THREE.Group)) {
+        ch.visible = false;
+      } else {
+        ch.visible = true;
+      }
+    }
+  }
+
+  /** 28c: 步进所有崩裂踩脚碎石与岩柱/台沿碎块（全部严格受重力加速下落，0 悬空静止！）。 */
+  private stepGravityChunks(t: number, allowFx: boolean) {
+    let stationaryCount = 0;
+    for (const sc of this.steppingChunks) {
+      const st = evalSteppingChunk(sc, t);
+      sc.mesh.visible = st.visible;
+      sc.lastY = st.y;
+      sc.lastVy = st.vy;
+      if (st.visible) {
+        sc.mesh.position.set(st.x, st.y, st.z);
+        sc.mesh.rotation.set(st.rx, st.ry, st.rz);
+        if (Math.abs(st.vy) < 0.5) stationaryCount++;
+      }
+      if (allowFx && !sc.kickBurstDone && t >= sc.kickT) {
+        sc.kickBurstDone = true;
+        fxChips(V3(st.x, st.y + 0.15, st.z), [HC.slab, HC.stoneD, HC.earthD], 9, { speed: 4.2, up: 1.4, size: 0.11 });
+        fxSmoke(V3(st.x, st.y + 0.1, st.z), 0x6f685e, 4, { r: 0.8, spd: 1.5, up: 0.4, s: 0.42, life: 0.55 });
+      }
+    }
+    for (const gd of this.gravityDebris) {
+      if (t < gd.releaseT) {
+        gd.mesh.visible = false;
+        gd.lastVy = 0;
+        continue;
+      }
+      const age = t - gd.releaseT;
+      const y = gd.y0 + gd.vy0 * age - 0.5 * gd.g * age * age;
+      const vy = gd.vy0 - gd.g * age;
+      gd.lastY = y;
+      gd.lastVy = vy;
+      if (y <= -44.0) {
+        gd.mesh.visible = false;
+        continue;
+      }
+      gd.mesh.visible = true;
+      gd.mesh.position.set(gd.x0 + gd.vx * age, y, gd.z0 + gd.vz * age);
+      gd.mesh.rotation.set(
+        gd.rot0[0] + gd.rotVel[0] * age,
+        gd.rot0[1] + gd.rotVel[1] * age,
+        gd.rot0[2] + gd.rotVel[2] * age,
+      );
+      if (Math.abs(vy) < 0.5) stationaryCount++;
+    }
+    if (stationaryCount > this.maxStationaryFloatObserved) {
+      this.maxStationaryFloatObserved = stationaryCount;
+    }
+  }
+
   private updateVisuals(t: number, dt: number) {
     const shotId = this.resolveShotId(t);
     if (shotId !== this.lastShotId) {
@@ -559,9 +812,12 @@ export class TempleT2Runner {
     const riseDist = evalAltarRiseDist(t);
     const [hxEnd, hzEnd] = P2_TEMPLE_CLIFF_LAYOUT.heroStand;
     const [bxEnd, bzEnd] = P2_TEMPLE_CLIFF_LAYOUT.bossStand;
+    let heroPoseKind: 'poise' | 'leap' = 'poise';
+    let heroLeapU = 0;
+    let heroAirborne = false;
 
     if (t < T_CUT_ASCENT) {
-      // ── 镜头 1 · 天裂 (0.00..1.35s)：低机位、人小、墨黑天、三道粗雷同时劈裂殿顶！ ──
+      // ── 镜头 1 · 天裂与破土顶起 (0.00..1.35s)：三道雷劈裂大殿，0.72s 地面裂开、粗岩柱顶起同一块院子！ ──
       if (!this.savedGrade) {
         this.savedGrade = { sat: GRADE.sat, exposure: GRADE.exposure, vig: GRADE.vig };
       }
@@ -570,18 +826,24 @@ export class TempleT2Runner {
       GRADE.vig = 0.68;
 
       this.hideP1TempleExtras(false);
-      this.ascentGroup.visible = false;
-      if (this.chaseWorld) this.chaseWorld.root.visible = false;
-      for (const rec of this.baseSceneryRoots) {
-        rec.obj.visible = true;
-        rec.obj.position.y = rec.baseY;
+      this.ascentGroup.visible = t >= T_LIFTOFF;
+      if (t >= T_LIFTOFF) {
+        // 0.72s 起外圈地皮崩断，同一块院子连同下方粗岩柱破土拔升（地面与碎殿向下相对沉退）
+        this.showElevatedCourtyardPlatform();
+        this.stepGravityChunks(t, this.frozenShiftT == null);
+      } else {
+        if (this.chaseWorld) this.chaseWorld.root.visible = false;
+        for (const rec of this.baseSceneryRoots) {
+          rec.obj.visible = true;
+          rec.obj.position.y = rec.baseY;
+        }
       }
       this.dimCourtyardLightsForShot1(true);
       setActorCelOverride({
-        tint: [0.14, 0.18, 0.25],
+        tint: [0.16, 0.20, 0.28],
         dir: [0.0, 0.65, -0.75],
-        shadow: [0.06, 0.08, 0.14],
-        weight: 0.92,
+        shadow: [0.07, 0.09, 0.15],
+        weight: 0.90,
       });
       this.shiftCelApplied = true;
 
@@ -592,10 +854,11 @@ export class TempleT2Runner {
         cue('boom', 0.95);
         shake(0.46 * TUNE.shake);
       }
-      if (!this.firedCleave2 && t >= 0.72) {
+      if (!this.firedCleave2 && t >= T_LIFTOFF) {
         this.firedCleave2 = true;
         cue('spThunderMid', 0.82, 0);
-        shake(0.28 * TUNE.shake);
+        cue('wallSlam', 0.78);
+        shake(0.36 * TUNE.shake);
       }
 
       // 持续绘制三道锐利贯天雷齐劈大殿正脊与左右檐（对齐 定调_破庙_1_天裂.jpg）
@@ -607,9 +870,9 @@ export class TempleT2Runner {
         const inPulse = ((t - 0.12) % 0.34) / 0.34;
         const env = inPulse < 0.72 ? (1.0 - inPulse * 0.25) : Math.max(0.42, 1.0 - (inPulse - 0.72) * 2.0);
         const bolts: ReadonlyArray<readonly [THREE.Vector3, THREE.Vector3, number, number]> = [
-          [V3(-0.4, 37.0, -14.2), V3( 0.0, 4.6, -13.6), 0.125, 28101 + pulsePhase * 31],
-          [V3(-5.6, 35.0, -14.8), V3(-4.2, 4.4, -13.8), 0.088, 28109 + pulsePhase * 37],
-          [V3( 5.8, 35.0, -14.8), V3( 4.3, 4.4, -13.8), 0.088, 28117 + pulsePhase * 41],
+          [V3(-0.4, 37.0, -14.2), V3( 0.0, 4.6 - riseDist, -13.6), 0.125, 28101 + pulsePhase * 31],
+          [V3(-5.6, 35.0, -14.8), V3(-4.2, 4.4 - riseDist, -13.8), 0.088, 28109 + pulsePhase * 37],
+          [V3( 5.8, 35.0, -14.8), V3( 4.3, 4.4 - riseDist, -13.8), 0.088, 28117 + pulsePhase * 41],
         ];
         for (const [from, to, cwBase, seed] of bolts) {
           const segs = buildJaggedBoltSegs(from, to, seed, 3);
@@ -626,8 +889,8 @@ export class TempleT2Runner {
       this.shiftRainBatch.commit();
 
       const trembleY = t >= T_HALL_SPLIT ? Math.sin(t * 42) * 0.04 : 0;
-      this.lastHeroPos.set(-0.65, trembleY, -1.2);
-      this.lastBossPos.set(2.45, trembleY, -2.0);
+      this.lastHeroPos.set(-1.6, trembleY, 1.8);
+      this.lastBossPos.set(bxEnd, trembleY, bzEnd);
 
       this.syncRiseVisuals({
         shiftT: t,
@@ -636,20 +899,20 @@ export class TempleT2Runner {
         midYOverride: -riseDist,
         brakeOvershootY: 0,
         hallSplit: t >= T_HALL_SPLIT,
-        perimeterTrace: false,
-        fractureRimOn: false,
+        perimeterTrace: t >= 0.42,
+        fractureRimOn: t >= T_LIFTOFF,
         stokeCrater: false,
         punchAmt: 0,
         breakout: 0,
         skyMood: 0.0,
         stars: 0,
-        fireGlow: 0.06,
+        fireGlow: 0.08,
         duskRim: 0.0,
         cloudMode: 'p1',
-        cloudY: 22.0,
-        cloudOpacity: 0.16,
+        cloudY: 22.0 - riseDist * 0.45,
+        cloudOpacity: 0.20,
         rushAmt: 0,
-        stormRim: 0.12,
+        stormRim: 0.14,
         groundReflectAmt: 0,
         coldRimOn: false,
         holdGlow: 0,
@@ -657,73 +920,112 @@ export class TempleT2Runner {
       });
       this.setMoodState('omen');
     } else if (t < T_CLIFF_ARRIVE) {
-      // ── 镜头 2 · 升 (1.35..3.00s)：冷灰有雾、无月亮、暗云，左浮台刘白 + 右岩柱石雷 + 斜雨丝（对齐 定调_破庙_2_升.jpg） ──
+      // ── 镜头 2 · 升 (1.35..3.00s)：粗岩柱顶起同一块破庙院子，松碎石按重力下坠，刘白踩三块下落碎石连跳回台！ ──
       const u = clamp01((t - T_CUT_ASCENT) / (T_CLIFF_ARRIVE - T_CUT_ASCENT));
       if (!this.savedGrade) {
         this.savedGrade = { sat: GRADE.sat, exposure: GRADE.exposure, vig: GRADE.vig };
       }
-      GRADE.sat = 0.22;
-      GRADE.exposure = 0.92;
-      GRADE.vig = 0.56;
+      GRADE.sat = 0.24;
+      GRADE.exposure = 0.94;
+      GRADE.vig = 0.52;
 
       this.dimCourtyardLightsForShot1(false);
-      this.hideP1TempleExtras(true);
-      for (const rec of this.baseSceneryRoots) rec.obj.visible = false;
-      if (this.chaseWorld) this.chaseWorld.root.visible = false;
+      this.hideP1TempleExtras(false);
+      this.showElevatedCourtyardPlatform();
       this.ascentGroup.visible = true;
+      this.stepGravityChunks(t, this.frozenShiftT == null);
+
       setActorCelOverride({
-        tint: [0.36, 0.40, 0.46],
+        tint: [0.42, 0.46, 0.54],
         dir: [0.55, 0.65, 0.50],
-        shadow: [0.16, 0.19, 0.23],
-        weight: 0.78,
+        shadow: [0.18, 0.21, 0.26],
+        weight: 0.74,
       });
       this.shiftCelApplied = true;
 
-      const heroY = lerp(5.0, 44.0, Math.pow(u, 1.06));
-      const bossY = heroY + lerp(3.4, 2.4, smooth(u));
-      this.lastHeroPos.set(-4.4, heroY, -1.2);
-      this.lastBossPos.set(2.6, bossY, -2.6);
+      // 石雷始终稳立在升起的同一块庭院石台上（二阶段站位旁）
+      this.lastBossPos.set(bxEnd, 0, bzEnd);
 
-      if (this.heroSlab) {
-        this.heroSlab.position.set(this.lastHeroPos.x, this.lastHeroPos.y, this.lastHeroPos.z);
-        this.heroSlab.rotation.set(0.02 * Math.sin(t * 2.4), 0.12, -0.03 * Math.cos(t * 2.1));
-      }
-      if (this.shileiSpire) {
-        this.shileiSpire.position.set(this.lastBossPos.x, this.lastBossPos.y, this.lastBossPos.z);
-        this.shileiSpire.rotation.y = Math.sin(t * 0.5) * 0.04;
-      }
-      for (let i = 0; i < this.ambientFrags.length; i++) {
-        const f = this.ambientFrags[i];
-        const fy = heroY + (f.base[1] - 24) - (t - T_CUT_ASCENT) * f.fallSpd * 0.42;
-        f.mesh.position.set(f.base[0], fy, f.base[2]);
-        f.mesh.rotation.set(f.rot[0] + u * 0.22, f.rot[1] + u * 0.16, f.rot[2] - u * 0.15);
+      // 刘白脚下西南角块崩开往下掉 → 踩三块正在加速下坠的碎石连跳三步，跃回升起的庭院石台！
+      const c1 = evalSteppingChunk(this.steppingChunks[0], t);
+      const c2 = evalSteppingChunk(this.steppingChunks[1], t);
+      const c3 = evalSteppingChunk(this.steppingChunks[2], t);
+      const c1Kick = evalSteppingChunk(this.steppingChunks[0], 1.50);
+      const c2Land = evalSteppingChunk(this.steppingChunks[1], 1.84);
+      const c2Kick = evalSteppingChunk(this.steppingChunks[1], 1.92);
+      const c3Land = evalSteppingChunk(this.steppingChunks[2], 2.22);
+      const c3Kick = evalSteppingChunk(this.steppingChunks[2], 2.30);
+
+      if (t < 1.50) {
+        // 1.35..1.50s：踩在刚开始下坠的 SW 崩裂块 #1 上屈膝发力
+        this.lastHeroPos.set(c1.x, c1.y, c1.z);
+        heroPoseKind = 'leap';
+        heroLeapU = 0.05;
+      } else if (t < 1.84) {
+        // 1.50..1.84s：第一跃（腾空抛物线跃向正在下坠的块 #2）
+        const lu = (t - 1.50) / 0.34;
+        const arc = 4 * 1.35 * lu * (1 - lu);
+        this.lastHeroPos.set(lerp(c1Kick.x, c2Land.x, lu), lerp(c1Kick.y, c2Land.y, lu) + arc, lerp(c1Kick.z, c2Land.z, lu));
+        heroPoseKind = 'leap';
+        heroLeapU = 0.15 + 0.75 * lu;
+        heroAirborne = true;
+      } else if (t < 1.92) {
+        // 1.84..1.92s：短暂踏上下坠中的块 #2 借力蹬开（随块 #2 一起向下沉 0.08s 再蹬出）
+        this.lastHeroPos.set(c2.x, c2.y, c2.z);
+        heroPoseKind = 'leap';
+        heroLeapU = 0.02;
+      } else if (t < 2.22) {
+        // 1.92..2.22s：第二跃（腾空跃向正在下坠的块 #3）
+        const lu = (t - 1.92) / 0.30;
+        const arc = 4 * 1.45 * lu * (1 - lu);
+        this.lastHeroPos.set(lerp(c2Kick.x, c3Land.x, lu), lerp(c2Kick.y, c3Land.y, lu) + arc, lerp(c2Kick.z, c3Land.z, lu));
+        heroPoseKind = 'leap';
+        heroLeapU = 0.15 + 0.75 * lu;
+        heroAirborne = true;
+      } else if (t < 2.30) {
+        // 2.22..2.30s：短暂踏上下坠中的块 #3 借力最后蹬跃
+        this.lastHeroPos.set(c3.x, c3.y, c3.z);
+        heroPoseKind = 'leap';
+        heroLeapU = 0.02;
+      } else if (t < 2.64) {
+        // 2.30..2.64s：第三跃（高高跃过锯齿岩石崖沿，稳稳落回升起的庭院地砖上！）
+        const lu = (t - 2.30) / 0.34;
+        const arc = 4 * 1.75 * lu * (1 - lu);
+        this.lastHeroPos.set(lerp(c3Kick.x, -3.2, lu), lerp(c3Kick.y, 0.0, lu) + arc, lerp(c3Kick.z, 1.0, lu));
+        heroPoseKind = 'leap';
+        heroLeapU = 0.18 + 0.78 * lu;
+        heroAirborne = true;
+      } else {
+        // 2.64..3.00s：落地缓冲收步至二阶段站位，藏锋与石雷隔空对峙
+        const su = smooth((t - 2.64) / 0.28);
+        this.lastHeroPos.set(lerp(-3.2, hxEnd, su), 0, lerp(1.0, hzEnd, su));
+        heroPoseKind = 'poise';
       }
 
       if (!this.firedCloudBolt && t >= T_CLOUD_PUNCH) {
         this.firedCloudBolt = true;
-        // 雷闪克制在浅灰，绝不把体积云照成大白片
-        this.volClouds.flashAt(-6.0, heroY + 12.0, -24.0, 0.75, 30.0, 0.28);
+        this.volClouds.flashAt(-6.0, 12.0, -24.0, 0.75, 30.0, 0.28);
         cue('spThunderFar', 0.75, 0);
       }
-      if (!this.firedCloudBolt2 && t >= 2.42) {
+      if (!this.firedCloudBolt2 && t >= 2.48) {
         this.firedCloudBolt2 = true;
-        this.volClouds.flashAt(8.0, heroY + 10.0, -22.0, 0.72, 28.0, 0.28);
+        this.volClouds.flashAt(8.0, 10.0, -22.0, 0.72, 28.0, 0.28);
         cue('spThunderMid', 0.65, 1);
       }
 
-      // 镜头 2 冷灰细雨丝（对齐 定调_破庙_2_升.jpg）
+      // 镜头 2 冷灰暴雨丝（对齐 定调_破庙_2_升.jpg，随石台位于 y=0 附近）
       this.shiftBoltHalo.reset();
       this.shiftBoltCore.reset();
       this.shiftRainBatch.reset();
       for (const rd of this.shiftRainDrops) {
         rd.ry -= rd.spd * dt;
         rd.rx -= 0.34 * rd.spd * dt;
-        if (rd.ry < -6) {
-          rd.ry += 18;
+        if (rd.ry < -10) {
+          rd.ry += 22;
           rd.rx = ((rd.rx + 17) % 34 + 34) % 34 - 17;
         }
-        const wx = rd.rx;
-        const wy = heroY + rd.ry + 2.0;
+        const wx = rd.rx - 2.0;
+        const wy = rd.ry + 3.0;
         const wz = rd.rz + 3.0;
         this.shiftRainBatch.pushSeg(
           wx, wy, wz,
@@ -737,23 +1039,23 @@ export class TempleT2Runner {
 
       this.syncRiseVisuals({
         shiftT: t,
-        riseDist: Math.max(riseDist, 140),
-        heroY,
-        midYOverride: -180,
+        riseDist,
+        heroY: 0,
+        midYOverride: -riseDist,
         brakeOvershootY: 0,
         hallSplit: true,
         perimeterTrace: false,
         fractureRimOn: false,
         stokeCrater: false,
-        punchAmt: 0.08,
+        punchAmt: lerp(0.06, 0.16, Math.sin(u * Math.PI)),
         breakout: 0.0,
-        skyMood: lerp(0.55, 0.78, u),
+        skyMood: lerp(0.55, 1.55, u),
         stars: 0,
-        fireGlow: 0.0,
+        fireGlow: Math.max(0, 0.10 * (1 - u * 1.4)),
         duskRim: 0.0,
-        cloudMode: 'p1',
-        cloudY: heroY + lerp(11.0, 5.0, u),
-        cloudOpacity: 0.56,
+        cloudMode: u < 0.72 ? 'p1' : 'p2',
+        cloudY: lerp(14.0, -6.2, smooth(u)),
+        cloudOpacity: lerp(0.48, 0.92, u),
         rushAmt: 0,
         stormRim: 0.18,
         groundReflectAmt: 0,
@@ -761,10 +1063,11 @@ export class TempleT2Runner {
         holdGlow: 0,
         dt,
       });
-      this.setMoodState('cloud');
+      this.setMoodState(u < 0.72 ? 'cloud' : 'p2');
     } else {
-      // ── 云上崖顶落位 + 平滑抬回俯视战斗镜头 (3.00..3.60s) ──
+      // ── 镜头 3 · 云上交还 + 平滑抬回俯视战斗镜头 (3.00..3.60s，同一块院子零换景！) ──
       this.clearShiftFx();
+      this.stepGravityChunks(t, false);
       if (!this.clifftopLockedInShift) {
         this.clifftopLockedInShift = true;
         this.lockPermanentPhase2Arena();
@@ -773,7 +1076,7 @@ export class TempleT2Runner {
       this.lastBossPos.set(bxEnd, 0, bzEnd);
     }
 
-    // 同步角色纯 FK 站姿（零 IK、接缝误差 0 cm、刀在鞘里）
+    // 同步角色纯 FK 站姿/连跳姿（零 IK、接缝误差 0 cm、刀在鞘里）
     const ha = this.host.heroActor();
     const ba = this.host.bossActor();
     const faceYaw = Math.atan2(this.lastBossPos.x - this.lastHeroPos.x, this.lastBossPos.z - this.lastHeroPos.z);
@@ -791,15 +1094,19 @@ export class TempleT2Runner {
       ha.yaw = t < T_CUT_ASCENT ? Math.PI + 0.18 : faceYaw;
       ha.root.rotation.y = ha.yaw;
       this.resetArmBonePositions(ha);
-      sampleCineTrack(ha, HERO_POISE_TRACK, clamp01(t / T2_SHIFT_DUR), this.heroWork);
+      if (heroPoseKind === 'leap') {
+        sampleCineTrack(ha, HERO_LEAP_POSE, clamp01(heroLeapU), this.heroWork);
+      } else {
+        sampleCineTrack(ha, HERO_POISE_TRACK, clamp01(t / T2_SHIFT_DUR), this.heroWork);
+      }
       this.heroWork.yaw = ha.yaw;
-      applyBreathOverlay(this.heroWork, t, { amp: 0.75, sway: 0.08 });
+      applyBreathOverlay(this.heroWork, t, { amp: heroAirborne ? 0.25 : 0.75, sway: heroAirborne ? 0.02 : 0.08 });
       const exitWeight = t < T_CLIFF_ARRIVE ? 1.0 : 1.0 - smooth((t - T_CLIFF_ARRIVE) / (T2_SHIFT_DUR - T_CLIFF_ARRIVE));
-      this.heroCtrl.apply(ha, 'shift_poise', this.heroWork, t, {
+      this.heroCtrl.apply(ha, heroPoseKind === 'leap' ? 'shift_leap' : 'shift_poise', this.heroWork, t, {
         blendDur: 0.05,
         exitWeight,
         instant: this.frozenShiftT !== null,
-        clothEnv: { wind: V3(1.6, -2.8, 2.8), updraft: t >= T_CUT_ASCENT && t < T_CLIFF_ARRIVE ? 3.2 : 0.8, airborne: false, gustAmp: 2.0 },
+        clothEnv: { wind: V3(1.8, -3.2, 2.8), updraft: t >= T_CUT_ASCENT && t < T_CLIFF_ARRIVE ? 3.6 : 0.8, airborne: heroAirborne, gustAmp: 2.2 },
       });
       // 刀一直在鞘里
       this.ensureHeroScabbard(ha);
@@ -1065,6 +1372,11 @@ export class TempleT2Runner {
       (ba.bones.chest ?? ba.body).getWorldPosition(bc);
       heroBossTorsoDist = +hc.distanceTo(bc).toFixed(3);
     }
+    const activeFalling = [
+      ...this.steppingChunks.filter(c => c.mesh.visible).map(c => ({ y: +c.lastY.toFixed(2), vy: +c.lastVy.toFixed(2) })),
+      ...this.gravityDebris.filter(c => c.mesh.visible).map(c => ({ y: +c.lastY.toFixed(2), vy: +c.lastVy.toFixed(2) })),
+    ];
+    const stationaryFloatingNow = activeFalling.filter(c => Math.abs(c.vy) < 0.5).length;
     return {
       shiftActive: this.active,
       shifted: this.shifted,
@@ -1073,12 +1385,15 @@ export class TempleT2Runner {
       shiftDur: T2_SHIFT_DUR,
       platformY: +evalAltarRiseDist(this.shiftT).toFixed(2),
       activeZone: this.shiftT < T_CUT_ASCENT ? 1 : this.shiftT < T_CLIFF_ARRIVE ? 2 : 4,
-      branch: 'v3_watch_only',
+      branch: 'v3_physics_pillar',
       heroPos: [+this.lastHeroPos.x.toFixed(3), +this.lastHeroPos.y.toFixed(3), +this.lastHeroPos.z.toFixed(3)],
       bossPos: [+this.lastBossPos.x.toFixed(3), +this.lastBossPos.y.toFixed(3), +this.lastBossPos.z.toFixed(3)],
       heroBossTorsoDist,
       heroMaxSeamCm,
       bossMaxSeamCm,
+      stationaryFloatingNow,
+      maxStationaryFloatObserved: this.maxStationaryFloatObserved,
+      activeFallingCount: activeFalling.length,
       qtePrompts: [] as Array<{ id: string; at: number }>,
     };
   }
@@ -1108,9 +1423,8 @@ export class TempleT2Runner {
         else m?.dispose();
       }
     });
-    this.ambientFrags = [];
-    this.heroSlab = null;
-    this.shileiSpire = null;
+    this.steppingChunks = [];
+    this.gravityDebris = [];
     for (const s of this.p2ArenaSolids) s.on = false;
     this.volClouds.worldOffset.set(0, 0, 0);
   }
