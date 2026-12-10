@@ -6,14 +6,16 @@ import { VoxWorld } from '../look/voxkit';
 import { HC } from '../asm/hanmo/hj_temple_kit';
 import { registerPostDofLayer, unregisterPostDofLayer } from '../look/cineLens';
 import { setActorCelOverride } from '../look/actorFace';
+import { setStormRim } from '../look/toon';
+import { GRADE } from '../look/post';
 import { effectLimit } from '../look/quality';
-import { LightningRibbonBatch, type LightningSystem } from './elementFx';
+import { LightningRibbonBatch, buildJaggedBoltSegs, type LightningSystem } from './elementFx';
 import { buildSplittableBronzeBell } from './templeV3Props';
 import { fxRing, fxSparks, fxSmoke } from '../fx/fx';
 import { cue } from '../../audio/cues';
 import { shake } from '../engine/clock';
 import { TUNE } from './tune';
-import { Action } from '../actors/rig';
+import { Action, resetPose, rot, mov } from '../actors/rig';
 import { Tele } from './tele';
 import { dropTeles, type Foe } from './enemy';
 
@@ -101,6 +103,41 @@ function makeRng(seed: number) {
   };
 }
 
+/** 平台安全的径向冷白电光辉光纹理（纯 DataTexture，零 DOM 依赖，WebGL1/微信通用）。 */
+function makeRadialGlowDataTex(size = 64): THREE.DataTexture {
+  const data = new Uint8Array(size * size * 4);
+  const half = (size - 1) * 0.5;
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const dx = (x - half) / half;
+      const dy = (y - half) / half;
+      const r = Math.hypot(dx, dy);
+      let a = 0;
+      let cr = 255, cg = 255, cb = 255;
+      if (r < 1.0) {
+        const core = Math.exp(-r * r * 11.5);
+        const mid = Math.exp(-r * r * 3.4) * 0.72;
+        const rim = Math.pow(Math.max(0, 1.0 - r), 2.2) * 0.28;
+        a = Math.min(1, core + mid + rim);
+        const cool = Math.min(1, r * 1.35);
+        cr = Math.round(255 - 92 * cool);
+        cg = Math.round(255 - 48 * cool);
+        cb = 255;
+      }
+      const idx = (y * size + x) * 4;
+      data[idx] = cr;
+      data[idx + 1] = cg;
+      data[idx + 2] = cb;
+      data[idx + 3] = Math.round(a * 255);
+    }
+  }
+  const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 /**
  * 庭院铜钟模型（带钟架与悬吊大铜钟；第 6 节升级为汉式小瓦顶钟亭）。
  * 保持横平竖直体素大块，无斜线阶梯、无随机碎点。
@@ -180,6 +217,40 @@ export class TemplePlayController {
   private bellLight: THREE.PointLight;
   private combatActorLight: THREE.PointLight;
   private lightningFlashLight: THREE.PointLight;
+  private climaxDirLight: THREE.DirectionalLight;
+
+  // 28b: 三阶段接雷高潮专属粗雷 + 轮廓冷白辉光 + 身上爬行电弧（全挂 POST_DOF_EMISSIVES，不被天空吃掉、无 0.085 细线封顶）
+  private climaxHalo: LightningRibbonBatch;
+  private climaxCore: LightningRibbonBatch;
+  private climaxGlowTex: THREE.DataTexture;
+  private climaxTipGlow: THREE.Sprite;
+  private climaxBodyCorona: THREE.Sprite;
+  private climaxFx: {
+    active: boolean;
+    age: number;
+    boltDur: number;
+    crawlDur: number;
+    boss: Foe | null;
+    seed: number;
+    rumble1Done: boolean;
+    rumble2Done: boolean;
+    savedExp: number | null;
+    suppressIaiFlashT: number;
+    flashEnv: number;
+  } = {
+    active: false,
+    age: 0,
+    boltDur: 0.38,
+    crawlDur: 1.45,
+    boss: null,
+    seed: 28401,
+    rumble1Done: false,
+    rumble2Done: false,
+    savedExp: null,
+    suppressIaiFlashT: 0,
+    flashEnv: 0,
+  };
+  private kneelTotalDur = 2.0;
 
   // 声纹圈（用于铜钟被劈与三阶段戟杆顿地）
   private ringHalo: LightningRibbonBatch;
@@ -242,10 +313,60 @@ export class TemplePlayController {
     this.combatActorLight.position.set(0, 5.2, 1.0);
     this.group.add(this.combatActorLight);
 
-    // 3) 雷劈瞬时照亮全场的冷白电光
-    this.lightningFlashLight = new THREE.PointLight(0xc8e0ff, 0, 48, 1.15);
+    // 3) 雷劈瞬时照亮全场的冷白电光（点光 + 专属高潮方向补光，实打实打亮地面、阙柱、人物与雨丝，绝不用白屏）
+    this.lightningFlashLight = new THREE.PointLight(0xd4e8ff, 0, 76, 0.72);
     this.lightningFlashLight.position.set(0, 9.0, -2.0);
     this.group.add(this.lightningFlashLight);
+
+    this.climaxDirLight = new THREE.DirectionalLight(0xd8ecff, 0);
+    this.climaxDirLight.position.set(5, 22, 14);
+    this.climaxDirLight.castShadow = false;
+    this.group.add(this.climaxDirLight);
+
+    // 3b) 28b: 三阶段接雷高潮专属粗雷 + 轮廓冷白辉光精灵（POST_DOF_EMISSIVES）
+    this.climaxHalo = new LightningRibbonBatch(480, {
+      name: 'templeClimaxBoltHalo',
+      additive: true,
+      useGlowTex: true,
+      opacity: 0.88,
+      renderOrder: 22,
+    });
+    this.climaxCore = new LightningRibbonBatch(480, {
+      name: 'templeClimaxBoltCore',
+      additive: true,
+      useGlowTex: false,
+      opacity: 1.0,
+      renderOrder: 23,
+    });
+    this.climaxHalo.mesh.userData.cineHdrBoost = [1.30, 1.48, 2.20];
+    this.climaxCore.mesh.userData.cineHdrBoost = [2.10, 2.30, 2.95];
+    registerPostDofLayer(this.climaxHalo.mesh);
+    registerPostDofLayer(this.climaxCore.mesh);
+    this.group.add(this.climaxHalo.mesh, this.climaxCore.mesh);
+
+    this.climaxGlowTex = makeRadialGlowDataTex(64);
+    const makeGlowSprite = (name: string, order: number, col: number) => {
+      const mat = new THREE.SpriteMaterial({
+        map: this.climaxGlowTex,
+        color: col,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthTest: true,
+        depthWrite: false,
+        toneMapped: false,
+      });
+      const sp = new THREE.Sprite(mat);
+      sp.name = name;
+      sp.visible = false;
+      sp.renderOrder = order;
+      sp.frustumCulled = false;
+      registerPostDofLayer(sp);
+      return sp;
+    };
+    this.climaxBodyCorona = makeGlowSprite('templeClimaxBodyCorona', 21, 0xd8ecff);
+    this.climaxTipGlow = makeGlowSprite('templeClimaxTipGlow', 24, 0xf4faff);
+    this.group.add(this.climaxBodyCorona, this.climaxTipGlow);
 
     // 4) 声纹扩散圈（POST_DOF_EMISSIVES）
     this.ringHalo = new LightningRibbonBatch(640, {
@@ -595,6 +716,118 @@ export class TemplePlayController {
     return this.skyCall.t >= t3 + TUNE.templeSkyWinStart && this.skyCall.t <= t3 + TUNE.templeSkyWinEnd;
   }
 
+  /** 是否正处于「天公降雷」全过程（从顿第一下到接雷窗口结束，期间藏锋免气且不扣气）。 */
+  isSkyCallActive(): boolean {
+    return this.skyCall.active;
+  }
+
+  /** 是否刚接住三阶段天雷（用于屏蔽普通居合的闪白屏与顿帧，保证纯实战零停顿高潮）。 */
+  isCatchClimaxActive(): boolean {
+    return this.climaxFx.suppressIaiFlashT > 0;
+  }
+
+  /** 是否正处于三阶段接雷高潮电光或单膝跪地期。 */
+  isBossKneeling(): boolean {
+    return this.kneelT > 0;
+  }
+
+  /** 实时读取石雷高举铜头戟与躯干锚点（优先取 weapon 骨骼世界坐标）。 */
+  private getBossHalberdAnchors(boss: Foe) {
+    boss.a.root.updateMatrixWorld(true);
+    const wb = boss.a.bones.weapon;
+    const s = boss.a.cx;
+    const bx = boss.pos.x, bz = boss.pos.z;
+    const tip = wb ? wb.localToWorld(V3(-0.5 * s, 0, 60 * s)) : V3(bx, 3.6, bz);
+    const socket = wb ? wb.localToWorld(V3(-0.5 * s, 0, 40 * s)) : V3(bx, 2.9, bz);
+    const hand = wb ? wb.localToWorld(V3(-0.5 * s, 0, 4 * s)) : V3(bx, 1.9, bz);
+    const chest = boss.a.bones.chest
+      ? boss.a.bones.chest.getWorldPosition(V3(0, 0, 0))
+      : V3(bx, 1.35, bz);
+    const head = boss.a.bones.head
+      ? boss.a.bones.head.getWorldPosition(V3(0, 0, 0))
+      : V3(bx, 1.95, bz);
+    const feet = V3(bx, 0.10, bz);
+    return { tip, socket, hand, chest, head, feet };
+  }
+
+  /** 28b: 强制把石雷摆到「高举铜头戟受雷」或「单膝跪地、戟杆拄地、低头」纯 FK 姿态（在 f.a.update(dt) 之后调用，绝不被 hurt 覆盖）。 */
+  applyBossPostUpdate(boss: Foe, _dt: number) {
+    if (boss.st === 'dead' || this.kneelT <= 0) return;
+    const b = boss.a.bones;
+    resetPose(b);
+    boss.a.root.position.set(boss.pos.x, boss.pos.y, boss.pos.z);
+    boss.a.root.rotation.set(0, boss.yaw, 0);
+    boss.a.body.position.set(0, 0, 0);
+    boss.a.body.rotation.set(0, 0, 0);
+    boss.a.body.scale.set(1, 1, 1);
+    if (b.weapon) b.weapon.visible = true;
+
+    const elapsed = Math.max(0, this.kneelTotalDur - this.kneelT);
+    const smooth = (x: number) => {
+      const c = Math.max(0, Math.min(1, x));
+      return c * c * (3 - 2 * c);
+    };
+
+    // 0.00..0.15s: 巨雷灌顶瞬间的僵直触电姿（右手高举铜头戟直指天穹，让粗雷正正劈上戟尖！）
+    const shockEnd = 0.15;
+    const kneelInEnd = 0.36;
+    const standStart = Math.max(kneelInEnd + 0.2, this.kneelTotalDur - 0.28);
+
+    if (elapsed < shockEnd) {
+      const vib = Math.sin(elapsed * 85) * 0.04;
+      rot(b.hips, -0.05, 0.06, vib * 0.5);
+      rot(b.spine, -0.14, 0.04, vib);
+      rot(b.chest, -0.10, 0.02, -vib);
+      rot(b.neck, -0.12, 0, 0);
+      rot(b.head, -0.22, vib * 1.4, 0);
+      rot(b.legL, -0.20, 0, 0.14);
+      rot(b.shinL, 0.24, 0, 0);
+      rot(b.legR, 0.16, 0, -0.14);
+      rot(b.shinR, 0.20, 0, 0);
+      rot(b.armR, -2.62, 0.04, -0.08);
+      rot(b.foreR, -0.14, 0, 0);
+      if (b.weapon) rot(b.weapon, 1.24, 0, 0.04);
+      rot(b.armL, -0.58, 0.16, 0.48);
+      rot(b.foreL, -0.44, 0, 0);
+      boss.a.root.updateMatrixWorld(true);
+      return;
+    }
+
+    // 0.15..0.36s 倒下跪地 -> 0.36..1.72s 稳稳单膝跪地（戟杆拄地、低头喘息） -> 1.72..2.00s 撑戟站起
+    const sDown = smooth((elapsed - shockEnd) / (kneelInEnd - shockEnd));
+    const sUp = elapsed > standStart ? 1 - smooth((elapsed - standStart) / Math.max(0.05, this.kneelTotalDur - standStart)) : 1;
+    const s = Math.min(sDown, sUp);
+    const br = Math.sin(elapsed * 3.8);
+
+    // 1) 单膝跪地腿部（左膝着地、右脚踏前支撑，参照 prologue.ts 石雷跪姿，纯 FK 零穿模）
+    mov(b.hips, 0, (-0.36 + 0.010 * br) * s, 0.03 * s);
+    rot(b.legL, 0.22 * s, 0, 0.06 * s);
+    rot(b.shinL, 1.50 * s, 0, 0);
+    rot(b.footL, 0.44 * s, 0, 0);
+    rot(b.legR, -1.16 * s, 0, -0.08 * s);
+    rot(b.shinR, 1.38 * s, 0, 0);
+    rot(b.footR, -0.22 * s, 0, 0);
+
+    // 2) 俯身低头（明显塌肩低头，绝非只是受击抖一下）
+    const shockMix = 1 - sDown;
+    rot(b.spine, (0.34 + 0.035 * br) * s - 0.14 * shockMix, -0.06 * s, 0);
+    rot(b.chest, (0.20 - 0.025 * br) * s - 0.10 * shockMix, 0.04 * s, 0);
+    rot(b.neck, 0.18 * s - 0.12 * shockMix, 0, 0);
+    rot(b.head, (0.42 + 0.045 * br) * s - 0.22 * shockMix, 0.06 * Math.sin(elapsed * 1.4) * s, 0);
+
+    // 3) 右手持戟杆竖直拄地支撑身体（手腕+戟杆累计 X 旋角约 -1.48 rad，微向外倾便于俯视清晰辨认戟杆拄地！）
+    rot(b.armR, -0.74 * s - 2.62 * shockMix, 0.16 * s, -0.24 * s);
+    rot(b.foreR, -0.28 * s - 0.14 * shockMix, 0, 0);
+    if (b.weapon) {
+      rot(b.weapon, -1.04 * s + 1.24 * shockMix, 0, -0.14 * s);
+    }
+
+    // 4) 左手撑向身侧/膝旁
+    rot(b.armL, -0.48 * s - 0.58 * shockMix, -0.18 * s, 0.22 * s + 0.48 * shockMix);
+    rot(b.foreL, -0.44 * s - 0.44 * shockMix, 0, 0);
+    boss.a.root.updateMatrixWorld(true);
+  }
+
   /** 主角藏锋松手（破势）尝试接住「天公降雷」：窗口内且距离石雷 <= 7m -> 天雷劈到石雷铜头戟上（零停顿零闪白零提示）。 */
   tryCatchSkyCall(heroPos: THREE.Vector3): THREE.Vector3 | null {
     if (!this.isSkyCallInWindow()) return null;
@@ -607,45 +840,62 @@ export class TemplePlayController {
     this.cancelSkyCall();
     this.skyCallCd = TUNE.templeSkyCallCd;
 
-    // 整场最亮、最粗的一道雷：从天顶直劈石雷高举的铜头戟，顺戟杆灌满全身（照 定调_破庙_D_引雷.jpg，绝不闪白停顿）
+    this.kneelTotalDur = TUNE.templeSkyKneelDur;
+    this.kneelT = TUNE.templeSkyKneelDur;
+    // 立刻将石雷摆到高举铜头戟受雷姿，拿到精确的世界戟尖坐标
+    this.applyBossPostUpdate(boss, 0.001);
+    const anc = this.getBossHalberdAnchors(boss);
     const bx = boss.pos.x, bz = boss.pos.z;
-    const halberdTip = V3(bx, 3.28, bz);
-    const skyTop = V3(bx + (Math.random() - 0.5) * 1.4, 30.0, bz - 0.8);
+
+    // 1) 启动 28b 专属高潮粗雷 + 全场真实电光照亮 + 轮廓冷白辉光 + 爬行电弧（0.38s 粗雷 3 次回闪 + 1.45s 残留电弧）
+    if (this.climaxFx.savedExp == null) this.climaxFx.savedExp = GRADE.exposure;
+    this.climaxFx.active = true;
+    this.climaxFx.age = 0;
+    this.climaxFx.boss = boss;
+    this.climaxFx.seed = (this.climaxFx.seed + 7919) >>> 0;
+    this.climaxFx.rumble1Done = false;
+    this.climaxFx.rumble2Done = false;
+    this.climaxFx.suppressIaiFlashT = 0.55;
+    this.climaxFx.flashEnv = 1.0;
+
+    // 2) 补一套地面电弧与火星爆发（不用 screenFlash 避免白屏，音效由下面最重落雷+长闷雷直接驱动）
     this.lightning.strike({
-      from: skyTop,
-      to: halberdTip,
-      groundArcFrom: V3(bx, 0.14, bz),
+      from: V3(anc.tip.x - 1.1, anc.tip.y + 19.0, anc.tip.z - 6.0),
+      to: anc.tip.clone(),
+      groundArcFrom: V3(bx, 0.12, bz),
       thickness: 0.36,
-      branches: 5,
+      branches: 4,
       restrikes: 3,
       screenFlash: false,
-      sound: true,
-      soundVol: 1.0,
-      shakeAmt: 0.45,
+      sound: false,
+      shakeAmt: 0.52,
       groundArcs: true,
-      groundArcCount: 5,
-      groundArcReach: 4.8,
+      groundArcCount: 6,
+      groundArcReach: 5.2,
       conduct: false,
-      lightIntensity: 36.0,
+      lightIntensity: 48.0,
     });
-    this.lightning.arcBetween(halberdTip, V3(bx, 0.16, bz), { thick: 0.15, life: 0.48 });
-    this.lightning.arcBetween(V3(bx - 0.45, 2.5, bz), V3(bx + 0.5, 0.5, bz), { thick: 0.08, life: 0.34 });
-    fxSparks(halberdTip, 0xffffff, 38, 9.2, { life: 0.56 });
-    fxSparks(V3(bx, 1.35, bz), 0xcce6ff, 26, 7.6, { life: 0.48 });
-    fxRing(V3(bx, 0.14, bz), 0xe6f4ff, 4.2, { life: 0.55, width: 0.32, fill: 0.10 } as never);
-    this.emitSoundRing(bx, 0.28, bz, { r0: 1.2, r1: 10.5, life: 0.78, width: 0.046, col: 0xffffff, haloCol: 0x86b4ff, intensity: 1.55 });
-    this.cb.onVolCloudFlash?.(bx, 18.0, bz - 4.0, 3.4, 52.0, 0.48);
-    this.pulseAreaFlash(bx, 4.8, bz, 34.0);
+    fxSparks(anc.tip, 0xffffff, 48, 10.5, { life: 0.62 });
+    fxSparks(anc.chest, 0xd8f0ff, 34, 8.2, { life: 0.54 });
+    fxRing(V3(bx, 0.14, bz), 0xeaf6ff, 4.8, { life: 0.58, width: 0.36, fill: 0.12 } as never);
+    this.emitSoundRing(bx, 0.28, bz, { r0: 1.2, r1: 11.2, life: 0.82, width: 0.052, col: 0xffffff, haloCol: 0x8cbaff, intensity: 1.68 });
+    // 云闪保持克制浅灰（绝不把云照成大白片），亮度主角是下面的全场真实光照与粗雷！
+    this.cb.onVolCloudFlash?.(bx, 18.0, bz - 4.0, 1.35, 36.0, 0.38);
+    this.pulseAreaFlash(bx, 7.2, bz + 1.5, 64.0);
 
-    cue('parry', 1.0);
-    cue('guardBreak', 1.0);
-    cue('thunder', 1.0);
-    shake(0.45 * TUNE.shake);
+    // 3) 整场最重一档落雷 + 即将滚过去的长闷雷（spThunderNear 顶档近雷 + spArcZap + boom，0.28s 接 spThunderFar 长闷雷）
+    cue('spThunderNear', 1.0, 0);
+    cue('spArcZap', 1.0, 0);
+    cue('boom', 1.0);
+    cue('guardBreak', 0.95);
+    cue('parry', 0.90);
+    shake(0.54 * TUNE.shake);
 
-    this.recordExternalBolt([warnX, warnZ], [bx, 3.28, bz], 'boss_halberd', true);
-    this.kneelT = TUNE.templeSkyKneelDur;
+    this.recordExternalBolt([warnX, warnZ], [+anc.tip.x.toFixed(2), +anc.tip.y.toFixed(2), +anc.tip.z.toFixed(2)], 'boss_halberd', true);
     const dmg = Math.round(boss.maxHp * TUNE.templeSkyCatchPct);
     this.cb.onSkyCallCatch?.(boss, dmg, TUNE.templeSkyKneelDur);
+    // 立刻刷新一帧粗雷几何，确保触发当帧截图就可见最亮高潮！
+    this.updateClimaxFx(0.001);
     return boss.pos.clone();
   }
 
@@ -659,23 +909,21 @@ export class TemplePlayController {
       return false;
     }
 
-    // 1) 接雷反劈后的 2 秒单膝跪地破防硬直（可被普通平砍/藏锋正常输出）
+    // 1) 接雷反劈后的 2 秒单膝跪地破防硬直（可被普通平砍/藏锋正常输出；真正单膝跪地姿态由 applyBossPostUpdate 驱动）
     if (this.kneelT > 0) {
       this.kneelT = Math.max(0, this.kneelT - dt);
-      boss.vel.multiplyScalar(Math.exp(-dt * 10));
+      boss.vel.multiplyScalar(Math.exp(-dt * 12));
       boss.brokenT = Math.max(boss.brokenT, this.kneelT);
       boss.st = 'stagger';
       boss.t = 0;
       boss.dur = Math.max(0.1, this.kneelT);
-      const k = Math.min(1, this.kneelT / 0.22);
-      boss.a.body.position.y = -0.34 * k;
-      boss.a.body.rotation.x = 0.26 * k;
-      if (Math.random() < dt * 16) {
-        fxSparks(V3(boss.pos.x + (Math.random() - 0.5) * 0.9, 1.0 + Math.random() * 0.8, boss.pos.z), 0xc8e4ff, 3, 3.4, { life: 0.22 });
+      if (Math.random() < dt * 18) {
+        fxSparks(V3(boss.pos.x + (Math.random() - 0.5) * 0.9, 0.9 + Math.random() * 0.9, boss.pos.z), 0xc8e4ff, 3, 3.6, { life: 0.22 });
       }
       if (this.kneelT <= 0) {
-        boss.a.body.position.y = 0;
-        boss.a.body.rotation.x = 0;
+        resetPose(boss.a.bones);
+        boss.a.body.position.set(0, 0, 0);
+        boss.a.body.rotation.set(0, 0, 0);
         boss.st = 'move';
         boss.cd = 0.55;
       }
@@ -882,7 +1130,183 @@ export class TemplePlayController {
     this.queAutoTimer = this.rollQueAutoTimer();
     this.cancelSkyCall();
     this.kneelT = 0;
+    this.clearClimaxFx();
     this.skyCallCd = 4.5;
+  }
+
+  private clearClimaxFx() {
+    if (this.climaxFx.savedExp != null) {
+      GRADE.exposure = this.climaxFx.savedExp;
+      this.climaxFx.savedExp = null;
+    }
+    this.climaxFx.active = false;
+    this.climaxFx.age = 0;
+    this.climaxFx.boss = null;
+    this.climaxFx.flashEnv = 0;
+    this.climaxFx.suppressIaiFlashT = 0;
+    this.climaxDirLight.intensity = 0;
+    this.climaxTipGlow.visible = false;
+    this.climaxBodyCorona.visible = false;
+    this.climaxHalo.reset();
+    this.climaxHalo.commit();
+    this.climaxCore.reset();
+    this.climaxCore.commit();
+    setStormRim(0, 0x8cc8ff);
+  }
+
+  /** 28b: 逐帧更新三阶段接雷高潮（0.38s 超粗主雷+3次回闪+全场真实照明+冷白轮廓光，后续 1.45s 身上细电弧爬行+长闷雷）。 */
+  private updateClimaxFx(dt: number) {
+    const fx = this.climaxFx;
+    if (fx.suppressIaiFlashT > 0) fx.suppressIaiFlashT = Math.max(0, fx.suppressIaiFlashT - dt);
+    if (!fx.active) return;
+
+    fx.age += dt;
+    const t = fx.age;
+    // 长闷雷延迟滚过去
+    if (!fx.rumble1Done && t >= 0.26) {
+      fx.rumble1Done = true;
+      cue('spThunderFar', 1.0, 0);
+    }
+    if (!fx.rumble2Done && t >= 0.68) {
+      fx.rumble2Done = true;
+      cue('spThunderMid', 0.68, 1);
+    }
+
+    if (t >= fx.crawlDur || !fx.boss || fx.boss.st === 'dead') {
+      this.clearClimaxFx();
+      return;
+    }
+
+    const boss = fx.boss;
+    const anc = this.getBossHalberdAnchors(boss);
+    this.climaxHalo.reset();
+    this.climaxCore.reset();
+
+    // 1) 主粗雷 + 3 次回闪（0.00..0.38s，每帧稳定可见、粗度 > 正常雷 2.5 倍！）
+    let env = 0;
+    let strikeIdx = 0;
+    if (t < fx.boltDur) {
+      if (t < 0.09) { env = 1.0; strikeIdx = 0; }
+      else if (t < 0.13) { env = 0.48; strikeIdx = 0; }
+      else if (t < 0.21) { env = 0.92; strikeIdx = 1; }
+      else if (t < 0.25) { env = 0.40; strikeIdx = 1; }
+      else if (t < 0.32) { env = 0.78; strikeIdx = 2; }
+      else { env = 0.56 * Math.max(0, 1 - (t - 0.32) / (fx.boltDur - 0.32)); strikeIdx = 3; }
+    }
+    fx.flashEnv = env;
+
+    // 2) 全场真实电光照亮（0.00..0.36s：方向光 + 强点光 + 克制曝光提亮 + 轮廓电光，亮而不发白、粗雷更锐利！）
+    if (env > 0.01) {
+      this.climaxDirLight.intensity = 2.45 * env;
+      this.lightningFlashLight.position.set(boss.pos.x, 8.2, boss.pos.z + 2.2);
+      this.lightningFlashLight.intensity = Math.max(this.lightningFlashLight.intensity, 46.0 * env);
+      this.flashDecay = Math.max(this.flashDecay, env);
+      if (fx.savedExp != null) {
+        GRADE.exposure = fx.savedExp * (1.0 + 0.36 * env);
+      }
+      setStormRim(0.95 * env, 0xd8f0ff);
+      boss.a.tint(0xf0f8ff, Math.min(1, env * 0.95));
+    } else {
+      this.climaxDirLight.intensity = 0;
+      if (fx.savedExp != null) {
+        GRADE.exposure = fx.savedExp;
+        fx.savedExp = null;
+      }
+      const rem = Math.max(0, 1 - (t - fx.boltDur) / 0.35);
+      setStormRim(rem * 0.35, 0x9ecaff);
+    }
+
+    const tierScale = (tier: number) =>
+      tier === 0 ? 1.15 : tier === 1 ? 0.85 : tier === 2 ? 0.62 : tier === 3 ? 0.38 : 0.22;
+
+    if (env > 0.02) {
+      const seed = fx.seed + strikeIdx * 131;
+      // 顶部直贯画面上沿 -> 铜头戟尖（超粗主雷，略带斜角使折线轮廓极其锐利，比平常雷粗两倍以上！）
+      const skyTop = V3(anc.tip.x - 2.4 + (strikeIdx % 2 ? 0.65 : -0.45), anc.tip.y + 19.5, anc.tip.z - 6.8);
+      const midPt = V3(anc.tip.x - 0.75 + (strikeIdx % 2 ? 0.3 : -0.2), anc.tip.y + 7.2, anc.tip.z - 2.1);
+      const mainSegs = [
+        ...buildJaggedBoltSegs(skyTop, midPt, seed, 3),
+        ...buildJaggedBoltSegs(midPt, anc.tip, seed + 53, 5),
+      ];
+      const wMul = 0.74 + 0.26 * env;
+      for (const s of mainSegs) {
+        const tw = tierScale(s.tier);
+        const cw = 0.20 * tw * wMul;
+        const hw = cw * 3.7;
+        this.climaxHalo.pushSeg(s.ax, s.ay, s.az, s.bx, s.by, s.bz, hw, hw * 0.88, 0x6caaff, 0.88 * env);
+        this.climaxCore.pushSeg(s.ax, s.ay, s.az, s.bx, s.by, s.bz, cw, cw * 0.88, 0xffffff, 2.35 * env);
+      }
+
+      // 辅助分叉雷从上方斜劈入戟尖（对齐 定调_破庙_D_引雷.json）
+      const forkTop = V3(anc.tip.x + 2.9, anc.tip.y + 17.0, anc.tip.z - 5.6);
+      const forkSegs = buildJaggedBoltSegs(forkTop, anc.tip, seed + 271, 2);
+      for (const s of forkSegs) {
+        const cw = 0.10 * tierScale(s.tier) * wMul;
+        this.climaxHalo.pushSeg(s.ax, s.ay, s.az, s.bx, s.by, s.bz, cw * 3.6, cw * 3.2, 0x6aa6ff, 0.74 * env);
+        this.climaxCore.pushSeg(s.ax, s.ay, s.az, s.bx, s.by, s.bz, cw, cw * 0.85, 0xf4faff, 1.85 * env);
+      }
+
+      // 顺着戟杆劈进石雷全身（tip -> socket -> hand -> chest -> feet）
+      const shaftPts = [anc.tip, anc.socket, anc.hand, anc.chest, anc.feet];
+      for (let i = 0; i < shaftPts.length - 1; i++) {
+        const segs = buildJaggedBoltSegs(shaftPts[i], shaftPts[i + 1], seed + 409 + i * 37, i < 2 ? 2 : 1);
+        for (const s of segs) {
+          const cw = 0.14 * tierScale(s.tier) * wMul;
+          this.climaxHalo.pushSeg(s.ax, s.ay, s.az, s.bx, s.by, s.bz, cw * 3.8, cw * 3.4, 0x7cb8ff, 0.86 * env);
+          this.climaxCore.pushSeg(s.ax, s.ay, s.az, s.bx, s.by, s.bz, cw, cw * 0.88, 0xffffff, 2.20 * env);
+        }
+      }
+
+      // 戟尖爆闪光球 + 石雷整身冷白轮廓光晕（吃掉他轮廓一圈）
+      this.climaxTipGlow.visible = true;
+      this.climaxTipGlow.position.copy(anc.tip);
+      this.climaxTipGlow.scale.setScalar(2.65 * (0.75 + 0.30 * env));
+      (this.climaxTipGlow.material as THREE.SpriteMaterial).opacity = Math.min(1, 0.90 * env);
+
+      this.climaxBodyCorona.visible = true;
+      this.climaxBodyCorona.position.set(anc.chest.x, anc.chest.y + 0.18, anc.chest.z);
+      this.climaxBodyCorona.scale.setScalar(3.9 * (0.78 + 0.25 * env));
+      (this.climaxBodyCorona.material as THREE.SpriteMaterial).opacity = Math.min(1, 0.82 * env);
+    } else {
+      this.climaxTipGlow.visible = false;
+      const coronaFade = Math.max(0, 1 - (t - fx.boltDur) / 0.22);
+      this.climaxBodyCorona.visible = coronaFade > 0.02;
+      if (this.climaxBodyCorona.visible) {
+        this.climaxBodyCorona.position.set(anc.chest.x, anc.chest.y + 0.12, anc.chest.z);
+        this.climaxBodyCorona.scale.setScalar(3.2 * coronaFade);
+        (this.climaxBodyCorona.material as THREE.SpriteMaterial).opacity = 0.45 * coronaFade;
+      }
+    }
+
+    // 3) 身上爬行的细电弧（0..1.45s 始终沿肩、胸、头、戟杆跳动！）
+    const crawlFade = t < fx.boltDur ? 1.0 : Math.max(0, 1 - (t - fx.boltDur) / (fx.crawlDur - fx.boltDur));
+    if (crawlFade > 0.04) {
+      const stepFrame = Math.floor(t * 24);
+      const rng = makeRng(fx.seed + stepFrame * 97);
+      const arcCount = t < fx.boltDur ? 6 : 4;
+      const cx = anc.chest.x, cy = anc.chest.y, cz = anc.chest.z;
+      for (let k = 0; k < arcCount; k++) {
+        const a0 = rng() * Math.PI * 2;
+        const a1 = a0 + 0.8 + rng() * 1.4;
+        const r0 = 0.42 + rng() * 0.38;
+        const r1 = 0.38 + rng() * 0.42;
+        const p0 = k === 0
+          ? anc.head.clone().add(V3((rng() - 0.5) * 0.5, 0.15, (rng() - 0.5) * 0.5))
+          : V3(cx + Math.cos(a0) * r0, Math.max(0.15, cy - 0.55 + rng() * 1.25), cz + Math.sin(a0) * r0);
+        const p1 = k === 1
+          ? anc.socket.clone()
+          : V3(cx + Math.cos(a1) * r1, Math.max(0.12, cy - 0.65 + rng() * 1.15), cz + Math.sin(a1) * r1);
+        const segs = buildJaggedBoltSegs(p0, p1, fx.seed + stepFrame * 41 + k * 29, 0);
+        const w = (t < fx.boltDur ? 0.068 : 0.042) * (0.55 + 0.45 * crawlFade);
+        for (const s of segs) {
+          this.climaxHalo.pushSeg(s.ax, s.ay, s.az, s.bx, s.by, s.bz, w * 4.2, w * 3.6, 0x8cc2ff, 0.72 * crawlFade);
+          this.climaxCore.pushSeg(s.ax, s.ay, s.az, s.bx, s.by, s.bz, w, w * 0.85, 0xffffff, 1.55 * crawlFade);
+        }
+      }
+    }
+
+    this.climaxHalo.commit();
+    this.climaxCore.commit();
   }
 
   setBellVisible(vis: boolean) {
@@ -998,6 +1422,7 @@ export class TemplePlayController {
       this.celApplied = false;
     }
 
+    this.updateClimaxFx(dt);
     this.updateSoundRings(dt);
     this.updateCombatRain(dt);
   }
@@ -1044,6 +1469,7 @@ export class TemplePlayController {
     const slantZ = 0.06;
     const litPos = this.lightningFlashLight.intensity > 2.0 ? this.lightningFlashLight.position : null;
     const flashBoost = this.lightningFlashLight.intensity > 2.0 ? Math.min(1.0, this.lightningFlashLight.intensity / 18.0) : 0;
+    const climaxRain = this.climaxFx.active ? this.climaxFx.flashEnv : 0;
 
     for (let i = 0; i < activeN; i++) {
       const d = this.rainDrops[i];
@@ -1061,7 +1487,10 @@ export class TemplePlayController {
       const dz = slantZ * d.len;
       let col = 0x8eaad6;
       let pow = 0.42 + 0.25 * this.rainIntensity;
-      if (litPos) {
+      if (climaxRain > 0.05) {
+        col = 0xe8f4ff;
+        pow += climaxRain * 1.15;
+      } else if (litPos) {
         const dd = Math.hypot(wx - litPos.x, wz - litPos.z);
         const k = Math.max(0, 1 - dd / 18.0) * flashBoost;
         if (k > 0.15) {
@@ -1078,13 +1507,23 @@ export class TemplePlayController {
   /** 清理所有资源与临时人物光覆盖。 */
   dispose() {
     this.cancelSkyCall();
+    this.clearClimaxFx();
     if (this.celApplied) {
       setActorCelOverride(null);
       this.celApplied = false;
     }
+    unregisterPostDofLayer(this.climaxHalo.mesh);
+    unregisterPostDofLayer(this.climaxCore.mesh);
+    unregisterPostDofLayer(this.climaxTipGlow);
+    unregisterPostDofLayer(this.climaxBodyCorona);
     unregisterPostDofLayer(this.ringHalo.mesh);
     unregisterPostDofLayer(this.ringCore.mesh);
     unregisterPostDofLayer(this.rainBatch.mesh);
+    this.climaxHalo.dispose();
+    this.climaxCore.dispose();
+    (this.climaxTipGlow.material as THREE.Material).dispose();
+    (this.climaxBodyCorona.material as THREE.Material).dispose();
+    this.climaxGlowTex.dispose();
     this.ringHalo.dispose();
     this.ringCore.dispose();
     this.rainBatch.dispose();

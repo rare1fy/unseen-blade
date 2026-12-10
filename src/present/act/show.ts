@@ -12379,10 +12379,16 @@ export class ActShow {
       if (!locked && this.duel.offerClash(f, true)) { locked = f; continue; }
       if (!isBoss(f)) interruptFoe(f, 0.85);
     }
-    this.flashScreen(o.soft ? 0.05 : 0.16, 0xfff4dc);   // (act-130: restrained warm flash on 一闪 draw so it never blinds the screen)
+    if (!this.templeSetpiece?.isCatchClimaxActive()) {
+      this.flashScreen(o.soft ? 0.05 : 0.16, 0xfff4dc);   // (act-130: restrained warm flash on 一闪 draw so it never blinds the screen)
+    }
   }
   /** she has arrived and stands: hold the dramatic stillness beat ONLY on elites / bosses / 见切 counter-draws — plain mobs slice straight through with zero pause! */
   private iaiCut(o: { a: THREE.Vector3; b: THREE.Vector3; r: number; dmg: number; knock: number }) {
+    if (this.templeSetpiece?.isCatchClimaxActive()) {
+      this.sweep({ ...o, kind: 'rel' });
+      return;
+    }
     const ab = o.b.clone().sub(o.a).setY(0), L2 = Math.max(1e-4, ab.lengthSq());
     const hitMajor = this.foes.some(f => {
       if (f.st === 'dead' || (!f.elite && !isBoss(f))) return false;
@@ -15467,7 +15473,9 @@ export class ActShow {
     boss.st = 'stagger';
     boss.t = 0;
     boss.dur = kneelDur;
-    boss.a.play(new Action('hurt', kneelDur, 0.10, { power: 1.85 }));
+    boss.a.act?.cancel();
+    boss.a.act = null;
+    this.templeSetpiece?.postBossActorUpdate(boss, 0.001);
   }
 
   /** 28a: 未接住「天公降雷」：3.2m 预警圈劈下 1.5 倍单雷伤害，可冲刺闪避。 */
@@ -17368,6 +17376,7 @@ export class ActShow {
         }
       }
       f.a.update(dt);
+      if (f.kind === 'hj_boss' && this.templeSetpiece) this.templeSetpiece.postBossActorUpdate(f, dt);
     }
     this.duel.flush();   // 11-18 拼刀: a blow 破势 met in the loop above locks blades now (not a frame later)
     // act-114 三国友军名将（赵云 / 陆逊）并肩作战与交锋名将（吕布 / 夏侯惇）计时收招

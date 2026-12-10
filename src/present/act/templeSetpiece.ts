@@ -4208,6 +4208,20 @@ export class TempleSetpiece {
     return this.play.stepBossSpecial(boss, dt);
   }
 
+  postBossActorUpdate(boss: Foe, dt: number) {
+    if (this.shiftActive || this.descentActive) return;
+    this.play.applyBossPostUpdate(boss, dt);
+  }
+
+  isSkyCallActive(): boolean {
+    if (this.shiftActive || this.descentActive) return false;
+    return this.play.isSkyCallActive();
+  }
+
+  isCatchClimaxActive(): boolean {
+    return this.play.isCatchClimaxActive();
+  }
+
   tryCatchSkyCall(heroPos: THREE.Vector3): THREE.Vector3 | null {
     return this.play.tryCatchSkyCall(heroPos);
   }
