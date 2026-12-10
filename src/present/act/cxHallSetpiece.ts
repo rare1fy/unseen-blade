@@ -1377,19 +1377,19 @@ export class CxHallSetpiece {
     const boxes: BoxDef[] = [];
     const x0 = L.westWallX + 0.06, x1 = L.eastWallX - 0.06;
     const z0 = L.northWallZ + 0.06, z1 = L.southZ + 1.8;
-    // Alternating broad orthogonal snow-dusted floorboard bands (bright cool grey so dark silhouettes, red telegraphs & bright rings all pop!)
+    // Alternating broad orthogonal snow-dusted floorboard bands (balanced mid-bright cool grey so dark Liu Bai, pale Cui Xuan, red telegraphs & bright rings all pop!)
     let alt = 0;
     for (let px = x0; px < x1 - 0.05; px += 1.6) {
       const px1 = Math.min(x1, px + 1.6);
-      const col = (alt++ % 2 === 0) ? 0x8e99a8 : 0x848f9e;
+      const col = (alt++ % 2 === 0) ? 0x7a8696 : 0x707c8c;
       boxes.push({ x0: px, y0: 0.002, z0, x1: px1, y1: 0.017, z1, col, topCol: col });
     }
     // Subtle orthogonal central runner & dais border outlines peeking faintly beneath thin snow (gives spatial grounding without clutter!)
     boxes.push(
-      { x0: L.cx - 2.42, y0: 0.003, z0, x1: L.cx - 2.18, y1: 0.019, z1, col: 0x6e7888, topCol: 0x6e7888 },
-      { x0: L.cx + 2.18, y0: 0.003, z0, x1: L.cx + 2.42, y1: 0.019, z1, col: 0x6e7888, topCol: 0x6e7888 },
-      { x0: L.bossX - 4.0, y0: 0.003, z0: L.bossZ - 3.0, x1: L.bossX + 4.0, y1: 0.019, z1: L.bossZ - 2.75, col: 0x6e7888, topCol: 0x6e7888 },
-      { x0: L.bossX - 4.0, y0: 0.003, z0: L.bossZ + 2.75, x1: L.bossX + 4.0, y1: 0.019, z1: L.bossZ + 3.0, col: 0x6e7888, topCol: 0x6e7888 },
+      { x0: L.cx - 2.42, y0: 0.003, z0, x1: L.cx - 2.18, y1: 0.019, z1, col: 0x5c6676, topCol: 0x5c6676 },
+      { x0: L.cx + 2.18, y0: 0.003, z0, x1: L.cx + 2.42, y1: 0.019, z1, col: 0x5c6676, topCol: 0x5c6676 },
+      { x0: L.bossX - 4.0, y0: 0.003, z0: L.bossZ - 3.0, x1: L.bossX + 4.0, y1: 0.019, z1: L.bossZ - 2.75, col: 0x5c6676, topCol: 0x5c6676 },
+      { x0: L.bossX - 4.0, y0: 0.003, z0: L.bossZ + 2.75, x1: L.bossX + 4.0, y1: 0.019, z1: L.bossZ + 3.0, col: 0x5c6676, topCol: 0x5c6676 },
     );
     const mat = new THREE.MeshBasicMaterial({
       vertexColors: true,
@@ -2230,10 +2230,10 @@ export class CxHallSetpiece {
 
     if (this.shiftActive) {
       const t = this.p2CamFreezeT ?? this.shiftT;
-      // Low wide dramatic framing: sees all 3 blade walls dropping into the hall floor + Cui Xuan + north breach opening to snowy Xudu (ZERO hand/hilt closeups!)
-      const lowStartBase = V3(L.cx + 1.4, 1.78, L.southZ - 1.2);
+      // Low wide dramatic framing: sees Liu Bai in foreground + all 3 blade walls dropping into the hall floor + Cui Xuan + north breach opening to snowy Xudu (ZERO hand/hilt closeups!)
+      const lowStartBase = V3(L.cx + 1.4, 1.85, L.southZ + 0.6);
       const lowStartLook = V3(L.cx, 2.20, L.northWallZ + 5.4);
-      const lowEndBase = V3(L.cx + 0.8, 1.96, L.southZ - 2.6);
+      const lowEndBase = V3(L.cx + 0.8, 2.02, L.southZ - 0.8);
       const lowEndLook = V3(L.cx, 2.68, L.northWallZ + 2.0);
       const driftU = smooth((t - 0.42) / (P2_CAM_RETURN_T - 0.42));
       const lowBase = lowStartBase.clone().lerp(lowEndBase, driftU);

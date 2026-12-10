@@ -2302,10 +2302,20 @@ export class CxHallV3Runner {
     if (!this.active) return null;
     const t = this.freezeT ?? this.shiftT;
     if (this.branch === 'standoff' && t < T_VAST_IN) {
+      // Keep top-down combat angle while gently centering BOTH Liu Bai & Cui Xuan inside frame as snow-fog swells (zero missing silhouettes!)
+      const hp = this.host.heroPos();
+      const bp = this.host.bossPos() ?? this.standoffBoss;
+      const midX = (hp.x + bp.x) * 0.5;
+      const midZ = (hp.z + bp.z) * 0.5;
+      const span = Math.max(6.5, Math.hypot(hp.x - bp.x, hp.z - bp.z));
+      const u = smooth(t / T_VAST_IN);
+      const wantLook = V3(midX, 0.9, midZ);
+      const wantBase = V3(midX, Math.max(normal.base.y, 10.2), midZ + Math.max(12.2, span * 1.22));
+      const k = 0.55 + 0.45 * u;
       return {
-        base: normal.base.clone(),
-        look: normal.look.clone(),
-        fov: normal.fov,
+        base: normal.base.clone().lerp(wantBase, k),
+        look: normal.look.clone().lerp(wantLook, k),
+        fov: Math.max(normal.fov, 45),
       };
     }
     return this.computeCamPose(t);

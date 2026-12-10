@@ -8002,7 +8002,12 @@ export class ActShow {
                 onTimeoutA();
               },
             },
-          );
+          ).then(() => {
+            if (!settled) {
+              settled = true;
+              onTimeoutA();
+            }
+          });
         },
         onFinaleStart: () => {
           this.duel.abort();
@@ -15292,7 +15297,10 @@ export class ActShow {
     boss.vel.set(0, 0, 0);
     boss.pos.y = 0;
     boss.a.dead = false;
+    boss.a.act?.cancel();
+    boss.a.act = null;
     boss.a.setRunning(false);
+    this.storySkip = false;
     this.cxFinaleBoss = boss;
     this.bossKilled = true;
     this.bossDefeated = true;
@@ -16568,7 +16576,7 @@ export class ActShow {
     // act-20: a cutscene or a conversation — the timeline / the dialogue run, the people idle, nothing fights
     // (act-26: once a conversation ends the phase moves on at once — the portraits still have to slide out, so keep driving them)
     if (this.phase !== 'cine' && this.phase !== 'talk') { this.dialogue.actionAnchor = this.hud.attackAnchor(); this.dialogue.update(rdt); this.timeline.update(rdt); this.hud.setActionPrompt(this.dialogue.actionState()); }   // (act-36: the letterbox slides back out)
-    if (this.phase === 'cine' || this.phase === 'talk' || this.dialogue.on) {
+    if (this.phase === 'cine' || this.phase === 'talk' || (this.dialogue.on && !this.cxHallSetpiece?.finaleActive)) {
       this.cancelQte(); GRADE.bloodVig = 0; this.syncHeroHat();
       this.hideWorldPlates();
       this.banner.hide();
@@ -17280,11 +17288,11 @@ export class ActShow {
       const wasShift = this.cxHallSetpiece.shiftActive;
       const wasFinale = this.cxHallSetpiece.finaleActive;
       const skipIntro = !bladeBusy() && this.cxHallSetpiece.introActive && (this.inp.b.attack.pressed || this.inp.b.dash.pressed || this.inp.b.jump.pressed || this.inp.b.special.pressed);
-      if (!bladeBusy() || this.cxHallSetpiece.shiftActive || this.cxHallSetpiece.finaleActive) {
-        this.cxHallSetpiece.update(rdt, skipIntro, cxHallQteSnap);
-      }
       if (this.cxHallSetpiece.finaleActive && this.cxFinaleBoss) {
         this.cxFinaleBoss.a.update(rdt);
+      }
+      if (!bladeBusy() || this.cxHallSetpiece.shiftActive || this.cxHallSetpiece.finaleActive) {
+        this.cxHallSetpiece.update(rdt, skipIntro, cxHallQteSnap);
       }
       if (this.cxRetreatFoes.length > 0) {
         for (let ri = this.cxRetreatFoes.length - 1; ri >= 0; ri--) {
