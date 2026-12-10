@@ -6028,6 +6028,44 @@ export class ActShow {
         return false;
       },
       cxHallLastEnding: () => this.cxFinaleLastEnding,
+      cxHallProj: () => {
+        camera.updateMatrixWorld(true);
+        const proj = (obj: THREE.Object3D | null | undefined) => {
+          if (!obj || !obj.visible) return null;
+          obj.updateMatrixWorld(true);
+          const box = new THREE.Box3().setFromObject(obj);
+          if (box.isEmpty()) return null;
+          let minX = 99, maxX = -99, minY = 99, maxY = -99, anyFront = false, allFront = true;
+          const v = new THREE.Vector3();
+          for (let ix = 0; ix < 2; ix++) {
+            for (let iy = 0; iy < 2; iy++) {
+              for (let iz = 0; iz < 2; iz++) {
+                v.set(ix ? box.max.x : box.min.x, iy ? box.max.y : box.min.y, iz ? box.max.z : box.min.z).project(camera);
+                if (v.z > -1 && v.z < 1) anyFront = true; else allFront = false;
+                if (v.x < minX) minX = v.x;
+                if (v.x > maxX) maxX = v.x;
+                if (v.y < minY) minY = v.y;
+                if (v.y > maxY) maxY = v.y;
+              }
+            }
+          }
+          const in16x9 = anyFront && maxX > -1 && minX < 1 && maxY > -1 && minY < 1;
+          const fullIn16x9 = allFront && minX >= -1 && maxX <= 1 && minY >= -1 && maxY <= 1;
+          const in239 = anyFront && maxX > -1 && minX < 1 && maxY > -0.745 && minY < 0.745;
+          const fullIn239 = allFront && minX >= -1 && maxX <= 1 && minY >= -0.745 && maxY <= 0.745;
+          return {
+            minX: +minX.toFixed(3), maxX: +maxX.toFixed(3),
+            minY: +minY.toFixed(3), maxY: +maxY.toFixed(3),
+            in16x9, fullIn16x9, in239, fullIn239,
+          };
+        };
+        const bossActor = this.endCui ?? this.cxFinaleBoss?.a ?? this.foes.find(f => isBoss(f) && f.st !== 'dead')?.a ?? null;
+        const hero = proj(this.hero?.a?.root);
+        const boss = proj(bossActor?.root);
+        const actorsIn16x9 = (hero?.in16x9 ? 1 : 0) + (boss?.in16x9 ? 1 : 0);
+        const actorsIn239 = (hero?.in239 ? 1 : 0) + (boss?.in239 ? 1 : 0);
+        return { hero, boss, actorsIn16x9, actorsIn239 };
+      },
       kilnState: () => this.kilnSetpiece?.state() ?? null,
       kilnShift: () => { this.kilnSetpiece?.startShift(); return this.kilnSetpiece?.state() ?? null; },
       yardState: () => this.yardSetpiece?.state() ?? null,
@@ -15471,6 +15509,22 @@ export class ActShow {
       if (bSouth.z < 0) bSouth.negate();
       // Match Finale's unobstructed south-central corridor vector so zero pillars/walls clip the camera!
       const bMoonX = 0.215, bMoonZ = -0.95;
+      // Dignified unarmed standing pose for Cui Xuan in Ending B (both arms calmly lowered at sides, zero phantom-weapon hand!)
+      let cuiStandT = 0;
+      const poseCuiStanding = (cui: BattleActor, dt: number) => {
+        cuiStandT += dt;
+        cui.update(dt);
+        const bb = cui.bones;
+        const br = Math.sin(cuiStandT * 2.1);
+        if (bb.fan) bb.fan.visible = false;
+        if (bb.blade) bb.blade.visible = false;
+        if (bb.armL) bb.armL.rotation.set(0.06, -0.04, 0.10);
+        if (bb.foreL) bb.foreL.rotation.set(-0.14, 0, 0);
+        if (bb.armR) bb.armR.rotation.set(0.08, 0.04, -0.10);
+        if (bb.foreR) bb.foreR.rotation.set(-0.14, 0, 0);
+        if (bb.spine) bb.spine.rotation.x = 0.03 + 0.015 * br;
+        if (bb.head) bb.head.rotation.x = 0.08 + 0.015 * br;
+      };
 
       if (cuiStanding && this.endCui) {
         const yawH = Math.atan2(bCp.x - bHp.x, bCp.z - bHp.z);
@@ -15486,21 +15540,17 @@ export class ActShow {
         this.endCui.root.position.copy(bCp);
         this.endCui.yaw = yawC;
         this.endCui.root.rotation.y = yawC;
-        if (this.endCui.bones.fan) this.endCui.bones.fan.visible = false;
-        if (this.endCui.bones.blade) this.endCui.bones.blade.visible = false;
+        poseCuiStanding(this.endCui, 0);
         this.talkTick = (dt: number) => {
-          if (this.endCui) {
-            this.endCui.update(dt);
-            if (this.endCui.bones.blade) this.endCui.bones.blade.visible = false;
-          }
+          if (this.endCui) poseCuiStanding(this.endCui, dt);
           this.cxHallSetpiece?.tickEndingSnow(dt);
         };
-        // Shot 1 ("归鞘放刀" swipe): crisp wide two-shot framing BOTH standing figures + dropped Wen blade!
+        // Shot 1 ("归鞘放刀" swipe): crisp wide two-shot keeping BOTH standing figures 100% inside 16:9 + dropped Wen blade!
         this.cutCam(
-          [bMid.x - bMoonX * 9.0, 1.50, bMid.z - bMoonZ * 9.0],
-          [bMid.x, 1.05, bMid.z],
-          48,
-          { drift: [0.04, -0.02, -0.18], fovDrift: -0.8, noResolve: true },
+          [bMid.x - 0.35 - bMoonX * 10.2, 1.55, bMid.z - bMoonZ * 10.2],
+          [bMid.x - 0.25, 1.05, bMid.z],
+          50,
+          { drift: [0.04, -0.02, -0.16], fovDrift: -0.6, noResolve: true },
         );
       }
       let laid: THREE.Group | null = null;
@@ -15522,12 +15572,12 @@ export class ActShow {
           cue('parry', 0.45);
           fxSparks(laid.position.clone().setY(0.18), 0xffe4a0, 12, 2.8);
           if (cuiStanding) {
-            // Shot 2 (放下四柄刀): angled two-shot from SW of Liu Bai showing her, the 4 laid blades in front of her, AND standing Cui Xuan across the hall!
+            // Shot 2 (放下四柄刀): full-body angled two-shot showing ALL of Liu Bai, the 4 laid blades at her feet, AND standing Cui Xuan across the hall!
             this.cutCam(
-              [bHp.x - bAxis.x * 2.4 + bSouth.x * 3.6, 1.78, bHp.z - bAxis.z * 2.4 + bSouth.z * 3.6],
-              [bMid.x - bAxis.x * 1.2, 0.76, bMid.z - bAxis.z * 1.2],
-              46,
-              { drift: [0.10, -0.02, -0.12], fovDrift: -0.8, noResolve: true },
+              [bHp.x - bAxis.x * 3.3 + bSouth.x * 4.8, 2.05, bHp.z - bAxis.z * 3.3 + bSouth.z * 4.8],
+              [bMid.x - bAxis.x * 1.1, 0.85, bMid.z - bAxis.z * 1.1],
+              48,
+              { drift: [0.08, -0.02, -0.10], fovDrift: -0.6, noResolve: true },
             );
           } else {
             this.cutCam([this.hero.pos.x + 2.8, 2.05, this.hero.pos.z + 2.1], [laid.position.x, 0.35, laid.position.z], 34, { drift: [-0.18, -0.02, -0.18], fovDrift: -1.0 });
@@ -15538,12 +15588,12 @@ export class ActShow {
         if (l.who === 'jiangjin') {
           layBladesDown();
           if (cuiStanding) {
-            // Shot 3 (刘白对白): clear two-shot favoring Liu Bai + 4 blades on left while keeping standing Cui Xuan visible on right!
+            // Shot 3 (刘白对白): clear wide two-shot keeping BOTH Liu Bai (with 4 blades) & standing Cui Xuan 100% inside 16:9!
             this.cutCam(
-              [bMid.x - bAxis.x * 2.0 + bSouth.x * 7.2, 1.82, bMid.z - bAxis.z * 2.0 + bSouth.z * 7.2],
-              [bMid.x - bAxis.x * 0.4, 1.02, bMid.z - bAxis.z * 0.4],
-              48,
-              { drift: [-0.08, -0.02, -0.16], fovDrift: -0.8, noResolve: true },
+              [bMid.x - bAxis.x * 1.6 + bSouth.x * 8.8, 1.90, bMid.z - bAxis.z * 1.6 + bSouth.z * 8.8],
+              [bMid.x - bAxis.x * 0.25, 1.02, bMid.z - bAxis.z * 0.25],
+              52,
+              { drift: [-0.06, -0.02, -0.14], fovDrift: -0.6, noResolve: true },
             );
           } else {
             this.cutCam([this.hero.pos.x + 3.1, 2.25, this.hero.pos.z - 2.3], [this.hero.pos.x, 1.08, this.hero.pos.z], 35, { drift: [-0.16, -0.02, 0.16], fovDrift: -0.9 });
@@ -15551,12 +15601,12 @@ export class ActShow {
         } else if (l.who === 'cuixuan' && this.endCui) {
           const cp = this.endCui.home;
           if (cuiStanding) {
-            // Shot 4 (崔玄对白): clear two-shot favoring standing Cui Xuan + dropped Wen blade on right while keeping Liu Bai in frame on left!
+            // Shot 4 (崔玄对白): clear wide two-shot favoring standing Cui Xuan + dropped Wen blade while keeping Liu Bai 100% inside 16:9!
             this.cutCam(
-              [bMid.x + bAxis.x * 1.6 + bSouth.x * 7.4, 1.82, bMid.z + bAxis.z * 1.6 + bSouth.z * 7.4],
-              [bMid.x + bAxis.x * 0.5, 1.05, bMid.z + bAxis.z * 0.5],
-              48,
-              { drift: [0.08, -0.02, -0.16], fovDrift: -0.8, noResolve: true },
+              [bMid.x + bAxis.x * 1.2 + bSouth.x * 8.9, 1.90, bMid.z + bAxis.z * 1.2 + bSouth.z * 8.9],
+              [bMid.x + bAxis.x * 0.25, 1.05, bMid.z + bAxis.z * 0.25],
+              52,
+              { drift: [0.06, -0.02, -0.14], fovDrift: -0.6, noResolve: true },
             );
           } else {
             this.cutCam([cp.x - 3.3, 2.32, cp.z + 4.1], [cp.x, 0.95, cp.z + 0.15], 34, { drift: [0.18, -0.03, -0.18], fovDrift: -1.0 });
@@ -15572,12 +15622,12 @@ export class ActShow {
       fxEmbers(gateAt, 0xff8a30, 22, { r: 2.2, up: 3.4, life: 1.6 });
       fxRing(gateAt.clone().setY(0.1), 0xff4a2a, 3.6, { life: 1.15, width: 0.14, bright: 1.5 } as never);
       if (cuiStanding) {
-        // Shot 5 (门外火光): from north of both figures looking south across Liu Bai & Cui Xuan directly toward the burning south front doorway!
+        // Shot 5 (门外火光): from north of both figures looking south across BOTH standing figures toward the burning south front doorway!
         this.cutCam(
-          [bMid.x + 0.60, 2.45, Math.max(PLAY.z0 + 1.4, bMid.z - 7.8)],
+          [bMid.x + 0.75, 2.55, Math.max(PLAY.z0 + 0.8, bMid.z - 8.8)],
           [bMid.x, 1.10, PLAY.z1 - 1.2],
-          52,
-          { drift: [-0.08, 0.03, 0.20], fovDrift: -1.0, allowNorthSide: true, noResolve: true },
+          56,
+          { drift: [-0.06, 0.03, 0.18], fovDrift: -0.8, allowNorthSide: true, noResolve: true },
         );
       } else {
         this.cutCam([2.4, 2.65, this.hero.pos.z - 1.2], [0, 1.25, PLAY.z1 - 0.6], 37, { drift: [-0.18, 0.04, 0.25], fovDrift: -1.2 });
@@ -15590,12 +15640,12 @@ export class ActShow {
       const cui = this.endCui; let ct = 0;
       this.talkTick = null;
       if (cuiStanding) {
-        // Shot 6 (走进雪里): Liu Bai walks northward past the 4 laid blades into the breached snowy night while Cui Xuan stands watching on the right!
+        // Shot 6 (走进雪里): Liu Bai walks northward past the 4 laid blades into the breached snowy night while Cui Xuan stands calmly watching on the right!
         await this.cine(
           endingWalkShots(
             this.hero, fromPos, toPos, 3.8,
-            { pos: [bMid.x - bMoonX * 8.8, 1.85, bMid.z - bMoonZ * 8.8], look: [bMid.x - 0.3, 1.05, bMid.z - 1.0], fov: 50 },
-            { pos: [bMid.x - bMoonX * 8.4, 2.30, bMid.z - bMoonZ * 8.4], look: [(toPos[0] + bCp.x) * 0.5 - 0.8, 1.10, (toPos[1] + bCp.z) * 0.5], fov: 52 },
+            { pos: [bMid.x - 0.30 - bMoonX * 9.8, 1.95, bMid.z - bMoonZ * 9.8], look: [bMid.x - 0.25, 1.05, bMid.z - 1.0], fov: 52 },
+            { pos: [bMid.x - 0.30 - bMoonX * 9.2, 2.35, bMid.z - bMoonZ * 9.2], look: [(toPos[0] + bCp.x) * 0.5 - 0.6, 1.10, (toPos[1] + bCp.z) * 0.5], fov: 54 },
             {
               hold: (p, r) => this.clamp(p, r),
               at: [[0.4, () => cue('snowWind', 0.65)]],
@@ -15604,8 +15654,7 @@ export class ActShow {
                 if (cui) {
                   cui.yaw = Math.atan2(this.hero.pos.x - cui.home.x, this.hero.pos.z - cui.home.z);
                   cui.root.rotation.y = cui.yaw;
-                  cui.update(dt);
-                  if (cui.bones.blade) cui.bones.blade.visible = false;
+                  poseCuiStanding(cui, dt);
                 }
                 this.cxHallSetpiece?.tickEndingSnow(dt);
               },

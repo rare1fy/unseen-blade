@@ -78,7 +78,7 @@ const CUT_FALL_END_T = 3.20;
 const CUT_APPROACH_START_T = 3.30; // Liu Bai turns & walks calmly toward the fallen blade
 const CUT_APPROACH_END_T = 5.10;   // stops 2.35m from the blade looking down at it
 const CUT_SWIPE_AT_T = 5.25;       // ~2.05s after falling: show upward swipe "抱起刀" (if C eligible) or walk out!
-const WALK_A_DUR = 2.60;
+const WALK_A_DUR = 2.80;
 
 // Branch C ("抱起刀") local timings (branchT from 0, total 2.95s strictly within 2-3s!):
 const PICKUP_WALK_END_T = 0.90;    // 0.00..0.90s walk ~1.67m to fallen Wen blade (zero foot slip!)
@@ -228,7 +228,7 @@ const HERO_PICKUP_KNEEL_TRACK: CineTrack = {
       pose: {
         hipOff: [0, -0.33, -0.02],
         rot: {
-          hips: [0.04, 0, 0], spine: [0.36, 0, 0], chest: [0.20, 0, 0], neck: [0.12, 0, 0], head: [0.26, 0, 0],
+          hips: [0.04, 0, 0], spine: [0.30, 0, 0], chest: [0.16, 0, 0], neck: [0.08, 0, 0], head: [0.14, 0, 0],
           legL: [-1.42, 0, 0.12], shinL: [1.44, 0, 0], footL: [-0.02, 0, 0],
           legR: [0.06, 0, -0.06], shinR: [1.50, 0, 0], footR: [0.32, 0, 0],
           armL: [-0.94, -0.16, 0.14], foreL: [-0.36, 0, 0],
@@ -242,7 +242,7 @@ const HERO_PICKUP_KNEEL_TRACK: CineTrack = {
       pose: {
         hipOff: [0, -0.33, -0.02],
         rot: {
-          hips: [0.04, 0, 0], spine: [0.12, 0, 0], chest: [0.08, 0, 0], neck: [0.10, 0, 0], head: [0.22, 0, 0],
+          hips: [0.04, 0, 0], spine: [0.08, 0, 0], chest: [0.06, 0, 0], neck: [0.06, 0, 0], head: [0.10, 0, 0],
           legL: [-1.42, 0, 0.12], shinL: [1.44, 0, 0], footL: [-0.02, 0, 0],
           legR: [0.06, 0, -0.06], shinR: [1.50, 0, 0], footR: [0.32, 0, 0],
           armL: [-0.56, -0.18, 0.16], foreL: [-1.02, 0, 0],
@@ -572,12 +572,14 @@ const CUI_BROKEN_KNEEL_TRACK: CineTrack = {
   ],
 };
 
-/** Cui Xuan: Slow dignified forward fall from one-knee kneel onto the floorboards (~1.05s, ZERO Arm IK, seam err = 0 cm!). */
+/** Cui Xuan: Slow dignified forward fall from one-knee kneel ONTO TOP OF the floorboards (~1.05s, bodyPos keeps prone torso strictly y >= +0.18m above floor, ZERO Arm IK, seam err = 0 cm!). */
 const CUI_FALL_FORWARD_TRACK: CineTrack = {
   keys: [
     {
       t: 0.0,
       pose: {
+        bodyPos: [0, 0, 0],
+        bodyRot: [0, 0, 0],
         hipOff: [0, -0.335, 0.02],
         rot: {
           hips: [0.06, 0.04, 0], spine: [0.16, -0.02, 0.02], chest: [0.14, -0.02, 0.02], neck: [0.16, 0, 0], head: [0.36, 0.02, -0.02],
@@ -592,12 +594,13 @@ const CUI_FALL_FORWARD_TRACK: CineTrack = {
     {
       t: 0.45,
       pose: {
-        hipOff: [0, -0.44, 0.14],
-        bodyRot: [0.48, 0, 0.04],
+        bodyPos: [0, 0.12, 0.06],
+        bodyRot: [0.56, 0, 0.04],
+        hipOff: [0, -0.22, 0.04],
         rot: {
-          hips: [0.20, 0.04, 0.04], spine: [0.24, -0.02, 0.04], chest: [0.18, -0.02, 0.04], neck: [0.20, 0, 0], head: [0.32, 0.04, -0.04],
-          legL: [-1.25, 0, 0.16], shinL: [1.35, 0, 0], footL: [0.18, 0, 0],
-          legR: [0.20, 0, -0.08], shinR: [1.42, 0, 0], footR: [0.55, 0, 0],
+          hips: [0.16, 0.04, 0.04], spine: [0.22, -0.02, 0.04], chest: [0.16, -0.02, 0.04], neck: [0.18, 0, 0], head: [0.28, 0.04, -0.04],
+          legL: [-1.10, 0, 0.14], shinL: [1.20, 0, 0], footL: [0.16, 0, 0],
+          legR: [0.14, 0, -0.08], shinR: [1.22, 0, 0], footR: [0.44, 0, 0],
           armL: [-0.72, 0.16, 0.24], foreL: [-0.42, 0, 0],
           armR: [-0.88, -0.18, -0.28], foreR: [-0.22, 0, 0],
           weapon: [1.85, 0, 0],
@@ -607,14 +610,15 @@ const CUI_FALL_FORWARD_TRACK: CineTrack = {
     {
       t: 1.0,
       pose: {
-        hipOff: [0, -0.58, 0.34],
-        bodyRot: [1.36, 0, 0.08],
+        bodyPos: [0, 0.26, 0.18],
+        bodyRot: [1.44, 0, 0.06],
+        hipOff: [0, -0.04, 0.02],
         rot: {
-          hips: [0.12, 0.02, 0.04], spine: [0.10, 0, 0.02], chest: [0.08, 0, 0.02], neck: [0.12, 0, 0], head: [0.18, 0.16, -0.06],
-          legL: [-0.25, 0, 0.12], shinL: [0.45, 0, 0], footL: [0.40, 0, 0],
-          legR: [-0.10, 0, -0.10], shinR: [0.35, 0, 0], footR: [0.48, 0, 0],
-          armL: [-0.42, 0.18, 0.42], foreL: [-0.36, 0, 0],
-          armR: [-0.32, -0.22, -0.44], foreR: [-0.24, 0, 0],
+          hips: [0.08, 0.02, 0.04], spine: [0.08, 0, 0.02], chest: [0.06, 0, 0.02], neck: [0.10, 0, 0], head: [0.12, 0.14, -0.06],
+          legL: [-0.14, 0, 0.10], shinL: [0.24, 0, 0], footL: [0.32, 0, 0],
+          legR: [-0.08, 0, -0.10], shinR: [0.20, 0, 0], footR: [0.36, 0, 0],
+          armL: [-0.36, 0.18, 0.44], foreL: [-0.32, 0, 0],
+          armR: [-0.28, -0.22, -0.46], foreR: [-0.24, 0, 0],
           weapon: [1.10, 0, 0],
         },
       },
@@ -1222,14 +1226,20 @@ export class CxHallV3Runner {
     const b = hero.bones as Record<string, THREE.Object3D | undefined>;
     // Rule 4: Blade stays 100% hidden in scabbard until Cut flash strike, then clicks back home at CUT_SHEATHE_T!
     const bladeDrawn = this.branch === 'cut' && this.branchT < CUT_SHEATHE_T;
+    // Hide her own weapon hilt in her right hand whenever her hands are off her own hilt (pickup_c, walk_a, spare drop, cut approach) so bare hands hold Wen's blade cleanly!
+    const handEmpty =
+      this.branch === 'pickup_c' ||
+      this.branch === 'walk_a' ||
+      (this.branch === 'spare' && this.branchT >= SPARE_HAND_START_T + 0.35) ||
+      (this.branch === 'cut' && this.branchT >= CUT_APPROACH_START_T);
     if (b.blade) b.blade.visible = bladeDrawn;
-    if (b.weapon) b.weapon.visible = true;
+    if (b.weapon) b.weapon.visible = !handEmpty;
     if (this.heroScabbard) {
       this.heroScabbard.visible = true;
       const hiltStub = this.heroScabbard.children[3];
       const ring = this.heroScabbard.children[4];
-      if (hiltStub) hiltStub.visible = false;
-      if (ring) ring.visible = false;
+      if (hiltStub) hiltStub.visible = handEmpty;
+      if (ring) ring.visible = handEmpty;
     }
   }
 
@@ -1965,8 +1975,8 @@ export class CxHallV3Runner {
       this.spareBladeDingFired = true;
       cue('bladeRing', 0.48); // softer "叮" than the earlier falling rack blade!
       const landPt = this.standoffBoss.clone()
-        .addScaledVector(this.axisDir, -1.05)
-        .addScaledVector(this.camSouthDir, 0.42)
+        .addScaledVector(this.axisDir, -1.42)
+        .addScaledVector(this.camSouthDir, 0.58)
         .setY(0.10);
       fxSparks(landPt, 0xe8f4ff, 10, 2.8, { life: 0.34 });
     }
@@ -2089,10 +2099,10 @@ export class CxHallV3Runner {
           .addScaledVector(this.camSouthDir, 0.24)
           .setY(0.96);
         const dropEnd = this.standoffBoss.clone()
-          .addScaledVector(this.axisDir, -1.05)
-          .addScaledVector(this.camSouthDir, 0.42)
+          .addScaledVector(this.axisDir, -1.42)
+          .addScaledVector(this.camSouthDir, 0.58)
           .setY(0.055);
-        const baseYaw = Math.atan2(-this.axisDir.z, this.axisDir.x) + 0.28;
+        const baseYaw = Math.atan2(-this.axisDir.z, this.axisDir.x) + 0.18;
         if (this.branchT < SPARE_DROP_LAND_T) {
           const u = clamp01((this.branchT - SPARE_DROP_START_T) / (SPARE_DROP_LAND_T - SPARE_DROP_START_T));
           this.spareDroppedBlade.position.set(
@@ -2318,7 +2328,7 @@ export class CxHallV3Runner {
       }
     } else if (this.branch === 'walk_a') {
       const u = clamp01(this.branchT / WALK_A_DUR);
-      const walkEnd = V3(this.L.cx + 0.5, 0, this.L.northWallZ - 1.6);
+      const walkEnd = V3(this.L.cx + 0.4, 0, this.L.northWallZ + 1.2);
       hx = lerp(this.cutHeroPause.x, walkEnd.x, u);
       hz = lerp(this.cutHeroPause.z, walkEnd.z, u);
       hYaw = Math.atan2(walkEnd.x - this.cutHeroPause.x, walkEnd.z - this.cutHeroPause.z);
@@ -2374,7 +2384,7 @@ export class CxHallV3Runner {
       } else if (this.branch === 'walk_a') {
         clipId = 'cx_walk_a';
         blendDur = 0.14;
-        const walkEnd = V3(this.L.cx + 0.5, 0, this.L.northWallZ - 1.6);
+        const walkEnd = V3(this.L.cx + 0.4, 0, this.L.northWallZ + 1.2);
         const distM = this.cutHeroPause.distanceTo(walkEnd) * clamp01(this.branchT / WALK_A_DUR);
         sampleCineTrack(ha, HERO_WALK_SNOW_TRACK, (distM / 1.12) % 1.0, this.heroWork);
       } else if (this.branch === 'pickup_c') {
@@ -2441,8 +2451,8 @@ export class CxHallV3Runner {
           if (span.lengthSq() < 1e-5) span.set(Math.cos(hYaw), 0, -Math.sin(hYaw));
           span.normalize();
           const cradlePos = pL.clone().add(pR).multiplyScalar(0.5)
-            .addScaledVector(fwdH, 0.055)
-            .add(V3(0, 0.048, 0));
+            .addScaledVector(fwdH, 0.045)
+            .add(V3(0, 0.032, 0));
           const restYaw = Math.atan2(-this.axisDir.z, this.axisDir.x) - 0.22;
           const targetYaw = Math.atan2(-span.z, span.x);
           // Shortest angular delta so the blade never spins wildly during pickup
@@ -2585,49 +2595,49 @@ export class CxHallV3Runner {
           fov: 31,
         };
       }
-      // Post-flash low ground-hugging wide shot (y = 0.42m, 2.39:1): frames ALL of Cui Xuan kneeling & collapsing prone on left-center,
+      // Post-flash low ground-hugging wide shot (y = 0.44m, 2.39:1): frames ALL of Cui Xuan kneeling & collapsing prone ON TOP of floor on left-center,
       // the fallen Wen Clan blade cleanly in lower-center, and Liu Bai's dark silhouette on right-center against the snowy moonlit breach!
       return {
-        base: V3(mx0 - 1.36, 0.42, mz0 + 8.20),
-        look: V3(mx0 - 0.96, 1.38, mz0),
-        fov: 52,
+        base: V3(mx0 - 1.45, 0.44, mz0 + 8.95),
+        look: V3(mx0 - 1.05, 1.32, mz0),
+        fov: 54,
       };
     }
 
     if (this.branch === 'walk_a') {
       // Wide low shot watching Liu Bai walk north through the broken wall into the snowy night!
       return {
-        base: V3(mx0 - MOON_DIR_X * 9.4, 0.55, mz0 - MOON_DIR_Z * 9.4),
-        look: V3(mx0 + MOON_DIR_X * 6.0, 2.8, mz0 + MOON_DIR_Z * 6.0),
+        base: V3(mx0 - MOON_DIR_X * 9.8, 0.55, mz0 - MOON_DIR_Z * 9.8),
+        look: V3(mx0 - 0.65 + MOON_DIR_X * 6.0, 2.4, mz0 + MOON_DIR_Z * 6.0),
         fov: 62,
       };
     }
 
     if (this.branch === 'pickup_c') {
-      // Intimate low close-up (极近, y = 0.54..0.62m, 2.39:1) framing Liu Bai's 3/4 front walk-in, one-knee kneel, two-hand horizontal cradle of Wen Clan blade, AND fallen Cui Xuan in the snow!
+      // Intimate low close-up (极近, y = 0.54..0.64m, 2.39:1) framing Liu Bai's 3/4 front walk-in, one-knee kneel, two-hand horizontal cradle of Wen Clan blade, AND fallen Cui Xuan in the snow!
       const u = smooth(this.branchT / PICKUP_CRADLE_END_T);
-      const camDist = lerp(4.65, 4.05, u);
-      const camY = lerp(0.62, 0.54, u);
-      const lookY = lerp(0.68, 0.64, u);
+      const camDist = lerp(5.45, 4.30, u);
+      const camY = lerp(0.64, 0.54, u);
+      const lookY = lerp(0.84, 0.66, u);
       return {
         base: this.cutBladeRest.clone()
-          .addScaledVector(this.axisDir, -0.55)
+          .addScaledVector(this.axisDir, -0.75)
           .addScaledVector(this.camSouthDir, camDist)
           .setY(camY),
         look: this.cutBladeRest.clone()
-          .addScaledVector(this.axisDir, -0.25)
+          .addScaledVector(this.axisDir, -0.55)
           .setY(lookY),
-        fov: 46,
+        fov: 48,
       };
     }
 
     if (this.branch === 'spare') {
-      // Wide low pair framing with generous margins so Liu Bai's hand lowering off the hilt, Cui Xuan's dropped Wen blade & both standing silhouettes read cleanly!
-      const spareDist = 9.45;
+      // Wide low pair framing with generous margins so Liu Bai's hand lowering off the hilt, Cui Xuan's dropped Wen blade & both standing silhouettes stay 100% inside 2.39:1!
+      const spareDist = 10.10;
       return {
-        base: V3(mx0 - MOON_DIR_X * spareDist, 0.42, mz0 - MOON_DIR_Z * spareDist),
-        look: V3(mx0 + MOON_DIR_X * 5.0, 2.02, mz0 + MOON_DIR_Z * 5.0),
-        fov: 52,
+        base: V3(mx0 - 0.30 - MOON_DIR_X * spareDist, 0.44, mz0 - MOON_DIR_Z * spareDist),
+        look: V3(mx0 - 0.35 + MOON_DIR_X * 5.0, 1.98, mz0 + MOON_DIR_Z * 5.0),
+        fov: 54,
       };
     }
 
