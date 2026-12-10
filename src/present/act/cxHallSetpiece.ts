@@ -10,7 +10,7 @@
 //      - 北墙与北半边屋顶向外崩塌，瞬间显现高台之外一层层退低的雪夜许都重檐与暖窗；
 //      - 切回战斗镜头瞬间可见「冷暖对半」：北面三分之一地板铺开大块冷蓝灰月光木板与一格厚直角积雪、留 3 段覆雪断梁残骸掩体与断墙桩、大颗方块雪斜灌北半殿，南半殿保持暖烛红木。
 import * as THREE from 'three';
-import { V3, camera as worldCamera } from '../engine/world';
+import { V3, camera as worldCamera, scene as worldScene } from '../engine/world';
 import { MAP_CELL } from '../asm/roomMaps';
 import { FloorGrid, FLOOR, type ShapePlan } from '../asm/roomShape';
 import { CX } from '../asm/cui/cx_kit';
@@ -22,6 +22,9 @@ import { shake } from '../engine/clock';
 import { cue } from '../../audio/cues';
 import { TUNE } from './tune';
 import { effectLimit } from '../look/quality';
+import { GRADE } from '../look/post';
+import { setActorCelOverride } from '../look/actorFace';
+import { applyMood, currentStage, type Mood } from '../scenes/stage';
 import type { BattleActor } from '../bestiary/battle';
 import type { UiLayer } from '../ui3d/layer';
 import type { SetpieceQteHudState, SetpieceQteInputSnap, SetpieceQteMode, SetpieceQteResult } from './setpieceQte';
@@ -32,6 +35,16 @@ export const CX_P2_SHIFT_DUR = 3.60;
 const P2_BREACH_T = 1.35;
 const P2_CAM_RETURN_T = 2.65;
 const P2_BLADE_MIN_CLEAR = 1.65;
+
+const P3_CANDLE_OUT_DUR = 1.00;
+const P3_MOOD_BLEND_DUR = 1.50;
+
+/** Moderate actor cel override for Phase-3 top-down combat: darker icy silhouettes against bright-grey snow floor while keeping hero, boss reveal, red telegraphs & footsteps effortlessly readable. */
+export const P3_COMBAT_CEL = {
+  tint: [0.52, 0.56, 0.64] as [number, number, number],
+  dir: [0.35, 0.72, 0.55] as [number, number, number],
+  shadow: [0.54, 0.60, 0.74] as [number, number, number],
+};
 
 /** Forward-kinematic Cui Xuan 66% draw-blade & gaze-up track (ZERO arm IK, seam err = 0 cm). */
 const CUI_P2_DRAW_TRACK: CineTrack = {
@@ -736,7 +749,7 @@ function buildPhase2ColdSplitAndRuins(L: Layout): {
   }
   const frostMesh = new THREE.Mesh(
     packVoxelBoxes(frostBoxes, true),
-    new THREE.MeshBasicMaterial({ vertexColors: true }),
+    new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 1.0 }),
   );
   frostMesh.position.set(0, 0, nz);
   frostMesh.visible = false;
@@ -927,6 +940,19 @@ export class CxHallSetpiece {
   private lampSpecs: Array<{ pos: THREE.Vector3; halfOut: boolean; extinguished: boolean }> = [];
   private lampDimMul = 1.0;
 
+  // Phase-3 (33% -> 0) snow-fog lighting & thin bright-grey snow floor (persists seamlessly into Finale!)
+  p3Active = false;
+  p3T = 0;
+  private p3SnowFloorMesh: THREE.Mesh | null = null;
+  private p3BaseMood: Mood | null = null;
+  private p3TargetMood: Mood | null = null;
+  private p3SavedLights = new Map<THREE.Light, number>();
+  private p3BaseSat = 1.0;
+  private p3BaseVig = 0.25;
+  private p3BaseExp = 1.28;
+  private p3MoodCaptured = false;
+  private p3WarmStart = 0.50;
+
   constructor(private host: CxHallHost, playIntro: boolean) {
     this.L = cxHallLayout(host.sp.box);
     const L = this.L;
@@ -1044,6 +1070,10 @@ export class CxHallSetpiece {
     this.lampCoreIM.name = 'cxHallLampCores';
     this.group.add(this.lampFlameIM, this.lampCoreIM);
     this.updateLampFlames(0);
+
+    // 4c) Phase-3 full-hall thin bright-grey snow floor (y = 0.017m, strictly below contact shadows 0.025m, telegraphs 0.05m & sound rings 0.07m!)
+    this.p3SnowFloorMesh = this.buildPhase3SnowFloor(L);
+    this.group.add(this.p3SnowFloorMesh);
 
     host.root.add(this.group);
 
@@ -1288,6 +1318,172 @@ export class CxHallSetpiece {
 
   setQteMode(mode: SetpieceQteMode) {
     this.v3.setQteMode(mode);
+  }
+
+  /** Build full-hall thin bright-grey snow blanket for Phase-3 top-down combat (1 draw call, orthogonal stepped bands, strictly below shadows/telegraphs/sound rings!). */
+  private buildPhase3SnowFloor(L: Layout): THREE.Mesh {
+    const boxes: BoxDef[] = [];
+    const x0 = L.westWallX + 0.06, x1 = L.eastWallX - 0.06;
+    const z0 = L.northWallZ + 0.06, z1 = L.southZ + 1.8;
+    // Alternating broad orthogonal snow-dusted floorboard bands (bright cool grey so dark silhouettes, red telegraphs & bright rings all pop!)
+    let alt = 0;
+    for (let px = x0; px < x1 - 0.05; px += 1.6) {
+      const px1 = Math.min(x1, px + 1.6);
+      const col = (alt++ % 2 === 0) ? 0x8e99a8 : 0x848f9e;
+      boxes.push({ x0: px, y0: 0.002, z0, x1: px1, y1: 0.017, z1, col, topCol: col });
+    }
+    // Subtle orthogonal central runner & dais border outlines peeking faintly beneath thin snow (gives spatial grounding without clutter!)
+    boxes.push(
+      { x0: L.cx - 2.42, y0: 0.003, z0, x1: L.cx - 2.18, y1: 0.019, z1, col: 0x6e7888, topCol: 0x6e7888 },
+      { x0: L.cx + 2.18, y0: 0.003, z0, x1: L.cx + 2.42, y1: 0.019, z1, col: 0x6e7888, topCol: 0x6e7888 },
+      { x0: L.bossX - 4.0, y0: 0.003, z0: L.bossZ - 3.0, x1: L.bossX + 4.0, y1: 0.019, z1: L.bossZ - 2.75, col: 0x6e7888, topCol: 0x6e7888 },
+      { x0: L.bossX - 4.0, y0: 0.003, z0: L.bossZ + 2.75, x1: L.bossX + 4.0, y1: 0.019, z1: L.bossZ + 3.0, col: 0x6e7888, topCol: 0x6e7888 },
+    );
+    const mat = new THREE.MeshBasicMaterial({
+      vertexColors: true,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+    });
+    const m = new THREE.Mesh(packVoxelBoxes(boxes, false), mat);
+    m.visible = false;
+    m.renderOrder = 1;
+    m.userData.noBatch = true;
+    m.name = 'cxHallPhase3SnowFloor';
+    return m;
+  }
+
+  private capturePhase3BaseMood() {
+    if (this.p3MoodCaptured) return;
+    this.p3MoodCaptured = true;
+    const st = currentStage();
+    const md = st?.def.mood;
+    if (md) {
+      this.p3BaseMood = { ...md, sky: true };
+      this.p3TargetMood = {
+        ...md,
+        sky: true,
+        hemiI: 0.5,
+        moonI: 2.0,
+        keyI: 0.0,
+        fog: 0x9aa4b4,
+        bg: 0x9aa4b4,
+        fogD: 0.034,
+        moonPos: [-2, 6, -18],
+        skyHor: 0x9aa4b4,
+        skyMid: 0x6c7890,
+        skyTop: 0x34405a,
+        exposure: 1.25,
+      };
+    }
+    this.p3BaseSat = GRADE.sat;
+    this.p3BaseVig = GRADE.vig;
+    this.p3BaseExp = GRADE.exposure;
+    this.p3SavedLights.clear();
+    worldScene.traverse(o => {
+      if (!(o as THREE.Light).isLight) return;
+      const lt = o as THREE.Light;
+      if ((lt as THREE.PointLight).isPointLight || (lt as THREE.SpotLight).isSpotLight) {
+        if (lt.parent?.name === 'cxHallSetpiece') return;
+        if (lt.parent?.name === 'cxHallV3Fx') return;
+        this.p3SavedLights.set(lt, lt.intensity);
+      }
+    });
+  }
+
+  /** Trigger Phase-3 (33% -> 0) lights-out: extinguish remaining candles in 1.0s & blend into 26a snow-fog mood + thin bright-grey snow floor in 1.5s! */
+  enterPhase3SnowFog(instant = false) {
+    if (!this.shifted) {
+      this.finalizePhase2World();
+    }
+    if (!this.p3Active) {
+      this.capturePhase3BaseMood();
+      this.p3Active = true;
+      this.p3T = instant ? P3_MOOD_BLEND_DUR : 0;
+      this.p3WarmStart = this.warmLightScale;
+    } else if (instant) {
+      this.p3T = P3_MOOD_BLEND_DUR;
+    }
+    this.applyPhase3Mood();
+  }
+
+  /** Apply Phase-3 snow-fog mood, light dimming, ground snow & moderate combat actor cel override (skipped for cel override when Finale takes control). */
+  private applyPhase3Mood() {
+    if (!this.p3Active) return;
+    const candleU = smooth(this.p3T / P3_CANDLE_OUT_DUR);
+    const moodK = smooth(this.p3T / P3_MOOD_BLEND_DUR);
+
+    // 1) Extinguish remaining warm candles over 1.0s
+    this.warmLightScale = this.p3WarmStart * (1 - candleU);
+    this.lampDimMul = Math.max(0, 1 - candleU);
+    if (candleU >= 0.88) {
+      for (const sp of this.lampSpecs) {
+        if (!sp.extinguished) {
+          sp.extinguished = true;
+          fxChips(sp.pos.clone().add(V3(0, 0.25, 0)), [0x6e6a74, 0xd8e2ee], 4, { speed: 1.2, up: 1.5, size: 0.05 });
+        }
+      }
+    }
+
+    // 2) Blend into 26a snow-fog mood over 1.5s (stays active continuously into Finale!)
+    if (!this.v3.active) {
+      if (this.p3BaseMood && this.p3TargetMood) {
+        applyMood(this.p3BaseMood, this.p3TargetMood, moodK);
+      }
+      const hemiMul = 1.0 + (0.5 - 1.0) * moodK;
+      worldScene.traverse(o => {
+        if ((o as THREE.HemisphereLight).isHemisphereLight) {
+          (o as THREE.HemisphereLight).intensity *= hemiMul;
+        }
+      });
+      const ptMul = 1.0 + (0.2 - 1.0) * moodK;
+      this.pointLightMul = ptMul;
+      for (const [lt, origI] of this.p3SavedLights) {
+        lt.intensity = origI * ptMul;
+      }
+      GRADE.sat = this.p3BaseSat + (0.3 - this.p3BaseSat) * moodK;
+      GRADE.vig = this.p3BaseVig + (0.4 - this.p3BaseVig) * moodK;
+      GRADE.exposure = this.p3BaseExp + (1.25 - this.p3BaseExp) * moodK;
+
+      // Moderate combat cel override so Liu Bai, Cui Xuan reveal, red warnings & footstep rings stay crisp in 35° top-down view!
+      if (moodK > 0.001) {
+        setActorCelOverride({
+          tint: P3_COMBAT_CEL.tint,
+          dir: P3_COMBAT_CEL.dir,
+          shadow: P3_COMBAT_CEL.shadow,
+          weight: moodK,
+        });
+      }
+
+      // Thin bright-grey snow floor fades in cleanly over 1.5s while Phase-2 frost planks fade out
+      if (this.p3SnowFloorMesh) {
+        this.p3SnowFloorMesh.visible = moodK > 0.01;
+        (this.p3SnowFloorMesh.material as THREE.MeshBasicMaterial).opacity = 0.90 * moodK;
+      }
+      const fMat = this.frostMesh.material as THREE.MeshBasicMaterial;
+      fMat.opacity = Math.max(0, 1 - moodK);
+      this.frostMesh.visible = moodK < 0.98;
+    }
+  }
+
+  private restorePhase3Mood() {
+    if (!this.p3Active && !this.p3MoodCaptured) return;
+    setActorCelOverride(null);
+    this.pointLightMul = 1.0;
+    for (const [lt, origI] of this.p3SavedLights) {
+      lt.intensity = origI;
+    }
+    this.p3SavedLights.clear();
+    if (this.p3BaseMood) {
+      applyMood(this.p3BaseMood);
+    }
+    GRADE.sat = this.p3BaseSat;
+    GRADE.vig = this.p3BaseVig;
+    GRADE.exposure = this.p3BaseExp;
+    this.p3Active = false;
+    this.p3MoodCaptured = false;
   }
 
   private updateLampFlames(t: number) {
@@ -1882,10 +2078,11 @@ export class CxHallSetpiece {
     this.warmLights[1].intensity = 4.6 * (0.92 + 0.08 * Math.cos(this.animT * 8.6)) * ws;
     for (const l of this.coldLights) l.intensity = 8.5 * this.coldLightScale * pm;
 
-    // Animate chunky oblique snowfall strictly inside the NORTHERN half in Phase 2 (and across hall during breach/Phase 3!)
+    // Animate chunky oblique snowfall strictly inside the NORTHERN half in Phase 2 (and across ENTIRE hall in Phase 3 / breach / Finale!)
     if (this.snow.points.visible) {
       const pos = this.snow.pos, spd = this.snow.speeds, L = this.L;
-      const snowLimitZ = (this.shiftActive || this.v3.active) ? L.southZ + 2.0 : L.northWallZ + 14.5;
+      const fullHallSnow = this.shiftActive || this.p3Active || this.v3.active;
+      const snowLimitZ = fullHallSnow ? L.southZ + 2.0 : L.northWallZ + 14.5;
       for (let i = 0; i < this.snow.count; i++) {
         const o = i * 3;
         pos[o + 0] += (spd[o + 0] + Math.sin(this.animT * 1.4 + i) * 0.35) * dt;
@@ -1894,10 +2091,18 @@ export class CxHallSetpiece {
         if (pos[o + 1] < 0.08 || pos[o + 2] > snowLimitZ || pos[o + 0] > L.eastWallX + 1.0) {
           pos[o + 0] = L.cx - 17.0 + Math.random() * 32.0;
           pos[o + 1] = 5.5 + Math.random() * 3.6;
-          pos[o + 2] = L.northWallZ - 3.2 + Math.random() * ((this.shiftActive || this.v3.active) ? 22.0 : 9.8);
+          pos[o + 2] = L.northWallZ - 3.2 + Math.random() * (fullHallSnow ? 22.0 : 9.8);
         }
       }
       (this.snow.points.geometry.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
+    }
+
+    // 0b) Phase-3 (33% -> 0) snow-fog mood & candle extinguish progression (stays active seamlessly into Finale!)
+    if (this.p3Active && !this.v3.active) {
+      if (this.p3T < P3_MOOD_BLEND_DUR + 0.05) {
+        this.p3T += Math.min(0.05, dt);
+        this.applyPhase3Mood();
+      }
     }
 
     // 1) Entry intro camera reveal (~2.65s, skippable after 0.25s)
@@ -2036,6 +2241,8 @@ export class CxHallSetpiece {
       shifted: this.shifted,
       shiftT: +this.shiftT.toFixed(2),
       shiftDur: this.shiftDur,
+      p3Active: this.p3Active,
+      p3T: +this.p3T.toFixed(2),
       bladesLanded: this.blades.filter(b => b.landed).length,
       breachOpened: this.breachOpened,
       p2MinBladeDistM: this.p2MinBladeDistM < 90 ? this.p2MinBladeDistM : null,
@@ -2049,6 +2256,7 @@ export class CxHallSetpiece {
 
   dispose() {
     this.v3.dispose();
+    this.restorePhase3Mood();
     this.clearAllWarnings();
     for (const s of this.bladeSolids) s.on = false;
     this.bladeSolids = [];

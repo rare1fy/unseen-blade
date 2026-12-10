@@ -74,6 +74,11 @@ export function installR45(show: unknown) {
   fw.dark = on => {
     if (on) {
       const boss = all.find(f => isBoss(f) && f.st !== 'dead');
+      if (boss?.kind === 'cx_boss' && S.cxHallSetpiece) {
+        S.cxHallSetpiece.enterPhase3SnowFog(false);
+        darkK = 0;
+        return;
+      }
       const theme: LightsOutTheme | null = boss?.kind === 'nr4_boss' ? 'chess' : boss?.kind === 'nr2_boss' ? 'venom' : null;
       if (theme && S.stage?.root && S.hero) {
         if (!lightsOut) lightsOut = new LightsOutReversal(S.stage.root, scene, theme, S.hero.pos);

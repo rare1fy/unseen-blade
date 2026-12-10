@@ -5989,6 +5989,17 @@ export class ActShow {
         return this.cxHallQteMode;
       },
       cxHallFreeze: (t: number | null) => { this.cxHallSetpiece?.freezeShiftAt(t); return this.cxHallSetpiece?.state() ?? null; },
+      cxHallPhase3: (instant = false) => {
+        this.cxHallSetpiece?.enterPhase3SnowFog(instant);
+        const boss = this.foes.find(f => f.kind === 'cx_boss' && f.st !== 'dead');
+        if (boss && boss.phase < 3) {
+          boss.phase = 2;
+          boss.mem.barrier = 0;
+          boss.inv = 0;
+          boss.hp = Math.max(1, Math.floor(boss.maxHp * 0.30));
+        }
+        return this.cxHallSetpiece?.state() ?? null;
+      },
       kilnState: () => this.kilnSetpiece?.state() ?? null,
       kilnShift: () => { this.kilnSetpiece?.startShift(); return this.kilnSetpiece?.state() ?? null; },
       yardState: () => this.yardSetpiece?.state() ?? null,
