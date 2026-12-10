@@ -709,6 +709,8 @@ export class Post {
   private directPix = false;
   /** Lazy-allocated Cinema Lens optical pipeline (never created or invoked while CINE_LENS is off). */
   private cinePass: CineLensPass | null = null;
+  private cinePostReady = false;
+  private cinePostPromise: Promise<void> | null = null;
   private ensureBloom(): UnrealBloomPass {
     if (this.bloom) return this.bloom;
     const b = new UnrealBloomPass(new THREE.Vector2(this.bloomSize.w, this.bloomSize.h), GRADE.bloomStrength, GRADE.bloomRadius, GRADE.bloomThreshold);
@@ -792,6 +794,47 @@ export class Post {
   }
   /** switch the pixel look (0 = standard, else CSS px per art pixel) */
   setPixel(n: number) { if (n === this.pixel) return; this.pixel = n; this.setSize(this.size.w, this.size.h, this.size.dpr); }
+  /** Precompile CineLens shaders AND Post's offscreen-RT (`srgb-linear`) final pass ahead of cutscenes. */
+  prewarmCine(renderer = this.renderer): Promise<void> | void {
+    if (!this.cinePass) this.cinePass = new CineLensPass();
+    if (this.cinePass.isReady() && this.cinePostReady) return;
+    if (this.cinePostPromise) return this.cinePostPromise;
+    const cineJob = this.cinePass.prewarm(renderer, this.rt, this.hdr);
+    const hasParallel = renderer.extensions.has('KHR_parallel_shader_compile') && typeof renderer.compileAsync === 'function';
+    const prevRt = renderer.getRenderTarget();
+    const prevMat = this.quad.material;
+    const jobs: Array<Promise<unknown>> = [];
+    if (cineJob) jobs.push(cineJob);
+    try {
+      // When CineLens is active, Post renders `this.qs` (`matPx`/`matStd`) and `this.bs` (`blit`)
+      // into `cineLdr` (offscreen RT -> srgb-linear), whereas normal play renders to `null` (srgb).
+      // Precompile the srgb-linear variant here so Frame 1 of any cutscene/shift never stalls ~5s!
+      const cineLdr = this.cinePass.getLdrTarget(
+        Math.max(4, Math.round(this.size.w * this.size.dpr)),
+        Math.max(4, Math.round(this.size.h * this.size.dpr)),
+        this.hdr,
+      );
+      renderer.setRenderTarget(cineLdr);
+      for (const m of [this.matPx, this.matStd]) {
+        this.quad.material = m;
+        if (hasParallel) jobs.push(renderer.compileAsync(this.qs, this.cam));
+        else renderer.compile(this.qs, this.cam);
+      }
+      if (hasParallel) jobs.push(renderer.compileAsync(this.bs, this.cam));
+      else renderer.compile(this.bs, this.cam);
+    } finally {
+      this.quad.material = prevMat;
+      renderer.setRenderTarget(prevRt);
+    }
+    if (jobs.length > 0) {
+      this.cinePostPromise = Promise.all(jobs).then(
+        () => { this.cinePostReady = true; },
+        () => { this.cinePostReady = true; },
+      );
+      return this.cinePostPromise;
+    }
+    this.cinePostReady = true;
+  }
   render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, time: number) {
     syncCraftUniforms(time);
     const r = this.renderer, pix = this.pixel > 0, m = pix ? this.matPx : this.matStd, u = m.uniforms;
@@ -799,9 +842,14 @@ export class Post {
     updateUiSceneUniforms(u, !!UI3D.layer?.on && !hardImpactFrame);
     // busy screens (many additive particles) pull the bloom back on mobile/lower tiers; Steam Ultra preserves full HDR bloom punch
     const busy = pix && QUALITY.tier !== 'ultra' ? Math.min(1, Math.max(0, ((PADD?.n ?? 0) - 450) / 900)) : 0;
-    const cineOn = CINE_LENS.isActive();
-    const cineTierEarly = cineOn ? CINE_LENS.effectiveTier(r) : 'low';
     const volSkyOn = !!VOLUMETRIC_SKY.active;
+    const cineWant = CINE_LENS.isActive();
+    const hasParallel = r.extensions.has('KHR_parallel_shader_compile');
+    if ((volSkyOn || cineWant) && (!this.cinePass || !this.cinePass.isReady() || !this.cinePostReady) && hasParallel) {
+      void this.prewarmCine(r);
+    }
+    const cineOn = cineWant && (!hasParallel || (!!this.cinePass?.isReady() && this.cinePostReady));
+    const cineTierEarly = cineOn ? CINE_LENS.effectiveTier(r) : 'low';
     const deferForCine = cineOn && cineTierEarly !== 'low';
     const usePostDof = (volSkyOn || deferForCine) && POST_DOF_EMISSIVES.size > 0;
     const postDofObjs: THREE.Object3D[] = [];

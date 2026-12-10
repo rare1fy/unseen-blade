@@ -694,7 +694,8 @@ void main() {
     float dist = length(diffAsp);
     float ringDelta = dist - uShock.z;
     float w = max(0.015, uShockWidth);
-    float band = exp(-pow(ringDelta / w, 2.0));
+    float rw = ringDelta / w;
+    float band = exp(-(rw * rw));
     if (band > 0.01) {
       vec2 dir = dist > 0.0001 ? (diffAsp / dist) : vec2(0.0, 1.0);
       // Push outward ahead of crest, pull slightly back behind crest (classic shock refraction wave!)
@@ -880,6 +881,8 @@ export class CineLensPass {
   private lastH = 0;
   private lastHdr = false;
   private upgradedWebGL2 = false;
+  private ready = false;
+  private prewarmPromise: Promise<void> | null = null;
   private camFwdTmp = new THREE.Vector3();
   private toTargetTmp = new THREE.Vector3();
 
@@ -1020,11 +1023,75 @@ export class CineLensPass {
       s = s.replace(/precision\s+highp\s+float\s*;/, 'precision highp float;\n' + helper);
       return s;
     };
-    for (const mat of [this.nearMat, this.bokehMat, this.haloBlurMat, this.haloAddMat]) {
+    for (const mat of [this.nearMat, this.bokehMat, this.haloBlurMat, this.haloAddMat, this.finishMat]) {
       mat.glslVersion = THREE.GLSL3;
       mat.vertexShader = vs3;
       mat.fragmentShader = toGlsl3Lod(mat.fragmentShader);
       mat.needsUpdate = true;
+    }
+  }
+
+  /** Whether all CineLens shaders have finished compiling (async or sync). */
+  isReady(): boolean {
+    return this.ready;
+  }
+
+  /**
+   * Precompile CineLens shaders ahead of the first cutscene so cutscene entry never stalls the main thread.
+   * Uses KHR_parallel_shader_compile (compileAsync) when available; falls back to sync compile during loading blade.
+   */
+  prewarm(renderer: THREE.WebGLRenderer, targetRt: THREE.WebGLRenderTarget, hdr: boolean): Promise<void> | void {
+    if (this.ready) return;
+    if (this.prewarmPromise) return this.prewarmPromise;
+    this.upgradeWebGL2Shaders(renderer);
+    this.ensureTargets(Math.max(4, targetRt.width), Math.max(4, targetRt.height), hdr);
+    // Bind valid texture objects so WebGL shader compilation/validation has complete samplers.
+    const tex = targetRt.texture;
+    const dep = targetRt.depthTexture ?? tex;
+    this.cocMat.uniforms.tColor.value = tex;
+    this.cocMat.uniforms.tDepth.value = dep;
+    this.nearMat.uniforms.tSrc.value = this.halfRt?.texture ?? tex;
+    this.bokehMat.uniforms.tColor.value = tex;
+    this.bokehMat.uniforms.tDepth.value = dep;
+    this.bokehMat.uniforms.tHalf.value = this.halfRt?.texture ?? tex;
+    this.bokehMat.uniforms.tNear.value = this.nearRtB?.texture ?? tex;
+    this.copyMat.uniforms.tSrc.value = this.dofRt?.texture ?? tex;
+    this.haloExMat.uniforms.tHdr.value = tex;
+    this.haloBlurMat.uniforms.tSrc.value = this.haloRtA?.texture ?? tex;
+    this.haloAddMat.uniforms.tHalo.value = this.haloRtA?.texture ?? tex;
+    this.finishMat.uniforms.tLdr.value = this.ldrRt?.texture ?? tex;
+
+    const tier = CINE_LENS.effectiveTier(renderer);
+    const hasParallel = renderer.extensions.has('KHR_parallel_shader_compile') && typeof renderer.compileAsync === 'function';
+    const rtScenes = hasParallel || tier !== 'low'
+      ? [this.cocScene, this.nearScene, this.bokehScene, this.copyScene, this.haloExScene, this.haloBlurScene, this.haloAddScene]
+      : [];
+    const prev = renderer.getRenderTarget();
+    try {
+      const jobs: Array<Promise<unknown>> = [];
+      // Render-target passes compile for srgb-linear (offscreen RT), whereas finishScene renders
+      // directly to the screen (null target -> srgb outputColorSpace) so it MUST compile with null target!
+      if (rtScenes.length > 0) {
+        renderer.setRenderTarget(targetRt);
+        for (const sc of rtScenes) {
+          if (hasParallel) jobs.push(renderer.compileAsync(sc, this.orthoCam));
+          else renderer.compile(sc, this.orthoCam);
+        }
+      }
+      renderer.setRenderTarget(null);
+      if (hasParallel) jobs.push(renderer.compileAsync(this.finishScene, this.orthoCam));
+      else renderer.compile(this.finishScene, this.orthoCam);
+
+      if (hasParallel) {
+        this.prewarmPromise = Promise.all(jobs).then(
+          () => { this.ready = true; },
+          () => { this.ready = true; },
+        );
+        return this.prewarmPromise;
+      }
+      this.ready = true;
+    } finally {
+      renderer.setRenderTarget(prev);
     }
   }
 

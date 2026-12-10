@@ -3,7 +3,7 @@
 //   镜头 2 · 升   (1.45..2.95s)：低机位宽广侧仰拍，刘白脚踏断裂石台、石雷立于高耸岩柱冲入云层，残垣雨丝视差下掠；
 //   收尾交还     (2.95..3.60s)：穿出云层落至云上崖顶，镜头平滑抬回俯视战斗视角，无缝交回操作。
 import * as THREE from 'three';
-import { V3, scene as worldScene, camera as worldCamera, lightFocus } from '../engine/world';
+import { V3, scene as worldScene, camera as worldCamera, lightFocus, prewarmSubtree } from '../engine/world';
 import { FLOOR } from '../asm/roomShape';
 import type { Solid } from './solids';
 import type { BattleActor } from '../bestiary/battle';
@@ -31,6 +31,7 @@ import {
   buildAmbientTempleFragment,
 } from './templeV3Props';
 import { VoxWorld } from '../look/voxkit';
+import { toon } from '../look/toon';
 import { HC } from '../asm/hanmo/hj_temple_kit';
 import { fxChips, fxSmoke } from '../fx/fx';
 import {
@@ -626,6 +627,7 @@ export class TempleT2Runner {
         lastY: y0, lastVy: 0,
       });
     }
+    void prewarmSubtree(this.group);
   }
 
   private ensureWorldBuilt() {
@@ -649,8 +651,8 @@ export class TempleT2Runner {
     if (!hips) return;
     const sc = new THREE.Group();
     sc.name = 'templeShiftTempScabbard';
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.085, 0.72), new THREE.MeshLambertMaterial({ color: 0x1b191d }));
-    const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.095, 0.07), new THREE.MeshLambertMaterial({ color: 0xb88c3e }));
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.085, 0.72), toon(0x1b191d));
+    const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.095, 0.07), toon(0xb88c3e));
     mouth.position.z = 0.34;
     sc.add(body, mouth);
     sc.position.set(0.24, 0.04, -0.18);

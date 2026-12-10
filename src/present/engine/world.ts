@@ -34,7 +34,7 @@ export const TAU = Math.PI * 2;
 export const R = (a: number, b: number) => a + Math.random() * (b - a);   // presentation-only randomness (never in rules)
 export const RI = (a: number, b: number) => Math.floor(R(a, b + 1));
 /** the renderer, once gfx.ts has made it (act-34: transitions precompile the new scene's shaders behind the cover) */
-export const GL: { renderer: THREE.WebGLRenderer | null } = { renderer: null };
+export const GL: { renderer: THREE.WebGLRenderer | null; worldRt: THREE.WebGLRenderTarget | null } = { renderer: null, worldRt: null };
 /** act-34: three.js builds every lit shader for the exact number of point lights in view, so a new place with a different count
  *  (a lantern more, a campfire less) recompiled every lit material in its first frame — 19 programs, 1.9 s on the title's cut. The
  *  scene now always holds the same number: zero-intensity filler lights make up the difference every frame (counted before render).
@@ -42,6 +42,7 @@ export const GL: { renderer: THREE.WebGLRenderer | null } = { renderer: null };
 export const lightFocus = V3();
 const pads: THREE.PointLight[] = [], real: THREE.PointLight[] = [], muted: THREE.PointLight[] = [];
 const lightPos = V3(), influence = new Map<THREE.PointLight, number>();
+let lockedPointSlots = 0;
 export function padLights() {
   const rawBudget = OPT.pointLights ? tierNow().pointLights : 18;
   const budget = OPT.pointLights && QUALITY.phone && QUALITY.tier === 'high' ? Math.min(rawBudget, 6) : rawBudget;
@@ -49,6 +50,7 @@ export function padLights() {
   scene.traverseVisible(o => { const l = o as THREE.PointLight; if (l.isPointLight && !l.userData.pad && l.layers.test(camera.layers)) real.push(l); });
   // Desktop high quality keeps every real lamp, including rooms with more than the prewarmed eighteen;
   // phones cap high to 6 nearby lamps so fragment shaders never loop over 18 point lights per pixel.
+  let activeReal = real.length;
   if (OPT.pointLights && ((QUALITY.tier !== 'high' && QUALITY.tier !== 'ultra') || QUALITY.phone) && real.length > budget) {
     // Score the patch around the look target, including a lamp just beyond its centre.
     for (const l of real) {
@@ -58,15 +60,83 @@ export function padLights() {
     }
     real.sort((a,b) => influence.get(b)! - influence.get(a)! || a.id - b.id);
     for (let i = budget; i < real.length; i++) { muted.push(real[i]); real[i].visible = false; }
+    activeReal = budget;
     influence.clear();
   }
-  const want = Math.max(0, budget - real.length);
+  // Never shrink NUM_POINT_LIGHTS below a slot count already compiled this session, so auto-quality
+  // tier drops (high -> mid -> low) mute extra real lamps without triggering a 19-shader FXC recompile.
+  if (OPT.pointLights) lockedPointSlots = Math.max(lockedPointSlots, budget);
+  const padTarget = OPT.pointLights ? Math.max(budget, lockedPointSlots) : budget;
+  const want = Math.max(0, padTarget - activeReal);
   while (pads.length < want) { const l = new THREE.PointLight(0x000000, 0, 0.01, 2); l.userData.pad = true; l.position.set(0, -400, 0); scene.add(l); pads.push(l); }
   for (let i = 0; i < pads.length; i++) pads[i].visible = i < want;
 }
 export function restoreLights() { for (const l of muted) l.visible = true; muted.length = 0; }
 /** compile every material the scene now holds, so the first frames after a scene swap do not stall on shader compiles */
 export function precompile() { padLights(); try { syncBatches(); GL.renderer?.compile(scene, camera); } catch (e) { console.warn('[precompile]', e); } finally { restoreLights(); } }
+/** Precompile all materials in a subtree (including currently-hidden visible=false branches) against the live
+ *  scene's lights, fog and world RT. Uses KHR_parallel_shader_compile (compileAsync) when available so it never
+ *  stalls the main thread; falls back to sync compile only when `sync` is explicitly requested (e.g. behind loading blade). */
+export function prewarmSubtree(root: THREE.Object3D, opts?: { sync?: boolean; targetRt?: THREE.WebGLRenderTarget | null }): Promise<void> | void {
+  const r = GL.renderer;
+  if (!r) return;
+  const hasParallel = r.extensions.has('KHR_parallel_shader_compile') && typeof r.compileAsync === 'function';
+  if (!hasParallel && !opts?.sync) return;
+  const probe = new THREE.Scene();
+  const seen = new Set<string>();
+  root.traverse(o => {
+    const anyO = o as THREE.Mesh & THREE.InstancedMesh & THREE.SkinnedMesh & THREE.Points & THREE.Line & THREE.Sprite;
+    const rawMat = anyO.material as THREE.Material | THREE.Material[] | undefined;
+    if (!rawMat) return;
+    const mats = Array.isArray(rawMat) ? rawMat : [rawMat];
+    const kind = anyO.isInstancedMesh ? 'I' : anyO.isSkinnedMesh ? 'S' : anyO.isMesh ? 'M' : anyO.isPoints ? 'P' : anyO.isLine ? 'L' : anyO.isSprite ? 'R' : '';
+    if (!kind) return;
+    const recv = o.receiveShadow ? 1 : 0;
+    for (const mat of mats) {
+      if (!mat) continue;
+      const key = `${mat.uuid}|${kind}|${recv}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      let p: THREE.Object3D | null = null;
+      if (kind === 'I' && anyO.geometry) {
+        p = new THREE.InstancedMesh(anyO.geometry, mat, 1);
+      } else if (kind === 'S' && anyO.geometry && anyO.skeleton) {
+        const sm = new THREE.SkinnedMesh(anyO.geometry, mat);
+        sm.bind(anyO.skeleton, anyO.bindMatrix);
+        p = sm;
+      } else if (kind === 'M' && anyO.geometry) {
+        p = new THREE.Mesh(anyO.geometry, mat);
+      } else if (kind === 'P' && anyO.geometry) {
+        p = new THREE.Points(anyO.geometry, mat);
+      } else if (kind === 'L' && anyO.geometry) {
+        p = (o as unknown as THREE.LineSegments).isLineSegments ? new THREE.LineSegments(anyO.geometry, mat) : new THREE.Line(anyO.geometry, mat);
+      } else if (kind === 'R') {
+        p = new THREE.Sprite(mat as THREE.SpriteMaterial);
+      }
+      if (p) {
+        p.receiveShadow = o.receiveShadow;
+        p.frustumCulled = false;
+        probe.add(p);
+      }
+    }
+  });
+  if (probe.children.length === 0) return;
+  padLights();
+  const prev = r.getRenderTarget();
+  let job: Promise<unknown> | undefined;
+  try {
+    syncBatches();
+    r.setRenderTarget(opts?.targetRt !== undefined ? opts.targetRt : GL.worldRt);
+    if (hasParallel) job = r.compileAsync(probe, camera, scene);
+    else r.compile(probe, camera, scene);
+  } catch (e) {
+    console.warn('[prewarmSubtree]', e);
+  } finally {
+    r.setRenderTarget(prev);
+    restoreLights();
+  }
+  if (job) return job.then(() => undefined, () => undefined);
+}
 /** upload a group's meshes to the GPU ahead of its first real frame (act-34): it joins the scene for one render into a tiny
  *  target with culling off, then leaves again (the scene's own picture is untouched; its shadow map is redrawn next frame anyway) */
 export function warm(root: THREE.Object3D) {

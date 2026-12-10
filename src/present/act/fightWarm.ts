@@ -8,6 +8,8 @@ import { UI3D } from '../look/pixel';
 import { EDEFS } from './enemy';
 import { Tele } from './tele';
 import { blood } from './blood';
+import { toon } from '../look/toon';
+import { voxToon } from '../look/voxkit';
 
 const effects = new THREE.Scene(), materials = new WeakSet<THREE.Material>();
 const uiVariants = new THREE.Scene();
@@ -26,8 +28,12 @@ export function* prepareFightModels(waves: string[][]) {
         if (!(o instanceof THREE.Mesh) || Array.isArray(o.material) || materials.has(o.material)) return;
         materials.add(o.material);
         // Only the attribute layout is used by compile(); keep the probes off the render list.
-        effects.add(new THREE.Mesh(o.geometry, o.material));
-        if (CAPS.boneTex) effects.add(new THREE.SkinnedMesh(o.geometry, o.material));
+        const m0 = new THREE.Mesh(o.geometry, o.material); m0.receiveShadow = false; effects.add(m0);
+        const m1 = new THREE.Mesh(o.geometry, o.material); m1.receiveShadow = true; effects.add(m1);
+        if (CAPS.boneTex) {
+          const s0 = new THREE.SkinnedMesh(o.geometry, o.material); s0.receiveShadow = false; effects.add(s0);
+          const s1 = new THREE.SkinnedMesh(o.geometry, o.material); s1.receiveShadow = true; effects.add(s1);
+        }
       });
     }
   }
@@ -44,6 +50,33 @@ export function* prepareFight() {
     effects.add(new THREE.Sprite(sprite));
     const plane = new THREE.PlaneGeometry();
     effects.add(new THREE.Mesh(plane, new THREE.MeshBasicMaterial({ map: sprite.map, transparent: true, depthTest: false, depthWrite: false })));
+    // 28g: Pin core toon & voxToon programs in the persistent `effects` scene so transient spawns/disposals
+    // (e.g. summoned totem_flag, debris, blade props) never evict & synchronously recompile ~1.5s FXC shaders mid-fight.
+    const box = new THREE.BoxGeometry(0.1, 0.1, 0.1);
+    const voxGeo = new THREE.BoxGeometry(0.1, 0.1, 0.1);
+    const vc = voxGeo.attributes.position.count;
+    voxGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(vc * 3).fill(1), 3));
+    voxGeo.setAttribute('aVox', new THREE.BufferAttribute(new Float32Array(vc * 2), 2));
+    voxGeo.setAttribute('aSize', new THREE.BufferAttribute(new Float32Array(vc * 2).fill(1), 2));
+    voxGeo.setAttribute('aOpen', new THREE.BufferAttribute(new Float32Array(vc * 4).fill(1), 4));
+    voxGeo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(new Uint16Array(vc * 4), 4));
+    voxGeo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(new Float32Array(vc * 4), 4));
+    const pinBone = new THREE.Bone();
+    const pinSkel = new THREE.Skeleton([pinBone]);
+    const pinMats = [
+      { geo: box, mat: toon(0xffffff) },
+      { geo: voxGeo, mat: toon(0xffffff, { vertexColors: true }) },
+      { geo: voxGeo, mat: voxToon({ actor: true }) },
+      { geo: voxGeo, mat: voxToon({ actor: false }) },
+    ];
+    for (const { geo, mat } of pinMats) {
+      for (const recv of [false, true]) {
+        const m = new THREE.Mesh(geo, mat); m.receiveShadow = recv; effects.add(m);
+        if (CAPS.boneTex && geo === voxGeo) {
+          const sm = new THREE.SkinnedMesh(geo, mat); sm.receiveShadow = recv; sm.bind(pinSkel); effects.add(sm);
+        }
+      }
+    }
     blood.prepare();
   }
   const passes: [THREE.Scene, THREE.Camera, THREE.Scene][] = [[scene, camera, scene], [effects, camera, scene]];

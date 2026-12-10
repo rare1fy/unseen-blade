@@ -213,7 +213,9 @@ void RE_IndirectDiffuse_Toon( const in vec3 irradiance, const in vec3 geometryPo
         } }
 #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => 'toonrimc' + rimK + '|' + selfK;
+  // uRimK and uSelf are pure uniforms (identical GLSL for all rim/self values), so all toon
+  // materials share one compiled WebGLProgram instead of recompiling per rim/self combination.
+  m.customProgramCacheKey = () => 'toonrimc';
   if (key) cache.set(key, m);
   return m;
 }

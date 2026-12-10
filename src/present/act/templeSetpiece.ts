@@ -10,7 +10,7 @@
 //   3. 二阶段云顶岩柱战斗：高墙已被剪断只剩参差矮墙根（膝到腰高真体素、碰撞不变），台外是缓缓流动的云面与云隙火光，每隔数秒台外落雷闪亮冷调台面；
 //   4. 收场沉回地面：石雷血归零慢放期间，雷云散开、石台沉回原处（闪白落定），地面状态恢复废墟残局，后续处决/对话/韩越翻墙登场全在地面上演零穿帮。
 import * as THREE from 'three';
-import { V3, camera as worldCamera } from '../engine/world';
+import { V3, camera as worldCamera, prewarmSubtree } from '../engine/world';
 import { VoxWorld } from '../look/voxkit';
 import { HC } from '../asm/hanmo/hj_temple_kit';
 import { TEMPLE_VALLEY_Y, updateTempleVistaAtmos } from '../asm/hanmo/temple_vista';
@@ -3852,6 +3852,9 @@ export class TempleSetpiece {
     audio.warmPrefix('ub_sp_');
     warmVoiceFile('chulei/sp_temple_cangtian.mp3');
     warmVoiceFile('chulei/sp_temple_huangtian.mp3');
+    // 28g: Async-prewarm hidden TempleSetpiece shaders (woodFire, pitSmoke, rubble, stageEdgeMist, t2Runner, etc.)
+    // via KHR_parallel_shader_compile so turning them visible mid-fight / at shift never stalls the main thread.
+    void prewarmSubtree(this.group);
   }
 
   /** Returns true once whenever the setpiece switches camera angles so show.ts performs an instant cinematic cut (zero wall clipping!). */
@@ -4375,6 +4378,7 @@ export class TempleSetpiece {
       obj.traverse(o => { if (o instanceof THREE.Mesh) o.castShadow = false; });
       this.nearDynamicGroup.add(obj);
     }
+    void prewarmSubtree(this.nearDynamicGroup);
   }
 
   private activateDynamicPieces() {

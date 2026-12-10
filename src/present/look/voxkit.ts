@@ -68,7 +68,7 @@ export function voxToon(o: { rim?: number; self?: number; edge?: number; actor?:
     src.onBeforeCompile(sh, r);
     // three's toon material clone drops the extensions bag. The lighting and HUD variants reuse this shader.
     if (CAPS.derivatives) sh.extensionDerivatives = true;
-    sh.uniforms.uCheapVoxel = cheapVoxelUniform; sh.uniforms.uPx = PXU.uPx; sh.uniforms.uPxEdge = PXU.uPxEdge; sh.uniforms.uCraftGrain = CRAFTU.uCraftGrain; sh.uniforms.uCraftTime = CRAFTU.uCraftTime;
+    sh.uniforms.uCheapVoxel = cheapVoxelUniform; sh.uniforms.uPx = PXU.uPx; sh.uniforms.uPxEdge = PXU.uPxEdge; sh.uniforms.uCraftGrain = CRAFTU.uCraftGrain; sh.uniforms.uCraftTime = CRAFTU.uCraftTime; sh.uniforms.uVoxEdge = { value: edge };
     if (hole) sh.uniforms.uHole = SEE_HOLES;
     sh.vertexShader = (hole ? '#define VOX_HOLE\n' : '') + 'attribute vec2 aVox; attribute vec2 aSize; attribute vec4 aOpen; varying vec2 vVox; varying vec2 vSize; varying vec4 vOpen; varying vec3 vWN; varying vec3 vWP;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
  vVox = aVox; vSize = aSize; vOpen = aOpen; vWN = normalize(mat3(modelMatrix) * objectNormal);
@@ -97,9 +97,9 @@ void voxHole() {
 }
 ` : '';
     // (11-18 微信小游戏: the 1-art-pixel bevel lines need dFdx / dFdy — without them (the devtools' WebGL1) the faces keep their tones)
-    sh.fragmentShader = (CAPS.derivatives ? '#define VOX_DERIV\n' : '') + 'varying vec2 vVox; varying vec2 vSize; varying vec4 vOpen; varying vec3 vWN; varying vec3 vWP; uniform float uPx, uPxEdge, uCheapVoxel, uCraftGrain, uCraftTime;\n' + holeFn + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>${hole ? '\n      voxHole();' : ''}
+    sh.fragmentShader = (CAPS.derivatives ? '#define VOX_DERIV\n' : '') + 'varying vec2 vVox; varying vec2 vSize; varying vec4 vOpen; varying vec3 vWN; varying vec3 vWP; uniform float uPx, uPxEdge, uCheapVoxel, uCraftGrain, uCraftTime, uVoxEdge;\n' + holeFn + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>${hole ? '\n      voxHole();' : ''}
       { float d = 1.0; if (vOpen.x > 0.5) d = min(d, vVox.x); if (vOpen.y > 0.5) d = min(d, vSize.x - vVox.x); if (vOpen.z > 0.5) d = min(d, vVox.y); if (vOpen.w > 0.5) d = min(d, vSize.y - vVox.y);
-        float bev = 1.0 + ${edge.toFixed(3)} * (1.0 - smoothstep(0.03, 0.1, d));
+        float bev = 1.0 + uVoxEdge * (1.0 - smoothstep(0.03, 0.1, d));
         if (uCraft > 0.5) {
           vec3 wn = normalize(vWN);
           if (uCraft < 1.5) {
@@ -214,7 +214,7 @@ void voxHole() {
         }
         diffuseColor.rgb *= bev; }`);
   };
-  m.customProgramCacheKey = () => src.customProgramCacheKey() + '|vox' + edge + (o.actor ? '|unit' : '') + '|px' + (CAPS.derivatives ? '' : '|noderiv') + (hole ? '|hole' : '');
+  m.customProgramCacheKey = () => src.customProgramCacheKey() + '|vox' + (o.actor ? '|unit' : '') + '|px' + (CAPS.derivatives ? '' : '|noderiv') + (hole ? '|hole' : '');
   // (11-18 微信小游戏: the bevel uses dFdx / dFdy — built into WebGL2, an extension WebGL1 has to switch on: the WeChat devtools'
   // simulator is WebGL1, and without this every block material failed to compile there)
   (m as unknown as { extensions: Record<string, boolean> }).extensions = { derivatives: true };

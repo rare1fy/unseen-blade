@@ -3,7 +3,7 @@ import { drawBoot, bootBusy } from '../scenes/bootScreen';
 // Renderer + frame loop: real dt (capped) → game clock (hitstop / slowmo / speed) → updaters → dice → particles / prims →
 // camera rig (base + offset + trauma shake) → 3D render → UI render (pxui shares the WebGL context).
 import * as THREE from 'three';
-import { scene, camera, view, runUpdaters, runLateUpdaters, runRealUpdaters, V3, GL, padLights, restoreLights, lightFocus } from './world';
+import { scene, camera, view, runUpdaters, runLateUpdaters, runRealUpdaters, V3, GL, padLights, restoreLights, lightFocus, prewarmSubtree } from './world';
 import { tick, FX, clock, PAUSE } from './clock';
 import { updateParticles } from './particles';
 import { updatePrims } from './prims';
@@ -32,7 +32,7 @@ export function createGfx(platform: Platform, canvas: any, o: { preserve?: boole
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance', preserveDrawingBuffer: !!o.preserve });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   // Phones use 1-tap crisp BasicShadowMap; Desktop Ultra uses PCFSoftShadowMap; Desktop High uses PCFShadowMap
-  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.enabled = !(OPT.bakedShadows && (QUALITY.tier === 'low' || (isTapMini() && QUALITY.tier !== 'high' && QUALITY.tier !== 'ultra')));
   renderer.shadowMap.type = QUALITY.phone ? THREE.BasicShadowMap : QUALITY.tier === 'ultra' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
   renderer.info.autoReset = false;
   GL.renderer = renderer; installShadowTiles(renderer); gpuTimeInit(renderer);
@@ -48,21 +48,28 @@ export function createGfx(platform: Platform, canvas: any, o: { preserve?: boole
     if (!CAPS.instancing || !CAPS.boneTex || !CAPS.derivatives) console.warn('[gfx] WebGL1 without ' + [!CAPS.instancing && 'instancing (particles, blood, leaves, debris are not drawn)', !CAPS.boneTex && 'float vertex textures (no part batching)', !CAPS.derivatives && 'derivatives (no block bevel lines, no flat shading)'].filter(Boolean).join(', ') + ' — the WeChat devtools simulator; phones have them'); }
   const timer = frameTimer(renderer);
   const post = new Post(renderer);
+  GL.worldRt = post.rt;
   setLoadingWarmup(async () => {
     // Match the target and light counts of the actual world pass. Restore
     // the screen before awaiting the GPU so the blade can keep rendering.
-    padLights(); syncBatches();
+    padLights(); syncBatches(); shadowTier(renderer, scene);
     const previous = renderer.getRenderTarget();
     let ready: Promise<unknown> | undefined;
-    let skyReady: Promise<void> | void;
+    let hiddenReady: Promise<void> | void = undefined;
+    let skyReady: Promise<void> | void = undefined;
+    let cineReady: Promise<void> | void = undefined;
     try {
       renderer.setRenderTarget(post.rt);
       if (renderer.extensions.has('KHR_parallel_shader_compile')) ready = renderer.compileAsync(scene, camera);
       else renderer.compile(scene, camera);
+      hiddenReady = prewarmSubtree(scene, { sync: true, targetRt: post.rt });
       skyReady = VOLUMETRIC_SKY.active?.prewarm?.(renderer, post.rt);
+      if (VOLUMETRIC_SKY.active) cineReady = post.prewarmCine(renderer);
     } finally { renderer.setRenderTarget(previous); restoreLights(); }
     if (ready) await ready;
+    if (hiddenReady) await hiddenReady;
     if (skyReady) await skyReady;
+    if (cineReady) await cineReady;
   });
   const fit = () => {
     // Cap phone canvas DPR at 2; Steam/PC desktop allows native up to 3x DPR for razor-sharp 2K/4K output
@@ -137,14 +144,44 @@ export function createGfx(platform: Platform, canvas: any, o: { preserve?: boole
 /** 11-18 微信帧率: the tier's shadow map size on every shadow-casting light (a phone's 高 stays at 1024, as before), redrawn every
  *  frame or (低) every other frame */
 let shadowFrame = 0;
+let shadowCompiledOn = false;
+const shadowClearedMaps = new WeakSet<THREE.WebGLRenderTarget>();
 function shadowTier(r: THREE.WebGLRenderer, sc: THREE.Scene) {
-  r.shadowMap.enabled = !(OPT.bakedShadows && (QUALITY.tier === 'low' || (isTapMini() && QUALITY.tier !== 'high' && QUALITY.tier !== 'ultra')));
-  if (!r.shadowMap.enabled) return;
+  const wantShadow = !(OPT.bakedShadows && (QUALITY.tier === 'low' || (isTapMini() && QUALITY.tier !== 'high' && QUALITY.tier !== 'ultra')));
+  if (!wantShadow) {
+    if (shadowCompiledOn) {
+      // Mid-session drop to 'low' after shadow shaders were already compiled: keep shadowMap.enabled true
+      // so Three.js never strips USE_SHADOWMAP and synchronously recompiles every lit material (~5s stall).
+      // Instead pause shadow-map rendering and clear existing shadow depth once (0ms per frame, clean output).
+      r.shadowMap.autoUpdate = false;
+      r.shadowMap.needsUpdate = false;
+      let prev: THREE.WebGLRenderTarget | null | undefined;
+      for (const o of sc.children) {
+        const l = o as THREE.DirectionalLight;
+        if (l.isDirectionalLight && l.castShadow && l.shadow.map && !shadowClearedMaps.has(l.shadow.map)) {
+          if (prev === undefined) prev = r.getRenderTarget();
+          r.setRenderTarget(l.shadow.map);
+          r.clearDepth();
+          shadowClearedMaps.add(l.shadow.map);
+        }
+      }
+      if (prev !== undefined) r.setRenderTarget(prev);
+    } else {
+      r.shadowMap.enabled = false;
+    }
+    return;
+  }
   const wantShadowType = QUALITY.phone ? THREE.BasicShadowMap : QUALITY.tier === 'ultra' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
-  if (r.shadowMap.type !== wantShadowType) { r.shadowMap.type = wantShadowType; r.shadowMap.needsUpdate = true; }
+  if (!shadowCompiledOn && r.shadowMap.type !== wantShadowType) {
+    r.shadowMap.type = wantShadowType;
+    r.shadowMap.needsUpdate = true;
+  }
+  r.shadowMap.enabled = true;
+  shadowCompiledOn = true;
   const T = tierNow(), size = QUALITY.tier === 'high' && QUALITY.phone ? 1024 : T.shadowMap;
   for (const o of sc.children) {
     const l = o as THREE.DirectionalLight; if (!l.isDirectionalLight || !l.castShadow) continue;
+    if (l.shadow.map) shadowClearedMaps.delete(l.shadow.map);
     if (l.shadow.mapSize.x !== size) { l.shadow.mapSize.set(size, size); l.shadow.map?.dispose(); (l.shadow as unknown as { map: THREE.WebGLRenderTarget | null }).map = null; }
   }
   shadowFrame++;
