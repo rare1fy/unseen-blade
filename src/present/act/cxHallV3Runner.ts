@@ -679,6 +679,7 @@ export class CxHallV3Runner {
   private spareBladeDropped = false;
   private spareBladeDingFired = false;
   private walkACueFired = false;
+  get inFogRise(): boolean { return this.active && this.branch === 'standoff' && (this.freezeT ?? this.shiftT) < T_VAST_IN; }
   private lastOutcome: CxFinaleOutcome | null = null;
   private minNonFlashTorsoDist = 99;
   private closeFrames = 0;
@@ -1243,8 +1244,8 @@ export class CxHallV3Runner {
     const k = clamp01(celSilBlendK);
     const target = this.setpieceMoodTarget;
     if (target) {
-      // Gentle snow-mist swell (0.034 -> 0.088): atmospheric without EVER swallowing the two dark silhouettes!
-      const fogD = lerp(0.034, 0.088, clamp01(fogSurge));
+      // Gentle snow-mist swell (0.034 -> 0.052): atmospheric without EVER hiding either silhouette from top-down camera!
+      const fogD = lerp(0.034, 0.052, clamp01(fogSurge));
       const moodNow: Mood = fogSurge > 0.001
         ? {
           ...target,

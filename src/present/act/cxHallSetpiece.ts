@@ -1131,7 +1131,7 @@ export class CxHallSetpiece {
       if (ch.isRoof && !ch.fallen) ch.mesh.visible = showNorthRoof;
     }
     const inFlash = this.v3.active && this.v3.branch === 'cut' && this.v3.branchT < 0.10;
-    this.introSouthCeiling.visible = (this.introActive || this.shiftActive || this.v3.active) && !inFlash;
+    this.introSouthCeiling.visible = (this.introActive || this.shiftActive || (this.v3.active && !this.v3.inFogRise)) && !inFlash;
   }
 
   /** Hide Phase-2/3 combat floor clutter (26 floor blades, frost slabs, thin snow blanket, breach ruins) as the 0.6s fog swell transitions into Ref 1 ("雪夜留白")! */
