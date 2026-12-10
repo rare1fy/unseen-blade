@@ -1960,6 +1960,16 @@ export class SmokePlumeField {
     this.rebuild();
   }
 
+  /** Diagnostics: iterate puffs in local mesh space (x, y, z, diameter, alpha). */
+  forEachPuff(fn: (x: number, y: number, z: number, size: number, alpha: number) => void) {
+    const pos = this.spos.array as Float32Array;
+    const col = this.scol.array as Float32Array;
+    for (let i = 0; i < this.puffs.length; i++) {
+      const i4 = i * 4;
+      fn(pos[i4], pos[i4 + 1], pos[i4 + 2], pos[i4 + 3], col[i4 + 3]);
+    }
+  }
+
   dispose() {
     this.mesh.parent?.remove(this.mesh);
     this.geo.dispose();

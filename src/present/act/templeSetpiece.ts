@@ -3359,12 +3359,13 @@ export class TempleSetpiece {
     this.woodFireLightW.position.set(-6.0, 2.2, -13.6);
     this.woodFireLightE = new THREE.PointLight(0xff842c, 0, 13, 1.6);
     this.woodFireLightE.position.set(5.5, 2.2, -13.6);
+    // 28e: 坑烟只留在大殿后面与远两侧画面外（近镜头一带零烟团；从深坑远处升起，战斗机位下只见上半截深色烟柱、绝不遮盖 PLAY 场地）
     this.pitSmoke = new SmokePlumeField([
-      { x: -11.4, y: -1.4, z:  2.2, baseW: 1.1, ceilingH: 7.5, windX: 1.2, windZ: -0.4, puffs: 7 },
-      { x:  11.4, y: -1.4, z:  2.4, baseW: 1.1, ceilingH: 7.5, windX: 1.2, windZ: -0.4, puffs: 7 },
-      { x:  -7.6, y: -1.4, z:  7.8, baseW: 1.2, ceilingH: 6.8, windX: 1.0, windZ: -0.3, puffs: 6 },
-      { x:   7.6, y: -1.4, z:  7.8, baseW: 1.2, ceilingH: 6.8, windX: 1.0, windZ: -0.3, puffs: 6 },
-      { x:   0.0, y: -1.4, z: -12.4, baseW: 1.3, ceilingH: 8.2, windX: 1.1, windZ: -0.4, puffs: 7 },
+      { x:  -9.0, y: -7.5, z: -22.5, baseW: 1.55, ceilingH: 22.0, windX:  0.8, windZ: -1.3, puffs: 11 },
+      { x:   0.0, y: -7.5, z: -23.5, baseW: 1.75, ceilingH: 24.0, windX:  1.0, windZ: -1.4, puffs: 12 },
+      { x:   9.0, y: -7.5, z: -22.5, baseW: 1.55, ceilingH: 22.0, windX:  0.9, windZ: -1.3, puffs: 11 },
+      { x: -23.5, y: -7.5, z: -15.0, baseW: 1.55, ceilingH: 22.0, windX: -1.0, windZ: -1.3, puffs: 10 },
+      { x:  23.5, y: -7.5, z: -15.0, baseW: 1.55, ceilingH: 22.0, windX:  1.2, windZ: -1.3, puffs: 10 },
     ], { name: 'templePitSmokePlumes', natural: true });
     this.pitSmoke.mesh.visible = false;
     this.pitSparks = new BuoyantSparks(48, { wind: [0.8, -0.2], buoyancy: 2.2, name: 'templePitSparks' });
@@ -6410,7 +6411,7 @@ export class TempleSetpiece {
         if (this.pitSparkAcc >= 0.22) {
           this.pitSparkAcc = 0;
           const pitPts: ReadonlyArray<readonly [number, number]> = [
-            [-11.2, 2.0], [11.2, 2.2], [-7.6, 8.2], [7.6, 8.2], [0.0, -12.4],
+            [-12.2, -5.5], [12.2, -5.5], [-7.5, -13.4], [7.5, -13.4], [0.0, -13.8],
           ];
           const [px, pz] = pitPts[Math.floor(Math.random() * pitPts.length)];
           this.pitSparks.emit(V3(px + (Math.random() - 0.5) * 2.2, -1.2, pz + (Math.random() - 0.5) * 2.2), { count: 1, spread: 1.2, life: 1.6 });
@@ -6701,6 +6702,88 @@ export class TempleSetpiece {
     };
   }
 
+  /** 28e: 统计当前相机下场地 PLAY 范围内有多少格被任意可见烟雾团在屏幕空间遮盖（要求为 0）。 */
+  private countSmokeTilesInPlayArea(): number {
+    return this.diagnoseSmokeInPlayArea().total;
+  }
+
+  private diagnoseSmokeInPlayArea(): { total: number; byField: Record<string, number> } {
+    worldCamera.updateMatrixWorld(true);
+    this.group.updateMatrixWorld(true);
+    const camInv = worldCamera.matrixWorldInverse;
+    const proj = worldCamera.projectionMatrix;
+    const fx = proj.elements[0];
+    const fy = proj.elements[5];
+    if (fx <= 0 || fy <= 0) return { total: 0, byField: {} };
+
+    const isEffectivelyVisible = (o: THREE.Object3D | null): boolean => {
+      let cur: THREE.Object3D | null = o;
+      while (cur) {
+        if (!cur.visible) return false;
+        cur = cur.parent;
+      }
+      return true;
+    };
+
+    const discs: Array<{ field: string; u: number; v: number; rx: number; ry: number; vz: number; rad: number }> = [];
+    const tmpW = new THREE.Vector3();
+    const tmpV = new THREE.Vector3();
+    const tmpP = new THREE.Vector3();
+    const namedFields: ReadonlyArray<[string, SmokePlumeField]> = [
+      ['pitSmoke', this.pitSmoke],
+      ['hallSmoke', this.hallSmoke],
+      ['fieldSmoke', this.fieldSmoke],
+    ];
+    for (const [fname, field] of namedFields) {
+      if (!isEffectivelyVisible(field.mesh)) continue;
+      const mw = field.mesh.matrixWorld;
+      field.forEachPuff((px, py, pz, size, alpha) => {
+        if (alpha < 0.015 || size <= 0.01) return;
+        tmpW.set(px, py, pz).applyMatrix4(mw);
+        tmpV.copy(tmpW).applyMatrix4(camInv);
+        if (tmpV.z >= -0.25) return;
+        const depth = -tmpV.z;
+        const rad = size * 0.5;
+        const rx = (rad * fx) / depth;
+        const ry = (rad * fy) / depth;
+        tmpP.copy(tmpW).project(worldCamera);
+        if (tmpP.x + rx < -1 || tmpP.x - rx > 1 || tmpP.y + ry < -1 || tmpP.y - ry > 1) return;
+        discs.push({ field: fname, u: tmpP.x, v: tmpP.y, rx, ry, vz: tmpV.z, rad });
+      });
+    }
+    if (discs.length === 0) return { total: 0, byField: {} };
+
+    let covered = 0;
+    const byField: Record<string, number> = { pitSmoke: 0, hallSmoke: 0, fieldSmoke: 0 };
+    for (let x = PLAY.x0 + 0.5; x <= PLAY.x1 - 0.5; x += 1.0) {
+      for (let z = PLAY.z0 + 0.5; z <= PLAY.z1 - 0.5; z += 1.0) {
+        tmpW.set(x, 0.05, z);
+        tmpV.copy(tmpW).applyMatrix4(camInv);
+        if (tmpV.z >= -0.25) continue;
+        tmpP.copy(tmpW).project(worldCamera);
+        if (tmpP.x < -1 || tmpP.x > 1 || tmpP.y < -1 || tmpP.y > 1) continue;
+        let hitAny = false;
+        const hitFields = new Set<string>();
+        for (let i = 0; i < discs.length; i++) {
+          const d = discs[i];
+          // Depth-test parity with WebGL: a puff strictly behind the opaque courtyard floor (vz < tileVz - rad) is occluded
+          if (d.vz < tmpV.z - d.rad) continue;
+          const du = (tmpP.x - d.u) / d.rx;
+          const dv = (tmpP.y - d.v) / d.ry;
+          if (du * du + dv * dv <= 1.0) {
+            hitAny = true;
+            hitFields.add(d.field);
+          }
+        }
+        if (hitAny) {
+          covered++;
+          for (const hf of hitFields) byField[hf] = (byField[hf] ?? 0) + 1;
+        }
+      }
+    }
+    return { total: covered, byField };
+  }
+
   state() {
     const ha = this.host.heroActor();
     const ba = this.host.bossActor();
@@ -6760,6 +6843,9 @@ export class TempleSetpiece {
         hallFireVisible: (this.woodFireBatch.mesh.visible || this.hallFireGlows.some(h => h.mesh.visible)) && this.nearDynamicGroup.visible,
         woodFireClusters: this.woodFireBatch.mesh.visible && this.nearDynamicGroup.visible ? WOOD_FIRE_CLUSTERS.length : 0,
         pitCraterVisible: this.pillarCrater.visible && this.nearDynamicGroup.visible,
+        pitSmokeVisible: this.pitSmoke.mesh.visible && this.nearDynamicGroup.visible,
+        smokeInPlayAreaGameplayCam: this.countSmokeTilesInPlayArea(),
+        smokeInPlayAreaDetail: this.diagnoseSmokeInPlayArea(),
         fireSeaGroundGlow: this.fireSea.getGroundGlow(),
         glowingGroundTiles: (this.fireSea.getGroundGlow() > 0.01 || this.vistaHasGlowVisible() || this.fractureRim.visible || this.p2WarmRim.visible) ? 1 : 0,
         fractureRimVisible: this.fractureRim.visible,
