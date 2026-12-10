@@ -23,7 +23,7 @@ import { uiScale, uiSafeInsets } from './uiScale';
 import { paintPixelSkipRing } from './timeline';
 
 export type SetpieceQteKind = 'tap' | 'hold_release' | 'mash';
-export type SetpieceQteMode = null | 'auto' | 'miss' | 'early';
+export type SetpieceQteMode = null | 'auto' | 'miss' | 'early' | 'spare';
 export type SetpieceBeatOutcome = 'pending' | 'hit' | 'miss';
 
 export interface SetpieceQteFakeout {
@@ -69,6 +69,14 @@ export interface SetpieceQteBeat {
   slowScale?: number;
   /** Optional fakeout windows during a 'hold_release' prep stage; releasing early inside one deducts missDamage and re-prompts hold. */
   fakeouts?: SetpieceQteFakeout[];
+  /** Finale choice mode (ONLY for cx_hall Finale): waits on prep until held; early release resets hold with ZERO damage; skip jumps to choiceSkipTo; releasing in window = Cut (onHit), holding past window = Spare (onMiss, ZERO damage). */
+  choiceMode?: boolean;
+  /** Timeline timestamp (s) that long-press skip jumps to in choiceMode (typically beat.at - 0.50). */
+  choiceSkipTo?: number;
+  /** Fired in choiceMode whenever the player places or lifts their hand on/off the hilt during prep. */
+  onHoldStateChange?: (holding: boolean, wasEarlyRelease: boolean) => void;
+  /** Fired every frame during choiceMode active window with real elapsed & total window seconds. */
+  onChoiceWindowProgress?: (winElapsed: number, winDur: number) => void;
   /** Fired once when entering prep phase (if prepAt is defined). */
   onPrep?: () => void;
   /** Fired once when the beat opens its slowmo window. */
@@ -169,6 +177,8 @@ export interface SetpieceQteStepOut {
   skipped: boolean;
   /** Current audio/visual slowmo factor 0..1. */
   slowK: number;
+  /** Non-undefined when choiceMode long-press skip jumps the timeline straight to just before the choice beat. */
+  jumpToT?: number;
 }
 
 const ACTION_BTNS: readonly BtnName[] = ['attack', 'dash', 'jump', 'special'];
@@ -269,6 +279,7 @@ export class SetpieceQteChain {
   private idx = 0;
   private stage: 'idle' | 'prep' | 'active' = 'idle';
   private prepElapsed = 0;
+  private prepHeldElapsed = 0;
   private reholdCueT = 0;
   private winElapsed = 0;
   private winDur = 1.1;
@@ -343,6 +354,7 @@ export class SetpieceQteChain {
     this.idx = 0;
     this.stage = 'idle';
     this.prepElapsed = 0;
+    this.prepHeldElapsed = 0;
     this.reholdCueT = 0;
     this.winElapsed = 0;
     this.winDur = this.isFirstEncounter ? this.opts.firstWindow : this.opts.defaultWindow;
@@ -424,7 +436,11 @@ export class SetpieceQteChain {
     const inLead = !minimal && !!(this.active && beat && this.stage === 'idle' && this.lastTimelineT >= promptStart - 0.18);
     const minimalVisible = !!(this.active && beat && (
       this.stage === 'active'
-      || (this.stage === 'prep' && (this.prepElapsed < 1.50 || this.reholdCueT > 0))
+      || (this.stage === 'prep' && (
+        beat.choiceMode
+          ? (!this.holdEngaged || this.prepHeldElapsed < 1.35 || this.reholdCueT > 0)
+          : (this.prepElapsed < 1.50 || this.reholdCueT > 0)
+      ))
     ));
     const barShow = minimal ? minimalVisible : (prompted || inLead);
     const kind: SetpieceQteKind = beat?.kind ?? 'tap';
@@ -461,8 +477,23 @@ export class SetpieceQteChain {
     if (this.hpFlashT > 0) this.hpFlashT = Math.max(0, this.hpFlashT - rdt);
     if (!this.active) return { simDt: rdt, skipped: false, slowK: 0 };
 
-    // 1. Long-press skip (no damage, no rewards)
-    if (snap.skipHeld && timelineT >= this.opts.skipAfter) {
+    // 1. Long-press skip (choiceMode jumps to just before "叮" keeping the choice intact; other setpieces finish skipped)
+    const activeBeatForSkip = this.idx < this.beats.length ? this.beats[this.idx] : null;
+    if (activeBeatForSkip?.choiceMode) {
+      const skipTarget = activeBeatForSkip.choiceSkipTo ?? Math.max(0, activeBeatForSkip.at - 0.50);
+      if (snap.skipHeld && timelineT >= this.opts.skipAfter && timelineT < skipTarget - 0.05) {
+        this.skipHoldT += rdt;
+        if (this.skipHoldT >= this.opts.skipHoldDur) {
+          this.skipHoldT = 0;
+          this.reholdCueT = 1.8;
+          this.stage = 'prep';
+          this.prepHeldElapsed = 0;
+          return { simDt: 0, skipped: false, slowK: 0, jumpToT: skipTarget };
+        }
+      } else {
+        this.skipHoldT = Math.max(0, this.skipHoldT - rdt * 3.0);
+      }
+    } else if (snap.skipHeld && timelineT >= this.opts.skipAfter) {
       this.skipHoldT += rdt;
       if (this.skipHoldT >= this.opts.skipHoldDur) {
         this.finish(true);
@@ -511,11 +542,13 @@ export class SetpieceQteChain {
     const isAuto = this.debugMode === 'auto';
     const isMiss = this.debugMode === 'miss';
     const isEarly = this.debugMode === 'early';
+    const isSpare = this.debugMode === 'spare';
 
     // 4. Enter prep stage (for 'hold_release' Beat 4 at prepAt)
     if (this.stage === 'idle' && beat.prepAt != null && timelineT >= beat.prepAt && timelineT < beat.at) {
       this.stage = 'prep';
       this.prepElapsed = 0;
+      this.prepHeldElapsed = 0;
       this.reholdCueT = 0;
       this.charge = 0;
       this.holdEngaged = false;
@@ -523,61 +556,106 @@ export class SetpieceQteChain {
       beat.onPrep?.();
     }
 
-    // 5. Update prep stage (full speed 1.0x, player can start holding early to charge 藏锋!)
+    // 5. Update prep stage
     if (this.stage === 'prep') {
       this.prepElapsed += rdt;
       const bs = snap.b[beat.btn];
       const canHold = !this.mustRelease[beat.btn];
       const fakeouts = beat.fakeouts;
-      const fireEarly = (fk: SetpieceQteFakeout) => {
-        this.triggeredFakeouts.add(fk.id);
-        this.earlyReleaseCount++;
-        this.holdEngaged = false;
-        this.charge = 0;
-        this.wrongPulse++;
-        this.hpFlashT = 1.55;
-        this.fakeoutReholdCd = 0.45;
-        this.reholdCueT = 1.15;
-        this.opts.onVibrate?.('light');
-        this.opts.onMissDamage?.(this.opts.missDamage);
-        fk.onEarlyRelease?.();
-      };
 
-      if (fakeouts && fakeouts.length > 0 && (isMiss || isEarly)) {
-        // Automated verification modes for fakeout standoffs: hold steadily, then flinch-release inside each fakeout window!
-        const fkDue = fakeouts.find(fk => !this.triggeredFakeouts.has(fk.id) && timelineT >= fk.start + 0.30 && timelineT <= fk.end);
-        if (fkDue) {
-          fireEarly(fkDue);
-        } else if (this.fakeoutReholdCd > 0) {
-          this.holdEngaged = false;
-          this.charge = 0;
+      if (beat.choiceMode) {
+        // Choice mode: waits on prep until held; releasing before "叮" drops hand off hilt & re-prompts with ZERO damage!
+        const wasHolding = this.holdEngaged;
+        let holding = false;
+        if (isAuto || isSpare) {
+          holding = true;
+        } else if (isEarly) {
+          const fkDue = fakeouts?.find(fk => !this.triggeredFakeouts.has(fk.id) && timelineT >= fk.start + 0.22 && timelineT <= fk.end);
+          if (fkDue) {
+            this.triggeredFakeouts.add(fkDue.id);
+            this.fakeoutReholdCd = 0.65;
+            holding = false;
+          } else if (this.fakeoutReholdCd > 0) {
+            holding = false;
+          } else {
+            holding = true;
+          }
         } else {
-          this.holdEngaged = true;
+          holding = canHold && (bs.down || !!this.preHeld[beat.btn]);
+        }
+
+        if (holding) {
+          if (!wasHolding) {
+            this.holdEngaged = true;
+            this.prepHeldElapsed = 0;
+            beat.onHoldStateChange?.(true, false);
+          }
+          this.prepHeldElapsed += rdt;
           this.charge = Math.min(1, this.charge + rdt / 0.28);
+          beat.onHoldProgress?.(this.charge, false);
+        } else {
+          if (wasHolding) {
+            this.holdEngaged = false;
+            this.charge = 0;
+            this.earlyReleaseCount++;
+            this.reholdCueT = 1.8;
+            beat.onHoldStateChange?.(false, true);
+          } else {
+            this.charge = Math.max(0, this.charge - rdt * 3.5);
+          }
+          beat.onHoldProgress?.(this.charge, false);
+          // Pause timeline progression while waiting for player to hold or re-hold (snow & wind keep moving in real time!)
+          return { simDt: 0, skipped: false, slowK: 0 };
         }
       } else {
-        const wasHolding = this.holdEngaged;
-        const holding = isAuto || (!isMiss && canHold && (bs.down || !!this.preHeld[beat.btn]));
-        if (holding) {
-          this.holdEngaged = true;
-          this.charge = Math.min(1, this.charge + rdt / 0.28);
+        const fireEarly = (fk: SetpieceQteFakeout) => {
+          this.triggeredFakeouts.add(fk.id);
+          this.earlyReleaseCount++;
+          this.holdEngaged = false;
+          this.charge = 0;
+          this.wrongPulse++;
+          this.hpFlashT = 1.55;
+          this.fakeoutReholdCd = 0.45;
+          this.reholdCueT = 1.15;
+          this.opts.onVibrate?.('light');
+          this.opts.onMissDamage?.(this.opts.missDamage);
+          fk.onEarlyRelease?.();
+        };
+
+        if (fakeouts && fakeouts.length > 0 && (isMiss || isEarly)) {
+          const fkDue = fakeouts.find(fk => !this.triggeredFakeouts.has(fk.id) && timelineT >= fk.start + 0.30 && timelineT <= fk.end);
+          if (fkDue) {
+            fireEarly(fkDue);
+          } else if (this.fakeoutReholdCd > 0) {
+            this.holdEngaged = false;
+            this.charge = 0;
+          } else {
+            this.holdEngaged = true;
+            this.charge = Math.min(1, this.charge + rdt / 0.28);
+          }
         } else {
-          if (wasHolding && fakeouts && fakeouts.length > 0) {
-            const fkHit = fakeouts.find(fk => !this.triggeredFakeouts.has(fk.id) && timelineT >= fk.start && timelineT <= fk.end);
-            if (fkHit) {
-              fireEarly(fkHit);
+          const wasHolding = this.holdEngaged;
+          const holding = isAuto || (!isMiss && canHold && (bs.down || !!this.preHeld[beat.btn]));
+          if (holding) {
+            this.holdEngaged = true;
+            this.charge = Math.min(1, this.charge + rdt / 0.28);
+          } else {
+            if (wasHolding && fakeouts && fakeouts.length > 0) {
+              const fkHit = fakeouts.find(fk => !this.triggeredFakeouts.has(fk.id) && timelineT >= fk.start && timelineT <= fk.end);
+              if (fkHit) {
+                fireEarly(fkHit);
+              } else {
+                this.holdEngaged = false;
+                this.charge = Math.max(0, this.charge - rdt * 3.5);
+              }
             } else {
               this.holdEngaged = false;
               this.charge = Math.max(0, this.charge - rdt * 3.5);
             }
-          } else {
-            // Released early before slowmo window -> drops charge cleanly, player can re-hold inside the window!
-            this.holdEngaged = false;
-            this.charge = Math.max(0, this.charge - rdt * 3.5);
           }
         }
+        beat.onHoldProgress?.(this.charge, false);
       }
-      beat.onHoldProgress?.(this.charge, false);
     }
 
     // 6. Enter active slowmo window when timeline reaches beat.at!
@@ -596,7 +674,7 @@ export class SetpieceQteChain {
       if (kind === 'hold_release') {
         const bs = snap.b[beat.btn];
         const canHold = !this.mustRelease[beat.btn];
-        if (isAuto || isEarly || (!isMiss && canHold && (this.holdEngaged || bs.down || !!this.preHeld[beat.btn]))) {
+        if (isAuto || isEarly || isSpare || (!isMiss && canHold && (this.holdEngaged || bs.down || !!this.preHeld[beat.btn]))) {
           this.holdEngaged = true;
           this.charge = Math.max(this.charge, 0.72);
           this.readyToRelease = true;
@@ -669,13 +747,22 @@ export class SetpieceQteChain {
         }
       } else {
         // 'hold_release': hold to charge (藏锋) -> button flashes white -> release to 破势!
+        if (beat.choiceMode) {
+          beat.onChoiceWindowProgress?.(this.winElapsed, this.winDur);
+        }
         if (isAuto || isEarly) {
           this.holdEngaged = true;
           this.charge = 1;
           this.readyToRelease = true;
           beat.onHoldProgress?.(1, true);
-          if (this.winElapsed >= 0.30) hitNow = true;
-        } else if (!isMiss) {
+          if (this.winElapsed >= 0.34) hitNow = true;
+        } else if (isSpare || isMiss) {
+          // debug 'spare'/'miss': keep holding past the full window without releasing
+          this.holdEngaged = true;
+          this.charge = 1;
+          this.readyToRelease = beat.choiceMode ? true : this.winElapsed >= 0.25;
+          beat.onHoldProgress?.(this.charge, this.readyToRelease);
+        } else {
           const canHold = !this.mustRelease[beat.btn];
           if (this.readyToRelease) {
             this.charge = 1;
@@ -695,7 +782,7 @@ export class SetpieceQteChain {
             this.holdEngaged = false;
             this.charge = Math.max(0, this.charge - rdt * 4.0);
             beat.onHoldProgress?.(this.charge, false);
-            if (this.wrongCd <= 0) {
+            if (this.wrongCd <= 0 && !beat.choiceMode) {
               const wrong = ACTION_BTNS.some(n => n !== beat.btn && snap.b[n].pressed);
               if (wrong) {
                 this.wrongCd = WRONG_DEBOUNCE;
@@ -704,11 +791,6 @@ export class SetpieceQteChain {
               }
             }
           }
-        } else {
-          // debug 'miss': show button white flash/hold cue without triggering hit
-          this.charge = Math.min(1, this.charge + rdt * 1.4);
-          this.readyToRelease = this.winElapsed >= 0.25;
-          beat.onHoldProgress?.(this.charge, this.readyToRelease);
         }
       }
 
@@ -752,14 +834,16 @@ export class SetpieceQteChain {
         this.slowK = 0;
         audio.slowBand(0);
         audio.setSetpieceSlowRate(1);
-        this.hpFlashT = 1.55;
-        this.opts.onVibrate?.('light');
-        this.opts.onMissDamage?.(this.opts.missDamage);
+        if (!beat.choiceMode) {
+          this.hpFlashT = 1.55;
+          this.opts.onVibrate?.('light');
+          this.opts.onMissDamage?.(this.opts.missDamage);
+        }
         beat.onMiss?.();
         return { simDt: rdt, skipped: false, slowK: 0 };
       }
 
-      const beatSlow = beat.slowScale ?? this.opts.slowScale;
+      const beatSlow = beat.choiceMode && this.winElapsed >= 0.85 ? 0 : (beat.slowScale ?? this.opts.slowScale);
       return { simDt: rdt * beatSlow, skipped: false, slowK: this.slowK };
     }
 

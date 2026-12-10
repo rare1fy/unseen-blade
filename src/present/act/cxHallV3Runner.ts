@@ -31,13 +31,16 @@ import {
   sampleCineTrack,
   type CineTrack,
 } from './cineActing';
-import { fxChips, fxFlare, fxRing, fxSparks } from '../fx/fx';
+import { fxChips, fxFlare, fxSparks } from '../fx/fx';
+import { blood } from './blood';
 import { shake } from '../engine/clock';
 import { TUNE } from './tune';
 import { audio } from '../../audio/audio';
 import { bindSetpieceAudioClock, cue, syncSetpieceAudioEpoch } from '../../audio/cues';
 
 type Layout = ReturnType<typeof cxHallLayout>;
+export type CxFinaleOutcome = 'a' | 'b' | 'c';
+export type CxFinaleBranch = 'standoff' | 'cut' | 'walk_a' | 'spare';
 
 const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
 const smooth = (t: number) => {
@@ -46,27 +49,44 @@ const smooth = (t: number) => {
 };
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
-// ------------------------------------------------------------------ Timeline Constants (15.20s total, 26a approved-mood remake)
-export const CX_SHIFT_DUR = 15.20;
-const T_BLAST = 0.08;
-const T_BREACH_SWAP = 0.85;  // inside white snow-dust fog peak: clear north wall/roof/blades & stage standoff
-const T_VAST_IN = 1.00;      // 1.00..4.00 留白 (vast, Ref 1)
-const T_QTE_PREP = 1.35;     // hold Attack cue enters (1.5s minimal prompt in Step 4)
-const T_PAIR_IN = 4.00;      // 4.00..7.00 对峙 (pair, Ref 2, <= 3% push-in)
-const T_FAKE_START = 6.05;   // ONLY fakeout: Cui Xuan lifts blade tip slightly at 6.20s
-const T_FAKE_END = 6.85;
-const T_HAT_IN = 7.00;       // 7.00..10.50 背影 (hat2, Ref 3 + eave snow slide)
-const T_SNOW_SLIDE_START = 8.35;
-const T_SNOW_SLIDE_END = 9.55;
-const T_DRAIN_IN = 10.50;    // 10.50..11.60 抽空 (back to vast, wind drains over 0.6s, single blade slips & drops)
-const T_BLADE_DROP_START = 10.95;
-const T_QTE_RELEASE = 11.60; // 11.60 叮 (blade hits floor -> lone chime, 0.35x slowmo, real window >= 0.45s)
-const T_FLASH_START = 12.00; // 12.00..12.10 一瞬 (Ref 4, 3 frames at 30fps: black bg, white silhouettes, thin white slash, halved snow)
-const T_FLASH_END = 12.10;
-const T_SHEATHE_CLICK = 12.55;
-const T_ARMOR_BREAK = 12.68;
-const T_KNEEL_DONE = 13.15;
-const T_RESTORE_START = 13.70; // 13.70..15.20 (1.50s smooth blend back to Phase-2 combat mood/lights/cam)
+// ------------------------------------------------------------------ Finale Timeline Constants (26b: 0.6s fog-rise -> 26a beats -> choice branches)
+export const CX_SHIFT_DUR = 18.00;
+const T_STAGE_SWAP = 0.52;   // inside mild snowy haze: hide combat floor clutter & stage clean standoff courtyard
+const T_VAST_IN = 0.60;      // 0.60..3.60 留白 (vast, Ref 1)
+const T_QTE_PREP = 1.00;     // hold Attack cue enters; waits here until player holds!
+const T_PAIR_IN = 3.60;      // 3.60..6.60 对峙 (pair, Ref 2, <= 3% push-in)
+const T_FAKE_START = 5.65;   // ONLY fakeout: Cui Xuan lifts blade tip slightly at 5.80s (exact same relative beat as 26a 6.20s!)
+const T_FAKE_END = 6.45;
+const T_HAT_IN = 6.60;       // 6.60..10.10 背影 (hat2, Ref 3 + eave snow slide)
+const T_SNOW_SLIDE_START = 7.95;
+const T_SNOW_SLIDE_END = 9.15;
+const T_DRAIN_IN = 10.10;    // 10.10..11.20 抽空 (back to vast, wind drains 0.6s, single blade slips & drops)
+const T_BLADE_DROP_START = 10.55;
+const T_QTE_RELEASE = 11.20; // 11.20 叮 (blade hits floor -> lone chime, 0.35x slowmo, 3.0s real-time choice window!)
+const CHOICE_WINDOW_REAL = 3.00;
+const SKIP_TARGET_T = T_QTE_RELEASE - 0.50; // long-press skip jumps to 0.5s before "叮" keeping choice active!
+
+// Branch A/C ("斩") local timings (branchT from 0):
+const CUT_FLASH_DUR = 0.10;  // 0.00..0.10s exact 3 frames at 30fps (Ref 4!)
+const CUT_SHEATHE_T = 0.55;
+const CUT_BLOOD_T = 0.65;
+const CUT_KNEEL_DONE_T = 1.15;
+const CUT_FALL_START_T = 2.15; // holds on one knee ~1.0s, then slowly falls forward!
+const CUT_FALL_END_T = 3.20;
+const CUT_SWIPE_AT_T = 5.20;   // ~2.0s after falling: show upward swipe "抱起刀" (if C eligible) or walk out!
+const WALK_A_DUR = 2.50;
+
+// Branch B ("不斩") local timings (branchT from 0):
+const SPARE_HAND_START_T = 0.15;
+const SPARE_HAND_END_T = 1.35;
+const SPARE_DROP_START_T = 1.45;
+const SPARE_DROP_LAND_T = 1.85;
+const SPARE_TOTAL_DUR = 3.10;
+
+// Phase-3 combat cel start -> 26a dark silhouette cel target
+const P3_CEL_START_TINT: readonly [number, number, number] = [0.52, 0.56, 0.64];
+const P3_CEL_START_DIR: readonly [number, number, number] = [0.35, 0.72, 0.55];
+const P3_CEL_START_SHADOW: readonly [number, number, number] = [0.54, 0.60, 0.74];
 
 const MOON_DIR_X = 0.215;
 const MOON_DIR_Z = -0.95;
@@ -116,6 +136,63 @@ function measureMaxSeamErrCm(a: BattleActor, restDists: number[] | null): number
 }
 
 // ------------------------------------------------------------------ Forward-Kinematic Pose Tracks (ZERO Arm IK!)
+
+/** Liu Bai: Relaxed poised stance (hand OFF hilt while waiting for hold / early release / Spare branch lowering hand; ZERO Arm IK!). */
+const HERO_RELAXED_STAND_TRACK: CineTrack = {
+  keys: [
+    {
+      t: 0.0,
+      pose: {
+        ground: { hipDrop: 0.06, hipZ: 0.01, footLZ: 0.18, footRZ: -0.18, splayL: 0.10, splayR: -0.10 },
+        rot: {
+          hips: [0.03, -0.04, 0], spine: [0.04, 0.04, 0], chest: [0.03, 0.02, 0], head: [-0.03, -0.04, 0],
+          armR: [0.08, -0.06, -0.12], foreR: [-0.22, 0, 0],
+          armL: [0.06, 0.08, 0.12], foreL: [-0.24, 0, 0],
+        },
+        bladeAim: [-0.28, 2.38, -1.18],
+      },
+    },
+  ],
+};
+
+/** Liu Bai: Solemn walking stride into the snowy north breach (Ending A walk-out, ZERO Arm IK!). */
+const HERO_WALK_SNOW_TRACK: CineTrack = {
+  keys: [
+    {
+      t: 0.0,
+      pose: {
+        ground: { hipDrop: 0.07, hipZ: 0.02, footLZ: 0.30, footRZ: -0.26, splayL: 0.06, splayR: -0.06 },
+        rot: {
+          hips: [0.06, -0.06, 0], spine: [0.06, 0.04, 0], chest: [0.04, 0.04, 0], head: [0.02, 0, 0],
+          armR: [0.22, 0, -0.10], foreR: [-0.24, 0, 0],
+          armL: [-0.20, 0, 0.10], foreL: [-0.28, 0, 0],
+        },
+      },
+    },
+    {
+      t: 0.5,
+      pose: {
+        ground: { hipDrop: 0.07, hipZ: 0.02, footLZ: -0.26, footRZ: 0.30, splayL: 0.06, splayR: -0.06 },
+        rot: {
+          hips: [0.06, 0.06, 0], spine: [0.06, -0.04, 0], chest: [0.04, -0.04, 0], head: [0.02, 0, 0],
+          armR: [-0.20, 0, -0.10], foreR: [-0.28, 0, 0],
+          armL: [0.22, 0, 0.10], foreL: [-0.24, 0, 0],
+        },
+      },
+    },
+    {
+      t: 1.0,
+      pose: {
+        ground: { hipDrop: 0.07, hipZ: 0.02, footLZ: 0.30, footRZ: -0.26, splayL: 0.06, splayR: -0.06 },
+        rot: {
+          hips: [0.06, -0.06, 0], spine: [0.06, 0.04, 0], chest: [0.04, 0.04, 0], head: [0.02, 0, 0],
+          armR: [0.22, 0, -0.10], foreR: [-0.24, 0, 0],
+          armL: [-0.20, 0, 0.10], foreL: [-0.28, 0, 0],
+        },
+      },
+    },
+  ],
+};
 
 /** Liu Bai: Poised sheathed 藏锋 stance facing directly toward Cui Xuan (crisp side profile, net torso/head yaw <= 4°, blade hidden in scabbard). */
 const HERO_CANGFENG_TRACK: CineTrack = {
@@ -396,6 +473,98 @@ const CUI_BROKEN_KNEEL_TRACK: CineTrack = {
   ],
 };
 
+/** Cui Xuan: Slow dignified forward fall from one-knee kneel onto the floorboards (~1.05s, ZERO Arm IK, seam err = 0 cm!). */
+const CUI_FALL_FORWARD_TRACK: CineTrack = {
+  keys: [
+    {
+      t: 0.0,
+      pose: {
+        hipOff: [0, -0.335, 0.02],
+        rot: {
+          hips: [0.06, 0.04, 0], spine: [0.16, -0.02, 0.02], chest: [0.14, -0.02, 0.02], neck: [0.16, 0, 0], head: [0.36, 0.02, -0.02],
+          legL: [-1.48, 0, 0.14], shinL: [1.46, 0, 0], footL: [0.02, 0, 0],
+          legR: [0.08, 0, -0.06], shinR: [1.46, 0, 0], footR: [0.46, 0, 0],
+          armL: [-0.46, 0.12, 0.14], foreL: [-0.54, 0, 0],
+          armR: [-1.18, -0.14, -0.22], foreR: [-0.08, 0, 0],
+          weapon: [2.34, 0, 0],
+        },
+      },
+    },
+    {
+      t: 0.45,
+      pose: {
+        hipOff: [0, -0.44, 0.14],
+        bodyRot: [0.48, 0, 0.04],
+        rot: {
+          hips: [0.20, 0.04, 0.04], spine: [0.24, -0.02, 0.04], chest: [0.18, -0.02, 0.04], neck: [0.20, 0, 0], head: [0.32, 0.04, -0.04],
+          legL: [-1.25, 0, 0.16], shinL: [1.35, 0, 0], footL: [0.18, 0, 0],
+          legR: [0.20, 0, -0.08], shinR: [1.42, 0, 0], footR: [0.55, 0, 0],
+          armL: [-0.72, 0.16, 0.24], foreL: [-0.42, 0, 0],
+          armR: [-0.88, -0.18, -0.28], foreR: [-0.22, 0, 0],
+          weapon: [1.85, 0, 0],
+        },
+      },
+    },
+    {
+      t: 1.0,
+      pose: {
+        hipOff: [0, -0.58, 0.34],
+        bodyRot: [1.36, 0, 0.08],
+        rot: {
+          hips: [0.12, 0.02, 0.04], spine: [0.10, 0, 0.02], chest: [0.08, 0, 0.02], neck: [0.12, 0, 0], head: [0.18, 0.16, -0.06],
+          legL: [-0.25, 0, 0.12], shinL: [0.45, 0, 0], footL: [0.40, 0, 0],
+          legR: [-0.10, 0, -0.10], shinR: [0.35, 0, 0], footR: [0.48, 0, 0],
+          armL: [-0.42, 0.18, 0.42], foreL: [-0.36, 0, 0],
+          armR: [-0.32, -0.22, -0.44], foreR: [-0.24, 0, 0],
+          weapon: [1.10, 0, 0],
+        },
+      },
+    },
+  ],
+};
+
+/** Cui Xuan: Spare branch ("不斩") — slowly lowers his blade & relaxes right hand as Wen's blade slips to the floor (ZERO Arm IK!). */
+const CUI_SPARE_LOWER_TRACK: CineTrack = {
+  keys: [
+    {
+      t: 0.0,
+      pose: {
+        ground: { hipDrop: 0.04, hipZ: 0, footLZ: 0.12, footRZ: -0.12, splayL: 0.08, splayR: -0.08 },
+        rot: {
+          hips: [0.02, 0.04, 0], spine: [0.02, -0.02, 0], chest: [0.02, -0.02, 0], head: [-0.02, 0.0, 0],
+          armL: [0.22, -0.14, 0.14], foreL: [-0.46, 0, 0],
+          armR: [0.08, -0.08, -0.16], foreR: [-0.22, 0, 0],
+          weapon: [0.18, 0, 0],
+        },
+      },
+    },
+    {
+      t: 0.55,
+      pose: {
+        ground: { hipDrop: 0.03, hipZ: 0, footLZ: 0.10, footRZ: -0.10, splayL: 0.07, splayR: -0.07 },
+        rot: {
+          hips: [0.02, 0.02, 0], spine: [0.04, -0.01, 0], chest: [0.03, -0.01, 0], head: [0.06, 0.0, 0],
+          armL: [0.12, -0.08, 0.10], foreL: [-0.28, 0, 0],
+          armR: [0.22, -0.04, -0.10], foreR: [-0.08, 0, 0],
+          weapon: [0.58, 0, 0],
+        },
+      },
+    },
+    {
+      t: 1.0,
+      pose: {
+        ground: { hipDrop: 0.02, hipZ: 0, footLZ: 0.10, footRZ: -0.10, splayL: 0.07, splayR: -0.07 },
+        rot: {
+          hips: [0.01, 0.0, 0], spine: [0.05, 0, 0], chest: [0.04, 0, 0], head: [0.12, 0, 0],
+          armL: [0.06, -0.04, 0.08], foreL: [-0.16, 0, 0],
+          armR: [0.08, -0.02, -0.08], foreR: [-0.14, 0, 0],
+          weapon: [0.68, 0, 0],
+        },
+      },
+    },
+  ],
+};
+
 // ------------------------------------------------------------------ Host & Visual Bridge Interfaces
 export interface CxHallV3Callbacks {
   root: THREE.Object3D;
@@ -415,11 +584,15 @@ export interface CxHallV3Callbacks {
   onQteComplete?: (res: SetpieceQteResult) => void;
   onShiftStart?: () => void;
   onShiftEnd?: () => void;
-  // Bridges into CxHallSetpiece's own scene elements (blades, wall/roof collapse, lighting, snow, solids)
+  // Bridges into CxHallSetpiece's own scene elements & Finale ending hooks
   onTriggerBreach: () => void;
+  onEnterStandoffStage?: () => void;
   onSetLightingMix: (warmScale: number, coldScale: number) => void;
   onSetPointLightMul?: (mul: number) => void;
   onFinishWorld: () => void;
+  canTakeEndingC?: () => boolean;
+  promptGatherBlade?: (onSwipedC: () => void, onTimeoutA: () => void) => void;
+  onFinaleComplete?: (outcome: CxFinaleOutcome) => void;
 }
 
 export interface CxHallCamPose {
@@ -460,6 +633,7 @@ export class CxHallV3Runner {
   private eaveSnowBase = new THREE.Vector3();
   private looseRackBlade: THREE.Group | null = null;
   private looseRackBase = new THREE.Vector3();
+  private spareDroppedBlade: THREE.Group | null = null;
   private crossSlashGroup: THREE.Group | null = null;
   private cleavedSnowIM: THREE.InstancedMesh | null = null;
   private cleavedSnowMat: THREE.MeshBasicMaterial | null = null;
@@ -490,6 +664,28 @@ export class CxHallV3Runner {
 
   active = false;
   shiftT = 0;
+  private envT = 0;
+  branch: CxFinaleBranch = 'standoff';
+  branchT = 0;
+  private choiceWinElapsed = 0;
+  private heroStartPos = new THREE.Vector3();
+  private bossStartPos = new THREE.Vector3();
+  private heroHandOnHiltK = 0;
+  private heroHolding = false;
+  private swipePromptOpen = false;
+  private swipePromptTriggered = false;
+  private bloodFired = false;
+  private fallCueFired = false;
+  private spareBladeDropped = false;
+  private spareBladeDingFired = false;
+  private walkACueFired = false;
+  private lastOutcome: CxFinaleOutcome | null = null;
+  private minNonFlashTorsoDist = 99;
+  private closeFrames = 0;
+  private flashFrames = 0;
+  private maxHeroSeamSeen = 0;
+  private maxBossSeamSeen = 0;
+  private blankFrames = 0;
   private freezeT: number | null = null;
   private cameraCutPending = false;
   private lastCamShot = -1;
@@ -579,12 +775,12 @@ export class CxHallV3Runner {
     // 6 dynamic flame clusters perched cleanly atop the 6 existing bronzeLamp pedestals (snuffed out by the 0.85s blast!)
     const lampSpecs: ReadonlyArray<readonly [number, number, number, number]> = [
       // [x, y, z, extinguishTime]
-      [L.cx - northColOff, 1.82, L.northWallZ + 1.10, T_BREACH_SWAP],
-      [L.cx + northColOff, 1.82, L.northWallZ + 1.10, T_BREACH_SWAP],
-      [L.westWallX + 0.95, 1.82, L.Z0 + 6.4 * L.C,    T_BREACH_SWAP],
-      [L.eastWallX - 0.95, 1.82, L.Z0 + 6.2 * L.C,    T_BREACH_SWAP],
-      [L.westWallX + 0.95, 1.82, L.Z0 + 12.2 * L.C,   T_BREACH_SWAP],
-      [L.eastWallX - 0.95, 1.82, L.Z0 + 12.6 * L.C,   T_BREACH_SWAP],
+      [L.cx - northColOff, 1.82, L.northWallZ + 1.10, T_STAGE_SWAP],
+      [L.cx + northColOff, 1.82, L.northWallZ + 1.10, T_STAGE_SWAP],
+      [L.westWallX + 0.95, 1.82, L.Z0 + 6.4 * L.C,    T_STAGE_SWAP],
+      [L.eastWallX - 0.95, 1.82, L.Z0 + 6.2 * L.C,    T_STAGE_SWAP],
+      [L.westWallX + 0.95, 1.82, L.Z0 + 12.2 * L.C,   T_STAGE_SWAP],
+      [L.eastWallX - 0.95, 1.82, L.Z0 + 12.6 * L.C,   T_STAGE_SWAP],
     ];
     for (let i = 0; i < lampSpecs.length; i++) {
       const [lx, ly, lz, outAt] = lampSpecs[i];
@@ -691,6 +887,14 @@ export class CxHallV3Runner {
     lb.userData.noBatch = true;
     this.fxGroup.add(lb);
     this.looseRackBlade = lb;
+
+    // 10th: Dropped Wen Clan blade for Spare branch ("不斩" — slips from Cui Xuan's hand onto floorboards with a softer "叮"!)
+    const sb = lb.clone();
+    sb.name = 'cxV3SpareDroppedBlade';
+    sb.visible = false;
+    sb.userData.noBatch = true;
+    this.fxGroup.add(sb);
+    this.spareDroppedBlade = sb;
   }
 
   private buildCrossSlashAndSnow() {
@@ -719,13 +923,12 @@ export class CxHallV3Runner {
     this.fxGroup.add(sg);
     this.crossSlashGroup = sg;
 
-    // 2) Cleaved Snowflakes: 46 matched pairs of cleanly halved voxel flakes along the horizontal slash path (top half + bottom half!)
-    //    plus 48 intact square flakes scattered higher/lower so the clean horizontal cleave reads IMMEDIATELY on the black flash frame!
+    // 2) Cleaved Snowflakes (26b fix: same size as normal snowflakes & 1/3 count: 15 halved pairs + 16 intact = 46 total!)
     const flakeGeo = new THREE.BoxGeometry(1, 1, 1);
     const flakeMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 2.6, 2.6), toneMapped: false, fog: false });
     this.cleavedSnowMat = flakeMat;
-    const cutPairs = 46;
-    const intactCount = 48;
+    const cutPairs = 15;
+    const intactCount = 16;
     const totalCount = cutPairs * 2 + intactCount;
     const cim = new THREE.InstancedMesh(flakeGeo, flakeMat, totalCount);
     cim.frustumCulled = false;
@@ -735,23 +938,23 @@ export class CxHallV3Runner {
     this.fxGroup.add(cim);
     this.cleavedSnowIM = cim;
     this.cleavedSnowData = [];
-    // Matched top/bottom cut half-flakes straddling the exact slash line (y = 1.26m)
+    // Matched top/bottom cut half-flakes straddling the exact slash line (y = 1.26m), sized like normal snow!
     for (let i = 0; i < cutPairs; i++) {
-      const along = ((i / (cutPairs - 1)) - 0.5) * 14.4 + ((i * 37) % 9 - 4) * 0.06;
-      const offZ = (((i * 23) % 7) - 3) * 0.26;
+      const along = ((i / Math.max(1, cutPairs - 1)) - 0.5) * 13.6 + ((i * 37) % 9 - 4) * 0.06;
+      const offZ = (((i * 23) % 7) - 3) * 0.24;
       const wx = this.standoffMid.x + this.axisDir.x * along + this.camSouthDir.x * offZ;
       const wz = this.standoffMid.z + this.axisDir.z * along + this.camSouthDir.z * offZ;
-      const w = 0.095 + ((i * 17) % 5) * 0.014;
-      const halfH = w * 0.42; // flat crisp rectangular half-flake!
-      const shear = ((i % 3) - 1) * 0.04;
+      const w = 0.044 + ((i * 17) % 5) * 0.003;
+      const halfH = w * 0.44;
+      const shear = ((i % 3) - 1) * 0.03;
       for (const side of [1, -1] as const) {
         this.cleavedSnowData.push({
           x: wx + this.axisDir.x * (side * shear),
-          y: 1.26 + side * (0.075 + ((i * 13) % 5) * 0.018),
+          y: 1.26 + side * (0.055 + ((i * 13) % 5) * 0.012),
           z: wz,
           side,
-          vx: this.axisDir.x * (side * 0.42 + 0.35),
-          vy: side * (1.15 + ((i * 11) % 7) * 0.14),
+          vx: this.axisDir.x * (side * 0.36 + 0.28),
+          vy: side * (0.88 + ((i * 11) % 7) * 0.10),
           sx: w,
           sy: halfH,
           sz: halfH,
@@ -759,22 +962,22 @@ export class CxHallV3Runner {
         });
       }
     }
-    // Intact square snowflakes drifting higher & lower away from the blade path
+    // Intact square snowflakes drifting higher & lower away from the blade path (normal snow size!)
     for (let i = 0; i < intactCount; i++) {
-      const along = (((i * 41) % 97) / 97 - 0.5) * 15.2;
+      const along = (((i * 41) % 97) / 97 - 0.5) * 14.4;
       const side = i % 2 === 0 ? 1 : -1;
-      const offY = side * (0.68 + (((i * 29) % 23) / 23) * 2.15);
-      const offZ = (((i * 19) % 11) - 5) * 0.36;
+      const offY = side * (0.68 + (((i * 29) % 23) / 23) * 2.10);
+      const offZ = (((i * 19) % 11) - 5) * 0.34;
       const wx = this.standoffMid.x + this.axisDir.x * along + this.camSouthDir.x * offZ;
       const wz = this.standoffMid.z + this.axisDir.z * along + this.camSouthDir.z * offZ;
-      const s = 0.068 + ((i * 7) % 4) * 0.014;
+      const s = 0.034 + ((i * 7) % 4) * 0.004;
       this.cleavedSnowData.push({
         x: wx,
         y: Math.max(0.22, 1.26 + offY),
         z: wz,
         side,
-        vx: (i % 3 - 1) * 0.28 + this.axisDir.x * 0.55,
-        vy: side * 0.32 - 0.18,
+        vx: (i % 3 - 1) * 0.24 + this.axisDir.x * 0.45,
+        vy: side * 0.26 - 0.16,
         sx: s,
         sy: s,
         sz: s,
@@ -848,11 +1051,11 @@ export class CxHallV3Runner {
     }
   }
 
-  private syncHeroSheathedState(hero: BattleActor, t: number) {
+  private syncHeroSheathedState(hero: BattleActor) {
     this.ensureHeroHipScabbard(hero);
     const b = hero.bones as Record<string, THREE.Object3D | undefined>;
-    // Rule 4: Blade stays 100% hidden in scabbard until 13.50s flash strike, then clicks back home at 14.08s!
-    const bladeDrawn = t >= T_FLASH_START && t < T_SHEATHE_CLICK;
+    // Rule 4: Blade stays 100% hidden in scabbard until Cut flash strike, then clicks back home at CUT_SHEATHE_T!
+    const bladeDrawn = this.branch === 'cut' && this.branchT < CUT_SHEATHE_T;
     if (b.blade) b.blade.visible = bladeDrawn;
     if (b.weapon) b.weapon.visible = true;
     if (this.heroScabbard) {
@@ -977,16 +1180,22 @@ export class CxHallV3Runner {
   freezeAt(t: number | null) {
     this.freezeT = t;
     if (t !== null && this.active) {
-      this.shiftT = Math.max(0, Math.min(CX_SHIFT_DUR - 0.02, t));
-      if (this.shiftT < T_BREACH_SWAP) {
-        this.breachFired = false;
-      } else if (!this.breachFired) {
+      if (t >= T_QTE_RELEASE + 0.05) {
+        this.branch = 'cut';
+        this.branchT = Math.max(0, t - (T_QTE_RELEASE + 0.05));
+        this.shiftT = T_QTE_RELEASE;
+        this.flashHit = true;
+      } else {
+        this.branch = 'standoff';
+        this.branchT = 0;
+        this.shiftT = Math.max(0, Math.min(T_QTE_RELEASE, t));
+      }
+      if (this.shiftT >= T_STAGE_SWAP && !this.breachFired) {
         this.breachFired = true;
         this.host.onTriggerBreach();
+        this.host.onEnterStandoffStage?.();
       }
-      if (this.shiftT >= T_FLASH_START) {
-        this.flashHit = true;
-      }
+      this.heroHandOnHiltK = this.shiftT >= T_QTE_PREP ? 1 : 0;
       this.applyVisualsAt(this.shiftT, 1 / 60, true);
     }
   }
@@ -998,7 +1207,6 @@ export class CxHallV3Runner {
     const md = st?.def.mood;
     if (md) {
       this.basePhase2Mood = { ...md, sky: true };
-      this.basePhase1Mood = { ...md, sky: false, bg: 0x1a120f, fog: 0x261a15, fogD: 0.009 };
       this.setpieceMoodTarget = {
         ...md,
         sky: true,
@@ -1024,62 +1232,65 @@ export class CxHallV3Runner {
       const lt = o as THREE.Light;
       if (lt === this.lastLanternLight) return;
       if ((lt as THREE.PointLight).isPointLight || (lt as THREE.SpotLight).isSpotLight) {
-        // CxHallSetpiece manages its own warmLights/coldLights via onSetPointLightMul; skip them here to avoid double-scaling
         if (lt.parent?.name === 'cxHallSetpiece') return;
         this.savedStaticLights.set(lt, lt.intensity);
       }
     });
   }
 
-  private applySetpieceMoodAndCel(blendK: number, usePhase2Base: boolean, fogSurge = 0) {
-    const k = clamp01(blendK);
-    const fromMood = usePhase2Base ? this.basePhase2Mood : this.basePhase1Mood;
+  /** Maintain continuous Phase-3 snow-fog mood while gently swelling fog over 0..0.6s (NEVER blank whiteout!) and smoothly blending actor cel from Phase-3 combat value to 26a silhouette value! */
+  private applySetpieceMoodAndCel(celSilBlendK: number, fogSurge = 0) {
+    const k = clamp01(celSilBlendK);
     const target = this.setpieceMoodTarget;
-    if (fromMood && target) {
-      const skyOn = usePhase2Base || k >= 0.45;
-      const blendedTarget: Mood = fogSurge > 0.001
+    if (target) {
+      // Gentle snow-mist swell (0.034 -> 0.088): atmospheric without EVER swallowing the two dark silhouettes!
+      const fogD = lerp(0.034, 0.088, clamp01(fogSurge));
+      const moodNow: Mood = fogSurge > 0.001
         ? {
           ...target,
-          sky: skyOn,
-          fog: new THREE.Color(target.fog).lerp(new THREE.Color(0xdbe3ee), fogSurge * 0.72).getHex(),
-          bg: new THREE.Color(target.bg).lerp(new THREE.Color(0xdbe3ee), fogSurge * 0.72).getHex(),
-          fogD: lerp(target.fogD, 0.24, fogSurge),
+          sky: true,
+          fog: new THREE.Color(target.fog).lerp(new THREE.Color(0xc4cdd8), fogSurge * 0.35).getHex(),
+          bg: new THREE.Color(target.bg).lerp(new THREE.Color(0xc4cdd8), fogSurge * 0.35).getHex(),
+          fogD,
         }
-        : { ...target, sky: skyOn };
-      applyMood({ ...fromMood, sky: skyOn }, blendedTarget, k);
-      if (fogSurge > 0.001 && worldScene.fog instanceof THREE.FogExp2) {
-        worldScene.fog.density = Math.max(worldScene.fog.density, lerp(0.034, 0.24, fogSurge));
+        : { ...target, sky: true };
+      applyMood(moodNow);
+      if (worldScene.fog instanceof THREE.FogExp2) {
+        worldScene.fog.density = fogD;
       }
     }
-    // Scale all HemisphereLights by lerp(1.0, 0.5, k) on top of applyMood (matches stills_capture_script __dim(0.2, 0.5, 1.0))
-    const hemiMul = lerp(1.0, 0.5, k);
     worldScene.traverse(o => {
       if ((o as THREE.HemisphereLight).isHemisphereLight) {
-        (o as THREE.HemisphereLight).intensity *= hemiMul;
+        (o as THREE.HemisphereLight).intensity *= 0.5;
       }
     });
-    // Scale all PointLights / SpotLights by lerp(1.0, 0.2, k)
-    const ptMul = lerp(1.0, 0.2, k);
+    const ptMul = 0.2;
     this.lastPointMul = ptMul;
     for (const [lt, origI] of this.savedStaticLights) {
       lt.intensity = origI * ptMul;
     }
     this.host.onSetPointLightMul?.(ptMul);
 
-    GRADE.sat = lerp(this.baseGradeSat, 0.3, k);
-    GRADE.vig = lerp(this.baseGradeVig, 0.4, k);
-    GRADE.exposure = lerp(this.baseGradeExposure, 1.25, k);
+    GRADE.sat = 0.3;
+    GRADE.vig = 0.4;
+    GRADE.exposure = 1.25;
 
-    if (k > 0.001) {
-      setActorCelOverride({
-        tint: [0.20, 0.21, 0.25],
-        dir: [this.axisDir.z, 0.55, -this.axisDir.x],
-        shadow: [0.5, 0.55, 0.7],
-        weight: k,
-      });
-    } else {
-      setActorCelOverride(null);
-    }
+    // Smoothly blend actor cel lighting from Phase-3 top-down combat value -> 26a dark silhouette value!
+    const tR = lerp(P3_CEL_START_TINT[0], 0.20, k);
+    const tG = lerp(P3_CEL_START_TINT[1], 0.21, k);
+    const tB = lerp(P3_CEL_START_TINT[2], 0.25, k);
+    const dX = lerp(P3_CEL_START_DIR[0], this.axisDir.z, k);
+    const dY = lerp(P3_CEL_START_DIR[1], 0.55, k);
+    const dZ = lerp(P3_CEL_START_DIR[2], -this.axisDir.x, k);
+    const sR = lerp(P3_CEL_START_SHADOW[0], 0.50, k);
+    const sG = lerp(P3_CEL_START_SHADOW[1], 0.55, k);
+    const sB = lerp(P3_CEL_START_SHADOW[2], 0.70, k);
+    setActorCelOverride({
+      tint: [tR, tG, tB],
+      dir: [dX, dY, dZ],
+      shadow: [sR, sG, sB],
+      weight: 1.0,
+    });
   }
 
   private restoreMoodAndCel() {
@@ -1091,12 +1302,6 @@ export class CxHallV3Runner {
       lt.intensity = origI;
     }
     this.savedStaticLights.clear();
-    if (this.basePhase2Mood) {
-      applyMood(this.basePhase2Mood);
-    }
-    GRADE.sat = this.baseGradeSat;
-    GRADE.vig = this.baseGradeVig;
-    GRADE.exposure = this.baseGradeExposure;
     this.moodCaptured = false;
   }
 
@@ -1105,6 +1310,10 @@ export class CxHallV3Runner {
     this.active = true;
     this.captureBaseMoodAndLights();
     this.shiftT = 0;
+    this.envT = 0;
+    this.branch = 'standoff';
+    this.branchT = 0;
+    this.choiceWinElapsed = 0;
     this.freezeT = null;
     this.cameraCutPending = false;
     this.lastCamShot = -1;
@@ -1121,9 +1330,25 @@ export class CxHallV3Runner {
     this.flashFired = false;
     this.sheatheClickFired = false;
     this.armorBreakFired = false;
+    this.bloodFired = false;
+    this.fallCueFired = false;
+    this.spareBladeDropped = false;
+    this.spareBladeDingFired = false;
+    this.walkACueFired = false;
+    this.swipePromptOpen = false;
+    this.swipePromptTriggered = false;
+    this.lastOutcome = null;
     this.heroFlinchT = -10;
+    this.heroHandOnHiltK = 0;
+    this.heroHolding = false;
     this.flashHit = false;
     this.earlyCount = 0;
+    this.minNonFlashTorsoDist = 99;
+    this.closeFrames = 0;
+    this.flashFrames = 0;
+    this.maxHeroSeamSeen = 0;
+    this.maxBossSeamSeen = 0;
+    this.blankFrames = 0;
     this.lastSampleT = -1;
     this.curHeroTorsoSpd = 0;
     this.curBossTorsoSpd = 0;
@@ -1131,8 +1356,8 @@ export class CxHallV3Runner {
     this.maxTeleDist = PAIR_DIST_START;
 
     for (const f of this.flames) {
-      f.extinguished = false;
-      f.group.visible = !f.isLast;
+      f.extinguished = !f.isLast;
+      f.group.visible = false;
       f.group.rotation.set(0, 0, 0);
     }
     if (this.lastLanternPivot) {
@@ -1150,6 +1375,9 @@ export class CxHallV3Runner {
       this.looseRackBlade.position.copy(this.looseRackBase);
       this.looseRackBlade.rotation.set(0, 0, 0);
     }
+    if (this.spareDroppedBlade) {
+      this.spareDroppedBlade.visible = false;
+    }
     if (this.crossSlashGroup) this.crossSlashGroup.visible = false;
     if (this.cleavedSnowIM) this.cleavedSnowIM.visible = false;
     if (this.fgSnowIM) this.fgSnowIM.visible = false;
@@ -1158,9 +1386,19 @@ export class CxHallV3Runner {
     this.host.onShiftStart?.();
     GRADE.setpieceHdr = true;
     GRADE.flashHold = false;
-    this.host.setHeroInv(28);
-    this.host.placeHeroSafe(this.standoffHero.x, this.standoffHero.z);
-    this.host.setBossPos?.(this.standoffBoss.x, 0, this.standoffBoss.z, this.yawBossToHero);
+    this.host.setHeroInv(60);
+
+    // Capture live combat positions for the 0.6s retreat-to-standoff glide (ensure >= 2.8m separation on frame 0!)
+    const curH = this.host.heroPos().clone().setY(0);
+    const curB = (this.host.bossPos()?.clone() ?? this.standoffBoss.clone()).setY(0);
+    const d0 = Math.hypot(curB.x - curH.x, curB.z - curH.z);
+    if (d0 < 2.85) {
+      const nx = d0 > 0.05 ? (curB.x - curH.x) / d0 : this.axisDir.x;
+      const nz = d0 > 0.05 ? (curB.z - curH.z) / d0 : this.axisDir.z;
+      curB.set(curH.x + nx * 3.1, 0, curH.z + nz * 3.1);
+    }
+    this.heroStartPos.copy(curH);
+    this.bossStartPos.copy(curB);
 
     const ha = this.host.heroActor?.();
     const ba = this.host.bossActor?.();
@@ -1169,7 +1407,7 @@ export class CxHallV3Runner {
       this.heroRestSeams = captureRestSeamDists(ha);
       this.heroCtrl.reset();
       this.host.setHeroScriptPose?.(() => {});
-      this.syncHeroSheathedState(ha, 0);
+      this.syncHeroSheathedState(ha);
     }
     if (ba) {
       this.resetArmBonePositions(ba);
@@ -1179,69 +1417,91 @@ export class CxHallV3Runner {
       if (ba.bones.blade) ba.bones.blade.visible = true;
     }
 
-    // Audio setup: fade BGM completely out into wind + heartbeat + dead silence before "叮"
+    // Audio setup: fade BGM smoothly into winter wind + heartbeat + dead silence before "叮"
     bindSetpieceAudioClock(() => this.shiftT, true);
     audio.setSetpieceMusicGain(0.0, 0.65);
+    audio.startLoop('cx_wind', 'ub_sp_high_wind_loop_', { gain: 0.24, rate: 0.86, fadeIn: 0.50 });
+    this.windStarted = true;
 
-    // Single continuous hold-Attack -> release at 11.60s ("叮") with ONLY ONE fakeout (6.20s blade-tip twitch)!
+    // Finale Choice QTE: hold Attack to proceed, early release resets without damage, skip jumps to "叮 - 0.5s", release in [叮, 叮+3.0s] = Cut, hold past 3.0s = Spare!
     if (this.qte) {
       this.qte.setDebugMode(this.qteMode);
-      const onEarly = () => {
-        this.earlyCount++;
-        this.heroFlinchT = this.shiftT;
-        cue('drySheathe', 0.82);
-        cue('hurt', 0.68);
-        shake(0.14 * TUNE.shake);
-      };
       this.qte.start(
         [
           {
-            id: 'cxhall_v3_standoff_hold',
+            id: 'cxhall_finale_choice',
             prepAt: T_QTE_PREP,
             at: T_QTE_RELEASE,
             btn: 'attack',
             kind: 'hold_release',
             color: 0xffdc72,
-            window: 0.85,    // >= 0.45s real time!
-            slowScale: 0.35, // slows world to 35% without freezing!
+            window: CHOICE_WINDOW_REAL,
+            slowScale: 0.35,
+            choiceMode: true,
+            choiceSkipTo: SKIP_TARGET_T,
             fakeouts: [
-              { id: 'fakeout_1', start: T_FAKE_START, end: T_FAKE_END, onEarlyRelease: onEarly },
+              { id: 'fakeout_1', start: T_FAKE_START, end: T_FAKE_END },
             ],
             onPrep: () => {
-              cue('sheathe', 0.52);
+              // Wait peacefully on "留白" until player presses & holds Attack
+            },
+            onHoldStateChange: (holding, wasEarlyRelease) => {
+              this.heroHolding = holding;
+              if (holding) {
+                cue('sheathe', 0.48);
+              } else if (wasEarlyRelease) {
+                this.earlyCount++;
+                cue('drySheathe', 0.56);
+              }
+            },
+            onChoiceWindowProgress: (elapsed, dur) => {
+              this.choiceWinElapsed = elapsed;
+              // After the initial 0.85s beat, winter wind gently drifts back in for the hesitating player!
+              if (elapsed >= 0.85 && !this.windReturnFired) {
+                this.windReturnFired = true;
+                audio.modLoop('cx_wind', { gain: 0.16, rate: 0.84, ramp: 1.60 });
+              }
+              void dur;
             },
             onEnter: () => {
               if (!this.releaseCueFired) {
                 this.releaseCueFired = true;
                 cue('bladeRing', 1.0);
                 cue('spQteCue', 0.72);
+                const bladeLand = V3(this.looseRackBase.x, 0.14, this.looseRackBase.z);
+                fxSparks(bladeLand, 0xeef6ff, 10, 3.6, { life: 0.34 });
               }
             },
             onHit: () => {
+              // Player released after "叮" -> CUT!
               this.flashHit = true;
-              if (this.shiftT < T_FLASH_START) this.shiftT = T_FLASH_START;
+              this.branch = 'cut';
+              this.branchT = 0;
+              this.cameraCutPending = true;
+              this.cutCount++;
             },
             onMiss: () => {
+              // Player held past "叮 + 3.0s" -> SPARE!
               this.flashHit = false;
-              cue('hurt', 0.82);
-              cue('cutHeavy', 0.72);
-              shake(0.24 * TUNE.shake);
-              if (this.shiftT < T_FLASH_START) this.shiftT = T_FLASH_START;
+              this.branch = 'spare';
+              this.branchT = 0;
+              this.cameraCutPending = true;
+              this.cutCount++;
+              audio.modLoop('cx_wind', { gain: 0.24, rate: 0.86, ramp: 0.85 });
             },
           },
         ],
         {
-          seenKey: 'cxhall_v3_standoff',
+          seenKey: 'cxhall_finale_quiet',
           slowScale: 0.35,
           hitstopDur: 0,
-          defaultWindow: 0.85,
-          firstWindow: 0.95,
-          skipHoldDur: 0.72,
+          defaultWindow: CHOICE_WINDOW_REAL,
+          firstWindow: CHOICE_WINDOW_REAL,
+          skipHoldDur: 0.65,
           skipAfter: 0.45,
-          missDamage: 6,
+          missDamage: 0,
           minimalPrompt: true,
           onVibrate: this.host.onVibrate,
-          onMissDamage: this.host.onQteMissDamage,
           onComplete: this.host.onQteComplete,
         },
       );
@@ -1250,25 +1510,45 @@ export class CxHallV3Runner {
     this.applyVisualsAt(0, 1 / 60, true);
   }
 
-  /** Clean skip: identical Phase-2 blade layout, hero/boss landing positions, 0 damage, no poise break. */
+  /** In Finale choiceMode, skip jumps directly to 0.5s before "叮" so the player STILL makes the final choice! */
   skip() {
     if (!this.active) return;
-    if (this.qte?.active) this.qte.finish(true);
-    this.finishClean(true);
+    if (this.branch === 'standoff' && this.shiftT < SKIP_TARGET_T) {
+      this.jumpToBeforeDing(SKIP_TARGET_T);
+    }
   }
 
-  private finishClean(skipped: boolean) {
+  private jumpToBeforeDing(targetT: number) {
+    if (!this.breachFired) {
+      this.breachFired = true;
+      this.host.onTriggerBreach();
+      this.host.onEnterStandoffStage?.();
+    }
+    this.shiftT = targetT;
+    this.hbIdx = 99;
+    this.fakeCueFired = true;
+    this.snowLandFired = true;
+    if (!this.drainFired) {
+      this.drainFired = true;
+      audio.modLoop('cx_wind', { gain: 0.0, rate: 0.72, ramp: 0.35 });
+    }
+    this.cameraCutPending = true;
+    this.cutCount++;
+    this.applyVisualsAt(this.shiftT, 1 / 60, true);
+  }
+
+  private finishFinale(outcome: CxFinaleOutcome) {
     if (!this.active) return;
     this.active = false;
     this.freezeT = null;
+    this.lastOutcome = outcome;
 
-    if (!skipped && this.qte?.active) {
-      this.qte.finish(false);
+    if (this.qte?.active) {
+      this.qte.stop();
     }
 
-    // Stop all setpiece loops & restore BGM cleanly
     audio.stopLoop('cx_rumble', 0.35);
-    audio.stopLoop('cx_wind', 0.45);
+    audio.stopLoop('cx_wind', 0.65);
     audio.setSetpieceMusicGain(1.0, 0.85);
     bindSetpieceAudioClock(null);
 
@@ -1278,50 +1558,37 @@ export class CxHallV3Runner {
     GRADE.impact = 0;
     GRADE.setpieceHdr = false;
     this.setWhiteSilhouetteOverride(false);
-    this.restoreMoodAndCel();
     this.resetRobeBonePositions(this.host.bossActor?.());
     this.restoreHeroBladeAndScabbard();
     this.host.setHeroScriptPose?.(null);
     this.heroCtrl.reset();
     this.bossCtrl.reset();
 
-    // Hide temporary standoff-only props so Phase-2 arena matches original overhead layout 100%!
-    this.fxGroup.visible = false;
+    // Hide temporary standoff-only FX (for Ending B keep dropped Wen blade visible on floor during in-vault talk!)
     if (this.lastLanternPivot) this.lastLanternPivot.visible = false;
     if (this.crossSlashGroup) this.crossSlashGroup.visible = false;
     if (this.cleavedSnowIM) this.cleavedSnowIM.visible = false;
     if (this.fgSnowIM) this.fgSnowIM.visible = false;
-
-    // Finalize all 26 blades, collapsed north wall, snowy Xudu, cold/warm lighting & solids
-    this.host.onFinishWorld();
-
-    // Unified deterministic landing positions (identical for allhit, allmiss, early, and skip!)
-    this.host.placeHeroSafe(this.postHero.x, this.postHero.z);
-    const ha = this.host.heroActor?.();
-    if (ha) {
-      ha.body.position.set(0, 0, 0);
-      ha.body.rotation.set(0, 0, 0);
-      ha.yaw = this.yawBossToHero; // facing back toward Cui Xuan on left!
-      ha.root.rotation.y = ha.yaw;
-    }
-    this.host.setBossPos?.(this.postBoss.x, 0, this.postBoss.z, this.yawHeroToBoss);
-    const ba = this.host.bossActor?.();
-    if (ba) {
-      ba.body.position.set(0, 0, 0);
-      ba.body.rotation.set(0, 0, 0);
-      if (ba.bones.fan) ba.bones.fan.visible = false;
-      if (ba.bones.blade) ba.bones.blade.visible = true;
+    if (this.eaveSnowClump) this.eaveSnowClump.visible = false;
+    if (this.looseRackBlade) this.looseRackBlade.visible = false;
+    if (outcome !== 'b') {
+      this.fxGroup.visible = false;
+      this.restoreMoodAndCel();
+    } else {
+      // Ending B stays in the snowy vault briefly: lift dark silhouette override so B's dialogue shots read clearly, keep dropped blade visible!
+      setActorCelOverride(null);
+      this.fxGroup.visible = true;
+      if (this.spareDroppedBlade) this.spareDroppedBlade.visible = true;
     }
 
-    this.host.ensureFoesSafe();
-    this.host.onShiftEnd?.();
+    this.host.onFinaleComplete?.(outcome);
   }
 
-  /** Play a deep muffled two-pulse heartbeat using WebAudio low-end tone synthesis during Standoff & Back-View (4.5..10.4s). */
+  /** Play a deep muffled two-pulse heartbeat using WebAudio low-end tone synthesis during Standoff & Back-View. */
   private playHeartbeat(gain: number) {
     audio.tone(56, 0.11, { to: 35, gain: gain * 0.40 });
     window.setTimeout(() => {
-      if (this.active && this.shiftT >= T_PAIR_IN && this.shiftT < T_DRAIN_IN) {
+      if (this.active && this.branch === 'standoff' && this.shiftT >= T_PAIR_IN && this.shiftT < T_DRAIN_IN) {
         audio.tone(46, 0.14, { to: 29, gain: gain * 0.26 });
       }
     }, 175);
@@ -1330,7 +1597,8 @@ export class CxHallV3Runner {
   update(realDt: number, qteSnap?: SetpieceQteInputSnap): number {
     if (!this.active) return 0;
     const rdt = Math.min(0.05, Math.max(0.001, realDt));
-    this.host.setHeroInv(28);
+    this.host.setHeroInv(60);
+    this.envT += rdt;
 
     if (this.freezeT !== null) {
       this.applyVisualsAt(this.freezeT, rdt, true);
@@ -1339,260 +1607,307 @@ export class CxHallV3Runner {
 
     syncSetpieceAudioEpoch(this.shiftT);
 
-    // Step QTE chain on real time -> get slowmo-scaled simDt (0.35x during "叮" release window, 1.0x otherwise)
-    let simDt = rdt;
-    if (this.qte?.active && qteSnap) {
-      const out = this.qte.step(rdt, this.shiftT, qteSnap);
-      if (out.skipped) {
-        this.finishClean(true);
-        return 0;
+    // ------------------------------------------------------------------ A) Standoff Phase (0..叮 + 3.0s Choice Window)
+    if (this.branch === 'standoff') {
+      let simDt = rdt;
+      if (this.qte?.active && qteSnap) {
+        const out = this.qte.step(rdt, this.shiftT, qteSnap);
+        if (out.jumpToT !== undefined) {
+          this.jumpToBeforeDing(out.jumpToT);
+          return 0;
+        }
+        if (out.skipped) {
+          this.jumpToBeforeDing(SKIP_TARGET_T);
+          return 0;
+        }
+        simDt = out.simDt;
       }
-      simDt = out.simDt;
-    }
 
-    this.shiftT += simDt;
-
-    // ------------------------------------------------------------------ Timeline Audio & World Beats (26a Minimalist Rhythm)
-    if (!this.blastFired && this.shiftT >= T_BLAST) {
-      this.blastFired = true;
-      // Beat 0 "破": single muffled boom as north wall blows open into thick snow-dust air!
-      cue('wallBreak', 0.92);
-      audio.tone(66, 0.44, { to: 26, gain: 0.50 });
-      shake(0.45 * TUNE.shake);
-    }
-    if (!this.breachFired && this.shiftT >= T_BREACH_SWAP) {
-      this.breachFired = true;
-      this.host.onTriggerBreach();
-    }
-    if (!this.windStarted && this.shiftT >= T_VAST_IN) {
-      this.windStarted = true;
-      // Beat 1 "留白": wind sound only
-      audio.startLoop('cx_wind', 'ub_sp_high_wind_loop_', { gain: 0.24, rate: 0.86, fadeIn: 0.65 });
-    }
-    // Heartbeat rises lightly during "对峙" (4..7s) and grows heavier during "背影" (7..10.5s), stops completely before "抽空" (10.5s)!
-    const hbSchedule: ReadonlyArray<readonly [number, number]> = [
-      [4.65, 0.42],
-      [5.45, 0.50],
-      [6.18, 0.58],
-      [7.45, 0.72],
-      [8.35, 0.84],
-      [9.30, 0.94],
-      [10.22, 1.04],
-    ];
-    if (this.hbIdx < hbSchedule.length && this.shiftT >= hbSchedule[this.hbIdx][0]) {
-      this.playHeartbeat(hbSchedule[this.hbIdx][1]);
-      this.hbIdx++;
-    }
-    if (!this.fakeCueFired && this.shiftT >= T_FAKE_START + 0.08) {
-      this.fakeCueFired = true;
-      // Subtle steel micro-whisper as Cui Xuan's blade tip lifts slightly
-      cue('draw', 0.36);
-    }
-    if (!this.snowLandFired && this.shiftT >= T_SNOW_SLIDE_END) {
-      this.snowLandFired = true;
-      audio.tone(92, 0.14, { to: 40, gain: 0.20 });
-      const hitPt = V3(this.eaveSnowBase.x, 0.10, this.eaveSnowBase.z - 0.55);
-      fxChips(hitPt, [0xe6eef6, 0xcbd6e4, 0xdce6f0], 10, { speed: 2.2, up: 1.4, size: 0.08 });
-    }
-    if (!this.drainFired && this.shiftT >= T_DRAIN_IN) {
-      this.drainFired = true;
-      // Beat 4 "抽空": wind drains to complete silence over 0.6s!
-      audio.modLoop('cx_wind', { gain: 0.0, rate: 0.72, ramp: 0.60 });
-    }
-    if (!this.releaseCueFired && this.shiftT >= T_QTE_RELEASE) {
-      this.releaseCueFired = true;
-      // Beat 5 "叮": lone metallic chime on floor impact!
-      cue('bladeRing', 1.0);
-      cue('spQteCue', 0.72);
-      const bladeLand = V3(this.looseRackBase.x, 0.14, this.looseRackBase.z);
-      fxSparks(bladeLand, 0xeef6ff, 10, 3.6, { life: 0.34 });
-    }
-    if (!this.flashFired && this.shiftT >= T_FLASH_START) {
-      this.flashFired = true;
-      // Beat 6 "一瞬": crisp lethal slash
-      cue('spSlashGiant', 1.0);
-      cue('hitIai', 0.95);
-      shake(0.36 * TUNE.shake);
-      fxSparks(this.standoffMid.clone().setY(1.25), 0xfff4d4, 20, 7.0, { life: 0.44 });
-      fxFlare(this.standoffMid.clone().setY(1.25), 0xffffff, 2.0, 0.14);
-    }
-    if (!this.windReturnFired && this.shiftT >= T_FLASH_END + 0.30) {
-      this.windReturnFired = true;
-      // Beat 7 "余": winter wind gently returns
-      audio.modLoop('cx_wind', { gain: 0.22, rate: 0.86, ramp: 0.95 });
-    }
-    if (!this.sheatheClickFired && this.shiftT >= T_SHEATHE_CLICK) {
-      this.sheatheClickFired = true;
-      cue('sheathe', 0.88);
-      fxSparks(this.postHero.clone().add(V3(0, 0.95, 0)), 0xffe490, 8, 2.8, { life: 0.28 });
-    }
-    if (!this.armorBreakFired && this.shiftT >= T_ARMOR_BREAK) {
-      this.armorBreakFired = true;
-      if (this.flashHit) {
-        cue('guardBreak', 0.96);
-        cue('armor', 0.82);
-        shake(0.22 * TUNE.shake);
-        const chest = this.postBoss.clone().setY(1.25);
-        fxChips(chest, [0xc2b8b6, 0x2a262c, 0xcfa04c, 0xa8b4b0], 14, { speed: 4.2, up: 3.0, size: 0.08 });
-        fxSparks(chest, 0xffe896, 14, 4.8, { life: 0.40 });
+      // If QTE callback switched branch to 'cut' or 'spare' on this frame, step visuals immediately
+      if ((this.branch as CxFinaleBranch) !== 'standoff') {
+        this.applyVisualsAt(this.shiftT, rdt, false);
+        return rdt;
       }
+
+      this.shiftT = Math.min(T_QTE_RELEASE + 0.35, this.shiftT + simDt);
+
+      // Smoothly move Liu Bai's hand onto/off the hilt based on live hold state
+      const wantHilt = this.heroHolding ? 1 : 0;
+      const slew = wantHilt > this.heroHandOnHiltK ? 3.8 : 3.2;
+      this.heroHandOnHiltK += (wantHilt - this.heroHandOnHiltK) * Math.min(1, rdt * slew);
+      if (Math.abs(wantHilt - this.heroHandOnHiltK) < 0.005) this.heroHandOnHiltK = wantHilt;
+
+      if (!this.breachFired && this.shiftT >= T_STAGE_SWAP) {
+        this.breachFired = true;
+        this.host.onTriggerBreach();
+        this.host.onEnterStandoffStage?.();
+      }
+      const hbSchedule: ReadonlyArray<readonly [number, number]> = [
+        [4.25, 0.42],
+        [5.05, 0.50],
+        [5.78, 0.58],
+        [7.05, 0.72],
+        [7.95, 0.84],
+        [8.90, 0.94],
+        [9.82, 1.04],
+      ];
+      if (this.hbIdx < hbSchedule.length && this.shiftT >= hbSchedule[this.hbIdx][0]) {
+        this.playHeartbeat(hbSchedule[this.hbIdx][1]);
+        this.hbIdx++;
+      }
+      if (!this.fakeCueFired && this.shiftT >= T_FAKE_START + 0.08) {
+        this.fakeCueFired = true;
+        cue('draw', 0.36);
+      }
+      if (!this.snowLandFired && this.shiftT >= T_SNOW_SLIDE_END) {
+        this.snowLandFired = true;
+        audio.tone(92, 0.14, { to: 40, gain: 0.20 });
+        const hitPt = V3(this.eaveSnowBase.x, 0.10, this.eaveSnowBase.z - 0.55);
+        fxChips(hitPt, [0xe6eef6, 0xcbd6e4, 0xdce6f0], 10, { speed: 2.2, up: 1.4, size: 0.08 });
+      }
+      if (!this.drainFired && this.shiftT >= T_DRAIN_IN) {
+        this.drainFired = true;
+        audio.modLoop('cx_wind', { gain: 0.0, rate: 0.72, ramp: 0.60 });
+      }
+      if (!this.releaseCueFired && this.shiftT >= T_QTE_RELEASE) {
+        this.releaseCueFired = true;
+        cue('bladeRing', 1.0);
+        cue('spQteCue', 0.72);
+        const bladeLand = V3(this.looseRackBase.x, 0.14, this.looseRackBase.z);
+        fxSparks(bladeLand, 0xeef6ff, 10, 3.6, { life: 0.34 });
+      }
+
+      this.applyVisualsAt(this.shiftT, rdt, false);
+      return simDt;
     }
 
-    this.applyVisualsAt(this.shiftT, Math.max(simDt, 1 / 120), false);
-
-    if (this.shiftT >= CX_SHIFT_DUR) {
-      this.finishClean(false);
+    // ------------------------------------------------------------------ B) Cut Branch ("斩": Flash -> Kneel 1s -> Slow Fall -> Swipe "抱起刀" (C) or Walk Out (A))
+    if (this.branch === 'cut') {
+      if (!this.swipePromptOpen) {
+        this.branchT += rdt;
+      }
+      if (!this.flashFired) {
+        this.flashFired = true;
+        cue('spSlashGiant', 1.0);
+        cue('hitIai', 0.95);
+        shake(0.36 * TUNE.shake);
+        fxSparks(this.standoffMid.clone().setY(1.25), 0xfff4d4, 18, 6.5, { life: 0.42 });
+        fxFlare(this.standoffMid.clone().setY(1.25), 0xffffff, 2.0, 0.14);
+      }
+      if (!this.windReturnFired && this.branchT >= CUT_FLASH_DUR + 0.30) {
+        this.windReturnFired = true;
+        audio.modLoop('cx_wind', { gain: 0.22, rate: 0.86, ramp: 0.95 });
+      }
+      if (!this.sheatheClickFired && this.branchT >= CUT_SHEATHE_T) {
+        this.sheatheClickFired = true;
+        cue('sheathe', 0.88);
+        fxSparks(this.postHero.clone().add(V3(0, 0.95, 0)), 0xffe490, 8, 2.8, { life: 0.28 });
+      }
+      if (!this.bloodFired && this.branchT >= CUT_BLOOD_T) {
+        this.bloodFired = true;
+        cue('armor', 0.72);
+        shake(0.18 * TUNE.shake);
+        const ba = this.host.bossActor?.();
+        const chest = ba ? ba.chest() : this.postBoss.clone().setY(1.15);
+        blood.spray(chest, V3(0, 0.15, -1), 14, 0.95);
+        blood.pool(this.postBoss.x, this.postBoss.z, 0.95, 300);
+      }
+      if (!this.fallCueFired && this.branchT >= CUT_FALL_END_T - 0.18) {
+        this.fallCueFired = true;
+        cue('bodyFall', 0.65);
+      }
+      if (!this.swipePromptTriggered && this.branchT >= CUT_SWIPE_AT_T) {
+        this.swipePromptTriggered = true;
+        if (this.host.canTakeEndingC?.() && this.host.promptGatherBlade) {
+          this.swipePromptOpen = true;
+          this.host.promptGatherBlade(
+            () => {
+              this.swipePromptOpen = false;
+              this.finishFinale('c');
+            },
+            () => {
+              this.swipePromptOpen = false;
+              this.branch = 'walk_a';
+              this.branchT = 0;
+              this.cameraCutPending = true;
+              this.cutCount++;
+            },
+          );
+        } else {
+          this.branch = 'walk_a';
+          this.branchT = 0;
+          this.cameraCutPending = true;
+          this.cutCount++;
+        }
+      }
+      this.applyVisualsAt(this.shiftT, rdt, false);
+      return rdt;
     }
-    return simDt;
+
+    // ------------------------------------------------------------------ C) Ending A Walk-Out ("走进北墙风雪")
+    if (this.branch === 'walk_a') {
+      this.branchT += rdt;
+      if (!this.walkACueFired) {
+        this.walkACueFired = true;
+        cue('snowWind', 0.72);
+      }
+      this.applyVisualsAt(this.shiftT, rdt, false);
+      if (this.branchT >= WALK_A_DUR) {
+        this.finishFinale('a');
+      }
+      return rdt;
+    }
+
+    // ------------------------------------------------------------------ D) Spare Branch ("不斩": Wind returns -> Hand drops off hilt -> Cui lowers & drops Wen blade with softer "叮" -> B)
+    this.branchT += rdt;
+    if (this.branchT >= SPARE_HAND_START_T) {
+      const u = clamp01((this.branchT - SPARE_HAND_START_T) / (SPARE_HAND_END_T - SPARE_HAND_START_T));
+      this.heroHandOnHiltK = 1 - smooth(u);
+    }
+    if (!this.spareBladeDropped && this.branchT >= SPARE_DROP_START_T) {
+      this.spareBladeDropped = true;
+    }
+    if (!this.spareBladeDingFired && this.branchT >= SPARE_DROP_LAND_T) {
+      this.spareBladeDingFired = true;
+      cue('bladeRing', 0.48); // softer "叮" than the earlier falling rack blade!
+      fxSparks(V3(this.standoffBoss.x - 0.55, 0.10, this.standoffBoss.z + 0.35), 0xdceeff, 6, 2.2, { life: 0.28 });
+    }
+    this.applyVisualsAt(this.shiftT, rdt, false);
+    if (this.branchT >= SPARE_TOTAL_DUR) {
+      this.finishFinale('b');
+    }
+    return rdt;
   }
 
   private applyVisualsAt(t: number, dt: number, instant: boolean) {
-    // 1) Camera cut detection: 0=破(combat), 1=留白(vast), 2=对峙(pair), 3=背影(hat2), 4=抽空+叮(vast), 5=一瞬(flash), 6=余(pair->normal)
+    const et = this.envT;
+    const inBlackSil = this.branch === 'cut' && this.branchT < CUT_FLASH_DUR;
+
+    // 1) Camera cut detection
     const shotId =
+      this.branch === 'cut' ? (inBlackSil ? 5 : 6) :
+      this.branch === 'walk_a' ? 7 :
+      this.branch === 'spare' ? 8 :
       t < T_VAST_IN ? 0 :
       t < T_PAIR_IN ? 1 :
       t < T_HAT_IN ? 2 :
-      t < T_DRAIN_IN ? 3 :
-      t < T_FLASH_START ? 4 :
-      t < T_FLASH_END ? 5 : 6;
+      t < T_DRAIN_IN ? 3 : 4;
     if (this.lastCamShot !== -1 && shotId !== this.lastCamShot) {
       this.cameraCutPending = true;
       this.cutCount++;
     }
     this.lastCamShot = shotId;
 
-    // 2) Warm/Cold point-light balance + Step 2 mood/fog/light/cel-override blend (1.0s in, 1.5s out) + atmospheric snow-dust surge during 0.0..1.9s!
-    let warmScale = 0.32;
-    let coldScale = 1.05;
-    if (t < T_BREACH_SWAP) {
-      warmScale = 1.0;
-      coldScale = 0.0;
-    } else if (t >= T_RESTORE_START) {
-      const u = smooth((t - T_RESTORE_START) / (CX_SHIFT_DUR - T_RESTORE_START));
-      warmScale = lerp(0.32, 1.0, u);
-      coldScale = lerp(1.05, 1.0, u);
-    }
-    this.host.onSetLightingMix(warmScale, coldScale);
-
-    // Pure exponential atmospheric fog surge during "破" (0.08..0.85s swallows screen in white snowy air; 1.00..1.90s clears to reveal Ref 1!)
+    // 2) Continuous snow-fog mood from Phase 3 + gentle 0..0.6s fog swell (NEVER whiteout!) + smooth cel blend to 26a silhouette!
+    this.host.onSetLightingMix(0.0, 1.05);
     let fogSurge = 0;
-    if (t >= T_BLAST && t < 1.90) {
-      if (t < 0.78) fogSurge = smooth((t - T_BLAST) / (0.78 - T_BLAST));
-      else if (t < 1.02) fogSurge = 1.0;
-      else fogSurge = 1.0 - smooth((t - 1.02) / (1.90 - 1.02));
+    if (this.branch === 'standoff' && t < 1.35) {
+      if (t < 0.55) fogSurge = smooth(t / 0.55);
+      else if (t < 0.65) fogSurge = 1.0;
+      else fogSurge = 1.0 - smooth((t - 0.65) / (1.35 - 0.65));
     }
+    const celSilBlendK = this.branch === 'standoff' ? smooth(t / 0.72) : 1.0;
+    this.applySetpieceMoodAndCel(celSilBlendK, fogSurge);
 
-    const inOutro = t >= T_RESTORE_START;
-    const moodBlendK = t < 1.0
-      ? smooth(t / 1.0)
-      : inOutro
-        ? 1.0 - smooth((t - T_RESTORE_START) / (CX_SHIFT_DUR - T_RESTORE_START))
-        : 1.0;
-    this.applySetpieceMoodAndCel(moodBlendK, inOutro, fogSurge);
-
-    const inBlackSil = t >= T_FLASH_START && t < T_FLASH_END;
-
-    // 3) Lantern & lamp flames: floor flames extinguish on the blast (0.85s); single hanging lantern gently sways (matching Ref 1 & Ref 2!)
+    // 3) Single hanging bronze lantern (visible from vast onward, gently swaying in winter breeze like Ref 1 & Ref 2!)
+    const showStandoffProps = (this.branch !== 'standoff' || t >= T_STAGE_SWAP) && !inBlackSil;
     for (let i = 0; i < this.flames.length; i++) {
       const f = this.flames[i];
       if (!f.isLast) {
-        f.group.visible = t < f.outAt && !inBlackSil;
-        if (f.group.visible) {
-          f.group.rotation.z = 0.25 + 0.08 * Math.sin(t * 14 + i);
-        }
+        f.group.visible = false;
         continue;
       }
-      f.group.visible = t >= T_BREACH_SWAP && !inBlackSil;
-      const flick = 0.92 + 0.10 * Math.sin(t * 11);
+      f.group.visible = showStandoffProps;
+      const flick = 0.92 + 0.10 * Math.sin(et * 11);
       f.flame.scale.set(1, flick, 1);
-      f.core.scale.set(1, 0.94 + 0.08 * Math.cos(t * 13), 1);
-      f.group.rotation.z = 0.14 + 0.05 * Math.sin(t * 7.5);
+      f.core.scale.set(1, 0.94 + 0.08 * Math.cos(et * 13), 1);
+      f.group.rotation.z = 0.14 + 0.05 * Math.sin(et * 7.5);
       if (this.lastLanternLight) {
-        this.lastLanternLight.intensity = f.group.visible ? 5.2 * (0.90 + 0.12 * Math.sin(t * 10)) * this.lastPointMul : 0;
+        this.lastLanternLight.intensity = f.group.visible ? 5.2 * (0.90 + 0.12 * Math.sin(et * 10)) * this.lastPointMul : 0;
       }
     }
     if (this.lastLanternPivot) {
-      this.lastLanternPivot.visible = t >= T_BREACH_SWAP && !inBlackSil;
-      // Slow meditative pendulum sway in winter breeze (still near center-left like Ref 1 & Ref 2!)
-      this.lastLanternPivot.rotation.z = 0.055 * Math.sin(t * 1.65);
-      this.lastLanternPivot.rotation.x = 0.025 * Math.cos(t * 1.25);
+      this.lastLanternPivot.visible = showStandoffProps;
+      this.lastLanternPivot.rotation.z = 0.055 * Math.sin(et * 1.65);
+      this.lastLanternPivot.rotation.x = 0.025 * Math.cos(et * 1.25);
     }
 
-    // 3b) Eave snow clump slide during Beat "背影" (hat2, 7.0..10.5s)
+    // 3b) Eave snow clump slide during Beat "背影" (hat2)
     if (this.eaveSnowClump) {
-      const showClump = t >= T_HAT_IN && t < T_SNOW_SLIDE_END + 0.08 && !inBlackSil;
+      const showClump = this.branch === 'standoff' && t >= T_HAT_IN && t < T_SNOW_SLIDE_END + 0.08 && !inBlackSil;
       this.eaveSnowClump.visible = showClump;
       if (showClump) {
         if (t < T_SNOW_SLIDE_START) {
           this.eaveSnowClump.position.copy(this.eaveSnowBase);
           this.eaveSnowClump.rotation.set(0, 0, 0);
         } else if (t < T_SNOW_SLIDE_START + 0.34) {
-          // Creeping slip off the eave edge
           const u = smooth((t - T_SNOW_SLIDE_START) / 0.34);
-          this.eaveSnowClump.position.set(
-            this.eaveSnowBase.x,
-            this.eaveSnowBase.y - 0.16 * u,
-            this.eaveSnowBase.z - 0.36 * u,
-          );
+          this.eaveSnowClump.position.set(this.eaveSnowBase.x, this.eaveSnowBase.y - 0.16 * u, this.eaveSnowBase.z - 0.36 * u);
           this.eaveSnowClump.rotation.set(-0.48 * u, 0.08 * u, 0.12 * u);
         } else {
-          // Gravity drop onto the wooden floor
           const fallT = Math.min(T_SNOW_SLIDE_END - (T_SNOW_SLIDE_START + 0.34), t - (T_SNOW_SLIDE_START + 0.34));
           const dur = T_SNOW_SLIDE_END - (T_SNOW_SLIDE_START + 0.34);
           const u = clamp01(fallT / Math.max(0.01, dur));
           const py = Math.max(0.08, (this.eaveSnowBase.y - 0.16) - 5.0 * u * u);
-          this.eaveSnowClump.position.set(
-            this.eaveSnowBase.x + 0.08 * u,
-            py,
-            this.eaveSnowBase.z - 0.36 - 0.20 * u,
-          );
+          this.eaveSnowClump.position.set(this.eaveSnowBase.x + 0.08 * u, py, this.eaveSnowBase.z - 0.36 - 0.20 * u);
           this.eaveSnowClump.rotation.set(-0.48 - 1.6 * u, 0.08 + 0.6 * u, 0.12 + 0.9 * u);
         }
       }
     }
 
-    // 3c) Single loose rack blade slipping & dropping during Beat "抽空 -> 叮" (10.50..11.60s)
+    // 3c) Single loose rack blade slipping & dropping during Beat "抽空 -> 叮"
     if (this.looseRackBlade) {
-      const showBlade = t >= T_DRAIN_IN && t < T_FLASH_START && !inBlackSil;
+      const showBlade = this.branch === 'standoff' && t >= T_DRAIN_IN && !inBlackSil;
       this.looseRackBlade.visible = showBlade;
       if (showBlade) {
         if (t < T_BLADE_DROP_START) {
-          // Subtle loosening rattle on the right-side rack
           const u = clamp01((t - T_DRAIN_IN) / (T_BLADE_DROP_START - T_DRAIN_IN));
           const vib = 0.025 * u * Math.sin((t - T_DRAIN_IN) * 48);
-          this.looseRackBlade.position.set(
-            this.looseRackBase.x,
-            this.looseRackBase.y + vib * 0.5,
-            this.looseRackBase.z,
-          );
+          this.looseRackBlade.position.set(this.looseRackBase.x, this.looseRackBase.y + vib * 0.5, this.looseRackBase.z);
           this.looseRackBlade.rotation.set(0, 0, -0.14 * u * u + vib);
         } else if (t < T_QTE_RELEASE) {
-          // Clean gravity drop from rack down to floorboards, impacting right at T_QTE_RELEASE (11.60s)!
           const u = clamp01((t - T_BLADE_DROP_START) / (T_QTE_RELEASE - T_BLADE_DROP_START));
           const dropY = lerp(this.looseRackBase.y, 0.10, u * u);
-          this.looseRackBlade.position.set(
-            this.looseRackBase.x - 0.25 * u,
-            dropY,
-            this.looseRackBase.z + 0.12 * u,
-          );
+          this.looseRackBlade.position.set(this.looseRackBase.x - 0.25 * u, dropY, this.looseRackBase.z + 0.12 * u);
           this.looseRackBlade.rotation.set(0.35 * u, 0.22 * u, -0.14 - 2.95 * u);
         } else {
-          // Crisp tiny settle bounce on floorboards after "叮"!
           const bt = Math.min(0.24, t - T_QTE_RELEASE);
           const bu = bt / 0.24;
           const hop = Math.sin(bu * Math.PI) * 0.12 * (1 - bu);
-          this.looseRackBlade.position.set(
-            this.looseRackBase.x - 0.25 - 0.14 * bu,
-            0.09 + hop,
-            this.looseRackBase.z + 0.12,
-          );
+          this.looseRackBlade.position.set(this.looseRackBase.x - 0.25 - 0.14 * bu, 0.09 + hop, this.looseRackBase.z + 0.12);
           this.looseRackBlade.rotation.set(Math.PI * 0.5 - 0.08, 0.32, 0.05 * (1 - bu));
         }
       }
     }
 
-    // 4) High-contrast Flash-Cross post-processing (3 frames black bg + white silhouettes + razor-thin white slash + halved snow, Ref 4!)
+    // 3d) Spare branch ("不斩") dropped Wen Clan blade slipping from Cui Xuan's right hand onto floorboards!
+    if (this.spareDroppedBlade) {
+      const showSpare = this.branch === 'spare' && this.branchT >= SPARE_DROP_START_T;
+      this.spareDroppedBlade.visible = showSpare;
+      if (showSpare) {
+        const dropStart = V3(this.standoffBoss.x - 0.45, 0.92, this.standoffBoss.z + 0.28);
+        const dropEnd = V3(this.standoffBoss.x - 0.62, 0.08, this.standoffBoss.z + 0.42);
+        if (this.branchT < SPARE_DROP_LAND_T) {
+          const u = clamp01((this.branchT - SPARE_DROP_START_T) / (SPARE_DROP_LAND_T - SPARE_DROP_START_T));
+          this.spareDroppedBlade.position.set(
+            lerp(dropStart.x, dropEnd.x, u),
+            lerp(dropStart.y, dropEnd.y, u * u),
+            lerp(dropStart.z, dropEnd.z, u),
+          );
+          this.spareDroppedBlade.rotation.set(lerp(0.2, Math.PI * 0.5 - 0.04, u), 0.42, lerp(-0.5, 0.12, u));
+        } else {
+          const bt = Math.min(0.20, this.branchT - SPARE_DROP_LAND_T);
+          const bu = bt / 0.20;
+          const hop = Math.sin(bu * Math.PI) * 0.06 * (1 - bu);
+          this.spareDroppedBlade.position.set(dropEnd.x - 0.05 * bu, 0.075 + hop, dropEnd.z + 0.04 * bu);
+          this.spareDroppedBlade.rotation.set(Math.PI * 0.5 - 0.04, 0.48, 0.06 * (1 - bu));
+        }
+      }
+    }
+
+    // 4) High-contrast Flash-Cross post-processing (exact 3 frames at 30fps black bg + white silhouettes, Ref 4!)
     if (inBlackSil) {
+      this.flashFrames++;
       GRADE.flash = 0;
       GRADE.flashHold = false;
       GRADE.impact = 3.0;
@@ -1604,37 +1919,37 @@ export class CxHallV3Runner {
       this.setWhiteSilhouetteOverride(false);
     }
 
-    // 5) Single Thin White Cross Slash & Cleanly Halved Snowflakes (雪片被细白刀光齐齐切成两半!)
+    // 5) Single Thin White Cross Slash & Normal-Sized 1/3-Count Cleaved Snowflakes
     if (this.crossSlashGroup) {
-      const showSlash = t >= T_FLASH_START && t < T_FLASH_END + 0.24;
+      const showSlash = this.branch === 'cut' && this.branchT < CUT_FLASH_DUR + 0.24;
       this.crossSlashGroup.visible = showSlash;
       if (showSlash) {
-        const age = t - T_FLASH_START;
-        const fade = inBlackSil ? 1.0 : Math.max(0.06, 1 - (age - (T_FLASH_END - T_FLASH_START)) / 0.24);
+        const age = this.branchT;
+        const fade = inBlackSil ? 1.0 : Math.max(0.06, 1 - (age - CUT_FLASH_DUR) / 0.24);
         this.crossSlashGroup.scale.set(1, Math.max(0.16, fade), 1);
       }
     }
     if (this.cleavedSnowIM) {
-      const showCleaved = t >= T_FLASH_START && t < CX_SHIFT_DUR;
+      const showCleaved = this.branch === 'cut' && this.branchT < 3.60;
       this.cleavedSnowIM.visible = showCleaved;
       if (showCleaved) {
         if (this.cleavedSnowMat) {
           if (inBlackSil) this.cleavedSnowMat.color.setRGB(2.6, 2.6, 2.6);
           else this.cleavedSnowMat.color.setHex(0xeef6ff);
         }
-        const age = Math.min(2.6, Math.max(0, t - T_FLASH_START));
+        const age = Math.min(3.2, Math.max(0, this.branchT));
         const splitU = inBlackSil
           ? 0.06 + age * 0.85
           : (age < 1.1 ? smooth(age / 1.1) : 1.0 + (age - 1.1) * 0.14);
-        const fallDrop = inBlackSil ? 0 : Math.max(0, age - 0.15) * 0.72;
-        const outroShrink = t >= T_RESTORE_START ? 1 - smooth((t - T_RESTORE_START) / 0.55) : 1;
+        const fallDrop = inBlackSil ? 0 : Math.max(0, age - 0.15) * 0.65;
+        const fadeShrink = age > 2.4 ? 1 - smooth((age - 2.4) / 1.0) : 1;
         for (let i = 0; i < this.cleavedSnowData.length; i++) {
           const d = this.cleavedSnowData[i];
-          const rawY = d.y + d.vy * splitU * (d.isCutHalf ? 0.52 : 0.32) - fallDrop;
+          const rawY = d.y + d.vy * splitU * (d.isCutHalf ? 0.50 : 0.30) - fallDrop;
           const floorMelt = inBlackSil ? 1 : clamp01((rawY - 0.08) / 0.24);
-          const scMul = floorMelt * outroShrink;
+          const scMul = floorMelt * fadeShrink;
           const py = Math.max(0.06, rawY);
-          const px = d.x + d.vx * splitU * (d.isCutHalf ? 0.30 : 0.22);
+          const px = d.x + d.vx * splitU * (d.isCutHalf ? 0.28 : 0.20);
           this.tmpPos.set(px, py, d.z);
           if (d.isCutHalf && inBlackSil) {
             this.tmpQuat.setFromEuler(new THREE.Euler(0, 0, d.side * 0.04));
@@ -1649,35 +1964,39 @@ export class CxHallV3Runner {
       }
     }
 
-    // 6) Update Actors (Hero & Boss): positions, forward-kinematic poses, cloth wind, scabbard!
+    // 6) Update Actors (Hero & Boss)
     this.updateActors(t, dt, instant);
 
-    // 7) Update Camera & Foreground Parallax Snow + CineLens
+    // 7) Update Camera & Foreground Parallax Snow + CineLens (2.39:1 throughout!)
     const camNow = this.computeCamPose(t);
     this.lastCamBase.copy(camNow.base);
     this.lastCamLook.copy(camNow.look);
     this.lastCamFov = camNow.fov;
 
     if (this.fgSnowIM) {
-      const snowOn = t >= T_BREACH_SWAP && !inBlackSil;
+      const snowOn = showStandoffProps;
       this.fgSnowIM.visible = snowOn;
       if (snowOn) {
-        const snowFade = smooth((t - T_BREACH_SWAP) / 0.65);
+        const snowFade = this.branch === 'standoff' ? smooth((t - T_STAGE_SWAP) / 0.45) : 1.0;
+        // During hesitation stretch after "叮", snow gradually picks back up!
+        const choiceSnowMul = (this.branch === 'standoff' && t >= T_QTE_RELEASE)
+          ? lerp(0.35, 1.0, smooth((this.choiceWinElapsed - 0.65) / 1.4))
+          : 1.0;
         const fgMat = this.fgSnowIM.material as THREE.MeshBasicMaterial;
-        fgMat.opacity = 0.64 * snowFade;
+        fgMat.opacity = 0.64 * snowFade * choiceSnowMul;
         const fwd = camNow.look.clone().sub(camNow.base).normalize();
         const right = fwd.clone().cross(V3(0, 1, 0)).normalize();
         const up = right.clone().cross(fwd).normalize();
         for (let i = 0; i < this.fgSnowData.length; i++) {
           const d = this.fgSnowData[i];
-          const lx = ((((d.rx + d.vx * t) % 11.5) + 17.25) % 11.5) - 5.75;
-          const ly = ((((d.ry + d.vy * t) % 5.6) + 8.4) % 5.6) - 2.8;
+          const lx = ((((d.rx + d.vx * et) % 11.5) + 17.25) % 11.5) - 5.75;
+          const ly = ((((d.ry + d.vy * et) % 5.6) + 8.4) % 5.6) - 2.8;
           this.tmpPos
             .copy(camNow.base)
             .addScaledVector(fwd, d.rz)
             .addScaledVector(right, lx)
             .addScaledVector(up, ly);
-          this.tmpQuat.setFromEuler(new THREE.Euler(t * 1.4 + i, t * 1.1, i));
+          this.tmpQuat.setFromEuler(new THREE.Euler(et * 1.4 + i, et * 1.1, i));
           this.tmpScale.setScalar(d.s);
           this.tmpMat.compose(this.tmpPos, this.tmpQuat, this.tmpScale);
           this.fgSnowIM.setMatrixAt(i, this.tmpMat);
@@ -1686,14 +2005,13 @@ export class CxHallV3Runner {
       }
     }
 
-    // CineLens: 2.39:1 cinemascope black bars throughout the entire setpiece (eases out cleanly over final 1.5s) + soft lunar halation!
     const focusDist = camNow.base.distanceTo(this.standoffMid);
     const vw = this.host.uiLayer?.w || 1280;
     const vh = Math.max(1, this.host.uiLayer?.h || 720);
     const barFrac239 = Math.max(0, (1 - (vw / vh) / 2.39) * 0.5);
-    const lbFull = barFrac239 / 0.075; // 1.7077 on 16:9 -> 0.1281 top & bottom -> exact 2.39:1 active frame!
-    const lb = t >= T_RESTORE_START
-      ? lbFull * (1 - smooth((t - T_RESTORE_START) / (CX_SHIFT_DUR - T_RESTORE_START)))
+    const lbFull = barFrac239 / 0.075;
+    const lb = this.branch === 'standoff' && t < T_VAST_IN
+      ? lbFull * smooth(t / T_VAST_IN)
       : lbFull;
     CINE_LENS.apply({
       enabled: true,
@@ -1702,7 +2020,7 @@ export class CxHallV3Runner {
       focusRange: 4.2,
       maxBlur: 0,
       bgScale: 0,
-      halation: inBlackSil ? 0 : (t >= T_BREACH_SWAP ? 0.12 : 0.24),
+      halation: inBlackSil ? 0 : 0.12,
       anamorphic: 0,
       letterbox: lb,
     });
@@ -1711,28 +2029,46 @@ export class CxHallV3Runner {
   private updateActors(t: number, dt: number, instant: boolean) {
     const ha = this.host.heroActor?.();
     const ba = this.host.bossActor?.();
+    const et = this.envT;
 
     let hx = this.standoffHero.x, hy = 0, hz = this.standoffHero.z, hYaw = this.yawHeroToBoss;
     let bx = this.standoffBoss.x, by = 0, bz = this.standoffBoss.z, bYaw = this.yawBossToHero;
 
-    if (t >= T_FLASH_START && t < T_FLASH_END) {
-      // Exact 3-frame cross-over streak (positions already parted left/right on Ref 4!)
-      const u = lerp(0.68, 0.94, clamp01((t - T_FLASH_START) / (T_FLASH_END - T_FLASH_START)));
-      hx = lerp(this.standoffHero.x, this.postHero.x, u);
-      hz = lerp(this.standoffHero.z, this.postHero.z, u);
-      hy = Math.sin(u * Math.PI) * 0.24;
-      bx = lerp(this.standoffBoss.x, this.postBoss.x, u);
-      bz = lerp(this.standoffBoss.z, this.postBoss.z, u);
-      by = 0;
-    } else if (t >= T_FLASH_END) {
-      hx = this.postHero.x; hz = this.postHero.z; hy = 0;
-      bx = this.postBoss.x; bz = this.postBoss.z; by = 0;
-      hYaw = this.yawHeroToBoss;
+    if (this.branch === 'standoff' && t < T_VAST_IN) {
+      // Smooth 0.6s retreat from combat positions into standoff positions (both silhouettes stay clearly visible!)
+      const u = smooth(t / T_VAST_IN);
+      hx = lerp(this.heroStartPos.x, this.standoffHero.x, u);
+      hz = lerp(this.heroStartPos.z, this.standoffHero.z, u);
+      bx = lerp(this.bossStartPos.x, this.standoffBoss.x, u);
+      bz = lerp(this.bossStartPos.z, this.standoffBoss.z, u);
+      hYaw = Math.atan2(bx - hx, bz - hz);
+      bYaw = Math.atan2(hx - bx, hz - bz);
+    } else if (this.branch === 'cut') {
+      if (this.branchT < CUT_FLASH_DUR) {
+        const u = lerp(0.68, 0.94, clamp01(this.branchT / CUT_FLASH_DUR));
+        hx = lerp(this.standoffHero.x, this.postHero.x, u);
+        hz = lerp(this.standoffHero.z, this.postHero.z, u);
+        hy = Math.sin(u * Math.PI) * 0.24;
+        bx = lerp(this.standoffBoss.x, this.postBoss.x, u);
+        bz = lerp(this.standoffBoss.z, this.postBoss.z, u);
+      } else {
+        hx = this.postHero.x; hz = this.postHero.z;
+        bx = this.postBoss.x; bz = this.postBoss.z;
+        hYaw = this.yawHeroToBoss;
+        bYaw = this.yawBossToHero;
+      }
+    } else if (this.branch === 'walk_a') {
+      const u = clamp01(this.branchT / WALK_A_DUR);
+      const walkEnd = V3(this.L.cx + 1.0, 0, this.L.northWallZ - 1.8);
+      hx = lerp(this.postHero.x, walkEnd.x, u);
+      hz = lerp(this.postHero.z, walkEnd.z, u);
+      hYaw = Math.atan2(walkEnd.x - this.postHero.x, walkEnd.z - this.postHero.z);
+      bx = this.postBoss.x; bz = this.postBoss.z;
       bYaw = this.yawBossToHero;
     }
 
-    // Winter breeze keeps ribbons, white hair & robe hems subtly alive throughout the entire standoff!
-    const windPow = t < T_BREACH_SWAP ? 1.2 : (t >= T_DRAIN_IN && t < T_FLASH_START ? 1.4 : 2.3);
+    // Winter breeze keeps ribbons, white hair & robe hems alive in real time (even while paused waiting for hold!)
+    const windPow = (this.branch === 'standoff' && t >= T_DRAIN_IN && t < T_QTE_RELEASE) ? 1.3 : 2.3;
     const heroWind = V3(-0.75 * windPow, 0.06, 1.15 * windPow);
     const bossWind = V3(-0.65 * windPow, 0.04, 1.05 * windPow);
 
@@ -1743,33 +2079,41 @@ export class CxHallV3Runner {
       ha.home.set(hx, hy, hz);
       ha.root.position.set(hx, hy, hz);
       this.resetArmBonePositions(ha);
-      this.syncHeroSheathedState(ha, t);
+      this.syncHeroSheathedState(ha);
 
-      let clipId = 'cx_cangfeng';
-      let blendDur = 0.06;
-      const flinchAge = t - this.heroFlinchT;
-      if (t >= T_FLASH_START && t < T_FLASH_END) {
+      let clipId = 'cx_stand';
+      let blendDur = 0.08;
+      if (this.branch === 'cut' && this.branchT < CUT_FLASH_DUR) {
         clipId = 'cx_flash';
         blendDur = 0.015;
         sampleCineTrack(ha, HERO_FLASH_CROSS_TRACK, 0, this.heroWork);
-      } else if (t >= T_FLASH_END) {
+      } else if (this.branch === 'cut') {
         clipId = 'cx_postflash';
-        blendDur = 0.04;
-        const u = clamp01((t - T_FLASH_END) / (T_KNEEL_DONE - T_FLASH_END));
+        blendDur = 0.05;
+        const u = clamp01((this.branchT - CUT_FLASH_DUR) / (CUT_KNEEL_DONE_T - CUT_FLASH_DUR));
         sampleCineTrack(ha, HERO_POSTFLASH_SHEATHE_TRACK, u, this.heroWork);
-      } else if (flinchAge >= 0 && flinchAge < 0.55) {
-        clipId = 'cx_flinch';
-        blendDur = 0.04;
-        sampleCineTrack(ha, HERO_FLINCH_TRACK, clamp01(flinchAge / 0.55), this.heroWork);
+      } else if (this.branch === 'walk_a') {
+        clipId = 'cx_walk_a';
+        blendDur = 0.14;
+        sampleCineTrack(ha, HERO_WALK_SNOW_TRACK, (this.branchT * 1.15) % 1.0, this.heroWork);
       } else {
+        // Blend smoothly between Relaxed (hand off hilt) and 藏锋 (hand on hilt) based on heroHandOnHiltK!
         const holdU = clamp01((t - T_QTE_PREP) / (T_QTE_RELEASE - T_QTE_PREP));
-        sampleCineTrack(ha, HERO_CANGFENG_TRACK, holdU * 0.85, this.heroWork);
+        if (this.heroHandOnHiltK >= 0.5) {
+          clipId = 'cx_cangfeng';
+          blendDur = 0.16;
+          sampleCineTrack(ha, HERO_CANGFENG_TRACK, holdU * 0.85, this.heroWork);
+        } else {
+          clipId = 'cx_relaxed';
+          blendDur = 0.22;
+          sampleCineTrack(ha, HERO_RELAXED_STAND_TRACK, 0, this.heroWork);
+        }
       }
       this.heroWork.yaw = hYaw;
-      if (t < T_FLASH_START || t >= T_FLASH_END) {
-        applyBreathOverlay(this.heroWork, t, { period: 3.6, amp: 0.42, sway: 0 });
+      if (!(this.branch === 'cut' && this.branchT < CUT_FLASH_DUR)) {
+        applyBreathOverlay(this.heroWork, et, { period: 3.6, amp: 0.42, sway: 0 });
       }
-      this.heroCtrl.apply(ha, clipId, this.heroWork, t, {
+      this.heroCtrl.apply(ha, clipId, this.heroWork, et, {
         blendDur: instant ? 0 : blendDur,
         instant,
         clothEnv: { wind: heroWind, updraft: 0.08, gustAmp: 0.34 },
@@ -1787,36 +2131,44 @@ export class CxHallV3Runner {
       ba.root.position.set(bx, by, bz);
       this.resetArmBonePositions(ba);
       if (ba.bones.fan) ba.bones.fan.visible = false;
-      if (ba.bones.blade) ba.bones.blade.visible = true;
+      if (ba.bones.blade) ba.bones.blade.visible = !(this.branch === 'spare' && this.branchT >= SPARE_DROP_START_T);
 
       let clipId = 'cui_stand';
-      let blendDur = 0.06;
-      if (t >= T_FAKE_START && t < T_FAKE_END) {
+      let blendDur = 0.08;
+      if (this.branch === 'standoff' && t >= T_FAKE_START && t < T_FAKE_END) {
         clipId = 'cui_fake_tip';
         sampleCineTrack(ba, CUI_FAKE_TIP_TWITCH_TRACK, (t - T_FAKE_START) / (T_FAKE_END - T_FAKE_START), this.bossWork);
-      } else if (t >= T_FLASH_START && t < T_FLASH_END) {
+      } else if (this.branch === 'cut' && this.branchT < CUT_FLASH_DUR) {
         clipId = 'cui_flash';
         blendDur = 0.015;
         sampleCineTrack(ba, CUI_FLASH_LUNGE_TRACK, 0, this.bossWork);
-      } else if (t >= T_FLASH_END) {
-        if (this.flashHit) {
-          clipId = 'cui_kneel';
-          blendDur = 0.04;
-          const u = clamp01((t - T_FLASH_END) / (T_KNEEL_DONE - T_FLASH_END));
-          sampleCineTrack(ba, CUI_BROKEN_KNEEL_TRACK, u, this.bossWork);
+      } else if (this.branch === 'cut' || this.branch === 'walk_a') {
+        if (this.branch === 'walk_a' || this.branchT >= CUT_FALL_START_T) {
+          clipId = 'cui_fall';
+          blendDur = 0.08;
+          const u = this.branch === 'walk_a'
+            ? 1.0
+            : clamp01((this.branchT - CUT_FALL_START_T) / (CUT_FALL_END_T - CUT_FALL_START_T));
+          sampleCineTrack(ba, CUI_FALL_FORWARD_TRACK, smooth(u), this.bossWork);
         } else {
-          clipId = 'cui_stand_win';
+          clipId = 'cui_kneel';
           blendDur = 0.05;
-          sampleCineTrack(ba, CUI_STAND_TRACK, 0, this.bossWork);
+          const u = clamp01((this.branchT - CUT_FLASH_DUR) / (CUT_KNEEL_DONE_T - CUT_FLASH_DUR));
+          sampleCineTrack(ba, CUI_BROKEN_KNEEL_TRACK, u, this.bossWork);
         }
+      } else if (this.branch === 'spare') {
+        clipId = 'cui_spare_lower';
+        blendDur = 0.14;
+        const u = clamp01((this.branchT - 0.80) / 1.25);
+        sampleCineTrack(ba, CUI_SPARE_LOWER_TRACK, smooth(u), this.bossWork);
       } else {
         sampleCineTrack(ba, CUI_STAND_TRACK, 0, this.bossWork);
       }
       this.bossWork.yaw = bYaw;
-      if (t < T_FLASH_START || t >= T_FLASH_END) {
-        applyBreathOverlay(this.bossWork, t + 1.1, { period: 4.0, amp: 0.32, sway: 0 });
+      if (!(this.branch === 'cut' && this.branchT < CUT_FLASH_DUR) && !(this.branch === 'walk_a' || (this.branch === 'cut' && this.branchT >= CUT_FALL_END_T))) {
+        applyBreathOverlay(this.bossWork, et + 1.1, { period: 4.0, amp: 0.32, sway: 0 });
       }
-      this.bossCtrl.apply(ba, clipId, this.bossWork, t, {
+      this.bossCtrl.apply(ba, clipId, this.bossWork, et, {
         blendDur: instant ? 0 : blendDur,
         instant,
         clothEnv: { wind: bossWind, updraft: 0.04, gustAmp: 0.30 },
@@ -1824,41 +2176,53 @@ export class CxHallV3Runner {
       ba.yaw = bYaw;
       ba.root.rotation.y = bYaw;
       const b = ba.bones;
-      const kneelU = (t >= T_FLASH_END && this.flashHit) ? smooth((t - (T_ARMOR_BREAK - 0.10)) / 0.42) : 0;
-      const robeWave = (0.045 + (t >= T_BREACH_SWAP ? 0.060 : 0.015)) * Math.sin(t * 2.9) * (1 - 0.65 * kneelU);
+      const kneelU = (this.branch === 'cut' || this.branch === 'walk_a')
+        ? smooth((this.branch === 'walk_a' ? 1 : (this.branchT - 0.55) / 0.45))
+        : 0;
+      const robeWave = 0.10 * Math.sin(et * 2.9) * (1 - 0.72 * kneelU);
       if (b.robe1) {
         if (b.robe1.rest) b.robe1.position.set(b.robe1.rest.p.x, b.robe1.rest.p.y + 0.06 * kneelU, b.robe1.rest.p.z);
         b.robe1.rotation.set(0.20 * kneelU, 0, robeWave * 0.45);
       }
       if (b.robe2) {
         if (b.robe2.rest) b.robe2.position.set(b.robe2.rest.p.x, b.robe2.rest.p.y + 0.09 * kneelU, b.robe2.rest.p.z);
-        b.robe2.rotation.set(-0.34 * kneelU, 0, robeWave * 0.75 + 0.03 * Math.sin(t * 4.2 + 0.8));
+        b.robe2.rotation.set(-0.34 * kneelU, 0, robeWave * 0.75 + 0.03 * Math.sin(et * 4.2 + 0.8));
       }
       if (b.robe3) {
         if (b.robe3.rest) b.robe3.position.set(b.robe3.rest.p.x, b.robe3.rest.p.y + 0.09 * kneelU, b.robe3.rest.p.z);
-        b.robe3.rotation.set(-0.26 * kneelU, 0, robeWave * 1.10 + 0.04 * Math.sin(t * 5.1 + 1.5));
+        b.robe3.rotation.set(-0.26 * kneelU, 0, robeWave * 1.10 + 0.04 * Math.sin(et * 5.1 + 1.5));
       }
       if (b.pendL) b.pendL.rotation.z = robeWave * 1.35;
-      if (b.pendR) b.pendR.rotation.z = robeWave * 1.25 + 0.03 * Math.cos(t * 4.7);
+      if (b.pendR) b.pendR.rotation.z = robeWave * 1.25 + 0.03 * Math.cos(et * 4.7);
       this.resetArmBonePositions(ba);
     }
 
-    // Track real torso speeds for gates telemetry
+    // Track real torso speeds, seam errors & torso distance for gates telemetry
     if (ha && ba) {
       ha.root.updateMatrixWorld(true);
       ba.root.updateMatrixWorld(true);
+      const hSeam = measureMaxSeamErrCm(ha, this.heroRestSeams);
+      const bSeam = measureMaxSeamErrCm(ba, this.bossRestSeams);
+      if (hSeam > this.maxHeroSeamSeen) this.maxHeroSeamSeen = hSeam;
+      if (bSeam > this.maxBossSeamSeen) this.maxBossSeamSeen = bSeam;
       const hc = new THREE.Vector3(), bc = new THREE.Vector3();
       (ha.bones.chest ?? ha.body).getWorldPosition(hc);
       (ba.bones.chest ?? ba.body).getWorldPosition(bc);
-      if (this.lastSampleT >= 0 && t > this.lastSampleT + 1e-4) {
-        const dtS = t - this.lastSampleT;
+      const td = hc.distanceTo(bc);
+      if (!(this.branch === 'cut' && this.branchT < CUT_FLASH_DUR)) {
+        if (td < this.minNonFlashTorsoDist) this.minNonFlashTorsoDist = +td.toFixed(3);
+        if (td < 2.5) this.closeFrames++;
+      }
+      if (this.lastSampleT >= 0 && et > this.lastSampleT + 1e-4) {
+        const dtS = et - this.lastSampleT;
         this.curHeroTorsoSpd = +(hc.distanceTo(this.lastHeroChest) / dtS).toFixed(4);
         this.curBossTorsoSpd = +(bc.distanceTo(this.lastBossChest) / dtS).toFixed(4);
       }
       this.lastHeroChest.copy(hc);
       this.lastBossChest.copy(bc);
-      this.lastSampleT = t;
+      this.lastSampleT = et;
     }
+    void dt;
   }
 
   private computeCamPose(t: number): CxHallCamPose {
@@ -1870,8 +2234,42 @@ export class CxHallV3Runner {
     const dx = this.axisDir.x;
     const dz = this.axisDir.z;
 
-    // Beat 1 (1.0..4.0s "留白") & Beat 4-5 (10.5..12.0s "抽空 + 叮"): EXACT __K('vast') from stills_capture_script.json (Ref 1)!
-    if ((t >= T_VAST_IN && t < T_PAIR_IN) || (t >= T_DRAIN_IN && t < T_FLASH_START)) {
+    if (this.branch === 'cut') {
+      if (this.branchT < CUT_FLASH_DUR) {
+        return {
+          base: V3(L.cx - 0.65, 1.32, L.Z0 + 16.2 * MAP_CELL),
+          look: this.standoffMid.clone().setY(1.30),
+          fov: 31,
+        };
+      }
+      const afterDist = 9.45;
+      return {
+        base: V3(mx0 - MOON_DIR_X * afterDist, 0.32, mz0 - MOON_DIR_Z * afterDist),
+        look: V3(mx0 + MOON_DIR_X * 5.0, 2.2, mz0 + MOON_DIR_Z * 5.0),
+        fov: 50,
+      };
+    }
+
+    if (this.branch === 'walk_a') {
+      // Wide low shot watching Liu Bai walk north through the broken wall into the snowy night!
+      return {
+        base: V3(mx0 - MOON_DIR_X * 9.4, 0.55, mz0 - MOON_DIR_Z * 9.4),
+        look: V3(mx0 + MOON_DIR_X * 6.0, 2.8, mz0 + MOON_DIR_Z * 6.0),
+        fov: 62,
+      };
+    }
+
+    if (this.branch === 'spare') {
+      // Calm pair framing of both standing figures as Liu Bai drops her hand & Wen's blade falls to the floor
+      return {
+        base: V3(mx0 - MOON_DIR_X * PAIR_DIST_END, 0.32, mz0 - MOON_DIR_Z * PAIR_DIST_END),
+        look: V3(mx0 + MOON_DIR_X * 5.0, 2.2, mz0 + MOON_DIR_Z * 5.0),
+        fov: 50,
+      };
+    }
+
+    // Standoff Beat 1 ("留白") & Beat 4-5 ("抽空 + 叮 + 3s 抉择"): EXACT __K('vast') (Ref 1)!
+    if ((t >= T_VAST_IN && t < T_PAIR_IN) || t >= T_DRAIN_IN) {
       return {
         base: V3(mx0 - MOON_DIR_X * 9.4, 0.55, mz0 - MOON_DIR_Z * 9.4),
         look: V3(mx0 + MOON_DIR_X * 6.0, 3.0, mz0 + MOON_DIR_Z * 6.0),
@@ -1879,7 +2277,7 @@ export class CxHallV3Runner {
       };
     }
 
-    // Beat 2 (4.0..7.0s "对峙"): EXACT __K('pair') (Ref 2), with subtle <= 3% push-in (8.60 -> 8.38 = 2.56%)!
+    // Standoff Beat 2 ("对峙"): EXACT __K('pair') (Ref 2), with subtle <= 3% push-in!
     if (t >= T_PAIR_IN && t < T_HAT_IN) {
       const u = clamp01((t - T_PAIR_IN) / (T_HAT_IN - T_PAIR_IN));
       const d = lerp(PAIR_DIST_START, PAIR_DIST_END, u);
@@ -1892,54 +2290,25 @@ export class CxHallV3Runner {
       };
     }
 
-    // Beat 3 (7.0..10.5s "背影"): EXACT __K('hat2') from stills_capture_script.json (Ref 3, clean ~3% hat headroom inside 2.39:1)!
-    if (t >= T_HAT_IN && t < T_DRAIN_IN) {
-      return {
-        base: V3(H.x - dx * 2.2 - MOON_DIR_X * 1.4, 0.7, H.z - dz * 2.2 - MOON_DIR_Z * 1.4),
-        look: V3(B.x + MOON_DIR_X * 3.0, 2.68, B.z + MOON_DIR_Z * 3.0),
-        fov: 42,
-      };
-    }
-
-    // Beat 6 (12.00..12.10s "一瞬"): EXACT 3-frame black-bg white-silhouette cleave (Ref 4)!
-    if (t >= T_FLASH_START && t < T_FLASH_END) {
-      return {
-        base: V3(L.cx - 0.65, 1.32, L.Z0 + 16.2 * MAP_CELL),
-        look: this.standoffMid.clone().setY(1.30),
-        fov: 31,
-      };
-    }
-
-    // Beat 7 (12.10..15.20s "余"): pair shot slightly wider (9.45m) so kneeling Cui Xuan on left & sheathing Liu Bai on right both breathe cleanly inside 2.39:1!
-    const afterDist = 9.45;
+    // Standoff Beat 3 ("背影"): EXACT __K('hat2') (Ref 3)!
     return {
-      base: V3(mx0 - MOON_DIR_X * afterDist, 0.32, mz0 - MOON_DIR_Z * afterDist),
-      look: V3(mx0 + MOON_DIR_X * 5.0, 2.2, mz0 + MOON_DIR_Z * 5.0),
-      fov: 50,
+      base: V3(H.x - dx * 2.2 - MOON_DIR_X * 1.4, 0.7, H.z - dz * 2.2 - MOON_DIR_Z * 1.4),
+      look: V3(B.x + MOON_DIR_X * 3.0, 2.68, B.z + MOON_DIR_Z * 3.0),
+      fov: 42,
     };
   }
 
   camPose(normal: CxHallCamPose): CxHallCamPose | null {
     if (!this.active) return null;
     const t = this.freezeT ?? this.shiftT;
-    // Beat 0 (0.0..1.0s "破"): keep current combat camera!
-    if (t < T_VAST_IN) {
+    if (this.branch === 'standoff' && t < T_VAST_IN) {
       return {
         base: normal.base.clone(),
         look: normal.look.clone(),
         fov: normal.fov,
       };
     }
-    const p = this.computeCamPose(t);
-    if (t >= T_RESTORE_START) {
-      const u = smooth((t - T_RESTORE_START) / (CX_SHIFT_DUR - T_RESTORE_START));
-      return {
-        base: p.base.clone().lerp(normal.base, u),
-        look: p.look.clone().lerp(normal.look, u),
-        fov: lerp(p.fov, normal.fov, u),
-      };
-    }
-    return p;
+    return this.computeCamPose(t);
   }
 
   /** Telemetry snapshot for automated gates.json verification. */
@@ -2025,6 +2394,19 @@ export class CxHallV3Runner {
     const hp = this.host.heroPos();
     const bp = this.host.bossPos();
     return {
+      finaleActive: this.active,
+      finaleBranch: this.branch,
+      finaleBranchT: +this.branchT.toFixed(4),
+      finaleOutcome: this.lastOutcome,
+      heroHolding: this.heroHolding,
+      heroHandOnHiltK: +this.heroHandOnHiltK.toFixed(3),
+      swipePromptOpen: this.swipePromptOpen,
+      choiceWinElapsed: +this.choiceWinElapsed.toFixed(3),
+      minNonFlashTorsoDist: this.minNonFlashTorsoDist < 90 ? this.minNonFlashTorsoDist : null,
+      closeFrames: this.closeFrames,
+      flashFrames: this.flashFrames,
+      maxHeroSeamSeenCm: this.maxHeroSeamSeen,
+      maxBossSeamSeenCm: this.maxBossSeamSeen,
       shiftTExact: +this.shiftT.toFixed(4),
       shiftDur: CX_SHIFT_DUR,
       camShotId: this.lastCamShot,
@@ -2059,12 +2441,13 @@ export class CxHallV3Runner {
       earlyCount: this.earlyCount,
       qtePrompts: [
         {
-          id: 'cxhall_v3_standoff_hold',
+          id: 'cxhall_finale_choice',
           prepAt: T_QTE_PREP,
           at: T_QTE_RELEASE,
           btn: 'attack',
           kind: 'hold_release',
-          window: 0.85,
+          window: CHOICE_WINDOW_REAL,
+          choiceSkipTo: SKIP_TARGET_T,
           fakeouts: [
             { id: 'fakeout_1', start: T_FAKE_START, end: T_FAKE_END },
           ],

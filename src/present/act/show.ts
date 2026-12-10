@@ -781,6 +781,12 @@ export class ActShow {
   private cxHallSetpiece: CxHallSetpiece | null = null;
   private cxHallQteMode: SetpieceQteMode = null;
   private pendingCxHallPoiseBreak = false;
+  private cxFinaleBoss: Foe | null = null;
+  private cxRetreatFoes: Array<{ f: Foe; dir: THREE.Vector3; t: number }> = [];
+  private cxFinaleLastEnding: { outcome: 'a' | 'b' | 'c'; hpBefore: number; hpAfter: number; swipeShown: boolean } | null = null;
+  private cxFinaleHpStart = 100;
+  private cxFinaleForceCanC: boolean | null = null;
+  private cxFinaleSwipeShown = false;
   private kilnSetpiece: KilnSetpiece | null = null;
   private kilnIntroBoss: BattleActor | null = null;
   private yardSetpiece: YardSetpiece | null = null;
@@ -6000,6 +6006,28 @@ export class ActShow {
         }
         return this.cxHallSetpiece?.state() ?? null;
       },
+      cxHallFinale: (mode?: SetpieceQteMode, opts?: { canC?: boolean }) => {
+        if (mode !== undefined) {
+          this.cxHallQteMode = mode;
+          this.cxHallSetpiece?.setQteMode(mode);
+        }
+        this.cxFinaleForceCanC = opts?.canC !== undefined ? opts.canC : null;
+        const boss = this.cxFinaleBoss ?? this.foes.find(f => f.kind === 'cx_boss' && f.st !== 'dead');
+        if (boss && this.cxHallSetpiece) {
+          this.startCxHallFinale(boss);
+        }
+        return this.cxHallSetpiece?.state() ?? null;
+      },
+      cxHallFinaleSkip: () => { this.cxHallSetpiece?.skipFinale(); return this.cxHallSetpiece?.state() ?? null; },
+      cxHallFinaleFreeze: (t: number | null) => { this.cxHallSetpiece?.freezeFinaleAt(t); return this.cxHallSetpiece?.state() ?? null; },
+      cxHallSwipeC: () => {
+        if (this.dialogue.on && this.dialogue.inAction) {
+          this.dialogue.botAdvance();
+          return true;
+        }
+        return false;
+      },
+      cxHallLastEnding: () => this.cxFinaleLastEnding,
       kilnState: () => this.kilnSetpiece?.state() ?? null,
       kilnShift: () => { this.kilnSetpiece?.startShift(); return this.kilnSetpiece?.state() ?? null; },
       yardState: () => this.yardSetpiece?.state() ?? null,
@@ -7163,6 +7191,9 @@ export class ActShow {
     this.flagshipSetpiece?.dispose(); this.flagshipSetpiece = null;
     this.cxHallSetpiece?.dispose(); this.cxHallSetpiece = null;
     this.pendingCxHallPoiseBreak = false;
+    this.cxFinaleBoss = null;
+    this.cxRetreatFoes.length = 0;
+    this.cxFinaleForceCanC = null;
     this.kilnSetpiece?.dispose(); this.kilnSetpiece = null;
     this.kilnIntroBoss?.dispose(); this.kilnIntroBoss = null;
     this.yardSetpiece?.dispose(); this.yardSetpiece = null;
@@ -7888,10 +7919,10 @@ export class ActShow {
             }
           }
         },
-        bossPos: () => this.foes.find(f => isBoss(f) && f.st !== 'dead')?.pos ?? null,
-        bossActor: () => this.foes.find(f => isBoss(f) && f.st !== 'dead')?.a ?? null,
+        bossPos: () => (this.cxFinaleBoss ?? this.foes.find(f => isBoss(f) && f.st !== 'dead'))?.pos ?? null,
+        bossActor: () => (this.cxFinaleBoss ?? this.foes.find(f => isBoss(f) && f.st !== 'dead'))?.a ?? null,
         setBossPos: (x, y, z, yaw) => {
-          const boss = this.foes.find(f => isBoss(f) && f.st !== 'dead');
+          const boss = this.cxFinaleBoss ?? this.foes.find(f => isBoss(f) && f.st !== 'dead');
           if (!boss) return;
           boss.pos.set(x, y, z);
           boss.vel.set(0, 0, 0);
@@ -7950,6 +7981,38 @@ export class ActShow {
             this.hud.flask.set({ hp: this.hero.hp, maxHp: this.hero.maxHp });
             this.cam.set(this.hero.pos.x, 0, Math.max(PLAY.z0 + 2.0, Math.min(PLAY.z1 - 3.2, this.hero.pos.z - 0.8)));
           }
+        },
+        canTakeEndingC: () => (this.cxFinaleForceCanC !== null ? this.cxFinaleForceCanC : availableEndings(profile()).includes('c')),
+        promptGatherBlade: (onSwipedC, onTimeoutA) => {
+          this.cxFinaleSwipeShown = true;
+          let settled = false;
+          void this.dialogue.play(
+            [{ who: 'act', text: '', action: { verb: '抱起刀', swipe: 'up', dur: 0.34, sfx: 'grab', timeout: 5.0 } }],
+            undefined,
+            undefined,
+            {
+              onActionDone: () => {
+                if (settled) return;
+                settled = true;
+                onSwipedC();
+              },
+              onActionTimeout: () => {
+                if (settled) return;
+                settled = true;
+                onTimeoutA();
+              },
+            },
+          );
+        },
+        onFinaleStart: () => {
+          this.duel.abort();
+          this.banner.hide();
+          this.barks?.clear();
+          for (const ar of this.arrows.slice()) ar.kill();
+          this.arrows.length = 0;
+        },
+        onFinaleComplete: outcome => {
+          void this.finishCxHallFinale(outcome);
         },
       }, playCxIntro);
       this.cxHallSetpiece.setQteMode(this.cxHallQteMode);
@@ -13764,6 +13827,11 @@ export class ActShow {
       && !!CH_AFTER[ai]?.length && (ai === BOSS_AFTER.length - 1 || !profile().seen[BOSS_AFTER[ai]]);
   }
   private killFoe(f: Foe, from: THREE.Vector3) {
+    if (f.kind === 'cx_boss' && this.cxHallSetpiece && !this.prologue && !this.poolBossRoom && this.phase === 'fight') {
+      // 26b: Cui Xuan does NOT fall or kneel at 0 HP — surviving escorts retreat into snow & Finale "静" replaces throat scene & ending cards!
+      this.startCxHallFinale(f);
+      return;
+    }
     if (this.flats.has(f)) { f.a.body.rotation.x = 0; f.a.body.position.y = 0; this.flats.delete(f); }   // (11-18 踏顶: up off his face before he falls)
     // (a foe gone down a pit is already out of sight: no body to topple, no pool of blood)
     const fell = this.falling.some(x => x.f === f);
@@ -15209,8 +15277,111 @@ export class ActShow {
     await this.talk(CH_AFTER[4], (_idx, l) => ch5Cut(l));
     await this.ending();
   }
+  /** 26b: Cui Xuan HP reaches 0 in cx_hall — keep him standing, escort foes retreat into snow, enter Finale "静" directly! */
+  private startCxHallFinale(boss: Foe) {
+    if (!this.cxHallSetpiece || this.cxHallSetpiece.finaleActive) return;
+    revealFoe(boss);
+    unfade(boss);
+    dropTeles(boss);
+    boss.hp = 0;
+    boss.st = 'dead';
+    boss.inv = 999;
+    boss.attacking = false;
+    boss.lunge = null;
+    boss.combo = 0;
+    boss.vel.set(0, 0, 0);
+    boss.pos.y = 0;
+    boss.a.dead = false;
+    boss.a.setRunning(false);
+    this.cxFinaleBoss = boss;
+    this.bossKilled = true;
+    this.bossDefeated = true;
+    this.wavePending = 0;
+    this.waveGen++;
+    this.bosses++;
+    this.cxFinaleHpStart = this.hero?.hp ?? 100;
+    this.cxFinaleSwipeShown = false;
+    this.cxFinaleLastEnding = null;
+
+    // Record standard chapter-5 completion & no-hit progress before Finale choice
+    {
+      const p = profile();
+      recordStageProgress(p, this.region, this.room + 1);
+      if (markChapterCleared(p, this.route, this.region)) {
+        const bonus = firstClearBonus(this.route, this.region);
+        this.firstChapterClearBonus = bonus;
+        this.clearedFirstIron += bonus.iron;
+        this.clearedFirstHerb += bonus.herb;
+      }
+      if (!this.bossHitTaken && !this.prologue) {
+        const noHitId = SOUTH_NOHIT_ACH[this.region];
+        if (noHitId) recordAchievement(p, noHitId);
+      }
+      saveProfile();
+    }
+
+    // Surviving Phase-3 escorts (shades, zhu players) walk out northward into the snow mist before vast opens!
+    this.cxRetreatFoes.length = 0;
+    for (const o of this.foes) {
+      if (o === boss || o.st === 'dead') continue;
+      revealFoe(o);
+      unfade(o);
+      dropTeles(o);
+      o.st = 'dead';
+      o.attacking = false;
+      o.lunge = null;
+      o.vel.set(0, 0, 0);
+      o.a.dead = false;
+      o.a.setRunning(true);
+      const dir = V3(o.pos.x < 0 ? -0.42 : 0.42, 0, -1).normalize();
+      o.yaw = Math.atan2(dir.x, dir.z);
+      o.a.yaw = o.yaw;
+      this.cxRetreatFoes.push({ f: o, dir, t: 0 });
+    }
+
+    this.duel.abort();
+    this.banner.hide();
+    this.barks?.clear();
+    for (const ar of this.arrows.slice()) ar.kill();
+    this.arrows.length = 0;
+    this.cxHallSetpiece.startFinale();
+  }
+
+  private async finishCxHallFinale(outcome: 'a' | 'b' | 'c') {
+    this.cxFinaleLastEnding = {
+      outcome,
+      hpBefore: this.cxFinaleHpStart,
+      hpAfter: this.hero?.hp ?? 0,
+      swipeShown: this.cxFinaleSwipeShown,
+    };
+    this.hud.setSetpieceQte(null);
+    this.hud.on = false;
+    this.setpieceSkipPtrId = null;
+    this.setpieceSkipKey = false;
+    this.padSetpieceSkip = false;
+    this.inp.latch(false);
+
+    if (outcome === 'b') {
+      // Hand standing Cui Xuan cleanly to ending('b') (blade dropped on floor, never kneels!)
+      if (this.endCui) { this.endCui.dispose(); this.endCui = null; }
+      if (this.cxFinaleBoss) {
+        this.endCui = this.cxFinaleBoss.a;
+        const idx = this.foes.indexOf(this.cxFinaleBoss);
+        if (idx >= 0) this.foes.splice(idx, 1);
+        this.cxFinaleBoss = null;
+      }
+      await this.ending('b', { skipIntroCut: true, cuiStanding: true });
+      return;
+    }
+
+    if (this.cxFinaleBoss) {
+      this.cxFinaleBoss = null;
+    }
+    await this.ending(outcome, { skipIntroCut: true });
+  }
+
   /** 11-19 / act-114 剧情改版 (用户：「结局让玩家选」): 刀锋抵喉抉择 + A/B/C 三大实景 3D 结局演出 */
-  private async ending(forced?: 'a' | 'b' | 'c') {
+  private async ending(forced?: 'a' | 'b' | 'c', opts?: { skipIntroCut?: boolean; cuiStanding?: boolean }) {
     this.hud.on = false; const was = this.phase; this.phase = 'pick';
     const p = profile();
     const glyph = BOONS.find(b => b.id === 'behead')!.glyph;
@@ -15244,16 +15415,18 @@ export class ActShow {
     if (id === 'a') {
       // Ending A (act-255 de-narrated): lethal draw in vault → 1.75s UI-free snow drift → snowy night Hideout stele 5th strike → spoken lines → walk out gate into snow → poetic epigraph
       this.hero.scriptPose = null; this.talkTick = null;
-      this.hero.a.play(new Action('rel', 0.45, 0.32));
-      this.flashScreen(0.45, 0xffffff); hitstop(0.14); shake(0.42);
-      cue('cutHeavy', 1); cue('snowWind', 0.65);
-      if (this.endCui) {
-        blood.spray(this.endCui.chest(), V3(0, 0.15, -1), 28, 1.3);
-        blood.pool(this.endCui.home.x, this.endCui.home.z, 1.4, 300);
-        this.endCui.fall();
-        this.cutCam([this.endCui.home.x + 3.4, 2.35, this.endCui.home.z + 3.6], [this.endCui.home.x, 0.55, this.endCui.home.z], 35, { drift: [-0.24, 0.12, 0.32], fovDrift: 1.5 });
+      if (!opts?.skipIntroCut) {
+        this.hero.a.play(new Action('rel', 0.45, 0.32));
+        this.flashScreen(0.45, 0xffffff); hitstop(0.14); shake(0.42);
+        cue('cutHeavy', 1); cue('snowWind', 0.65);
+        if (this.endCui) {
+          blood.spray(this.endCui.chest(), V3(0, 0.15, -1), 28, 1.3);
+          blood.pool(this.endCui.home.x, this.endCui.home.z, 1.4, 300);
+          this.endCui.fall();
+          this.cutCam([this.endCui.home.x + 3.4, 2.35, this.endCui.home.z + 3.6], [this.endCui.home.x, 0.55, this.endCui.home.z], 35, { drift: [-0.24, 0.12, 0.32], fovDrift: 1.5 });
+        }
+        await new Promise(r => after(1.75, () => r(null)));
       }
-      await new Promise(r => after(1.75, () => r(null)));
       await wipeTransit(() => this.buildEndingHideout({ time: 'night', weather: 'snow', blades: 5, cuts: 4 }));
       const st = this.stele;
       if (st) await this.cine(steleStrikeShots(this.cineHost, HIDEOUT.stele, () => st.strike(4)), () => st.strike(4));
@@ -15270,6 +15443,15 @@ export class ActShow {
       await this.talk(toLines(endA.slice(2)));
     } else if (id === 'b') {
       // Ending B (act-255 de-narrated): interactive 「归鞘放刀」 swipe lays down 4 Wen-family blades → spoken exchange → UI-free firelight corridor glance → walk out into snow!
+      const cuiStanding = !!opts?.cuiStanding;
+      if (cuiStanding && this.endCui) {
+        const cp = this.endCui.home;
+        if (this.endCui.bones.blade) this.endCui.bones.blade.visible = false;
+        this.talkTick = (dt: number) => {
+          if (this.endCui) this.endCui.update(dt);
+        };
+        this.cutCam([cp.x - 3.6, 2.35, cp.z + 4.4], [(this.hero.pos.x + cp.x) * 0.5, 1.05, (this.hero.pos.z + cp.z) * 0.5], 36, { drift: [0.16, -0.02, -0.16], fovDrift: -0.8 });
+      }
       let laid: THREE.Group | null = null;
       const layBladesDown = () => {
         if (laid) return;
@@ -15315,19 +15497,21 @@ export class ActShow {
         { pos: [3.2, 4.2, toPos[1] + 4.8], look: [0, 0.9, toPos[1] - 1.4], fov: 40 },
         { hold: (p, r) => this.clamp(p, r),
           at: [[0.4, () => cue('snowWind', 0.65)]],
-          tickExtra: (_t, dt) => { ct += dt; if (cui) { cui.update(dt); cuiKneelDefeatPose(cui, ct); } } },
+          tickExtra: (_t, dt) => { ct += dt; if (cui) { cui.update(dt); if (!cuiStanding) cuiKneelDefeatPose(cui, ct); } } },
       ));
     } else {
       // Ending C (act-255 de-narrated): lethal slash → 1.55s UI-free hold → warm dusk Hideout 3-shot cine → interactive 「解开蒙眼布」 & 「捧起热汤」 swipes!
       this.hero.scriptPose = null; this.talkTick = null;
-      this.hero.a.play(new Action('rel', 0.45, 0.32));
-      this.flashScreen(0.45, 0xffffff); hitstop(0.14); shake(0.42);
-      cue('cutHeavy', 1);
-      if (this.endCui) {
-        blood.spray(this.endCui.chest(), V3(0, 0.15, -1), 24, 1.2);
-        this.endCui.fall();
+      if (!opts?.skipIntroCut) {
+        this.hero.a.play(new Action('rel', 0.45, 0.32));
+        this.flashScreen(0.45, 0xffffff); hitstop(0.14); shake(0.42);
+        cue('cutHeavy', 1);
+        if (this.endCui) {
+          blood.spray(this.endCui.chest(), V3(0, 0.15, -1), 24, 1.2);
+          this.endCui.fall();
+        }
+        await new Promise(r => after(1.55, () => r(null)));
       }
-      await new Promise(r => after(1.55, () => r(null)));
       await wipeTransit(() => this.buildEndingHideout({ time: 'dusk', weather: 'clear', blades: 30, cuts: 5 }));
       // Ending C: hat OFF & portrait matches unhatted unblinded Liu Bai warmly seated by the hearth
       this.hatForcedOff = true;
@@ -16450,7 +16634,7 @@ export class ActShow {
     }, busy || this.duel.locks || this.qteT >= 0 || this.botOn);
     this.duel.frame(rdt);   // 11-18 拼刀 / 连环破势: reads the attack button before it is cleared below
     this.hud.duelTapActive = this.duel.locks;
-    const qteSnap: SetpieceQteInputSnap | undefined = (this.templeSetpiece?.shiftActive || this.mintSetpiece?.shiftActive || this.baimenSetpiece?.shiftActive || this.cxHallSetpiece?.shiftActive) ? {
+    const qteSnap: SetpieceQteInputSnap | undefined = (this.templeSetpiece?.shiftActive || this.mintSetpiece?.shiftActive || this.baimenSetpiece?.shiftActive || this.cxHallSetpiece?.finaleActive) ? {
       b: {
         attack: { ...this.inp.b.attack },
         dash: { ...this.inp.b.dash },
@@ -16464,7 +16648,7 @@ export class ActShow {
     const templeQteSnap = this.templeSetpiece?.shiftActive ? qteSnap : undefined;
     const mintQteSnap = this.mintSetpiece?.shiftActive ? qteSnap : undefined;
     const baimenQteSnap = this.baimenSetpiece?.shiftActive ? qteSnap : undefined;
-    const cxHallQteSnap = this.cxHallSetpiece?.shiftActive ? qteSnap : undefined;
+    const cxHallQteSnap = this.cxHallSetpiece?.finaleActive ? qteSnap : undefined;
     if (busy) { for (const b of Object.values(this.inp.b)) { b.pressed = false; b.down = false; b.held = 0; } this.inp.move.x = this.inp.move.y = 0; }
     if (this.phase === 'intro') {
       if (this.heardWalk) this.heardWalkFrame(dt);   // 12-05: the black walk — she moves (at a walk), nothing else
@@ -16713,7 +16897,7 @@ export class ActShow {
         continue;
       }
       if (this.duel.holds(f)) this.duel.holdFoe(f, dt);   // 11-18 QTE: the duel moves the foe it has (held in the bind / its string's beats)
-      else if (!this.ultOn && !this.giantHand?.active && !this.mintSetpiece?.shiftActive && !this.templeSetpiece?.shiftActive && !this.baimenSetpiece?.shiftActive && !this.flagshipSetpiece?.shiftActive && !this.cxHallSetpiece?.shiftActive && !this.kilnSetpiece?.shiftActive && !this.yardSetpiece?.shiftActive) {
+      else if (!this.ultOn && !this.giantHand?.active && !this.mintSetpiece?.shiftActive && !this.templeSetpiece?.shiftActive && !this.baimenSetpiece?.shiftActive && !this.flagshipSetpiece?.shiftActive && !this.cxHallSetpiece?.shiftActive && !this.cxHallSetpiece?.finaleActive && !this.kilnSetpiece?.shiftActive && !this.yardSetpiece?.shiftActive) {
         // 11-18 留影 / act-138 守关劫民: foes redirected to afterimage decoy OR un-aggro'd raiders storming the village chokepoint!
         const rTgt = !this.decoyFor(f) ? this.generalEvent?.raiderTarget(f) : null;
         if (this.decoyFor(f)) {
@@ -17094,9 +17278,32 @@ export class ActShow {
     if (this.cxHallSetpiece) {
       const wasIntro = this.cxHallSetpiece.introActive;
       const wasShift = this.cxHallSetpiece.shiftActive;
+      const wasFinale = this.cxHallSetpiece.finaleActive;
       const skipIntro = !bladeBusy() && this.cxHallSetpiece.introActive && (this.inp.b.attack.pressed || this.inp.b.dash.pressed || this.inp.b.jump.pressed || this.inp.b.special.pressed);
-      if (!bladeBusy() || this.cxHallSetpiece.shiftActive) this.cxHallSetpiece.update(rdt, skipIntro, cxHallQteSnap);
-      if (this.cxHallSetpiece.consumeCameraCut()) shot('act', () => this.camPose(), { cut: true, speed: this.cxHallSetpiece.shiftActive ? 45 : 8 });
+      if (!bladeBusy() || this.cxHallSetpiece.shiftActive || this.cxHallSetpiece.finaleActive) {
+        this.cxHallSetpiece.update(rdt, skipIntro, cxHallQteSnap);
+      }
+      if (this.cxHallSetpiece.finaleActive && this.cxFinaleBoss) {
+        this.cxFinaleBoss.a.update(rdt);
+      }
+      if (this.cxRetreatFoes.length > 0) {
+        for (let ri = this.cxRetreatFoes.length - 1; ri >= 0; ri--) {
+          const rf = this.cxRetreatFoes[ri];
+          rf.t += rdt;
+          rf.f.pos.addScaledVector(rf.dir, rdt * 6.5);
+          rf.f.a.home.copy(rf.f.pos);
+          rf.f.a.root.position.copy(rf.f.pos);
+          rf.f.a.update(rdt);
+          if (rf.t >= 0.50) {
+            rf.f.a.root.visible = false;
+            rf.f.a.dispose();
+            const fi = this.foes.indexOf(rf.f);
+            if (fi >= 0) this.foes.splice(fi, 1);
+            this.cxRetreatFoes.splice(ri, 1);
+          }
+        }
+      }
+      if (this.cxHallSetpiece.consumeCameraCut()) shot('act', () => this.camPose(), { cut: true, speed: (this.cxHallSetpiece.shiftActive || this.cxHallSetpiece.finaleActive) ? 45 : 8 });
       if (this.cxIntroCui) this.cxIntroCui.update(rdt);
       if (this.cxHallSetpiece.introActive) {
         this.hud.on = false;
@@ -17109,15 +17316,15 @@ export class ActShow {
           if (!this.tryGeneralEncounter()) this.spawnWave();
         }
       }
-      if (this.cxHallSetpiece.shiftActive) {
+      if (this.cxHallSetpiece.shiftActive || this.cxHallSetpiece.finaleActive) {
         this.hud.on = false;
-        this.hud.setSetpieceQte(this.cxHallSetpiece.qteHudState());
-      } else if (wasShift) {
+        this.hud.setSetpieceQte(this.cxHallSetpiece.finaleActive ? this.cxHallSetpiece.qteHudState() : null);
+      } else if (wasShift || wasFinale) {
         this.hud.setSetpieceQte(null);
         this.setpieceSkipPtrId = null;
         this.setpieceSkipKey = false;
         this.padSetpieceSkip = false;
-        this.hud.on = true;
+        if (!wasFinale) this.hud.on = true;
         this.inp.latch(false);
       }
       if (this.pendingCxHallPoiseBreak && !this.cxHallSetpiece.shiftActive) {
@@ -18209,7 +18416,7 @@ export class ActShow {
     if (bladeBusy()) return;
     if (this.demo.on && !this.pause.on) return;   // (11-19: the demonstration plays to the end)
     if (this.timeline.on && e.key === 'Escape') { e.preventDefault(); this.timeline.key(true); return; }
-    if ((this.templeSetpiece?.shiftActive || this.mintSetpiece?.shiftActive || this.baimenSetpiece?.shiftActive || this.cxHallSetpiece?.shiftActive) && e.key === 'Escape') { e.preventDefault(); this.setpieceSkipKey = true; return; }
+    if ((this.templeSetpiece?.shiftActive || this.mintSetpiece?.shiftActive || this.baimenSetpiece?.shiftActive || this.cxHallSetpiece?.finaleActive) && e.key === 'Escape') { e.preventDefault(); this.setpieceSkipKey = true; return; }
     if (e.key === 'Escape' && !e.repeat && this.canPause()) { e.preventDefault(); this.pauseGame(); e.stopImmediatePropagation(); return; }   // (the menu must not take the same Esc as its 返回)
     if (e.key === 'Tab' && !e.repeat && !this.dialogue.on && (this.canPause() || (this.cards.on && this.phase === 'pick' && this.room >= 0 && !this.pause.on)) && this.room >= -1) { e.preventDefault(); this.openOwnedQuick(); e.stopImmediatePropagation(); return; }
     if (this.dialogue.on) {
@@ -18281,7 +18488,7 @@ export class ActShow {
       if (n.back) { this.padSkip = true; this.dialogue.holdSkip(true); }
       else if (this.padSkip && !n.backHeld) { this.padSkip = false; this.dialogue.holdSkip(false); }
     } else this.padSkip = false;
-    if (this.templeSetpiece?.shiftActive || this.mintSetpiece?.shiftActive || this.baimenSetpiece?.shiftActive || this.cxHallSetpiece?.shiftActive) {
+    if (this.templeSetpiece?.shiftActive || this.mintSetpiece?.shiftActive || this.baimenSetpiece?.shiftActive || this.cxHallSetpiece?.finaleActive) {
       const gp = activePad();
       // Hold Start (9) or Select/View (8) on gamepad to skip QTE setpiece (never B/1 which is Jump!)
       this.padSetpieceSkip = !!(gp && (gp.buttons[9]?.pressed || gp.buttons[8]?.pressed));

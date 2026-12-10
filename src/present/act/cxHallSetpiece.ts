@@ -29,7 +29,7 @@ import type { BattleActor } from '../bestiary/battle';
 import type { UiLayer } from '../ui3d/layer';
 import type { SetpieceQteHudState, SetpieceQteInputSnap, SetpieceQteMode, SetpieceQteResult } from './setpieceQte';
 import { CineActorController, applyBreathOverlay, createZeroPose, sampleCineTrack, type CineTrack } from './cineActing';
-import { CxHallV3Runner } from './cxHallV3Runner';
+import { CxHallV3Runner, type CxFinaleOutcome } from './cxHallV3Runner';
 
 export const CX_P2_SHIFT_DUR = 3.60;
 const P2_BREACH_T = 1.35;
@@ -129,6 +129,10 @@ export interface CxHallHost {
   onQteComplete?: (res: SetpieceQteResult) => void;
   onShiftStart?: () => void;
   onShiftEnd?: () => void;
+  canTakeEndingC?: () => boolean;
+  promptGatherBlade?: (onSwipedC: () => void, onTimeoutA: () => void) => void;
+  onFinaleStart?: () => void;
+  onFinaleComplete?: (outcome: CxFinaleOutcome) => void;
 }
 
 export interface CxHallCam {
@@ -1093,9 +1097,10 @@ export class CxHallSetpiece {
       onVibrate: host.onVibrate,
       onQteMissDamage: host.onQteMissDamage,
       onQteComplete: host.onQteComplete,
-      onShiftStart: host.onShiftStart,
+      onShiftStart: host.onFinaleStart ?? host.onShiftStart,
       onShiftEnd: host.onShiftEnd,
-      onTriggerBreach: () => this.triggerNorthBreach(),
+      onTriggerBreach: () => this.triggerNorthBreach(true),
+      onEnterStandoffStage: () => this.enterFinaleStandoffStage(),
       onSetLightingMix: (w, c) => {
         this.warmLightScale = w;
         this.coldLightScale = c;
@@ -1104,6 +1109,12 @@ export class CxHallSetpiece {
         this.pointLightMul = m;
       },
       onFinishWorld: () => this.finalizePhase2World(),
+      canTakeEndingC: host.canTakeEndingC,
+      promptGatherBlade: host.promptGatherBlade,
+      onFinaleComplete: outcome => {
+        this.syncCeilingVisibility();
+        this.host.onFinaleComplete?.(outcome);
+      },
     });
 
     if (playIntro) {
@@ -1113,13 +1124,54 @@ export class CxHallSetpiece {
     this.syncCeilingVisibility();
   }
 
-  /** Show overhead timber ceiling & north roof during low intro cam and v3 standoff (before breach collapses), hide in top-down combat! */
+  /** Show overhead timber ceiling & north roof during low intro cam, 66% shift, and Finale standoff (dark framing eave in Ref 1 & Ref 3), hide in top-down combat! */
   private syncCeilingVisibility() {
     const showNorthRoof = (this.introActive || this.shiftActive) && !this.shifted;
     for (const ch of this.collapseChunks) {
       if (ch.isRoof && !ch.fallen) ch.mesh.visible = showNorthRoof;
     }
-    this.introSouthCeiling.visible = this.introActive || this.shiftActive;
+    const inFlash = this.v3.active && this.v3.branch === 'cut' && this.v3.branchT < 0.10;
+    this.introSouthCeiling.visible = (this.introActive || this.shiftActive || this.v3.active) && !inFlash;
+  }
+
+  /** Hide Phase-2/3 combat floor clutter (26 floor blades, frost slabs, thin snow blanket, breach ruins) as the 0.6s fog swell transitions into Ref 1 ("雪夜留白")! */
+  private enterFinaleStandoffStage() {
+    this.bladeBodyIM.visible = false;
+    this.bladeGlintIM.visible = false;
+    this.bladeSparkleIM.visible = false;
+    this.breachRuins.visible = false;
+    this.frostMesh.visible = false;
+    this.ruinMesh.visible = false;
+    if (this.p3SnowFloorMesh) this.p3SnowFloorMesh.visible = false;
+    this.revealOutdoorWorld(true);
+    this.snow.points.visible = true;
+    (this.snow.points.material as THREE.PointsMaterial).opacity = 0.88;
+    this.syncCeilingVisibility();
+  }
+
+  get finaleActive(): boolean { return this.v3.active; }
+
+  /** Trigger Finale "静" right when Cui Xuan's HP reaches 0 (keeps Phase-3 snow-fog continuous, replaces old throat-scene & 3 ending cards!). */
+  startFinale() {
+    if (this.v3.active) return;
+    if (this.shiftActive) this.finalizePhase2World();
+    if (!this.p3Active) this.enterPhase3SnowFog(true);
+    this.introActive = false;
+    this.v3.start();
+    this.syncCeilingVisibility();
+  }
+
+  skipFinale() {
+    if (!this.v3.active) return;
+    this.v3.skip();
+  }
+
+  freezeFinaleAt(t: number | null) {
+    if (t !== null && !this.v3.active) {
+      this.startFinale();
+    }
+    this.v3.freezeAt(t);
+    this.syncCeilingVisibility();
   }
 
   private revealOutdoorWorld(skipMood = false) {
@@ -1307,8 +1359,8 @@ export class CxHallSetpiece {
     this.bladeSparkleIM.instanceMatrix.needsUpdate = true;
   }
 
-  get active(): boolean { return this.introActive || this.shiftActive; }
-  get locksInput(): boolean { return this.shiftActive; }
+  get active(): boolean { return this.introActive || this.shiftActive || this.v3.active; }
+  get locksInput(): boolean { return this.shiftActive || this.v3.active; }
 
   skipIntro() {
     if (!this.introActive) return;
@@ -2128,7 +2180,14 @@ export class CxHallSetpiece {
         }
       }
     }
-    void qteSnap;
+
+    // 3) Finale "静" (Cui Xuan HP = 0 -> hold-choice standoff -> A / B / C ending handoff!)
+    if (this.v3.active) {
+      this.v3.update(dt, qteSnap);
+      this.syncCeilingVisibility();
+      const inFlash = this.v3.active && this.v3.branch === 'cut' && this.v3.branchT < 0.10;
+      this.snow.points.visible = this.v3.active && !inFlash;
+    }
   }
 
   /** Compute blended camera framing during intro reveal or Phase-2 blade-drop & breach collapse; returns null in normal combat. */
@@ -2198,6 +2257,10 @@ export class CxHallSetpiece {
         look: lowEndLook.clone().lerp(normal.look, u),
         fov: lowFov + (normal.fov - lowFov) * u,
       };
+    }
+
+    if (this.v3.active) {
+      return this.v3.camPose(normal);
     }
 
     return null;

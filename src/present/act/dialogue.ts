@@ -40,6 +40,8 @@ export interface ActionSpec {
   sfx?: 'reach' | 'grab' | 'rise';
   /** Cinematic UI-free 3D payoff hold (s) after the swipe lock-in burst finishes, before advancing to the next line */
   postBeat?: number;
+  /** Optional auto-timeout (s) for optional interactive swipe nodes (fires onActionTimeout & closes without completing). */
+  timeout?: number;
   /** Optional Han-seal consequence echo shown in top-left corner after completion */
   echo?: string;
   echoSeal?: string;
@@ -76,6 +78,7 @@ export interface Line {
 export interface TalkHooks {
   onActionProgress?: (frac: number, line: Line) => void;
   onActionDone?: (line: Line) => void;
+  onActionTimeout?: (line: Line) => void;
 }
 interface Speaker { name: string; side: 'L' | 'R'; mute?: boolean }
 /** the cast: ids match the portrait files (src/assets/portraits/<id>.png) and docs/STORY.md */
@@ -311,6 +314,7 @@ export class Dialogue {
   private onChoice: ((opt: ChoiceOption, idx: number) => void) | null = null;
   private onActionProgress: ((frac: number, line: Line) => void) | null = null;
   private onActionDone: ((line: Line) => void) | null = null;
+  private onActionTimeout: ((line: Line) => void) | null = null;
   private ink: InkLine;
   private lines: Line[] = []; private i = 0; private shown = 0; private charBudget = 0; private t = 0;
   private done: (() => void) | null = null; private drawn = ''; private openT = 0;
@@ -330,7 +334,7 @@ export class Dialogue {
   private actionMesh: THREE.Mesh; private actionCanvas: HTMLCanvasElement; private actionTex: THREE.CanvasTexture | null = null;
   private actionKey = ''; private actionW = 1; private actionH = 1;
   private actionBox = { x0: 0, y0: 0, x1: 0, y1: 0 };
-  private actionHolding = false; private actionHoldT = 0;
+  private actionHolding = false; private actionHoldT = 0; private actionElapsed = 0;
   private swipeFrac = 0; private swipeTickStep = 0; private swipeNudgeT = 0;
   private swipeKeyDir: SwipeDir | null = null;
   private swipePadVec = { x: 0, y: 0 };
@@ -386,6 +390,7 @@ export class Dialogue {
     this.onChoice = onChoice ?? null;
     this.onActionProgress = hooks?.onActionProgress ?? null;
     this.onActionDone = hooks?.onActionDone ?? null;
+    this.onActionTimeout = hooks?.onActionTimeout ?? null;
     this.lines = lines.filter(l => l.text || l.action).map(l => (!l.action && /^（[^（）]*）$/.test(l.text.trim()) ? { ...l, who: 'act' } : l));
     this.i = 0; this.shown = 0; this.charBudget = 0; this.t = 0; this.drawn = ''; this.on = true; this.openT = 0; this.box.visible = true;
     this.outK = 0; this.autoWait = 0; this.shakeT = 0; this.tickCount = 0; this.holding = false; this.holdT = 0; this.skipped = false; this.skipStep = -1;
@@ -404,7 +409,7 @@ export class Dialogue {
     this.choiceOpen = false; this.choiceSel = 0; this.choiceTimer = 0; this.choiceKey = ''; this.choiceBoxes = [];
     this.choiceMesh.visible = false;
     (this.choiceMesh.material as THREE.MeshBasicMaterial).opacity = 1;
-    this.actionHolding = false; this.actionHoldT = 0; this.actionKey = '';
+    this.actionHolding = false; this.actionHoldT = 0; this.actionElapsed = 0; this.actionKey = '';
     this.actionMesh.visible = false;
     (this.actionMesh.material as THREE.MeshBasicMaterial).opacity = 1;
     this.swipeFrac = 0; this.swipeTickStep = 0; this.swipeNudgeT = 0;
@@ -1101,6 +1106,14 @@ export class Dialogue {
     if (line.action) {
       this.box.visible = false; this.nameMesh.visible = false; this.choiceMesh.visible = false;
       this.ink.fadeOut(dt);
+      if (line.action.timeout && line.action.timeout > 0) {
+        this.actionElapsed += dt;
+        if (this.actionElapsed >= line.action.timeout && this.swipeFrac < 0.99) {
+          this.onActionTimeout?.(line);
+          this.stepNext();
+          return;
+        }
+      }
       const uScale = uiScale(L.w, L.h, 0.72, 2.8);
       const safe = uiSafeInsets(L.w, L.h);
       if (line.action.swipe) {
