@@ -124,6 +124,7 @@ uniform vec2 uGridRes;
 uniform float uStepTime;
 uniform vec3 uCamPos;
 uniform vec3 uHazeCol;
+uniform float uGroundGlow;
 
 varying vec2 vUv;
 varying vec3 vWorld;
@@ -205,7 +206,7 @@ void main() {
     vec3 wHi   = vec3(0.014, 0.024, 0.042);
     vec3 col = mix(wDeep, wHi, rip1 * 0.65 + rip2 * 0.35);
 
-    float nearFire = smoothstep(0.22, 0.78, fireHalo);
+    float nearFire = smoothstep(0.22, 0.78, fireHalo) * uGroundGlow;
     float glint = smoothstep(0.58, 0.88, rip1 * 0.45 + rip2 * 0.55);
     vec3 refCol = mix(vec3(0.32, 0.10, 0.012), vec3(0.95, 0.40, 0.055), glint);
     col = mix(col, refCol, nearFire * (0.08 + 0.48 * glint));
@@ -239,15 +240,17 @@ void main() {
   vec3 charCol = mix(vec3(0.012, 0.010, 0.009), vec3(0.026, 0.019, 0.015), 0.35 + 0.65 * grain);
   vec3 col = mix(baseCol, charCol, smoothstep(0.08, 0.72, charAmt));
   col *= mix(1.0, 0.82, aerialK);
+  // 28d: When rain extinguishes ground fire (uGroundGlow -> 0), wet night earth stays dark charcoal/mud — ZERO glowing lava tiles!
+  col = mix(mix(col * 0.22, vec3(0.016, 0.020, 0.026), 0.52), col, uGroundGlow);
 
   // Localized warm ground bounce & glowing smoke ONLY close to active fire lines (zero giant yellow floor blotches!)
-  float glowEnv = smoothstep(0.10, 0.78, fireHalo);
+  float glowEnv = smoothstep(0.10, 0.78, fireHalo) * uGroundGlow;
   col += vec3(0.32, 0.095, 0.018) * glowEnv * (0.34 + 0.28 * aerialK);
   col += vec3(0.16, 0.068, 0.026) * glowEnv * smoothstep(0.34, 0.82, smkN) * (0.30 + 0.40 * aerialK);
 
   // ── 3. RAZOR-THIN LUMINOUS WILDFIRE FRONTS (thin curved fire lines across wheat — NO giant blocky lava squares!) ──
   float flicker = 0.90 + 0.10 * sin(uStepTime * 6.0 + vWorld.x * 0.27 + vWorld.z * 0.23);
-  float fVal = clamp(mix(fire, fSmooth, 0.72 + 0.22 * aerialK) * flicker, 0.0, 1.0);
+  float fVal = clamp(mix(fire, fSmooth, 0.72 + 0.22 * aerialK) * flicker, 0.0, 1.0) * uGroundGlow;
   if (fVal > 0.16) {
     float tEdge = smoothstep(0.16, 0.44, fVal);
     float tFlame = smoothstep(0.40, 0.68, fVal);
@@ -260,20 +263,20 @@ void main() {
     fireCol = mix(fireCol, cAmber, smoothstep(0.54, 0.78, fVal));
     fireCol = mix(fireCol, cCore, tCore);
     col = mix(col, fireCol, tEdge);
-  } else {
+  } else if (uGroundGlow > 0.02) {
     // Crisp pinpoint village lantern warmth & sparse glowing embers on charred earth
     vec2 subFrac = fract(vUv * uGridRes) - 0.5;
     float r2 = dot(subFrac, subFrac);
     if (kind > 4.5 && charAmt < 0.42) {
       float vRnd = hash21(cellCoord + vec2(3.7, 9.1));
       if (vRnd > 0.54) {
-        col += vec3(2.85, 1.92, 0.58) * exp(-r2 * 16.0);
+        col += vec3(2.85, 1.92, 0.58) * exp(-r2 * 16.0) * uGroundGlow;
       }
     } else if (charAmt > 0.58) {
       float cellRnd = hash21(cellCoord);
       if (cellRnd > 0.89) {
         float pulse = 0.5 + 0.5 * sin(uStepTime * 3.2 + cellRnd * 45.0);
-        col += vec3(1.15, 0.30, 0.05) * pulse * exp(-r2 * 18.0);
+        col += vec3(1.15, 0.30, 0.05) * pulse * exp(-r2 * 18.0) * uGroundGlow;
       }
     }
   }
@@ -373,6 +376,7 @@ export class LivingFireSea {
         uStepTime: { value: 0 },
         uCamPos: { value: new THREE.Vector3(0, 12, 20) },
         uHazeCol: { value: new THREE.Vector3(0.095, 0.042, 0.022) },
+        uGroundGlow: { value: 1.0 },
       },
     });
 
@@ -845,6 +849,17 @@ export class LivingFireSea {
     (this.mat.uniforms.uHazeCol.value as THREE.Vector3).set(r, g, b);
   }
 
+  /** 28d: Control ground fire glow (0 = rain-drenched dark night ground with zero glowing lava tiles). */
+  setGroundGlow(v: number) {
+    const c = Math.max(0, Math.min(1, v));
+    this.mat.uniforms.uGroundGlow.value = c;
+    this.nearFireGroup.visible = c > 0.05;
+  }
+
+  getGroundGlow(): number {
+    return (this.mat.uniforms.uGroundGlow.value as number) ?? 1;
+  }
+
   /** Periodically sync Blaze flame visibility/altitude & return updated smoke emitter targets. */
   update(dt: number, camPos: THREE.Vector3, smokeSpecs?: SmokeEmitterSpec[]) {
     this.blazeT += dt;
@@ -860,9 +875,9 @@ export class LivingFireSea {
     this.mat.uniforms.uStepTime.value = this.blazeT;
     (this.mat.uniforms.uCamPos.value as THREE.Vector3).copy(camPos);
 
-    // Hide near-field 3D Blaze tongues once camera is > 110m away (far aerial map reads purely as crisp glowing pixel fire lines!)
+    // Hide near-field 3D Blaze tongues once camera is > 110m away OR ground fire glow is extinguished by rain!
     const camAlt = Math.abs(camPos.y - (TEMPLE_VALLEY_Y + this.group.parent!.position.y));
-    this.nearFireGroup.visible = camAlt < 68;
+    this.nearFireGroup.visible = camAlt < 68 && this.getGroundGlow() > 0.05;
 
     // Smoothly migrate smoke plumes to follow the fiercest live fire fronts every 0.6s!
     if (smokeSpecs && smokeSpecs.length > 0) {
