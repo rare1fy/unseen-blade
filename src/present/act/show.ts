@@ -7667,6 +7667,7 @@ export class ActShow {
         bossActor: () => this.foes.find(f => isBoss(f) && f.st !== 'dead')?.a ?? null,
         foes: () => this.foes,
         bossFoe: () => this.foes.find(f => f.kind === 'hj_boss' && f.st !== 'dead') ?? null,
+        onFlagBlast: (flag, boltFrom) => this.handleTempleFlagBlast(flag, boltFrom),
         minions: () => this.foes
           .filter(f => !isBoss(f) && f.st !== 'dead' && f.kind !== 'totem_flag')
           .map(f => ({ id: f.uid, a: f.a, pos: f.pos })),
@@ -10174,12 +10175,18 @@ export class ActShow {
         for (const ar of this.arrows.slice()) if (!ar.friendly) ar.kill();
       };
       if (f.kind === 'ly_boss' && this.mintSetpiece && !this.mintSetpiece.shifted) { clearShiftConflict(); this.mintSetpiece.startShift(); }
-      if (f.kind === 'hj_boss' && this.templeSetpiece && !this.templeSetpiece.shifted) { clearShiftConflict(); this.templeSetpiece.startShift(); }
       if (f.kind === 'xp_boss' && this.baimenSetpiece && !this.baimenSetpiece.shifted) { clearShiftConflict(); this.baimenSetpiece.startShift(); }
       if (f.kind === 'wl_boss' && this.flagshipSetpiece && !this.flagshipSetpiece.shifted) { clearShiftConflict(); this.flagshipSetpiece.startShift(); }
       if (f.kind === 'cx_boss' && this.cxHallSetpiece && !this.cxHallSetpiece.shifted) { clearShiftConflict(); this.cxHallSetpiece.startShift(); }
       if (f.kind === 'nr2_boss' && this.kilnSetpiece && !this.kilnSetpiece.shifted) { clearShiftConflict(); this.kilnSetpiece.startShift(); }
       if (f.kind === 'nr1_boss' && this.yardSetpiece && !this.yardSetpiece.shifted) { clearShiftConflict(); this.yardSetpiece.startShift(); }
+    },
+    onBossBarrierShatter: (f, barrier) => {
+      if (f.kind === 'hj_boss' && barrier === 1 && this.templeSetpiece && !this.templeSetpiece.shifted) {
+        this.duel.abort();
+        for (const ar of this.arrows.slice()) if (!ar.friendly) ar.kill();
+        this.templeSetpiece.startShift();
+      }
     },
     onThunder: (x, z) => { this.templeSetpiece?.pingBell(x, z); },
     resolveThunderCopper: (orig, dmg, owner, r) => this.templeSetpiece?.resolveThunderCopper(orig, dmg, owner, r) ?? false,
@@ -15369,6 +15376,47 @@ export class ActShow {
     await this.talk(CH_AFTER[4], (_idx, l) => ch5Cut(l));
     await this.ending();
   }
+  /** 28a: 雷认铜劈中雷旗铜铃——雷旗烧起并炸开（半径 TUNE.templeFlagBlastR），掀翻炸伤旁边护法，旗当场倒掉。 */
+  private handleTempleFlagBlast(flag: Foe, boltFrom: THREE.Vector3) {
+    if (flag.st === 'dead') return;
+    const fp = flag.pos.clone();
+    const r = TUNE.templeFlagBlastR;
+    const dmg = Math.round(TUNE.templeFlagBlastDmg * TUNE.enemyDmg);
+
+    // 火焰与碎布木屑爆炸表现（纯体素块 + 冲击环 + 焦痕）
+    fxRing(fp.clone().setY(0.14), 0xffa438, r + 0.35, { life: 0.48, width: 0.26, fill: 0.08 } as never);
+    fxRing(fp.clone().setY(0.22), 0xd8ecff, r * 0.85, { life: 0.34, width: 0.16, fill: 0.04 } as never);
+    fxSparks(fp.clone().setY(1.4), 0xffc850, 28, 7.5, { life: 0.55 });
+    fxSparks(fp.clone().setY(2.8), 0xe4f2ff, 18, 6.2, { life: 0.42 });
+    fxChips(fp.clone().setY(1.5), [0xff9a24, 0xffd858, 0xdca022, 0x2a1c12, 0x48321e], 24, {
+      speed: 6.8, up: 4.8, size: 0.11, glow: 0.9,
+    });
+    fxSmoke(fp.clone().setY(0.7), 0x3a322c, 10, { r: 1.4, spd: 2.2, up: 1.8, s: 0.65, life: 0.85 });
+    this.blocks?.scar(fp.x, fp.z, 'slam', { r: 1.5 });
+    cue('boom', 0.95);
+    shake(0.38 * TUNE.shake);
+
+    // 炸伤并掀翻半径 2.2m 内的护法（不含主角与石雷本体）
+    for (const o of this.foes.slice()) {
+      if (o === flag || o.st === 'dead' || o.kind === 'dummy' || isBoss(o)) continue;
+      const d = Math.hypot(o.pos.x - fp.x, o.pos.z - fp.z);
+      if (d <= r + o.d.r) {
+        const away = o.pos.clone().sub(fp).setY(0);
+        if (away.lengthSq() < 1e-4) away.set(1, 0, 0);
+        away.normalize();
+        o.vel.addScaledVector(away, 10.5);
+        o.airV = Math.max(o.airV ?? 0, 5.2);
+        this.hitFoe(o, dmg, fp, { knock: 2.4, heavy: true, kind: 'school', stagger: 0.95 });
+      }
+    }
+
+    // 雷旗当场炸毁倒掉
+    flag.hp = 0;
+    flag.st = 'dead';
+    dropTeles(flag);
+    this.killFoe(flag, boltFrom);
+  }
+
   /** 28a: 调试快速跳转至破庙石雷任意段落（__dh.templeJump），不进玩家界面。 */
   private debugTempleJump(stage: 'p1' | 'gate1' | 'shift' | 'p2' | 'gate2' | 'p3' | 'end') {
     if (!this.templeSetpiece) return null;

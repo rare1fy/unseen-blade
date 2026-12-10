@@ -721,6 +721,7 @@ export function bossBarrierFx(f: Foe, dt: number, col = 0xffe478) {
 }
 /** Shatter a Boss Impervious Phase Gate: bursts 3D voxel shards, drops invulnerability, brief stagger punish window! */
 export function shatterBossBarrier(f: Foe, w: FoeWorld, col = 0xffe478, say?: string) {
+  const prevBarrier = f.mem.barrier ?? 0;
   f.mem.barrier = 0; f.mem.barrierMode = ''; f.mem.barrierLabel = ''; f.mem.fleeT = 0; f.inv = 0; f.mem.justBrokeBarrier = 1;
   dropTeles(f); f.attacking = false; f.lunge = null; f.combo = 0;
   setSt(f, 'stagger', 1.15); f.cd = 0.6;
@@ -730,6 +731,7 @@ export function shatterBossBarrier(f: Foe, w: FoeWorld, col = 0xffe478, say?: st
   fxSparks(f.a.chest(), 0xffffff, 24, 7);
   cue('guardBreak', 1); shake(0.4 * TUNE.shake);
   if (say) w.say?.(f, say);
+  w.onBossBarrierShatter?.(f, prevBarrier);
 }
 /** Count live non-boss adds / totems blocking an Add-Clear Impervious Barrier. */
 export function liveBossAdds(boss: Foe, w: FoeWorld) {
@@ -775,6 +777,11 @@ function spawnThunderFlags(boss: Foe, w: FoeWorld) {
   for (let i = 0; i < need; i++) {
     const s = (existing + i) % 2 === 0 ? -1 : 1;
     const p = V3(boss.pos.x + s * 5.2, 0, boss.pos.z + R(-2.2, 2.2));
+    // 28a: 一阶段庭院避开铜钟 (-4.4, -3.6)，防止雷旗与铜钟抢雷
+    if (boss.phase <= 2 && Math.hypot(p.x - (-4.4), p.z - (-3.6)) < 3.6) {
+      p.x = s < 0 ? -7.2 : 5.4;
+      p.z = Math.max(-7.5, Math.min(2.2, p.z + (p.z < -3.6 ? -2.2 : 2.6)));
+    }
     w.clamp(p, 0.8);
     const fl = spawnFoe('totem_flag', p, w.heroPos.clone());
     fl.mem.tick = 2.0 + i * 1.8;
@@ -874,7 +881,7 @@ function bossTick(f: Foe, w: FoeWorld, dt: number) {
       spawnThunderFlags(f, w);
       spawnBossSquad(f, w, [{ kind: 'hj_blade' }, { kind: 'hj_mob' }, { kind: 'hj_mob' }]);
       f.summonT = 10; f.thunderCd = Math.min(f.thunderCd, 1.8);
-      w.onBossPhase2?.(f);
+      // 28a: 破庙石雷 66% 锁血一在一阶段庭院内打（打完破盾后由 onBossBarrierShatter 触发 3-4 秒转阶段上云顶）
     } else {
       f.inv = 0.85; setSt(f, 'roar', 0.95);
     }
