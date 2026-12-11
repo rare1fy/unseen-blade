@@ -56,6 +56,7 @@ interface CrackSegment {
   uAt: number;
   outX: number;
   outZ: number;
+  internal: boolean;
   fxFired: boolean;
 }
 
@@ -96,20 +97,27 @@ interface RigidDebrisSpec {
   rotVel: THREE.Vector3;
 }
 
-/** 严格贴合 P2_TEMPLE_CLIFF_LAYOUT.dryRects（岩柱顶面边界）的西半圈折点，从正北 (0,-13.2) 跑至正南 (0,14.2)。 */
+/** 严格贴合院子外沿（含方案 A 嵌合外沿块与内角块外边界，且避开北侧石灯）的西半圈折点，从正北 (0,-13.2) 跑至正南 (0,14.2)。 */
 const WEST_PERIMETER_PTS: ReadonlyArray<readonly [number, number]> = [
   [  0.0, -13.2],
   [ -6.8, -13.2],
-  [ -6.8, -10.5],
-  [-10.5, -10.5],
+  [ -6.8, -11.1],
+  [-10.5, -11.1],
   [-10.5,  -7.5],
   [-12.6,  -7.5],
-  [-12.6,   1.5],
-  [-10.5,   1.5],
-  [-10.5,   4.2],
-  [ -4.2,   4.2],
+  [-12.6,   4.4],
+  [ -7.5,   4.4],
+  [ -4.2,   4.4],
   [ -4.2,  14.2],
   [  0.0,  14.2],
+];
+
+/** 方案 A 内部裂纹：精准沿 outer/inner 两块即将裂离的台面砖缝跑出细黑裂口（零高凸翻土肩，不遮脚不形成大十字！）。 */
+const WEST_SLAB_SEAMS: ReadonlyArray<readonly [number, number, number, number, number]> = [
+  [-12.6, 1.5, -10.5, 1.5, 0.56],
+  [-10.5, 1.5, -10.5, 4.4, 0.62],
+  [-10.5, 2.8,  -7.5, 2.8, 0.68],
+  [ -7.5, 2.8,  -7.5, 4.4, 0.72],
 ];
 
 function buildPerimeterSegments(): CrackSegment[] {
@@ -143,16 +151,36 @@ function buildPerimeterSegments(): CrackSegment[] {
         out.push({
           cx: mx,
           cz: mz,
-          lenX: isX ? segLen + 0.38 : 0.0,
-          lenZ: isX ? 0.0 : segLen + 0.38,
+          lenX: isX ? segLen + 0.08 : 0.0,
+          lenZ: isX ? 0.0 : segLen + 0.08,
           dir: isX ? 'x' : 'z',
           uAt: clamp01(uAt),
           outX,
           outZ,
+          internal: false,
           fxFired: false,
         });
       }
       accLen += len;
+    }
+    // 方案 A：在 outer/inner 两块即将撕裂的真实台面砖缝上画细黑裂口
+    for (const [ax0, az0, bx0, bz0, uAt] of WEST_SLAB_SEAMS) {
+      const ax = ax0 * signX;
+      const bx = bx0 * signX;
+      const isX = Math.abs(bx - ax) > Math.abs(bz0 - az0);
+      const len = Math.hypot(bx - ax, bz0 - az0);
+      out.push({
+        cx: (ax + bx) * 0.5,
+        cz: (az0 + bz0) * 0.5,
+        lenX: isX ? len : 0.0,
+        lenZ: isX ? 0.0 : len,
+        dir: isX ? 'x' : 'z',
+        uAt,
+        outX: 0,
+        outZ: 0,
+        internal: true,
+        fxFired: false,
+      });
     }
   };
   addBranch(-1);
@@ -1111,8 +1139,8 @@ export class TempleShiftCollapseFx {
     }
     this.lastSimT = t;
 
-    // Beat ② 跑圈黑地裂（3.85s 院子离地后由真实深坑 pillarCrater 接管，无缝衔接）
-    const showCrack = crackProgress > 0.001 && riseDist < 0.12;
+    // Beat ② 跑圈黑地裂（3.85s 院子离地瞬间交由真实深坑 pillarCrater 与方案 A 实切台面碎块无缝接管，绝无高凸棕条残留！）
+    const showCrack = crackProgress > 0.001 && t < 3.85;
     this.crackGroup.visible = showCrack;
     this.crackShoulderBatch.reset();
     if (showCrack) {
@@ -1124,27 +1152,38 @@ export class TempleShiftCollapseFx {
           m.visible = false;
           continue;
         }
-        const width = 0.26 + 1.82 * Math.pow(local, 0.72);
+        const width = seg.internal
+          ? (0.14 + 0.24 * Math.pow(local, 0.85))
+          : (0.24 + 1.42 * Math.pow(local, 0.72));
         m.visible = true;
-        m.position.set(seg.cx, 0.05, seg.cz);
+        m.position.set(seg.cx, seg.internal ? 0.025 : 0.04, seg.cz);
         m.scale.set(
           seg.dir === 'x' ? seg.lenX : width,
-          1,
+          seg.internal ? 0.45 : 0.85,
           seg.dir === 'z' ? seg.lenZ : width,
         );
-        const shOff = width * 0.5 + 0.28;
-        const sx = seg.cx + seg.outX * shOff;
-        const sz = seg.cz + seg.outZ * shOff;
-        const hx = seg.dir === 'x' ? seg.lenX * 0.45 : 0.34;
-        const hz = seg.dir === 'z' ? seg.lenZ * 0.45 : 0.34;
-        const shH = 0.12 + 0.34 * local;
-        this.crackShoulderBatch.pushBounds(sx - hx, -0.05, sz - hz, sx + hx, shH, sz + hz, 0x3b2d21, 0x564231, 0x241b14);
+        if (!seg.internal) {
+          const shOff = width * 0.5 + 0.22;
+          const sx = seg.cx + seg.outX * shOff;
+          const sz = seg.cz + seg.outZ * shOff;
+          const hx = seg.dir === 'x' ? seg.lenX * 0.38 : 0.24;
+          const hz = seg.dir === 'z' ? seg.lenZ * 0.38 : 0.24;
+          const shH = 0.05 + 0.13 * local;
+          // 严格避开石灯座与方案 A 碎石块脚下区域（零穿石灯、零压脚面、零大十字块！）
+          const hitsLantern = TEMPLE_LANTERN_POS.some(([lx, lz]) =>
+            Math.abs(sx - lx) < hx + 0.55 && Math.abs(sz - lz) < hz + 0.55,
+          );
+          const hitsFractureZone = Math.abs(sx) >= 6.8 && Math.abs(sx) <= 13.4 && sz >= 1.0 && sz <= 5.2;
+          if (!hitsLantern && !hitsFractureZone) {
+            this.crackShoulderBatch.pushBounds(sx - hx, -0.04, sz - hz, sx + hx, shH, sz + hz, 0x2a2119, 0x3a2e23, 0x191410);
+          }
+        }
 
         if (allowFx && !seg.fxFired && local >= 0.12) {
           seg.fxFired = true;
-          if ((i & 1) === 0) {
-            fxChips(V3(seg.cx, 0.18, seg.cz), [0x4c3a2b, 0x3b2d21, HC.slab, HC.stoneD], 6, { speed: 4.4, up: 4.8, size: 0.11 });
-            fxSmoke(V3(seg.cx, 0.22, seg.cz), 0x625648, 3, { r: 0.8, spd: 1.6, up: 1.8, s: 0.56, life: 0.78 });
+          if ((i & 1) === 0 || seg.internal) {
+            fxChips(V3(seg.cx, 0.18, seg.cz), [0x4c3a2b, 0x3b2d21, HC.slab, HC.stoneD], seg.internal ? 4 : 6, { speed: 4.0, up: 4.2, size: 0.10 });
+            fxSmoke(V3(seg.cx, 0.20, seg.cz), 0x625648, 2, { r: 0.7, spd: 1.4, up: 1.6, s: 0.48, life: 0.68 });
           }
         }
       }

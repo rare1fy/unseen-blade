@@ -1343,14 +1343,14 @@ function buildPillarCraterAndRim(): THREE.Group {
     B(cx - ((seed & 1) ? 2 : 0), h, cz - ((seed & 2) ? 2 : 0), cx + 1, h + 1, cz + 1, BRICK_B);
   };
 
-  // 西/东地洞沿（留在回廊塌屋与石台裂口之间）
-  addEarthAndBrickMound(-13.4,  2.2, 1.3, 1.8, 0.72, 1);
-  addEarthAndBrickMound(-13.6, -1.2, 1.2, 1.5, 0.58, 2);
-  addEarthAndBrickMound(-13.2,  5.6, 1.5, 1.7, 0.80, 3);
+  // 西/东地洞沿（留在回廊塌屋与石台裂口之间，严格避开方案 A 外沿裂离石板 |x|<=12.6, z<=4.6）
+  addEarthAndBrickMound(-14.0,  2.2, 1.1, 1.7, 0.70, 1);
+  addEarthAndBrickMound(-13.8, -1.2, 1.1, 1.5, 0.58, 2);
+  addEarthAndBrickMound(-13.4,  6.4, 1.4, 1.5, 0.78, 3);
   addEarthAndBrickMound(-12.2,  9.2, 1.8, 1.6, 0.76, 4);
-  addEarthAndBrickMound( 13.4,  2.4, 1.3, 1.8, 0.72, 5);
-  addEarthAndBrickMound( 13.6, -1.0, 1.2, 1.5, 0.58, 6);
-  addEarthAndBrickMound( 13.2,  5.8, 1.5, 1.7, 0.80, 7);
+  addEarthAndBrickMound( 14.0,  2.4, 1.1, 1.7, 0.70, 5);
+  addEarthAndBrickMound( 13.8, -1.0, 1.1, 1.5, 0.58, 6);
+  addEarthAndBrickMound( 13.4,  6.5, 1.4, 1.5, 0.78, 7);
   addEarthAndBrickMound( 12.2,  9.4, 1.8, 1.6, 0.74, 8);
   // 南侧地洞外沿（环抱西南/东南两个可见黑洞）
   addEarthAndBrickMound(-8.6, 13.4, 2.2, 1.3, 0.78, 9);

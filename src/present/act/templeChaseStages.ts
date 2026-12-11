@@ -58,6 +58,27 @@ export interface TempleP2SolidSpec {
   maxY: number;
 }
 
+export interface TempleDeckFractureSlabSpec {
+  id: 'outer' | 'inner';
+  side: -1 | 1;
+  x0: number;
+  x1: number;
+  z0: number;
+  z1: number;
+  cx: number;
+  cz: number;
+}
+
+/** 28m+ 方案 A：真实从院子台面外沿切出的两级嵌合碎石块（一阶段/起升瞬间严丝合缝嵌在 y=0 台面上，升起时按真实重力裂离下坠，留下真实缺口） */
+export const TEMPLE_DECK_FRACTURE_SLABS: ReadonlyArray<TempleDeckFractureSlabSpec> = [
+  // 西侧外沿块（严格对齐西翼外沿 x=-12.6 与主台西沿 x=-10.5）与内角块（严丝合缝嵌在主台西南角缺口 x=-10.5..-7.5, z=2.8..4.6）
+  { id: 'outer', side: -1, x0: -12.6, x1: -10.5, z0: 1.5, z1: 4.4, cx: -11.55, cz: 2.95 },
+  { id: 'inner', side: -1, x0: -10.5, x1:  -7.5, z0: 2.8, z1: 4.6, cx:  -9.00, cz: 3.70 },
+  // 东侧对称外沿块与内角块
+  { id: 'outer', side:  1, x0:  10.5, x1:  12.6, z0: 1.5, z1: 4.4, cx:  11.55, cz: 2.95 },
+  { id: 'inner', side:  1, x0:   7.5, x1:  10.5, z0: 2.8, z1: 4.6, cx:   9.00, cz: 3.70 },
+];
+
 export const P2_TEMPLE_CLIFF_LAYOUT: {
   dryRects: Rect[];
   solids: TempleP2SolidSpec[];
@@ -65,8 +86,10 @@ export const P2_TEMPLE_CLIFF_LAYOUT: {
   bossStand: readonly [number, number];
 } = {
   dryRects: [
-    // Main broad Crescent/T-shaped Clifftop Altar Platform (x: -10.5..+10.5, z: -10.5..+4.2)
-    { x0: -10.5, z0: -10.5, x1: 10.5, z1: 4.2 },
+    // Main broad Clifftop Altar Platform north of the fractured SW/SE corner notches (x: -10.5..+10.5, z: -10.5..+2.8)
+    { x0: -10.5, z0: -10.5, x1: 10.5, z1: 2.8 },
+    // South-center courtyard apron between the real SW/SE fractured notches (x: -7.5..+7.5, z: 2.5..+4.2)
+    { x0: -7.5, z0: 2.5, x1: 7.5, z1: 4.2 },
     // North Overhanging Cliff Promontory looking out across the Moonlit Cloud Sea
     { x0: -6.8, z0: -13.2, x1: 6.8, z1: -10.0 },
     // West & East Stepped Cliff Wing Ledges
@@ -1385,18 +1408,93 @@ function buildZone4ClifftopAltar(): THREE.Group {
   addFracturedEdge( 5.8, -13.2, 1.6, 0.9, 0.24, 14);
   addFracturedEdge( 9.8, -10.8, 1.8, 1.1, 0.36, 15);
   addFracturedEdge(-12.3, -4.6, 0.68, 1.4, 0.26, 14);
-  addFracturedEdge(-12.1,  0.6, 0.62, 1.1, 0.18, 13);
-  addFracturedEdge(-10.5,  4.4, 0.72, 0.68, 0.16, 12);
+  addFracturedEdge(-12.1,  0.6, 0.62, 0.9, 0.16, 13);
   addFracturedEdge( 12.3, -4.4, 0.68, 1.4, 0.26, 14);
-  addFracturedEdge( 12.1,  0.8, 0.62, 1.1, 0.18, 13);
-  addFracturedEdge( 10.5,  4.4, 0.72, 0.68, 0.16, 12);
-  addFracturedEdge( -6.2,  4.6, 0.88, 0.66, 0.14, 12);
-  addFracturedEdge(  6.2,  4.6, 0.88, 0.66, 0.14, 12);
+  addFracturedEdge( 12.1,  0.8, 0.62, 0.9, 0.16, 13);
+  // Real carved SW/SE notch jagged fracture lip (sits cleanly inside permanent deck rim, revealed when inner slab shears away!)
+  addFracturedEdge( -6.2,  4.4, 0.84, 0.52, 0.12, 12);
+  addFracturedEdge(  6.2,  4.4, 0.84, 0.52, 0.12, 12);
 
   const g = finishStageVox(w, 1.25, false);
   // 3) 整根粗岩柱直接焊在庭院石台下方，随石台一起升起、立于云海之上、再沿原路沉回地裂！
   g.add(buildCourtyardRockPillar(Y, Z));
   g.name = 'templeZone4ClifftopAltar';
+  return g;
+}
+
+/**
+ * 28m+ 方案 A：用与 buildZone4ClifftopAltar 100% 相同的汉代方砖网格、色板、夯土与地基条石，
+ * 构造真实嵌合在院子台面外沿的可裂碎石块（局部原点位于顶面中心，顶砖层 y=-1 严格齐平 y=0.00m）。
+ */
+export function buildRealDeckFractureSlab(spec: TempleDeckFractureSlabSpec): THREE.Group {
+  const w = new VoxWorld(C, true);
+  const B = makeBox(w);
+  const Z = P2_TEMPLE_OFFSET_Z;
+  const bossSlabs = [0x847a68, 0x7c7260, 0x8b816e];
+  const mortarMain = 0x635c50;
+  const mortarEdge = 0x585146;
+  const edgeSlab = 0x706758;
+  const ashlarD = 0x646058;
+  const earthP = 0x765a3f;
+  const earthD = 0x5c4530;
+  const wetRockRimD = 0x242c35;
+
+  const hashTile = (a: number, b: number, salt: number) => {
+    const h = Math.imul((a * 73856093) ^ (b * 19349663) ^ (salt * 83492791), 2654435761) >>> 0;
+    return (h % 1000) / 1000;
+  };
+
+  const cxCell = G(spec.cx);
+  const czCell = G(Z + spec.cz);
+  const gx0 = G(spec.x0);
+  const gx1 = G(spec.x1);
+  const gz0 = G(Z + spec.z0);
+  const gz1 = G(Z + spec.z1);
+
+  const lx0 = gx0 - cxCell;
+  const lx1 = gx1 - cxCell;
+  const lz0 = gz0 - czCell;
+  const lz1 = gz1 - czCell;
+
+  // 1) 顶层汉代方砖：严格按世界体素格 (gx, gz) 采样，与主台面 0 缝对齐！
+  for (let gz = gz0; gz <= gz1; gz++) {
+    const wz = (gz - G(Z)) * C;
+    const lz = gz - czCell;
+    for (let gx = gx0; gx <= gx1; gx++) {
+      const wx = gx * C;
+      const lx = gx - cxCell;
+      const tileX = Math.floor(gx / 9);
+      const tileZ = Math.floor(gz / 9);
+      const inX = ((gx % 9) + 9) % 9;
+      const inZ = ((gz % 9) + 9) % 9;
+      const edgeBand = Math.abs(wx) > 9.4 || wz < -9.4 || wz > 3.6;
+      const col = (inX === 8 || inZ === 8)
+        ? (edgeBand ? mortarEdge : mortarMain)
+        : (edgeBand ? edgeSlab : bossSlabs[Math.floor(hashTile(tileX, tileZ, 23) * 3)]);
+      w.set(lx, -1, lz, col);
+    }
+  }
+
+  // 2) 砖层下方真实地质断面（与主台沿完全同款：湿褐夯土 → 深夯土 → 青灰地基条石 → 撕裂深青湿岩尖底，严格内收不突出裂口）
+  B(lx0 + 1, -6, lz0 + 1, lx1 - 1, -2, lz1 - 1, earthP);
+  B(lx0 + 2, -10, lz0 + 2, lx1 - 2, -7, lz1 - 2, earthD);
+  B(lx0 + 3, -13, lz0 + 3, lx1 - 3, -11, lz1 - 3, ashlarD);
+  B(lx0 + 5, -17, lz0 + 4, lx1 - 5, -14, lz1 - 4, wetRockRimD);
+
+  // 外缘锯齿状剥落土石层次（横平竖直体素大块，不超边界）
+  for (let x = lx0 + 2; x <= lx1 - 4; x += 6) {
+    const h = 3 + Math.floor(hashTile(x + cxCell, gz1, 71) * 4);
+    B(x, -1 - h, lz0 + 1, x + 3, -2, lz0 + 2, (x & 1) ? earthD : ashlarD);
+    B(x, -1 - h, lz1 - 2, x + 3, -2, lz1 - 1, (x & 1) ? earthP : earthD);
+  }
+  for (let z = lz0 + 2; z <= lz1 - 4; z += 6) {
+    const h = 3 + Math.floor(hashTile(gx1, z + czCell, 79) * 4);
+    B(lx0 + 1, -1 - h, z, lx0 + 2, -2, z + 3, (z & 1) ? earthP : ashlarD);
+    B(lx1 - 2, -1 - h, z, lx1 - 1, -2, z + 3, (z & 1) ? earthD : earthP);
+  }
+
+  const g = finishStageVox(w, 1.25, false);
+  g.name = `templeDeckFractureSlab_${spec.side < 0 ? 'W' : 'E'}_${spec.id}`;
   return g;
 }
 

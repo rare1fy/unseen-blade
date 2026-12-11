@@ -22,13 +22,14 @@ import { LightningRibbonBatch, buildJaggedBoltSegs, type LightningSystem } from 
 import type { VolumetricCloudSystem } from '../look/volumetricClouds';
 import {
   buildContinuousTempleChaseWorld,
+  buildRealDeckFractureSlab,
   P2_TEMPLE_OFFSET_Y,
   P2_TEMPLE_OFFSET_Z,
   P2_TEMPLE_CLIFF_LAYOUT,
+  TEMPLE_DECK_FRACTURE_SLABS,
   type ContinuousTempleWorld,
 } from './templeChaseStages';
 import {
-  buildSpiralDebrisPlatform,
   buildAmbientTempleFragment,
 } from './templeV3Props';
 import { VoxWorld } from '../look/voxkit';
@@ -473,20 +474,15 @@ function buildFallingRockClod(seed: number): THREE.Group {
   return g;
 }
 
-interface SteppingChunkSpec {
+interface DeckFractureSlabState {
   mesh: THREE.Group;
-  x: number;
-  z: number;
-  y0: number;
-  releaseT: number;
-  kickT: number;
-  vy0: number;
-  g: number;
-  kickVy: number;
-  vxPost: number;
-  vzPost: number;
-  rotVel: [number, number, number];
+  id: 'outer' | 'inner';
+  side: -1 | 1;
+  cx: number;
+  cz: number;
+  crackBurstDone: boolean;
   kickBurstDone: boolean;
+  lastAttached: boolean;
   lastY: number;
   lastVy: number;
 }
@@ -508,30 +504,102 @@ interface GravityDebrisSpec {
   lastVy: number;
 }
 
-function evalSteppingChunk(sc: SteppingChunkSpec, t: number): { visible: boolean; x: number; y: number; z: number; vy: number; rx: number; ry: number; rz: number } {
-  if (t < sc.releaseT) {
-    return { visible: false, x: sc.x, y: sc.y0, z: sc.z, vy: 0, rx: 0, ry: 0, rz: 0 };
+/**
+ * 28m+ 方案 A 真实台面裂离物理：
+ *   - 3.85s 拔地瞬间（riseDist=0）四块碎石严丝合缝嵌在 y=0 院子台面外沿，零凭空生成、零浮在台面上方；
+ *   - 达到裂离时刻 tCrack 后按真实世界重力脱离上升中的主台面（yLocal = yWorld - riseDist <= 0），绝不向上反飘；
+ *   - 刘白起跳踹开后获得向下与向外冲量、顺着岩柱翻滚坠入下方废墟。
+ */
+function evalDeckFractureSlab(
+  slab: Pick<DeckFractureSlabState, 'id' | 'side' | 'cx' | 'cz'>,
+  shiftSide: -1 | 1,
+  t: number,
+): {
+  visible: boolean;
+  attached: boolean;
+  crackT: number;
+  kickT: number;
+  x: number;
+  y: number;
+  z: number;
+  vy: number;
+  rx: number;
+  ry: number;
+  rz: number;
+} {
+  const isHeroSide = slab.side === shiftSide;
+  const crackT = isHeroSide
+    ? (slab.id === 'outer' ? 4.28 : 5.05)
+    : (slab.id === 'outer' ? 4.18 : 4.62);
+  const kickT = isHeroSide
+    ? (slab.id === 'outer' ? 4.66 : 5.52)
+    : 99.0;
+
+  if (t < T_LIFTOFF) {
+    return { visible: false, attached: true, crackT, kickT, x: slab.cx, y: 0, z: slab.cz, vy: 0, rx: 0, ry: 0, rz: 0 };
   }
-  const age = t - sc.releaseT;
-  let y = sc.y0 + sc.vy0 * age - 0.5 * sc.g * age * age;
-  let vy = sc.vy0 - sc.g * age;
-  let x = sc.x;
-  let z = sc.z;
-  let rx = 0.05 * age;
-  let ry = 0.08 * age;
-  let rz = -0.06 * age;
-  if (t > sc.kickT) {
-    const ka = t - sc.kickT;
-    y += sc.kickVy * ka;
-    vy += sc.kickVy;
-    x += sc.vxPost * ka;
-    z += sc.vzPost * ka;
-    rx += sc.rotVel[0] * ka;
-    ry += sc.rotVel[1] * ka;
-    rz += sc.rotVel[2] * ka;
+  if (t < crackT) {
+    // 裂离前严丝合缝贴合在台面缺口处，临裂前 0.45s 出现轻微震松下沉预兆
+    const preStart = Math.max(T_LIFTOFF, crackT - 0.45);
+    const preU = clamp01((t - preStart) / Math.max(0.10, crackT - preStart));
+    const sag = slab.id === 'inner' ? -0.04 * smooth(preU) : -0.03 * smooth(preU);
+    const tremor = preU > 0.05 ? Math.sin(t * 58 + slab.side * 2) * 0.012 * preU : 0;
+    return {
+      visible: true,
+      attached: true,
+      crackT,
+      kickT,
+      x: slab.cx,
+      y: sag + tremor,
+      z: slab.cz,
+      vy: 0,
+      rx: 0.014 * preU,
+      ry: 0,
+      rz: -slab.side * 0.018 * preU,
+    };
   }
-  const visible = y > -44.0;
-  return { visible, x, y, z, vy, rx, ry, rz };
+
+  const age = t - crackT;
+  const riseNow = evalAltarRiseDist(t);
+  const vAltarNow = (evalAltarRiseDist(t + 0.01) - riseNow) / 0.01;
+  const riseAtCrack = evalAltarRiseDist(crackT);
+  const preSag = slab.id === 'inner' ? -0.04 : -0.03;
+  const yWorld0 = riseAtCrack + preSag;
+
+  const vWorld0 = isHeroSide
+    ? (slab.id === 'outer' ? 0.90 : 1.80)
+    : 0.20;
+  const gWorld = isHeroSide
+    ? (slab.id === 'outer' ? 4.2 : 5.2)
+    : 7.8;
+
+  let yWorld = yWorld0 + vWorld0 * age - 0.5 * gWorld * age * age;
+  let vWorld = vWorld0 - gWorld * age;
+  let x = slab.cx;
+  let z = slab.cz;
+  let rx = 0.045 * age;
+  let ry = slab.side * 0.03 * age;
+  let rz = -slab.side * (0.018 + 0.16 * age);
+
+  if (t > kickT) {
+    const ka = t - kickT;
+    const kickVy = slab.id === 'outer' ? -4.5 : -5.2;
+    const gPost = slab.id === 'outer' ? 10.8 : 11.5;
+    const vxPost = slab.side * (slab.id === 'outer' ? 1.55 : 1.35);
+    const vzPost = slab.id === 'outer' ? 0.85 : 1.20;
+    yWorld += kickVy * ka - 0.5 * gPost * ka * ka;
+    vWorld += kickVy - gPost * ka;
+    x += vxPost * ka;
+    z += vzPost * ka;
+    rx += (slab.id === 'outer' ? 0.55 : -0.50) * ka;
+    ry += slab.side * 0.38 * ka;
+    rz += -slab.side * 0.85 * ka;
+  }
+
+  const yLocal = Math.min(0, yWorld - riseNow);
+  const vyLocal = vWorld - vAltarNow;
+  const visible = yLocal > -riseNow - 3.6 && yLocal > -44.0;
+  return { visible, attached: false, crackT, kickT, x, y: yLocal, z, vy: vyLocal, rx, ry, rz };
 }
 
 export function evalAltarRiseDist(t: number): number {
@@ -576,8 +644,8 @@ export class TempleT2Runner {
 
   private chaseWorld: ContinuousTempleWorld | null = null;
   private ascentGroup = new THREE.Group();
-  // 28c: 零稳稳悬空浮台！只有崩裂下落的3块踩脚碎石 + 沿岩柱/台沿重力下坠的建筑与土石碎块（全程 vy < 0 加速下坠直至出画）
-  private steppingChunks: SteppingChunkSpec[] = [];
+  // 28m+ 方案 A: 4 块真实从院子东西外沿切出的嵌合碎石块（3.85s 起升时严丝合缝嵌在台面上，再裂离按真实重力下坠，留下永久缺口）
+  private fractureSlabs: DeckFractureSlabState[] = [];
   private gravityDebris: GravityDebrisSpec[] = [];
   private baseSceneryRoots: Array<{ obj: THREE.Object3D; baseY: number }> = [];
   private p1ArenaSolids: Solid[] = [];
@@ -828,31 +896,22 @@ export class TempleT2Runner {
       this.cloudBackdropMesh = bm;
     }
 
-    // 28k: 2 块比刘白更大的崩裂下落大石块（紧邻院子边缘崩裂处，vy < -1.6 严格重力下坠，落脚高度与起跳平滑衔接零瞬移）
-    const stepDefs: ReadonlyArray<{
-      kind: 'slab' | 'pavilion' | 'roof';
-      x: number; z: number; y0: number;
-      releaseT: number; kickT: number; vy0: number; g: number;
-      kickVy: number; vxPost: number; vzPost: number;
-      rotVel: [number, number, number]; scale: number;
-    }> = [
-      { kind: 'slab',     x: 13.0, z: 4.4, y0: 1.45, releaseT: 4.28, kickT: 4.96, vy0: -1.6, g: 6.8, kickVy: -6.4, vxPost: 1.6, vzPost: 1.2, rotVel: [ 0.65,  0.40,  0.85], scale: 1.38 },
-      { kind: 'pavilion', x:  9.8, z: 3.0, y0: 2.05, releaseT: 5.04, kickT: 5.84, vy0: -1.6, g: 6.8, kickVy: -6.8, vxPost: 1.4, vzPost: 1.0, rotVel: [-0.60,  0.48,  0.90], scale: 1.32 },
-    ];
-    for (let i = 0; i < stepDefs.length; i++) {
-      const sd = stepDefs[i];
-      const mesh = buildSpiralDebrisPlatform(sd.kind, 20 + i);
-      mesh.scale.setScalar(sd.scale);
+    // 28m+ 方案 A: 构建 4 块与主台面同体素网格、同石板花纹与夯土断面的真实台沿可裂石块（绝不凭空生成在半空！）
+    for (const spec of TEMPLE_DECK_FRACTURE_SLABS) {
+      const mesh = buildRealDeckFractureSlab(spec);
       mesh.visible = false;
       this.ascentGroup.add(mesh);
-      this.steppingChunks.push({
+      this.fractureSlabs.push({
         mesh,
-        x: sd.x, z: sd.z, y0: sd.y0,
-        releaseT: sd.releaseT, kickT: sd.kickT,
-        vy0: sd.vy0, g: sd.g, kickVy: sd.kickVy,
-        vxPost: sd.vxPost, vzPost: sd.vzPost,
-        rotVel: sd.rotVel, kickBurstDone: false,
-        lastY: sd.y0, lastVy: 0,
+        id: spec.id,
+        side: spec.side,
+        cx: spec.cx,
+        cz: spec.cz,
+        crackBurstDone: false,
+        kickBurstDone: false,
+        lastAttached: true,
+        lastY: 0,
+        lastVy: 0,
       });
     }
 
@@ -1003,10 +1062,270 @@ export class TempleT2Runner {
     return tMin <= tMax;
   }
 
+  /** 28m+: 精确 16:9 针孔投影测试，确保第①/②/④段机位在任意起手站位下都同时守住人物占比、大殿完整入画与下方火海可见。 */
+  private projectCamPoint(
+    cam: readonly [number, number, number],
+    look: readonly [number, number, number],
+    fovDeg: number,
+    px: number,
+    py: number,
+    pz: number,
+  ): { ndcX: number; ndcY: number; depth: number } {
+    let fx = look[0] - cam[0];
+    let fy = look[1] - cam[1];
+    let fz = look[2] - cam[2];
+    const fl = Math.hypot(fx, fy, fz) || 1;
+    fx /= fl; fy /= fl; fz /= fl;
+    let rx = -fz;
+    let rz = fx;
+    const rl = Math.hypot(rx, rz) || 1;
+    rx /= rl; rz /= rl;
+    const ux = -rz * fy;
+    const uy = rz * fx - rx * fz;
+    const uz = rx * fy;
+    const dx = px - cam[0];
+    const dy = py - cam[1];
+    const dz = pz - cam[2];
+    const depth = dx * fx + dy * fy + dz * fz;
+    const xCam = dx * rx + dz * rz;
+    const yCam = dx * ux + dy * uy + dz * uz;
+    const tanHalfV = Math.tan((fovDeg * Math.PI) / 360);
+    const tanHalfH = tanHalfV * (16 / 9);
+    const dSafe = Math.max(0.1, depth);
+    return {
+      ndcX: xCam / (dSafe * tanHalfH),
+      ndcY: yCam / (dSafe * tanHalfV),
+      depth,
+    };
+  }
+
   /**
-   * 28l: 按刘白与石雷的真实落点动态求解第④段院外侧俯机位：
-   *   - 画面上半部：刘白与石雷都在画框内、互不遮挡、不被汉阙/钟亭/石灯挡住，剪影清晰；
-   *   - 画面下半部：越过院子边缘看到陡峭岩柱侧面一路落入深处，以及下方持续缩小的燃烧破庙火海。
+   * 28m+: 按刘白与石雷的真实开场站位动态求解第①、②段近中景机位：
+   *   - 彻底告别旧版远拉至 z=26.8/y=18.4（人仅 ~5%）的俯视小人感；
+   *   - 拉近压低至刘白/石雷身后偏侧，看清两人的稳身/踉跄反应与动作（刘白屏高 >= 10%，目标 12–18%）；
+   *   - 同步严格校核整座大殿劈裂四点（-6.8..+6.8, y=9.7, z=-14.5）完整入画，且零石灯/汉阙/钟亭遮挡。
+   */
+  private solveBeat12Framing(
+    hsx: number, hsz: number,
+    bsx: number, bsz: number,
+    s: -1 | 1,
+  ): {
+    b1aBase: [number, number, number]; b1aLook: [number, number, number]; b1aFov: number;
+    b1bBase: [number, number, number]; b1bLook: [number, number, number]; b1bFov: number;
+    b2Base: [number, number, number]; b2Look: [number, number, number]; b2Fov: number;
+  } {
+    const props = P2_TEMPLE_CLIFF_LAYOUT.solids;
+    const countBlocked = (cx: number, cy: number, cz: number, tx: number, tz: number): number => {
+      let blocked = 0;
+      for (const ty of [0.32, 1.0, 1.65]) {
+        for (const p of props) {
+          if (this.segmentHitsProp(cx, cy, cz, tx, ty, tz, p.x, p.z, p.hx + 0.14, p.hz + 0.14, p.maxY + 0.10)) {
+            blocked++;
+            break;
+          }
+        }
+      }
+      return blocked;
+    };
+
+    const hallTargets: ReadonlyArray<readonly [number, number, number]> = [
+      [-6.8, 9.7, -14.5],
+      [ 0.0, 9.7, -14.5],
+      [ 6.8, 9.7, -14.5],
+      [ 0.0, 4.2, -14.5],
+    ];
+    const midX = (hsx + bsx) * 0.5;
+    const maxZ = Math.max(hsz, bsz);
+
+    // 1) 求解第①段（0.50s）机位：优先让人 >= 11.5% 且整座大殿完整落在画框内、零遮挡
+    let bestB1Score = -1e9;
+    let b1aBase: [number, number, number] = [s * 1.2, 7.2, Math.max(2.0, Math.min(18.0, maxZ + 11.0))];
+    let b1aLook: [number, number, number] = [0.0, 3.8, -14.5];
+    let b1aFov = 54;
+
+    const czGrid: number[] = [];
+    for (const dz of [7.2, 8.8, 10.4, 12.2, 14.2, 16.4]) {
+      czGrid.push(Math.max(0.8, Math.min(20.5, maxZ + dz)));
+    }
+    // 当双人在北端大殿脚下开转阶段（maxZ <= -11）时，补充中后景机位确保整座大殿劈裂 100% 完整入画！
+    for (const absZ of [7.5, 11.0, 15.0]) {
+      if (czGrid.every(v => Math.abs(v - absZ) > 1.2)) czGrid.push(absZ);
+    }
+    const cxGrid = [midX * 0.4, midX * 0.75, 0, s * 2.2, -s * 2.2, s * 4.5, -s * 4.5]
+      .map(v => Math.max(-9.0, Math.min(9.0, v)));
+
+    for (const fov of [52, 56]) {
+      for (const cz of czGrid) {
+        for (const cy of [4.6, 5.8, 7.2, 8.8, 10.6]) {
+          for (const cx of cxGrid) {
+            // 避免相机落入石灯/钟亭/汉阙内部
+            if (props.some(p => Math.abs(cx - p.x) < p.hx + 0.55 && Math.abs(cz - p.z) < p.hz + 0.55 && cy < p.maxY + 0.8)) {
+              continue;
+            }
+            const cam: [number, number, number] = [cx, cy, cz];
+            const dH = Math.hypot(hsx - cx, hsz - cz);
+            const dB = Math.hypot(bsx - cx, bsz - cz);
+            if (dH < 5.0 || dB < 5.0) continue;
+
+            // 先用中点估计瞄点，再微调 ly 使大殿屋顶与地面双人同时落在安全画框内
+            const lx = Math.max(-2.6, Math.min(2.6, midX * 0.35));
+            const lz = -14.5;
+            for (const ly of [2.6, 3.6, 4.6, 5.6]) {
+              const look: [number, number, number] = [lx, ly, lz];
+
+              let hallOk = true;
+              let hallTopMaxY = -9;
+              let hallSideMaxX = 0;
+              for (const [hx, hy, hz] of hallTargets) {
+                const pr = this.projectCamPoint(cam, look, fov, hx, hy, hz);
+                if (pr.depth < 2.0 || Math.abs(pr.ndcX) > 0.89 || Math.abs(pr.ndcY) > 0.89) {
+                  hallOk = false;
+                  break;
+                }
+                if (pr.ndcY > hallTopMaxY) hallTopMaxY = pr.ndcY;
+                if (Math.abs(pr.ndcX) > hallSideMaxX) hallSideMaxX = Math.abs(pr.ndcX);
+              }
+              if (!hallOk) continue;
+
+              const hFoot = this.projectCamPoint(cam, look, fov, hsx, 0.0, hsz);
+              const hHead = this.projectCamPoint(cam, look, fov, hsx, 1.82, hsz);
+              const bFoot = this.projectCamPoint(cam, look, fov, bsx, 0.0, bsz);
+              const bHead = this.projectCamPoint(cam, look, fov, bsx, 2.18, bsz);
+              if (hFoot.depth < 2.8 || bFoot.depth < 2.8) continue;
+              if (Math.abs(hFoot.ndcX) > 0.86 || Math.abs(hHead.ndcX) > 0.86 || hFoot.ndcY < -0.90 || hHead.ndcY > 0.86) continue;
+              if (Math.abs(bFoot.ndcX) > 0.86 || Math.abs(bHead.ndcX) > 0.86 || bFoot.ndcY < -0.90 || bHead.ndcY > 0.86) continue;
+
+              const heroPct = (hHead.ndcY - hFoot.ndcY) * 50;
+              const bossPct = (bHead.ndcY - bFoot.ndcY) * 50;
+              const hBlock = countBlocked(cx, cy, cz, hsx, hsz);
+              const bBlock = countBlocked(cx, cy, cz, bsx, bsz);
+
+              let score = 0;
+              score -= (hBlock * 170 + bBlock * 170);
+              // 核心目标：刘白屏高 14%–18.5%（硬门槛 >= 10%），同时上下留足呼吸感不贴边
+              if (heroPct < 11.5) score -= (11.5 - heroPct) * 65;
+              else if (heroPct <= 18.5) score += 95 + (heroPct - 11.5) * 4.5;
+              else score += 126 - (heroPct - 18.5) * 14.0;
+              if (bossPct < 10.0) score -= (10.0 - bossPct) * 28;
+              else score += Math.min(42, (bossPct - 10.0) * 4.5);
+              // 大殿屋顶稳稳留出雷光天空余量（0.48..0.76），绝不顶边
+              if (hallTopMaxY > 0.78) score -= (hallTopMaxY - 0.78) * 240;
+              else if (hallTopMaxY >= 0.44) score += 26;
+              if (hallSideMaxX > 0.78) score -= (hallSideMaxX - 0.78) * 140;
+              // 人物脚下留出舒展呼吸感（ndcY >= -0.76，绝不紧贴底边！）
+              const minFootY = Math.min(hFoot.ndcY, bFoot.ndcY);
+              if (minFootY < -0.76) score -= (-0.76 - minFootY) * 260;
+              // 略偏好贴近战局中低机位与对称构图
+              score -= Math.abs(cx - midX * 0.35) * 2.2;
+              score -= Math.abs(cy - 7.4) * 2.6;
+              score -= (fov - 52) * 1.5;
+
+              if (score > bestB1Score) {
+                bestB1Score = score;
+                b1aBase = cam;
+                b1aLook = look;
+                b1aFov = fov;
+              }
+            }
+          }
+        }
+      }
+    }
+
+    // 第①段末（2.20s）：在保持大殿完整入画的前提下朝起跳侧缓缓轻推，让镜头有呼吸推进感
+    let b1bBase: [number, number, number] = [b1aBase[0] + s * 0.75, Math.max(4.4, b1aBase[1] - 0.35), Math.max(0.8, b1aBase[2] - 0.45)];
+    let b1bLook: [number, number, number] = [b1aLook[0] + s * 0.35, b1aLook[1] - 0.2, b1aLook[2]];
+    const b1bFov = b1aFov;
+    const b1bHallOk = hallTargets.every(([hx, hy, hz]) => {
+      const pr = this.projectCamPoint(b1bBase, b1bLook, b1bFov, hx, hy, hz);
+      return pr.depth > 2.0 && Math.abs(pr.ndcX) <= 0.90 && Math.abs(pr.ndcY) <= 0.90;
+    });
+    if (!b1bHallOk) {
+      b1bBase = [b1aBase[0] + s * 0.35, b1aBase[1], b1aBase[2]];
+      b1bLook = [b1aLook[0], b1aLook[1] - 0.15, b1aLook[2]];
+    }
+
+    // 2) 求解第②段中段（3.05s）机位：跟踪奔跑中的刘白与稳立/步入中的石雷，同时清晰展示地裂跑圈与回廊塌落
+    const t2Mid = 3.05;
+    let h2x = hsx;
+    let h2z = hsz;
+    if (this.heroRunPath.totalLen > 0.35 && t2Mid >= this.heroRunStartT) {
+      const run = evalTrapezoidRun(t2Mid, this.heroRunStartT, this.heroRunEndT, this.heroRunPath.totalLen, 0.16, 0.14);
+      const sp = sampleShiftPath(this.heroRunPath, run.dist);
+      h2x = sp.x;
+      h2z = sp.z;
+    }
+    let b2x = bsx;
+    let b2z = bsz;
+    if (this.bossWalkPath.totalLen > 0.35 && t2Mid >= this.bossWalkStartT) {
+      if (t2Mid <= this.bossWalkEndT) {
+        const wr = evalTrapezoidRun(t2Mid, this.bossWalkStartT, this.bossWalkEndT, this.bossWalkPath.totalLen, 0.20, 0.20);
+        const sp = sampleShiftPath(this.bossWalkPath, wr.dist);
+        b2x = sp.x;
+        b2z = sp.z;
+      } else {
+        b2x = this.bossFinalPos.x;
+        b2z = this.bossFinalPos.z;
+      }
+    }
+
+    const mid2X = lerp(h2x, b2x, 0.35);
+    const mid2Z = lerp(h2z, b2z, 0.35);
+    const max2Z = Math.max(h2z, b2z);
+    let bestB2Score = -1e9;
+    let b2Base: [number, number, number] = [s * 7.4, 7.6, Math.max(7.0, Math.min(16.5, max2Z + 10.0))];
+    let b2Look: [number, number, number] = [mid2X, 1.35, mid2Z - 1.5];
+    const b2Fov = 50;
+
+    for (const fx of [0.25, 0.45, 0.65, 0.85]) {
+      const cx = lerp(b1bBase[0], s * 12.6, fx);
+      for (const cy of [5.4, 6.8, 8.2, 9.6]) {
+        for (const dz of [7.5, 9.5, 11.5, 13.5]) {
+          const cz = Math.max(6.2, Math.min(17.5, max2Z + dz));
+          if (props.some(p => Math.abs(cx - p.x) < p.hx + 0.55 && Math.abs(cz - p.z) < p.hz + 0.55 && cy < p.maxY + 0.8)) {
+            continue;
+          }
+          const cam: [number, number, number] = [cx, cy, cz];
+          const look: [number, number, number] = [mid2X, 1.35, Math.min(mid2Z - 1.0, 1.5)];
+          const hFoot = this.projectCamPoint(cam, look, b2Fov, h2x, 0.0, h2z);
+          const hHead = this.projectCamPoint(cam, look, b2Fov, h2x, 1.82, h2z);
+          const bFoot = this.projectCamPoint(cam, look, b2Fov, b2x, 0.0, b2z);
+          const bHead = this.projectCamPoint(cam, look, b2Fov, b2x, 2.18, b2z);
+          if (hFoot.depth < 3.5 || bFoot.depth < 3.5) continue;
+          if (Math.abs(hFoot.ndcX) > 0.84 || Math.abs(hHead.ndcX) > 0.84 || hFoot.ndcY < -0.88 || hHead.ndcY > 0.86) continue;
+          if (Math.abs(bFoot.ndcX) > 0.86 || Math.abs(bHead.ndcX) > 0.86 || bFoot.ndcY < -0.88 || bHead.ndcY > 0.86) continue;
+
+          const heroPct = (hHead.ndcY - hFoot.ndcY) * 50;
+          const bossPct = (bHead.ndcY - bFoot.ndcY) * 50;
+          const hBlock = countBlocked(cx, cy, cz, h2x, h2z);
+          const bBlock = countBlocked(cx, cy, cz, b2x, b2z);
+
+          let score = 0;
+          score -= (hBlock * 170 + bBlock * 170);
+          if (heroPct < 11.5) score -= (11.5 - heroPct) * 50;
+          else if (heroPct <= 20.0) score += 80 + (heroPct - 11.5) * 5.0;
+          else score += 122 - (heroPct - 20.0) * 6.0;
+          if (bossPct >= 9.5) score += Math.min(35, (bossPct - 9.5) * 4.0);
+          // 顺滑过渡到 3.55s 的 [s*12.8, 5.2, 14.6]
+          score -= Math.abs(fx - 0.55) * 18;
+          score -= Math.abs(cy - 7.2) * 3.0;
+
+          if (score > bestB2Score) {
+            bestB2Score = score;
+            b2Base = cam;
+            b2Look = look;
+          }
+        }
+      }
+    }
+
+    return { b1aBase, b1aLook, b1aFov, b1bBase, b1bLook, b1bFov, b2Base, b2Look, b2Fov };
+  }
+
+  /**
+   * 28l / 28m+: 按刘白与石雷的真实落点动态求解第④段院外侧俯机位：
+   *   - 较 28m 拉近镜头并收紧视角（ax=14.6..19.0, fov=50°），把刘白与石雷从 ~13% 放大到 ~18–22%，全程零遮挡稳居画框上半区；
+   *   - 同步校验下方燃烧破庙与火海（rise=22m / 45m）在画面下半区与侧方清晰可见、持续缩小至穿云，绝不因推近把破庙火海裁丢。
    */
   private solveBeat4Overlook(
     hlx: number, hlz: number,
@@ -1025,7 +1344,9 @@ export class TempleT2Runner {
       for (const ty of [0.28, 0.98, 1.66]) {
         let hit = false;
         for (const p of props) {
-          if (this.segmentHitsProp(cx, cy, cz, tx, ty, tz, p.x, p.z, p.hx + 0.14, p.hz + 0.14, p.maxY + 0.12)) {
+          // 汉阙铜顶/钟亭屋脊比地面碰撞箱略高（可达 4.6m），校核时抬高包络杜绝第④段铜顶遮挡石雷！
+          const topY = p.maxY > 3.0 ? p.maxY + 0.85 : p.maxY + 0.20;
+          if (this.segmentHitsProp(cx, cy, cz, tx, ty, tz, p.x, p.z, p.hx + 0.24, p.hz + 0.24, topY)) {
             hit = true;
             break;
           }
@@ -1035,78 +1356,32 @@ export class TempleT2Runner {
       return blocked;
     };
 
-    const fovRad = (58 * Math.PI) / 180;
-    const tanHalfV = Math.tan(fovRad * 0.5);
-    const tanHalfH = tanHalfV * (16 / 9);
-
-    let bestScore = -1e9;
-    let bestCam: [number, number, number] = [s * 21.8, 7.6, 5.2];
-
-    // 28l: 在院子同侧外沿的高侧俯机位网格搜索：
-    // 高于汉阙/钟亭顶（y≈7.4..10.6m）且位于院侧外沿（ax=20.5..23.5, cz=2.8..7.6），
-    // 确保：(1) 刘白与石雷全程无遮挡稳居画面上半部；(2) 避开南侧拐角厚岩檐，视线直落竖直岩柱与下方燃烧破庙主殿火海！
-    for (const ax of [20.2, 21.6, 23.0]) {
-      for (const cz of [2.4, 4.0, 5.6, 7.2, 8.8]) {
-        const cx = s * ax;
-        const cy = 7.8;
-        const dH = Math.hypot(hlx - cx, hlz - cz);
-        const dB = Math.hypot(bfx - cx, bfz - cz);
-        if (dH < 10.5 || dB < 12.5 || dH > 24.0 || dB > 29.5) continue;
-
-        const cB3: [number, number, number] = [lerp(s * 16.2, cx, 0.72), 5.3, lerp(11.2, cz + 1.4, 0.72)];
-        const cK1: [number, number, number] = [cx, cy - 0.3, cz + 0.5];
-        const cK2: [number, number, number] = [cx + s * 1.1, cy + 2.0, cz - 0.4];
-        const cK3: [number, number, number] = [cx - s * 2.8, cy + 3.8, cz + 3.8];
-
-        let hBlock = 0;
-        let bBlock = 0;
-        for (const pt of [cB3, cK1, cK2, cK3]) {
-          hBlock += countBlocked(pt[0], pt[1], pt[2], hlx, hlz);
-          bBlock += countBlocked(pt[0], pt[1], pt[2], bfx, bfz);
-        }
-
-        const azH = Math.atan2(hlx - cx, hlz - cz);
-        const azB = Math.atan2(bfx - cx, bfz - cz);
-        const azSep = Math.abs(wrapAngle(azB - azH));
-
-        let score = 0;
-        score -= (hBlock * 140 + bBlock * 140);
-        if (azSep < 0.12) score -= (0.12 - azSep) * 320;
-        else if (azSep <= 0.62) score += 34 - Math.abs(azSep - 0.30) * 32;
-        else score -= (azSep - 0.62) * 90;
-        score -= Math.abs(dH - 15.0) * 2.0;
-        score -= Math.abs(dB - 22.0) * 1.2;
-        score += (ax - 19.5) * 4.0;
-        score -= Math.abs(cz - 5.2) * 3.5;
-
-        if (score > bestScore) {
-          bestScore = score;
-          bestCam = [cx, cy, cz];
-        }
-      }
-    }
+    const fovMain = 51;
 
     // 给定高侧俯机位，解析计算瞄点：
-    //   - 令刘白与石雷头顶落在 ndcY ≈ +0.66..+0.72（上半区清晰可辨、顶边留足暗夜雨空呼吸感，0 遮挡）；
-    //   - 相机向下大俯角（-32° .. -44°），让画面下 60% 敞开给陡直岩柱与下方燃烧破庙 2 秒内从 ~40% 缩至 <10%！
-    const computeLook = (cam: [number, number, number], pitchExtra: number, abyssBias: number): [number, number, number] => {
+    //   - 保持足够院外偏高（ax=18.6..22.2, cy=7.8..9.4）且严格零汉阙/石灯遮挡（h4/b4），fov=51° 兼顾双人放大（~15.5–18.5%）与宽阔俯视视野；
+    //   - 明确校核 k1 (22m) 与 k2 (46m, ~7.65s) 下方燃烧破庙与火海完全不被台面遮挡且稳稳落在左下视野内持续缩小！
+    const computeLook = (cam: [number, number, number], pitchExtra: number, abyssBias: number, fovDeg = fovMain): [number, number, number] => {
       const [cx, cy, cz] = cam;
+      const thV = Math.tan((fovDeg * Math.PI) / 360);
+      const thH = thV * (16 / 9);
       const dH = Math.hypot(hlx - cx, hlz - cz);
       const dB = Math.hypot(bfx - cx, bfz - cz);
       const azH = Math.atan2(hlx - cx, hlz - cz);
       const azB = Math.atan2(bfx - cx, bfz - cz);
       const azMid = wrapAngle(azH + wrapAngle(azB - azH) * 0.5);
       const azSpread = Math.abs(wrapAngle(azB - azH)) * 0.5;
-      // 水平朝向往北侧燃烧大殿与开阔深渊偏转，同时保证两人都稳在 |ndcX| <= 0.62 内（不贴画面边）
-      const maxOffsetFromCenter = Math.max(0.06, Math.atan(0.60 * tanHalfH) - azSpread);
+      // 水平朝向往北侧燃烧大殿与开阔深渊偏转，同时保证两人都稳在 |ndcX| <= 0.70 内（不贴画面边）
+      const maxOffsetFromCenter = Math.max(0.05, Math.atan(0.70 * thH) - azSpread);
       const shiftAz = -s * Math.min(maxOffsetFromCenter, abyssBias);
       const azLook = wrapAngle(azMid + shiftAz);
 
-      const elHTop = Math.atan2(2.05 - cy, dH);
+      const elHTop = Math.atan2(2.04 - cy, dH);
       const elBTop = Math.atan2(2.22 - cy, dB);
       const maxHeadEl = Math.max(elHTop, elBTop);
-      // 头顶位于 +0.68 * tanHalfV (~20.5° above camera axis) -> pitch = maxHeadEl - 0.358 + pitchExtra
-      const targetPitch = Math.max(-0.76, Math.min(-0.34, maxHeadEl - 0.36 + pitchExtra));
+      // 头顶落在约 +0.62 * tanHalfV 处（杜绝 7.25..7.50s 石雷头顶触顶裁边，保证全段 h4/b4！），下半画面敞开给岩柱与燃烧破庙火海！
+      const headOffsetRad = Math.atan(0.62 * thV);
+      const targetPitch = Math.max(-0.80, Math.min(-0.30, maxHeadEl - headOffsetRad + pitchExtra));
 
       const distLook = 26.0;
       const cosP = Math.cos(targetPitch);
@@ -1117,21 +1392,123 @@ export class TempleT2Runner {
       ];
     };
 
+    const deckBlocksSight = (cam: readonly [number, number, number], tx: number, ty: number, tz: number): boolean => {
+      // 近似主台面厚石板包络（含侧翼）：若相机到下方破庙火海的射线穿过主台面，则台面会挡死火海
+      return this.segmentHitsProp(cam[0], cam[1], cam[2], tx, ty, tz, 0, -3.2, 11.4, 7.8, 0.25);
+    };
+
+    let bestScore = -1e9;
+    let bestCam: [number, number, number] = [s * 20.6, 8.6, 3.6];
+
+    for (const ax of [18.6, 19.8, 21.0, 22.2]) {
+      for (const cy of [7.8, 8.6, 9.4]) {
+        for (const cz of [1.6, 3.0, 4.4, 5.8]) {
+          const cx = s * ax;
+          const dH = Math.hypot(hlx - cx, hlz - cz);
+          const dB = Math.hypot(bfx - cx, bfz - cz);
+          if (dH < 10.2 || dB < 12.5 || dH > 23.5 || dB > 29.0) continue;
+
+          const cB3: [number, number, number] = [lerp(s * 15.8, cx, 0.74), Math.max(5.4, cy - 2.0), lerp(11.2, cz + 1.4, 0.74)];
+          const cK1: [number, number, number] = [cx, cy - 0.15, cz + 0.35];
+          const cK2: [number, number, number] = [cx + s * 0.85, cy + 1.65, cz - 0.35];
+          const cK3: [number, number, number] = [cx - s * 2.4, cy + 3.2, cz + 3.0];
+
+          let hBlock = 0;
+          let bBlock = 0;
+          for (const pt of [cB3, cK1, cK2, cK3]) {
+            hBlock += countBlocked(pt[0], pt[1], pt[2], hlx, hlz);
+            bBlock += countBlocked(pt[0], pt[1], pt[2], bfx, bfz);
+          }
+
+          const lk1 = computeLook(cK1, -0.01, 0.36, fovMain);
+          const lk2 = computeLook(cK2, -0.02, 0.40, fovMain);
+
+          const h1F = this.projectCamPoint(cK1, lk1, fovMain, hlx, 0.0, hlz);
+          const h1H = this.projectCamPoint(cK1, lk1, fovMain, hlx, 1.82, hlz);
+          const b1F = this.projectCamPoint(cK1, lk1, fovMain, bfx, 0.0, bfz);
+          const b1H = this.projectCamPoint(cK1, lk1, fovMain, bfx, 2.18, bfz);
+          const h2H = this.projectCamPoint(cK2, lk2, fovMain, hlx, 1.82, hlz);
+          const b2H = this.projectCamPoint(cK2, lk2, fovMain, bfx, 2.18, bfz);
+          if (h1F.depth < 3.0 || b1F.depth < 3.0) continue;
+          if (Math.abs(h1H.ndcX) > 0.80 || Math.abs(b1H.ndcX) > 0.80 || h1H.ndcY > 0.78 || b1H.ndcY > 0.78) continue;
+          if (Math.abs(h2H.ndcX) > 0.80 || Math.abs(b2H.ndcX) > 0.80 || h2H.ndcY > 0.78 || b2H.ndcY > 0.78) continue;
+
+          // 校验下方燃烧破庙四处火区在 k1 (rise=22m, ~7.1s) 与 k2 (rise=46m, ~7.65s) 既在左下画框内又不被院子主石台挡住！
+          const firePts1: ReadonlyArray<readonly [number, number, number]> = [
+            [s * 14.5, -22.0, -5.0],
+            [s * 12.0, -22.0, -10.5],
+            [s * 6.0,  -22.0, -14.2],
+            [0.0,      -22.0, -14.5],
+          ];
+          const firePts2: ReadonlyArray<readonly [number, number, number]> = [
+            [s * 14.5, -46.0, -5.0],
+            [s * 12.0, -46.0, -10.5],
+            [s * 6.0,  -46.0, -14.2],
+            [0.0,      -46.0, -14.5],
+          ];
+          let visFire1 = 0;
+          for (const [fx, fy, fz] of firePts1) {
+            const p = this.projectCamPoint(cK1, lk1, fovMain, fx, fy, fz);
+            if (p.depth > 4.0 && Math.abs(p.ndcX) <= 0.90 && p.ndcY >= -0.92 && p.ndcY <= 0.45 && !deckBlocksSight(cK1, fx, fy, fz)) {
+              visFire1++;
+            }
+          }
+          let visFire2 = 0;
+          for (const [fx, fy, fz] of firePts2) {
+            const p = this.projectCamPoint(cK2, lk2, fovMain, fx, fy, fz);
+            if (p.depth > 4.0 && Math.abs(p.ndcX) <= 0.90 && p.ndcY >= -0.92 && p.ndcY <= 0.45 && !deckBlocksSight(cK2, fx, fy, fz)) {
+              visFire2++;
+            }
+          }
+
+          const heroPct = (h1H.ndcY - h1F.ndcY) * 50;
+          const bossPct = (b1H.ndcY - b1F.ndcY) * 50;
+
+          const azH = Math.atan2(hlx - cx, hlz - cz);
+          const azB = Math.atan2(bfx - cx, bfz - cz);
+          const azSep = Math.abs(wrapAngle(azB - azH));
+
+          let score = 0;
+          // 严禁汉阙/钟亭/石灯遮挡刘白或石雷（h4/b4 铁律）
+          score -= (hBlock * 650 + bBlock * 650);
+          // 强烈要求下方燃烧破庙与火海持续清晰可见至 7.75s+（不被台面挡死！）
+          score += visFire1 * 80 + visFire2 * 95;
+          if (visFire1 < 3) score -= 280;
+          if (visFire2 < 3) score -= 340;
+          // 在火海清晰缩小 + 双人零遮挡前提下，尽可能把刘白与石雷拉近放大（目标 15–19%）
+          if (heroPct < 14.5) score -= (14.5 - heroPct) * 32;
+          else if (heroPct <= 19.5) score += 72 + (heroPct - 14.5) * 8.0;
+          else score += 112 - (heroPct - 19.5) * 6.0;
+          if (bossPct >= 12.0) score += Math.min(36, (bossPct - 12.0) * 4.5);
+          if (azSep < 0.14) score -= (0.14 - azSep) * 320;
+          else if (azSep <= 0.68) score += 28 - Math.abs(azSep - 0.34) * 24;
+          else score -= (azSep - 0.68) * 110;
+          score -= Math.abs(cz - 3.6) * 2.5;
+          score -= Math.abs(cy - 8.6) * 2.0;
+
+          if (score > bestScore) {
+            bestScore = score;
+            bestCam = [cx, cy, cz];
+          }
+        }
+      }
+    }
+
     const [bx, by, bz] = bestCam;
-    const b3EndBase: [number, number, number] = [lerp(s * 16.2, bx, 0.72), 5.3, lerp(11.2, bz + 1.4, 0.72)];
-    const k1Base: [number, number, number] = [bx, by - 0.3, bz + 0.5];
-    const k2Base: [number, number, number] = [bx + s * 1.1, by + 2.0, bz - 0.4];
-    const k3Base: [number, number, number] = [bx - s * 2.8, by + 3.8, bz + 3.8];
+    const b3EndBase: [number, number, number] = [lerp(s * 15.8, bx, 0.74), Math.max(5.4, by - 2.0), lerp(11.2, bz + 1.4, 0.74)];
+    const k1Base: [number, number, number] = [bx, by - 0.15, bz + 0.35];
+    const k2Base: [number, number, number] = [bx + s * 0.85, by + 1.65, bz - 0.35];
+    const k3Base: [number, number, number] = [bx - s * 2.4, by + 3.2, bz + 3.0];
 
     return {
       b3EndBase,
-      b3EndLook: computeLook(b3EndBase, 0.04, 0.22),
+      b3EndLook: computeLook(b3EndBase, 0.03, 0.24, 52),
       k1Base,
-      k1Look: computeLook(k1Base, -0.02, 0.30),
+      k1Look: computeLook(k1Base, -0.01, 0.36, fovMain),
       k2Base,
-      k2Look: computeLook(k2Base, -0.05, 0.34),
+      k2Look: computeLook(k2Base, -0.02, 0.40, fovMain),
       k3Base,
-      k3Look: computeLook(k3Base, 0.02, 0.20),
+      k3Look: computeLook(k3Base, 0.02, 0.22, 48),
     };
   }
 
@@ -1143,6 +1520,7 @@ export class TempleT2Runner {
     const hlz = this.heroLandPos.z;
     const bfx = this.bossFinalPos.x;
     const bfz = this.bossFinalPos.z;
+    const b12 = this.solveBeat12Framing(this.heroStartPos.x, this.heroStartPos.z, this.bossStartPos.x, this.bossStartPos.z, s);
     const b4 = this.solveBeat4Overlook(hlx, hlz, bfx, bfz, s);
     return [
       // 0.00s: 从当前一阶段俯视战斗镜头无痕起步（零硬切！）
@@ -1153,123 +1531,121 @@ export class TempleT2Runner {
         fov: 'start',
         lens: { aperture: 0, halation: 0.14, anamorphic: 0.04, grain: 0.04, vignette: 0.10, letterbox: 0.02 },
       },
-      // ① 雷劈殿 (0.0 – 2.2s): 迅速平滑升高拉远成斜俯大全景，整座大殿（两半屋顶、屋脊、三道雷落点）完整落在上三分之一，院内刘白与石雷清晰可见！
+      // ① 雷劈殿 (0.0 – 2.2s): 拉近压低动态求解的近中景机位，看清刘白与石雷的反应（>=10%），同时整座大殿劈裂完整入画！
       {
         t: 0.50,
-        base: [s * 1.0, 18.4, 26.8],
-        look: [0.0, 3.8, -7.8],
-        fov: 52,
+        base: b12.b1aBase,
+        look: b12.b1aLook,
+        fov: b12.b1aFov,
         lens: { aperture: 0, halation: 0.20, anamorphic: 0.07, grain: 0.05, vignette: 0.12, letterbox: 0.06 },
       },
       {
         t: T_BEAT1_END,
-        base: [s * 2.0, 18.8, 26.6],
-        look: [0.0, 3.0, -6.4],
-        fov: 52,
+        base: b12.b1bBase,
+        look: b12.b1bLook,
+        fov: b12.b1bFov,
         lens: { aperture: 0, halation: 0.18, anamorphic: 0.06, grain: 0.05, vignette: 0.12, letterbox: 0.06 },
       },
-      // ② 地裂 (2.2 – 4.2s): 大全景缓缓推近并从 3.05s 起平滑沉降至院外废墟地面（1.15s 长缓弧，对准刘白奔赴的边缘！）
+      // ② 地裂 (2.2 – 4.2s): 紧跟刘白与石雷的近中景缓推，清晰拍到两人踉跄奔跑、地裂跑圈与回廊碎块塌落，再平滑沉降至院外废墟地面！
       {
         t: 3.05,
-        base: [s * 6.8, 14.0, 21.8],
-        look: [s * 2.4, 0.8, -1.8],
-        fov: 50,
+        base: b12.b2Base,
+        look: b12.b2Look,
+        fov: b12.b2Fov,
         lens: { aperture: 0, halation: 0.16, anamorphic: 0.06, grain: 0.05, vignette: 0.11, letterbox: 0.06 },
       },
       {
         t: 3.55,
-        base: [s * 13.4, 5.8, 16.0],
+        base: [s * 12.8, 5.2, 14.6],
         look: [s * 8.2, 1.65, 2.6],
-        fov: 53,
+        fov: 52,
         lens: { aperture: 0, halation: 0.15, anamorphic: 0.05, grain: 0.05, vignette: 0.10, letterbox: 0.06 },
       },
       {
         t: 3.92,
-        base: [s * 14.2, 3.2, 13.2],
+        base: [s * 13.9, 3.0, 12.8],
         look: [s * 9.2, 1.90, 3.2],
-        fov: 53.5,
+        fov: 53,
         lens: { aperture: 0, halation: 0.145, anamorphic: 0.05, grain: 0.05, vignette: 0.09, letterbox: 0.055 },
       },
-      // ③ 顶起 (4.2 – 6.6s): 前半段地面低机位仰拍（废墟地面全程可见，刘白踩碎石两连跳、石雷举戟召雷均入画），
-      // 5.4s 起顺势沿岩柱外侧平滑爬升，避免院沿长时间遮死石雷并丝滑衔接到第④段院外侧俯机位！
+      // ③ 顶起 (4.2 – 6.6s): 方案 A 地面低机位仰拍——清楚拍出两块原本嵌在台面外沿的大石板真实裂离下坠、露出台沿缺口，
+      // 刘白顺势两连蹬跃回主台面，随后顺岩柱爬升衔接第④段院外高侧俯长焦机位！
       {
         t: T_BEAT2_END,
-        base: [s * 14.4, gCamY(T_BEAT2_END), 11.8],
-        look: [s * 9.2, gLookY(T_BEAT2_END, 2.1), 3.2],
-        fov: 54,
+        base: [s * 15.6, gCamY(T_BEAT2_END) + 0.55, 11.4],
+        look: [s * 10.2, gLookY(T_BEAT2_END, 1.65), 3.3],
+        fov: 53,
         lens: { aperture: 0, halation: 0.14, anamorphic: 0.05, grain: 0.05, vignette: 0.08, letterbox: 0.05 },
       },
       {
-        t: 4.60,
-        base: [s * 14.4, gCamY(4.60), 11.8],
-        look: [s * 9.6, gLookY(4.60, 2.5), 3.3],
-        fov: 54,
+        t: 4.66,
+        base: [s * 15.6, gCamY(4.66) + 0.55, 11.4],
+        look: [s * 9.8, gLookY(4.66, 2.05), 3.3],
+        fov: 53,
         lens: { aperture: 0, halation: 0.14, anamorphic: 0.05, grain: 0.05, vignette: 0.08, letterbox: 0.05 },
       },
       {
-        t: 5.00,
-        base: [s * 14.4, gCamY(5.00), 11.8],
-        look: [s * 8.6, gLookY(5.00, 3.2), 2.8],
-        fov: 54,
+        t: 5.12,
+        base: [s * 15.6, gCamY(5.12), 11.4],
+        look: [s * 8.6, gLookY(5.12, 2.9), 3.1],
+        fov: 52,
         lens: { aperture: 0, halation: 0.14, anamorphic: 0.05, grain: 0.05, vignette: 0.08, letterbox: 0.05 },
       },
       {
-        t: 5.40,
-        base: [s * 14.8, Math.max(-0.55, gCamY(5.40) + 0.9), 12.0],
-        look: [lerp(s * 8.0, bfx, 0.25), 0.15, lerp(2.8, bfz, 0.22)],
-        fov: 55,
+        t: 5.56,
+        base: [s * 15.8, Math.max(-0.45, gCamY(5.56) + 0.9), 11.6],
+        look: [lerp(s * 7.6, bfx, 0.26), 0.15, lerp(2.9, bfz, 0.24)],
+        fov: 51,
         lens: { aperture: 0, halation: 0.14, anamorphic: 0.05, grain: 0.05, vignette: 0.08, letterbox: 0.05 },
       },
       {
-        t: 5.85,
-        base: [s * 15.4, 0.35, 12.2],
-        look: [lerp(hlx, bfx, 0.38), -0.85, lerp(hlz, bfz, 0.35)],
-        fov: 55,
+        t: 6.04,
+        base: [s * 16.4, 1.05, 11.6],
+        look: [lerp(hlx, bfx, 0.38), -0.65, lerp(hlz, bfz, 0.35)],
+        fov: 50,
         lens: { aperture: 0, halation: 0.14, anamorphic: 0.05, grain: 0.05, vignette: 0.08, letterbox: 0.05 },
       },
       {
-        t: 6.25,
-        base: [lerp(s * 15.6, b4.b3EndBase[0], 0.55), 2.15, lerp(12.2, b4.b3EndBase[2], 0.55)],
-        look: [lerp(hlx, bfx, 0.42), -1.85, lerp(hlz, bfz, 0.40)],
-        fov: 56,
+        t: 6.34,
+        base: [lerp(s * 16.4, b4.b3EndBase[0], 0.56), 2.85, lerp(11.4, b4.b3EndBase[2], 0.56)],
+        look: [lerp(hlx, bfx, 0.42), -1.55, lerp(hlz, bfz, 0.40)],
+        fov: 49,
         lens: { aperture: 0, halation: 0.14, anamorphic: 0.05, grain: 0.05, vignette: 0.08, letterbox: 0.05 },
       },
       {
         t: T_BEAT3_END,
         base: b4.b3EndBase,
         look: b4.b3EndLook,
-        fov: 57,
+        fov: 52,
         lens: { aperture: 0, halation: 0.14, anamorphic: 0.05, grain: 0.05, vignette: 0.08, letterbox: 0.05 },
       },
-      // ④ 穿云 (6.6 – 9.0s): 28l 双主角 + 越升越高高侧俯机位——
-      // 上半部刘白与石雷在院内对峙、双剪影全程无遮挡清晰可读；下半部岩柱直落深渊、下方燃烧破庙 2 秒内清晰缩小，
-      // 真实体积云从镜头与地面之间擦过并在脚下合上，最后平滑落成二阶段俯视战斗机位！
+      // ④ 穿云 (6.6 – 9.0s): 28m+ 院外偏高俯视机位（fov=51° + 严禁汉阙遮挡 h4/b4，双人放大至 ~16–18.5% 且左下燃烧破庙火海持续缩小至 7.75s+！）
       {
         t: 7.05,
         base: b4.k1Base,
         look: b4.k1Look,
-        fov: 58,
+        fov: 51,
         lens: { aperture: 0, halation: 0.14, anamorphic: 0.05, grain: 0.04, vignette: 0.08, letterbox: 0.05 },
       },
       {
         t: 7.65,
         base: b4.k2Base,
         look: b4.k2Look,
-        fov: 58,
+        fov: 51,
         lens: { aperture: 0, halation: 0.13, anamorphic: 0.04, grain: 0.04, vignette: 0.07, letterbox: 0.04 },
       },
       {
         t: 8.22,
         base: b4.k3Base,
         look: b4.k3Look,
-        fov: 55,
+        fov: 48,
         lens: { aperture: 0, halation: 0.10, anamorphic: 0.03, grain: 0.03, vignette: 0.05, letterbox: 0.03 },
       },
       {
         t: 8.60,
         base: [hlx + s * 4.2, 11.4, hlz + 11.6],
         look: [lerp(hlx, bfx, 0.25), 0.3, lerp(hlz, bfz, 0.25) - 0.8],
-        fov: 46,
+        fov: 45,
         lens: { aperture: 0, halation: 0.05, anamorphic: 0.01, grain: 0.02, vignette: 0.03, letterbox: 0.01 },
       },
       {
@@ -1339,7 +1715,12 @@ export class TempleT2Runner {
       const dx0 = hp0.x - this.prevPreShiftHeroPos.x;
       const dz0 = hp0.z - this.prevPreShiftHeroPos.z;
       const d0 = Math.hypot(dx0, dz0);
-      if (d0 > 0.14) {
+      const yaw0 = this.prevPreShiftHeroYaw ?? (ha0 ? wrapAngle(ha0.root.rotation.y) : 0);
+      const fwdDot = dx0 * Math.sin(yaw0) + dz0 * Math.cos(yaw0);
+      // 若破盾切镜首帧恰好带一帧一阶段受击后退位移，锁定回上一帧位置以杜绝 t=0.02s 单帧倒退！
+      if (d0 > 0.008 && fwdDot < -0.005) {
+        this.heroStartPos.set(this.prevPreShiftHeroPos.x, 0, this.prevPreShiftHeroPos.z);
+      } else if (d0 > 0.14) {
         this.heroStartPos.set(
           this.prevPreShiftHeroPos.x + (dx0 / d0) * 0.12,
           0,
@@ -1367,11 +1748,12 @@ export class TempleT2Runner {
 
     this.shiftSide = this.heroStartPos.x > 0.25 ? 1 : -1;
     const s = this.shiftSide;
-    this.heroRimPos.set(s * 10.4, 0, 3.6);
+    // 28m+ 方案 A：刘白跑向即将从台沿裂离的第一块外沿石板正中（x = s*11.55, z = 2.95），脚下真实裂开后再两连蹬回永久主台面！
+    this.heroRimPos.set(s * 11.55, 0, 2.95);
 
-    // 计算安全的第③段落地点（直接作为二阶段站位，第④段零额外平移！）与石雷稳立位
+    // 计算安全的第③段落地点（严格落在缺口 |x|=7.5 以内的永久主台面，直接作为二阶段站位，第④段零额外平移！）
     const staticObs = getCourtyardNavObstacles();
-    const [hlx, hlz] = pushOutOfObstacles(s * 6.8, 3.4, staticObs, 0.35);
+    const [hlx, hlz] = pushOutOfObstacles(s * 6.0, 2.6, staticObs, 0.35);
     this.heroLandPos.set(hlx, 0, hlz);
 
     // 28l: 石雷若已在第③/④段双机位无遮挡对峙区且距刘白落点 >= 4.5m，则全程原地不动；否则在 Beat ② 实步走入近崖对峙位（避免藏在钟亭/北端深处被崖沿或汉阙挡住！）
@@ -1389,13 +1771,13 @@ export class TempleT2Runner {
     } else {
       // 选离当前石雷较近、避开钟亭/汉阙/石灯且位于近南崖开阔区、距刘白落点 >= 5.2m 的对峙站位
       const bossGoalRawX = Math.max(-3.6, Math.min(3.6, this.bossStartPos.x * 0.35 - s * 1.1));
-      const bossGoalRawZ = Math.max(-2.2, Math.min(2.0, this.bossStartPos.z * 0.30 + 0.6));
+      const bossGoalRawZ = Math.max(-3.4, Math.min(2.0, this.bossStartPos.z * 0.35 + 0.3));
       const bossObs = [...staticObs, { x: hlx, z: hlz, r: 5.0 }];
       const [bfx, bfz] = pushOutOfObstacles(bossGoalRawX, bossGoalRawZ, bossObs, 0.38);
       this.bossFinalPos.set(bfx, 0, bfz);
       this.bossWalkPath = planShiftPath(this.bossStartPos.x, this.bossStartPos.z, bfx, bfz, staticObs);
-      this.bossWalkStartT = 2.45;
-      const walkDur = Math.max(0.75, Math.min(1.65, this.bossWalkPath.totalLen / 3.1));
+      this.bossWalkStartT = this.bossWalkPath.totalLen > 6.0 ? 1.85 : 2.45;
+      const walkDur = Math.max(0.75, Math.min(2.55, this.bossWalkPath.totalLen / 3.4));
       this.bossWalkEndT = this.bossWalkStartT + walkDur;
     }
 
@@ -1416,9 +1798,12 @@ export class TempleT2Runner {
     this.lastBossPos.copy(this.bossStartPos);
     this.heroLandDustDone = false;
 
-    for (const sc of this.steppingChunks) {
+    for (const sc of this.fractureSlabs) {
+      sc.crackBurstDone = false;
       sc.kickBurstDone = false;
+      sc.lastAttached = true;
       sc.mesh.visible = false;
+      sc.lastY = 0;
       sc.lastVy = 0;
     }
     for (const gd of this.gravityDebris) {
@@ -1473,15 +1858,15 @@ export class TempleT2Runner {
     return 4;
   }
 
-  /** 按 shiftSide 镜像评估踩脚碎石的世界坐标与下坠速度（保证左右起跳侧均守物理）。 */
-  private evalSideChunk(sc: SteppingChunkSpec, t: number) {
-    const st = evalSteppingChunk(sc, t);
-    const s = this.shiftSide;
-    return {
-      ...st,
-      x: st.x * s,
-      rz: st.rz * s,
-    };
+  /** 取得当前起跳侧的两块真实台面可裂碎石（outer = 脚下外沿块，inner = 主台角缺口块）。 */
+  private getHeroFractureSlab(id: 'outer' | 'inner'): DeckFractureSlabState {
+    const found = this.fractureSlabs.find(sl => sl.side === this.shiftSide && sl.id === id);
+    return found ?? this.fractureSlabs[0];
+  }
+
+  /** 评估真实台面裂离石块在 t 时刻的位置、旋转与下坠速度。 */
+  private evalHeroSlab(id: 'outer' | 'inner', t: number) {
+    return evalDeckFractureSlab(this.getHeroFractureSlab(id), this.shiftSide, t);
   }
 
   /** 28c: 将同一块破庙庭院石台（带崩裂岩边与下方粗岩柱）摆在 y=0 处并隐藏外围原地表，零换景无缝衔接！ */
@@ -1511,23 +1896,32 @@ export class TempleT2Runner {
     }
   }
 
-  /** 28c/28i/28j: 步进所有崩裂踩脚碎石与岩柱/台沿碎块（全部严格受重力加速下落至废墟地面或黑裂缝深处消失，0 悬空静止！）。 */
+  /** 28m+ 方案 A: 步进 4 块真实从台面裂离的大石板与岩柱剥落土石（裂离前严丝合缝贴合台面，裂离后严格重力下坠，0 凭空刷台、0 悬空静止！）。 */
   private stepGravityChunks(t: number, allowFx: boolean, riseDist: number) {
     let stationaryCount = 0;
     const groundY = -riseDist;
     const pitCutY = Math.min(-44.0, groundY - 4.0);
-    for (const sc of this.steppingChunks) {
-      const st = this.evalSideChunk(sc, t);
+    for (const sc of this.fractureSlabs) {
+      const st = evalDeckFractureSlab(sc, this.shiftSide, t);
       const vis = st.visible && st.y > groundY - 3.6;
       sc.mesh.visible = vis;
+      sc.lastAttached = st.attached;
       sc.lastY = st.y;
       sc.lastVy = st.vy;
       if (vis) {
         sc.mesh.position.set(st.x, st.y, st.z);
         sc.mesh.rotation.set(st.rx, st.ry, st.rz);
-        if (Math.abs(st.vy) < 0.5) stationaryCount++;
+        if (!st.attached && Math.abs(st.vy) < 0.5) stationaryCount++;
       }
-      if (allowFx && !sc.kickBurstDone && t >= sc.kickT) {
+      if (allowFx && !sc.crackBurstDone && t >= st.crackT) {
+        sc.crackBurstDone = true;
+        // 裂口瞬间爆出断砖与扬尘，标明该块真的从台面裂开
+        const seamX = sc.side * (sc.id === 'outer' ? 10.5 : 7.5);
+        const seamZ = sc.id === 'outer' ? 2.4 : 3.2;
+        fxChips(V3(seamX, 0.08, seamZ), [HC.slab, HC.stoneD, 0x765a3f, 0x4c3a2b], 10, { speed: 3.8, up: 3.2, size: 0.11 });
+        fxSmoke(V3(seamX, 0.12, seamZ), 0x6f685e, 5, { r: 1.0, spd: 1.6, up: 1.2, s: 0.52, life: 0.68 });
+      }
+      if (allowFx && !sc.kickBurstDone && t >= st.kickT) {
         sc.kickBurstDone = true;
         fxChips(V3(st.x, st.y + 0.15, st.z), [HC.slab, HC.stoneD, HC.earthD], 9, { speed: 4.2, up: 1.4, size: 0.11 });
         fxSmoke(V3(st.x, st.y + 0.1, st.z), 0x6f685e, 4, { r: 0.8, spd: 1.5, up: 0.4, s: 0.42, life: 0.55 });
@@ -1737,18 +2131,15 @@ export class TempleT2Runner {
       this.lastBossPos.copy(this.bossStartPos);
     }
 
-    // 统一计算刘白在 0.00..9.00s 的物理位移（原地挡雷 → 实步跑向边缘 → 下蹲起跳踩两块下落碎石 → 落地缓冲 → 原地对峙入二阶段）
+    // 统一计算刘白在 0.00..9.00s 的物理位移（原地挡雷 → 实步跑上台沿外块 → 脚下真实裂离下坠 → 两连蹬回主台面 → 落地缓冲对峙）
     const hallYawFrom = (x: number, z: number) => Math.atan2(0 - x, -14.2 - z);
     const runStartSample = sampleShiftPath(this.heroRunPath, 0);
     const runStartYaw = Math.atan2(runStartSample.tx, runStartSample.tz);
-    const c1 = this.evalSideChunk(this.steppingChunks[0], t);
-    const c2 = this.evalSideChunk(this.steppingChunks[1], t);
-    const c1Land = this.evalSideChunk(this.steppingChunks[0], 4.48);
-    const c1Kick = this.evalSideChunk(this.steppingChunks[0], 4.96);
-    const c2Land = this.evalSideChunk(this.steppingChunks[1], 5.42);
-    const c2Kick = this.evalSideChunk(this.steppingChunks[1], 5.84);
-    const rimX = this.heroRimPos.x;
-    const rimZ = this.heroRimPos.z;
+    const c1 = this.evalHeroSlab('outer', t);
+    const c2 = this.evalHeroSlab('inner', t);
+    const c1Kick = this.evalHeroSlab('outer', 4.66);
+    const c2Land = this.evalHeroSlab('inner', 5.10);
+    const c2Kick = this.evalHeroSlab('inner', 5.52);
     const landX = this.heroLandPos.x;
     const landZ = this.heroLandPos.z;
 
@@ -1782,7 +2173,7 @@ export class TempleT2Runner {
         heroSwayRoll = t >= T_BEAT1_END ? Math.sin(t * 11) * 0.07 : 0;
       }
     } else if (t < this.heroRunEndT) {
-      // 真实步幅跑向边缘起跳点（零滑步、朝向严格对准跑动方向）
+      // 真实步幅跑上台沿外侧大石板（零滑步、朝向严格对准跑动方向）
       const run = evalTrapezoidRun(t, this.heroRunStartT, this.heroRunEndT, this.heroRunPath.totalLen, 0.16, 0.14);
       const sp = sampleShiftPath(this.heroRunPath, run.dist);
       this.lastHeroPos.set(sp.x, 0, sp.z);
@@ -1793,57 +2184,38 @@ export class TempleT2Runner {
       heroMaxTurnRate = 11.0;
       heroPoseKind = 'run';
       heroPoseU = run.u;
-    } else if (t < 4.04) {
-      // 3.90..4.04s：边缘起跳前深屈膝蓄力，双脚锁死地面，朝向第一块下落碎石
-      const cu = clamp01((t - this.heroRunEndT) / (4.04 - this.heroRunEndT));
-      this.lastHeroPos.set(rimX, 0, rimZ);
-      heroTargetYaw = Math.atan2(c1Land.x - rimX, c1Land.z - rimZ);
-      heroMaxTurnRate = 8.5;
-      heroPoseKind = 'poise';
-      heroPoseU = 0.6 + 0.4 * cu;
-      heroHipDrop = lerp(0.12, 0.26, cu);
-    } else if (t < 4.48) {
-      // 4.04..4.48s：起跳跃向第一块正在下落的大石块（抛物线弧线 + 脚先着地）
-      const lu = clamp01((t - 4.04) / 0.44);
-      const arc = 4 * 1.05 * lu * (1 - lu);
-      this.lastHeroPos.set(lerp(rimX, c1Land.x, lu), lerp(0.0, c1Land.y, lu) + arc, lerp(rimZ, c1Land.z, lu));
-      heroTargetYaw = Math.atan2(c1Land.x - rimX, c1Land.z - rimZ);
-      heroMaxTurnRate = 9.0;
-      heroPoseKind = 'leap';
-      heroPoseU = lu;
-      heroAirborne = true;
-    } else if (t < 4.96) {
-      // 4.48..4.96s：踏在正在下坠的大石块 #1 上屈膝缓冲并转身蓄力（石块 vx=vz=0, vy<-2.9 -> 零水平滑步）
-      const cu = clamp01((t - 4.48) / 0.48);
+    } else if (t < 4.66) {
+      // 3.90..4.66s：双脚稳站在外沿石板 #1 上，4.28s 脚下石板从台沿真实裂离下沉 72cm，刘白屈膝稳身转身蓄力对准内角块 #2（x/z 锁定零滑步！）
+      const cu = clamp01((t - this.heroRunEndT) / (4.66 - this.heroRunEndT));
       this.lastHeroPos.set(c1.x, c1.y, c1.z);
       heroTargetYaw = Math.atan2(c2Land.x - c1.x, c2Land.z - c1.z);
-      heroMaxTurnRate = 6.5;
+      heroMaxTurnRate = 6.8;
       heroPoseKind = 'poise';
-      heroPoseU = 0.7;
-      heroHipDrop = cu < 0.35 ? lerp(0.08, 0.26, cu / 0.35) : lerp(0.26, 0.22, (cu - 0.35) / 0.65);
-    } else if (t < 5.42) {
-      // 4.96..5.42s：第一跃（高弧度腾空跃向下落石块 #2）
-      const lu = clamp01((t - 4.96) / 0.46);
-      const arc = 4 * 1.85 * lu * (1 - lu);
+      heroPoseU = 0.55 + 0.45 * cu;
+      heroHipDrop = lerp(0.11, 0.27, smooth(cu));
+    } else if (t < 5.10) {
+      // 4.66..5.10s：第一跃——踹开下坠中的外沿石板 #1，腾空跃向嵌在主台缺口的内角块 #2！
+      const lu = clamp01((t - 4.66) / 0.44);
+      const arc = 4 * 1.25 * lu * (1 - lu);
       this.lastHeroPos.set(lerp(c1Kick.x, c2Land.x, lu), lerp(c1Kick.y, c2Land.y, lu) + arc, lerp(c1Kick.z, c2Land.z, lu));
       heroTargetYaw = Math.atan2(c2Land.x - c1Kick.x, c2Land.z - c1Kick.z);
       heroMaxTurnRate = 9.0;
       heroPoseKind = 'leap';
       heroPoseU = lu;
       heroAirborne = true;
-    } else if (t < 5.84) {
-      // 5.42..5.84s：稳踏下落石块 #2 屈膝缓冲并蓄力对准院子落点
-      const cu = clamp01((t - 5.42) / 0.42);
+    } else if (t < 5.52) {
+      // 5.10..5.52s：落脚触发内角块 #2 从缺口真实裂离下坠，屈膝缓冲并蓄力对准永久主台面（x/z 锁定零滑步！）
+      const cu = clamp01((t - 5.10) / 0.42);
       this.lastHeroPos.set(c2.x, c2.y, c2.z);
       heroTargetYaw = Math.atan2(landX - c2.x, landZ - c2.z);
-      heroMaxTurnRate = 6.5;
+      heroMaxTurnRate = 6.8;
       heroPoseKind = 'poise';
-      heroPoseU = 0.75;
-      heroHipDrop = cu < 0.35 ? lerp(0.08, 0.26, cu / 0.35) : lerp(0.26, 0.22, (cu - 0.35) / 0.65);
-    } else if (t < 6.32) {
-      // 5.84..6.32s：第二跃（高跃过崖沿落回正在上升的院子，脚先着地）
-      const lu = clamp01((t - 5.84) / 0.48);
-      const arc = 4 * 2.05 * lu * (1 - lu);
+      heroPoseU = 0.72;
+      heroHipDrop = cu < 0.35 ? lerp(0.08, 0.26, cu / 0.35) : lerp(0.26, 0.24, (cu - 0.35) / 0.65);
+    } else if (t < 6.04) {
+      // 5.52..6.04s：第二跃——踹开内角块 #2 留下真实缺口，腾空跃回正在上升的永久主台面，脚先着地！
+      const lu = clamp01((t - 5.52) / 0.52);
+      const arc = 4 * 1.55 * lu * (1 - lu);
       this.lastHeroPos.set(lerp(c2Kick.x, landX, lu), lerp(c2Kick.y, 0.0, lu) + arc, lerp(c2Kick.z, landZ, lu));
       heroTargetYaw = Math.atan2(landX - c2Kick.x, landZ - c2Kick.z);
       heroMaxTurnRate = 9.0;
@@ -1851,19 +2223,19 @@ export class TempleT2Runner {
       heroPoseU = lu;
       heroAirborne = true;
     } else {
-      // 6.32..9.00s：落在 heroLandPos 屈膝吸震起尘，随后原地对峙石雷直至无缝进入二阶段（零滑步、零平移！）
+      // 6.04..9.00s：落在 heroLandPos 屈膝吸震起尘，随后原地对峙石雷直至无缝进入二阶段（零滑步、零平移！）
       this.lastHeroPos.set(landX, 0, landZ);
       if (!this.heroLandDustDone && this.frozenShiftT == null) {
         this.heroLandDustDone = true;
         fxSmoke(V3(landX, 0.16, landZ), 0x766c5e, 5, { r: 0.65, spd: 1.8, up: 0.5, s: 0.42, life: 0.62 });
         fxChips(V3(landX, 0.12, landZ), [HC.slab, HC.stoneD, 0x4c3a2b], 6, { speed: 3.2, up: 1.5, size: 0.08 });
       }
-      const landAge = t - 6.32;
+      const landAge = t - 6.04;
       heroTargetYaw = Math.atan2(this.lastBossPos.x - landX, this.lastBossPos.z - landZ);
       heroMaxTurnRate = 4.5;
       heroPoseKind = 'poise';
       heroPoseU = smooth(landAge / 0.85);
-      // 6.32..6.72s 真实深屈膝缓冲，随后回升至待战立姿
+      // 5.92..6.38s 真实深屈膝缓冲，随后回升至待战立姿
       heroHipDrop = landAge < 0.14
         ? lerp(0.10, 0.27, landAge / 0.14)
         : landAge < 0.48
@@ -2131,9 +2503,9 @@ export class TempleT2Runner {
     } else if (t < T_BEAT3_END) {
       // ── ③ 顶起 (4.2 – 6.6s)：地面低机位仰拍——头 0.8s 沉重拔土震动喷土，随后加速顶起；分层湿岩柱与夯土层清晰拱出，泥石断砖顺柱身落回地面/裂缝，刘白两跳剪影回院！ ──
       const u3 = clamp01((t - T_BEAT2_END) / (T_BEAT3_END - T_BEAT2_END));
-      const f1 = flashPulse(4.45, 0.34);
-      const f2 = flashPulse(5.38, 0.34);
-      const f3 = flashPulse(6.26, 0.34);
+      const f1 = flashPulse(4.66, 0.34);
+      const f2 = flashPulse(5.52, 0.34);
+      const f3 = flashPulse(6.08, 0.34);
       const boltAmp = Math.max(f1, f2, f3);
       const atmos = this.evalShiftAtmos(t, riseDist, 0);
 
@@ -2167,17 +2539,17 @@ export class TempleT2Runner {
         this.shiftCelApplied = false;
       }
 
-      if (!this.firedJumpFlash1 && t >= 4.45) {
+      if (!this.firedJumpFlash1 && t >= 4.66) {
         this.firedJumpFlash1 = true;
         this.volClouds.flashAt(s * 5.0, 22.0, -24.0, 0.45, 36.0, 0.36);
         cue('spThunderFar', 0.72, 0);
       }
-      if (!this.firedJumpFlash2 && t >= 5.38) {
+      if (!this.firedJumpFlash2 && t >= 5.52) {
         this.firedJumpFlash2 = true;
         this.volClouds.flashAt(s * 2.0, 20.0, -24.0, 0.48, 36.0, 0.36);
         cue('spThunderMid', 0.78, 1);
       }
-      if (!this.firedJumpFlash3 && t >= 6.26) {
+      if (!this.firedJumpFlash3 && t >= 6.08) {
         this.firedJumpFlash3 = true;
         this.volClouds.flashAt(-s * 2.5, 18.0, -24.0, 0.45, 36.0, 0.36);
         cue('spThunderFar', 0.68, 2);
@@ -2823,7 +3195,7 @@ export class TempleT2Runner {
       heroBossTorsoDist = +hc.distanceTo(bc).toFixed(3);
     }
     const activeFalling = [
-      ...this.steppingChunks.filter(c => c.mesh.visible).map(c => ({ y: +c.lastY.toFixed(2), vy: +c.lastVy.toFixed(2) })),
+      ...this.fractureSlabs.filter(c => c.mesh.visible && !c.lastAttached).map(c => ({ y: +c.lastY.toFixed(2), vy: +c.lastVy.toFixed(2) })),
       ...this.gravityDebris.filter(c => c.mesh.visible).map(c => ({ y: +c.lastY.toFixed(2), vy: +c.lastVy.toFixed(2) })),
     ];
     const stationaryFloatingNow = activeFalling.filter(c => Math.abs(c.vy) < 0.5).length;
@@ -2922,7 +3294,7 @@ export class TempleT2Runner {
         else m?.dispose();
       }
     });
-    this.steppingChunks = [];
+    this.fractureSlabs = [];
     this.gravityDebris = [];
     for (const s of this.p2ArenaSolids) s.on = false;
     this.volClouds.worldOffset.set(0, 0, 0);
