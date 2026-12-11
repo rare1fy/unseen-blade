@@ -4796,6 +4796,7 @@ export class TempleSetpiece {
     this.p1Static = null;
     for (const s of this.p1ColSolids) s.on = false;
     this.p1ColSolids = [];
+    this.shiftCollapseFx.setStaticColliders(this.host.solids.list);
 
     this.prewarmDynamicPieces();
     for (const obj of [this.roofL, this.roofR, this.wingW, this.wingE, ...this.cloisterRoofs]) {
@@ -5627,6 +5628,7 @@ export class TempleSetpiece {
 
     for (const s of this.p1ColSolids) s.on = false;
     this.p1ColSolids = [];
+    this.shiftCollapseFx.setStaticColliders(this.host.solids.list);
     this.clearClingingDebris();
     this.rubbleGroup.visible = true;
     this.rubbleSettled = true;

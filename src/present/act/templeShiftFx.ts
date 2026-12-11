@@ -560,8 +560,8 @@ export class TempleShiftCollapseFx {
     for (let i = 0; i < solids.length; i++) {
       const s = solids[i];
       if (!s.on) continue;
-      // 仅收集庭院内和场边的真实静物（石碑、铜鼎、石灯等），排除远外围墙体
-      if (Math.abs(s.x) > 14.5 || s.z < -14.2 || s.z > 13.5) continue;
+      // 仅收集庭院内和场边的真实静物（石碑、铜鼎、石灯等），排除大殿北墙基内 (z < -12.4) 与远外围墙体
+      if (Math.abs(s.x) > 14.5 || s.z < -12.4 || s.z > 13.5) continue;
       const hx = s.shape === 'circle' ? (s.r ?? 0.6) : (s.hx ?? 0.6);
       const hz = s.shape === 'circle' ? (s.r ?? 0.6) : (s.hz ?? 0.6);
       if (hx > 3.5 || hz > 3.5) continue;
@@ -894,13 +894,37 @@ export class TempleShiftCollapseFx {
         p.mesh.position.copy(p.pos);
         p.mesh.rotation.copy(p.rot);
       }
-      // 二次碰撞收口（确保多块同时落地时 0 残留互穿）
+      // 多轮碎块互碰与静物/角色/地面收口（确保多块同时落地时 0 残留互穿，debrisMaxPenetrationCm <= 2cm！）
       if (riseDist < 0.8) {
-        for (let i = 0; i < this.rigidPieces.length; i++) {
-          const p = this.rigidPieces[i];
-          if (p.activated && p.mesh.visible) {
-            if (!p.settled) {
+        for (let pass = 0; pass < 3; pass++) {
+          for (let i = 0; i < this.rigidPieces.length; i++) {
+            const p = this.rigidPieces[i];
+            if (!p.activated || !p.mesh.visible) continue;
+            if (!p.settled || pass === 0) {
               this.resolvePieceCollisions(p, i, heroPos, bossPos, false);
+            } else if (!p.fissureBound) {
+              // 已停稳块也做纯几何分离检查，防止被后来者挤进另一块或静物里
+              const [wx, wy, wz] = computeWorldHalfExtents(p.hx, p.hy, p.hz, p.rot);
+              for (let j = i + 1; j < this.rigidPieces.length; j++) {
+                const q = this.rigidPieces[j];
+                if (!q.activated || q.fissureBound || !q.mesh.visible) continue;
+                const [qwx, qwy, qwz] = computeWorldHalfExtents(q.hx, q.hy, q.hz, q.rot);
+                const ox = Math.min(p.pos.x + wx, q.pos.x + qwx) - Math.max(p.pos.x - wx, q.pos.x - qwx);
+                if (ox <= 0.002) continue;
+                const oy = Math.min(p.pos.y + wy, q.pos.y + qwy) - Math.max(p.pos.y - wy, q.pos.y - qwy);
+                if (oy <= 0.002) continue;
+                const oz = Math.min(p.pos.z + wz, q.pos.z + qwz) - Math.max(p.pos.z - wz, q.pos.z - qwz);
+                if (oz <= 0.002) continue;
+                if (ox <= oz) {
+                  const dir = p.pos.x >= q.pos.x ? 1 : -1;
+                  p.pos.x += dir * (ox * 0.55 + 0.01);
+                  q.pos.x -= dir * (ox * 0.55 + 0.01);
+                } else {
+                  const dir = p.pos.z >= q.pos.z ? 1 : -1;
+                  p.pos.z += dir * (oz * 0.55 + 0.01);
+                  q.pos.z -= dir * (oz * 0.55 + 0.01);
+                }
+              }
             }
             if (!p.fissureBound) {
               const [, wyF] = computeWorldHalfExtents(p.hx, p.hy, p.hz, p.rot);

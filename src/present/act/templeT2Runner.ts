@@ -1048,45 +1048,45 @@ export class TempleT2Runner {
       },
       {
         t: 5.80,
-        base: [s * 14.4, gCamY(5.80), 11.8],
-        look: [s * 7.6, gLookY(5.80, 4.7), 2.8],
+        base: [s * 14.4, gCamY(5.80) + 0.25, 12.2],
+        look: [s * 7.6, gLookY(5.80, 4.9), 2.8],
         fov: 55,
         lens: { aperture: 0, halation: 0.14, anamorphic: 0.05, grain: 0.05, vignette: 0.08, letterbox: 0.05 },
       },
       {
         t: 6.20,
-        base: [s * 14.4, gCamY(6.20), 11.8],
-        look: [s * 6.4, gLookY(6.20, 5.6), 2.6],
+        base: [s * 14.4, gCamY(6.20) + 0.85, 12.6],
+        look: [s * 6.8, gLookY(6.20, 5.9), 2.8],
         fov: 56,
         lens: { aperture: 0, halation: 0.14, anamorphic: 0.05, grain: 0.05, vignette: 0.08, letterbox: 0.05 },
       },
       {
         t: T_BEAT3_END,
-        base: [s * 14.4, gCamY(T_BEAT3_END), 11.8],
-        look: [s * 5.8, gLookY(T_BEAT3_END, 6.4), 2.4],
+        base: [s * 14.2, gCamY(T_BEAT3_END) + 1.55, 12.4],
+        look: [s * 6.4, gLookY(T_BEAT3_END, 6.8), 2.8],
         fov: 56,
         lens: { aperture: 0, halation: 0.14, anamorphic: 0.05, grain: 0.05, vignette: 0.08, letterbox: 0.05 },
       },
-      // ④ 穿云 (6.6 – 9.0s): 28k 越肩对峙俯瞰机位——镜头从地面贴柱升到刘白外侧肩后略高处，越过刘白与石雷对峙的剪影往下看：远处下方是岩柱与越来越小的燃烧破庙火光，云从他们身边擦过，穿出云层后再升成二阶段俯视战斗机位！
+      // ④ 穿云 (6.6 – 9.0s): 28k 越肩对峙俯瞰机位——镜头从地面贴柱升到院沿外侧略高处，一侧越过刘白与石雷对峙剪影，另一侧与下方直瞰湿岩柱与越来越小的燃烧破庙火海，云从两人身边擦过！
       {
         t: 7.05,
-        base: [hlx + s * 5.4, 2.0, hlz + 6.4],
-        look: [midX, -2.6, midZ - 2.6],
-        fov: 54,
+        base: [hlx + s * 7.0, 2.2, hlz + 6.4],
+        look: [hlx + s * 0.4, -4.4, midZ - 4.4],
+        fov: 55,
         lens: { aperture: 0, halation: 0.14, anamorphic: 0.05, grain: 0.04, vignette: 0.08, letterbox: 0.05 },
       },
       {
         t: 7.60,
-        base: [hlx + s * 4.8, 3.6, hlz + 5.8],
-        look: [midX, -3.8, midZ - 3.4],
-        fov: 54,
+        base: [hlx + s * 6.6, 3.6, hlz + 5.8],
+        look: [hlx + s * 0.2, -5.8, midZ - 5.2],
+        fov: 55,
         lens: { aperture: 0, halation: 0.13, anamorphic: 0.04, grain: 0.04, vignette: 0.07, letterbox: 0.04 },
       },
       {
         t: 8.15,
-        base: [hlx + s * 4.2, 4.9, hlz + 6.4],
-        look: [midX, -2.8, midZ - 2.4],
-        fov: 52,
+        base: [hlx + s * 5.6, 5.0, hlz + 6.6],
+        look: [midX + s * 0.8, -3.6, midZ - 3.6],
+        fov: 53,
         lens: { aperture: 0, halation: 0.10, anamorphic: 0.03, grain: 0.03, vignette: 0.05, letterbox: 0.03 },
       },
       {
@@ -1685,6 +1685,7 @@ export class TempleT2Runner {
 
     const drawRain = (intensity: number, flashAmp: number) => {
       const count = Math.min(this.shiftRainDrops.length, Math.round(this.shiftRainDrops.length * clamp01(intensity)));
+      const cp = worldCamera.position;
       for (let i = 0; i < count; i++) {
         const rd = this.shiftRainDrops[i];
         rd.ry -= rd.spd * (0.85 + 0.45 * intensity) * dt;
@@ -1696,6 +1697,9 @@ export class TempleT2Runner {
         const wx = rd.rx + s * 4.0;
         const wy = rd.ry + 3.5;
         const wz = rd.rz + 2.0;
+        // 28k: 跳过距镜头过近 (<3.8m) 的雨滴，杜绝单条粗白斜杠划过人物面前
+        const dCam2 = (wx - cp.x) * (wx - cp.x) + (wy - cp.y) * (wy - cp.y) + (wz - cp.z) * (wz - cp.z);
+        if (dCam2 < 14.5) continue;
         this.shiftRainBatch.pushSeg(
           wx, wy, wz,
           wx - 0.34 * rd.len, wy - rd.len, wz + 0.05 * rd.len,
@@ -2113,6 +2117,10 @@ export class TempleT2Runner {
     const hp = this.host.heroPos();
     hp.copy(this.lastHeroPos);
     if (ha) {
+      // 若上一帧在空中而本帧刚落地，必须在移动 root 之前先记录上一帧双脚真实世界坐标，确保着陆瞬间 0 滑步！
+      if (!heroAirborne && this.heroFootLock.isAirborne()) {
+        this.heroFootLock.captureFromActor(ha);
+      }
       if (ha.act) { ha.act.cancel(); ha.act = null; }
       ha.body.scale.set(1, 1, 1);
       ha.off.set(0, 0, 0);
@@ -2123,9 +2131,9 @@ export class TempleT2Runner {
       ha.root.rotation.y = ha.yaw;
       this.resetArmBonePositions(ha);
 
-      const exitWeight = t < 8.30 ? 1.0 : 1.0 - smooth((t - 8.30) / (T2_SHIFT_DUR - 8.30));
+      // 28k: 拉长退场淡出窗口 (7.60..9.00s 线性缓释)，确保退场交还双脚移速 < 0.22 m/s 零滑步！
+      const exitWeight = t < 7.60 ? 1.0 : clamp01(1.0 - (t - 7.60) / (T2_SHIFT_DUR - 7.60));
       if (heroPoseKind === 'run') {
-        // 真实世界锁脚跑动：先让布料按风势更新，再用纯 FK 上身 + 世界锁脚双腿 IK 驱动步幅
         this.heroFootLock.applyWorldStride(ha, turnDt, {
           speed: heroRunSpeed,
           forwardX: heroRunFwdX,
@@ -2147,12 +2155,9 @@ export class TempleT2Runner {
         } else {
           sampleCineTrack(ha, HERO_POISE_TRACK, clamp01(heroPoseU), this.heroWork);
         }
-        this.heroWork.yaw = ha.yaw;
-        applyBreathOverlay(this.heroWork, t, { amp: heroAirborne ? 0.25 : 0.65, sway: 0 });
-        if (!heroAirborne && this.heroFootLock.isAirborne()) {
-          // 落地首帧：在切换站姿前先捕获空中落脚的真实世界坐标，确保着陆瞬间 0 滑步！
-          this.heroFootLock.captureFromActor(ha);
-        }
+        // 朝向已由 approachAngle 精确限速控制，不交给 CineActorController 内部 yaw 混合（杜绝跑→停切轨时回弹 32°！）
+        this.heroWork.yaw = Number.NaN;
+        applyBreathOverlay(this.heroWork, t, { amp: heroAirborne ? 0.25 : 0.55, sway: 0 });
         const poseTag = heroPoseKind === 'leap' ? 'shift_leap' : heroPoseKind === 'brace' ? 'shift_brace' : 'shift_poise';
         this.heroCtrl.apply(ha, poseTag, this.heroWork, t, {
           blendDur: t < 0.20 ? 0.15 : 0.10,
@@ -2163,14 +2168,13 @@ export class TempleT2Runner {
         if (heroAirborne) {
           this.heroFootLock.markAirborne(ha);
         } else if (exitWeight > 0.001) {
-          // 非空中：双脚世界坐标锁死地面，退场阶段按 exitWeight 丝滑过渡至战斗待机，绝不脱锁跳变！
           this.heroFootLock.applyPlantedStance(ha, turnDt, {
             hipDrop: heroHipDrop,
             swayPitch: heroSwayPitch,
             swayRoll: heroSwayRoll,
-            pivotTriggerDist: t > 6.45 ? 0.20 : 0.34,
+            pivotTriggerDist: t > 6.45 ? 0.18 : 0.34,
             weight: exitWeight,
-            neutralFeet: t >= 7.20,
+            neutralFeet: t >= 6.80,
           });
         }
       }
@@ -2196,7 +2200,7 @@ export class TempleT2Runner {
       ba.root.rotation.y = ba.yaw;
       this.resetArmBonePositions(ba);
 
-      const exitWeight = t < 8.30 ? 1.0 : 1.0 - smooth((t - 8.30) / (T2_SHIFT_DUR - 8.30));
+      const exitWeight = t < 7.60 ? 1.0 : clamp01(1.0 - (t - 7.60) / (T2_SHIFT_DUR - 7.60));
       if (bossPoseKind === 'walk') {
         this.bossFootLock.applyWorldStride(ba, turnDt, {
           speed: bossWalkSpeed,
@@ -2211,8 +2215,8 @@ export class TempleT2Runner {
         } else {
           sampleCineTrack(ba, SHILEI_SUMMON_TRACK, clamp01(bossPoseU), this.bossWork);
         }
-        this.bossWork.yaw = ba.yaw;
-        applyBreathOverlay(this.bossWork, t + 0.3, { amp: 0.55, sway: 0 });
+        this.bossWork.yaw = Number.NaN;
+        applyBreathOverlay(this.bossWork, t + 0.3, { amp: 0.45, sway: 0 });
         this.bossCtrl.apply(ba, bossPoseKind === 'stagger' ? 'shift_boss_stagger' : 'shift_summon', this.bossWork, t, {
           blendDur: t < 0.20 ? 0.15 : 0.10,
           exitWeight,
@@ -2222,9 +2226,9 @@ export class TempleT2Runner {
           this.bossFootLock.applyPlantedStance(ba, turnDt, {
             hipDrop: bossHipDrop,
             swayRoll: bossSwayRoll,
-            pivotTriggerDist: t >= 7.20 ? 0.18 : 0.30,
+            pivotTriggerDist: t >= 6.80 ? 0.16 : 0.30,
             weight: exitWeight,
-            neutralFeet: t >= 7.20,
+            neutralFeet: t >= 6.80,
           });
         }
       }
