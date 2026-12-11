@@ -774,6 +774,7 @@ export class ActShow {
   private setpieceSkipPtrId: number | null = null;
   private setpieceSkipKey = false;
   private padSetpieceSkip = false;
+  private templeShiftAnySkip = false;
   private demoFireRig: { front: AdvancingFireFront; sparks: BuoyantSparks; smoke: SmokePlumeField; acc: number } | null = null;
   private baimenSetpiece: BaimenSetpiece | null = null;
   private baimenQteMode: SetpieceQteMode = null;
@@ -7360,6 +7361,7 @@ export class ActShow {
     this.setpieceSkipPtrId = null;
     this.setpieceSkipKey = false;
     this.padSetpieceSkip = false;
+    this.templeShiftAnySkip = false;
     this.hud.setSetpieceQte(null);
     if (this.demoFireRig) { this.demoFireRig.front.dispose(); this.demoFireRig.sparks.dispose(); this.demoFireRig.smoke.dispose(); this.demoFireRig = null; }
     this.baimenSetpiece?.dispose(); this.baimenSetpiece = null;
@@ -7800,6 +7802,10 @@ export class ActShow {
         onShiftStart: () => {
           this.duel.abort();
           this.iaiHeld = false;
+          this.templeShiftAnySkip = false;
+          this.setpieceSkipKey = false;
+          this.setpieceSkipPtrId = null;
+          this.padSetpieceSkip = false;
           FX.hitstop = 0;
           FX.slowmo = 0;
           this.inp.latch(false);
@@ -15848,6 +15854,7 @@ export class ActShow {
     this.setpieceSkipPtrId = null;
     this.setpieceSkipKey = false;
     this.padSetpieceSkip = false;
+    this.templeShiftAnySkip = false;
     this.inp.latch(false);
 
     if (outcome === 'b') {
@@ -17266,7 +17273,22 @@ export class ActShow {
       move: { x: this.inp.move.x, y: this.inp.move.y },
       skipHeld: this.setpieceSkipKey || this.setpieceSkipPtrId !== null || this.padSetpieceSkip,
     } : undefined;
-    const templeQteSnap = this.templeSetpiece?.shiftActive ? qteSnap : undefined;
+    const templeAnyPressed = !!this.templeSetpiece?.shiftActive && (
+      this.templeShiftAnySkip ||
+      (!this.botOn && (
+        this.inp.b.attack.pressed ||
+        this.inp.b.dash.pressed ||
+        this.inp.b.jump.pressed ||
+        this.inp.b.special.pressed ||
+        this.inp.b.ult.pressed ||
+        this.inp.interact.pressed
+      ))
+    );
+    this.templeShiftAnySkip = false;
+    const templeQteSnap = this.templeSetpiece?.shiftActive ? {
+      ...qteSnap!,
+      skipHeld: !!(qteSnap?.skipHeld || templeAnyPressed),
+    } : undefined;
     const mintQteSnap = this.mintSetpiece?.shiftActive ? qteSnap : undefined;
     const baimenQteSnap = this.baimenSetpiece?.shiftActive ? qteSnap : undefined;
     const cxHallQteSnap = this.cxHallSetpiece?.finaleActive ? qteSnap : undefined;
@@ -19002,7 +19024,11 @@ export class ActShow {
       }
       return;
     }
-    if (!this.hud.on) { lift(); return; }
+    if (!this.hud.on) {
+      if (this.templeSetpiece?.shiftActive && type === 'down') this.templeShiftAnySkip = true;
+      lift();
+      return;
+    }
     // Direct tap/click on an NPC body or overhead interaction bubble (yields cleanly to HUD buttons & joystick drags!)
     if (type === 'down' && !this.worldTap && !this.hud.hitsControl(x, y)) {
       const hit = this.hitWorldInteract(x, y, touch);
@@ -19053,7 +19079,11 @@ export class ActShow {
     if (bladeBusy()) return;
     if (this.demo.on && !this.pause.on) return;   // (11-19: the demonstration plays to the end)
     if (this.timeline.on && e.key === 'Escape') { e.preventDefault(); this.timeline.key(true); return; }
-    if ((this.templeSetpiece?.shiftActive || this.mintSetpiece?.shiftActive || this.baimenSetpiece?.shiftActive || this.cxHallSetpiece?.finaleActive) && e.key === 'Escape') { e.preventDefault(); this.setpieceSkipKey = true; return; }
+    if (this.templeSetpiece?.shiftActive) {
+      if (!e.repeat) this.templeShiftAnySkip = true;
+      if (e.key === 'Escape') { e.preventDefault(); this.setpieceSkipKey = true; return; }
+    }
+    if ((this.mintSetpiece?.shiftActive || this.baimenSetpiece?.shiftActive || this.cxHallSetpiece?.finaleActive) && e.key === 'Escape') { e.preventDefault(); this.setpieceSkipKey = true; return; }
     if (e.key === 'Escape' && !e.repeat && this.canPause()) { e.preventDefault(); this.pauseGame(); e.stopImmediatePropagation(); return; }   // (the menu must not take the same Esc as its 返回)
     if (e.key === 'Tab' && !e.repeat && !this.dialogue.on && (this.canPause() || (this.cards.on && this.phase === 'pick' && this.room >= 0 && !this.pause.on)) && this.room >= -1) { e.preventDefault(); this.openOwnedQuick(); e.stopImmediatePropagation(); return; }
     if (this.dialogue.on) {
@@ -19125,6 +19155,9 @@ export class ActShow {
       if (n.back) { this.padSkip = true; this.dialogue.holdSkip(true); }
       else if (this.padSkip && !n.backHeld) { this.padSkip = false; this.dialogue.holdSkip(false); }
     } else this.padSkip = false;
+    if (this.templeSetpiece?.shiftActive) {
+      if (n.any) this.templeShiftAnySkip = true;
+    }
     if (this.templeSetpiece?.shiftActive || this.mintSetpiece?.shiftActive || this.baimenSetpiece?.shiftActive || this.cxHallSetpiece?.finaleActive) {
       const gp = activePad();
       // Hold Start (9) or Select/View (8) on gamepad to skip QTE setpiece (never B/1 which is Jump!)

@@ -48,7 +48,21 @@ import { shake } from '../engine/clock';
 import { cue, bindSetpieceAudioClock, syncSetpieceAudioEpoch } from '../../audio/cues';
 import { audio } from '../../audio/audio';
 import { TUNE } from './tune';
+import { profile, save as saveProfile } from './profile';
 import type { TempleHost } from './templeSetpiece';
+
+export const TEMPLE_SHIFT_SEEN_KEY = 'temple_shift';
+
+export function hasSeenTempleShift(): boolean {
+  return (profile().seen?.[TEMPLE_SHIFT_SEEN_KEY] ?? 0) > 0;
+}
+
+function markTempleShiftSeen(): void {
+  const p = profile();
+  if (!p.seen) p.seen = {};
+  p.seen[TEMPLE_SHIFT_SEEN_KEY] = (p.seen[TEMPLE_SHIFT_SEEN_KEY] ?? 0) + 1;
+  saveProfile();
+}
 
 export type TempleBranchChoice = 'left' | 'right';
 
@@ -509,6 +523,7 @@ export class TempleT2Runner {
   private lastStepWallMs = 0;
   private shiftWallElapsedSec = 0;
   private watchdogTriggered = false;
+  private canUserSkip = false;
   private lastShotId = -1;
   private shiftSide: -1 | 1 = -1;
   private shiftCutTimes: number[] = [];
@@ -922,6 +937,7 @@ export class TempleT2Runner {
     this.lastStepWallMs = now0;
     this.shiftWallElapsedSec = 0;
     this.watchdogTriggered = false;
+    this.canUserSkip = hasSeenTempleShift();
     this.frozenShiftT = null;
     this.clifftopLockedInShift = false;
     this.lastShotId = 0;
@@ -1848,7 +1864,7 @@ export class TempleT2Runner {
       this.shiftT = this.frozenShiftT;
       simDt = 0;
     } else {
-      if (qteInput?.skipHeld && this.shiftT > 0.45) {
+      if (qteInput?.skipHeld && this.canUserSkip && this.shiftT >= 0.25) {
         this.skip();
         return true;
       }
@@ -1923,6 +1939,9 @@ export class TempleT2Runner {
     this.active = false;
     this.shifted = true;
     this.frozenShiftT = null;
+    if (!skipped) {
+      markTempleShiftSeen();
+    }
     this.pendingCameraCut = skipped;
     this.host.onShiftEnd?.();
     this.host.setHeroInv(0);
@@ -2023,6 +2042,8 @@ export class TempleT2Runner {
       shiftCutTimes: this.shiftCutTimes.slice(),
       shiftBeat: this.resolveBeatIndex(this.shiftT),
       shiftSide: this.shiftSide < 0 ? 'west' : 'east',
+      canUserSkip: this.canUserSkip,
+      seenTempleShift: hasSeenTempleShift(),
       shiftWallSec: +this.shiftWallElapsedSec.toFixed(2),
       watchdogTriggered: this.watchdogTriggered,
       platformY: +evalAltarRiseDist(this.shiftT).toFixed(2),
