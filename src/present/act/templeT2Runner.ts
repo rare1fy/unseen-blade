@@ -541,22 +541,21 @@ export function evalAltarRiseDist(t: number): number {
     return 0.35 + 1.04 * u + 0.76 * u * u;
   }
   if (t < T_BEAT3_END) {
-    // 5.00..6.60s (Beat ③ 后 1.6 秒加速顶起): 稳健加速抬升 (2.15m -> 10.20m)，速度 3.20 -> 6.86 m/s，完整露出夯土/地基条石/多层湿岩柱且院底稳留画顶！
+    // 5.00..6.60s (Beat ③ 后 1.6 秒加速顶起): 稳健加速抬升 (2.15m -> 7.80m)，完整露出夯土/地基条石/多层湿岩柱且确保院沿不遮挡刘白！
     const u = (t - 5.00) / (T_BEAT3_END - 5.00);
-    return 2.15 + 5.12 * u + 2.93 * u * u;
+    return 2.15 + 3.65 * u + 2.00 * u * u;
   }
   if (t < T_CLIFF_ARRIVE) {
-    // 6.60..8.55s (Beat ④ 穿云): 先稳健拔升让下方燃烧残庙清晰缩小 1.55s+ (10.2m -> 68m @ 8.10s)，再加速穿出云层落定 110.0m！
+    // 6.60..8.55s (Beat ④ 穿云): 先稳健拔升让下方燃烧残庙清晰缩小 1.55s+ (7.8m -> 66m @ 8.10s)，再加速穿出云层落定 110.0m！
     const dur = T_CLIFF_ARRIVE - T_BEAT3_END;
     const u = (t - T_BEAT3_END) / dur;
-    // Slight ease-in power keeps 6.60..8.10s height gradual so the burning temple stays prominently readable below before cloud breakthrough
     const ue = Math.pow(u, 1.18);
     const u2 = ue * ue;
     const u3 = u2 * ue;
     const h00 = 2 * u3 - 3 * u2 + 1;
     const h10 = u3 - 2 * u2 + ue;
     const h01 = -2 * u3 + 3 * u2;
-    return h00 * 10.20 + h10 * (6.86 * dur) + h01 * 110.0;
+    return h00 * 7.80 + h10 * (5.20 * dur) + h01 * 110.0;
   }
   return 110.0;
 }
@@ -971,8 +970,14 @@ export class TempleT2Runner {
 
   private buildCineKnots(): CineShotKnot[] {
     const s = this.shiftSide;
-    const gCamY = (tk: number) => -evalAltarRiseDist(tk) + 2.15;
+    const gCamY = (tk: number) => -evalAltarRiseDist(tk) + 2.20;
     const gLookY = (tk: number, h: number) => -evalAltarRiseDist(tk) + h;
+    const hlx = this.heroLandPos.x;
+    const hlz = this.heroLandPos.z;
+    const bfx = this.bossFinalPos.x;
+    const bfz = this.bossFinalPos.z;
+    const midX = lerp(hlx, bfx, 0.48);
+    const midZ = lerp(hlz, bfz, 0.48);
     return [
       // 0.00s: 从当前一阶段俯视战斗镜头无痕起步（零硬切！）
       {
@@ -997,98 +1002,98 @@ export class TempleT2Runner {
         fov: 52,
         lens: { aperture: 0, halation: 0.18, anamorphic: 0.06, grain: 0.05, vignette: 0.12, letterbox: 0.06 },
       },
-      // ② 地裂 (2.2 – 4.2s): 大全景缓缓推近并从 3.05s 起平滑沉降至院外废墟地面（1.15s 长缓弧，杜绝亮暗突落！）
+      // ② 地裂 (2.2 – 4.2s): 大全景缓缓推近并从 3.05s 起平滑沉降至院外废墟地面（1.15s 长缓弧，对准刘白奔赴的边缘！）
       {
         t: 3.05,
-        base: [s * 6.4, 14.4, 22.8],
-        look: [s * 1.4, 0.6, -2.8],
+        base: [s * 6.8, 14.0, 21.8],
+        look: [s * 2.4, 0.8, -1.8],
         fov: 50,
         lens: { aperture: 0, halation: 0.16, anamorphic: 0.06, grain: 0.05, vignette: 0.11, letterbox: 0.06 },
       },
       {
         t: 3.68,
-        base: [s * 14.5, 7.6, 19.2],
-        look: [s * 2.2, 1.4, -2.2],
+        base: [s * 14.0, 7.2, 17.6],
+        look: [s * 7.6, 1.4, 2.2],
         fov: 53,
         lens: { aperture: 0, halation: 0.15, anamorphic: 0.05, grain: 0.05, vignette: 0.10, letterbox: 0.06 },
       },
-      // ③ 顶起 (4.2 – 6.6s): 镜头稳停在院外废墟地面上（高 2.15m，距院边 ~10.7m，严格位于西/东/南外院残墙内侧零遮挡！），仰拍院子从地里被岩柱顶起；下三分之一全程保留废墟地面、倒塌回廊、木火与翻土！
+      // ③ 顶起 (4.2 – 6.6s): 28k 以人为主的地面低机位仰拍——稳停在院外废墟地面（高 2.2m，距院边 ~10m），紧盯刘白在边缘剪影跃起、踩两块下落碎块跳回院子；岩柱拱出、泥土下坠与燃烧地面均在她下方！
       {
         t: T_BEAT2_END,
-        base: [s * 15.2, gCamY(T_BEAT2_END), 13.8],
-        look: [s * 2.0, gLookY(T_BEAT2_END, 2.8), -2.2],
-        fov: 58,
+        base: [s * 14.4, gCamY(T_BEAT2_END), 11.8],
+        look: [s * 9.8, gLookY(T_BEAT2_END, 2.1), 3.6],
+        fov: 54,
         lens: { aperture: 0, halation: 0.14, anamorphic: 0.05, grain: 0.05, vignette: 0.08, letterbox: 0.05 },
       },
       {
         t: 4.60,
-        base: [s * 15.2, gCamY(4.60), 13.8],
-        look: [s * 2.0, gLookY(4.60, 3.4), -2.2],
-        fov: 58,
+        base: [s * 14.4, gCamY(4.60), 11.8],
+        look: [s * 10.6, gLookY(4.60, 2.5), 3.8],
+        fov: 54,
         lens: { aperture: 0, halation: 0.14, anamorphic: 0.05, grain: 0.05, vignette: 0.08, letterbox: 0.05 },
       },
       {
         t: 5.00,
-        base: [s * 15.2, gCamY(5.00), 13.8],
-        look: [s * 2.0, gLookY(5.00, 4.1), -2.2],
-        fov: 58,
+        base: [s * 14.4, gCamY(5.00), 11.8],
+        look: [s * 9.8, gLookY(5.00, 3.1), 3.2],
+        fov: 54,
         lens: { aperture: 0, halation: 0.14, anamorphic: 0.05, grain: 0.05, vignette: 0.08, letterbox: 0.05 },
       },
       {
         t: 5.40,
-        base: [s * 15.2, gCamY(5.40), 13.8],
-        look: [s * 2.0, gLookY(5.40, 5.0), -2.2],
-        fov: 58,
+        base: [s * 14.4, gCamY(5.40), 11.8],
+        look: [s * 8.4, gLookY(5.40, 3.9), 2.8],
+        fov: 55,
         lens: { aperture: 0, halation: 0.14, anamorphic: 0.05, grain: 0.05, vignette: 0.08, letterbox: 0.05 },
       },
       {
         t: 5.80,
-        base: [s * 15.2, gCamY(5.80), 13.8],
-        look: [s * 2.0, gLookY(5.80, 6.0), -2.2],
-        fov: 59,
+        base: [s * 14.4, gCamY(5.80), 11.8],
+        look: [s * 7.6, gLookY(5.80, 4.7), 2.8],
+        fov: 55,
         lens: { aperture: 0, halation: 0.14, anamorphic: 0.05, grain: 0.05, vignette: 0.08, letterbox: 0.05 },
       },
       {
         t: 6.20,
-        base: [s * 15.2, gCamY(6.20), 13.8],
-        look: [s * 2.0, gLookY(6.20, 7.0), -2.2],
-        fov: 59,
+        base: [s * 14.4, gCamY(6.20), 11.8],
+        look: [s * 6.4, gLookY(6.20, 5.6), 2.6],
+        fov: 56,
         lens: { aperture: 0, halation: 0.14, anamorphic: 0.05, grain: 0.05, vignette: 0.08, letterbox: 0.05 },
       },
       {
         t: T_BEAT3_END,
-        base: [s * 15.2, gCamY(T_BEAT3_END), 13.8],
-        look: [s * 2.0, gLookY(T_BEAT3_END, 7.9), -2.2],
-        fov: 59,
+        base: [s * 14.4, gCamY(T_BEAT3_END), 11.8],
+        look: [s * 5.8, gLookY(T_BEAT3_END, 6.4), 2.4],
+        fov: 56,
         lens: { aperture: 0, halation: 0.14, anamorphic: 0.05, grain: 0.05, vignette: 0.08, letterbox: 0.05 },
       },
-      // ④ 穿云 (6.6 – 9.0s): 镜头从废墟地面升起贴岩柱外侧往上追，略微朝下看（岩柱占画右半，头 1.65s 画左下清楚看到下面燃烧破庙一簇簇火光越缩越小），随后云压过镜落到下面，越过院沿落回二阶段俯视机位！
+      // ④ 穿云 (6.6 – 9.0s): 28k 越肩对峙俯瞰机位——镜头从地面贴柱升到刘白外侧肩后略高处，越过刘白与石雷对峙的剪影往下看：远处下方是岩柱与越来越小的燃烧破庙火光，云从他们身边擦过，穿出云层后再升成二阶段俯视战斗机位！
       {
-        t: 7.10,
-        base: [s * 19.2, -3.0, 14.0],
-        look: [s * 5.8, -13.5, -7.2],
-        fov: 57,
+        t: 7.05,
+        base: [hlx + s * 5.4, 2.0, hlz + 6.4],
+        look: [midX, -2.6, midZ - 2.6],
+        fov: 54,
         lens: { aperture: 0, halation: 0.14, anamorphic: 0.05, grain: 0.04, vignette: 0.08, letterbox: 0.05 },
       },
       {
-        t: 7.65,
-        base: [s * 21.6, 2.2, 14.0],
-        look: [s * 6.8, -26.5, -12.0],
-        fov: 56,
+        t: 7.60,
+        base: [hlx + s * 4.8, 3.6, hlz + 5.8],
+        look: [midX, -3.8, midZ - 3.4],
+        fov: 54,
         lens: { aperture: 0, halation: 0.13, anamorphic: 0.04, grain: 0.04, vignette: 0.07, letterbox: 0.04 },
       },
       {
-        t: 8.18,
-        base: [s * 16.2, 5.8, 14.4],
-        look: [s * 4.5, -26.0, -11.5],
+        t: 8.15,
+        base: [hlx + s * 4.2, 4.9, hlz + 6.4],
+        look: [midX, -2.8, midZ - 2.4],
         fov: 52,
         lens: { aperture: 0, halation: 0.10, anamorphic: 0.03, grain: 0.03, vignette: 0.05, letterbox: 0.03 },
       },
       {
-        t: 8.60,
-        base: [s * 3.0, 10.6, 15.0],
-        look: [0.0, 0.2, -1.5],
-        fov: 45,
+        t: 8.58,
+        base: [hlx + s * 1.4, 9.4, hlz + 10.8],
+        look: [hlx, 0.3, hlz - 1.0],
+        fov: 46,
         lens: { aperture: 0, halation: 0.05, anamorphic: 0.01, grain: 0.02, vignette: 0.03, letterbox: 0.01 },
       },
       {
@@ -2576,15 +2581,18 @@ export class TempleT2Runner {
     ];
     const groundPts = [
       projPt(s * 12.6, groundYNow + 0.4,   5.6),
-      projPt(s * 12.4, groundYNow + 0.8,  -3.5),
-      projPt(s * 12.6, groundYNow + 0.8,  -8.1),
+      projPt(s * 15.0, groundYNow + 0.8,  -3.2),
+      projPt(s * 15.0, groundYNow + 0.8,  -8.4),
       projPt( 0.0,     groundYNow + 0.7, -14.2),
       projPt(s * 6.0,  groundYNow + 1.0, -14.0),
-      projPt(s * 18.0, groundYNow + 0.2, -16.0),
+      projPt(-s * 6.0, groundYNow + 1.0, -14.0),
+      projPt(-s * 14.0, groundYNow + 0.5, -18.0),
+      projPt( 0.0,     groundYNow - 6.0, -32.0),
+      projPt(-s * 18.0, groundYNow - 6.5, -36.0),
+      projPt(-s * 34.0, groundYNow - 6.8, -52.0),
+      projPt(-s * 50.0, groundYNow - 6.8, -68.0),
       projPt(s * 24.0, groundYNow - 6.0, -28.0),
       projPt(s * 34.0, groundYNow - 6.8, -32.0),
-      projPt(s * 46.0, groundYNow - 6.8, -46.0),
-      projPt(s * 58.0, groundYNow - 6.8, -58.0),
       projPt(s * 8.6,  groundYNow + 0.5,  13.0),
     ];
     const groundVisibleNow = this.shiftT < 8.32 && groundPts.some(p => p.inView);
