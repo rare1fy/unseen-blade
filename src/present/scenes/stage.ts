@@ -138,6 +138,10 @@ export interface Stage {
   /** the same heightmap read directly: the tallest static scenery (m, 0 = none above knee height) around (x, z) — a staged
    *  camera checks its own sightline with it (A19 大招收招镜头); same query as occHeightAt */
   occHeight?(x: number, z: number): number;
+  /** 28n: Lazy read-only query of real solid ground height (m) at (wx, wz) from built stage geometry + earthHoles; null = pit/water/cliff/void. */
+  entryGroundAt?(wx: number, wz: number): number | null;
+  /** 28n: Lazy read-only query of real built static wall/masonry top height (m) at (wx, wz) from stageTerrain meshes (excludes flora/trees/water). */
+  entryWallHeightAt?(wx: number, wz: number): number;
 }
 
 const OCC_N = 64;
@@ -215,6 +219,141 @@ function makeOccQuery(data: BakedOccGrid) {
 function buildOccQuery(meshes: THREE.Mesh[]) {
   const data = bakeOccGridData(meshes);
   return data ? makeOccQuery(data) : null;
+}
+
+interface EntrySurfaceQuery {
+  groundAt(wx: number, wz: number): number | null;
+  wallHeightAt(wx: number, wz: number): number;
+}
+
+/** 28n: Build a fast lazy 0.25m-resolution ground & wall height grid strictly from built static terrain meshes + earthHoles. */
+function buildEntrySurfaceQuery(
+  root: THREE.Group,
+  surfaces: THREE.Mesh[],
+  holes: ReadonlyArray<readonly [number, number, number, number]>,
+): EntrySurfaceQuery {
+  const STEP = 0.25;
+  const x0 = PLAY.x0 - 6.0;
+  const x1 = PLAY.x1 + 6.0;
+  const z0 = PLAY.z0 - 6.0;
+  const z1 = PLAY.z1 + 6.0;
+  const nx = Math.max(8, Math.ceil((x1 - x0) / STEP) + 1);
+  const nz = Math.max(8, Math.ceil((z1 - z0) / STEP) + 1);
+  const inv = 1 / STEP;
+  const groundTop = new Float32Array(nx * nz).fill(Number.NaN);
+  const wallTop = new Float32Array(nx * nz).fill(0);
+
+  root.updateMatrixWorld(true);
+  const groundMeshes: THREE.Mesh[] = [];
+  const terrainSet = new Set<THREE.Object3D>(surfaces);
+  root.traverse(obj => {
+    const m = obj as THREE.Mesh;
+    if (!m.isMesh || !m.geometry) return;
+    if (m.name === 'earth' || m.name === 'shadowTile' || m.name === 'flora' || m.name === 'cards') return;
+    if (m.userData?.stageFlora || m.userData?.isWater) return;
+    const mat = Array.isArray(m.material) ? m.material[0] : m.material;
+    if (!mat) return;
+    if ((mat as THREE.Material).transparent) return;
+    if ((mat as THREE.ShaderMaterial).isShaderMaterial) return;
+    const isVistaLand = (
+      /^(templeVista|mintVista|baimenVista|nr1YardVista|nr2KilnVista|cxHallVista)/i.test(m.name)
+      || /^(templeVista|mintVista|baimenVista|nr1YardVista|nr2KilnVista|cxHallVista)/i.test(m.parent?.name ?? '')
+    ) && !/(Water|Float|Glow|Fire|Torches|Peaks|Refl|Lights)/i.test(m.name);
+    if (terrainSet.has(m) || isVistaLand) {
+      groundMeshes.push(m);
+    }
+  });
+
+  const vA = new THREE.Vector3();
+  const vB = new THREE.Vector3();
+  const vC = new THREE.Vector3();
+  const e1 = new THREE.Vector3();
+  const e2 = new THREE.Vector3();
+  const nm = new THREE.Vector3();
+
+  const rasterMesh = (m: THREE.Mesh, recordWalls: boolean) => {
+    const g = m.geometry;
+    const p = g.getAttribute('position');
+    if (!p || !p.count) return;
+    const idx = g.index;
+    const triCount = idx ? Math.floor(idx.count / 3) : Math.floor(p.count / 3);
+    const mw = m.matrixWorld;
+    for (let t = 0; t < triCount; t++) {
+      const ia = idx ? idx.getX(t * 3) : t * 3;
+      const ib = idx ? idx.getX(t * 3 + 1) : t * 3 + 1;
+      const ic = idx ? idx.getX(t * 3 + 2) : t * 3 + 2;
+      vA.fromBufferAttribute(p, ia).applyMatrix4(mw);
+      vB.fromBufferAttribute(p, ib).applyMatrix4(mw);
+      vC.fromBufferAttribute(p, ic).applyMatrix4(mw);
+      const minX = Math.min(vA.x, vB.x, vC.x), maxX = Math.max(vA.x, vB.x, vC.x);
+      const minZ = Math.min(vA.z, vB.z, vC.z), maxZ = Math.max(vA.z, vB.z, vC.z);
+      if (maxX < x0 || minX > x1 || maxZ < z0 || minZ > z1) continue;
+      const minY = Math.min(vA.y, vB.y, vC.y), maxY = Math.max(vA.y, vB.y, vC.y);
+      if (maxY < -0.36 || minY > 5.4) continue;
+
+      e1.subVectors(vB, vA);
+      e2.subVectors(vC, vA);
+      nm.crossVectors(e1, e2);
+      const nLen = nm.length();
+      if (nLen < 1e-6) continue;
+      const ny = nm.y / nLen;
+
+      const gx0 = Math.max(0, Math.floor((minX - x0) * inv));
+      const gx1 = Math.min(nx - 1, Math.floor((maxX - x0) * inv));
+      const gz0 = Math.max(0, Math.floor((minZ - z0) * inv));
+      const gz1 = Math.min(nz - 1, Math.floor((maxZ - z0) * inv));
+
+      // Upward-facing horizontal ground / deck / platform surfaces
+      if (ny > 0.70 && maxY >= -0.34 && maxY <= 1.65) {
+        const ySurf = Math.abs(maxY) < 0.10 ? 0 : maxY;
+        for (let gz = gz0; gz <= gz1; gz++) {
+          const row = gz * nx;
+          for (let gx = gx0; gx <= gx1; gx++) {
+            const cur = groundTop[row + gx];
+            if (Number.isNaN(cur) || ySurf > cur) groundTop[row + gx] = ySurf;
+          }
+        }
+      }
+      // Solid masonry/timber wall surfaces (vertical sides or horizontal caps within wall height band)
+      if (recordWalls && maxY >= 0.40 && maxY <= 5.05) {
+        for (let gz = gz0; gz <= gz1; gz++) {
+          const row = gz * nx;
+          for (let gx = gx0; gx <= gx1; gx++) {
+            if (maxY > wallTop[row + gx]) wallTop[row + gx] = maxY;
+          }
+        }
+      }
+    }
+  };
+
+  for (const m of groundMeshes) {
+    rasterMesh(m, terrainSet.has(m));
+  }
+
+  const inEarthHole = (wx: number, wz: number) =>
+    holes.some(([hx0, hz0, hx1, hz1]) => wx > hx0 && wx < hx1 && wz > hz0 && wz < hz1);
+
+  const groundAt = (wx: number, wz: number): number | null => {
+    const gx = Math.floor((wx - x0) * inv);
+    const gz = Math.floor((wz - z0) * inv);
+    if (gx >= 0 && gx < nx && gz >= 0 && gz < nz) {
+      const direct = groundTop[gz * nx + gx];
+      if (!Number.isNaN(direct)) return direct;
+    }
+    if (wx > -68 && wx < 68 && wz > -68 && wz < 68 && !inEarthHole(wx, wz)) {
+      return 0;
+    }
+    return null;
+  };
+
+  const wallHeightAt = (wx: number, wz: number): number => {
+    const gx = Math.floor((wx - x0) * inv);
+    const gz = Math.floor((wz - z0) * inv);
+    if (gx < 0 || gx >= nx || gz < 0 || gz >= nz) return 0;
+    return wallTop[gz * nx + gx];
+  };
+
+  return { groundAt, wallHeightAt };
 }
 /** scene transitions (scenes/transition.ts): hold = keep the shown stage alive when the next one is built (the transition disposes
  *  it when it is done with it); built = called with every new stage right after it is built, before its first frame */
@@ -478,6 +617,13 @@ function* stageSteps(def: SceneDef, options: StageOptions, g: ReturnType<typeof 
     const q = ensureOcc();
     return q ? q.heightAt(wx, wz) : 0;
   };
+  let entrySurface: EntrySurfaceQuery | null = null;
+  const ensureEntrySurface = () => {
+    if (!entrySurface) entrySurface = buildEntrySurfaceQuery(root, surfaces, holes);
+    return entrySurface;
+  };
+  const entryGroundAt = (wx: number, wz: number) => ensureEntrySurface().groundAt(wx, wz);
+  const entryWallHeightAt = (wx: number, wz: number) => ensureEntrySurface().wallHeightAt(wx, wz);
   lighting.sync(); syncStatic();
   let used = false;
   const freeAll = () => {
@@ -530,6 +676,8 @@ function* stageSteps(def: SceneDef, options: StageOptions, g: ReturnType<typeof 
         isOccluded,
         occHeightAt,
         occHeight: occHeightAt,
+        entryGroundAt,
+        entryWallHeightAt,
         phase2(k: number) {
           (g.skyMat.uniforms.uTint.value as THREE.Color).setRGB(1 - 0.25 * k, 1 + 0.15 * k, 1 - 0.2 * k);
           const f = scene.fog as THREE.FogExp2; f.density = md.fogD * (1 + 0.4 * k); f.color.set(md.fog).lerp(new THREE.Color(0x1a3a2c), 0.5 * k);

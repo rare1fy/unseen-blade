@@ -85,6 +85,18 @@ import {
   wakeEncounterWave0 as hostWakeEnc0, encounterEntry as hostEncEntry, indoorDoorEntry as hostIndoorDoorEntry,
   encounterStep as hostEncStep, encounterDebug as hostEncDebug, type EncounterHost,
 } from './encounterHost';
+import {
+  collectRealEntryCandidates,
+  pickRealEntryPath,
+  computeVaultTiming,
+  evalVaultStep,
+  queryRealGroundY,
+  type EntryMode,
+  type PickEntryOpts,
+  type RealEntryCtx,
+  type RealEntryWay,
+  type VaultTiming,
+} from './entryPaths';
 import { EstablishShotController } from './establishShot';
 import { bootBusy } from '../scenes/bootScreen';
 import { ridgeBeaconTopPos } from '../asm/hanmo/hj_ridge_set';
@@ -730,6 +742,28 @@ export class ActShow {
   /** 4F 室内门洞进场排队与本间所有敌人的进场记录 */
   private indoorDoorQueue: IndoorDoorQueueState = createIndoorDoorQueue();
   private entryLog: Array<{ uid: number; kind: string; wave: number; entryKind: string }> = [];
+  /** 28n: 逐怪进场实测审计记录（起点、起点地面高、最高点、真实墙高、爬加翻身时长、进场方式），供 __dh.entryAudit() 读取 */
+  private entryAuditLog: Array<{
+    uid: number;
+    kind: string;
+    wave: number;
+    roomId: string;
+    locale: string;
+    mode: string;
+    entryKind: string;
+    from: [number, number, number];
+    fromGroundY: number;
+    startY: number;
+    startGroundErr: number;
+    realWallH: number;
+    wallTopY: number;
+    peakY: number;
+    peakOverWall: number;
+    climbMantleSec: number;
+    roseWithoutWall: boolean;
+    fromPitOrVoid: boolean;
+    done: boolean;
+  }> = [];
   private recordEntry(f: Foe, entryKind: string) {
     f.mem.entryKind = entryKind;
     this.entryLog.push({ uid: f.uid, kind: f.kind, wave: this.wave, entryKind });
@@ -6443,6 +6477,28 @@ export class ActShow {
       },
       /** 4F 进场记录调试：返回本间所有敌人的进场方式（post / door:back / door:left / vault / boss / diver） */
       entries: () => this.entryLog.slice(),
+      /** 28n 进场实测审计：返回当前屋可用真实来路数及每名小怪逐帧记录的起点/地面/最高点/真实墙高/爬墙时长 */
+      entryAudit: () => {
+        const cands = this.grid ? collectRealEntryCandidates(this.entryCtx(), this.hero?.pos ?? V3(), -1, 0, true) : [];
+        return {
+          roomId: this.arena?.shape?.fixed?.id ?? this.arena?.shape?.id ?? 'square',
+          locale: this.locale,
+          activeEntering: this.entering.length,
+          realCandidates: cands.length,
+          doorCandidates: cands.filter(c => c.rush).length,
+          vaultCandidates: cands.filter(c => !c.rush).length,
+          records: this.entryAuditLog.map(r => ({ ...r, from: [...r.from] })),
+        };
+      },
+      /** 28n 调试辅助：按当前场规则立即刷出一波增援小怪（用于九大地区自动化进场验证） */
+      testReinforce: (kind: EKind = 'hj_blade', count = 2) => {
+        const out: number[] = [];
+        for (let idx = 0; idx < count; idx++) {
+          const f = this.spawnReinforce(kind, idx);
+          if (f) out.push(f.uid);
+        }
+        return out;
+      },
       shape: (id: ShapeId | null, locale = 'hj_village', seed?: number) => {
         this.startRun(); this.forceShape = id; this.locale = locale; if (this.plan) this.plan.locale = locale; if (seed != null) this.forceSeed = seed;
         this.room = 1; this.buildRoom(false); this.forceShape = null; this.forceSeed = null;
@@ -7383,7 +7439,7 @@ export class ActShow {
     if (this.endCui) { this.endCui.dispose(); this.endCui = null; }
     if (this.persistedBossCorpse) { this.persistedBossCorpse.dispose(); this.persistedBossCorpse = null; }
     this.duel?.newRoom(); this.bossHitTaken = false; this.lastHurtHazard = false; for (const f of this.foes) { dropTeles(f); f.a.dispose(); } this.foes.length = 0; for (const q of this.falling) q.f.a.dispose(); this.falling.length = 0; for (const d of this.drops) d.f.a.dispose(); this.drops.length = 0; for (const a of this.arrows) a.kill(); this.arrows.length = 0; for (const w of this.waves) w.kill(); this.waves = []; for (const d of this.darts) d.kill(); this.darts = []; this.entering.length = 0; this.clearBossDrops(); this.clearFleeing(); this.foeWorld.foes = this.foes; this.foeWorld.arrows = this.arrows; this.bossDefeated = false; this.poolBossRoom = false; this.kneelingBoss = null; this.waveQueue = []; this.wavePending = 0; this.waveGen++; this.bossIntroActive = false; this.encState = null; if (this.establishShot.stop()) this.hud.on = true;
-    this.gates?.dispose(); this.gates = null; this.pieces?.dispose(); this.pieces = null; this.darkOverlay?.dispose(); this.darkOverlay = null; this.darkness = null; this.indoorDoorQueue = createIndoorDoorQueue(); this.entryLog = []; disposeFloodCanal(this.floodCanal); this.floodCanal = null; disposeAmbushHost(this.ambush); this.ambush = null; this.disposeWaterFx(); this.leaves?.dispose(); this.leaves = null; this.clearNpcs(); this.clearRoadActors();
+    this.gates?.dispose(); this.gates = null; this.pieces?.dispose(); this.pieces = null; this.darkOverlay?.dispose(); this.darkOverlay = null; this.darkness = null; this.indoorDoorQueue = createIndoorDoorQueue(); this.entryLog = []; this.entryAuditLog = []; disposeFloodCanal(this.floodCanal); this.floodCanal = null; disposeAmbushHost(this.ambush); this.ambush = null; this.disposeWaterFx(); this.leaves?.dispose(); this.leaves = null; this.clearNpcs(); this.clearRoadActors();
     for (const d of this.doors) d.g.parent?.remove(d.g); this.doors = []; this.stations?.dispose(); this.stations = null; this.coinsFx.clear();
     this.yard?.dispose(); this.yard = null;
     this.exitSign?.parent?.remove(this.exitSign); this.exitSign = null;
@@ -9403,8 +9459,16 @@ export class ActShow {
           : null;
     if (encWay?.landPos) p.copy(encWay.landPos);
     const way = encWay ? encWay.way : (isSpecialEntry ? null : this.entryFromGuaranteed(p, hp, i, zb ?? null, sz));
+    // 28n: 没有真实来路的地方不刷（仅破庙二阶段临时留 TODO(28o) 兜底，其余房间绝不凭空/空中刷怪）
+    if (!isSpecialEntry && !way) return null;
+    const isRealWay = !!way && 'rush' in way;
+    const rushFlag = encWay?.rush ?? (isRealWay ? (way as RealEntryWay).rush : false);
+    const rushDur = encWay?.rushDur ?? (isRealWay ? (way as RealEntryWay).rushDur : undefined);
+    const rushDelay = encWay?.rushDelay ?? (isRealWay ? (way as RealEntryWay).rushDelay : 0);
+    const rushGateId = encWay?.rushGateId ?? (isRealWay ? (way as RealEntryWay).rushGateId : undefined);
+    const resolvedEntryKind = encWay?.entryKind ?? (isRealWay ? (way as RealEntryWay).entryKind : (bs ? 'boss' : ko.kind === 'xp_diver' ? 'diver' : 'vault'));
     const f = spawnFoe(ko.kind, way ? way.from : p, hp.clone(), ko.elite); this.foes.push(f);
-    this.recordEntry(f, encWay?.entryKind ?? (bs ? 'boss' : ko.kind === 'xp_diver' ? 'diver' : 'vault'));
+    this.recordEntry(f, resolvedEntryKind);
     // Prologue Cui Xuan (prologue === 4): fair 1v1 beginner-tuned sparring stats (380 HP, 64 poise, no minion summons) instead of raw Region-5 1260 HP boss!
     if (this.prologue === 4 && ko.kind === 'cx_boss') {
       f.mem.prologueBoss = true;
@@ -9426,13 +9490,9 @@ export class ActShow {
       return f;
     }
     if (way) {
-      const delay = encWay?.rushDelay ?? 0;
+      const delay = rushDelay ?? 0;
       if (delay > 0) f.a.root.visible = false;
-      this.entering.push({
-        f, from: way.from, crest: way.crest, land: way.land, to: way.to, wall: way.wall, t: -delay,
-        perched: !!encWay?.rush, landed: !!encWay?.rush, posePhase: null, poseU: 0,
-        ...(encWay?.rush ? { rush: true, rushDur: encWay.rushDur, rushGateId: encWay.rushGateId } : {}),
-      });
+      this.pushEntering(f, way, { delay, rush: rushFlag, rushDur, rushGateId, entryKind: resolvedEntryKind });
     }
     else if (!(bs && this.prologue === 4 && deferredBoss)) {
       fxSmoke(p.clone().add(V3(0, 0.3, 0)), 0x6a6a74, bs ? 14 : 8, { r: 0.7, spd: 1.2, up: 0.6, s: 0.4, life: 0.7 });
@@ -9601,6 +9661,7 @@ export class ActShow {
       hero: this.hero, foes: this.foes, grid: this.grid, solids: this.solids,
       pieces: this.pieces, gates: this.gates, arena: this.arena, cam: this.cam,
       entryFromGuaranteed: (p, hp, i, b, az) => this.entryFromGuaranteed(p, hp, i, b, az),
+      resolveRealEntry: (p, hp, i, opts) => this.resolveRealEntry(p, hp, i, opts),
       scheduleWaveBarks: (n) => this.scheduleWaveBarks(n),
       drainWaveQueue: (dt) => this.drainWaveQueue(dt),
       showWaveBanner: (w) => this.banner.show(msg`第 ${w + 1} 波`, '', 0.9),
@@ -9748,73 +9809,136 @@ export class ActShow {
     kinds.forEach((k, i) => this.waveQueue.push({ k, idx: i, gen }));
     this.drainWaveQueue(0);
   }
-  /** 11-19 / act-137 敌人入场: articulated wall-vault (climb -> crest mantle -> parkour leap -> landing crouch -> sprint-in) */
+  /** 28n 真实来路进场队列：包含实墙高度、起点实地高度、贴墙攀爬基准点与审计索引 */
   private entering: Array<{
-    f: Foe; from: THREE.Vector3; crest: THREE.Vector3; land: THREE.Vector3; to: THREE.Vector3;
-    wall: number; t: number; perched: boolean; landed: boolean; posePhase: VaultPhase | null; poseU: number;
-    rush?: boolean; rushDur?: number; rushGateId?: string; knocked?: boolean;
+    f: Foe; from: THREE.Vector3; wallBase?: THREE.Vector3; crest: THREE.Vector3; land: THREE.Vector3; to: THREE.Vector3;
+    wall: number; wallTopY?: number; fromGroundY?: number; t: number; perched: boolean; landed: boolean; posePhase: VaultPhase | null; poseU: number;
+    rush?: boolean; rushDur?: number; rushGateId?: string; knocked?: boolean; bridgeLeap?: boolean;
+    vaultTiming?: VaultTiming; auditIdx?: number;
   }> = [];
-  /** where a foe comes in from: the room's edge level with its spot p (the back and the two sides first, the side away from her
-   *  first; the camera's side last), vaulting over the wall onto a realistic landing spot 1.6–2.4 m inside the edge, then sprinting
-   *  to its target if further inside. Front open edge uses a crisp low hurdle + sprint-in (no invisible wall climb). */
-  private entryFrom(p: THREE.Vector3, hp: THREE.Vector3, i: number, zb: { x0: number; x1: number; z0: number; z1: number } | null, sz: number): { from: THREE.Vector3; crest: THREE.Vector3; land: THREE.Vector3; to: THREE.Vector3; wall: number } | null {
-    const g = this.grid, b = zb ?? (g ? g.sp.box : { x0: PLAY.x0, x1: PLAY.x1, z0: PLAY.z0, z1: PLAY.z1 });
-    const sides: Array<[number, number]> = [[0, -1], [-1, 0], [1, 0], [0, 1]];
-    // act-118: rotate entry edges across wave indices so enemies arrive in multi-directional pincers instead of single-file clumping
-    const pref = (i + this.wave) % 3;
-    const order = sides.map((d, k) => ({
-      d, k,
-      score: (k === 3 ? -50 : k === pref ? 40 : 0) + (d[0] ? (d[0] < 0 ? hp.x - b.x0 : b.x1 - hp.x) : (d[1] < 0 ? hp.z - b.z0 : b.z1 - hp.z)) * 0.35 + ((i * 5 + k * 7) % 5),
-    })).sort((x, y) => y.score - x.score);
-    const okAt = (x: number, z: number) => (!g || g.clear(x, z, 0.5)) && this.solids.free(x, z, 0.5, 0.3) && (sz < 0 || this.pieces?.zoneAt(x, z) === sz)
-      && this.foes.every(f => f.pos.distanceTo(V3(x, 0, z)) > 1.8) && this.entering.every(e => e.to.distanceTo(V3(x, 0, z)) > 2.2) && hp.distanceTo(V3(x, 0, z)) > 3.6;
-    for (const { d, k } of order) {
-      const ex = d[0] ? (d[0] < 0 ? b.x0 : b.x1) : p.x, ez = d[1] ? (d[1] < 0 ? b.z0 : b.z1) : p.z;
-      // Never vault from an open water/lava/ditch edge (e.g. brokenBridge canal edge); require a real dry perimeter wall!
-      if (g && (g.pitAt(ex, ez) || g.pitAt(ex + d[0] * 0.9, ez + d[1] * 0.9))) continue;
-      const len = Math.hypot(p.x - ex, p.z - ez); if (len < 1.6) continue;
-      const ux = (p.x - ex) / len, uz = (p.z - ez) / len;
-      let dist = -1; for (let t = 1.4 + (i % 3) * 0.55; t < Math.min(len, 6); t += 0.3) if (okAt(ex + ux * t, ez + uz * t)) { dist = t; break; }
-      if (dist < 0) continue;
-      const front = k === 3, wall = front ? (this.arena?.openFront ? 1.05 : SOUTH_WALL_H + 0.14) : wallHOf(styleOf(this.locale)) + 0.18;
-      const crest = V3(ex, 0, ez);
-      const from = V3(ex - ux * 0.9, 0, ez - uz * 0.9);
-      const to = V3(ex + ux * dist, 0, ez + uz * dist);
-      const landDist = Math.min(dist, 2.2);
-      const land = V3(ex + ux * landDist, 0, ez + uz * landDist);
-      if (g && g.at(land.x, land.z) !== FLOOR) land.copy(to);
-      return { from, crest, land, to, wall };
+
+  private entryCtx(): RealEntryCtx {
+    return {
+      arena: this.arena,
+      grid: this.grid,
+      locale: this.locale,
+      solids: this.solids,
+      stage: this.stage,
+      pieces: this.pieces,
+      foes: this.foes,
+      occupiedLands: this.entering.map(e => e.land),
+      wave: this.wave,
+      flags: {
+        templeShifted: !!this.templeSetpiece?.shifted,
+        cxHallShifted: !!this.cxHallSetpiece?.shifted,
+        flagshipShifted: !!this.flagshipSetpiece?.shifted,
+        baimenShifted: !!this.baimenSetpiece?.shifted,
+        mintShifted: !!this.mintSetpiece?.shifted,
+        yardFenceBroken: !!this.yardSetpiece?.shifted,
+      },
+    };
+  }
+
+  private resolveRealEntry(p: THREE.Vector3, hp: THREE.Vector3, i: number, opts?: PickEntryOpts): RealEntryWay | null {
+    return pickRealEntryPath(this.entryCtx(), p, hp, i, opts);
+  }
+
+  private pushEntering(
+    f: Foe,
+    way: { from: THREE.Vector3; wallBase?: THREE.Vector3; crest: THREE.Vector3; land: THREE.Vector3; to: THREE.Vector3; wall: number; wallTopY?: number; fromGroundY?: number; mode?: EntryMode },
+    opts: { delay?: number; rush?: boolean; rushDur?: number; rushGateId?: string; entryKind?: string; bridgeLeap?: boolean } = {},
+  ) {
+    const delay = opts.delay ?? 0;
+    const rush = !!opts.rush;
+    const fromGroundY = way.fromGroundY ?? way.from.y ?? 0;
+    const landY = this.grid ? this.grid.groundAt(way.land.x, way.land.z) : 0;
+    const wallTopY = rush ? fromGroundY : (way.wallTopY ?? (fromGroundY + way.wall));
+    const wallBase = way.wallBase ?? way.from;
+    const leapDist = Math.hypot(way.land.x - way.crest.x, way.land.z - way.crest.z);
+    const vaultTiming = (!rush && !opts.bridgeLeap && way.wall >= 0.45)
+      ? computeVaultTiming(way.wall, fromGroundY, wallTopY, landY, leapDist)
+      : undefined;
+
+    const probedGround = queryRealGroundY(this.entryCtx(), way.from.x, way.from.z);
+    const fromPitOrVoid = !opts.bridgeLeap && (
+      (this.grid ? this.grid.pitAt(way.from.x, way.from.z) !== null : false)
+      || (probedGround === null && !(this.arena?.shape?.fixed?.id === 'hj_boss_temple' && this.templeSetpiece?.shifted))
+    );
+    const auditIdx = opts.bridgeLeap ? undefined : this.entryAuditLog.length;
+    if (auditIdx !== undefined) {
+      this.entryAuditLog.push({
+        uid: f.uid,
+        kind: f.kind,
+        wave: this.wave,
+        roomId: this.arena?.shape?.fixed?.id ?? this.arena?.shape?.id ?? 'square',
+        locale: this.locale,
+        mode: way.mode ?? (rush ? 'door' : 'vault'),
+        entryKind: opts.entryKind ?? (rush ? 'door' : 'vault'),
+        from: [+way.from.x.toFixed(2), +way.from.y.toFixed(2), +way.from.z.toFixed(2)],
+        fromGroundY: +(probedGround ?? fromGroundY).toFixed(2),
+        startY: +way.from.y.toFixed(2),
+        startGroundErr: +Math.abs(way.from.y - (probedGround ?? fromGroundY)).toFixed(3),
+        realWallH: +(rush ? 0 : Math.max(0, wallTopY - fromGroundY)).toFixed(2),
+        wallTopY: +wallTopY.toFixed(2),
+        peakY: +way.from.y.toFixed(2),
+        peakOverWall: +(way.from.y - wallTopY).toFixed(3),
+        climbMantleSec: +(vaultTiming?.climbAndMantleDur ?? 0).toFixed(2),
+        roseWithoutWall: false,
+        fromPitOrVoid,
+        done: false,
+      });
+    }
+
+    this.entering.push({
+      f,
+      from: way.from,
+      wallBase,
+      crest: way.crest,
+      land: way.land,
+      to: way.to,
+      wall: way.wall,
+      wallTopY,
+      fromGroundY,
+      t: -delay,
+      perched: rush,
+      landed: rush,
+      posePhase: null,
+      poseU: 0,
+      ...(rush ? { rush: true, rushDur: opts.rushDur, rushGateId: opts.rushGateId } : {}),
+      ...(opts.bridgeLeap ? { bridgeLeap: true } : {}),
+      ...(vaultTiming ? { vaultTiming } : {}),
+      ...(auditIdx !== undefined ? { auditIdx } : {}),
+    });
+  }
+
+  /** 28n: 只走真实来路（门洞、开口、经场景验证的实墙与墙外实地）；无真实来路时返回 null（仅破庙二阶段保留 TODO(28o) 兜底）。 */
+  private entryFrom(p: THREE.Vector3, hp: THREE.Vector3, i: number, zb: { x0: number; x1: number; z0: number; z1: number } | null, sz: number): RealEntryWay | null {
+    return this.resolveRealEntry(p, hp, i, { zoneBox: zb, sz });
+  }
+
+  /** 28n: 优先返回验证过的真实来路；破庙二阶段院子悬于岩柱顶时暂保留旧兜底（TODO 28o 改为跟院子一起升上来），其余房间绝不凭空造假墙。 */
+  private entryFromGuaranteed(p: THREE.Vector3, hp: THREE.Vector3, i: number, zb: { x0: number; x1: number; z0: number; z1: number } | null, sz: number): RealEntryWay | null {
+    const real = this.entryFrom(p, hp, i, zb, sz);
+    if (real) return real;
+    // TODO(28o): 破庙二阶段院子托在半空没有门也没有墙，28o 会把小怪改成跟着院子一起升上来、从碎块后起身；此处仅保证 28o 之前不弄坏破庙二阶段。
+    if (this.arena?.shape?.fixed?.id === 'hj_boss_temple' && this.templeSetpiece?.shifted) {
+      const g = this.grid;
+      const to = p.clone().setY(0);
+      if (g && g.at(to.x, to.z) !== FLOOR) { const q = g.nearestFloor(to.x, to.z); to.set(q[0], 0, q[1]); }
+      this.clamp(to, 0.55);
+      const b = zb ?? (g ? g.sp.box : { x0: PLAY.x0, x1: PLAY.x1, z0: PLAY.z0, z1: PLAY.z1 });
+      const edgeX = to.x < 0 ? b.x0 : b.x1;
+      const crest = V3(edgeX, 0, to.z);
+      const from = V3(edgeX + (to.x < 0 ? -0.9 : 0.9), 0, to.z);
+      return {
+        from, wallBase: from.clone(), crest, land: to.clone(), to,
+        wall: 0, wallTopY: 0, fromGroundY: 0,
+        mode: 'opening', side: to.x < 0 ? 'left' : 'right', rush: true, rushDur: 0.75, entryKind: 'todo28o:temple_p2',
+      };
     }
     return null;
   }
-  /** act-135 / act-137: guaranteed perimeter wall-vault / edge-rush entry so NO regular wave foe or boss reinforcement ever pops out of thin air */
-  private entryFromGuaranteed(p: THREE.Vector3, hp: THREE.Vector3, i: number, zb: { x0: number; x1: number; z0: number; z1: number } | null, sz: number): { from: THREE.Vector3; crest: THREE.Vector3; land: THREE.Vector3; to: THREE.Vector3; wall: number } {
-    const strict = this.entryFrom(p, hp, i, zb, sz);
-    if (strict) return strict;
-    const g = this.grid, b = zb ?? (g ? g.sp.box : { x0: PLAY.x0, x1: PLAY.x1, z0: PLAY.z0, z1: PLAY.z1 });
-    const sides: Array<[number, number]> = [[0, -1], [-1, 0], [1, 0], [0, 1]];
-    const pref = (i + this.wave) % 3;
-    const order = sides.map((d, k) => ({
-      d, k,
-      score: (k === 3 ? -50 : k === pref ? 40 : 0) + (d[0] ? (d[0] < 0 ? hp.x - b.x0 : b.x1 - hp.x) : (d[1] < 0 ? hp.z - b.z0 : b.z1 - hp.z)) * 0.35 + ((i * 5 + k * 7) % 5),
-    })).sort((x, y) => y.score - x.score);
-    const to = p.clone().setY(0);
-    if (g && g.at(to.x, to.z) !== FLOOR) { const q = g.nearestFloor(to.x, to.z); to.set(q[0], 0, q[1]); }
-    this.clamp(to, 0.55);
-    const chosen = order.find(({ d }) => {
-      const ex0 = d[0] ? (d[0] < 0 ? b.x0 : b.x1) : to.x, ez0 = d[1] ? (d[1] < 0 ? b.z0 : b.z1) : to.z;
-      return !g || (!g.pitAt(ex0, ez0) && !g.pitAt(ex0 + d[0] * 0.95, ez0 + d[1] * 0.95));
-    }) ?? order[0];
-    const [dx, dz] = chosen.d, front = chosen.k === 3;
-    const ex = dx ? (dx < 0 ? b.x0 : b.x1) : to.x, ez = dz ? (dz < 0 ? b.z0 : b.z1) : to.z;
-    const crest = V3(ex, 0, ez);
-    const from = V3(ex + dx * 0.95, 0, ez + dz * 0.95);
-    const inDx = to.x - ex, inDz = to.z - ez, dist = Math.hypot(inDx, inDz);
-    const land = dist > 2.3 ? V3(ex + (inDx / dist) * 2.1, 0, ez + (inDz / dist) * 2.1) : to.clone();
-    if (g && g.at(land.x, land.z) !== FLOOR) land.copy(to);
-    return { from, crest, land, to, wall: front ? (this.arena?.openFront ? 1.05 : SOUTH_WALL_H + 0.14) : wallHOf(styleOf(this.locale)) + 0.18 };
-  }
-  /** act-135 / act-137: boss-summoned reinforcements climb over the arena perimeter walls / rush in from outside, staggered cleanly */
+  /** 28n: 首领召唤的增援小怪同样只走真实来路（门洞 / 开口 / 实墙），绝不跨水或从天上飞 */
   private spawnReinforce(kind: EKind, idx = 0): Foe | null {
     if (this.phase !== 'fight' || this.bossDefeated) return null;
     const hp = this.hero.pos, gd = this.grid;
@@ -9834,46 +9958,61 @@ export class ActShow {
       ? hostIndoorDoorEntry(this.encHost(), idx)
       : null;
     const way = indoorDoor ? indoorDoor.way : this.entryFromGuaranteed(p, hp, idx + this.entering.length, zb, sz);
+    if (!way) return null;
+    const isRealWay = !indoorDoor && 'rush' in way;
+    const rushFlag = indoorDoor ? !!indoorDoor.rush : (isRealWay ? (way as RealEntryWay).rush : false);
+    const rushDur = indoorDoor ? indoorDoor.rushDur : (isRealWay ? (way as RealEntryWay).rushDur : undefined);
+    const rushGateId = indoorDoor ? indoorDoor.rushGateId : (isRealWay ? (way as RealEntryWay).rushGateId : undefined);
+    const entryKind = indoorDoor?.entryKind ?? (isRealWay ? (way as RealEntryWay).entryKind : (EDEFS[kind]?.boss ? 'boss' : kind === 'xp_diver' ? 'diver' : 'vault'));
     const f = spawnFoe(kind, way.from, hp.clone());
-    this.recordEntry(f, indoorDoor?.entryKind ?? (EDEFS[kind]?.boss ? 'boss' : kind === 'xp_diver' ? 'diver' : 'vault'));
+    this.recordEntry(f, entryKind);
     f.st = 'enter'; f.cd = R(0.7, 1.3); f.inv = 0.35;
     const delay = indoorDoor ? (indoorDoor.rushDelay ?? 0) : idx * 0.18;
     if (delay > 0) f.a.root.visible = false;
     this.foes.push(f);
-    this.entering.push({
-      f, from: way.from, crest: way.crest, land: way.land, to: way.to, wall: way.wall, t: -delay,
-      perched: !!indoorDoor?.rush, landed: !!indoorDoor?.rush, posePhase: null, poseU: 0,
-      ...(indoorDoor?.rush ? { rush: true, rushDur: indoorDoor.rushDur, rushGateId: indoorDoor.rushGateId } : {}),
-    });
+    this.pushEntering(f, way, { delay, rush: rushFlag, rushDur, rushGateId, entryKind });
     cue('foeCry', 0.28);
     return f;
   }
-  /** act-137 per frame: 5-stage martial parkour entry — wall climb -> crest mantle crouch (with dust) -> scissor-tucked ballistic leap ->
-   *  shock-absorbing landing crouch -> articulated sprint-in to combat position (open front edges use an agile low hurdle + sprint). */
+  /** 28n per frame: 真实来路进场更新——门洞/开口贴地冲入，真实墙体贴墙攀爬（0.8–1.2s）→ 翻身 → 跃落（高过墙头 ≤ 0.35m）→ 缓冲冲锋。 */
   private enterStep(dt: number) {
     for (let n = this.entering.length - 1; n >= 0; n--) {
       const e = this.entering[n], f = e.f;
-      if (f.st === 'dead') { f.a.body.rotation.set(0, 0, 0); this.entering.splice(n, 1); continue; }
+      const audit = e.auditIdx !== undefined ? this.entryAuditLog[e.auditIdx] : undefined;
+      if (f.st === 'dead') {
+        f.a.body.rotation.set(0, 0, 0);
+        if (audit) audit.done = true;
+        this.entering.splice(n, 1);
+        continue;
+      }
       e.t += dt;
       if (e.t < 0) {
         f.a.root.visible = false; f.pos.copy(e.from); f.vel.set(0, 0, 0); e.posePhase = null;
         f.st = 'enter'; f.t = 0; f.dur = 0.35; f.inv = Math.max(f.inv, 0.25);
         continue;
       }
+      const prevY = f.pos.y;
       if (e.rush) {
-        // act-138: ground sprint-in from distant off-stage approach roads (kicks up dust, never pops out of thin air!)
         if (e.rushGateId && !e.knocked && e.t >= 0) { e.knocked = true; this.gates?.knockIn(e.rushGateId); }
         f.a.root.visible = true;
         const dur = Math.max(0.05, e.rushDur ?? 1.2);
         const h = Math.min(1, e.t / dur);
+        const fromY = e.fromGroundY ?? e.from.y ?? 0;
+        const toY = this.grid ? this.grid.groundAt(e.to.x, e.to.z) : 0;
         f.vel.set(0, 0, 0); f.yaw = Math.atan2(e.to.x - e.from.x, e.to.z - e.from.z); f.a.yaw = f.yaw;
-        f.pos.lerpVectors(e.from, e.to, h); f.pos.y = this.grid ? this.grid.groundAt(f.pos.x, f.pos.z) : 0;
+        f.pos.lerpVectors(e.from, e.to, h);
+        const inBox = this.grid && f.pos.x >= this.grid.sp.box.x0 && f.pos.x <= this.grid.sp.box.x1 && f.pos.z >= this.grid.sp.box.z0 && f.pos.z <= this.grid.sp.box.z1 && this.grid.at(f.pos.x, f.pos.z) === FLOOR;
+        f.pos.y = inBox ? this.grid!.groundAt(f.pos.x, f.pos.z) : fromY + (toY - fromY) * h;
         f.a.home.copy(f.pos);
         f.a.setRunning(true, 5.0);
         f.st = 'enter'; f.t = 0; f.dur = 0.25; f.cd = Math.max(f.cd, 0.35); f.inv = Math.max(f.inv, 0.12);
-        if (Math.random() < dt * 7) fxSmoke(f.pos.clone().setY(0.1), 0x9c8c72, 2, { r: 0.35, spd: 0.7, up: 0.35, s: 0.3, life: 0.45 });
+        if (audit) {
+          if (f.pos.y > audit.peakY) { audit.peakY = +f.pos.y.toFixed(2); audit.peakOverWall = +(f.pos.y - audit.wallTopY).toFixed(3); }
+        }
+        if (Math.random() < dt * 7) fxSmoke(f.pos.clone().setY(f.pos.y + 0.1), 0x9c8c72, 2, { r: 0.35, spd: 0.7, up: 0.35, s: 0.3, life: 0.45 });
         if (e.t >= dur) {
-          f.pos.copy(e.to); f.pos.y = this.grid ? this.grid.groundAt(f.pos.x, f.pos.z) : 0; f.a.home.copy(f.pos); f.st = 'move'; f.inv = 0;
+          f.pos.copy(e.to); f.pos.y = toY; f.a.home.copy(f.pos); f.st = 'move'; f.inv = 0;
+          if (audit) audit.done = true;
           this.entering.splice(n, 1);
         }
         continue;
@@ -9881,31 +10020,33 @@ export class ActShow {
       f.a.root.visible = true;
       const landY = this.grid ? this.grid.groundAt(e.land.x, e.land.z) : 0;
       const toY = this.grid ? this.grid.groundAt(e.to.x, e.to.z) : 0;
-      const T = e.t, W = e.wall + landY;
+      const T = e.t;
       const runDist = Math.hypot(e.to.x - e.land.x, e.to.z - e.land.z), runDur = runDist > 0.35 ? Math.min(0.85, runDist / 4.8) : 0;
       f.vel.set(0, 0, 0);
       f.st = 'enter'; f.t = 0; f.dur = 0.35; f.cd = Math.max(f.cd, 0.65); f.inv = Math.max(f.inv, 0.18);
-      if (e.wall > 1.2) {
-        const CLIMB = 0.26, PERCH = 0.11, LEAP = 0.42 + 0.05 * Math.min(2.5, Math.hypot(e.land.x - e.crest.x, e.land.z - e.crest.z)), LAND = 0.18;
-        const tP = CLIMB, tL = tP + PERCH, tD = tL + LEAP, tR = tD + LAND, total = tR + runDur;
-        if (T < tP) {
-          const u = T / CLIMB; e.posePhase = 'climb'; e.poseU = u;
-          f.pos.lerpVectors(e.from, e.crest, u * 0.38); f.pos.y = (W - 0.12) * (1 - (1 - u) * (1 - u));
-          f.yaw = Math.atan2(e.crest.x - e.from.x, e.crest.z - e.from.z); f.a.setRunning(false);
-        } else if (T < tL) {
-          const u = (T - tP) / PERCH; e.posePhase = 'perch'; e.poseU = u;
-          if (!e.perched) { e.perched = true; fxSmoke(e.crest.clone().setY(W), 0x8a7d6d, 4, { r: 0.35, spd: 0.7, up: 0.25, s: 0.26, life: 0.4 }); }
-          f.pos.lerpVectors(e.from, e.crest, 0.38 + 0.62 * u); f.pos.y = W;
-          f.yaw = Math.atan2(e.land.x - e.crest.x, e.land.z - e.crest.z); f.a.setRunning(false);
-        } else if (T < tD) {
-          const u = (T - tL) / LEAP; e.posePhase = 'leap'; e.poseU = u;
-          f.pos.lerpVectors(e.crest, e.land, u); f.pos.y = landY + (W - landY) * (1 - u * u) + 0.58 * 4 * u * (1 - u);
-          f.yaw = Math.atan2(e.land.x - e.crest.x, e.land.z - e.crest.z); f.a.setRunning(false);
-        } else if (T < tR) {
-          const u = (T - tD) / LAND; e.posePhase = 'land'; e.poseU = u;
-          if (!e.landed) { e.landed = true; cue('land', 0.45); fxSmoke(e.land.clone().setY(landY + 0.1), 0x8a7a6a, 6, { r: 0.6, spd: 1.2, up: 0.4, s: 0.38, life: 0.55 }); shake(0.035 * TUNE.shake); }
-          f.pos.copy(e.land); f.pos.y = landY;
-          f.yaw = Math.atan2(this.hero.pos.x - f.pos.x, this.hero.pos.z - f.pos.z); f.a.setRunning(false);
+      if (e.vaultTiming && !e.bridgeLeap) {
+        const tm = e.vaultTiming;
+        const tR = tm.totalBeforeRun, total = tR + runDur;
+        if (T < tR) {
+          const ev = evalVaultStep(tm, e.from, e.wallBase ?? e.from, e.crest, e.land, this.hero.pos, T);
+          e.posePhase = ev.phase; e.poseU = ev.phaseU;
+          if (ev.perchedNow && !e.perched) {
+            e.perched = true;
+            fxSmoke(e.crest.clone().setY(tm.wallTopY), 0x8a7d6d, 4, { r: 0.35, spd: 0.7, up: 0.25, s: 0.26, life: 0.4 });
+          }
+          if (ev.landedNow && !e.landed) {
+            e.landed = true;
+            cue('land', 0.45);
+            fxSmoke(e.land.clone().setY(landY + 0.1), 0x8a7a6a, 6, { r: 0.6, spd: 1.2, up: 0.4, s: 0.38, life: 0.55 });
+            shake(0.035 * TUNE.shake);
+          }
+          f.pos.set(ev.x, ev.y, ev.z);
+          f.yaw = ev.yaw;
+          f.a.setRunning(false);
+          if (audit) {
+            if (f.pos.y > audit.peakY) { audit.peakY = +f.pos.y.toFixed(2); audit.peakOverWall = +(f.pos.y - audit.wallTopY).toFixed(3); }
+            if (f.pos.y > prevY + 0.02 && !ev.climbingWall && ev.phase !== 'leap') audit.roseWithoutWall = true;
+          }
         } else if (T < total) {
           const u = (T - tR) / Math.max(0.05, runDur); e.posePhase = null; f.a.body.rotation.set(0, 0, 0);
           f.pos.lerpVectors(e.land, e.to, u); f.pos.y = this.grid ? this.grid.groundAt(f.pos.x, f.pos.z) : 0;
@@ -9913,9 +10054,11 @@ export class ActShow {
         } else {
           if (!e.landed) { e.landed = true; cue('land', 0.45); }
           f.pos.copy(e.to); f.pos.y = toY; f.inv = 0.12; f.a.body.rotation.set(0, 0, 0); f.a.setRunning(false);
+          if (audit) audit.done = true;
           this.entering.splice(n, 1); continue;
         }
       } else {
+        // Broken-bridge cross-gap leap (already on solid bridge pier, hopping across 2-cell broken gap)
         const HURDLE = 0.34, LAND = 0.14, tD = HURDLE, tR = tD + LAND, total = tR + runDur;
         if (T < tD) {
           const u = T / HURDLE; e.posePhase = 'hurdle'; e.poseU = u;
@@ -9933,6 +10076,7 @@ export class ActShow {
         } else {
           if (!e.landed) { e.landed = true; cue('land', 0.35); }
           f.pos.copy(e.to); f.pos.y = toY; f.inv = 0.12; f.a.body.rotation.set(0, 0, 0); f.a.setRunning(false);
+          if (audit) audit.done = true;
           this.entering.splice(n, 1); continue;
         }
       }
@@ -9989,7 +10133,7 @@ export class ActShow {
         const crest = f.pos.clone().lerp(land, 0.5);
         fxSmoke(f.pos.clone().setY(0.1), 0x8a7a6a, 5, { r: 0.45, spd: 1.0, up: 0.4, s: 0.3, life: 0.45 });
         cue('foeCry', 0.4); cue('jump', 0.55);
-        this.entering.push({ f, from: f.pos.clone(), crest, land, to: land.clone(), wall: 0.85, t: 0, perched: false, landed: false, posePhase: null, poseU: 0 });
+        this.entering.push({ f, from: f.pos.clone(), crest, land, to: land.clone(), wall: 0.85, t: 0, perched: false, landed: false, posePhase: null, poseU: 0, bridgeLeap: true });
       }
     }
   }
