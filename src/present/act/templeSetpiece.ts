@@ -3336,6 +3336,10 @@ export class TempleSetpiece {
   private perimeterTraced = false;
   private cleaveFired = false;
   private hallDropped = false;
+  private resolvedRoofLSpec: RuinPosePair = RUIN_POSES.roofL;
+  private resolvedRoofRSpec: RuinPosePair = RUIN_POSES.roofR;
+  private roofLXzPower = 1.85;
+  private roofRXzPower = 1.85;
   private bellStruck = false;
   private bellSettled = false;
   private bellBounceDone = 0;
@@ -4239,9 +4243,9 @@ export class TempleSetpiece {
       if (!this.p1Static) {
         this.hallDropped = s.hallCollapseT > 0;
         const hU = clamp01(s.hallCollapseT);
-        // 大殿两半从屋脊正中裂开先慢后快往外倒；侧翼紧随其后倒向外侧
-        applyDeterministicTopple(this.roofL, RUIN_POSES.roofL, hU, 2.35, 2.65);
-        applyDeterministicTopple(this.roofR, RUIN_POSES.roofR, hU, 2.35, 2.65);
+        // 大殿两半从屋脊正中裂开先慢后快往外倒（若角色正站在大殿檐下则自动向北侧外掀让开角色 0.6m 圆柱！）
+        applyDeterministicTopple(this.roofL, this.resolvedRoofLSpec, hU, 2.35, 2.65, this.roofLXzPower);
+        applyDeterministicTopple(this.roofR, this.resolvedRoofRSpec, hU, 2.35, 2.65, this.roofRXzPower);
         const wU = clamp01((hU - 0.18) / 0.82);
         applyDeterministicTopple(this.wingW, RUIN_POSES.wingW, wU, 2.1, 2.4);
         applyDeterministicTopple(this.wingE, RUIN_POSES.wingE, wU, 2.1, 2.4);
@@ -4791,6 +4795,35 @@ export class TempleSetpiece {
     void prewarmSubtree(this.nearDynamicGroup);
   }
 
+  /** 28k: 依据此刻刘白与石雷的真实站位动态让开大殿屋顶塌落终位（同终位用于降落残局，既保证 0 穿人又守住 ruinsMatchShiftEnd == 0）。 */
+  private resolveRoofCollapseTargets() {
+    const hp = this.host.heroPos();
+    const bp = this.host.bossPos();
+    const actors: THREE.Vector3[] = bp ? [hp, bp] : [hp];
+    this.resolvedRoofLSpec = RUIN_POSES.roofL;
+    this.resolvedRoofRSpec = RUIN_POSES.roofR;
+    this.roofLXzPower = 1.85;
+    this.roofRXzPower = 1.85;
+    for (const ac of actors) {
+      if (ac.z < -11.2 && ac.x < 1.2) {
+        const safeZ = Math.min(this.resolvedRoofLSpec.endPos[2], ac.z - 4.4);
+        this.resolvedRoofLSpec = {
+          ...this.resolvedRoofLSpec,
+          endPos: [this.resolvedRoofLSpec.endPos[0] - 0.6, this.resolvedRoofLSpec.endPos[1], safeZ],
+        };
+        this.roofLXzPower = 0.40;
+      }
+      if (ac.z < -11.2 && ac.x > -1.2) {
+        const safeZ = Math.min(this.resolvedRoofRSpec.endPos[2], ac.z - 4.4);
+        this.resolvedRoofRSpec = {
+          ...this.resolvedRoofRSpec,
+          endPos: [this.resolvedRoofRSpec.endPos[0] + 0.6, this.resolvedRoofRSpec.endPos[1], safeZ],
+        };
+        this.roofRXzPower = 0.40;
+      }
+    }
+  }
+
   private activateDynamicPieces() {
     if (!this.p1Static) return;
     this.disposeObj(this.p1Static);
@@ -4798,6 +4831,7 @@ export class TempleSetpiece {
     for (const s of this.p1ColSolids) s.on = false;
     this.p1ColSolids = [];
     this.shiftCollapseFx.setStaticColliders(this.host.solids.list);
+    this.resolveRoofCollapseTargets();
 
     this.prewarmDynamicPieces();
     for (const obj of [this.roofL, this.roofR, this.wingW, this.wingE, ...this.cloisterRoofs]) {
@@ -5052,6 +5086,7 @@ export class TempleSetpiece {
     this.cloisterColumnsCollapsed = false;
     this.shiftCollapseFx.reset();
     this.shiftCollapseFx.setStaticColliders(this.host.solids.list);
+    this.resolveRoofCollapseTargets();
     // 28i: 零硬切起步（从当前一阶段俯视镜头平滑拉高拉远）
     this.pendingCameraCut = false;
     this.t2Runner.start(this.qteMode);
@@ -5429,8 +5464,8 @@ export class TempleSetpiece {
       if (chunk) chunk.done = true;
       applyDeterministicTopple(obj, spec, 1.0, 2.2, 2.5);
     };
-    settleObj(this.roofL, RUIN_POSES.roofL);
-    settleObj(this.roofR, RUIN_POSES.roofR);
+    settleObj(this.roofL, this.resolvedRoofLSpec);
+    settleObj(this.roofR, this.resolvedRoofRSpec);
     settleObj(this.wingW, RUIN_POSES.wingW);
     settleObj(this.wingE, RUIN_POSES.wingE);
     if (this.cloisterRoofs.length >= 4) {
@@ -5630,6 +5665,7 @@ export class TempleSetpiece {
     for (const s of this.p1ColSolids) s.on = false;
     this.p1ColSolids = [];
     this.shiftCollapseFx.setStaticColliders(this.host.solids.list);
+    this.resolveRoofCollapseTargets();
     this.clearClingingDebris();
     this.rubbleGroup.visible = true;
     this.rubbleSettled = true;

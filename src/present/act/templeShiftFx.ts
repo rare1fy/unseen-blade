@@ -783,6 +783,38 @@ export class TempleShiftCollapseFx {
         }
       }
     }
+
+    // 5) 夹挤逃逸收口：若步骤 3/4 将碎块挤回静物包围盒内（例如角色紧贴韩越墙或石灯），沿静物外法线推出并切向滑离角色！
+    for (let s = 0; s < this.staticColliders.length; s++) {
+      const sc = this.staticColliders[s];
+      const ox = Math.min(p.pos.x + wx, sc.maxX) - Math.max(p.pos.x - wx, sc.minX);
+      if (ox <= 0.001) continue;
+      const oy = Math.min(p.pos.y + wy, sc.maxY) - Math.max(p.pos.y - wy, sc.minY);
+      if (oy <= 0.001) continue;
+      const oz = Math.min(p.pos.z + wz, sc.maxZ) - Math.max(p.pos.z - wz, sc.minZ);
+      if (oz <= 0.001) continue;
+      const cx = (sc.minX + sc.maxX) * 0.5;
+      const cz = (sc.minZ + sc.maxZ) * 0.5;
+      if (oz <= ox) {
+        const dirZ = p.pos.z >= cz ? 1 : -1;
+        p.pos.z += dirZ * (oz + 0.025);
+        // 若沿 Z 推出后仍靠近某角色，改沿 Z 外侧再移开并切向远离角色
+        for (const [ac] of actors) {
+          if (Math.hypot(p.pos.x - ac.x, p.pos.z - ac.z) < 0.72 + Math.max(wx, wz)) {
+            p.pos.z += dirZ * 0.35;
+          }
+        }
+      } else {
+        const dirX = p.pos.x >= cx ? 1 : -1;
+        p.pos.x += dirX * (ox + 0.025);
+        for (const [ac] of actors) {
+          if (Math.hypot(p.pos.x - ac.x, p.pos.z - ac.z) < 0.72 + Math.max(wx, wz)) {
+            const slideZ = p.pos.z >= ac.z ? 1 : -1;
+            p.pos.z += slideZ * 0.45;
+          }
+        }
+      }
+    }
   }
 
   /** 若转阶段被跳过，快速用确定性子步把所有残局碎块模拟到停稳态（确保跳过与正常流程残局一致）。 */
@@ -894,38 +926,13 @@ export class TempleShiftCollapseFx {
         p.mesh.position.copy(p.pos);
         p.mesh.rotation.copy(p.rot);
       }
-      // 多轮碎块互碰与静物/角色/地面收口（确保多块同时落地时 0 残留互穿，debrisMaxPenetrationCm <= 2cm！）
+      // 多轮碎块互碰与静物/角色/地面收口（确保多块同时落地或靠墙夹挤时 0 残留互穿，debrisMaxPenetrationCm <= 2cm！）
       if (riseDist < 0.8) {
-        for (let pass = 0; pass < 3; pass++) {
+        for (let pass = 0; pass < 4; pass++) {
           for (let i = 0; i < this.rigidPieces.length; i++) {
             const p = this.rigidPieces[i];
             if (!p.activated || !p.mesh.visible) continue;
-            if (!p.settled || pass === 0) {
-              this.resolvePieceCollisions(p, i, heroPos, bossPos, false);
-            } else if (!p.fissureBound) {
-              // 已停稳块也做纯几何分离检查，防止被后来者挤进另一块或静物里
-              const [wx, wy, wz] = computeWorldHalfExtents(p.hx, p.hy, p.hz, p.rot);
-              for (let j = i + 1; j < this.rigidPieces.length; j++) {
-                const q = this.rigidPieces[j];
-                if (!q.activated || q.fissureBound || !q.mesh.visible) continue;
-                const [qwx, qwy, qwz] = computeWorldHalfExtents(q.hx, q.hy, q.hz, q.rot);
-                const ox = Math.min(p.pos.x + wx, q.pos.x + qwx) - Math.max(p.pos.x - wx, q.pos.x - qwx);
-                if (ox <= 0.002) continue;
-                const oy = Math.min(p.pos.y + wy, q.pos.y + qwy) - Math.max(p.pos.y - wy, q.pos.y - qwy);
-                if (oy <= 0.002) continue;
-                const oz = Math.min(p.pos.z + wz, q.pos.z + qwz) - Math.max(p.pos.z - wz, q.pos.z - qwz);
-                if (oz <= 0.002) continue;
-                if (ox <= oz) {
-                  const dir = p.pos.x >= q.pos.x ? 1 : -1;
-                  p.pos.x += dir * (ox * 0.55 + 0.01);
-                  q.pos.x -= dir * (ox * 0.55 + 0.01);
-                } else {
-                  const dir = p.pos.z >= q.pos.z ? 1 : -1;
-                  p.pos.z += dir * (oz * 0.55 + 0.01);
-                  q.pos.z -= dir * (oz * 0.55 + 0.01);
-                }
-              }
-            }
+            this.resolvePieceCollisions(p, i, heroPos, bossPos, false);
             if (!p.fissureBound) {
               const [, wyF] = computeWorldHalfExtents(p.hx, p.hy, p.hz, p.rot);
               if (p.pos.y < wyF) p.pos.y = wyF;
