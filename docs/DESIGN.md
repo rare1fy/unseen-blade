@@ -4156,3 +4156,7 @@ agy 一轮自验通过（`d1edb91`…`9b37c8d`）；Claude 重验：类型检查
 | **合计** | **81** | **19 / 37 / 72 / 11 / 78** | **81** | **0 / 0 / 0 / 0 / 0** | **≤ 0.08m** | **≥ 0.72s** | **全部真实来路** |
 
 交付物已同步至桌面 `不见刀_美术验收\66_小怪进场_*`（九大地区对比表 + 楼船甲板 / 残村断桥 / 函谷绝壁 3 段进场短片与 10fps 逐帧图）。
+
+### 12-11 晚补修：根除小怪落地后鬼畜直冲随机点与单帧瞬移
+- **根因**：`entryPaths.ts` 将 `way.to` 设为远离墙/门 10–16m 的随机 `target`，`show.ts` `enterStep` 落地后按 `Math.min(0.85, runDist / 4.8)` 上限硬插值直冲 `e.to`（实速高达 12–16 m/s 且穿箱/跨河），`runDist <= 0.35m` 时直接 `f.pos.copy(e.to)` 单帧瞬移。
+- **修法**：`entryPaths.ts` 全模式（`vault` / `low_vault` / `door` / `opening` / `gangway`）统一令 `to = hit.land.clone()`，门洞/跳板按 `from → land` 真实距离以 `4.2 m/s` 正常步速跑入（不再封顶提速）；`show.ts` `enterStep` 取消 `0.85s` 速度封顶与 `<= 0.35m` 瞬移，落地缓冲期用 `approachAngle` 平滑转向主角并在落定帧即刻将 `f.st = 'move'` 与 `f.a.home` 同步交回正常避障寻路；`tests/entryPaths.test.ts` 新增硬断言锁死 `way.to === way.land` 与进场步速不超标。

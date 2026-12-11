@@ -565,21 +565,9 @@ export function collectRealEntryCandidates(
   const id = sp?.fixed?.id;
   const candidates: RealEntryWay[] = [];
 
-  const resolveTo = (land: THREE.Vector3): THREE.Vector3 => {
-    const to = target.clone();
-    if (g) {
-      if (g.at(to.x, to.z) !== FLOOR) {
-        const nf = g.nearestFloor(to.x, to.z);
-        to.set(nf[0], g.groundAt(nf[0], nf[1]), nf[1]);
-      } else {
-        to.y = g.groundAt(to.x, to.z);
-      }
-      if (g.steps(land.x, land.z, to.x, to.z) < 0) return land.clone();
-    } else {
-      to.y = 0;
-    }
-    return to;
-  };
+  // 12-11 晚修：小怪到达真实落脚点/门内落点 land 后即原地结束进场，直接交回正常避障寻路战斗；
+  // 严禁把 to 指向远离落点 10–16m 的随机刷怪点 target（否则落地后会超速直线穿障鬼畜狂奔）！
+  const resolveTo = (land: THREE.Vector3): THREE.Vector3 => land.clone();
 
   // ── 1) wl_flagship (Two chained Lou-Chuan ships surrounded by Yangtze River: NO walls, ONLY real deck gangways / companionways) ──
   if (id === 'wl_flagship' && sp && g) {
@@ -608,7 +596,7 @@ export function collectRealEntryCandidates(
       if (!hit) continue;
       const to = resolveTo(hit.land);
       const from = V3(dd.fx, fy, dd.fz);
-      const dist = Math.max(1.2, from.distanceTo(to));
+      const dist = Math.hypot(to.x - from.x, to.z - from.z);
       candidates.push({
         from,
         wallBase: from.clone(),
@@ -621,7 +609,7 @@ export function collectRealEntryCandidates(
         mode: 'gangway',
         side: dd.side,
         rush: true,
-        rushDur: clamp(dist / 4.8, 0.55, 1.45),
+        rushDur: Math.max(0.45, dist / 4.2),
         entryKind: dd.tag,
       });
     }
@@ -653,7 +641,7 @@ export function collectRealEntryCandidates(
       if (!hit) continue;
       const to = resolveTo(hit.land);
       const from = V3(fxX, fy, fxZ);
-      const dist = Math.max(1.2, from.distanceTo(to));
+      const dist = Math.hypot(to.x - from.x, to.z - from.z);
       candidates.push({
         from,
         wallBase: from.clone(),
@@ -666,7 +654,7 @@ export function collectRealEntryCandidates(
         mode: 'door',
         side: dr.side,
         rush: true,
-        rushDur: clamp(dist / 4.8, 0.60, 1.35),
+        rushDur: Math.max(0.48, dist / 4.2),
         rushGateId: dr.gateId,
         entryKind: `door:${dr.side}`,
       });
@@ -710,7 +698,7 @@ export function collectRealEntryCandidates(
     if (Math.abs(fy - hit.landY) > 1.25) return;
     const to = resolveTo(hit.land);
     const from = V3(fromX, fy, fromZ);
-    const dist = Math.max(1.2, from.distanceTo(to));
+    const dist = Math.hypot(to.x - from.x, to.z - from.z);
     candidates.push({
       from,
       wallBase: from.clone(),
@@ -723,7 +711,7 @@ export function collectRealEntryCandidates(
       mode,
       side,
       rush: true,
-      rushDur: clamp(dist / 5.0, 0.55, 1.45),
+      rushDur: Math.max(0.45, dist / 4.2),
       ...(gateId ? { rushGateId: gateId } : {}),
       entryKind,
     });

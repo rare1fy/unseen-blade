@@ -66,9 +66,15 @@ describe('28n real entry paths & human-like wall vault kinematics', () => {
           expect(gy, `${m.id} ${w.entryKind} from=(${w.from.x.toFixed(2)},${w.from.z.toFixed(2)}) must have ground`).not.toBeNull();
           expect(Math.abs(w.from.y - gy!), `${m.id} start grounded`).toBeLessThan(0.05);
         }
-        // 2. Landing is strictly walkable non-pit floor
+        // 2. Landing is strictly walkable non-pit floor, and entry ends at `land` (ZERO post-landing teleport/glitch-sprint to far random target!)
         expect(ctx.grid!.at(w.land.x, w.land.z), `${m.id} land floor`).toBe(FLOOR);
         expect(ctx.grid!.pitAt(w.land.x, w.land.z), `${m.id} land not pit`).toBeNull();
+        expect(w.to.distanceTo(w.land), `${m.id} ${w.entryKind} to===land (no post-landing sprint)`).toBeLessThan(1e-3);
+        if (w.rush) {
+          const rushDist = Math.hypot(w.to.x - w.from.x, w.to.z - w.from.z);
+          const avgSpeed = rushDist / Math.max(0.1, w.rushDur ?? 1);
+          expect(avgSpeed, `${m.id} ${w.entryKind} rush speed <= 4.6 m/s`).toBeLessThanOrEqual(4.6);
+        }
 
         // 3. Vaults strictly honor physical wall height & timing
         if (!w.rush) {

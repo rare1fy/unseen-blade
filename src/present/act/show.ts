@@ -10134,23 +10134,28 @@ export class ActShow {
       if (e.rush) {
         if (e.rushGateId && !e.knocked && e.t >= 0) { e.knocked = true; this.gates?.knockIn(e.rushGateId); }
         f.a.root.visible = true;
-        const dur = Math.max(0.05, e.rushDur ?? 1.2);
+        const rushDist = Math.hypot(e.to.x - e.from.x, e.to.z - e.from.z);
+        const dur = Math.max(0.18, e.rushDur ?? (rushDist / 4.2), rushDist / 4.6);
         const h = Math.min(1, e.t / dur);
         const fromY = e.fromGroundY ?? e.from.y ?? 0;
         const toY = this.grid ? this.grid.groundAt(e.to.x, e.to.z) : 0;
-        f.vel.set(0, 0, 0); f.yaw = Math.atan2(e.to.x - e.from.x, e.to.z - e.from.z); f.a.yaw = f.yaw;
+        const runYaw = rushDist > 1e-4 ? Math.atan2(e.to.x - e.from.x, e.to.z - e.from.z) : f.yaw;
+        f.vel.set(0, 0, 0);
+        f.yaw = e.t <= dt + 1e-4 ? runYaw : approachAngle(f.yaw, runYaw, Math.min(0.24, 10.0 * dt));
+        f.a.yaw = f.yaw;
         f.pos.lerpVectors(e.from, e.to, h);
         const inBox = this.grid && f.pos.x >= this.grid.sp.box.x0 && f.pos.x <= this.grid.sp.box.x1 && f.pos.z >= this.grid.sp.box.z0 && f.pos.z <= this.grid.sp.box.z1 && this.grid.at(f.pos.x, f.pos.z) === FLOOR;
         f.pos.y = inBox ? this.grid!.groundAt(f.pos.x, f.pos.z) : fromY + (toY - fromY) * h;
         f.a.home.copy(f.pos);
-        f.a.setRunning(true, 5.0);
+        f.a.setRunning(true, Math.min(4.6, Math.max(2.6, rushDist / dur)), f.yaw);
         f.st = 'enter'; f.t = 0; f.dur = 0.25; f.cd = Math.max(f.cd, 0.35); f.inv = Math.max(f.inv, 0.12);
         if (audit) {
           if (f.pos.y > audit.peakY) { audit.peakY = +f.pos.y.toFixed(2); audit.peakOverWall = +(f.pos.y - audit.wallTopY).toFixed(3); }
         }
         if (Math.random() < dt * 7) fxSmoke(f.pos.clone().setY(f.pos.y + 0.1), 0x9c8c72, 2, { r: 0.35, spd: 0.7, up: 0.35, s: 0.3, life: 0.45 });
         if (e.t >= dur) {
-          f.pos.copy(e.to); f.pos.y = toY; f.a.home.copy(f.pos); f.st = 'move'; f.inv = 0;
+          f.pos.copy(e.to); f.pos.y = toY; f.a.home.copy(f.pos); f.a.yaw = f.yaw; f.a.setRunning(false);
+          f.st = 'move'; f.t = 0; f.dur = 0; f.inv = 0;
           if (audit) audit.done = true;
           this.entering.splice(n, 1);
         }
@@ -10160,7 +10165,10 @@ export class ActShow {
       const landY = this.grid ? this.grid.groundAt(e.land.x, e.land.z) : 0;
       const toY = this.grid ? this.grid.groundAt(e.to.x, e.to.z) : 0;
       const T = e.t;
-      const runDist = Math.hypot(e.to.x - e.land.x, e.to.z - e.land.z), runDur = runDist > 0.35 ? Math.min(0.85, runDist / 4.8) : 0;
+      // 12-11 晚修：绝不再用 0.85s 封顶超速直冲随机点，也不在 <=0.35m 时单帧瞬移到 e.to；
+      // 正常真来路翻墙 e.to === e.land（runDist = 0），落地缓冲后原地交回正常避障寻路！
+      const runDist = Math.hypot(e.to.x - e.land.x, e.to.z - e.land.z);
+      const runDur = runDist > 0.05 ? runDist / 4.2 : 0;
       f.vel.set(0, 0, 0);
       f.st = 'enter'; f.t = 0; f.dur = 0.35; f.cd = Math.max(f.cd, 0.65); f.inv = Math.max(f.inv, 0.18);
       if (e.vaultTiming && !e.bridgeLeap) {
@@ -10180,19 +10188,24 @@ export class ActShow {
             shake(0.035 * TUNE.shake);
           }
           f.pos.set(ev.x, ev.y, ev.z);
-          f.yaw = ev.yaw;
+          f.yaw = ev.phase === 'land' ? approachAngle(f.yaw, ev.yaw, Math.min(0.22, 9.5 * dt)) : ev.yaw;
           f.a.setRunning(false);
           if (audit) {
             if (f.pos.y > audit.peakY) { audit.peakY = +f.pos.y.toFixed(2); audit.peakOverWall = +(f.pos.y - audit.wallTopY).toFixed(3); }
             if (f.pos.y > prevY + 0.02 && !ev.climbingWall && ev.phase !== 'leap') audit.roseWithoutWall = true;
           }
-        } else if (T < total) {
-          const u = (T - tR) / Math.max(0.05, runDur); e.posePhase = null; f.a.body.rotation.set(0, 0, 0);
+        } else if (runDur > 0 && T < total) {
+          const u = (T - tR) / runDur; e.posePhase = null; f.a.body.rotation.set(0, 0, 0);
           f.pos.lerpVectors(e.land, e.to, u); f.pos.y = this.grid ? this.grid.groundAt(f.pos.x, f.pos.z) : 0;
-          f.yaw = Math.atan2(e.to.x - e.land.x, e.to.z - e.land.z); f.a.setRunning(true, 4.8, f.yaw);
+          const runYaw = Math.atan2(e.to.x - e.land.x, e.to.z - e.land.z);
+          f.yaw = approachAngle(f.yaw, runYaw, Math.min(0.22, 9.5 * dt)); f.a.setRunning(true, 4.2, f.yaw);
         } else {
           if (!e.landed) { e.landed = true; cue('land', 0.45); }
-          f.pos.copy(e.to); f.pos.y = toY; f.inv = 0.12; f.a.body.rotation.set(0, 0, 0); f.a.setRunning(false);
+          const endPos = runDur > 0 ? e.to : e.land;
+          const endY = runDur > 0 ? toY : landY;
+          f.pos.copy(endPos); f.pos.y = endY; f.a.home.copy(f.pos); f.a.yaw = f.yaw;
+          f.st = 'move'; f.t = 0; f.dur = 0; f.inv = 0.12;
+          f.a.body.rotation.set(0, 0, 0); f.a.setRunning(false);
           if (audit) audit.done = true;
           this.entering.splice(n, 1); continue;
         }
@@ -10207,14 +10220,20 @@ export class ActShow {
           const u = (T - tD) / LAND; e.posePhase = 'land'; e.poseU = u;
           if (!e.landed) { e.landed = true; cue('land', 0.35); fxSmoke(e.land.clone().setY(landY + 0.1), 0x8a7a6a, 5, { r: 0.5, spd: 1.0, up: 0.35, s: 0.32, life: 0.48 }); }
           f.pos.copy(e.land); f.pos.y = landY;
-          f.yaw = Math.atan2(this.hero.pos.x - f.pos.x, this.hero.pos.z - f.pos.z); f.a.setRunning(false);
-        } else if (T < total) {
-          const u = (T - tR) / Math.max(0.05, runDur); e.posePhase = null; f.a.body.rotation.set(0, 0, 0);
+          const wantYaw = Math.atan2(this.hero.pos.x - f.pos.x, this.hero.pos.z - f.pos.z);
+          f.yaw = approachAngle(f.yaw, wantYaw, Math.min(0.22, 9.5 * dt)); f.a.setRunning(false);
+        } else if (runDur > 0 && T < total) {
+          const u = (T - tR) / runDur; e.posePhase = null; f.a.body.rotation.set(0, 0, 0);
           f.pos.lerpVectors(e.land, e.to, u); f.pos.y = this.grid ? this.grid.groundAt(f.pos.x, f.pos.z) : 0;
-          f.yaw = Math.atan2(e.to.x - e.land.x, e.to.z - e.land.z); f.a.setRunning(true, 4.8, f.yaw);
+          const runYaw = Math.atan2(e.to.x - e.land.x, e.to.z - e.land.z);
+          f.yaw = approachAngle(f.yaw, runYaw, Math.min(0.22, 9.5 * dt)); f.a.setRunning(true, 4.2, f.yaw);
         } else {
           if (!e.landed) { e.landed = true; cue('land', 0.35); }
-          f.pos.copy(e.to); f.pos.y = toY; f.inv = 0.12; f.a.body.rotation.set(0, 0, 0); f.a.setRunning(false);
+          const endPos = runDur > 0 ? e.to : e.land;
+          const endY = runDur > 0 ? toY : landY;
+          f.pos.copy(endPos); f.pos.y = endY; f.a.home.copy(f.pos); f.a.yaw = f.yaw;
+          f.st = 'move'; f.t = 0; f.dur = 0; f.inv = 0.12;
+          f.a.body.rotation.set(0, 0, 0); f.a.setRunning(false);
           if (audit) audit.done = true;
           this.entering.splice(n, 1); continue;
         }
