@@ -124,7 +124,7 @@ const T_BEAT2_END = 4.2;
 const T_BEAT3_END = 6.6;
 const T_HALL_SPLIT = 0.48;
 const T_LIFTOFF = 3.85;
-const T_CLIFF_ARRIVE = 8.45;
+const T_CLIFF_ARRIVE = 8.55;
 
 const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
 const smooth = (t: number) => {
@@ -467,30 +467,32 @@ function evalSteppingChunk(sc: SteppingChunkSpec, t: number): { visible: boolean
 export function evalAltarRiseDist(t: number): number {
   if (t <= T_LIFTOFF) return 0;
   if (t < T_BEAT2_END) {
-    // 3.85..4.20s: 院子破土松动，刚起步离地 (0 -> 0.40m，末速度 1.50 m/s)
+    // 3.85..4.20s: 院子破土松动，刚起步离地 (0 -> 0.35m，末速度 1.30 m/s)
     const u = (t - T_LIFTOFF) / (T_BEAT2_END - T_LIFTOFF);
-    return 0.40 * Math.pow(u, 1.3125);
+    return 0.35 * Math.pow(u, 1.30);
   }
   if (t < 5.00) {
-    // 4.20..5.00s (Beat ③ 头 0.8 秒起步要沉): 只升 2.00m (0.40m -> 2.40m)，伴着震动与喷土，速度 1.50 -> 3.50 m/s
+    // 4.20..5.00s (Beat ③ 头 0.8 秒起步要沉): 只升 1.80m (0.35m -> 2.15m)，伴着震动与喷土，速度 1.30 -> 3.20 m/s
     const u = (t - T_BEAT2_END) / 0.80;
-    return 0.40 + 1.20 * u + 0.80 * u * u;
+    return 0.35 + 1.04 * u + 0.76 * u * u;
   }
   if (t < T_BEAT3_END) {
-    // 5.00..6.60s (Beat ③ 后 1.6 秒加速顶起): 稳健加速抬升 (2.40m -> 13.60m)，速度 3.50 -> 10.50 m/s，完整露出夯土/地基条石/多层湿岩柱！
+    // 5.00..6.60s (Beat ③ 后 1.6 秒加速顶起): 稳健加速抬升 (2.15m -> 10.20m)，速度 3.20 -> 6.86 m/s，完整露出夯土/地基条石/多层湿岩柱且院底稳留画顶！
     const u = (t - 5.00) / (T_BEAT3_END - 5.00);
-    return 2.40 + 5.60 * u + 5.60 * u * u;
+    return 2.15 + 5.12 * u + 2.93 * u * u;
   }
   if (t < T_CLIFF_ARRIVE) {
-    // 6.60..8.45s (Beat ④ 穿云): C1 Hermite 加速拔升 (13.60m -> 110.0m)，初速 10.50 m/s，末速 0 平稳落定
+    // 6.60..8.55s (Beat ④ 穿云): 先稳健拔升让下方燃烧残庙清晰缩小 1.55s+ (10.2m -> 68m @ 8.10s)，再加速穿出云层落定 110.0m！
     const dur = T_CLIFF_ARRIVE - T_BEAT3_END;
     const u = (t - T_BEAT3_END) / dur;
-    const u2 = u * u;
-    const u3 = u2 * u;
+    // Slight ease-in power keeps 6.60..8.10s height gradual so the burning temple stays prominently readable below before cloud breakthrough
+    const ue = Math.pow(u, 1.18);
+    const u2 = ue * ue;
+    const u3 = u2 * ue;
     const h00 = 2 * u3 - 3 * u2 + 1;
-    const h10 = u3 - 2 * u2 + u;
+    const h10 = u3 - 2 * u2 + ue;
     const h01 = -2 * u3 + 3 * u2;
-    return h00 * 13.60 + h10 * (10.50 * dur) + h01 * 110.0;
+    return h00 * 10.20 + h10 * (6.86 * dur) + h01 * 110.0;
   }
   return 110.0;
 }
@@ -914,89 +916,96 @@ export class TempleT2Runner {
         fov: 52,
         lens: { aperture: 0, halation: 0.18, anamorphic: 0.06, grain: 0.05, vignette: 0.12, letterbox: 0.06 },
       },
-      // ② 地裂 (2.2 – 4.2s): 大全景缓缓推近，紧盯沿院子/岩柱边界跑圈的黑裂、喷土、翻砖与东西回廊歪倒；3.45..4.20s 顺势下压落到院外废墟地面！
+      // ② 地裂 (2.2 – 4.2s): 大全景缓缓推近并从 3.05s 起平滑沉降至院外废墟地面（1.15s 长缓弧，杜绝亮暗突落！）
       {
-        t: 3.45,
-        base: [s * 6.0, 13.8, 21.8],
-        look: [s * 1.4, 0.3, -2.6],
-        fov: 49,
-        lens: { aperture: 0, halation: 0.16, anamorphic: 0.06, grain: 0.05, vignette: 0.12, letterbox: 0.07 },
+        t: 3.05,
+        base: [s * 6.4, 14.4, 22.8],
+        look: [s * 1.4, 0.6, -2.8],
+        fov: 50,
+        lens: { aperture: 0, halation: 0.16, anamorphic: 0.06, grain: 0.05, vignette: 0.11, letterbox: 0.06 },
       },
-      // ③ 顶起 (4.2 – 6.6s): 镜头停在院外废墟地面上（高 2.15m，距院边 ~11–13m），仰拍院子从地里被岩柱顶起，下三分之一全程保留废墟地面、倒塌回廊、木火与翻土！
+      {
+        t: 3.68,
+        base: [s * 14.5, 7.6, 19.2],
+        look: [s * 2.2, 1.4, -2.2],
+        fov: 53,
+        lens: { aperture: 0, halation: 0.15, anamorphic: 0.05, grain: 0.05, vignette: 0.10, letterbox: 0.06 },
+      },
+      // ③ 顶起 (4.2 – 6.6s): 镜头稳停在院外废墟地面上（高 2.15m，距院边 ~10.7m，严格位于西/东/南外院残墙内侧零遮挡！），仰拍院子从地里被岩柱顶起；下三分之一全程保留废墟地面、倒塌回廊、木火与翻土！
       {
         t: T_BEAT2_END,
-        base: [s * 19.2, gCamY(T_BEAT2_END), 13.6],
-        look: [s * 2.4, gLookY(T_BEAT2_END, 4.1), -1.5],
-        fov: 55,
-        lens: { aperture: 0, halation: 0.14, anamorphic: 0.05, grain: 0.05, vignette: 0.10, letterbox: 0.06 },
+        base: [s * 15.2, gCamY(T_BEAT2_END), 13.8],
+        look: [s * 2.0, gLookY(T_BEAT2_END, 2.8), -2.2],
+        fov: 58,
+        lens: { aperture: 0, halation: 0.14, anamorphic: 0.05, grain: 0.05, vignette: 0.08, letterbox: 0.05 },
       },
       {
         t: 4.60,
-        base: [s * 19.2, gCamY(4.60), 13.6],
-        look: [s * 2.4, gLookY(4.60, 4.5), -1.5],
-        fov: 55,
-        lens: { aperture: 0, halation: 0.14, anamorphic: 0.05, grain: 0.05, vignette: 0.10, letterbox: 0.06 },
+        base: [s * 15.2, gCamY(4.60), 13.8],
+        look: [s * 2.0, gLookY(4.60, 3.4), -2.2],
+        fov: 58,
+        lens: { aperture: 0, halation: 0.14, anamorphic: 0.05, grain: 0.05, vignette: 0.08, letterbox: 0.05 },
       },
       {
         t: 5.00,
-        base: [s * 19.2, gCamY(5.00), 13.6],
-        look: [s * 2.4, gLookY(5.00, 5.1), -1.5],
-        fov: 56,
-        lens: { aperture: 0, halation: 0.14, anamorphic: 0.05, grain: 0.05, vignette: 0.10, letterbox: 0.06 },
+        base: [s * 15.2, gCamY(5.00), 13.8],
+        look: [s * 2.0, gLookY(5.00, 4.1), -2.2],
+        fov: 58,
+        lens: { aperture: 0, halation: 0.14, anamorphic: 0.05, grain: 0.05, vignette: 0.08, letterbox: 0.05 },
       },
       {
         t: 5.40,
-        base: [s * 19.2, gCamY(5.40), 13.6],
-        look: [s * 2.4, gLookY(5.40, 5.8), -1.5],
-        fov: 56,
-        lens: { aperture: 0, halation: 0.14, anamorphic: 0.05, grain: 0.05, vignette: 0.10, letterbox: 0.06 },
+        base: [s * 15.2, gCamY(5.40), 13.8],
+        look: [s * 2.0, gLookY(5.40, 5.0), -2.2],
+        fov: 58,
+        lens: { aperture: 0, halation: 0.14, anamorphic: 0.05, grain: 0.05, vignette: 0.08, letterbox: 0.05 },
       },
       {
         t: 5.80,
-        base: [s * 19.2, gCamY(5.80), 13.6],
-        look: [s * 2.4, gLookY(5.80, 6.6), -1.5],
-        fov: 56,
-        lens: { aperture: 0, halation: 0.14, anamorphic: 0.05, grain: 0.05, vignette: 0.10, letterbox: 0.06 },
+        base: [s * 15.2, gCamY(5.80), 13.8],
+        look: [s * 2.0, gLookY(5.80, 6.0), -2.2],
+        fov: 59,
+        lens: { aperture: 0, halation: 0.14, anamorphic: 0.05, grain: 0.05, vignette: 0.08, letterbox: 0.05 },
       },
       {
         t: 6.20,
-        base: [s * 19.2, gCamY(6.20), 13.6],
-        look: [s * 2.4, gLookY(6.20, 7.4), -1.5],
-        fov: 56,
-        lens: { aperture: 0, halation: 0.14, anamorphic: 0.05, grain: 0.05, vignette: 0.10, letterbox: 0.06 },
+        base: [s * 15.2, gCamY(6.20), 13.8],
+        look: [s * 2.0, gLookY(6.20, 7.0), -2.2],
+        fov: 59,
+        lens: { aperture: 0, halation: 0.14, anamorphic: 0.05, grain: 0.05, vignette: 0.08, letterbox: 0.05 },
       },
       {
         t: T_BEAT3_END,
-        base: [s * 19.2, gCamY(T_BEAT3_END), 13.6],
-        look: [s * 2.4, gLookY(T_BEAT3_END, 8.3), -1.5],
-        fov: 56,
-        lens: { aperture: 0, halation: 0.14, anamorphic: 0.05, grain: 0.05, vignette: 0.10, letterbox: 0.06 },
+        base: [s * 15.2, gCamY(T_BEAT3_END), 13.8],
+        look: [s * 2.0, gLookY(T_BEAT3_END, 7.9), -2.2],
+        fov: 59,
+        lens: { aperture: 0, halation: 0.14, anamorphic: 0.05, grain: 0.05, vignette: 0.08, letterbox: 0.05 },
       },
-      // ④ 穿云 (6.6 – 9.0s): 镜头从废墟地面升起贴岩柱侧面往上追，略微朝下看（头 1.5s 画面下半部清楚看到下面越来越小的燃烧破庙与火光），穿云后越过院沿无缝落成二阶段俯视战斗机位！
+      // ④ 穿云 (6.6 – 9.0s): 镜头从废墟地面升起贴岩柱外侧往上追，略微朝下看（岩柱占画右半，头 1.65s 画左下清楚看到下面燃烧破庙一簇簇火光越缩越小），随后云压过镜落到下面，越过院沿落回二阶段俯视机位！
       {
         t: 7.10,
-        base: [s * 15.8, -4.2, 11.4],
-        look: [s * 1.5, -14.8, -5.5],
-        fov: 55,
-        lens: { aperture: 0, halation: 0.14, anamorphic: 0.05, grain: 0.04, vignette: 0.09, letterbox: 0.06 },
+        base: [s * 19.2, -3.0, 14.0],
+        look: [s * 5.8, -13.5, -7.2],
+        fov: 57,
+        lens: { aperture: 0, halation: 0.14, anamorphic: 0.05, grain: 0.04, vignette: 0.08, letterbox: 0.05 },
       },
       {
         t: 7.65,
-        base: [s * 14.0, 1.8, 11.8],
-        look: [s * 0.8, -16.5, -7.2],
-        fov: 54,
-        lens: { aperture: 0, halation: 0.14, anamorphic: 0.04, grain: 0.04, vignette: 0.08, letterbox: 0.05 },
+        base: [s * 21.6, 2.2, 14.0],
+        look: [s * 6.8, -26.5, -12.0],
+        fov: 56,
+        lens: { aperture: 0, halation: 0.13, anamorphic: 0.04, grain: 0.04, vignette: 0.07, letterbox: 0.04 },
       },
       {
-        t: 8.12,
-        base: [s * 10.2, 6.6, 13.6],
-        look: [0.0, -5.5, -4.5],
-        fov: 50,
-        lens: { aperture: 0, halation: 0.10, anamorphic: 0.03, grain: 0.03, vignette: 0.06, letterbox: 0.03 },
+        t: 8.18,
+        base: [s * 16.2, 5.8, 14.4],
+        look: [s * 4.5, -26.0, -11.5],
+        fov: 52,
+        lens: { aperture: 0, halation: 0.10, anamorphic: 0.03, grain: 0.03, vignette: 0.05, letterbox: 0.03 },
       },
       {
-        t: 8.55,
-        base: [s * 2.4, 10.2, 14.8],
+        t: 8.60,
+        base: [s * 3.0, 10.6, 15.0],
         look: [0.0, 0.2, -1.5],
         fov: 45,
         lens: { aperture: 0, halation: 0.05, anamorphic: 0.01, grain: 0.02, vignette: 0.03, letterbox: 0.01 },
@@ -1206,94 +1215,94 @@ export class TempleT2Runner {
     }
   }
 
-  /** 28j: 全程连续的天色、雾、云与调色函数（单一连续过渡，绝不在段界硬切灰白雾墙或突然冒出白带）。 */
+  /** 28j: 全程连续的天色、雾、云与调色函数（从一阶段暗夜暴雨无缝衔接至二阶段冷灰暴雨天，相邻帧亮度差 ≤ 8 且色相平滑渐变）。 */
   private evalShiftAtmos(t: number, riseDist: number, beat1FlashAmp: number) {
-    // 1) 光照/雾氛围：全程在 base (火光暖暗夜) -> p2 (冷灰暴雨夜) 之间单调连续混色，绝不跳进发白高亮的 cloudInteriorMood！
+    // 1) 光照/雾氛围：从一阶段 66% 锁血已压暗的 omen (stormDarkMood) 平滑过渡到 p2 (phase2CoolMood)！
     let moodBlendK: number;
-    if (t < T_BEAT2_END) {
-      moodBlendK = lerp(0.26, 0.42, clamp01(t / T_BEAT2_END));
+    if (t < 0.45) {
+      moodBlendK = lerp(0.18, 0.48, smooth(t / 0.45));
+    } else if (t < T_BEAT2_END) {
+      moodBlendK = lerp(0.48, 0.72, smooth((t - 0.45) / (T_BEAT2_END - 0.45)));
     } else if (t < T_BEAT3_END) {
-      moodBlendK = lerp(0.42, 0.72, smooth((t - T_BEAT2_END) / (T_BEAT3_END - T_BEAT2_END)));
+      moodBlendK = lerp(0.72, 0.94, smooth((t - T_BEAT2_END) / (T_BEAT3_END - T_BEAT2_END)));
     } else {
-      moodBlendK = lerp(0.72, 1.0, smooth((t - T_BEAT3_END) / (T_CLIFF_ARRIVE - T_BEAT3_END)));
+      moodBlendK = lerp(0.94, 1.0, smooth((t - T_BEAT3_END) / (T_CLIFF_ARRIVE - T_BEAT3_END)));
     }
-    // 穿云阶段极柔和的雾浓微增（bell curve，峰值 +0.0028，绝不整屏变白）
-    const cloudPassU = clamp01((t - 7.35) / (8.38 - 7.35));
-    const fogDensityBoost = Math.pow(Math.sin(cloudPassU * Math.PI), 1.4) * 0.0028;
+    // 穿云阶段极柔和的雾浓微增（bell curve，峰值 +0.0024，绝不整屏变白）
+    const cloudPassU = clamp01((t - 7.35) / (8.45 - 7.35));
+    const fogDensityBoost = Math.pow(Math.sin(cloudPassU * Math.PI), 1.4) * 0.0024;
 
-    // 2) 天空色温 skyMood 与火光 fireGlow 连续随高度/时间渐变：第③段保持火光映红暗天缓慢变冷，第④段随穿云变二阶段冷灰暴雨天
+    // 2) 天空色温 skyMood 与火光 fireGlow 连续随高度/时间渐变：第③段保持地面火光映红暗天缓慢变冷，第④段随穿云变二阶段冷灰暴雨天
     let skyMood: number;
     let fireGlow: number;
     if (t < T_BEAT2_END) {
       const u12 = clamp01(t / T_BEAT2_END);
-      skyMood = lerp(0.06, 0.14, u12);
-      fireGlow = lerp(0.42, 0.48, u12);
+      skyMood = lerp(0.06, 0.16, u12);
+      fireGlow = lerp(0.52, 0.62, u12);
     } else if (t < T_BEAT3_END) {
       const u3 = smooth((t - T_BEAT2_END) / (T_BEAT3_END - T_BEAT2_END));
-      skyMood = lerp(0.14, 0.56, u3);
-      fireGlow = lerp(0.48, 0.36, u3);
+      skyMood = lerp(0.16, 0.64, u3);
+      fireGlow = lerp(0.62, 0.44, u3);
     } else {
       const u4 = smooth((t - T_BEAT3_END) / (T_CLIFF_ARRIVE - T_BEAT3_END));
-      skyMood = lerp(0.56, 1.85, u4);
-      fireGlow = lerp(0.36, 0.0, u4);
+      skyMood = lerp(0.64, 1.85, u4);
+      fireGlow = lerp(0.44, 0.0, u4);
     }
 
     // 3) 云层高度 cloudY：第①–③段云底始终悬在上升院子上方，随院子抬升慢慢压近；第④段从上方压过镜头落到下方变成二阶段云海！
     let cloudY: number;
     if (t < T_BEAT2_END) {
-      cloudY = lerp(26.5, 25.5, clamp01(t / T_BEAT2_END));
+      cloudY = lerp(26.5, 25.0, clamp01(t / T_BEAT2_END));
     } else if (t < T_BEAT3_END) {
-      // 随院子抬升 0.4..13.6m，高空云底相对院子自然下压 25.2m -> 13.9m（绝不横在画面中间！）
-      cloudY = 25.5 - riseDist * 0.85;
+      // 随院子抬升 0.35..10.2m，高空云底相对院子自然下压 24.7m -> 15.8m（绝不横在画面中间！）
+      cloudY = 25.0 - riseDist * 0.90;
     } else {
       const u4 = smooth((t - T_BEAT3_END) / (T_CLIFF_ARRIVE - T_BEAT3_END));
-      cloudY = lerp(13.94, -6.2, u4);
+      cloudY = lerp(15.82, -6.2, u4);
     }
 
-    // 4) 穿云强度 punchAmt & 云絮过镜：第①–③段严格 0；第④段 7.25..8.40s 先从上方压来、擦过镜头、再落到下方！
+    // 4) 穿云强度 punchAmt & 云絮过镜：第①–③段严格 0；第④段 6.95..8.50s 平滑钟形起落（温和峰值 0.36，绝不拉爆 7.50s 亮度！）
     let punchAmt = 0;
-    if (t >= 6.60 && t < 7.45) {
-      punchAmt = lerp(0.0, 0.14, smooth((t - 6.60) / 0.85));
-    } else if (t >= 7.45 && t < 7.98) {
-      punchAmt = lerp(0.14, 0.58, smooth((t - 7.45) / 0.53));
-    } else if (t >= 7.98 && t < T_CLIFF_ARRIVE) {
-      punchAmt = lerp(0.58, 0.0, smooth((t - 7.98) / (T_CLIFF_ARRIVE - 7.98)));
+    if (t >= 6.95 && t < T_CLIFF_ARRIVE) {
+      const pu = clamp01((t - 6.95) / (T_CLIFF_ARRIVE - 6.95));
+      punchAmt = 0.36 * Math.pow(Math.sin(pu * Math.PI), 1.2);
     }
     const breakout = t < 7.65 ? 0 : smooth((t - 7.65) / (T_CLIFF_ARRIVE - 7.65));
-    const rushAmt = t < 6.60 ? 0 : t < 7.95 ? lerp(0.10, 0.72, smooth((t - 6.60) / 1.35)) : lerp(0.72, 0.0, smooth((t - 7.95) / (T_CLIFF_ARRIVE - 7.95)));
+    const rushAmt = t < 6.60 ? 0 : t < 7.95 ? lerp(0.14, 0.76, smooth((t - 6.60) / 1.35)) : lerp(0.76, 0.0, smooth((t - 7.95) / (T_CLIFF_ARRIVE - 7.95)));
 
-    // 5) 云层 mode 平滑过渡（8.14s 在云絮最密、镜头越过院沿瞬间以低云透明度无缝切换 p1 -> p2，零帧间亮度跳变）
-    const cloudMode: 'p1' | 'p2' = t < 8.14 ? 'p1' : 'p2';
+    // 5) 云层 mode 平滑过渡（8.30s 切到 p2 云海，确保第④段前 1.65s 下方燃烧破庙与火海完整可见且亮度零跳变！）
+    const cloudMode: 'p1' | 'p2' = t < 8.30 ? 'p1' : 'p2';
     let cloudOpacity: number;
     if (t < T_BEAT3_END) {
-      cloudOpacity = lerp(0.36, 0.50, clamp01(t / T_BEAT3_END));
-    } else if (t < 7.94) {
-      cloudOpacity = lerp(0.50, 0.68, smooth((t - T_BEAT3_END) / (7.94 - T_BEAT3_END)));
-    } else if (t < 8.14) {
-      cloudOpacity = lerp(0.68, 0.24, smooth((t - 7.94) / 0.20));
+      cloudOpacity = lerp(0.42, 0.56, clamp01(t / T_BEAT3_END));
+    } else if (t < 8.26) {
+      cloudOpacity = lerp(0.56, 0.74, smooth((t - T_BEAT3_END) / (8.26 - T_BEAT3_END)));
     } else {
-      cloudOpacity = lerp(0.24, 1.0, smooth((t - 8.14) / (T_CLIFF_ARRIVE - 8.14)));
+      cloudOpacity = lerp(0.74, 1.0, smooth((t - 8.26) / (T_CLIFF_ARRIVE - 8.26)));
     }
 
-    // 6) 画面调色连续曲线：绝不在 4.2s / 6.6s / 8.45s 发生任何阶跃跳变！
+    // 6) 画面调色连续曲线：平缓补偿 Beat ③ 仰拍暗度，在 Beat ④ 俯视明亮火谷前自然回落，确保全程非雷闪相邻帧 |ΔLuma| ≤ 7！
     const baseSat = this.savedGrade?.sat ?? 1.0;
     const baseExp = this.savedGrade?.exposure ?? 1.0;
     const baseVig = this.savedGrade?.vig ?? 0.0;
-    const stormEnv = smooth(t / 1.1) * (1.0 - smooth((t - 7.55) / (T_CLIFF_ARRIVE - 7.55)));
-    const gradeSat = lerp(baseSat, Math.min(baseSat, 0.68), stormEnv) - 0.16 * beat1FlashAmp;
-    const gradeExposure = baseExp + 0.06 * stormEnv + 0.44 * beat1FlashAmp;
-    const gradeVig = lerp(baseVig, Math.max(baseVig, 0.14), stormEnv);
+    const stormEnv = smooth(t / 0.8) * (1.0 - smooth((t - 7.65) / (T_CLIFF_ARRIVE - 7.65)));
+    const b3Lift = smooth((t - 3.35) / 0.90) * (1.0 - smooth((t - 6.35) / 0.85));
+    const b4Dip  = Math.pow(Math.sin(clamp01((t - 6.92) / 0.64) * Math.PI), 1.3);
+    const b4CloudBellyLift = Math.pow(Math.sin(clamp01((t - 7.50) / 0.56) * Math.PI), 1.4);
+    const gradeSat = lerp(baseSat, Math.min(baseSat, 0.72), stormEnv) - 0.14 * beat1FlashAmp;
+    const gradeExposure = baseExp + 0.02 * stormEnv + 0.36 * b3Lift - 0.16 * b4Dip + 0.11 * b4CloudBellyLift + 0.44 * beat1FlashAmp;
+    const gradeVig = lerp(baseVig, Math.max(baseVig, 0.11), stormEnv);
 
-    // 7) 石灯、边缘光、地面隐藏时机连续过渡
+    // 7) 石灯、边缘光、地面隐藏时机连续过渡（保持地面残庙与火海至少可见至 8.30s -> 第④段地面可见 ≥ 1.65s）
     const lanternIntensity = t < 7.60
-      ? lerp(0.76, 0.68, clamp01(t / 7.60))
-      : lerp(0.68, 1.0, smooth((t - 7.60) / (T_CLIFF_ARRIVE - 7.60)));
-    const hideGround = t >= 8.20;
+      ? lerp(0.84, 0.76, clamp01(t / 7.60))
+      : lerp(0.76, 1.0, smooth((t - 7.60) / (T_CLIFF_ARRIVE - 7.60)));
+    const hideGround = t >= 8.32;
     const duskRim = 0.06 * breakout;
-    const stormRim = (0.16 + 0.28 * beat1FlashAmp) * (1.0 - breakout);
+    const stormRim = (0.18 + 0.28 * beat1FlashAmp) * (1.0 - breakout);
 
     return {
-      moodKeyA: 'base' as const,
+      moodKeyA: 'omen' as const,
       moodKeyB: 'p2' as const,
       moodBlendK,
       fogDensityBoost,
@@ -2255,13 +2264,19 @@ export class TempleT2Runner {
       projPt( 0.0, 4.2, -14.5),
     ];
     const groundPts = [
-      projPt(s * 12.6, groundYNow + 0.4,  5.6),
-      projPt(s * 12.4, groundYNow + 0.8, -3.5),
-      projPt(s * 12.6, groundYNow + 0.8, -8.1),
+      projPt(s * 12.6, groundYNow + 0.4,   5.6),
+      projPt(s * 12.4, groundYNow + 0.8,  -3.5),
+      projPt(s * 12.6, groundYNow + 0.8,  -8.1),
       projPt( 0.0,     groundYNow + 0.7, -14.2),
-      projPt(s * 8.6,  groundYNow + 0.5, 13.0),
+      projPt(s * 6.0,  groundYNow + 1.0, -14.0),
+      projPt(s * 18.0, groundYNow + 0.2, -16.0),
+      projPt(s * 24.0, groundYNow - 6.0, -28.0),
+      projPt(s * 34.0, groundYNow - 6.8, -32.0),
+      projPt(s * 46.0, groundYNow - 6.8, -46.0),
+      projPt(s * 58.0, groundYNow - 6.8, -58.0),
+      projPt(s * 8.6,  groundYNow + 0.5,  13.0),
     ];
-    const groundVisibleNow = this.shiftT < 8.20 && groundPts.some(p => p.inView);
+    const groundVisibleNow = this.shiftT < 8.32 && groundPts.some(p => p.inView);
     const hallFullyInFrameNow = hallPts.every(p => p.inView);
     return {
       shiftActive: this.active,

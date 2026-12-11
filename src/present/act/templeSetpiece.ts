@@ -1378,6 +1378,15 @@ function buildPillarCraterAndRim(): THREE.Group {
   addEarthAndBrickMound( 15.4, 11.8, 1.8, 1.4, 0.48, 19);
   addEarthAndBrickMound(-10.8,  9.8, 1.6, 1.4, 0.62, 20);
   addEarthAndBrickMound( 10.8,  9.8, 1.6, 1.4, 0.62, 21);
+  // 28j: 院外西南/东南废墟地面散落的焦黑断梁与椽木（承托第③段下方三分之一可见的零星木火，绝不让火浮在光秃泥土上）
+  const addFallenTimber = (cx: number, cz: number, lenX: number, lenZ: number) => {
+    B(C2(cx - lenX), C2(0.0), C2(cz - lenZ), C2(cx + lenX), C2(0.42), C2(cz + lenZ), HC.char);
+    B(C2(cx - lenX * 0.7), C2(0.42), C2(cz - lenZ * 0.6), C2(cx + lenX * 0.7), C2(0.56), C2(cz + lenZ * 0.6), HC.woodD);
+  };
+  addFallenTimber(-11.6, 7.6, 1.25, 0.42);
+  addFallenTimber( 11.6, 7.6, 1.25, 0.42);
+  addFallenTimber( -9.0, 9.6, 0.95, 0.36);
+  addFallenTimber(  9.0, 9.6, 0.95, 0.36);
 
   const rim = finishVox(w, 1.0);
   rim.traverse(o => { if (o instanceof THREE.Mesh) { o.castShadow = false; o.receiveShadow = true; } });
@@ -1399,6 +1408,10 @@ const WOOD_FIRE_CLUSTERS: ReadonlyArray<{ x: number; y: number; z: number; scale
   { x:  -5.2, y: 0.78, z: -10.5, scale: 0.78, phase: 3.8 }, // 北沿倒落焦木梁
   { x: -13.6, y: 0.85, z:   2.4, scale: 0.82, phase: 1.3 }, // 西侧裂口边燃烧断椽
   { x:  13.6, y: 0.85, z:   2.4, scale: 0.82, phase: 4.1 }, // 东侧裂口边燃烧断椽
+  { x: -11.6, y: 0.58, z:   7.6, scale: 0.74, phase: 2.1 }, // 西南废墟地面倒落焦木火
+  { x:  11.6, y: 0.58, z:   7.6, scale: 0.74, phase: 4.8 }, // 东南废墟地面倒落焦木火
+  { x:  -9.0, y: 0.54, z:   9.6, scale: 0.64, phase: 0.7 }, // 西南外沿断梁余火
+  { x:   9.0, y: 0.54, z:   9.6, scale: 0.64, phase: 3.4 }, // 东南外沿断梁余火
 ];
 
 /** 28i: 大殿两半、东西侧翼与四段回廊的「完好起位 → 残局终位」唯一权威真值表（转阶段动画直接倒到这里，降落后直接复用同一套坐标与角度，位置差/角度差严格 0）。 */
@@ -3424,7 +3437,7 @@ export class TempleSetpiece {
     this.hanYueWall.traverse(o => { if (o instanceof THREE.Mesh) o.castShadow = false; });
     this.pillarCrater = buildPillarCraterAndRim();
     this.shiftCollapseFx = new TempleShiftCollapseFx();
-    this.woodFireBatch = new VoxelBoxBatch(160, {
+    this.woodFireBatch = new VoxelBoxBatch(220, {
       name: 'templeRuinsWoodFires',
       emissive: true,
       shade: false,
@@ -3432,10 +3445,10 @@ export class TempleSetpiece {
       renderOrder: 7,
     });
     this.woodFireBatch.mesh.visible = false;
-    this.woodFireLightW = new THREE.PointLight(0xff842c, 0, 14, 1.6);
-    this.woodFireLightW.position.set(-6.0, 2.2, -13.6);
-    this.woodFireLightE = new THREE.PointLight(0xff842c, 0, 13, 1.6);
-    this.woodFireLightE.position.set(5.5, 2.2, -13.6);
+    this.woodFireLightW = new THREE.PointLight(0xff842c, 0, 26, 1.45);
+    this.woodFireLightW.position.set(-12.2, 3.2, -3.0);
+    this.woodFireLightE = new THREE.PointLight(0xff842c, 0, 26, 1.45);
+    this.woodFireLightE.position.set(12.2, 3.2, -3.0);
     // 28e: 坑烟只留在大殿后面与远两侧画面外（近镜头一带零烟团；从深坑远处升起，战斗机位下只见上半截深色烟柱、绝不遮盖 PLAY 场地）
     this.pitSmoke = new SmokePlumeField([
       { x:  -9.0, y: -7.5, z: -22.5, baseW: 1.55, ceilingH: 22.0, windX:  0.8, windZ: -1.3, puffs: 11 },
@@ -3783,22 +3796,28 @@ export class TempleSetpiece {
     {
       const nearSpecs: ReadonlyArray<readonly [-1 | 1, number, number, number, number, number]> = [
         // [side, phase, speed, lateralM, depthM, scale]
-        [-1, 0.05, 19.5, 2.55, 2.35, 3.2],
-        [ 1, 0.28, 22.0, 2.75, 2.50, 3.5],
-        [-1, 0.52, 20.8, 2.25, 2.85, 2.9],
-        [ 1, 0.74, 23.5, 2.45, 2.65, 3.3],
-        [-1, 0.90, 18.0, 3.10, 2.20, 3.8],
-        [ 1, 0.14, 21.0, 3.05, 2.40, 3.6],
+        [-1, 0.05, 16.5, 2.45, 2.45, 3.4],
+        [ 1, 0.28, 18.0, 2.65, 2.60, 3.6],
+        [-1, 0.52, 17.2, 2.05, 2.95, 3.1],
+        [ 1, 0.74, 19.0, 2.25, 2.75, 3.4],
+        [-1, 0.90, 15.5, 2.95, 2.30, 3.9],
+        [ 1, 0.14, 17.5, 2.90, 2.50, 3.7],
+        // 28j: 柔和穿云薄云带（半透明擦过镜头上下两侧，清楚呈现“云从上方压来、擦镜落到下面”，绝不白屏遮死！）
+        [-1, 0.18, 13.5, 1.15, 3.60, 3.2],
+        [ 1, 0.62, 14.2, 1.25, 3.80, 3.4],
+        [-1, 0.40, 12.8, 0.65, 4.40, 3.6],
+        [ 1, 0.82, 13.2, 0.75, 4.20, 3.5],
       ];
       for (let i = 0; i < nearSpecs.length; i++) {
         const [side, phase, speed, lateral, depth, sc] = nearSpecs[i];
+        const isVeil = i >= 6;
         const m = new THREE.Mesh(
-          new THREE.PlaneGeometry(sc * 1.45, sc * 0.85),
+          new THREE.PlaneGeometry(isVeil ? sc * 2.15 : sc * 1.75, isVeil ? sc * 0.92 : sc * 1.05),
           new THREE.MeshBasicMaterial({
             map: this.holdFgCloudTex,
-            color: new THREE.Color(0x1e2836),
+            color: new THREE.Color(isVeil ? 0x60748e : 0x52657d),
             transparent: true,
-            opacity: 0.38,
+            opacity: isVeil ? 0.34 : 0.48,
             depthWrite: false,
             fog: false,
             toneMapped: true,
@@ -3807,7 +3826,7 @@ export class TempleSetpiece {
         m.frustumCulled = false;
         m.renderOrder = 15;
         this.rushCloudGroup.add(m);
-        this.rushCloudWisps.push({ mesh: m, tier: 'near', side, phase, speed, lateral, depth, baseOp: 0.40 });
+        this.rushCloudWisps.push({ mesh: m, tier: 'near', side, phase, speed, lateral, depth, baseOp: isVeil ? 0.36 : 0.50 });
       }
       const farSpecs: ReadonlyArray<readonly [-1 | 1, number, number, number, number, number]> = [
         [-1, 0.00, 12.5, 3.8, 9.5, 2.4],
@@ -3824,12 +3843,12 @@ export class TempleSetpiece {
       for (let i = 0; i < farSpecs.length; i++) {
         const [side, phase, speed, lateral, depth, sc] = farSpecs[i];
         const m = new THREE.Mesh(
-          new THREE.PlaneGeometry(sc * 1.65, sc * 0.72),
+          new THREE.PlaneGeometry(sc * 1.75, sc * 0.80),
           new THREE.MeshBasicMaterial({
             map: this.holdFgCloudTex,
-            color: new THREE.Color(0x465872),
+            color: new THREE.Color(0x52647c),
             transparent: true,
-            opacity: 0.36,
+            opacity: 0.44,
             depthWrite: false,
             fog: false,
             toneMapped: true,
@@ -3838,7 +3857,7 @@ export class TempleSetpiece {
         m.frustumCulled = false;
         m.renderOrder = 12;
         this.rushCloudGroup.add(m);
-        this.rushCloudWisps.push({ mesh: m, tier: 'far', side, phase, speed, lateral, depth, baseOp: 0.36 });
+        this.rushCloudWisps.push({ mesh: m, tier: 'far', side, phase, speed, lateral, depth, baseOp: 0.44 });
       }
     }
     this.group.add(this.rushCloudGroup);
@@ -4163,13 +4182,15 @@ export class TempleSetpiece {
     }
     this.fractureRim.visible = s.fractureRimOn;
 
-    // 28i: 大殿劈倒后在倒塌木头上燃起簇状木火，让 Beat ③/④ 升空时下方残庙火光清晰可见
+    // 28i/28j: 大殿劈倒后在倒塌木头上燃起簇状木火，平滑渐亮照亮废墟地面与拱出的岩柱底侧
     const showWoodFire = !!s.woodFireOn && !hideGroundLayers;
     this.woodFireBatch.mesh.visible = showWoodFire;
     if (showWoodFire) {
       this.rebuildWoodFireClusters(this.blazeT);
-      this.woodFireLightW.intensity = 2.8;
-      this.woodFireLightE.intensity = 2.4;
+      const b3Boost = smooth((s.shiftT - 3.10) / 1.10) * (1.0 - smooth((s.shiftT - 7.10) / 1.00));
+      const fireFill = 2.8 + 3.0 * b3Boost;
+      this.woodFireLightW.intensity = fireFill;
+      this.woodFireLightE.intensity = fireFill;
     } else {
       this.woodFireLightW.intensity = 0;
       this.woodFireLightE.intensity = 0;
@@ -4368,13 +4389,13 @@ export class TempleSetpiece {
         const r = 3.5 + Math.random() * 12.0;
         this.rushFx.spawn('rain', V3(hp.x + Math.cos(ang) * r + (rainWind ? 4.0 : 0), hy + 6.5 + Math.random() * 7.0, hp.z + Math.sin(ang) * r), -(38 + 30 * s.rushAmt), 1.45, rainWind, 0.0);
       }
-      // Near blurred flank rain streaks for intense vertical/sideways storm velocity!
+      // Near blurred flank rain streaks for subtle storm velocity (kept modest so no single streak slashes a bright vertical bar across frame)
       if (s.punchAmt > 0.25) {
-        for (let k = 0; k < 5; k++) {
+        for (let k = 0; k < 4; k++) {
           const side = Math.random() < 0.5 ? -1 : 1;
-          const lat = side * (1.25 + Math.random() * 1.95);
-          const dep = 1.9 + Math.random() * 1.8;
-          this.rushFx.spawn('rain', V3(cp.x + camFwd.x * dep + camRight.x * lat + 2.0, cp.y + 3.2 + Math.random() * 3.0, cp.z + camFwd.z * dep + camRight.z * lat), -(34 + Math.random() * 16), 1.25, rainWind, 1.0);
+          const lat = side * (1.85 + Math.random() * 2.2);
+          const dep = 3.2 + Math.random() * 2.2;
+          this.rushFx.spawn('rain', V3(cp.x + camFwd.x * dep + camRight.x * lat + 2.0, cp.y + 3.2 + Math.random() * 3.0, cp.z + camFwd.z * dep + camRight.z * lat), -(32 + Math.random() * 14), 0.58, rainWind, 0.72);
         }
       }
       // Directional wind-sheared spark & ember stream (all flowing coherently in ONE direction — NEVER scattered random sky cubes!)
@@ -4401,7 +4422,7 @@ export class TempleSetpiece {
       }
       this.rushFx.update(s.dt);
 
-      const wispEnv = clamp01((s.punchAmt - 0.10) / 0.36);
+      const wispEnv = clamp01((s.punchAmt - 0.04) / 0.28);
       this.rushCloudGroup.visible = wispEnv > 0.02;
       if (this.rushCloudGroup.visible) {
         const wt = s.shiftT;
@@ -4465,10 +4486,11 @@ export class TempleSetpiece {
       this.p2RimLightN.intensity = 1.1;
       void mx; void mz;
     } else {
-      this.actorRimLight.color.setHex(0xd0d8e8);
-      this.actorRimLight.distance = 24;
-      this.actorRimLight.position.set(hp.x + 0.8, hy + 3.8, hp.z - 2.2);
-      this.actorRimLight.intensity = 0.85 * (1.0 - clamp01(s.breakout));
+      const b3Boost = smooth((s.shiftT - 3.10) / 1.10) * (1.0 - clamp01(s.breakout));
+      this.actorRimLight.color.setHex(0xdcc9b2);
+      this.actorRimLight.distance = 40;
+      this.actorRimLight.position.set(worldCamera.position.x * 0.65, worldCamera.position.y + 3.5, worldCamera.position.z * 0.65);
+      this.actorRimLight.intensity = (0.85 + 1.15 * b3Boost) * (1.0 - clamp01(s.breakout));
       this.p2RimLightN.intensity = s.shiftT >= 17.0 ? 1.0 : 0.0;
     }
 
