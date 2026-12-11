@@ -12,6 +12,7 @@ import '../src/present/act/foes/r45_ai';
 import '../src/present/act/bossIntros/yanhuIntro';
 import '../src/present/act/bossIntros/fenghanIntro';
 import '../src/present/act/bossIntros/zhoumoIntro';
+import '../src/present/act/bossIntros/cuixuanIntro';
 import { BossIntroSystem } from '../src/present/act/bossIntroSystem';
 import type { EKind } from '../src/present/act/enemy';
 
@@ -134,5 +135,50 @@ describe('Task 4 #2-#9: Bespoke boss intros (in-scene Frame 0, zero sky-drop, ze
       heroStart: [-7.84, 0, 2.5],
       heroTooCloseStart: [-7.84, 0, -7.4],
     });
+  });
+
+  it('#5 Cui Xuan (cx_boss / cx_hall): seated pouring tea before 26-blade wall -> holds seated during ch5_before -> sips & sets cup -> rises calmly', () => {
+    verifyBossIntroChoreo({
+      bossKind: 'cx_boss',
+      roomId: 'cx_hall',
+      heroStart: [0.0, 0, 5.5],
+      heroTooCloseStart: [-0.98, 0, -10.5],
+    });
+    // Also verify mid-intro talkHoldAt pause & resume flow
+    const root = new THREE.Group();
+    const solids = new Solids();
+    const sys = new BossIntroSystem();
+    expect(sys.mountRoom({ root, solids, grid: null, roomId: 'cx_hall', bossKind: 'cx_boss' })).toBe(true);
+    const h = new BattleActor(FINE_WHITE);
+    const b = new BattleActor('cx_boss');
+    const hp = new THREE.Vector3(0, 0, 5.5);
+    const bp = new THREE.Vector3(-0.98, 0, -12.95);
+    let midTalkTriggered = false;
+    let finished = false;
+    sys.start({
+      bossKind: 'cx_boss',
+      heroPos: hp,
+      heroActor: h,
+      bossPos: bp,
+      bossActor: b,
+      repeat: false,
+      willTalk: true,
+      onBanner: () => {},
+      onMidTalk: () => { midTalkTriggered = true; },
+      onFinish: () => { finished = true; },
+    });
+    for (let i = 0; i < 160 && !midTalkTriggered; i++) sys.step(1 / 60, false);
+    expect(midTalkTriggered).toBe(true);
+    expect(sys.waitingTalk).toBe(true);
+    const tAtHold = sys.t;
+    sys.step(1 / 60, false);
+    expect(sys.t).toBeCloseTo(tAtHold, 4);
+    sys.resumeAfterTalk();
+    expect(sys.waitingTalk).toBe(false);
+    for (let i = 0; i < 300 && sys.active; i++) sys.step(1 / 60, false);
+    expect(finished).toBe(true);
+    sys.dispose();
+    h.dispose();
+    b.dispose();
   });
 });

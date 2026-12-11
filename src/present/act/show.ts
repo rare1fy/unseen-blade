@@ -215,6 +215,7 @@ import { BossIntroSystem, hasCustomBossIntro } from './bossIntroSystem';
 import './bossIntros/yanhuIntro';
 import './bossIntros/fenghanIntro';
 import './bossIntros/zhoumoIntro';
+import './bossIntros/cuixuanIntro';
 import { TempleStillStage } from './templeStillDebug';
 import type { SetpieceQteInputSnap, SetpieceQteMode } from './setpieceQte';
 import { isLightningOwningGrade, getActiveLightning, AdvancingFireFront, BuoyantSparks, SmokePlumeField } from './elementFx';
@@ -8316,7 +8317,7 @@ export class ActShow {
         },
       }, playCxIntro);
       this.cxHallSetpiece.setQteMode(this.cxHallQteMode);
-      if (playCxIntro) {
+      if (playCxIntro && !hasCustomBossIntro('cx_boss')) {
         const def = ROSTER.find(d => d.id === 'cx_boss');
         if (def) {
           const L = cxHallLayout(this.arena.shape.box);
@@ -8368,7 +8369,7 @@ export class ActShow {
         bossPos: () => this.foes.find(f => isBoss(f) && f.st !== 'dead')?.pos ?? null,
         setHeroInv: s => { if (this.hero) this.hero.inv = s; },
       }, playKilnIntro);
-      if (playKilnIntro) {
+      if (playKilnIntro && !hasCustomBossIntro('nr2_boss')) {
         const def = ROSTER.find(d => d.id === 'nr2_boss');
         const bp = this.arena.shape.fixed?.boss;
         if (def && bp) {
@@ -8420,7 +8421,7 @@ export class ActShow {
         hurtHero: (dmg, from) => this.hurtHero(dmg, from),
         setHeroInv: s => { if (this.hero) this.hero.inv = s; },
       }, playYardIntro);
-      if (playYardIntro) {
+      if (playYardIntro && !hasCustomBossIntro('nr1_boss')) {
         const def = ROSTER.find(d => d.id === 'nr1_boss');
         const bp = this.arena.shape.fixed?.boss;
         if (def && bp) {
@@ -9858,7 +9859,8 @@ export class ActShow {
               seeOnce('ch5_boss'); saveProfile();
               void (async () => {
                 try {
-                  await this.playBossBeforeTalk(f, 4);
+                  // 崔玄保持静坐茶案后不动不出声地说完 ch5_before，不触发站立切镜覆盖坐姿
+                  await this.talk(CH_BEFORE[4]);
                 } finally {
                   this.bossIntroSys.resumeAfterTalk();
                 }
@@ -17593,6 +17595,10 @@ export class ActShow {
       if (this.phase === 'talk' || this.dialogue.on) {
         this.hero?.a.update(dt); this.hero?.scriptPose?.();
         for (const f of this.foes) f.a.update(dt);
+        // 崔玄中段坐姿对白期间保持其茶案坐姿与茶器同步，绝不因 f.a.update 闪回站姿
+        if (this.bossIntroSys.active && this.bossIntroSys.waitingTalk) {
+          this.bossIntroSys.step(rdt, false);
+        }
         for (const n of this.npcs) n.a.update(dt);
         this.allyGen?.a.update(dt);
         this.generalEvent?.actor.update(dt);
