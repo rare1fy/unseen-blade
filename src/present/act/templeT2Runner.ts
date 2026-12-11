@@ -619,6 +619,9 @@ export class TempleT2Runner {
   private bossStartYaw = 0;
   private heroCurYaw = 0;
   private bossCurYaw = 0;
+  private prevPreShiftHeroY = 0;
+  private prevPreShiftHeroYaw: number | null = null;
+  private prevPreShiftBossYaw: number | null = null;
   private heroRimPos = V3(-10.4, 0, 3.6);
   private heroLandPos = V3(-6.8, 0, 3.4);
   private bossFinalPos = V3(0.0, 0, -2.0);
@@ -1106,6 +1109,20 @@ export class TempleT2Runner {
     ];
   }
 
+  /** 28k: 转阶段前每帧记录角色真实渲染高度与朝向，防止破盾触发同帧的攻击转身/落地清零导致首帧突变。 */
+  recordPreShiftActors() {
+    if (this.active || this.shifted) return;
+    const ha = this.host.heroActor();
+    const ba = this.host.bossActor();
+    if (ha) {
+      this.prevPreShiftHeroY = Math.max(0, ha.root.position.y);
+      this.prevPreShiftHeroYaw = wrapAngle(ha.root.rotation.y);
+    }
+    if (ba) {
+      this.prevPreShiftBossYaw = wrapAngle(ba.root.rotation.y);
+    }
+  }
+
   start(_qteMode: SetpieceQteMode = null) {
     if (this.active || this.shifted) return;
     this.ensureWorldBuilt();
@@ -1141,14 +1158,21 @@ export class TempleT2Runner {
     const ha0 = this.host.heroActor();
     const ba0 = this.host.bossActor();
     this.heroStartPos.set(hp0.x, 0, hp0.z);
-    this.heroStartY = Math.max(0, hp0.y);
+    const curHeroY = Math.max(0, hp0.y, ha0 ? ha0.root.position.y : 0);
+    this.heroStartY = Math.abs(curHeroY - this.prevPreShiftHeroY) > 0.16 ? this.prevPreShiftHeroY : curHeroY;
     if (bp0) {
       this.bossStartPos.set(bp0.x, 0, bp0.z);
     } else {
       this.bossStartPos.set(2.4, 0, -2.5);
     }
-    this.heroStartYaw = ha0 ? wrapAngle(ha0.root.rotation.y) : 0;
-    this.bossStartYaw = ba0 ? wrapAngle(ba0.root.rotation.y) : Math.PI;
+    const rawHeroYaw = ha0 ? wrapAngle(ha0.root.rotation.y) : 0;
+    this.heroStartYaw = this.prevPreShiftHeroYaw !== null && Math.abs(wrapAngle(rawHeroYaw - this.prevPreShiftHeroYaw)) > 0.18
+      ? approachAngle(this.prevPreShiftHeroYaw, rawHeroYaw, 0.12)
+      : rawHeroYaw;
+    const rawBossYaw = ba0 ? wrapAngle(ba0.root.rotation.y) : Math.PI;
+    this.bossStartYaw = this.prevPreShiftBossYaw !== null && Math.abs(wrapAngle(rawBossYaw - this.prevPreShiftBossYaw)) > 0.18
+      ? approachAngle(this.prevPreShiftBossYaw, rawBossYaw, 0.12)
+      : rawBossYaw;
     this.heroCurYaw = this.heroStartYaw;
     this.bossCurYaw = this.bossStartYaw;
 
@@ -2107,9 +2131,10 @@ export class TempleT2Runner {
       this.heroCurYaw = heroTargetYaw;
       this.bossCurYaw = bossTargetYaw;
     } else {
-    // 严守单帧转身 <= 25°（限制单帧最大约 10.3°）
-      const maxH = Math.min(0.18, heroMaxTurnRate * turnDt);
-      const maxB = Math.min(0.18, bossMaxTurnRate * turnDt);
+    // 严守单帧转身 <= 25°（首帧限制 <= 6°，其余帧限制 <= 10.3°）
+      const frameCap = t <= 0.03 ? 0.10 : 0.18;
+      const maxH = Math.min(frameCap, heroMaxTurnRate * turnDt);
+      const maxB = Math.min(frameCap, bossMaxTurnRate * turnDt);
       this.heroCurYaw = approachAngle(this.heroCurYaw, heroTargetYaw, maxH);
       this.bossCurYaw = approachAngle(this.bossCurYaw, bossTargetYaw, maxB);
     }

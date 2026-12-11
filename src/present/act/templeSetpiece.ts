@@ -1441,10 +1441,10 @@ const RUIN_POSES: {
   wingW: { startPos: [-10.2, 0.70, -14.5], endPos: [-12.5, 0.55, -15.5], endRot: [0.04,  0.05,  0.10] },
   wingE: { startPos: [ 10.2, 0.70, -14.5], endPos: [ 12.5, 0.55, -15.5], endRot: [0.04, -0.05, -0.10] },
   cloisters: [
-    { startPos: [-14.3, 2.95, -7.9], endPos: [-15.7, 0.48, -8.4], endRot: [ 0.04,  0.06,  0.14] },
-    { startPos: [-14.3, 2.95, -3.7], endPos: [-15.6, 0.48, -3.2], endRot: [-0.04,  0.06,  0.14] },
-    { startPos: [ 14.3, 2.95, -7.9], endPos: [ 15.7, 0.48, -8.4], endRot: [ 0.04, -0.06, -0.14] },
-    { startPos: [ 14.3, 2.95, -3.7], endPos: [ 15.6, 0.48, -3.2], endRot: [-0.04, -0.06, -0.14] },
+    { startPos: [-14.3, 2.95, -7.9], endPos: [-16.2, 0.48, -8.4], endRot: [ 0.04,  0.06,  0.14] },
+    { startPos: [-14.3, 2.95, -3.7], endPos: [-16.1, 0.48, -3.2], endRot: [-0.04,  0.06,  0.14] },
+    { startPos: [ 14.3, 2.95, -7.9], endPos: [ 16.2, 0.48, -8.4], endRot: [ 0.04, -0.06, -0.14] },
+    { startPos: [ 14.3, 2.95, -3.7], endPos: [ 16.1, 0.48, -3.2], endRot: [-0.04, -0.06, -0.14] },
   ],
 };
 
@@ -1454,11 +1454,12 @@ function applyDeterministicTopple(
   uRaw: number,
   tiltPower = 2.35,
   dropPower = 2.65,
+  xzPower = 1.85,
 ) {
   if (!obj) return;
   const u = clamp01(uRaw);
   // 先慢后快：前段劈裂微倾、中后段重力加速砸落并在 0.94..1.00 微微落定反弹
-  const uXZ = Math.pow(u, 1.85);
+  const uXZ = Math.pow(u, xzPower);
   const uRot = Math.pow(u, tiltPower);
   const uY = u < 0.94 ? Math.pow(u / 0.94, dropPower) : 1.0 - 0.04 * Math.sin(((u - 0.94) / 0.06) * Math.PI);
   const settleY = u >= 1.0 ? 1.0 : uY;
@@ -1797,7 +1798,7 @@ function buildCloisterRoofHalf(side: -1 | 1, zCenter: number): THREE.Group {
       delay,
       endOff: [dxEnd, 0.06 * i, dzEnd],
       endRot: [(i - 1) * 0.08, side * (0.06 - i * 0.05), side * (0.10 + i * 0.04)],
-      halfExt: [1.35, 0.62, zHalf],
+      halfExt: [1.22, 0.62, zHalf],
       centerOff: [0, 0.58, zMid],
     });
   }
@@ -4270,10 +4271,10 @@ export class TempleSetpiece {
         if (this.cloisterRoofs.length >= 4) {
           const cN = clamp01(cU / 0.86);
           const cS = clamp01((cU - 0.14) / 0.86);
-          applyDeterministicTopple(this.cloisterRoofs[0], RUIN_POSES.cloisters[0], cN, 2.2, 2.5);
-          applyDeterministicTopple(this.cloisterRoofs[1], RUIN_POSES.cloisters[1], cS, 2.2, 2.5);
-          applyDeterministicTopple(this.cloisterRoofs[2], RUIN_POSES.cloisters[2], cN, 2.2, 2.5);
-          applyDeterministicTopple(this.cloisterRoofs[3], RUIN_POSES.cloisters[3], cS, 2.2, 2.5);
+          applyDeterministicTopple(this.cloisterRoofs[0], RUIN_POSES.cloisters[0], cN, 2.2, 2.5, 0.55);
+          applyDeterministicTopple(this.cloisterRoofs[1], RUIN_POSES.cloisters[1], cS, 2.2, 2.5, 0.55);
+          applyDeterministicTopple(this.cloisterRoofs[2], RUIN_POSES.cloisters[2], cN, 2.2, 2.5, 0.55);
+          applyDeterministicTopple(this.cloisterRoofs[3], RUIN_POSES.cloisters[3], cS, 2.2, 2.5, 0.55);
         }
         if (!this.cloisterColumnsCollapsed && cU >= 0.08) {
           this.cloisterColumnsCollapsed = true;
@@ -5859,6 +5860,9 @@ export class TempleSetpiece {
       dt = step.simDt;
     }
     this.blazeT += dt;
+    if (!this.shifted && !this.shiftActive) {
+      this.t2Runner.recordPreShiftActors();
+    }
     if (!this.shifted && !this.shiftActive && this.blazeT > 0.35) {
       this.t2Runner.prewarmGeometry();
     }
