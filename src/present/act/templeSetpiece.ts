@@ -30,7 +30,7 @@ import { warmVoiceFile, saySetpieceVoice } from '../../audio/voice';
 import { TUNE } from './tune';
 import { effectLimit } from '../look/quality';
 import { GRADE } from '../look/post';
-import { setStormRim, resetStormRim } from '../look/toon';
+import { setStormRim, resetStormRim, setFireUplight, resetFireUplight } from '../look/toon';
 import { CINE_LENS, registerPostDofLayer, unregisterPostDofLayer } from '../look/cineLens';
 import { VolumetricCloudSystem, setVolumetricSky } from '../look/volumetricClouds';
 import { PixelSkyCardRing } from '../look/pixelSkyCards';
@@ -3763,9 +3763,11 @@ export class TempleSetpiece {
           this.pillarFireUpLightHi.intensity = 0;
           this.pillarFireUpLightLo.intensity = 0;
           this.pillarBoltSideLight.intensity = 0;
+          resetFireUplight();
           this.clearClingingDebris();
           this.resetFlungGrunts();
           resetStormRim();
+    resetFireUplight();
           if (this.midExpActive) {
             this.midExpActive = false;
             GRADE.exposure = 1.0;
@@ -4378,8 +4380,11 @@ export class TempleSetpiece {
     this.woodFireBatch.mesh.visible = showWoodFire;
     if (showWoodFire) {
       this.rebuildWoodFireClusters(this.blazeT);
-      const b3Boost = smooth((s.shiftT - 3.10) / 1.10) * (1.0 - smooth((s.shiftT - 7.10) / 1.00));
-      const fireFill = 2.8 + 3.0 * b3Boost;
+      // 28m: 地面木火点光随离地高度快速衰减，只照亮废墟木火本身，绝不把抬升后的院子石灯/地砖染红
+      const wfAtten = 1.0 / (1.0 + Math.pow(Math.max(0, s.riseDist - 1.0) / 3.0, 2.0));
+      const fireFill = 2.0 * wfAtten;
+      this.woodFireLightW.position.y = 1.6;
+      this.woodFireLightE.position.y = 1.6;
       this.woodFireLightW.intensity = fireFill;
       this.woodFireLightE.intensity = fireFill;
     } else {
@@ -4484,6 +4489,10 @@ export class TempleSetpiece {
       hf.mesh.visible = false;
     }
     this.burnWood.update(s.dt);
+    // 28m: 大殿火点光随下沉地面一起下移并按高度衰减，绝不悬停在升起的院子北沿把石灯染红
+    this.fireLight.light.position.y = 2.4 - s.riseDist;
+    const flAtten = hideGroundLayers ? 0 : (1.0 / (1.0 + Math.pow(Math.max(0, s.riseDist - 1.0) / 3.5, 2.0))) * (1.0 - smooth((s.riseDist - 12.0) / 4.0));
+    this.fireLight.setBaseIntensity(2.4 * flAtten);
     this.fireLight.update(s.dt);
     this.sparkAcc += s.dt;
     if (this.sparkAcc >= 0.08) {
@@ -4600,24 +4609,25 @@ export class TempleSetpiece {
       this.rushCloudGroup.visible = false;
     }
 
-    // 28l: 岩柱与院子底面的真实光层次——下方燃烧破庙暖橙反照 + 雷闪冷侧光（零雾片、零发光面片）
+    // 28m: 物理高度衰减 + 法线朝向门控的下方火光反照（替代会漫涂朝上面/背光面的强点光）：
+    // - 离燃烧地面 3m 内最亮、往上渐弱、15m 以上基本消失；
+    // - 只照朝下与朝火面，朝上的地砖/石灯顶/台面一点不加，背光面保持冷灰青暗部；
+    // - 院子石板遮挡上方石灯/汉阙，保住与一阶段一致的灰青石材质感。
     const pSide = s.shiftSide ?? -1;
     const fireUp = clamp01(s.fireUpAmp ?? 0);
     const boltSide = clamp01(s.boltSideAmp ?? 0);
-    if (fireUp > 0.01 && s.cloudMode !== 'p2') {
-      const flick1 = 0.88 + 0.12 * Math.sin(this.blazeT * 10.4);
-      const flick2 = 0.88 + 0.12 * Math.cos(this.blazeT * 8.6 + 1.4);
-      this.pillarFireUpLightHi.position.set(pSide * 15.8, -7.5, 1.2);
-      this.pillarFireUpLightHi.intensity = 21.0 * fireUp * flick1;
-      this.pillarFireUpLightLo.position.set(pSide * 15.0, -24.0, -3.5);
-      this.pillarFireUpLightLo.intensity = 32.0 * fireUp * flick2;
+    this.pillarFireUpLightHi.intensity = 0;
+    this.pillarFireUpLightLo.intensity = 0;
+    if (fireUp > 0.01 && !hideGroundLayers && s.cloudMode !== 'p2') {
+      const flick = 0.90 + 0.10 * Math.sin(this.blazeT * 9.8);
+      const fireDir = V3(pSide * 0.56, -0.74, -0.37).normalize();
+      setFireUplight(1.35 * fireUp * flick, -s.riseDist, fireDir, 0xffb65a, -0.35);
     } else {
-      this.pillarFireUpLightHi.intensity = 0;
-      this.pillarFireUpLightLo.intensity = 0;
+      resetFireUplight();
     }
     if (boltSide > 0.02) {
       this.pillarBoltSideLight.position.set(pSide * 20.0, 9.0, -5.0);
-      this.pillarBoltSideLight.intensity = 38.0 * boltSide;
+      this.pillarBoltSideLight.intensity = 28.0 * boltSide;
     } else {
       this.pillarBoltSideLight.intensity = 0;
     }
@@ -4631,6 +4641,7 @@ export class TempleSetpiece {
       setStormRim(0xa8ccf0, Math.min(0.45, s.stormRim * 0.35), dirView, Math.min(0.28, s.stormRim * 0.20));
     } else {
       resetStormRim();
+    resetFireUplight();
     }
 
     if (this.midExpActive) {
@@ -4963,6 +4974,7 @@ export class TempleSetpiece {
     this.groundReflectGroup.visible = false;
     for (const p of this.groundReflectPools) p.visible = false;
     resetStormRim();
+    resetFireUplight();
     if (this.midExpActive) {
       this.midExpActive = false;
       GRADE.exposure = 1.0;
@@ -5592,6 +5604,8 @@ export class TempleSetpiece {
     this.fireLight.light.visible = true;
     this.fireLight.light.position.set(-12.0, 2.0, -5.8);
     this.fireLight.setBaseIntensity(2.4);
+    this.woodFireLightW.position.y = 3.2;
+    this.woodFireLightE.position.y = 3.2;
     this.woodFireLightW.intensity = 2.8;
     this.woodFireLightE.intensity = 2.4;
     this.woodFireBatch.mesh.visible = true;
@@ -5632,6 +5646,8 @@ export class TempleSetpiece {
     this.fireLight.light.visible = true;
     this.fireLight.light.position.set(-12.0, 2.0, -5.8);
     this.fireLight.setBaseIntensity(2.3);
+    this.woodFireLightW.position.y = 3.2;
+    this.woodFireLightE.position.y = 3.2;
     this.woodFireLightW.intensity = 2.8;
     this.woodFireLightE.intensity = 2.4;
     this.woodFireBatch.mesh.visible = true;

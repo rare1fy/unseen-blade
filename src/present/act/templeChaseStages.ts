@@ -1121,15 +1121,15 @@ function buildCourtyardRockPillar(yTop: number, zCenter: number): THREE.Mesh {
   };
 
   // ── 1) 第一层：撕裂方砖层下的参差夯土层 (yTop - 2.35 .. yTop - 0.65) ──
-  // 紧贴顶面方砖下缘，湿褐黄夯土块高低参差撕裂露出（颜色略提温以和下方冷青灰岩层形成鲜明分层！）
-  const rammedEarthPal = [0x8a6949, 0x76593d, 0x967452, 0x674e36];
+  // 28m: 湿暗深褐夯土（去橘棕砖感，保持雨夜湿土与下方冷灰青岩层的自然过渡，让下方火光反照清楚呈光而非换底色）
+  const rammedEarthPal = [0x54483d, 0x483e35, 0x5e5145, 0x3f362e];
   layPerimeterBlocks(yTop - 2.35, yTop - 0.62, hw * 0.985, hd * 0.975, rammedEarthPal, {
-    minW: 1.4, maxW: 2.9, jutMin: -0.15, jutMax: 0.65, gap: 0.14, wet: 0.12, edgeLip: false, yJitter: 0.42, thickDepth: 1.9,
+    minW: 1.4, maxW: 2.9, jutMin: -0.15, jutMax: 0.65, gap: 0.14, wet: 0.16, edgeLip: false, yJitter: 0.42, thickDepth: 1.9,
   });
 
   // ── 2) 第二层：错缝垒砌的汉代地基条石层 (yTop - 4.75 .. yTop - 2.20，两皮错缝石块) ──
-  // 粗琢灰褐地基条石，块体较规整扁长，和上方参差夯土、下方深青灰湿岩层形成明确三段过渡
-  const foundationStonePal = [0x827c72, 0x6f6a62, 0x928b7f, 0x625e57];
+  // 28m: 粗琢灰青地基条石（与一阶段庭院石材同属灰青石色系，杜绝偏棕红砖感）
+  const foundationStonePal = [0x676d72, 0x585e64, 0x72787e, 0x4f555b];
   layPerimeterBlocks(yTop - 3.45, yTop - 2.20, hw * 1.00, hd * 0.99, foundationStonePal, {
     minW: 1.8, maxW: 3.5, jutMin: 0.10, jutMax: 0.62, gap: 0.12, wet: 0.24, edgeLip: true, yJitter: 0.14, thickDepth: 2.1,
   });
@@ -1238,23 +1238,23 @@ function buildCourtyardRockPillar(yTop: number, zCenter: number): THREE.Mesh {
     { yt: -10.5, yb: -17.5, shrink: 1.10, pal: [0x2a3542, 0x222b36], wet: 0.30, edgeLip: true },
   ]);
 
-  // ── 5) 撕裂柱顶下缘的垂挂夯土块与残断条石（紧贴方砖层下方，强化破土撕裂感） ──
+  // ── 5) 撕裂柱顶下缘的垂挂夯土块与残断条石（紧贴方砖层下方，强化破土撕裂感，28m 统一压暗至湿土色） ──
   const tornClods: ReadonlyArray<readonly [number, number, number, number, number, number]> = [
-    [-8.4, yTop - 0.65, cz + hd + 0.38, 1.45, 1.55, 0x74583e],
-    [-4.2, yTop - 0.68, cz + hd + 0.45, 1.65, 1.35, 0x806346],
-    [ 2.8, yTop - 0.65, cz + hd + 0.40, 1.50, 1.65, 0x654c35],
-    [ 7.6, yTop - 0.70, cz + hd + 0.35, 1.55, 1.45, 0x72563c],
-    [-hw - 0.35, yTop - 0.68, cz + 2.4, 0.75, 1.60, 0x765a3f],
-    [-hw - 0.30, yTop - 0.66, cz - 3.6, 0.80, 1.45, 0x674e36],
-    [ hw + 0.32, yTop - 0.68, cz + 1.4, 0.76, 1.55, 0x74583e],
-    [ hw + 0.30, yTop - 0.66, cz - 3.2, 0.78, 1.40, 0x826548],
-    [-4.25, yTop - 0.65, zCenter + 8.6, 0.72, 1.45, 0x75593e],
-    [ 4.25, yTop - 0.65, zCenter + 9.2, 0.72, 1.45, 0x684f37],
+    [-8.4, yTop - 0.65, cz + hd + 0.38, 1.45, 1.55, 0x4d4339],
+    [-4.2, yTop - 0.68, cz + hd + 0.45, 1.65, 1.35, 0x54493e],
+    [ 2.8, yTop - 0.65, cz + hd + 0.40, 1.50, 1.65, 0x433a32],
+    [ 7.6, yTop - 0.70, cz + hd + 0.35, 1.55, 1.45, 0x4b4137],
+    [-hw - 0.35, yTop - 0.68, cz + 2.4, 0.75, 1.60, 0x4f443a],
+    [-hw - 0.30, yTop - 0.66, cz - 3.6, 0.80, 1.45, 0x453c33],
+    [ hw + 0.32, yTop - 0.68, cz + 1.4, 0.76, 1.55, 0x4d4339],
+    [ hw + 0.30, yTop - 0.66, cz - 3.2, 0.78, 1.40, 0x564b40],
+    [-4.25, yTop - 0.65, zCenter + 8.6, 0.72, 1.45, 0x4e4339],
+    [ 4.25, yTop - 0.65, zCenter + 9.2, 0.72, 1.45, 0x463d34],
   ];
   for (const [tx, ty, tz, tw, th, col] of tornClods) {
-    pushLitBox(tx - tw, ty - th, tz - 0.55, tx + tw, ty, tz + 0.55, col, 0x8c6e50, 0x4b3828);
+    pushLitBox(tx - tw, ty - th, tz - 0.55, tx + tw, ty, tz + 0.55, col, 0x5d5247, 0x352e27);
     // Lower smaller torn clod hanging beneath
-    pushLitBox(tx - tw * 0.55, ty - th - 0.88, tz - 0.38, tx + tw * 0.48, ty - th, tz + 0.38, 0x5c4530, col, 0x3b2c1f);
+    pushLitBox(tx - tw * 0.55, ty - th - 0.88, tz - 0.38, tx + tw * 0.48, ty - th, tz + 0.38, 0x3f372f, col, 0x2b2520);
   }
 
   const geo = new THREE.BufferGeometry();

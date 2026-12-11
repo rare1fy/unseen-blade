@@ -40,6 +40,36 @@ export function resetStormRim() {
   stormRimUniforms.uStormFloor.value = 0;
 }
 
+/**
+ * 28m: Opt-in physically attenuated warm fire uplight from burning ground below (strength = 0 everywhere by default -> zero effect on any other scene).
+ * - Attenuates strictly by world height above uFireUpGroundY: brightest <= 3m, smooth monotonic falloff above 3m, virtually 0 above 15m.
+ * - Strictly excludes upward-facing surfaces (flagstones, stone lantern tops, terrace tops) and back-facing vertical faces (keeps cool shadow side).
+ * - Courtyard slab shields props above uFireUpSlabY so stone lanterns, flagstones, and pillars retain their Phase-1 cool grey-blue stone identity.
+ */
+const fireUplightUniforms = {
+  uFireUpCol: { value: new THREE.Color(0xffb254) },
+  uFireUpStr: { value: 0 },
+  uFireUpGroundY: { value: 0 },
+  uFireUpDir: { value: new THREE.Vector3(-0.56, -0.74, -0.37) },
+  uFireUpSlabY: { value: -0.35 },
+};
+export function setFireUplight(
+  strength: number,
+  groundY: number,
+  dirWorld?: THREE.Vector3,
+  color?: THREE.ColorRepresentation,
+  slabY = -0.35,
+) {
+  fireUplightUniforms.uFireUpStr.value = Math.max(0, strength);
+  fireUplightUniforms.uFireUpGroundY.value = groundY;
+  fireUplightUniforms.uFireUpSlabY.value = slabY;
+  if (dirWorld) fireUplightUniforms.uFireUpDir.value.copy(dirWorld).normalize();
+  if (color !== undefined) fireUplightUniforms.uFireUpCol.value.set(color);
+}
+export function resetFireUplight() {
+  fireUplightUniforms.uFireUpStr.value = 0;
+}
+
 export interface ToonOpts { emissive?: THREE.ColorRepresentation; emissiveIntensity?: number; map?: THREE.Texture | null; vertexColors?: boolean; rim?: number; transparent?: boolean; opacity?: number; side?: THREE.Side; flat?: boolean; /** albedo-proportional self light: lifts dark colours without washing their hue (characters) */ self?: number }
 const cache = new Map<string, THREE.MeshToonMaterial>();
 
@@ -54,8 +84,20 @@ export function toon(color: THREE.ColorRepresentation, o: ToonOpts = {}): THREE.
   m.onBeforeCompile = sh => {
     sh.uniforms.uRimColor = rimUniforms.uRimColor; sh.uniforms.uRimStrength = rimUniforms.uRimStrength; sh.uniforms.uRimPow = rimUniforms.uRimPow; sh.uniforms.uRimK = { value: rimK }; sh.uniforms.uSelf = { value: selfK };
     sh.uniforms.uStormRimCol = stormRimUniforms.uStormRimCol; sh.uniforms.uStormRimStr = stormRimUniforms.uStormRimStr; sh.uniforms.uStormRimDir = stormRimUniforms.uStormRimDir; sh.uniforms.uStormFloor = stormRimUniforms.uStormFloor;
+    sh.uniforms.uFireUpCol = fireUplightUniforms.uFireUpCol; sh.uniforms.uFireUpStr = fireUplightUniforms.uFireUpStr; sh.uniforms.uFireUpGroundY = fireUplightUniforms.uFireUpGroundY; sh.uniforms.uFireUpDir = fireUplightUniforms.uFireUpDir; sh.uniforms.uFireUpSlabY = fireUplightUniforms.uFireUpSlabY;
     sh.uniforms.uCraft = CRAFTU.uCraft; sh.uniforms.uCraftSpec = CRAFTU.uCraftSpec; sh.uniforms.uPxPolish = CRAFTU.uPxPolish; sh.uniforms.uDhGrade = CRAFTU.uDhGrade;
-    sh.fragmentShader = 'uniform vec3 uRimColor, uStormRimCol, uStormRimDir; uniform float uRimStrength, uRimPow, uRimK, uSelf, uStormRimStr, uStormFloor, uCraft, uCraftSpec, uPxPolish, uDhGrade;\n' + sh.fragmentShader
+    sh.vertexShader = 'varying vec4 vFireUp;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      { vec4 fupPos = vec4(transformed, 1.0);
+        vec3 fupNrm = objectNormal;
+      #ifdef USE_INSTANCING
+        fupPos = instanceMatrix * fupPos;
+        fupNrm = mat3(instanceMatrix) * fupNrm;
+      #endif
+        vec3 fupWP = (modelMatrix * fupPos).xyz;
+        vec3 fupWN = mat3(modelMatrix) * fupNrm;
+        float fupNL = dot(fupWN, fupWN);
+        vFireUp = vec4(fupNL > 1e-6 ? fupWN * inversesqrt(fupNL) : vec3(0.0, 1.0, 0.0), fupWP.y); }`);
+    sh.fragmentShader = 'varying vec4 vFireUp;\nuniform vec3 uRimColor, uStormRimCol, uStormRimDir, uFireUpCol, uFireUpDir; uniform float uRimStrength, uRimPow, uRimK, uSelf, uStormRimStr, uStormFloor, uFireUpStr, uFireUpGroundY, uFireUpSlabY, uCraft, uCraftSpec, uPxPolish, uDhGrade;\n' + sh.fragmentShader
       .replace('#include <lights_toon_pars_fragment>', `varying vec3 vViewPosition;
 struct ToonMaterial { vec3 diffuseColor; };
 void RE_Direct_Toon( const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in ToonMaterial material, inout ReflectedLight reflectedLight ) {
@@ -209,6 +251,31 @@ void RE_IndirectDiffuse_Toon( const in vec3 irradiance, const in vec3 geometryPo
             vec3 sH = normalize(uStormRimDir + sV);
             float sSpec = pow(max(dot(sN, sH), 0.0), 16.0);
             outgoingLight += uStormRimCol * (sSpec * 0.85) * uStormFloor;
+          }
+        }
+        // 28m: Opt-in height-attenuated, normal-gated warm fire uplight from burning ruins below (active only when uFireUpStr > 0)
+        if (uFireUpStr > 0.001) {
+          vec3 fN = vFireUp.xyz;
+          float fNL = dot(fN, fN);
+          if (fNL > 1e-6) {
+            fN *= inversesqrt(fNL);
+            // Upward-facing surfaces (flagstones, stone lantern tops, terrace tops, wet rock tops) receive ZERO fire uplight
+            float notUp = 1.0 - smoothstep(0.05, 0.22, fN.y);
+            // Downward undersides & fire-facing vertical facets catch warm light; back-facing facets stay in cool shadow
+            float downFace = clamp(-fN.y, 0.0, 1.0);
+            float fireDot = max(dot(fN, uFireUpDir), 0.0);
+            float facing = max(downFace * 1.05, pow(fireDot, 1.20) * 0.86);
+            // Height attenuation above burning ground (<=3m brightest, smooth falloff upward, virtually 0 above 15m)
+            float h = max(0.0, vFireUp.w - uFireUpGroundY);
+            float hOver = max(0.0, h - 2.5) / 4.3;
+            float hAtten = (1.0 / (1.0 + hOver * hOver * 1.12)) * (1.0 - smoothstep(13.0, 17.0, h));
+            // Solid courtyard stone slab shields props standing on top (lanterns, Han Que, flagstones) from fire underneath
+            float slabShield = mix(1.0, 0.10, smoothstep(uFireUpSlabY - 0.35, uFireUpSlabY + 0.55, vFireUp.w));
+            float actorDim = mix(1.0, 0.38, step(0.04, uSelf));
+            float fireK = uFireUpStr * notUp * facing * hAtten * slabShield * actorDim;
+            // Warm light on cool grey-blue stone: preserves stone albedo/crevices instead of painting flat brick red
+            vec3 stoneBase = max(diffuseColor.rgb, vec3(0.04));
+            outgoingLight += uFireUpCol * (stoneBase * 0.85 + vec3(0.055)) * fireK;
           }
         } }
 #include <opaque_fragment>`);

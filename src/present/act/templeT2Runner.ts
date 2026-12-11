@@ -1654,9 +1654,9 @@ export class TempleT2Runner {
     const hideGround = t >= 8.36;
     const fireUpAmp = t < T_LIFTOFF
       ? 0
-      : t < 7.45
-        ? smooth((t - T_LIFTOFF) / 1.35)
-        : 1.0 - smooth((t - 7.45) / (8.34 - 7.45));
+      : t < 7.85
+        ? smooth((t - T_LIFTOFF) / 0.55)
+        : 1.0 - smooth((t - 7.85) / (8.34 - 7.85));
     const duskRim = 0.06 * breakout;
     const stormRim = (0.18 + 0.28 * beat1FlashAmp) * (1.0 - breakout);
 
