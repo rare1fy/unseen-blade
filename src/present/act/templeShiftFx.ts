@@ -815,6 +815,53 @@ export class TempleShiftCollapseFx {
         }
       }
     }
+
+    // 6) 终极角色/静物双清零保障：若多物体夹挤导致仍与角色或静物重叠，按 8 个方位寻找最近的无碰撞落位
+    const overlapsAny = (tx: number, tz: number): boolean => {
+      for (const [ac, ch] of actors) {
+        if (boxCylinderPenetration(tx - wx, tx + wx, p.pos.y - wy, p.pos.y + wy, tz - wz, tz + wz, ac.x, ac.y, ac.z, 0.64, ch) > 0.002) {
+          return true;
+        }
+      }
+      for (let s = 0; s < this.staticColliders.length; s++) {
+        const sc = this.staticColliders[s];
+        if (boxBoxPenetration(tx - wx, tx + wx, p.pos.y - wy, p.pos.y + wy, tz - wz, tz + wz, sc.minX, sc.maxX, sc.minY, sc.maxY, sc.minZ, sc.maxZ) > 0.002) {
+          return true;
+        }
+      }
+      if (!p.fissureBound) {
+        for (let j = 0; j < this.rigidPieces.length; j++) {
+          if (j === idx) continue;
+          const q = this.rigidPieces[j];
+          if (!q.activated || q.fissureBound || !q.mesh.visible) continue;
+          const [qwx, qwy, qwz] = computeWorldHalfExtents(q.hx, q.hy, q.hz, q.rot);
+          if (boxBoxPenetration(tx - wx, tx + wx, p.pos.y - wy, p.pos.y + wy, tz - wz, tz + wz, q.pos.x - qwx, q.pos.x + qwx, q.pos.y - qwy, q.pos.y + qwy, q.pos.z - qwz, q.pos.z + qwz) > 0.015) {
+            return true;
+          }
+        }
+      }
+      return false;
+    };
+    if (overlapsAny(p.pos.x, p.pos.z)) {
+      const dirs: ReadonlyArray<readonly [number, number]> = [
+        [0, 1], [1, 0], [-1, 0], [0, -1],
+        [0.707, 0.707], [-0.707, 0.707], [0.707, -0.707], [-0.707, -0.707],
+      ];
+      let found = false;
+      for (const dist of [0.35, 0.70, 1.15, 1.65, 2.20]) {
+        for (const [dx, dz] of dirs) {
+          const cx = p.pos.x + dx * dist;
+          const cz = p.pos.z + dz * dist;
+          if (!overlapsAny(cx, cz)) {
+            p.pos.x = cx;
+            p.pos.z = cz;
+            found = true;
+            break;
+          }
+        }
+        if (found) break;
+      }
+    }
   }
 
   /** 若转阶段被跳过，快速用确定性子步把所有残局碎块模拟到停稳态（确保跳过与正常流程残局一致）。 */
