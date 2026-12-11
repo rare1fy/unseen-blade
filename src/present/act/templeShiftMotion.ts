@@ -575,9 +575,9 @@ export class WorldFootLockController {
 
     const sp = clamp01(opts.sprintAmt);
     const isBoss = !!opts.isBoss;
-    // 步幅与着地占比匹配腿长：duty * stride <= 0.66m，既舒展又不超腿长！
-    const duty = isBoss ? lerp(0.54, 0.46, sp) : lerp(0.52, 0.38, sp);
-    const stride = isBoss ? lerp(1.22, 1.50, sp) : lerp(1.24, 1.72, sp);
+    // 步幅与着地占比匹配腿长：duty * stride <= 0.60m，既舒展又不超腿长（石雷步幅略收避免触发腿长兜底）
+    const duty = isBoss ? lerp(0.52, 0.44, sp) : lerp(0.52, 0.38, sp);
+    const stride = isBoss ? lerp(1.02, 1.26, sp) : lerp(1.24, 1.72, sp);
     const liftMax = isBoss ? lerp(0.24, 0.28, sp) : lerp(0.24, 0.28, sp);
     const sideSpread = isBoss ? 0.19 : 0.14;
 
