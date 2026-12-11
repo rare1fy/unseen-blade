@@ -1360,6 +1360,25 @@ function buildPillarCraterAndRim(): THREE.Group {
   addEarthAndBrickMound(-1.8, -13.6, 2.0, 1.0, 0.60, 14);
   addEarthAndBrickMound( 3.4, -13.4, 1.8, 1.0, 0.64, 15);
 
+  // 28j: 补齐地洞外圈（|x| = 14.2..20.6, z = -15.2..18.2 与南外沿 z = 14.6..18.2）的连续暗湿废墟大地与散落断砖，
+  // 严格避开 P2_TEMPLE_CLIFF_LAYOUT.dryRects（降落后与庭院石台 0 重叠），确保第③段地面低机位下方 1/3 全程是扎实地面！
+  const addRuinsApron = (x0: number, x1: number, z0: number, z1: number) => {
+    B(C2(x0), C2(-0.84), C2(z0), C2(x1), C2(-0.14), C2(z1), EARTH_B);
+    B(C2(x0 + 0.2), C2(-0.14), C2(z0 + 0.2), C2(x1 - 0.2), C2(-0.14), C2(z1 - 0.2), EARTH_A);
+  };
+  addRuinsApron(-20.8, -14.2, -15.2, 18.2);
+  addRuinsApron( 14.2,  20.8, -15.2, 18.2);
+  addRuinsApron(-14.2,  14.2,  14.6, 18.2);
+  addRuinsApron(-14.2,  -5.0,   6.0, 14.6);
+  addRuinsApron(  5.0,  14.2,   6.0, 14.6);
+  // 西南/东南地面前景翻起土垄与碎砖堆（第③段低机位仰拍前景细节）
+  addEarthAndBrickMound(-16.2,  7.6, 1.7, 1.5, 0.56, 16);
+  addEarthAndBrickMound(-15.4, 11.8, 1.8, 1.4, 0.48, 17);
+  addEarthAndBrickMound( 16.2,  7.6, 1.7, 1.5, 0.56, 18);
+  addEarthAndBrickMound( 15.4, 11.8, 1.8, 1.4, 0.48, 19);
+  addEarthAndBrickMound(-10.8,  9.8, 1.6, 1.4, 0.62, 20);
+  addEarthAndBrickMound( 10.8,  9.8, 1.6, 1.4, 0.62, 21);
+
   const rim = finishVox(w, 1.0);
   rim.traverse(o => { if (o instanceof THREE.Mesh) { o.castShadow = false; o.receiveShadow = true; } });
   g.add(rim);
@@ -1367,16 +1386,19 @@ function buildPillarCraterAndRim(): THREE.Group {
   return g;
 }
 
-/** 28d: 雨中只烧在倒塌木头上的独立簇状木火（大殿塌顶、木梁、回廊柱子与椽子，一簇一簇而非一整片，地面绝不发光！） */
+/** 28d/28j: 雨中只烧在倒塌木头上的独立簇状木火（大殿塌顶、木梁、东西回廊柱子与椽子，一簇一簇而非一整片，地面绝不发光！） */
 const WOOD_FIRE_CLUSTERS: ReadonlyArray<{ x: number; y: number; z: number; scale: number; phase: number }> = [
   { x:  -6.1, y: 2.05, z: -13.9, scale: 1.08, phase: 0.4 }, // 倒塌西半殿顶木梁
   { x:  -4.4, y: 1.65, z: -13.4, scale: 0.88, phase: 1.9 }, // 西半殿顶椽子
   { x:   5.5, y: 2.05, z: -13.8, scale: 1.05, phase: 3.1 }, // 倒塌东半殿顶木梁
   { x: -10.7, y: 1.55, z: -14.0, scale: 0.86, phase: 4.5 }, // 塌落西侧翼木椽
   { x: -12.6, y: 1.48, z:  -8.1, scale: 0.92, phase: 2.3 }, // 倒塌西回廊北段木柱椽子
-  { x: -12.4, y: 1.42, z:  -3.5, scale: 0.86, phase: 5.2 }, // 倒塌西回廊南段木柱椽子
-  { x:  12.6, y: 1.48, z:  -8.1, scale: 0.90, phase: 0.9 }, // 倒塌东回廊北段木柱椽子
+  { x: -12.4, y: 1.42, z:  -3.5, scale: 0.92, phase: 5.2 }, // 倒塌西回廊南段木柱椽子
+  { x:  12.6, y: 1.48, z:  -8.1, scale: 0.92, phase: 0.9 }, // 倒塌东回廊北段木柱椽子
+  { x:  12.4, y: 1.42, z:  -3.5, scale: 0.92, phase: 2.7 }, // 倒塌东回廊南段木柱椽子
   { x:  -5.2, y: 0.78, z: -10.5, scale: 0.78, phase: 3.8 }, // 北沿倒落焦木梁
+  { x: -13.6, y: 0.85, z:   2.4, scale: 0.82, phase: 1.3 }, // 西侧裂口边燃烧断椽
+  { x:  13.6, y: 0.85, z:   2.4, scale: 0.82, phase: 4.1 }, // 东侧裂口边燃烧断椽
 ];
 
 /** 28i: 大殿两半、东西侧翼与四段回廊的「完好起位 → 残局终位」唯一权威真值表（转阶段动画直接倒到这里，降落后直接复用同一套坐标与角度，位置差/角度差严格 0）。 */
@@ -3402,7 +3424,7 @@ export class TempleSetpiece {
     this.hanYueWall.traverse(o => { if (o instanceof THREE.Mesh) o.castShadow = false; });
     this.pillarCrater = buildPillarCraterAndRim();
     this.shiftCollapseFx = new TempleShiftCollapseFx();
-    this.woodFireBatch = new VoxelBoxBatch(96, {
+    this.woodFireBatch = new VoxelBoxBatch(160, {
       name: 'templeRuinsWoodFires',
       emissive: true,
       shade: false,
@@ -4045,8 +4067,8 @@ export class TempleSetpiece {
       this.lightning.spawnPerimeterTrace([[0, z0], [x1, z0], [x1, z1], [0, z1]], { y: 0.09, stepMs: 22, holdS: 1.45, thick: 0.14 });
     }
 
-    // 2) 28i: 确定性先慢后快大殿劈裂 (Beat ①) 与回廊歪倒塌落 (Beat ②)，最终姿态与降落残局 100% 严格一致！
-    const hideGroundLayers = s.cloudMode === 'p2' || s.riseDist >= 92;
+    // 2) 28i/28j: 确定性先慢后快大殿劈裂 (Beat ①) 与回廊歪倒塌落 (Beat ②)，最终姿态与降落残局 100% 严格一致！
+    const hideGroundLayers = s.hideGround ?? (s.cloudMode === 'p2' || s.riseDist >= 106);
     if (s.hallSplit && hideGroundLayers) {
       this.shiftCollapseFx.group.visible = false;
       this.ensureGroundRuinsSettled(false);
@@ -4152,9 +4174,9 @@ export class TempleSetpiece {
       this.woodFireLightE.intensity = 0;
     }
 
-    // 28i: 连续平滑光照混色 + Beat ① 雷闪照亮整庙（0 着色器重编、暗部不死黑）
+    // 28i/28j: 连续平滑光照混色 + Beat ① 雷闪照亮整庙（0 着色器重编、暗部不死黑、相邻帧亮度/色相不跳变）
     if (s.moodKeyA && s.moodKeyB && s.moodBlendK !== undefined) {
-      this.applyShiftBlendedMood(s.moodKeyA, s.moodKeyB, s.moodBlendK, s.lightningFlashAmp ?? 0);
+      this.applyShiftBlendedMood(s.moodKeyA, s.moodKeyB, s.moodBlendK, s.lightningFlashAmp ?? 0, s.fogDensityBoost ?? 0);
     }
 
     // Step tumbling roof/cloister chunks + flung Yellow Turban grunts during liftoff & wildfire climb!
@@ -4219,7 +4241,8 @@ export class TempleSetpiece {
     if (this.play) {
       this.play.setBellVisible(true);
       this.play.courtyardPropsGroup.visible = true;
-      this.play.setLanternIntensity(s.cloudMode === 'p2' ? 1.0 : s.shiftT >= 1.35 ? 0.55 : 0.72);
+      const lanternI = s.lanternIntensity ?? (s.cloudMode === 'p2' ? 1.0 : s.shiftT >= 1.35 ? 0.55 : 0.72);
+      this.play.setLanternIntensity(lanternI);
     }
     // Keep zone4CliffAltar's own rock cliff skirt active during the entire rise (hide legacy pillarSkirt to avoid overlapping skirts!)
     this.pillarSkirt.visible = false;
@@ -4243,17 +4266,19 @@ export class TempleSetpiece {
       this.fieldSmoke.update(s.dt);
       this.hallSmoke.update(s.dt);
     }
-    const showHallFire = s.riseDist < 78.0;
+    const showHallFire = !hideGroundLayers && s.riseDist < 105.0;
+    const distScaleFire = 1.0 + Math.min(1.4, Math.max(0, s.riseDist - 12.0) / 55.0);
+    const farFadeFire = 1.0 - smooth((s.riseDist - 88.0) / 18.0);
     for (const hf of this.hallFireGlows) {
       hf.mesh.visible = showHallFire;
       if (showHallFire) {
         const ph = this.blazeT * 6.5 + hf.phase;
         const flick = 0.86 + 0.20 * Math.sin(ph) + 0.10 * Math.cos(ph * 1.7);
-        const boost = s.hallSplit ? 1.18 : 0.85;
+        const boost = (s.hallSplit ? 1.18 : 0.85) * distScaleFire;
         hf.mesh.position.set(hf.baseX + Math.sin(ph * 0.7) * 0.25, hf.baseY + Math.cos(ph * 0.9) * 0.22, hf.baseZ);
         hf.mesh.scale.set(flick * boost, (0.92 + 0.22 * flick) * boost, 1);
         hf.mesh.quaternion.copy(worldCamera.quaternion);
-        (hf.mesh.material as THREE.MeshBasicMaterial).opacity = (s.hallSplit ? 0.80 : 0.56) * (0.85 + 0.15 * Math.sin(ph * 1.3));
+        (hf.mesh.material as THREE.MeshBasicMaterial).opacity = (s.hallSplit ? 0.80 : 0.56) * farFadeFire * (0.85 + 0.15 * Math.sin(ph * 1.3));
       }
     }
     this.burnWood.update(s.dt);
@@ -4375,15 +4400,17 @@ export class TempleSetpiece {
       }
       this.rushFx.update(s.dt);
 
-      const wispEnv = clamp01((s.punchAmt - 0.12) / 0.42);
+      const wispEnv = clamp01((s.punchAmt - 0.10) / 0.36);
       this.rushCloudGroup.visible = wispEnv > 0.02;
       if (this.rushCloudGroup.visible) {
         const wt = s.shiftT;
+        // 28j: 云层穿行偏置：cloudPassT 0 -> 1 让云絮从画面上方压来、擦过镜头两侧、再落到画面下方！
+        const passBias = s.cloudPassT !== undefined ? (0.5 - s.cloudPassT) * 7.5 : 0;
         for (const w of this.rushCloudWisps) {
           const span = w.tier === 'near' ? 11.0 : 18.0;
           const topY = w.tier === 'near' ? 5.2 : 9.8;
           const frac = ((wt * (w.speed / span) + w.phase) % 1.0 + 1.0) % 1.0;
-          const yOff = topY - frac * span;
+          const yOff = topY - frac * span + passBias * (w.tier === 'near' ? 0.65 : 1.0);
           const fadeY = Math.sin(frac * Math.PI);
           w.mesh.position.set(
             cp.x + camFwd.x * w.depth + camRight.x * (w.side * w.lateral) + camUp.x * yOff,
@@ -4440,7 +4467,7 @@ export class TempleSetpiece {
       this.actorRimLight.color.setHex(0xd0d8e8);
       this.actorRimLight.distance = 24;
       this.actorRimLight.position.set(hp.x + 0.8, hy + 3.8, hp.z - 2.2);
-      this.actorRimLight.intensity = 0.95;
+      this.actorRimLight.intensity = 0.85 * (1.0 - clamp01(s.breakout));
       this.p2RimLightN.intensity = s.shiftT >= 17.0 ? 1.0 : 0.0;
     }
 
@@ -4506,12 +4533,13 @@ export class TempleSetpiece {
       : this.phase2CoolMood;
   }
 
-  /** 28i: 连续过渡氛围 + 雷闪瞬时全庙补光（只改 uniform 与已有光源强度，零着色器重编）。 */
+  /** 28i/28j: 连续过渡氛围 + 雷闪瞬时全庙补光（只改 uniform 与已有光源强度，零着色器重编，杜绝帧间色相/亮度跳变）。 */
   private applyShiftBlendedMood(
     keyA: 'base' | 'omen' | 'cloud' | 'p2',
     keyB: 'base' | 'omen' | 'cloud' | 'p2',
     kRaw: number,
     flashAmp: number,
+    fogBoost = 0,
   ) {
     const mA = this.resolveMoodByKey(keyA);
     const mB = this.resolveMoodByKey(keyB);
@@ -4525,7 +4553,7 @@ export class TempleSetpiece {
     const fa = clamp01(flashAmp);
     w.bg = lerpHex(lerpHex(mA.bg, mB.bg, k), cFlash.getHex(), fa * 0.45);
     w.fog = lerpHex(lerpHex(mA.fog, mB.fog, k), cFlash.getHex(), fa * 0.42);
-    w.fogD = lerpNum(mA.fogD, mB.fogD, k);
+    w.fogD = lerpNum(mA.fogD, mB.fogD, k) + Math.max(0, fogBoost);
     w.hemiSky = lerpHex(lerpHex(mA.hemiSky, mB.hemiSky, k), 0xc8dcff, fa * 0.55);
     w.hemiGround = lerpHex(lerpHex(mA.hemiGround, mB.hemiGround, k), 0x5c6878, fa * 0.45);
     w.hemiI = lerpNum(mA.hemiI, mB.hemiI, k) + 0.55 * fa;
