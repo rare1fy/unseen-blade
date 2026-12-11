@@ -396,3 +396,54 @@
   - `55_low_tier_clouds_before_after.jpg`、`55_mint_tiers_before_after.jpg`
   - `55_gates.json`（同步自 `%TEMP%\ub_art\v6\temple_play\gates.json`）
   - `56_approved_screens_diff.jpg`、`56_approved_screens_diff.json`
+
+---
+
+## 十三、28i · 破庙转阶段：9 秒零硬切四段完整崩塌与升起过程（2026-12-11）
+
+针对用户 12-11 审片意见（原 3.85s 仅两镜、首镜死黑看不清且硬切跳过大殿崩塌与地面开裂升起），基于 `953966df` 按确认的 9 秒四段新分镜重构整个破庙转阶段（提交链：`6fd4a9a9` → `68be86b0` → `59665d20`），全程 **0 硬切**、全自动只看，完整拍出「因 → 过程 → 果」。
+
+### 1. 本次核心改动
+
+1. **9.0 秒零硬切四段一镜到底运镜与白边根治（`6fd4a9a9`，`templeT2Runner.ts` / `templeSetpiece.ts` / `temple_vista.ts` / `show.ts`）**：
+   - 撤掉 `temple_vista.ts` 中贴在庭院外圈的 3 条自发光裂口条（`addNG`），根治 28h 录像 58.2 秒处因低饱和高曝光截断造成的白色折角亮边。
+   - `T2_SHIFT_DUR` 设为 `9.0s`，硬保底 `T2_SHIFT_WATCHDOG_SEC` 上调至 `10.5s`；`show.ts` 进转阶段改为平滑拉高 `shot` 跟拍速率（`cut: false, speed: 34`），彻底取消开场与段间硬切（`shiftCutCount = 0`）。
+   - 四段运镜严格按确认分镜衔接：
+     - **① 雷劈殿（`0.0 – 2.2s`）**：从当前俯视战斗镜头无痕升高拉远至斜俯大全景，三道雷劈向大殿屋脊并以瞬时雷闪全庙补光（只调 uniform 与已有光源，0 着色器重编、暗部不死黑），大殿正中裂开两半先慢后快往外倒、瓦梁滑落扬尘。
+     - **② 地裂（`2.2 – 4.2s`）**：大全景缓推，刘白与石雷在剧烈画面晃动中踉跄稳身；按刘白进转阶段时的真实站位动态决定第③段起跳侧（西侧 / 东侧镜像，零瞬移）；`3.75s` 院子即破土拔升，镜头在运动中顺滑压低至院外仰拍。
+     - **③ 顶起（`4.2 – 6.6s`）**：分层湿岩柱顶起同一块院子，24 块泥土与地基石顺柱身重力坠落；刘白所在院沿崩开，踩两块比人更大的下落碎石（避开汉阙剪影重叠）连跳回正在上升的院子，石雷立于院子中央高举铜头戟召雷。
+     - **④ 穿云（`6.6 – 9.0s`）**：镜头贴岩柱爬升，俯瞥下方不断缩小且木火可见的燃烧残庙，暴雨加剧并冲破体积云层，越过院沿无缝落回二阶段俯视战斗镜头。
+2. **物理破坏细节与残局 100% 前后一致（`68be86b0`，新增 `templeShiftFx.ts`、`templeSetpiece.ts` / `templeT2Runner.ts`）**：
+   - 新增进屋预编译的 `TempleShiftCollapseFx`：实现 Beat ① 16 块顺坡滑落砸地扬尘的屋瓦断梁，以及 Beat ② 严格贴合 `P2_TEMPLE_CLIFF_LAYOUT.dryRects`（岩柱顶面边界）跑一圈的发黑变宽地裂缝、翻土肩、56 块向上喷射泥土块、28 块接缝断开往裂缝里翻落并沉入深缝消失的方砖、10 块随回廊歪倒跌进裂缝的椽瓦；同时将回廊廊柱改用无地面白预警框的 `blocks.collapse`。
+   - 建立大殿两半、东西侧翼与四段回廊唯一权威姿态表 `RUIN_POSES`：转阶段动画通过先慢后快确定性曲线直接倒至该终位，降落后直接复用同一套坐标与角度（8 块残骸位置差与角度差严格 `0.000m / 0.000 rad`）。
+3. **本机存档持久化首看禁跳与再看任意键跳过（`59665d20`，`templeT2Runner.ts` / `show.ts`）**：
+   - 首次完整看完转阶段后写入本机存档 `profile().seen['temple_shift']` 并 `save()`；首次观看期间屏蔽一切键盘 / 点击 / 手柄跳过输入（`skipFirstTimeBlocked = true`）；同一存档再次打到这里按任意键即可直接跳过进入二阶段开打，且地面残局已自动按 `RUIN_POSES` 倒好（`skipRepeatWorks = true`）。
+
+### 2. 28i 门禁与全项回归汇总
+
+| 验收 / 回归项 | 标准 | 实测结果（`59665d20`） | 状态 |
+|---|---|---|---|
+| `shiftTotalSec` / 自然流程时长 | 约 `9.0s`（保底 `10.5s`） | 设计 **`9.0s`**；自然整场 **`9.04s`**（西侧 **`8.97s`** / 东侧 **`8.97s`**），`watchdogTriggered: false` | 通过 |
+| `shiftCutCount` / 切刀时刻 | ≤ 1 刀（零切更佳） | **`0`** 刀（`shiftCutTimes: []`），全段一镜到底 | 通过 |
+| `shiftBeatLuma`（Rec.709，四段均亮 / 最暗 10%） | 暗部不死黑、每段清晰 | ① `69.09 / 31.21`；② `51.45 / 25.80`；③ `53.34 / 22.34`；④ `52.29 / 20.51`（全程 `minP10 ≥ 17.23`） | 通过 |
+| `stationaryFloatingCount` | `0` | **`0`**（全场与 6 状态均 `0`） | 通过 |
+| `ruinsMatchShiftEnd`（`57_shift_vs_ruins.jpg`） | 残局与转阶段结束一致 | `roofL / roofR / wingW / wingE / cloisters[0..3]` 全部 **`posDiff = 0.000m, rotDiff = 0.000 rad`** | 通过 |
+| `skipFirstTimeBlocked` / `skipRepeatWorks` | 首看禁跳、再看任意键可跳且残局就位 | `skipFirstTimeBlocked: true`（`ub.profile` 已持久化 `seen.temple_shift`）；`skipRepeatWorks: true`（`1.20s` 跳过、残局全部就位） | 通过 |
+| `shiftDurByHeroState`（6 种主角起手状态） | 均 `≤ 9.5s` 且正确完成第③段跳回 | `hurt 9.08s` / `air 9.00s` / `dash 9.08s` / `charge 9.08s` / `dart 9.08s` / `lowHp 9.00s`，全部 `sawBeat3JumpBack: true`、`heroMaxSeamCm: 0` | 通过 |
+| `maxMainThreadStallMsNaturalRun` | `< 500 ms` | **`348.7 ms`**（整个 9s 转阶段期间 0 卡顿） | 通过 |
+| 最终整场实机录像（`57_破庙_整场.webm`） | 正常流程、三阶段接雷、到韩越结束 | **`129.48s`**（7,471 帧），`phasesSeen: [1,2,3]`，三阶段成功接雷（67 伤、单膝跪地 `1.93s`），降落残局与韩越翻墙对峙对话完好，`minHeroHpSeen: 100`，0 控制台报错 | 通过 |
+| 三档画质第① / 第③段关键帧（`57_tiers_b1_b3.jpg`） | 高 / 中 / 低均清晰无穿帮 | 高 / 中 / 低三档 Beat ① 雷劈大殿与 Beat ③ 岩柱跳回均正常清晰 | 通过 |
+| 重进屋恢复完好 + 铸钱场 / 白门楼血量回归 | 完好复原、血量不变 | 重进 `boss(0)`：`p1StaticIntact: true / shifted: false / descended: false`；铸钱场 **`76/100`**、白门楼掉血 **`30`（`70/100`）** | 通过 |
+| 类型检查、核心单测与微信 WebGL1 模拟 | 0 错 / 全过 / 0 坏着色器 | `npm run typecheck` **0 错**；11 组 Vitest（**365** 用例）全过；微信真 WebGL1 模拟（`gl1=1` 禁四扩展）：`badShaders: 0`、`simErrors: []`、`totalPrograms: 110` | 通过 |
+
+### 3. 28i 交付物路径
+
+- 验收目录：`%TEMP%\ub_art\v6\temple_play\`
+- 桌面同步目录：`%USERPROFILE%\Desktop\不见刀_美术验收\`
+- 清单：
+  - `57_转阶段_关键帧.jpg`（每 0.5 秒一帧，共 18 帧带时间戳）
+  - `57_转阶段_正常流程.webm`（西侧正常流程，前 3s 至二阶段开打后 3s）
+  - `57_转阶段_正常流程_右侧.webm`（东侧正常流程，前 3s 至二阶段开打后 3s）
+  - `57_破庙_整场.webm`、`57_full_frames.jpg`
+  - `57_shift_vs_ruins.jpg`、`57_tiers_b1_b3.jpg`
+  - `57_gates.json`（同步自 `%TEMP%\ub_art\v6\temple_play\gates.json`）
