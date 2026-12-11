@@ -112,12 +112,12 @@ const WEST_PERIMETER_PTS: ReadonlyArray<readonly [number, number]> = [
   [  0.0,  14.2],
 ];
 
-/** 方案 A 内部裂纹：精准沿 outer/inner 两块即将裂离的台面砖缝跑出细黑裂口（零高凸翻土肩，不遮脚不形成大十字！）。 */
+/** 方案 A 内部裂纹：待石雷第 3 道追身落雷（3.66s）砸在台沿身后时顺势撕开外沿/内角砖缝，零高凸翻土肩、不提前剧透垮台！ */
 const WEST_SLAB_SEAMS: ReadonlyArray<readonly [number, number, number, number, number]> = [
-  [-12.6, 1.5, -10.5, 1.5, 0.56],
-  [-10.5, 1.5, -10.5, 4.4, 0.62],
-  [-10.5, 2.8,  -7.5, 2.8, 0.68],
-  [ -7.5, 2.8,  -7.5, 4.4, 0.72],
+  [-12.6, 1.5, -10.5, 1.5, 0.74],
+  [-10.5, 1.5, -10.5, 4.4, 0.78],
+  [-10.5, 2.8,  -7.5, 2.8, 0.82],
+  [ -7.5, 2.8,  -7.5, 4.4, 0.86],
 ];
 
 function buildPerimeterSegments(): CrackSegment[] {
