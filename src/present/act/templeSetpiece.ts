@@ -10,7 +10,7 @@
 //   3. 二阶段云顶岩柱战斗：高墙已被剪断只剩参差矮墙根（膝到腰高真体素、碰撞不变），台外是缓缓流动的云面与云隙火光，每隔数秒台外落雷闪亮冷调台面；
 //   4. 收场沉回地面：石雷血归零慢放期间，雷云散开、石台沉回原处（闪白落定），地面状态恢复废墟残局，后续处决/对话/韩越翻墙登场全在地面上演零穿帮。
 import * as THREE from 'three';
-import { V3, camera as worldCamera, prewarmSubtree } from '../engine/world';
+import { V3, scene as worldScene, camera as worldCamera, prewarmSubtree } from '../engine/world';
 import { VoxWorld } from '../look/voxkit';
 import { HC } from '../asm/hanmo/hj_temple_kit';
 import { TEMPLE_VALLEY_Y, updateTempleVistaAtmos } from '../asm/hanmo/temple_vista';
@@ -7112,6 +7112,158 @@ export class TempleSetpiece {
   }
 
   private frozenShiftT: number | null = null;
+  private visRay = new THREE.Raycaster();
+  private visCamPos = new THREE.Vector3();
+  private visDir = new THREE.Vector3();
+  private visHits: THREE.Intersection[] = [];
+
+  /** 28l: 收集当前场景内所有可遮挡视线的实体网格（排除雨、雷、云、雾、发光片与透明特效）。 */
+  private collectOcclusionMeshes(): THREE.Mesh[] {
+    const out: THREE.Mesh[] = [];
+    const skipNameRe = /rain|bolt|lightning|cloud|smoke|spark|sky|glow|halo|ring|shadow|tele|particle|mist|veil|backdrop|fire|ember|scabbard|aim|arc/i;
+    const visit = (o: THREE.Object3D) => {
+      if (!o.visible) return;
+      if (o.name && skipNameRe.test(o.name)) return;
+      const m = o as THREE.Mesh;
+      if (m.isMesh && m.geometry) {
+        const mat = Array.isArray(m.material) ? m.material[0] : m.material;
+        const isTransparentFx = !!mat && (
+          mat.depthWrite === false ||
+          mat.blending === THREE.AdditiveBlending ||
+          (mat.transparent && typeof (mat as THREE.MeshBasicMaterial).opacity === 'number' && (mat as THREE.MeshBasicMaterial).opacity < 0.72)
+        );
+        if (!isTransparentFx) {
+          out.push(m);
+        }
+      }
+      const ch = o.children;
+      for (let i = 0; i < ch.length; i++) visit(ch[i]);
+    };
+    visit(worldScene);
+    return out;
+  }
+
+  /** 28l: 真实带射线遮挡的角色可见性判定（头/腰/左脚/右脚 4 点中至少 2 点在画框内且未被场景实物挡住，排除角色自身与雨）。 */
+  private measureActorVisibility(
+    a: BattleActor | null,
+    occluders: readonly THREE.Mesh[],
+  ): { visible: boolean; pts: number } {
+    if (!a || !a.root.visible) return { visible: false, pts: 0 };
+    a.root.updateMatrixWorld(true);
+    worldCamera.updateMatrixWorld(true);
+    worldCamera.getWorldPosition(this.visCamPos);
+    const b = a.bones;
+    const samplePts: THREE.Vector3[] = [];
+
+    // 1. 头
+    const headBone = b.hat ?? b.head;
+    if (headBone) {
+      const p = new THREE.Vector3();
+      headBone.getWorldPosition(p);
+      p.y += b.hat ? 0.14 : 0.18;
+      samplePts.push(p);
+    } else {
+      const rp = new THREE.Vector3();
+      a.root.getWorldPosition(rp);
+      samplePts.push(rp.add(V3(0, 1.65, 0)));
+    }
+    // 2. 腰
+    const waistBone = b.spine ?? b.hips ?? a.body;
+    if (waistBone) {
+      const p = new THREE.Vector3();
+      waistBone.getWorldPosition(p);
+      samplePts.push(p);
+    } else {
+      const rp = new THREE.Vector3();
+      a.root.getWorldPosition(rp);
+      samplePts.push(rp.add(V3(0, 0.92, 0)));
+    }
+    // 3. 左脚 & 4. 右脚
+    for (const [fBone, sBone, xOff] of [
+      [b.footL, b.shinL, 0.14],
+      [b.footR, b.shinR, -0.14],
+    ] as const) {
+      const p = new THREE.Vector3();
+      if (fBone) {
+        fBone.getWorldPosition(p);
+        p.y += 0.04;
+      } else if (sBone) {
+        sBone.getWorldPosition(p);
+        p.y -= 0.26;
+      } else {
+        a.root.getWorldPosition(p);
+        p.x += xOff;
+        p.y += 0.12;
+      }
+      samplePts.push(p);
+    }
+
+    const isSelfMesh = (obj: THREE.Object3D): boolean => {
+      let cur: THREE.Object3D | null = obj;
+      while (cur) {
+        if (cur === a.root) return true;
+        cur = cur.parent;
+      }
+      return false;
+    };
+
+    let visPts = 0;
+    const ndc = new THREE.Vector3();
+    for (let i = 0; i < samplePts.length; i++) {
+      const pt = samplePts[i];
+      ndc.copy(pt).project(worldCamera);
+      if (ndc.z < -1.0 || ndc.z > 1.0 || Math.abs(ndc.x) > 0.99 || Math.abs(ndc.y) > 0.99) {
+        continue;
+      }
+      this.visDir.copy(pt).sub(this.visCamPos);
+      const dist = this.visDir.length();
+      if (dist <= 0.22) {
+        visPts++;
+        continue;
+      }
+      this.visDir.multiplyScalar(1 / dist);
+      this.visRay.set(this.visCamPos, this.visDir);
+      this.visRay.near = 0.05;
+      this.visRay.far = Math.max(0.06, dist - 0.14);
+
+      let blocked = false;
+      for (let j = 0; j < occluders.length; j++) {
+        const mesh = occluders[j];
+        if (isSelfMesh(mesh)) continue;
+        this.visHits.length = 0;
+        this.visRay.intersectObject(mesh, false, this.visHits);
+        if (this.visHits.length > 0) {
+          blocked = true;
+          break;
+        }
+      }
+      if (!blocked) visPts++;
+    }
+    return { visible: visPts >= 2, pts: visPts };
+  }
+
+  /** 28l: 计算第④段下方燃烧破庙火光簇在画面里的水平宽度占比 (%)，用于验证「越升越高、破庙越缩越小」。 */
+  private measureTempleBelowWidthPct(): number {
+    if (!this.nearDynamicGroup.visible || !this.woodFireBatch.mesh.visible) return 0;
+    worldCamera.updateMatrixWorld(true);
+    const yOff = this.nearDynamicGroup.position.y;
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let count = 0;
+    const v = new THREE.Vector3();
+    for (let i = 0; i < WOOD_FIRE_CLUSTERS.length; i++) {
+      const wf = WOOD_FIRE_CLUSTERS[i];
+      v.set(wf.x, wf.y + yOff, wf.z).project(worldCamera);
+      if (v.z >= -1.0 && v.z <= 1.0 && v.y >= -1.05 && v.y <= 1.05 && v.x >= -1.15 && v.x <= 1.15) {
+        const cx = Math.max(-1.0, Math.min(1.0, v.x));
+        if (cx < minX) minX = cx;
+        if (cx > maxX) maxX = cx;
+        count++;
+      }
+    }
+    if (count === 0 || maxX < minX) return 0;
+    return +(((maxX - minX) * 0.5) * 100).toFixed(1);
+  }
 
   private measureActorScreenPct(a: BattleActor | null): {
     pct: number;
@@ -7268,6 +7420,10 @@ export class TempleSetpiece {
     const ba = this.host.bossActor();
     const heroBox = this.measureActorScreenPct(ha);
     const bossBox = this.measureActorScreenPct(ba);
+    const occluders = this.collectOcclusionMeshes();
+    const heroVis = this.measureActorVisibility(ha, occluders);
+    const bossVis = this.measureActorVisibility(ba, occluders);
+    const templeBelowWidthPct = this.measureTempleBelowWidthPct();
     let heroBossDist = 0;
     if (ha && ba) {
       ha.root.updateMatrixWorld(true);
@@ -7341,6 +7497,11 @@ export class TempleSetpiece {
       heroFootPct: heroBox?.footPct ?? 0,
       heroInView: heroBox?.inView ?? false,
       bossScreenPct: bossBox?.pct ?? 0,
+      heroVisible: heroVis.visible,
+      heroVisiblePts: heroVis.pts,
+      bossVisible: bossVis.visible,
+      bossVisiblePts: bossVis.pts,
+      templeBelowWidthPct,
       heroBossDist,
       geoHorPct,
       valleyHorPct,
