@@ -20,13 +20,18 @@ import {
   type EncounterRuntime, type PostTether, type IndoorDoorQueueState,
 } from './encounters';
 import { planAmbushGroups } from './ambushLogic';
+import type { EntryMode, PickEntryOpts, RealEntryWay } from './entryPaths';
 
 export interface EncounterEntryWay {
   from: THREE.Vector3;
+  wallBase?: THREE.Vector3;
   crest: THREE.Vector3;
   land: THREE.Vector3;
   to: THREE.Vector3;
   wall: number;
+  wallTopY?: number;
+  fromGroundY?: number;
+  mode?: EntryMode;
 }
 
 export interface EncounterEntryResult {
@@ -70,7 +75,13 @@ export interface EncounterHost {
     i: number,
     zb: { x0: number; x1: number; z0: number; z1: number } | null,
     sz: number,
-  ) => EncounterEntryWay;
+  ) => EncounterEntryWay | null;
+  resolveRealEntry?: (
+    p: THREE.Vector3,
+    hp: THREE.Vector3,
+    i: number,
+    opts?: PickEntryOpts,
+  ) => RealEntryWay | null;
   scheduleWaveBarks: (count: number) => void;
   drainWaveQueue: (dt: number) => void;
   showWaveBanner: (waveIndex: number) => void;
@@ -230,7 +241,8 @@ export function indoorDoorEntry(host: EncounterHost, i: number): EncounterEntryR
   const nz = ex.side === 'back' ? 1 : 0;
   const sx = -nz, sz = nx;
   const lat = slot.lateralOffset;
-  const from = V3(ex.x - nx * 1.65 + sx * lat, 0, ex.z - nz * 1.65 + sz * lat);
+  const fromY = g.groundAt(ex.x, ex.z);
+  const from = V3(ex.x - nx * 1.65 + sx * lat, fromY, ex.z - nz * 1.65 + sz * lat);
   const depth = 2.6 + (slot.rank % 3) * 0.85;
   let tx = ex.x + nx * depth + sx * (lat * 1.35);
   let tz = ex.z + nz * depth + sz * (lat * 1.35);
@@ -241,7 +253,7 @@ export function indoorDoorEntry(host: EncounterHost, i: number): EncounterEntryR
   const to = V3(tx, g.groundAt(tx, tz), tz);
   const dist = Math.max(1.4, from.distanceTo(to));
   return {
-    way: { from, crest: from.clone(), land: to.clone(), to, wall: 0 },
+    way: { from, wallBase: from.clone(), crest: V3(ex.x, fromY, ex.z), land: to.clone(), to, wall: 0, wallTopY: fromY, fromGroundY: fromY, mode: 'door' },
     rush: true,
     rushDur: Math.max(0.65, Math.min(1.25, dist / 4.8)),
     rushDelay: slot.delay,
@@ -273,11 +285,44 @@ export function encounterEntry(
       Math.max(bankBox.z0 + 1.2, Math.min(bankBox.z1 - 1.5, heroSouth ? Math.max(p.z, bankBox.z0 + 1.2) : Math.min(p.z, bankBox.z1 - 1.2))),
     );
     const lp = V3(q[0], g.groundAt(q[0], q[1]), q[1]);
-    return { way: host.entryFromGuaranteed(lp, hp, i, bankBox, -1), landPos: lp };
+    const rw = host.resolveRealEntry
+      ? host.resolveRealEntry(lp, hp, i, { zoneBox: bankBox, sz: -1 })
+      : host.entryFromGuaranteed(lp, hp, i, bankBox, -1);
+    if (!rw) return null;
+    if ('rush' in rw) {
+      const realWay = rw as RealEntryWay;
+      return {
+        way: realWay,
+        ...(realWay.rush ? { rush: true, rushDur: realWay.rushDur, rushGateId: realWay.rushGateId } : {}),
+        landPos: realWay.land ?? lp,
+        entryKind: realWay.entryKind,
+      };
+    }
+    return {
+      way: rw,
+      landPos: rw.land ?? lp,
+    };
   }
   if (!opts?.forceWaveEntry && host.wave < 1) return null;
   const side = opts?.preferSide ?? pickEncounterEntrySide(enc.plan.def.from, i, Math.max(1, host.wave));
   if (!side && !enc.plan.def.rush) return null;
+  // 28n: 统一走真实来路解析（优先按 side 选已开的门洞，否则选该侧或他侧有实地支撑的真实墙体/开口，绝不凭空翻假墙）
+  if (host.resolveRealEntry) {
+    const rw = host.resolveRealEntry(p, hp, i, {
+      preferSide: side ?? null,
+      preferRush: !!enc.plan.def.rush,
+    });
+    if (!rw) return null;
+    return {
+      way: rw,
+      rush: rw.rush,
+      rushDur: rw.rushDur,
+      rushDelay: rw.rushDelay,
+      rushGateId: rw.rushGateId,
+      landPos: rw.land,
+      entryKind: rw.entryKind,
+    };
+  }
   const ex = side ? fx.exits.find(e => e.side === side) : fx.exits[i % Math.max(1, fx.exits.length)];
   const openGate = ex ? host.arena?.gates.find(gt => gt.open && gt.id === ex.side) : undefined;
   if (ex && enc.plan.def.rush && openGate) {
@@ -285,7 +330,8 @@ export function encounterEntry(
     const nz = ex.side === 'back' ? 1 : 0;
     const sx = -nz, sz = nx;
     const fan = ((i % 3) - 1) * 1.1;
-    const from = V3(ex.x - nx * 1.4, 0, ex.z - nz * 1.4);
+    const fromY = g.groundAt(ex.x, ex.z);
+    const from = V3(ex.x - nx * 1.4, fromY, ex.z - nz * 1.4);
     let tx = ex.x + nx * (3.2 + (i % 3) * 0.65) + sx * fan;
     let tz = ex.z + nz * (3.2 + (i % 3) * 0.65) + sz * fan;
     if (g.at(tx, tz) !== FLOOR || !host.solids.free(tx, tz, 0.5, 0.3)) {
@@ -295,7 +341,7 @@ export function encounterEntry(
     const to = V3(tx, g.groundAt(tx, tz), tz);
     const dist = Math.max(1.4, from.distanceTo(to));
     return {
-      way: { from, crest: from.clone(), land: to.clone(), to, wall: 0 },
+      way: { from, wallBase: from.clone(), crest: V3(ex.x, fromY, ex.z), land: to.clone(), to, wall: 0, wallTopY: fromY, fromGroundY: fromY, mode: 'door' },
       rush: true,
       rushDur: Math.max(0.65, Math.min(1.35, dist / 5.2)),
       rushGateId: openGate.id,
@@ -304,7 +350,6 @@ export function encounterEntry(
     };
   }
   if (side) {
-    // 关着的门洞不穿门：改在门洞旁边的实墙段翻墙进场
     const nx = side === 'left' ? 1 : side === 'right' ? -1 : 0;
     const nz = side === 'back' ? 1 : 0;
     const baseWallX = side === 'left' ? PLAY.x0 : side === 'right' ? PLAY.x1 : (ex?.x ?? p.x);
@@ -323,9 +368,10 @@ export function encounterEntry(
     }
     const nf = g.nearestFloor(exX + nx * 2.6, exZ + nz * 2.6);
     const to = V3(nf[0], g.groundAt(nf[0], nf[1]), nf[1]);
-    const crest = V3(exX, 0, exZ);
-    const from = V3(exX - nx * 0.9, 0, exZ - nz * 0.9);
-    return { way: { from, crest, land: to.clone(), to, wall: wallHOf(styleOf(host.locale)) + 0.18 }, landPos: to, entryKind: `vault:${side}` };
+    const wallH = wallHOf(styleOf(host.locale));
+    const crest = V3(exX, wallH, exZ);
+    const from = V3(exX - nx * 0.75, 0, exZ - nz * 0.75);
+    return { way: { from, wallBase: from.clone(), crest, land: to.clone(), to, wall: wallH, wallTopY: wallH, fromGroundY: 0, mode: 'vault' }, landPos: to, entryKind: `vault:${side}` };
   }
   return null;
 }
