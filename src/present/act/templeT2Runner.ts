@@ -1014,11 +1014,18 @@ export class TempleT2Runner {
         lens: { aperture: 0, halation: 0.16, anamorphic: 0.06, grain: 0.05, vignette: 0.11, letterbox: 0.06 },
       },
       {
-        t: 3.68,
-        base: [s * 14.0, 7.2, 17.6],
-        look: [s * 7.6, 1.4, 2.2],
+        t: 3.55,
+        base: [s * 13.4, 5.8, 16.0],
+        look: [s * 8.2, 1.65, 2.6],
         fov: 53,
         lens: { aperture: 0, halation: 0.15, anamorphic: 0.05, grain: 0.05, vignette: 0.10, letterbox: 0.06 },
+      },
+      {
+        t: 3.92,
+        base: [s * 14.2, 3.2, 13.2],
+        look: [s * 9.2, 1.90, 3.2],
+        fov: 53.5,
+        lens: { aperture: 0, halation: 0.145, anamorphic: 0.05, grain: 0.05, vignette: 0.09, letterbox: 0.055 },
       },
       // ③ 顶起 (4.2 – 6.6s): 28k 以人为主的地面低机位仰拍——稳停在院外废墟地面（高 2.2m，距院边 ~10m），紧盯刘白在边缘剪影跃起、踩两块下落碎块跳回院子；岩柱拱出、泥土下坠与燃烧地面均在她下方！
       {
