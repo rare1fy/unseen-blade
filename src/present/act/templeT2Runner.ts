@@ -1045,22 +1045,32 @@ export class TempleT2Runner {
     // 28l: 在院子同侧外沿的高侧俯机位网格搜索：
     // 高于汉阙/钟亭顶（y≈7.4..10.6m）且位于院侧外沿（ax=20.5..23.5, cz=2.8..7.6），
     // 确保：(1) 刘白与石雷全程无遮挡稳居画面上半部；(2) 避开南侧拐角厚岩檐，视线直落竖直岩柱与下方燃烧破庙主殿火海！
-    for (const ax of [20.5, 21.8, 23.2]) {
-      for (const cz of [2.8, 4.4, 6.0, 7.6]) {
+    for (const ax of [20.2, 21.6, 23.0]) {
+      for (const cz of [2.4, 4.0, 5.6, 7.2, 8.8]) {
         const cx = s * ax;
-        const cy = 7.6;
-        const hBlock = countBlocked(cx, cy, cz, hlx, hlz);
-        const bBlock = countBlocked(cx, cy, cz, bfx, bfz);
+        const cy = 7.8;
         const dH = Math.hypot(hlx - cx, hlz - cz);
         const dB = Math.hypot(bfx - cx, bfz - cz);
-        if (dH < 10.5 || dB < 12.5 || dH > 23.5 || dB > 29.0) continue;
+        if (dH < 10.5 || dB < 12.5 || dH > 24.0 || dB > 29.5) continue;
+
+        const cB3: [number, number, number] = [lerp(s * 16.2, cx, 0.72), 5.3, lerp(11.2, cz + 1.4, 0.72)];
+        const cK1: [number, number, number] = [cx, cy - 0.3, cz + 0.5];
+        const cK2: [number, number, number] = [cx + s * 1.1, cy + 2.0, cz - 0.4];
+        const cK3: [number, number, number] = [cx - s * 2.8, cy + 3.8, cz + 3.8];
+
+        let hBlock = 0;
+        let bBlock = 0;
+        for (const pt of [cB3, cK1, cK2, cK3]) {
+          hBlock += countBlocked(pt[0], pt[1], pt[2], hlx, hlz);
+          bBlock += countBlocked(pt[0], pt[1], pt[2], bfx, bfz);
+        }
 
         const azH = Math.atan2(hlx - cx, hlz - cz);
         const azB = Math.atan2(bfx - cx, bfz - cz);
         const azSep = Math.abs(wrapAngle(azB - azH));
 
         let score = 0;
-        score -= (hBlock * 180 + bBlock * 180);
+        score -= (hBlock * 140 + bBlock * 140);
         if (azSep < 0.12) score -= (0.12 - azSep) * 320;
         else if (azSep <= 0.62) score += 34 - Math.abs(azSep - 0.30) * 32;
         else score -= (azSep - 0.62) * 90;
@@ -1108,10 +1118,10 @@ export class TempleT2Runner {
     };
 
     const [bx, by, bz] = bestCam;
-    const b3EndBase: [number, number, number] = [lerp(s * 15.8, bx, 0.72), 4.1, lerp(11.4, bz + 1.8, 0.72)];
-    const k1Base: [number, number, number] = [bx, by - 0.5, bz + 0.6];
-    const k2Base: [number, number, number] = [bx + s * 1.2, by + 2.0, bz - 0.4];
-    const k3Base: [number, number, number] = [bx - s * 3.0, by + 3.8, bz + 4.0];
+    const b3EndBase: [number, number, number] = [lerp(s * 16.2, bx, 0.72), 5.3, lerp(11.2, bz + 1.4, 0.72)];
+    const k1Base: [number, number, number] = [bx, by - 0.3, bz + 0.5];
+    const k2Base: [number, number, number] = [bx + s * 1.1, by + 2.0, bz - 0.4];
+    const k3Base: [number, number, number] = [bx - s * 2.8, by + 3.8, bz + 3.8];
 
     return {
       b3EndBase,
