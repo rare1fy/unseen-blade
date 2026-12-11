@@ -1,0 +1,114 @@
+import { describe, it, expect } from 'vitest';
+import * as THREE from 'three';
+import { BattleActor } from '../src/present/bestiary/battle';
+import { FINE_WHITE } from '../src/present/act/heroineFine';
+import { Solids } from '../src/present/act/solids';
+import '../src/present/act/foes/ly_models';
+import '../src/present/act/foes/ly_poses';
+import '../src/present/act/bossIntros/yanhuIntro';
+import { BossIntroSystem } from '../src/present/act/bossIntroSystem';
+import type { EKind } from '../src/present/act/enemy';
+
+export function verifyBossIntroChoreo(opts: {
+  bossKind: EKind;
+  roomId: string;
+  heroStart: [number, number, number];
+  heroTooCloseStart?: [number, number, number];
+  nonAirPhases?: Set<string>;
+  maxAirStep?: number;
+}) {
+  const root = new THREE.Group();
+  const solids = new Solids();
+  const sys = new BossIntroSystem();
+  expect(sys.mountRoom({ root, solids, grid: null, roomId: opts.roomId, bossKind: opts.bossKind })).toBe(true);
+
+  const heroActor = new BattleActor(FINE_WHITE);
+  const bossActor = new BattleActor(opts.bossKind);
+
+  // Frame-0 watcher must be alive and ticking before Wave 1
+  sys.updateWatcher(1 / 60, new THREE.Vector3(...opts.heroStart), false);
+
+  for (const repeat of [false, true]) {
+    const startPt = (!repeat && opts.heroTooCloseStart) ? opts.heroTooCloseStart : opts.heroStart;
+    const heroPos = new THREE.Vector3(...startPt);
+    const bossPos = new THREE.Vector3(0, 0, -8);
+    let bannered = false;
+    let finished = false;
+    const started = sys.start({
+      bossKind: opts.bossKind,
+      heroPos,
+      heroActor,
+      bossPos,
+      bossActor,
+      repeat,
+      willTalk: false,
+      onBanner: () => { bannered = true; },
+      onFinish: () => { finished = true; },
+    });
+    expect(started).toBe(true);
+    if (repeat) {
+      expect(sys.dur).toBeGreaterThanOrEqual(1.0);
+      expect(sys.dur).toBeLessThanOrEqual(2.2);
+    } else {
+      expect(sys.dur).toBeGreaterThanOrEqual(3.0);
+      expect(sys.dur).toBeLessThanOrEqual(5.2);
+    }
+
+    const dt = 1 / 60;
+    let prevH = heroPos.clone();
+    let prevB = bossPos.clone();
+    let prevHy = heroActor.yaw;
+    let prevBy = bossActor.yaw;
+    let maxHeroJump = 0;
+    let maxBossNonAirJump = 0;
+    let maxYawSnapDeg = 0;
+    let heroBackward = 0;
+
+    for (let step = 0; step < 420 && sys.active; step++) {
+      sys.step(dt, false);
+      const last = sys.auditFrames[sys.auditFrames.length - 1];
+      const dh = Math.hypot(heroPos.x - prevH.x, heroPos.z - prevH.z);
+      const db = Math.hypot(bossPos.x - prevB.x, bossPos.z - prevB.z);
+      maxHeroJump = Math.max(maxHeroJump, dh);
+      const isAir = last?.phase === 'leap' || last?.phase === 'slide' || last?.phase === 'hop';
+      if (!isAir) maxBossNonAirJump = Math.max(maxBossNonAirJump, db);
+
+      if (dh > 0.015) {
+        const mv = Math.atan2(heroPos.x - prevH.x, heroPos.z - prevH.z);
+        const ang = Math.abs(Math.atan2(Math.sin(mv - heroActor.yaw), Math.cos(mv - heroActor.yaw))) * (180 / Math.PI);
+        if (ang > 120) heroBackward++;
+      }
+      const dHy = Math.abs(Math.atan2(Math.sin(heroActor.yaw - prevHy), Math.cos(heroActor.yaw - prevHy))) * (180 / Math.PI);
+      const dBy = Math.abs(Math.atan2(Math.sin(bossActor.yaw - prevBy), Math.cos(bossActor.yaw - prevBy))) * (180 / Math.PI);
+      maxYawSnapDeg = Math.max(maxYawSnapDeg, dHy, dBy);
+
+      prevH.copy(heroPos);
+      prevB.copy(bossPos);
+      prevHy = heroActor.yaw;
+      prevBy = bossActor.yaw;
+    }
+
+    expect(finished).toBe(true);
+    expect(bannered).toBe(true);
+    expect(bossPos.y).toBeCloseTo(0, 2);
+    expect(heroBackward).toBe(0);
+    expect(maxHeroJump).toBeLessThanOrEqual(0.20);
+    expect(maxBossNonAirJump).toBeLessThanOrEqual(0.20);
+    expect(maxYawSnapDeg).toBeLessThanOrEqual(24);
+  }
+
+  sys.dispose();
+  heroActor.dispose();
+  bossActor.dispose();
+}
+
+describe('Task 4 #2-#9: Bespoke boss intros (in-scene Frame 0, zero sky-drop, zero slide/snap)', () => {
+  it('#2 Yan Hu (ly_boss / mint): seated back-turned carving meat -> stands -> kicks molten copper trough sealing gate', () => {
+    verifyBossIntroChoreo({
+      bossKind: 'ly_boss',
+      roomId: 'mint',
+      heroStart: [-1.0, 0, 2.5],
+      heroTooCloseStart: [-1.0, 0, -7.8],
+    });
+  });
+});

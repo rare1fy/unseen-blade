@@ -211,6 +211,8 @@ import { GiantHandSequence, GiantHandRig, giantHandOn, setGiantHand } from './gi
 import { MintSetpiece } from './mintSetpiece';
 import { TempleSetpiece } from './templeSetpiece';
 import { SHILEI_STATUE_PERCH } from './templeBossIntro';
+import { BossIntroSystem, hasCustomBossIntro } from './bossIntroSystem';
+import './bossIntros/yanhuIntro';
 import { TempleStillStage } from './templeStillDebug';
 import type { SetpieceQteInputSnap, SetpieceQteMode } from './setpieceQte';
 import { isLightningOwningGrade, getActiveLightning, AdvancingFireFront, BuoyantSparks, SmokePlumeField } from './elementFx';
@@ -725,6 +727,7 @@ export class ActShow {
   private bossDefeated = false; private poolBossRoom = false; private usedPoolBosses = new Set<string>();
   /** act-146: exact pending staggered-spawn counter & generation token so fast kills can never prematurely advance waves or skip a boss */
   private wavePending = 0; private waveGen = 0; private bossIntroActive = false;
+  private bossIntroSys = new BossIntroSystem();
   /** Last field-newcomer cutscene prop placement telemetry (for H.1 clearance verification). */
   private lastFieldPropInfo: { which: string; spot: PropSpotResult | null; prop: THREE.Group | null } | null = null;
   /** 遭遇编排运行时状态（无 encounter 字段的图恒为 null，走原有逻辑） */
@@ -5591,6 +5594,7 @@ export class ActShow {
       bench: (tiers?: Tier[]) => this.bench(tiers),
       region: (n = 1, room = 0, type: RoomType = 'fight') => this.jumpRegion(n, room, type),
       boss: (n = 0) => { this.jumpRegion(n, REGIONS[Math.max(0, Math.min(REGIONS.length - 1, n))].rooms, 'boss'); },
+      northBoss: (n = 0) => { const ri = Math.max(0, Math.min(NORTH_REGIONS.length - 1, n)); this.jumpRegion(ri, NORTH_REGIONS[ri].rooms, 'boss', 'north'); },
       /** act-125: jump straight to Three Kingdoms general puzzle encounter (0=赵云, 1=吕布, 2=夏侯惇, 3=陆逊) */
       general: (n = 0) => { const ri = Math.max(0, Math.min(GENERAL_EVENTS.length - 1, n)); return this.jumpRegion(ri, 2, 'event'); },
       /** act-125: debug solve current general puzzle event, swap weapon, toggle all weapons/keepsakes unlocked */
@@ -6000,6 +6004,8 @@ export class ActShow {
       templeState: () => this.templeSetpiece?.state() ?? null,
       templeRiders: () => this.templeSetpiece?.p2RiderAudit() ?? null,
       templeIntroAudit: () => this.templeSetpiece?.bossIntroAudit() ?? null,
+      bossIntroAudit: () => this.bossIntroSys.audit(),
+      skipBossIntro: () => { this.templeSetpiece?.skipBossIntro(); this.bossIntroSys.finishImmediate(); },
       templeShift: () => { this.templeSetpiece?.startShift(); return this.templeSetpiece?.state() ?? null; },
       templeSkip: () => { this.templeSetpiece?.skipShift(); return this.templeSetpiece?.state() ?? null; },
       templeBranch: (b?: 'left' | 'right' | null) => {
@@ -6641,7 +6647,7 @@ export class ActShow {
     // a room may be up (__dh.title from the yard): its actors go the way a room change sends them
     this.propContacts?.dispose(); this.propContacts = undefined;
     this.foeContacts?.dispose(); this.foeContacts = undefined;
-    this.duel?.newRoom(); for (const f of this.foes) f.a.dispose(); this.foes.length = 0; for (const a of this.arrows) a.kill(); this.arrows.length = 0; for (const w of this.waves) w.kill(); this.waves = []; for (const d of this.darts) d.kill(); this.darts = []; this.entering.length = 0; this.clearFleeing(); this.bossDefeated = false; this.poolBossRoom = false; this.kneelingBoss = null; this.waveQueue = []; this.wavePending = 0; this.waveGen++; this.bossIntroActive = false; this.encState = null; this.establishShot.stop();
+    this.duel?.newRoom(); for (const f of this.foes) f.a.dispose(); this.foes.length = 0; for (const a of this.arrows) a.kill(); this.arrows.length = 0; for (const w of this.waves) w.kill(); this.waves = []; for (const d of this.darts) d.kill(); this.darts = []; this.entering.length = 0; this.clearFleeing(); this.bossDefeated = false; this.poolBossRoom = false; this.kneelingBoss = null; this.waveQueue = []; this.wavePending = 0; this.waveGen++; this.bossIntroActive = false; this.bossIntroSys.dispose(); this.encState = null; this.establishShot.stop();
     this.yard?.dispose(); this.yard = null; this.props?.dispose(); this.props = null; this.gates?.dispose(); this.gates = null; this.pieces?.dispose(); this.pieces = null; this.darkOverlay?.dispose(); this.darkOverlay = null; this.darkness = null; disposeFloodCanal(this.floodCanal); this.floodCanal = null; disposeAmbushHost(this.ambush); this.ambush = null; this.disposeWaterFx(); this.leaves?.dispose(); this.leaves = null; this.stations?.dispose(); this.stations = null; this.hero?.a.dispose();
     this.clearNpcs();
     this.phase = 'title'; CUT.focus.set(0, 0, -3); GRADE.memory = 0; audio.setWeatherSound('none', 0.4); this.hud.on = false; this.hud.update(0, this.inp, []); this.banner.hide(); this.barks?.clear(); this.blob.visible = false; this.ring.visible = false; for (const m of this.shadows) m.visible = false;
@@ -8424,6 +8430,19 @@ export class ActShow {
         }
       }
     }
+    // Task 4: 为已登记专属登场的剧情首领挂载进屋第一帧场景道具与在场首领守望者（随机首领/序章不挂）
+    if (this.stage && !isYard && !this.viewSpec && !this.poolBossRoom && this.prologue !== 4 && this.arena?.shape?.fixed?.id) {
+      const roomBossKind = (this.plan?.waves ?? []).flat().map(k => kindOr(k).kind).find(k => hasCustomBossIntro(k));
+      if (roomBossKind) {
+        this.bossIntroSys.mountRoom({
+          root: this.stage.root,
+          solids: this.solids,
+          grid: this.grid,
+          roomId: this.arena.shape.fixed.id,
+          bossKind: roomBossKind,
+        });
+      }
+    }
     this.cam.set(this.hero.pos.x, 0, this.hero.pos.z); shot('act', () => this.camPose(), { cut: true, speed: 8 });
     after(0.05, () => this.music());
     if (isYard) { yield* this.openYard(); return; }
@@ -9488,6 +9507,12 @@ export class ActShow {
         f.st = 'enter'; f.t = 0; f.dur = 5.0; f.inv = 5.0; f.cd = 1.2;
         return f;
       }
+      // 其余八位剧情首领专属登场：进屋即在场，由 BossIntroSystem 接管专属出场演出（零高空砸落）
+      if (hasCustomBossIntro(ko.kind) && this.bossIntroSys.mountedKind === ko.kind && !this.poolBossRoom && !this.skipRoomIntro) {
+        f.a.root.visible = true;
+        f.st = 'enter'; f.t = 0; f.dur = 6.0; f.inv = 6.0; f.cd = 1.2;
+        return f;
+      }
       // 随机首领 / 奇遇首领：从场地的真实门洞或路口走入并配名牌（无合适门洞时原地踏实落位，绝不从天上掉）
       if (this.poolBossRoom) {
         const doorWay = this.entryFromGuaranteed(p, hp, 0, zb ?? null, sz);
@@ -9550,6 +9575,7 @@ export class ActShow {
     return !!(
       cineUiHeld() ||
       this.templeSetpiece?.active ||
+      this.bossIntroSys.active ||
       this.mintSetpiece?.active ||
       this.baimenSetpiece?.active ||
       this.flagshipSetpiece?.active ||
@@ -9791,6 +9817,79 @@ export class ActShow {
                   spawnEscorts();
                 })();
                 return;
+              }
+              this.bossIntroActive = false;
+              this.hud.on = true;
+              if (EDEFS[f.kind].intro) after(0.6, () => { if (f.st !== 'dead') this.barks?.say(() => f.a.head(), EDEFS[f.kind].intro!); });
+              spawnEscorts();
+            },
+          });
+          return;
+        }
+        // Task 4 #2–#9: 其余八位剧情首领专属登场（进屋已在场 → 首次完整演 3.5~4.8s / 重进 1.5~1.8s → 名牌与战前对白）
+        if (hasCustomBossIntro(f.kind) && this.bossIntroSys.mountedKind === f.kind && !this.poolBossRoom && !this.skipRoomIntro && this.prologue !== 4) {
+          const seenIntroKey = `boss_intro_${f.kind}`;
+          const isRepeat = !!(
+            profile().seen[seenIntroKey]
+            || (bi >= 0 && profile().seen[`ch${bi + 1}_boss`])
+            || (nbi >= 0 && profile().seen[`north_boss_${nbi + 1}`])
+          );
+          const doDuwuDie = nbi === 1 && !isDuwuDead(profile()) && !profile().seen['duwu_die_north'];
+          const usesMidTalk = f.kind === 'cx_boss' && willIntro && !profile().seen['ch5_boss'];
+          this.bossIntroActive = true;
+          this.hud.on = false;
+          this.inp.latch(false);
+          this.bossIntroSys.start({
+            bossKind: f.kind,
+            heroPos: this.hero.pos,
+            heroActor: this.hero.a,
+            bossPos: f.pos,
+            bossActor: f.a,
+            repeat: isRepeat,
+            willTalk: willIntro,
+            onBanner: () => {
+              if (gen !== this.waveGen || f.st === 'dead') return;
+              this.banner.show(EDEFS[f.kind].name, EDEFS[f.kind].tag ?? '', 2.2, '#ffe078');
+            },
+            onMidTalk: usesMidTalk ? () => {
+              if (gen !== this.waveGen || f.st === 'dead') { this.bossIntroSys.resumeAfterTalk(); return; }
+              seeOnce('ch5_boss'); saveProfile();
+              void (async () => {
+                try {
+                  await this.playBossBeforeTalk(f, 4);
+                } finally {
+                  this.bossIntroSys.resumeAfterTalk();
+                }
+              })();
+            } : undefined,
+            onFinish: () => {
+              if (gen !== this.waveGen || f.st === 'dead') { this.bossIntroActive = false; this.hud.on = true; return; }
+              seeOnce(seenIntroKey); saveProfile();
+              f.yaw = f.a.yaw; f.st = 'move'; f.t = 0; f.dur = 0; f.inv = 0.2; f.cd = 0.7;
+              if (doDuwuDie) {
+                this.bossIntroActive = false;
+                if (this.bossArrived(f, spawnEscorts)) return;
+              }
+              if (!usesMidTalk && willIntro) {
+                const southTalk = bi >= 0 && CH_BEFORE[bi]?.length > 0 && seeOnce(`ch${bi + 1}_boss`);
+                const northTalk = nbi >= 0 && NORTH_BEFORE[nbi]?.length > 0 && seeOnce(`north_boss_${nbi + 1}`);
+                if (southTalk || northTalk) {
+                  saveProfile();
+                  void (async () => {
+                    try {
+                      if ((f.st as string) === 'dead') return;
+                      if (northTalk) await this.playBossBeforeTalk(f, -1, NORTH_BEFORE[nbi]);
+                      else await this.playBossBeforeTalk(f, bi);
+                      if ((f.st as string) === 'dead') return;
+                      this.bossEnterPose(f);
+                    } finally {
+                      this.bossIntroActive = false;
+                      this.hud.on = true;
+                    }
+                    spawnEscorts();
+                  })();
+                  return;
+                }
               }
               this.bossIntroActive = false;
               this.hud.on = true;
@@ -10308,7 +10407,7 @@ export class ActShow {
     // act-125 / act-137 (Hades-style clean dash pass-through): hero NEVER collides with or shoves foes during dash / dodgeWin / dcut / swoop / rel / reel / airborne
     const heroPhasing = !h || h.hp <= 0 || h.st === 'dash' || h.st === 'dcut' || h.st === 'swoop' || h.st === 'rel' || h.st === 'reel' || h.airborne || h.dodgeWin;
     if (!heroPhasing) B.push({ p: h.pos, r: h.r, m: 1, moved: false, isHero: true });
-    for (const f of this.foes) if (f.st !== 'dead' && !(this.templeSetpiece?.bossIntroActive && f.kind === 'hj_boss') && !this.entering.some(e => e.f === f)) B.push({ p: f.pos, r: f.d.r * 0.9, m: f.kind === 'dummy' ? 1e6 : isBoss(f) ? 8 : f.d.mass, moved: false, f });
+    for (const f of this.foes) if (f.st !== 'dead' && !((this.templeSetpiece?.bossIntroActive && f.kind === 'hj_boss') || (this.bossIntroSys.active && f.kind === this.bossIntroSys.bossKind)) && !this.entering.some(e => e.f === f)) B.push({ p: f.pos, r: f.d.r * 0.9, m: f.kind === 'dummy' ? 1e6 : isBoss(f) ? 8 : f.d.mass, moved: false, f });
     for (const n of this.npcs) B.push({ p: V3(n.x, 0, n.z), r: 0.42, m: 1e6, moved: false });
     for (let i = 0; i < B.length; i++) for (let j = i + 1; j < B.length; j++) {
       const a = B[i], b = B[j], dx = b.p.x - a.p.x, dz = b.p.z - a.p.z, min = a.r + b.r, d2 = dx * dx + dz * dz;
@@ -17245,6 +17344,7 @@ export class ActShow {
     }
     // 11-18 QTE (用户：「QTE的时候要带镜头表现噢」): the duel's own framing blended over this one while it runs
     const framed = this.duel.cam({ base, look, fov });
+    if (this.bossIntroSys.active) return this.bossIntroSys.camPose(framed) ?? framed;
     if (this.mintSetpiece?.active) return this.mintSetpiece.camPose(framed) ?? framed;
     if (this.templeSetpiece?.active) return this.templeSetpiece.camPose(framed) ?? framed;
     if (this.baimenSetpiece?.active) return this.baimenSetpiece.camPose(framed) ?? framed;
@@ -17322,7 +17422,7 @@ export class ActShow {
   }
   /** act-165: true whenever live combat enemies (excluding wooden training dummies) are active — blocks NPC/facility interactions */
   private inCombat(): boolean {
-    return this.entering.length > 0 || !!this.templeSetpiece?.bossIntroActive || this.foes.some(f => f.st !== 'dead' && f.kind !== 'dummy');
+    return this.entering.length > 0 || !!this.templeSetpiece?.bossIntroActive || this.bossIntroSys.active || this.foes.some(f => f.st !== 'dead' && f.kind !== 'dummy');
   }
   private findHideoutNear(h: Hero): string | null {
     let near: string | null = null, nd = 1.9;
@@ -17587,9 +17687,9 @@ export class ActShow {
     this.statusStep(dt, h);
     // (11-18: her blade's aim and the auto-aimed darts don't find a foe out of sight — a 死士 in the shadow, a 水鬼 under the water)
     // (11-19 / Task 4: foes climbing in or boss mid-intro are untargetable until landing)
-    const bossIntroLock = !!this.templeSetpiece?.bossIntroActive;
+    const bossIntroLock = !!(this.templeSetpiece?.bossIntroActive || this.bossIntroSys.active);
     this.heroWorld.foes = this.foes.some(f => f.mem.hidden) || this.entering.length || bossIntroLock
-      ? this.foes.filter(f => !f.mem.hidden && !this.entering.some(e => e.f === f) && !(bossIntroLock && f.kind === 'hj_boss'))
+      ? this.foes.filter(f => !f.mem.hidden && !this.entering.some(e => e.f === f) && !(this.templeSetpiece?.bossIntroActive && f.kind === 'hj_boss') && !(this.bossIntroSys.active && f.kind === this.bossIntroSys.bossKind))
       : this.foes;
     // act-136 / act-165 / act-181: shop / rest / scroll / roadside Du Wu interact intercept BEFORE h.update (blocked during active combat)
     // PC/Console uses dedicated Interact key (F / RB / LB); mobile touch still uses the big Attack/Talk thumb button!
@@ -17661,7 +17761,7 @@ export class ActShow {
         }
       }
     }
-    if (!this.templeSetpiece?.shiftActive && !this.templeSetpiece?.bossIntroActive) {
+    if (!this.templeSetpiece?.shiftActive && !this.templeSetpiece?.bossIntroActive && !this.bossIntroSys.active) {
       h.update(dt, this.inp, this.heroWorld);
     } else {
       h.vel.set(0, 0, 0);
@@ -17708,7 +17808,7 @@ export class ActShow {
     } else if (this.departZoom > 0.001 && this.phase !== 'leaving') {
       this.departZoom = Math.max(0, this.departZoom - rdt * 4.5);
     }
-    if (!this.templeSetpiece?.bossIntroActive) h.a.update(dt);
+    if (!this.templeSetpiece?.bossIntroActive && !this.bossIntroSys.active) h.a.update(dt);
     h.deathPose(); h.scriptPose?.(); for (const a of this.lineupActors) a.update(dt);
     if (this.labFn) { this.labT += dt; this.labFn(dt, this.labT); }
     const fw = this.foeWorld; fw.foes = this.foes; fw.arrows = this.arrows; fw.heroPos.copy(h.pos); fw.heroAlive = h.alive && (this.phase === 'fight' || this.phase === 'yard'); fw.heroY = h.y; fw.heroBaseY = h.pos.y; fw.heroDodge = h.dodgeWin; fw.heroYaw = h.a.yaw; fw.pools = this.pools;
@@ -17818,7 +17918,7 @@ export class ActShow {
       }
       if (__DEBUG_UI__ && (f.mem.barrier ?? 0) > 0) { const b = this.fightLog.bosses.find(x => x.uid === f.uid); if (b) b.gate += dt; }
       const ent = !this.ultOn ? this.entering.find(e => e.f === f) : undefined;
-      if (!this.ultOn && (ent || (this.templeSetpiece?.bossIntroActive && f.kind === 'hj_boss'))) {
+      if (!this.ultOn && (ent || (this.templeSetpiece?.bossIntroActive && f.kind === 'hj_boss') || (this.bossIntroSys.active && f.kind === this.bossIntroSys.bossKind))) {
         if (ent) {
           f.a.update(dt);
           if (ent.riderRise) poseTempleRiderRise(f.a, ent.riderRise.phase, ent.riderRise.u, ent.riderRise.headLookBossYaw);
@@ -17834,7 +17934,7 @@ export class ActShow {
         continue;
       }
       if (this.duel.holds(f)) this.duel.holdFoe(f, dt);   // 11-18 QTE: the duel moves the foe it has (held in the bind / its string's beats)
-      else if (!this.ultOn && !this.giantHand?.active && !this.mintSetpiece?.shiftActive && !this.templeSetpiece?.shiftActive && !this.templeSetpiece?.bossIntroActive && !this.baimenSetpiece?.shiftActive && !this.flagshipSetpiece?.shiftActive && !this.cxHallSetpiece?.shiftActive && !this.cxHallSetpiece?.finaleActive && !this.kilnSetpiece?.shiftActive && !this.yardSetpiece?.shiftActive) {
+      else if (!this.ultOn && !this.giantHand?.active && !this.mintSetpiece?.shiftActive && !this.templeSetpiece?.shiftActive && !this.templeSetpiece?.bossIntroActive && !this.bossIntroSys.active && !this.baimenSetpiece?.shiftActive && !this.flagshipSetpiece?.shiftActive && !this.cxHallSetpiece?.shiftActive && !this.cxHallSetpiece?.finaleActive && !this.kilnSetpiece?.shiftActive && !this.yardSetpiece?.shiftActive) {
         // 11-18 留影 / act-138 守关劫民: foes redirected to afterimage decoy OR un-aggro'd raiders storming the village chokepoint!
         const rTgt = !this.decoyFor(f) ? this.generalEvent?.raiderTarget(f) : null;
         if (this.decoyFor(f)) {
@@ -18088,6 +18188,22 @@ export class ActShow {
       }
       this.demoFireRig.sparks.update(rdt);
       this.demoFireRig.smoke.update(rdt);
+    }
+    if (this.bossIntroSys.mountedKind) {
+      const hiddenForShift = !!(
+        this.mintSetpiece?.shiftActive || this.mintSetpiece?.shifted
+        || this.baimenSetpiece?.shiftActive || this.baimenSetpiece?.shifted
+        || this.flagshipSetpiece?.shiftActive || this.flagshipSetpiece?.shifted
+        || this.cxHallSetpiece?.shiftActive || this.cxHallSetpiece?.shifted || this.cxHallSetpiece?.finaleActive
+        || this.kilnSetpiece?.shiftActive || this.kilnSetpiece?.shifted
+        || this.yardSetpiece?.shiftActive || this.yardSetpiece?.shifted
+      );
+      this.bossIntroSys.updateWatcher(rdt, this.hero?.pos ?? null, hiddenForShift);
+      if (this.bossIntroSys.active) {
+        const skipCustom = !bladeBusy() && !this.bossIntroSys.waitingTalk && (this.inp.b.attack.pressed || this.inp.b.dash.pressed || this.inp.b.jump.pressed || this.inp.b.special.pressed);
+        this.bossIntroSys.step(rdt, skipCustom);
+        if (this.bossIntroSys.active) this.hud.on = false;
+      }
     }
     if (this.templeSetpiece) {
       const wasIntro = this.templeSetpiece.introActive;
@@ -18938,7 +19054,7 @@ export class ActShow {
       this.sparkT -= rdt; if (this.sparkT <= 0) { this.sparkT = 0.13 - 0.08 * ch; fxSparks(h.a.bones.weapon ? h.a.bones.weapon.localToWorld(V3(0, 0, (h.def.tip ?? 13) * CELL)) : h.a.chest(), 0xffd070, ch >= 1 ? 4 : 2, 1.5 + 2 * ch, { life: 0.3 }); }
     } else this.ringK = -1;
     if (h.fullT > 0.34 && !this.templeSetpiece?.shiftActive) { fxRing(h.pos.clone().setY(0.08), 0xffe7a0, 1.3, { life: 0.3 } as never); shake(0.06 * TUNE.shake); this.camPunch(0.025); fxSparks(h.a.local(0.12, 0.95, 0.05), 0xfff6dc, 14, 4); this.flashScreen(0.1, 0xfff0c8); }
-    if (this.templeSetpiece?.shiftActive || this.templeSetpiece?.bossIntroActive) {
+    if (this.templeSetpiece?.shiftActive || this.templeSetpiece?.bossIntroActive || this.bossIntroSys.active) {
       this.ring.visible = false;
       if (this.fullRing) this.fullRing.visible = false;
       this.aimLine.visible = false;
