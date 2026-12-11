@@ -210,6 +210,7 @@ import { HeardOpening, heardOpeningOn, HEARD_AHEAD, HEARD_PROPS, setHeardOpening
 import { GiantHandSequence, GiantHandRig, giantHandOn, setGiantHand } from './giantHand';
 import { MintSetpiece } from './mintSetpiece';
 import { TempleSetpiece } from './templeSetpiece';
+import { SHILEI_STATUE_PERCH } from './templeBossIntro';
 import { TempleStillStage } from './templeStillDebug';
 import type { SetpieceQteInputSnap, SetpieceQteMode } from './setpieceQte';
 import { isLightningOwningGrade, getActiveLightning, AdvancingFireFront, BuoyantSparks, SmokePlumeField } from './elementFx';
@@ -5998,6 +5999,7 @@ export class ActShow {
       mintElement: (stage: number) => { this.mintSetpiece?.demoElementStage(stage); return this.mintSetpiece?.state() ?? null; },
       templeState: () => this.templeSetpiece?.state() ?? null,
       templeRiders: () => this.templeSetpiece?.p2RiderAudit() ?? null,
+      templeIntroAudit: () => this.templeSetpiece?.bossIntroAudit() ?? null,
       templeShift: () => { this.templeSetpiece?.startShift(); return this.templeSetpiece?.state() ?? null; },
       templeSkip: () => { this.templeSetpiece?.skipShift(); return this.templeSetpiece?.state() ?? null; },
       templeBranch: (b?: 'left' | 'right' | null) => {
@@ -6639,7 +6641,7 @@ export class ActShow {
     // a room may be up (__dh.title from the yard): its actors go the way a room change sends them
     this.propContacts?.dispose(); this.propContacts = undefined;
     this.foeContacts?.dispose(); this.foeContacts = undefined;
-    this.duel?.newRoom(); for (const f of this.foes) f.a.dispose(); this.foes.length = 0; for (const a of this.arrows) a.kill(); this.arrows.length = 0; for (const w of this.waves) w.kill(); this.waves = []; for (const d of this.darts) d.kill(); this.darts = []; this.entering.length = 0; this.clearBossDrops(); this.clearFleeing(); this.bossDefeated = false; this.poolBossRoom = false; this.kneelingBoss = null; this.waveQueue = []; this.wavePending = 0; this.waveGen++; this.bossIntroActive = false; this.encState = null; this.establishShot.stop();
+    this.duel?.newRoom(); for (const f of this.foes) f.a.dispose(); this.foes.length = 0; for (const a of this.arrows) a.kill(); this.arrows.length = 0; for (const w of this.waves) w.kill(); this.waves = []; for (const d of this.darts) d.kill(); this.darts = []; this.entering.length = 0; this.clearFleeing(); this.bossDefeated = false; this.poolBossRoom = false; this.kneelingBoss = null; this.waveQueue = []; this.wavePending = 0; this.waveGen++; this.bossIntroActive = false; this.encState = null; this.establishShot.stop();
     this.yard?.dispose(); this.yard = null; this.props?.dispose(); this.props = null; this.gates?.dispose(); this.gates = null; this.pieces?.dispose(); this.pieces = null; this.darkOverlay?.dispose(); this.darkOverlay = null; this.darkness = null; disposeFloodCanal(this.floodCanal); this.floodCanal = null; disposeAmbushHost(this.ambush); this.ambush = null; this.disposeWaterFx(); this.leaves?.dispose(); this.leaves = null; this.stations?.dispose(); this.stations = null; this.hero?.a.dispose();
     this.clearNpcs();
     this.phase = 'title'; CUT.focus.set(0, 0, -3); GRADE.memory = 0; audio.setWeatherSound('none', 0.4); this.hud.on = false; this.hud.update(0, this.inp, []); this.banner.hide(); this.barks?.clear(); this.blob.visible = false; this.ring.visible = false; for (const m of this.shadows) m.visible = false;
@@ -7439,7 +7441,7 @@ export class ActShow {
     this.duelGen = null;
     if (this.endCui) { this.endCui.dispose(); this.endCui = null; }
     if (this.persistedBossCorpse) { this.persistedBossCorpse.dispose(); this.persistedBossCorpse = null; }
-    this.duel?.newRoom(); this.bossHitTaken = false; this.lastHurtHazard = false; for (const f of this.foes) { dropTeles(f); f.a.dispose(); } this.foes.length = 0; for (const q of this.falling) q.f.a.dispose(); this.falling.length = 0; for (const d of this.drops) d.f.a.dispose(); this.drops.length = 0; for (const a of this.arrows) a.kill(); this.arrows.length = 0; for (const w of this.waves) w.kill(); this.waves = []; for (const d of this.darts) d.kill(); this.darts = []; this.entering.length = 0; this.clearBossDrops(); this.clearFleeing(); this.foeWorld.foes = this.foes; this.foeWorld.arrows = this.arrows; this.bossDefeated = false; this.poolBossRoom = false; this.kneelingBoss = null; this.waveQueue = []; this.wavePending = 0; this.waveGen++; this.bossIntroActive = false; this.encState = null; if (this.establishShot.stop()) this.hud.on = true;
+    this.duel?.newRoom(); this.bossHitTaken = false; this.lastHurtHazard = false; for (const f of this.foes) { dropTeles(f); f.a.dispose(); } this.foes.length = 0; for (const q of this.falling) q.f.a.dispose(); this.falling.length = 0; for (const d of this.drops) d.f.a.dispose(); this.drops.length = 0; for (const a of this.arrows) a.kill(); this.arrows.length = 0; for (const w of this.waves) w.kill(); this.waves = []; for (const d of this.darts) d.kill(); this.darts = []; this.entering.length = 0; this.clearFleeing(); this.foeWorld.foes = this.foes; this.foeWorld.arrows = this.arrows; this.bossDefeated = false; this.poolBossRoom = false; this.kneelingBoss = null; this.waveQueue = []; this.wavePending = 0; this.waveGen++; this.bossIntroActive = false; this.encState = null; if (this.establishShot.stop()) this.hud.on = true;
     this.gates?.dispose(); this.gates = null; this.pieces?.dispose(); this.pieces = null; this.darkOverlay?.dispose(); this.darkOverlay = null; this.darkness = null; this.indoorDoorQueue = createIndoorDoorQueue(); this.entryLog = []; this.entryAuditLog = []; disposeFloodCanal(this.floodCanal); this.floodCanal = null; disposeAmbushHost(this.ambush); this.ambush = null; this.disposeWaterFx(); this.leaves?.dispose(); this.leaves = null; this.clearNpcs(); this.clearRoadActors();
     for (const d of this.doors) d.g.parent?.remove(d.g); this.doors = []; this.stations?.dispose(); this.stations = null; this.coinsFx.clear();
     this.yard?.dispose(); this.yard = null;
@@ -7936,7 +7938,7 @@ export class ActShow {
             this.cam.set(this.hero.pos.x, 0, Math.max(PLAY.z0 + 2.0, Math.min(PLAY.z1 - 3.2, this.hero.pos.z - 0.8)));
           }
         },
-      }, !isYard && !this.skipRoomIntro && !this.viewSpec && !res);
+      }, !isYard && !this.skipRoomIntro && !this.viewSpec && !res, !isYard && !this.viewSpec && !this.poolBossRoom && (this.plan?.waves ?? []).some(w => w.some(k => kindOr(k).kind === 'hj_boss')));
       this.templeSetpiece.setQteMode(this.templeQteMode);
     }
     // 下邳白门楼首领场（高城墙外淹城远景 + 北中三层白门楼 + 进场亮相镜头 + 二阶段破闸涨水横移追逐桥段与浮冰块）
@@ -9475,15 +9477,44 @@ export class ActShow {
       f.d = { ...f.d, poise: 64 };
       f.poise = 64;
     }
-    // act-125: Bosses NEVER pop out of thin air mid-room — they descend with a ground-warning vortex & heavy landing shockwave!
+    // Task 4: 彻底移除 act-125 从 11.5 米高空砸下与地上红圈的通用登场（序章崔玄保持原样）
     if (bs && this.prologue !== 4) {
-      f.pos.set(p.x, p.y + 11.5, p.z); f.a.root.position.copy(f.pos); f.a.root.visible = false;
-      f.st = 'enter'; f.t = 0; f.dur = 1.2; f.inv = 1.4; f.cd = 1.4;
-      const ring = new THREE.Mesh(new THREE.RingGeometry(0.4, 2.2, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff5a2c, transparent: true, opacity: 0.75, depthWrite: false, blending: THREE.AdditiveBlending }));
-      ring.position.set(p.x, p.y + 0.08, p.z); ring.renderOrder = 4; this.stage?.root.add(ring);
-      this.bossDrops.push({ f, at: p.clone(), t: 0, ring, deferred: deferredBoss, onLand: null });
-      this.bossLookT = Math.max(this.bossLookT, 3.0);
-      cue('whoosh', 0.85);
+      // 石雷 · 破庙：进屋即赤脚立在大殿无头神像断颈上（两丈高），由 TempleBossIntroController 驱动殿前落雷→纵跃积水→雷散名牌
+      if (ko.kind === 'hj_boss' && this.templeSetpiece && !this.poolBossRoom && !this.skipRoomIntro) {
+        f.pos.set(SHILEI_STATUE_PERCH[0], SHILEI_STATUE_PERCH[1], SHILEI_STATUE_PERCH[2]);
+        f.a.home.copy(f.pos);
+        f.a.root.position.copy(f.pos);
+        f.a.root.visible = true;
+        f.st = 'enter'; f.t = 0; f.dur = 5.0; f.inv = 5.0; f.cd = 1.2;
+        return f;
+      }
+      // 随机首领 / 奇遇首领：从场地的真实门洞或路口走入并配名牌（无合适门洞时原地踏实落位，绝不从天上掉）
+      if (this.poolBossRoom) {
+        const doorWay = this.entryFromGuaranteed(p, hp, 0, zb ?? null, sz);
+        if (doorWay && doorWay.rush) {
+          f.pos.copy(doorWay.from);
+          f.a.home.copy(f.pos);
+          f.a.root.position.copy(f.pos);
+          f.st = 'enter'; f.inv = 0.6; f.cd = 0.9;
+          this.pushEntering(f, doorWay, { delay: 0, rush: true, rushDur: doorWay.rushDur, rushGateId: doorWay.rushGateId, entryKind: doorWay.entryKind });
+        } else {
+          f.pos.copy(p); f.a.home.copy(f.pos); f.a.root.position.copy(f.pos);
+          f.st = 'move'; f.inv = 0.3; f.cd = 0.7;
+        }
+        this.bossLookT = 2.6; this.bossEnterPose(f); this.bossEnterSound(ko.kind);
+        this.banner.show(EDEFS[ko.kind].name, EDEFS[ko.kind].tag ?? '', 2.2, '#ff8a6a');
+        if (EDEFS[ko.kind].intro) after(0.8, () => { if (f.st !== 'dead') this.barks?.say(() => f.a.head(), EDEFS[ko.kind].intro!); });
+        return f;
+      }
+      // 其余剧情首领：先稳稳立在场景实地上（不再从 11.5 米天上砸下、不画红圈；随后逐个铺各自专属登场）
+      f.pos.copy(p); f.a.home.copy(f.pos); f.a.root.position.copy(f.pos); f.a.root.visible = true;
+      f.yaw = Math.atan2(hp.x - f.pos.x, hp.z - f.pos.z); f.a.yaw = f.yaw;
+      f.st = 'move'; f.inv = 0.35; f.cd = 0.75;
+      if (!deferredBoss) {
+        this.bossLookT = 2.6; this.bossEnterPose(f); this.bossEnterSound(ko.kind);
+        this.banner.show(EDEFS[ko.kind].name, EDEFS[ko.kind].tag ?? '', 2.2, '#ff8a6a');
+        if (EDEFS[ko.kind].intro) after(0.8, () => { if (f.st !== 'dead') this.barks?.say(() => f.a.head(), EDEFS[ko.kind].intro!); });
+      }
       return f;
     }
     if (way) {
@@ -9512,60 +9543,6 @@ export class ActShow {
   private bossEnterPose(f: Foe) {
     if (f.kind === 'cx_boss' || f.kind === 'xp_boss' || f.kind === 'wl_boss') f.a.play(new Action('cast', 0.9, 0.45));
     else f.a.roar();
-  }
-  /** act-125: physical sky-slam entrance choreography for bosses (ground vortex buildup -> high plunge -> landing shockwave & signature audio) */
-  private bossDrops: Array<{ f: Foe; at: THREE.Vector3; t: number; ring: THREE.Mesh; deferred: boolean; onLand: (() => void) | null }> = [];
-  private clearBossDrops() { for (const d of this.bossDrops) { d.ring.parent?.remove(d.ring); d.ring.geometry.dispose(); (d.ring.material as THREE.Material).dispose(); } this.bossDrops.length = 0; }
-  private bossDropStep(dt: number) {
-    const WARN = 0.62, DROP = 0.24, TOTAL = WARN + DROP;
-    for (let i = this.bossDrops.length - 1; i >= 0; i--) {
-      const d = this.bossDrops[i], f = d.f;
-      if (f.st === 'dead') { d.ring.parent?.remove(d.ring); this.bossDrops.splice(i, 1); continue; }
-      d.t += dt;
-      f.st = 'enter'; f.t = 0; f.dur = 0.35; f.inv = 0.4; f.vel.set(0, 0, 0);
-      const rm = d.ring.material as THREE.MeshBasicMaterial;
-      const baseY = d.at.y;
-      if (d.t < WARN) {
-        const k = d.t / WARN;
-        f.a.root.visible = false;
-        d.ring.scale.setScalar(1.35 - 0.55 * k);
-        rm.opacity = 0.35 + 0.55 * k;
-        if (Math.random() < dt * 26) fxEmbers(d.at.clone().add(V3((Math.random() - 0.5) * 2.2, 0.12, (Math.random() - 0.5) * 2.2)), f.kind === 'cx_boss' ? 0xdce8ff : 0xff8a3a, 1, { r: 0.2, up: 2.2, life: 0.45 });
-      } else if (d.t < TOTAL) {
-        const k = (d.t - WARN) / DROP;
-        f.a.root.visible = true;
-        f.pos.set(d.at.x, baseY + 11.5 * (1 - k * k), d.at.z);
-        f.a.root.position.copy(f.pos);
-        f.yaw = Math.atan2(this.hero.pos.x - d.at.x, this.hero.pos.z - d.at.z); f.a.yaw = f.yaw;
-        d.ring.scale.setScalar(0.8 + 0.4 * k); rm.opacity = 0.9;
-      } else {
-        // Poised snow-wind arrival for Cui Xuan vs thunderous heavy landing for brute bosses
-        f.a.root.visible = true;
-        f.pos.set(d.at.x, baseY, d.at.z); f.a.root.position.copy(f.pos); f.inv = 0.2; f.cd = 0.7;
-        d.ring.parent?.remove(d.ring); d.ring.geometry.dispose(); rm.dispose();
-        this.bossDrops.splice(i, 1);
-        if (f.kind === 'cx_boss') {
-          cue('snowWind', 0.95); cue('bladeChorus', 0.8); cue('land', 0.7);
-          shake(0.24 * TUNE.shake); this.camPunch(0.04);
-          fxRing(d.at.clone().setY(baseY + 0.1), 0xe6f0ff, 3.8, { life: 0.55 } as never);
-          fxSmoke(d.at.clone().setY(baseY + 0.35), 0xdce6f4, 14, { r: 1.4, spd: 2.4, up: 0.8, s: 0.5, life: 0.8 });
-          fxSparks(d.at.clone().setY(baseY + 0.4), 0xfff0c0, 16, 5.2);
-        } else {
-          cue('pillarFall', 0.9); cue('boom', 0.65); this.bossEnterSound(f.kind);
-          shake(0.48 * TUNE.shake); this.camPunch(0.06);
-          fxShock(d.at.clone().setY(baseY + 0.08), 0xff9a4a, 3.6, { life: 0.45 });
-          fxRing(d.at.clone().setY(baseY + 0.1), 0xffe2a0, 4.2, { life: 0.5 } as never);
-          fxSmoke(d.at.clone().setY(baseY + 0.4), 0x7a6a5a, 16, { r: 1.4, spd: 2.8, up: 1.0, s: 0.55, life: 0.85 });
-          fxSparks(d.at.clone().setY(baseY + 0.35), 0xffd078, 22, 6.5);
-        }
-        if (d.onLand) d.onLand();
-        else if (!d.deferred) {
-          this.bossLookT = 2.6; this.bossEnterPose(f);
-          this.banner.show(EDEFS[f.kind].name, EDEFS[f.kind].tag ?? '', 2.2, '#ff8a6a');
-          if (EDEFS[f.kind].intro) after(0.8, () => { if (f.st !== 'dead') this.barks?.say(() => f.a.head(), EDEFS[f.kind].intro!); });
-        }
-      }
-    }
   }
   private setpieceUiHidden = false;
   /** True while any dramatic boss setpiece (intro reveal or phase-2 shift) is playing — hides combat HUD, barks, HP bars, damage numbers & occluded outlines! */
@@ -9784,16 +9761,43 @@ export class ActShow {
       };
       const f = this.spawnEntry(kinds[bossIdx], 0, willIntro);
       if (f) {
-        const drop = this.bossDrops.find(d => d.f === f);
-        if (drop) {
-          drop.onLand = () => {
-            if (gen !== this.waveGen || f.st === 'dead') return;
-            if (willIntro && this.bossArrived(f, spawnEscorts)) return;
-            this.bossLookT = 2.6; this.bossEnterPose(f);
-            this.banner.show(EDEFS[f.kind].name, EDEFS[f.kind].tag ?? '', 2.2, '#ff8a6a');
-            if (EDEFS[f.kind].intro) after(0.8, () => { if (f.st !== 'dead') this.barks?.say(() => f.a.head(), EDEFS[f.kind].intro!); });
-            spawnEscorts();
-          };
+        // Task 4 #1: 石雷 · 破庙专属登场（无头神像断颈 → 殿前落雷 → 两丈肩头跃入积水 → 雷顺积水散开）
+        if (f.kind === 'hj_boss' && this.templeSetpiece && !this.poolBossRoom && !this.skipRoomIntro) {
+          const isRepeat = !!(profile().seen['boss_intro_hj_boss'] || profile().seen['ch1_boss']);
+          this.bossIntroActive = true;
+          this.hud.on = false;
+          this.inp.latch(false);
+          this.templeSetpiece.startBossIntro(f, isRepeat, {
+            onBanner: () => {
+              if (gen !== this.waveGen || f.st === 'dead') return;
+              this.banner.show(EDEFS[f.kind].name, EDEFS[f.kind].tag ?? '', 2.2, '#ffe078');
+            },
+            onFinish: () => {
+              if (gen !== this.waveGen || f.st === 'dead') { this.bossIntroActive = false; this.hud.on = true; return; }
+              seeOnce('boss_intro_hj_boss'); saveProfile();
+              f.yaw = f.a.yaw; f.st = 'move'; f.t = 0; f.dur = 0; f.inv = 0.2; f.cd = 0.7;
+              if (willIntro && seeOnce('ch1_boss')) {
+                saveProfile();
+                void (async () => {
+                  try {
+                    if ((f.st as string) === 'dead') return;
+                    await this.playBossBeforeTalk(f, 0);
+                    if ((f.st as string) === 'dead') return;
+                    this.bossEnterPose(f);
+                  } finally {
+                    this.bossIntroActive = false;
+                    this.hud.on = true;
+                  }
+                  spawnEscorts();
+                })();
+                return;
+              }
+              this.bossIntroActive = false;
+              this.hud.on = true;
+              if (EDEFS[f.kind].intro) after(0.6, () => { if (f.st !== 'dead') this.barks?.say(() => f.a.head(), EDEFS[f.kind].intro!); });
+              spawnEscorts();
+            },
+          });
           return;
         }
         if (willIntro && this.bossArrived(f, spawnEscorts)) return;
@@ -10304,7 +10308,7 @@ export class ActShow {
     // act-125 / act-137 (Hades-style clean dash pass-through): hero NEVER collides with or shoves foes during dash / dodgeWin / dcut / swoop / rel / reel / airborne
     const heroPhasing = !h || h.hp <= 0 || h.st === 'dash' || h.st === 'dcut' || h.st === 'swoop' || h.st === 'rel' || h.st === 'reel' || h.airborne || h.dodgeWin;
     if (!heroPhasing) B.push({ p: h.pos, r: h.r, m: 1, moved: false, isHero: true });
-    for (const f of this.foes) if (f.st !== 'dead' && !this.bossDrops.some(d => d.f === f) && !this.entering.some(e => e.f === f)) B.push({ p: f.pos, r: f.d.r * 0.9, m: f.kind === 'dummy' ? 1e6 : isBoss(f) ? 8 : f.d.mass, moved: false, f });
+    for (const f of this.foes) if (f.st !== 'dead' && !(this.templeSetpiece?.bossIntroActive && f.kind === 'hj_boss') && !this.entering.some(e => e.f === f)) B.push({ p: f.pos, r: f.d.r * 0.9, m: f.kind === 'dummy' ? 1e6 : isBoss(f) ? 8 : f.d.mass, moved: false, f });
     for (const n of this.npcs) B.push({ p: V3(n.x, 0, n.z), r: 0.42, m: 1e6, moved: false });
     for (let i = 0; i < B.length; i++) for (let j = i + 1; j < B.length; j++) {
       const a = B[i], b = B[j], dx = b.p.x - a.p.x, dz = b.p.z - a.p.z, min = a.r + b.r, d2 = dx * dx + dz * dz;
@@ -14410,7 +14414,7 @@ export class ActShow {
     const left = this.foes.filter(x => x.st !== 'dead').length;
     if (this.generalEvent) { this.generalEvent.onFoeKilled(f); return; }
     if (boss) { slowmo(1.1, 0.25); shake(0.6 * TUNE.shake); this.splitScreen(0.85); cue('win', 0.9); }
-    const waveEmpty = !left && this.wavePending <= 0 && !this.bossDrops.length && !this.bossIntroActive;
+    const waveEmpty = !left && this.wavePending <= 0 && !this.bossIntroActive;
     if ((waveEmpty || bossClear) && this.phase === 'fight') {
       if (!bossClear && ambushHasPending(this.ambush)) return;
       const lastWave = bossClear || (isAmbushActive(this.ambush) ? !ambushHasPending(this.ambush) : this.wave >= (this.plan?.waves.length ?? 1) - 1);
@@ -14464,7 +14468,6 @@ export class ActShow {
   private routMinions(bossPos: THREE.Vector3) {
     this.cancelQte();
     for (const a of this.arrows) a.kill(); this.arrows.length = 0;
-    this.clearBossDrops();
     // Cancel any minions still climbing over walls
     for (let i = this.entering.length - 1; i >= 0; i--) {
       const e = this.entering[i];
@@ -15262,7 +15265,7 @@ export class ActShow {
   }
   private openDoors(quiet = false) {
     // act-146 safety invariant: never leave stray living enemies/bosses standing in a cleared room once exit doors open
-    this.waveQueue = []; this.wavePending = 0; this.waveGen++; this.bossIntroActive = false; this.encState = null; if (this.establishShot.stop()) this.hud.on = true; this.clearBossDrops(); this.kneelingBoss = null;
+    this.waveQueue = []; this.wavePending = 0; this.waveGen++; this.bossIntroActive = false; this.encState = null; if (this.establishShot.stop()) this.hud.on = true; this.kneelingBoss = null;
     for (let i = this.foes.length - 1; i >= 0; i--) {
       const f = this.foes[i];
       if (f.kind === 'dummy') continue;
@@ -15528,7 +15531,7 @@ export class ActShow {
     const kb = this.kneelingBoss;
     const bossFoe = kb && kb.f.a.root.parent ? kb.f : null;
     for (const e of this.entering) { if (e.f !== bossFoe) { dropTeles(e.f); e.f.a.dispose(); } } this.entering.length = 0;
-    this.clearBossDrops(); this.clearFleeing();
+    this.clearFleeing();
     for (const d of this.drops) { if (d.f !== bossFoe) d.f.a.dispose(); } this.drops.length = 0;
     for (const f of this.foes) {
       if (f === bossFoe) continue;
@@ -15963,9 +15966,8 @@ export class ActShow {
       this.clamp(bPos, 0.9);
       boss = spawnFoe('hj_boss', bPos, this.hero?.pos.clone() ?? V3(0, 0, 2));
       this.foes.push(boss);
-      this.bossDrops.length = 0;
     }
-    this.bossDrops.length = 0;
+    this.templeSetpiece?.skipBossIntro();
     this.bossIntroActive = false;
     this.talkTick = null;
     for (let i = 0; i < 20 && this.dialogue.on; i++) this.dialogue.botAdvance();
@@ -17320,7 +17322,7 @@ export class ActShow {
   }
   /** act-165: true whenever live combat enemies (excluding wooden training dummies) are active — blocks NPC/facility interactions */
   private inCombat(): boolean {
-    return this.entering.length > 0 || this.bossDrops.length > 0 || this.foes.some(f => f.st !== 'dead' && f.kind !== 'dummy');
+    return this.entering.length > 0 || !!this.templeSetpiece?.bossIntroActive || this.foes.some(f => f.st !== 'dead' && f.kind !== 'dummy');
   }
   private findHideoutNear(h: Hero): string | null {
     let near: string | null = null, nd = 1.9;
@@ -17584,9 +17586,10 @@ export class ActShow {
     }
     this.statusStep(dt, h);
     // (11-18: her blade's aim and the auto-aimed darts don't find a foe out of sight — a 死士 in the shadow, a 水鬼 under the water)
-    // (11-19 / act-125: foes climbing in or bosses mid-sky-drop are untargetable until landing)
-    this.heroWorld.foes = this.foes.some(f => f.mem.hidden) || this.entering.length || this.bossDrops.length
-      ? this.foes.filter(f => !f.mem.hidden && !this.entering.some(e => e.f === f) && !this.bossDrops.some(d => d.f === f))
+    // (11-19 / Task 4: foes climbing in or boss mid-intro are untargetable until landing)
+    const bossIntroLock = !!this.templeSetpiece?.bossIntroActive;
+    this.heroWorld.foes = this.foes.some(f => f.mem.hidden) || this.entering.length || bossIntroLock
+      ? this.foes.filter(f => !f.mem.hidden && !this.entering.some(e => e.f === f) && !(bossIntroLock && f.kind === 'hj_boss'))
       : this.foes;
     // act-136 / act-165 / act-181: shop / rest / scroll / roadside Du Wu interact intercept BEFORE h.update (blocked during active combat)
     // PC/Console uses dedicated Interact key (F / RB / LB); mobile touch still uses the big Attack/Talk thumb button!
@@ -17658,7 +17661,7 @@ export class ActShow {
         }
       }
     }
-    if (!this.templeSetpiece?.shiftActive) {
+    if (!this.templeSetpiece?.shiftActive && !this.templeSetpiece?.bossIntroActive) {
       h.update(dt, this.inp, this.heroWorld);
     } else {
       h.vel.set(0, 0, 0);
@@ -17705,7 +17708,8 @@ export class ActShow {
     } else if (this.departZoom > 0.001 && this.phase !== 'leaving') {
       this.departZoom = Math.max(0, this.departZoom - rdt * 4.5);
     }
-    h.a.update(dt); h.deathPose(); h.scriptPose?.(); for (const a of this.lineupActors) a.update(dt);
+    if (!this.templeSetpiece?.bossIntroActive) h.a.update(dt);
+    h.deathPose(); h.scriptPose?.(); for (const a of this.lineupActors) a.update(dt);
     if (this.labFn) { this.labT += dt; this.labFn(dt, this.labT); }
     const fw = this.foeWorld; fw.foes = this.foes; fw.arrows = this.arrows; fw.heroPos.copy(h.pos); fw.heroAlive = h.alive && (this.phase === 'fight' || this.phase === 'yard'); fw.heroY = h.y; fw.heroBaseY = h.pos.y; fw.heroDodge = h.dodgeWin; fw.heroYaw = h.a.yaw; fw.pools = this.pools;
     // act-20 / act-135 / act-154: the hideout's people, roadside actors, 落成工碑 monuments & spring pop-in animations
@@ -17798,7 +17802,7 @@ export class ActShow {
       this.prevDashing = false;
     }
     if (this.comboT > 0) { this.comboT = Math.max(0, this.comboT - dt); if (this.comboT <= 0) this.resetCombo(); else this.hud.combo = { hits: this.comboHits, bonus: this.comboStyle().dmgPct, frac: this.comboT / 3.2 }; }
-    this.drainWaveQueue(dt); this.enterStep(dt); this.bridgeLeapStep(dt); this.bossDropStep(dt); this.fleeStep(rdt);
+    this.drainWaveQueue(dt); this.enterStep(dt); this.bridgeLeapStep(dt); this.fleeStep(rdt);
     if (this.movesPreviewOn) {
       if (h.hp < 15) h.hp = 60;
       for (const f of this.foes) {
@@ -17814,10 +17818,12 @@ export class ActShow {
       }
       if (__DEBUG_UI__ && (f.mem.barrier ?? 0) > 0) { const b = this.fightLog.bosses.find(x => x.uid === f.uid); if (b) b.gate += dt; }
       const ent = !this.ultOn ? this.entering.find(e => e.f === f) : undefined;
-      if (!this.ultOn && (ent || this.bossDrops.some(d => d.f === f))) {
-        f.a.update(dt);
-        if (ent && ent.riderRise) poseTempleRiderRise(f.a, ent.riderRise.phase, ent.riderRise.u, ent.riderRise.headLookBossYaw);
-        else if (ent && ent.posePhase) poseWallVault(f.a, ent.posePhase, ent.poseU);
+      if (!this.ultOn && (ent || (this.templeSetpiece?.bossIntroActive && f.kind === 'hj_boss'))) {
+        if (ent) {
+          f.a.update(dt);
+          if (ent.riderRise) poseTempleRiderRise(f.a, ent.riderRise.phase, ent.riderRise.u, ent.riderRise.headLookBossYaw);
+          else if (ent.posePhase) poseWallVault(f.a, ent.posePhase, ent.poseU);
+        }
         continue;
       }
       if (this.kneelingBoss && this.kneelingBoss.f === f && !this.kneelingBoss.executed) {
@@ -17828,7 +17834,7 @@ export class ActShow {
         continue;
       }
       if (this.duel.holds(f)) this.duel.holdFoe(f, dt);   // 11-18 QTE: the duel moves the foe it has (held in the bind / its string's beats)
-      else if (!this.ultOn && !this.giantHand?.active && !this.mintSetpiece?.shiftActive && !this.templeSetpiece?.shiftActive && !this.baimenSetpiece?.shiftActive && !this.flagshipSetpiece?.shiftActive && !this.cxHallSetpiece?.shiftActive && !this.cxHallSetpiece?.finaleActive && !this.kilnSetpiece?.shiftActive && !this.yardSetpiece?.shiftActive) {
+      else if (!this.ultOn && !this.giantHand?.active && !this.mintSetpiece?.shiftActive && !this.templeSetpiece?.shiftActive && !this.templeSetpiece?.bossIntroActive && !this.baimenSetpiece?.shiftActive && !this.flagshipSetpiece?.shiftActive && !this.cxHallSetpiece?.shiftActive && !this.cxHallSetpiece?.finaleActive && !this.kilnSetpiece?.shiftActive && !this.yardSetpiece?.shiftActive) {
         // 11-18 留影 / act-138 守关劫民: foes redirected to afterimage decoy OR un-aggro'd raiders storming the village chokepoint!
         const rTgt = !this.decoyFor(f) ? this.generalEvent?.raiderTarget(f) : null;
         if (this.decoyFor(f)) {
@@ -18085,9 +18091,10 @@ export class ActShow {
     }
     if (this.templeSetpiece) {
       const wasIntro = this.templeSetpiece.introActive;
+      const wasBossIntro = this.templeSetpiece.bossIntroActive;
       const wasShift = this.templeSetpiece.shiftActive;
       const wasDescent = this.templeSetpiece.descentActive;
-      const skipIntro = !bladeBusy() && this.templeSetpiece.introActive && (this.inp.b.attack.pressed || this.inp.b.dash.pressed || this.inp.b.jump.pressed || this.inp.b.special.pressed);
+      const skipIntro = !bladeBusy() && (this.templeSetpiece.introActive || this.templeSetpiece.bossIntroActive) && (this.inp.b.attack.pressed || this.inp.b.dash.pressed || this.inp.b.jump.pressed || this.inp.b.special.pressed);
       if (!bladeBusy() || this.templeSetpiece.shiftActive || this.templeSetpiece.descentActive) this.templeSetpiece.update(rdt, skipIntro, templeQteSnap);
       if (this.templeSetpiece.consumeCameraCut()) {
         shot('act', () => this.camPose(), { cut: true, speed: this.templeSetpiece.shiftActive ? 45 : 8 });
@@ -18097,7 +18104,7 @@ export class ActShow {
       } else if (wasShift && !this.templeSetpiece.shiftActive) {
         shot('act', () => this.camPose(), { cut: false, speed: 8 });
       }
-      if (this.templeSetpiece.introActive) {
+      if (this.templeSetpiece.introActive || this.templeSetpiece.bossIntroActive) {
         this.hud.on = false;
       } else if (wasIntro) {
         this.hud.on = true;
@@ -18105,6 +18112,8 @@ export class ActShow {
           this.phase = 'fight';
           if (!this.tryGeneralEncounter()) this.spawnWave();
         }
+      } else if (wasBossIntro && !this.bossIntroActive) {
+        this.hud.on = true;
       }
       if (this.templeSetpiece.shiftActive || this.templeSetpiece.descentActive) {
         this.hud.on = false;
@@ -18929,7 +18938,7 @@ export class ActShow {
       this.sparkT -= rdt; if (this.sparkT <= 0) { this.sparkT = 0.13 - 0.08 * ch; fxSparks(h.a.bones.weapon ? h.a.bones.weapon.localToWorld(V3(0, 0, (h.def.tip ?? 13) * CELL)) : h.a.chest(), 0xffd070, ch >= 1 ? 4 : 2, 1.5 + 2 * ch, { life: 0.3 }); }
     } else this.ringK = -1;
     if (h.fullT > 0.34 && !this.templeSetpiece?.shiftActive) { fxRing(h.pos.clone().setY(0.08), 0xffe7a0, 1.3, { life: 0.3 } as never); shake(0.06 * TUNE.shake); this.camPunch(0.025); fxSparks(h.a.local(0.12, 0.95, 0.05), 0xfff6dc, 14, 4); this.flashScreen(0.1, 0xfff0c8); }
-    if (this.templeSetpiece?.shiftActive) {
+    if (this.templeSetpiece?.shiftActive || this.templeSetpiece?.bossIntroActive) {
       this.ring.visible = false;
       if (this.fullRing) this.fullRing.visible = false;
       this.aimLine.visible = false;

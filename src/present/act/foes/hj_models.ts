@@ -476,11 +476,17 @@ function boss(): V {
   const SK_B = 0xe07e58, SK_BD = 0xb45436, BD = 0xb83c22, BD_D = 0x7c2414, TAL_R = 0xc82c22, TAL_Y = 0xf8d448;
   skel(v, { hip: 20, spine: 26, chest: 36, neck: 46, head: 48, jaw: [52, 4], hat: 64, cape: [44, -8], sh: [21, 46, 1], fore: 34, hand: 24,
     weapon: [-21, 21, 1], offhand: [21, 21, 1], leg: 7, knee: 10 });
-  // Liu-Bai-spec contoured cuffed war-boots + flared chamfered A-line Taoist war-robe skirt with ball-and-socket hip overlap & vertical drapery folds!
-  sculptBootLegs(v, {
-    x0: 2, x1: 10, z0: -4, z1: 5, knee: 10, hip: 20,
-    trou: TROU, boot: BOOT, bootD: 0x161212, bootL: BOOT_L, toe: 7,
-  });
+  // Barefoot thunder shaman (赤脚站在无头神像断颈上): skin feet & ankles below rolled dark trouser cuffs!
+  for (const [L, s] of SIDES) {
+    const [a, b] = MX(s, 2, 10), [sa, sb] = MX(s, 3, 9), f = 'foot' + L;
+    cbox2(v, f, sa, 0, -3, sb, 1, 6, SK_BD, 1);
+    cbox2(v, f, sa, 2, -3, sb, 3, 5, SK_B, 1);
+    B(v, f, sa, 0, 6, sb, 1, 6, SK_B);
+    cbox2(v, 'shin' + L, sa, 4, -3, sb, 6, 4, SK_B, 1);
+    cbox2(v, 'shin' + L, sa, 7, -3, sb, 9, 4, TROU, 1);
+    B(v, 'shin' + L, sa, 7, -3, sb, 7, 4, BOOT_L);
+    cbox2(v, 'leg' + L, a, 10, -4, b, 19, 5, TROU, 2);
+  }
   sculptSkirtHalves(v, {
     hip: 20, yBot: 10, xOutTop: 12, xOutBot: 14, z0: -6, z1: 7,
     base: YR, dark: YR_D, light: YR_L, trim: COLLAR, hipOverlap: true,

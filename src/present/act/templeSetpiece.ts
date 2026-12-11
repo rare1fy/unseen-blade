@@ -53,6 +53,13 @@ import {
   type TempleP2RiderClaim,
 } from './templeP2Riders';
 import {
+  TempleBossIntroController,
+  buildTempleHeadlessStatue,
+  buildTempleRainPuddle,
+  TEMPLE_STATUE_POS,
+  type TempleBossIntroCallbacks,
+} from './templeBossIntro';
+import {
   TemplePlayController,
   TEMPLE_BELL_POS,
   TEMPLE_QUE_POS,
@@ -1592,17 +1599,18 @@ function stampMainDoubleRoofHalf(w: VoxWorld, ox: number, oy: number, oz: number
   bx(finX, oy + 39, oz - 1, finX + 2, oy + 39, oz + 1, HC.stoneL);
 
   if (side < 0) {
-    w.box(ox + 2, oy + 2, oz - 16, ox + 25, oy + 36, oz + 13, null);
-    w.box(ox - 4, oy + 8, oz - 12, ox + 2, oy + 28, oz + 9, null);
-    for (const rz of [-8, -2, 4, 9]) bx(ox - 3, oy + 18, oz + rz, ox + 12, oy + 19, oz + rz + 1, HC.char);
-    bx(ox + 1, oy + 3, oz + 6, ox + 22, oy + 4, oz + 8, HC.char);
-    bx(ox - 5, oy + 8, oz - 10, ox - 4, oy + 27, oz + 7, HC.char);
-    bx(ox + 1, oy + 2, oz - 12, ox + 24, oy + 3, oz - 9, HC.charL);
+    // 敞开中开间雷劈破口（含最外侧 oz+17 下檐挑瓦与横梁，令大殿中央无头神像与断颈上的石雷零遮挡）
+    w.box(ox + 7, oy, oz - 18, ox + 25, oy + 36, oz + 18, null);
+    w.box(ox + 1, oy + 8, oz - 14, ox + 7, oy + 28, oz + 10, null);
+    for (const rz of [-8, -2, 4]) bx(ox + 1, oy + 18, oz + rz, ox + 8, oy + 19, oz + rz + 1, HC.char);
+    bx(ox + 4, oy + 3, oz + 6, ox + 8, oy + 4, oz + 8, HC.char);
+    bx(ox, oy + 8, oz - 10, ox + 1, oy + 27, oz + 7, HC.char);
+    bx(ox + 6, oy + 2, oz - 12, ox + 24, oy + 3, oz - 9, HC.charL);
   } else {
-    w.box(ox - 25, oy + 5, oz - 15, ox - 9, oy + 36, oz + 10, null);
-    for (const rz of [-6, 1, 7]) bx(ox - 18, oy + 18, oz + rz, ox - 8, oy + 19, oz + rz + 1, HC.char);
-    bx(ox - 9, oy + 6, oz - 11, ox - 8, oy + 28, oz + 6, HC.char);
-    bx(ox - 24, oy + 4, oz - 12, ox - 9, oy + 5, oz - 9, HC.charL);
+    w.box(ox - 25, oy, oz - 18, ox - 7, oy + 36, oz + 18, null);
+    for (const rz of [-6, 1, 7]) bx(ox - 10, oy + 18, oz + rz, ox - 5, oy + 19, oz + rz + 1, HC.char);
+    bx(ox - 7, oy + 6, oz - 11, ox - 6, oy + 28, oz + 6, HC.char);
+    bx(ox - 24, oy + 4, oz - 12, ox - 7, oy + 5, oz - 9, HC.charL);
   }
 
   const bX = side < 0 ? -12 : 4;
@@ -3266,6 +3274,9 @@ export class TempleSetpiece {
   private pillarCrater: THREE.Group;
   private shiftCollapseFx: TempleShiftCollapseFx;
   private p2Riders = new TempleP2RiderSystem();
+  private bossIntro = new TempleBossIntroController();
+  private headlessStatue: THREE.Group;
+  private rainPuddle: ReturnType<typeof buildTempleRainPuddle>;
   private woodFireBatch: VoxelBoxBatch;
   private woodFireLightW: THREE.PointLight;
   private woodFireLightE: THREE.PointLight;
@@ -3442,7 +3453,7 @@ export class TempleSetpiece {
     rotVel: THREE.Vector3;
   }> = [];
 
-  constructor(private host: TempleHost, playIntro: boolean) {
+  constructor(private host: TempleHost, playIntro: boolean, mountShiLeiWatcher = false) {
     this.group.name = 'templeSetpiece';
     this.nearDynamicGroup.name = 'templeNearDynamic';
     this.midDynamicGroup.name = 'templeMidDynamic';
@@ -3639,8 +3650,8 @@ export class TempleSetpiece {
       }
       this.hallFireTex = new THREE.CanvasTexture(fc);
       const fireSpots: ReadonlyArray<readonly [number, number, number, number]> = [
-        [-9.8, 3.2, -14.2, 2.8], [-5.2, 4.4, -14.0, 3.4], [-1.0, 3.6, -13.6, 3.8],
-        [ 2.6, 4.2, -13.9, 3.4], [ 7.2, 3.8, -14.2, 3.0], [10.4, 2.8, -14.4, 2.6],
+        [-9.8, 3.2, -14.2, 2.8], [-5.4, 4.2, -14.2, 3.0], [-4.2, 3.1, -14.4, 2.6],
+        [ 4.2, 3.3, -14.4, 2.6], [ 7.2, 3.8, -14.2, 3.0], [10.4, 2.8, -14.4, 2.6],
         [-12.5, 1.9, -6.2, 2.6], [12.5, 1.9, -6.2, 2.6],
       ];
       for (let i = 0; i < fireSpots.length; i++) {
@@ -3788,6 +3799,12 @@ export class TempleSetpiece {
       s => this.syncT2Rise(s),
     );
     this.group.add(this.t2Runner.group, this.p2Riders.group);
+    // Task 4 #1: 大殿中央无头神像（留在地面残殿上，转阶段升空后随废墟沉于下方）+ 殿前青石积水 + 落水放射电弧
+    this.headlessStatue = buildTempleHeadlessStatue();
+    this.nearDynamicGroup.add(this.headlessStatue);
+    if (mountShiLeiWatcher) this.bossIntro.mountPerchWatcher(this.nearDynamicGroup);
+    this.rainPuddle = buildTempleRainPuddle();
+    this.group.add(this.rainPuddle.group, this.bossIntro.waterArcs.group);
     // Stage-edge cloud-sea mist dissolve: soft feathered translucent mist wisps hugging the terrace edge & lower rock pillar
     // during Hold & Phase 2 so the brick stage merges organically into the moonlit cloud sea!
     this.stageEdgeMist.name = 'templeStageEdgeMist';
@@ -4090,6 +4107,10 @@ export class TempleSetpiece {
       const h = cx > 5 ? 2.0 : 4.2;
       this.p1ColSolids.push(host.solids.add({ kind: 'cover', shape: 'box', x: cx, z: -13.0, hx: 0.42, hz: 0.42, maxY: h, baseY: 0, slam: true }));
     }
+    this.p1ColSolids.push(host.solids.add({
+      kind: 'cover', shape: 'box',
+      x: TEMPLE_STATUE_POS[0], z: TEMPLE_STATUE_POS[2], hx: 1.9, hz: 1.25, maxY: 4.0, baseY: 0, slam: true,
+    }));
     for (const cz of [-9.2, -5.6, -2.4, 3.4]) {
       this.p1ColSolids.push(host.solids.add({ kind: 'cover', shape: 'box', x: -13.6, z: cz, hx: 0.36, hz: 0.36, maxY: 3.0, baseY: 0, slam: true }));
       this.p1ColSolids.push(host.solids.add({ kind: 'cover', shape: 'box', x:  13.6, z: cz, hx: 0.36, hz: 0.36, maxY: 3.0, baseY: 0, slam: true }));
@@ -4897,10 +4918,53 @@ export class TempleSetpiece {
     this.clearClingingDebris();
   }
 
-  get active(): boolean { return this.introActive || this.shiftActive || this.descentActive; }
-  get locksInput(): boolean { return this.shiftActive || this.descentActive; }
+  get bossIntroActive(): boolean { return this.bossIntro.active; }
+  get active(): boolean { return this.introActive || this.bossIntro.active || this.shiftActive || this.descentActive; }
+  get locksInput(): boolean { return this.bossIntro.active || this.shiftActive || this.descentActive; }
+
+  startBossIntro(boss: Foe, repeat: boolean, callbacks?: TempleBossIntroCallbacks) {
+    this.introActive = false;
+    const ha = this.host.heroActor();
+    if (!ha) { callbacks?.onFinish?.(); return; }
+    this.bossIntro.start({
+      heroPos: this.host.heroPos(),
+      heroActor: ha,
+      bossPos: boss.pos,
+      bossActor: boss.a,
+      repeat,
+      callbacks: {
+        ...callbacks,
+        onBoltStrike: (x, z) => {
+          this.lightning.strike({
+            from: V3(x + 1.1, 22.0, z - 0.5),
+            to: V3(x, 0.05, z),
+            seed: 4108,
+            thickness: 0.22,
+            branches: 3,
+            restrikes: 2,
+          });
+          callbacks?.onBoltStrike?.(x, z);
+        },
+      },
+    });
+  }
+
+  skipBossIntro() {
+    this.bossIntro.finishImmediate();
+  }
+
+  bossIntroAudit() {
+    return {
+      active: this.bossIntro.active,
+      t: +this.bossIntro.t.toFixed(3),
+      dur: this.bossIntro.dur,
+      repeat: this.bossIntro.repeat,
+      frames: this.bossIntro.auditFrames,
+    };
+  }
 
   skipIntro() {
+    if (this.bossIntro.active) this.bossIntro.finishImmediate();
     if (!this.introActive) return;
     this.introActive = false;
   }
@@ -5097,6 +5161,7 @@ export class TempleSetpiece {
   startShift() {
     if (this.shifted || this.shiftActive) return;
     this.introActive = false;
+    this.bossIntro.hideWatcher();
     this.shiftActive = true;
     this.shiftT = 0;
     this.hallLandFxDone = false;
@@ -6116,7 +6181,11 @@ export class TempleSetpiece {
       }
     }
 
-    // ---------------------------------------------------------------- Intro Reveal
+    // ---------------------------------------------------------------- Intro Reveal & Boss Statue Plunge Intro
+    this.bossIntro.updateWatcher(dt, this.host.heroPos());
+    this.bossIntro.step(dt, skipPressed);
+    this.rainPuddle.setOpacity(this.shiftActive || this.elevated ? 0 : 1);
+    this.rainPuddle.setFlash(this.bossIntro.getPuddleFlash());
     if (this.introActive) {
       this.introT += dt;
       if ((skipPressed && this.introT > 0.25) || this.introT >= this.introDur) {
@@ -7014,6 +7083,10 @@ export class TempleSetpiece {
    *   - Hero Hold (9.4–10.6s): iconic poster hold -> smooth blend into Phase-2 combat cam!
    */
   camPose(normal: TempleCam): TempleCam | null {
+    if (this.bossIntro.active) {
+      const c = this.bossIntro.camPose(normal);
+      if (c) return c;
+    }
     if (this.introActive) {
       const hp = this.host.heroPos();
       const shotBase0 = V3(hp.x - 1.35, 1.95, hp.z + 6.3);
@@ -7210,6 +7283,8 @@ export class TempleSetpiece {
       this.fieldSparks.mesh,
       this.lightning.group,
       this.rushFx.mesh,
+      this.rainPuddle.group,
+      this.bossIntro.waterArcs.group,
     ]);
     const skipNameRe = /rain|bolt|lightning|cloud|smoke|spark|sky|glow|halo|ring|shadow|tele|particle|mist|veil|backdrop|fire|ember|scabbard|aim|arc/i;
     const visit = (o: THREE.Object3D) => {
@@ -7635,6 +7710,7 @@ export class TempleSetpiece {
     }
     this.play.dispose();
     this.p2Riders.dispose();
+    this.bossIntro.dispose();
     this.t2Runner.dispose();
     this.shiftCollapseFx.dispose();
     this.cineShot.stop();
