@@ -7867,11 +7867,8 @@ export class ActShow {
           FX.hitstop = 0;
           FX.slowmo = 0;
           this.inp.latch(false);
-          // 28l: 演出期间彻底隐藏全部玩法标记（蓄力圈、杀意圈、QTE 圈、瞄准线、枭首圈、受击弧、地面冲击圈）
+          // 28l: 演出期间彻底隐藏全部玩法标记（蓄力圈、杀意圈、瞄准线、枭首圈、受击弧、地面冲击圈）
           this.ring.visible = false;
-          this.qteW.visible = false;
-          this.qteT = -1;
-          this.qteWin = false;
           if (this.fullRing) this.fullRing.visible = false;
           this.aimLine.visible = false;
           for (const m of this.markRings) m.visible = false;
@@ -7903,7 +7900,6 @@ export class ActShow {
         countGameplayMarkers: () => {
           let n = 0;
           if (this.ring.visible) n++;
-          if (this.qteW.visible) n++;
           if (this.fullRing?.visible) n++;
           if (this.aimLine.visible) n++;
           for (const m of this.markRings) if (m.visible) n++;
@@ -9863,11 +9859,17 @@ export class ActShow {
   ) {
     const delay = opts.delay ?? 0;
     const rush = !!opts.rush;
+    const land = way.land.clone();
+    if (!opts.bridgeLeap) this.clamp(land, f.d.r);
+    const to = way.to.distanceTo(way.land) < 0.05 ? land.clone() : way.to.clone();
+    if (!opts.bridgeLeap && to.distanceTo(land) >= 0.05) this.clamp(to, f.d.r);
     const fromGroundY = way.fromGroundY ?? way.from.y ?? 0;
-    const landY = this.grid ? this.grid.groundAt(way.land.x, way.land.z) : 0;
+    const landY = this.grid ? this.grid.groundAt(land.x, land.z) : 0;
+    land.y = landY;
+    to.y = this.grid ? this.grid.groundAt(to.x, to.z) : landY;
     const wallTopY = rush ? fromGroundY : (way.wallTopY ?? (fromGroundY + way.wall));
     const wallBase = way.wallBase ?? way.from;
-    const leapDist = Math.hypot(way.land.x - way.crest.x, way.land.z - way.crest.z);
+    const leapDist = Math.hypot(land.x - way.crest.x, land.z - way.crest.z);
     const vaultTiming = (!rush && !opts.bridgeLeap && way.wall >= 0.45)
       ? computeVaultTiming(way.wall, fromGroundY, wallTopY, landY, leapDist)
       : undefined;
@@ -9907,8 +9909,8 @@ export class ActShow {
       from: way.from,
       wallBase,
       crest: way.crest,
-      land: way.land,
-      to: way.to,
+      land,
+      to,
       wall: way.wall,
       wallTopY,
       fromGroundY,
@@ -18929,7 +18931,6 @@ export class ActShow {
     if (h.fullT > 0.34 && !this.templeSetpiece?.shiftActive) { fxRing(h.pos.clone().setY(0.08), 0xffe7a0, 1.3, { life: 0.3 } as never); shake(0.06 * TUNE.shake); this.camPunch(0.025); fxSparks(h.a.local(0.12, 0.95, 0.05), 0xfff6dc, 14, 4); this.flashScreen(0.1, 0xfff0c8); }
     if (this.templeSetpiece?.shiftActive) {
       this.ring.visible = false;
-      this.qteW.visible = false;
       if (this.fullRing) this.fullRing.visible = false;
       this.aimLine.visible = false;
       for (const m of this.markRings) m.visible = false;
