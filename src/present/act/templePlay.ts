@@ -1459,6 +1459,47 @@ export class TemplePlayController {
     if (this.lanternLights[1]) this.lanternLights[1].intensity = 1.55 * scale;
   }
 
+  /** 28l: 转阶段演出期间彻底隐藏并清空所有玩法圈（铜钟声纹圈、阙柱收缩电圈、天公降雷预警圈、接雷光晕与冻结的战斗雨丝）。 */
+  clearGameplayMarkersForShift() {
+    this.soundRings.length = 0;
+    this.ringHalo.reset();
+    this.ringHalo.commit();
+    this.ringCore.reset();
+    this.ringCore.commit();
+    this.ringHalo.mesh.visible = false;
+    this.ringCore.mesh.visible = false;
+    this.rainBatch.reset();
+    this.rainBatch.commit();
+    this.rainBatch.mesh.visible = false;
+    this.skyCall.tele?.dispose();
+    this.skyCall.tele = null;
+    this.skyCall.active = false;
+    this.queAutoPending = null;
+    this.climaxFx.active = false;
+    this.climaxHalo.reset();
+    this.climaxHalo.commit();
+    this.climaxCore.reset();
+    this.climaxCore.commit();
+    this.climaxTipGlow.visible = false;
+    this.climaxBodyCorona.visible = false;
+  }
+
+  /** 28l: 转阶段结束交还战斗后恢复玩法声纹圈与战斗雨丝批次的可见性。 */
+  restoreGameplayMarkersAfterShift() {
+    this.ringHalo.mesh.visible = true;
+    this.ringCore.mesh.visible = true;
+    this.rainBatch.mesh.visible = true;
+  }
+
+  /** 28l: 统计当前仍有几个破庙玩法指示圈/预警可见（转阶段期间必须为 0）。 */
+  visibleGameplayMarkerCount(): number {
+    let n = 0;
+    if (this.soundRings.length > 0 || (this.ringCore.mesh.visible && this.ringCore.mesh.geometry.drawRange.count > 0)) n++;
+    if (this.skyCall.tele && this.skyCall.tele.g.visible) n++;
+    if (this.climaxTipGlow.visible || this.climaxBodyCorona.visible) n++;
+    return n;
+  }
+
   /** 每帧更新：铜器冷却、钟摆与余音、声纹扩散圈、暴雨雨丝、人物可读性光。 */
   update(dt: number, inCombatView: boolean) {
     this.clockT += dt;

@@ -30,6 +30,21 @@ export function ringFx(pos: THREE.Vector3, o: RingOpts = {}) {
   r.mat.uniforms.uW.value = o.width ?? 0.28; r.mat.uniforms.uIn.value = o.fill ?? 0.15; r.mat.uniforms.uStep.value = PRIM_STYLE.step; r.m.visible = true;
   r.r0 = o.r0 ?? 0.1; r.r1 = o.radius ?? 2;
 }
+/** 28l: 演出开始时立即清掉全部残留的地面冲击圈/波纹圈，防止冻结或漂浮在演出画面里。 */
+export function clearRings() {
+  for (const r of rings) {
+    r.busy = false;
+    r.t = 0;
+    r.life = 0;
+    r.mat.uniforms.uA.value = 0;
+    r.m.visible = false;
+  }
+}
+export function visibleRingCount(): number {
+  let n = 0;
+  for (const r of rings) if (r.m.visible) n++;
+  return n;
+}
 
 // ---- ground decals (scorch / blood): a stepped blot that fades
 interface Decal { m: THREE.Mesh; mat: THREE.MeshBasicMaterial; t: number; life: number; busy: boolean; a: number }

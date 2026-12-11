@@ -20,6 +20,7 @@ import { V3, onUpdate, onRealUpdate, R, scene, camera, warm, frames, precompile 
 import { hitstop, shake, slowmo, after, anim, clock, FX, waitReal, PAUSE } from '../engine/clock';
 import { shot, CINE_PX } from '../director';
 import { fxImpact, fxSparks, fxSmoke, fxRing, fxEmbers, fxFlare, fxGlow, fxChips, trailSeg } from '../fx/fx';
+import { clearRings, visibleRingCount } from '../engine/prims';
 import { fxAfterimage, fxShock } from '../fx/skillFx';
 import { addBlock, debrisContacts, release as releaseBlock, type Blk } from '../fx/blocks';
 import { popPix, setPopsVisible, PIX_H } from '../v2/pix';
@@ -7809,6 +7810,16 @@ export class ActShow {
           FX.hitstop = 0;
           FX.slowmo = 0;
           this.inp.latch(false);
+          // 28l: 演出期间彻底隐藏全部玩法标记（蓄力圈、杀意圈、QTE 圈、瞄准线、枭首圈、受击弧、地面冲击圈）
+          this.ring.visible = false;
+          this.qteW.visible = false;
+          this.qteT = -1;
+          this.qteWin = false;
+          if (this.fullRing) this.fullRing.visible = false;
+          this.aimLine.visible = false;
+          for (const m of this.markRings) m.visible = false;
+          this.hitArcs.clear();
+          clearRings();
           if (this.hero) {
             this.hero.forceFree();
             this.hero.clearInput();
@@ -7831,6 +7842,21 @@ export class ActShow {
             f.cd = Math.max(f.cd, 2.2);
             if (!isBoss(f)) f.a.root.visible = false;
           }
+        },
+        countGameplayMarkers: () => {
+          let n = 0;
+          if (this.ring.visible) n++;
+          if (this.qteW.visible) n++;
+          if (this.fullRing?.visible) n++;
+          if (this.aimLine.visible) n++;
+          for (const m of this.markRings) if (m.visible) n++;
+          n += this.hitArcs.count();
+          n += visibleRingCount();
+          for (const f of this.foes) {
+            if (f.tele && f.tele.g.visible) n++;
+            for (const et of f.extra) if (et.t.g.visible) n++;
+          }
+          return n;
         },
         onShiftEnd: () => {
           for (const ar of this.arrows.slice()) ar.kill();
@@ -11304,7 +11330,7 @@ export class ActShow {
   private markRings: THREE.Mesh[] = [];
   private markStep() {
     let i = 0;
-    if (hasBoon(this.perks, 'behead') && (this.phase === 'fight' || this.phase === 'yard')) for (const f of this.foes) {
+    if (!this.templeSetpiece?.shiftActive && hasBoon(this.perks, 'behead') && (this.phase === 'fight' || this.phase === 'yard')) for (const f of this.foes) {
       if (!this.beheadable(f)) continue;
       let m = this.markRings[i]; if (!m) { m = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.68, 4, 1).rotateX(-Math.PI / 2).rotateY(Math.PI / 4), new THREE.MeshBasicMaterial({ color: 0xc02a20, transparent: true, opacity: 0.85, depthWrite: false })); scene.add(m); this.markRings.push(m); }
       m.visible = true; m.position.set(f.pos.x, 0.06, f.pos.z); m.scale.setScalar(f.d.r / 0.45 * (1 + 0.05 * Math.sin(clock.rtime * 9))); i++;
@@ -12681,7 +12707,7 @@ export class ActShow {
   private lowBeatT = 0; private lowVigK = 0;
   private fullAuraT = 0; private fullRing: THREE.Mesh | null = null;
   private fullAuraStep(rdt: number, h: Hero) {
-    const on = this.intent >= 3 && !this.ultOn && h.alive && (this.phase === 'fight' || this.phase === 'yard');
+    const on = !this.templeSetpiece?.shiftActive && this.intent >= 3 && !this.ultOn && h.alive && (this.phase === 'fight' || this.phase === 'yard');
     if (on) {
       if (!this.fullRing) {
         this.fullRing = new THREE.Mesh(
@@ -17402,7 +17428,7 @@ export class ActShow {
       }
     } else this.wetStepT = Math.max(0, this.wetStepT - dt);
     this.hud.setAim(h.aiming ? { x: h.aimDir.x, y: -h.aimDir.z } : null);   // act-29: the dart button leans to the aim
-    if (h.aiming) { const pv = h.aimPreview(this.heroWorld), L = TUNE.dartRange, al = this.aimLine;
+    if (h.aiming && !this.templeSetpiece?.shiftActive) { const pv = h.aimPreview(this.heroWorld), L = TUNE.dartRange, al = this.aimLine;
       al.visible = true; al.position.set(h.pos.x, h.pos.y + 0.07, h.pos.z); al.rotation.y = Math.atan2(pv.dir.x, pv.dir.z); al.scale.set(1, 1, L);
       const cap = al.getObjectByName('cap')!; cap.scale.set(1, 1, 1 / L); (al.material as THREE.MeshBasicMaterial).color.set(pv.onFoe ? 0xffd27a : 0xe8eeff); }
     else this.aimLine.visible = false;
@@ -18640,7 +18666,7 @@ export class ActShow {
     }
     followShadow(this.cam.x, this.cam.z); this.camSprings(rdt);
     // the charge: the gold ring round the feet fills, sparks off the blade's point (faster as it fills), a flash when full
-    const ch = h.charge; this.ring.visible = ch > 0.01;
+    const ch = h.charge; this.ring.visible = !this.templeSetpiece?.shiftActive && ch > 0.01;
     if (this.ring.visible) {
       // 11-17 屏息: full, the ring runs back down as the breath is held; the last 0.4 s it trembles and dims, then she lets it go
       const br = h.breath, left = br * TUNE.stanceHold, warn = ch >= 1 && left < 0.4 ? 1 - left / 0.4 : 0;

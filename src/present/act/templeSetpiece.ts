@@ -139,6 +139,8 @@ export interface TempleHost {
   hideBossBanner?: () => void;
   onShiftStart?: () => void;
   onShiftEnd?: () => void;
+  /** 28l: 统计主玩法层当前可见的地面标记/圈（蓄力圈、杀意圈、QTE 圈、受击弧、飞镖瞄线、预警圈等）。 */
+  countGameplayMarkers?: () => number;
 }
 
 export type TempleCam = CineShotPose;
@@ -5086,6 +5088,7 @@ export class TempleSetpiece {
     this.shiftCollapseFx.reset();
     this.shiftCollapseFx.setStaticColliders(this.host.solids.list);
     this.resolveRoofCollapseTargets();
+    this.play.clearGameplayMarkersForShift();
     // 28i: 零硬切起步（从当前一阶段俯视镜头平滑拉高拉远）
     this.pendingCameraCut = false;
     this.t2Runner.start(this.qteMode);
@@ -5099,6 +5102,7 @@ export class TempleSetpiece {
     this.shifted = true;
     this.elevated = true;
     this.p2BoltTimer = 4.2;
+    this.play.restoreGameplayMarkersAfterShift();
     this.pendingCameraCut = true;
   }
 
@@ -5867,6 +5871,7 @@ export class TempleSetpiece {
       this.elevated = this.t2Runner.shifted;
       if (!wasShifted && this.shifted) {
         this.p2BoltTimer = 4.2;
+        this.play.restoreGameplayMarkersAfterShift();
       }
       if (this.t2Runner.pendingCameraCut) {
         this.pendingCameraCut = true;
@@ -7092,6 +7097,7 @@ export class TempleSetpiece {
   /** QA helper: pause/hold shift timeline at a specific timestamp (or resume with null) for clean multi-tier comparison. */
   freezeShiftAt(t: number | null) {
     this.frozenShiftT = t;
+    if (t != null) this.play.clearGameplayMarkersForShift();
     this.t2Runner.freezeAt(t, this.qteMode);
     this.shiftActive = this.t2Runner.active;
     this.shiftT = this.t2Runner.shiftT;
@@ -7502,6 +7508,9 @@ export class TempleSetpiece {
       bossVisible: bossVis.visible,
       bossVisiblePts: bossVis.pts,
       templeBelowWidthPct,
+      gameplayMarkersVisibleDuringShift: this.shiftActive
+        ? ((this.host.countGameplayMarkers?.() ?? 0) + this.play.visibleGameplayMarkerCount())
+        : 0,
       heroBossDist,
       geoHorPct,
       valleyHorPct,
