@@ -447,3 +447,53 @@
   - `57_破庙_整场.webm`、`57_full_frames.jpg`
   - `57_shift_vs_ruins.jpg`、`57_tiers_b1_b3.jpg`
   - `57_gates.json`（同步自 `%TEMP%\ub_art\v6\temple_play\gates.json`）
+
+---
+
+## 十四、28j · 破庙转阶段：让「顶起」和「穿云」真的看得见（2026-12-11）
+
+针对用户 28i 审片意见（第③段机位跟着院子走导致地面掉出画面、12.65s 处白色横雾带/天色 1 帧突跳、第④段未见下面燃烧破庙缩小、第①段大殿屋脊偏裁），基于 `2370ebe0` 按 `A、C → B → D` 优先级重构地面仰拍顶起、贴柱穿云与全程连续天色/雾过渡（提交链：`a6d2f62` → `af34fed` → `fcfbdc9`）。
+
+### 1. 本次核心改动
+
+1. **A · 第③段「顶起」（`4.2 – 6.6s`）真正地面仰拍与沉重拔升（`a6d2f62` / `fcfbdc9`，`templeT2Runner.ts` / `templeSetpiece.ts`）**：
+   - **地面定桩机位**：镜头在 Beat ② 末平滑沉降至院外废墟地面（`camY = -riseDist + 2.15m`，`[±15.2, gCamY, 13.8]`，距院沿约 `10.7m`，严格位于外院残墙内侧零遮挡），第③段全程稳停在地面上逐帧抬头仰拍，下方三分之一始终看得到废墟大地、翻土砖垄、倒塌回廊与焦木火光（`groundVisibleFracBeat3 = 1.0`）。
+   - **废墟地圈与前景焦木火**：在 `buildPillarCraterAndRim` 补齐地洞外圈连续废墟大地、前景翻土堆与 4 根倒落焦黑断梁（严格避开 `P2_TEMPLE_CLIFF_LAYOUT.dryRects`，降落后零重叠），`WOOD_FIRE_CLUSTERS` 扩至 15 簇（`woodFireBatch` 容量升至 220）并补足西/东回廊火光点源，地面冷暖层次清晰。
+   - **头 0.8s 重起步曲线与柱身落石**：`evalAltarRiseDist` 拆段为 `3.85–4.20s` 破土松动（`0 → 0.35m`）、`4.20–5.00s` 沉重起步（仅升 `1.80m` 至 `2.15m`，伴随地缝持续向上喷土扬尘与晃动）、`5.00–6.60s` 加速拔升（`2.15m → 10.20m`），完整露出夯土撕裂层、地基条石与多层湿岩柱；剥落重力落石增至 42 块顺柱身坠落，刘白两跳剪影在天际清晰可辨。
+2. **C · 全程天色、雾与云连续过渡，彻底消灭 1 帧突跳（`a6d2f62` / `fcfbdc9`，`templeT2Runner.ts` / `templeSetpiece.ts`）**：
+   - 彻底隐藏转阶段中的 `cloudBackdropMesh`（根治 28i 第 12.65s 1 帧冒出的灰白横雾带），移除会瞬间洗白的 `cloudInteriorMood` 切换。
+   - 统一由 `evalShiftAtmos(t, riseDist, beat1FlashAmp)` 以连续曲线驱动 `omen → p2` 氛围插值、`skyMood`（`0.06 → 0.64 → 1.85`）、`cloudY`（`26.5m → 15.8m → -6.2m`）、`cloudOpacity`、`fireGlow`、石灯与平滑曝光补偿；非雷闪相邻帧（0.25s 间隔）最大亮度跳变严格压至 **`7.41 ≤ 8.0`**。
+3. **B · 第④段「穿云」（`6.6 – 9.0s`）贴柱俯瞥燃烧破庙与穿云入战（`af34fed` / `fcfbdc9`，`templeT2Runner.ts` / `templeSetpiece.ts`）**：
+   - `6.6–8.55s` 院子由 `10.2m` 拔升至 `110m`（前段平缓、后段提速），镜头离开地面贴岩柱外侧向上追并略微朝下看：右侧巍峨湿岩柱与剥落岩阶，头 **`1.65s`**（自然流程实测 `1.71s`，`≥ 1.5s`）左下方完整看得到燃烧破庙与一簇簇火光不断缩小。
+   - 随后柔和半透明雨云层与 `rushCloudWisps` 云带随 `cloudPassT` 从画顶压来、擦过镜头两侧落回下方云海（收细近景雨丝避免单条竖杠划屏），`8.55–9.00s` 越过院沿平滑落回二阶段俯视战斗机位。
+4. **D · 第①段「雷劈殿」（`0.0 – 2.2s`）整座大殿入画构图（`af34fed`，`templeT2Runner.ts`）**：
+   - 将首道劈殿雷延后至 `T_HALL_SPLIT = 0.48s`（三雷 `0.48 / 0.98 / 1.48s`），镜头在 `0.50s` 即到达大全景机位（`[±1.0, 18.4, 26.8]`、盯 `[0, 3.8, -7.8]`、`fov 52`），使整座大殿（两半屋顶、屋脊、吻兽与三道雷落点）完整落在上三分之一（`beat1HallFullyInFrame = true`，`maxTopNdcY = 0.541`），院内刘白与石雷全程清晰。
+
+### 2. 28j 门禁与全项回归汇总
+
+| 验收 / 回归项 | 标准 | 实测结果（`fcfbdc93`） | 状态 |
+|---|---|---|---|
+| `groundVisibleFracBeat3` | `1.0`（第③段全程地面可见） | 关键帧 **`1.0`（10/10，机位离地 `1.78–2.20m`）**；自然流程 **`60/60`** | 通过 |
+| `groundVisibleSecBeat4` | `≥ 1.5s`（第④段下方破庙缩小可见） | 关键帧 **`1.65s`**（`6.75–8.25s`）；自然流程 **`1.71s`**（`6.63–8.31s`） | 通过 |
+| `maxFrameLumaJump`（0.25s 间隔，排除雷闪帧） | `≤ 8.0` 且无色相突跳 | **`7.41`**（`7.50s → 7.75s`；雷闪帧已列明 `[0.50, 0.75, 1.00, 1.25, 1.50, 1.75]`） | 通过 |
+| `beat1HallFullyInFrame` | `true`（大殿完整在上三分之一） | **`true`**（`0.50–2.00s` `7/7`，`maxTopNdcY = 0.541`；自然流程 `43/43`） | 通过 |
+| `shiftTotalSec` / `shiftCutCount` | `9.0s` / `0` 刀 | 设计 **`9.0s`**，自然整场 **`9.03s`**（西侧 **`8.95s`** / 东侧 **`8.98s`**），**`0`** 硬切 | 通过 |
+| `shiftBeatLuma`（Rec.709，四段均亮 / 最暗 10%） | 暗部不死黑、每段清晰 | ① `57.15 / 29.44`；② `50.45 / 24.10`；③ `35.21 / 19.38`；④ `44.48 / 20.79`（全程 `minP10 ≥ 15.16`） | 通过 |
+| `ruinsMatchShiftEnd`（`58_shift_vs_ruins.jpg`） | 残局与转阶段结束一致 | 8 块残骸全部 **`posDiff = 0.000m, rotDiff = 0.000 rad`** | 通过 |
+| `skipFirstTimeBlocked` / `skipRepeatWorks` | 首看禁跳、再看任意键可跳且残局就位 | `skipFirstTimeBlocked: true`；`skipRepeatWorks: true`（`1.21s` 跳过、残局就位） | 通过 |
+| `shiftDurByHeroState`（6 种起手状态） | 均 `≤ 9.5s` 且完成第③段跳回 | `hurt 9.04s` / `air 9.06s` / `dash 9.03s` / `charge 9.04s` / `dart 9.05s` / `lowHp 9.05s`，全部 `sawBeat3JumpBack: true`、`maxFloat: 0` | 通过 |
+| 整场实机录像（`58_破庙_整场.webm`） | 正常流程、三阶段接雷、到韩越结束、卡顿 `< 500ms` | **`148.12s`**（8,186 帧），`phasesSeen: [1,2,3]`，接雷成功（67 伤、跪地 `1.95s`），`maxMainThreadStallMs = 393.1ms`，降落/韩越完好，0 控制台报错 | 通过 |
+| 三档画质（`58_tiers_b1_b3.jpg`）+ 重进屋 + 铸钱场/白门楼回归 | 三档清晰、重进完好、血量不变 | 高/中/低 Beat ① 与 Beat ③ 均清晰；重进 `p1StaticIntact: true`；铸钱场 **`76/100`**、白门楼掉血 **`30`（`70/100`）** | 通过 |
+| 类型检查、核心单测与微信 WebGL1 模拟 | 0 错 / 全过 / 0 坏着色器 | `npm run typecheck` **0 错**；10 组 Vitest（**357** 用例）全过；微信 WebGL1 模拟（`?gl1=1`）：`webgl2: false`、`badShaders: 0`、`simErrors: []`、`totalPrograms: 124` | 通过 |
+
+### 3. 28j 交付物路径
+
+- 验收目录：`%TEMP%\ub_art\v6\temple_play\`
+- 桌面同步目录：`%USERPROFILE%\Desktop\不见刀_美术验收\`
+- 清单：
+  - `58_转阶段_关键帧.jpg`（每 0.25 秒一帧，共 37 帧带时间戳与亮度差标注）
+  - `58_转阶段_正常流程.webm`（西侧正常流程，前 3s 至二阶段开打后 3s）
+  - `58_转阶段_正常流程_右侧.webm`（东侧正常流程，前 3s 至二阶段开打后 3s）
+  - `58_破庙_整场.webm`、`58_full_frames.jpg`
+  - `58_shift_vs_ruins.jpg`、`58_tiers_b1_b3.jpg`
+  - `58_gates.json`（同步自 `%TEMP%\ub_art\v6\temple_play\gates.json`）
