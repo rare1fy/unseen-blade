@@ -49,6 +49,18 @@ import { cue, bindSetpieceAudioClock, syncSetpieceAudioEpoch } from '../../audio
 import { audio } from '../../audio/audio';
 import { TUNE } from './tune';
 import { profile, save as saveProfile } from './profile';
+import { resetWalk } from './heroWalk';
+import {
+  WorldFootLockController,
+  approachAngle,
+  evalTrapezoidRun,
+  getCourtyardNavObstacles,
+  planShiftPath,
+  pushOutOfObstacles,
+  sampleShiftPath,
+  wrapAngle,
+  type ShiftPath,
+} from './templeShiftMotion';
 import type { TempleHost } from './templeSetpiece';
 
 export const TEMPLE_SHIFT_SEEN_KEY = 'temple_shift';
@@ -337,18 +349,16 @@ const SHILEI_STAGGER_TRACK: CineTrack = {
   ],
 };
 
-/** 刘白踩下落碎石腾空跃起姿（纯前向 FK，刀在鞘内，零手臂 IK）。 */
-const HERO_LEAP_POSE: CineTrack = {
+/** 28k: 刘白举左臂挡雷光、屈膝稳身姿（纯前向 FK 上身，双腿交由 WorldFootLockController 世界锁脚）。 */
+const HERO_BRACE_TRACK: CineTrack = {
   keys: [
     {
       t: 0.0,
       pose: {
-        bodyPos: [0, -0.14, 0],
         rot: {
-          hips: [0.24, -0.10, 0], spine: [0.30, 0.08, 0], chest: [0.14, 0.06, 0], head: [-0.26, 0.04, 0],
-          legL: [-0.92, 0, 0.12], shinL: [1.32, 0, 0], legR: [0.36, 0, -0.10], shinR: [0.82, 0, 0],
-          armR: [0.32, 0.22, -0.26], foreR: [-0.94, 0, 0],
-          armL: [-0.46, 0.16, 0.34], foreL: [-0.72, 0, 0],
+          hips: [0.08, -0.14, 0], spine: [0.10, 0.16, 0], chest: [0.06, 0.12, 0], head: [-0.14, -0.10, 0.04],
+          armR: [0.18, 0.26, -0.14], foreR: [-0.94, 0, 0],
+          armL: [-0.88, 0.42, 0.52], foreL: [-1.18, 0, 0],
         },
         bladeAim: [-0.28, 2.38, -1.18],
       },
@@ -356,10 +366,51 @@ const HERO_LEAP_POSE: CineTrack = {
     {
       t: 0.5,
       pose: {
+        rot: {
+          hips: [0.14, -0.18, -0.04], spine: [0.16, 0.22, -0.04], chest: [0.10, 0.18, -0.02], head: [-0.18, -0.16, 0.06],
+          armR: [0.22, 0.28, -0.18], foreR: [-0.98, 0, 0],
+          armL: [-1.18, 0.54, 0.46], foreL: [-1.36, 0, 0],
+        },
+        bladeAim: [-0.28, 2.40, -1.18],
+      },
+    },
+    {
+      t: 1.0,
+      pose: {
+        rot: {
+          hips: [0.10, -0.12, 0.03], spine: [0.12, 0.14, 0.03], chest: [0.08, 0.10, 0.02], head: [-0.12, -0.08, -0.03],
+          armR: [0.20, 0.26, -0.16], foreR: [-0.94, 0, 0],
+          armL: [-0.72, 0.34, 0.48], foreL: [-0.96, 0, 0],
+        },
+        bladeAim: [-0.28, 2.38, -1.18],
+      },
+    },
+  ],
+};
+
+/** 28k: 刘白跳起 → 空中收腿 → 落地前双脚先伸下准备触地的完整跳跃弧线（纯前向 FK）。 */
+const HERO_LEAP_POSE: CineTrack = {
+  keys: [
+    {
+      t: 0.0, // 起跳蹬伸
+      pose: {
+        bodyPos: [0, -0.06, 0],
+        rot: {
+          hips: [0.22, -0.08, 0], spine: [0.28, 0.06, 0], chest: [0.14, 0.04, 0], head: [-0.22, 0.02, 0],
+          legL: [-0.62, 0, 0.10], shinL: [0.78, 0, 0], legR: [0.34, 0, -0.10], shinR: [0.46, 0, 0],
+          armR: [0.28, 0.22, -0.22], foreR: [-0.92, 0, 0],
+          armL: [-0.52, 0.16, 0.32], foreL: [-0.68, 0, 0],
+        },
+        bladeAim: [-0.28, 2.38, -1.18],
+      },
+    },
+    {
+      t: 0.45, // 空中最高点收腿
+      pose: {
         bodyPos: [0, 0.02, 0],
         rot: {
-          hips: [0.16, 0.06, 0], spine: [0.22, -0.06, 0], chest: [0.10, -0.04, 0], head: [-0.20, 0.02, 0],
-          legL: [-1.14, 0, 0.14], shinL: [1.46, 0, 0], legR: [-0.52, 0, -0.12], shinR: [1.10, 0, 0],
+          hips: [0.18, 0.06, 0], spine: [0.22, -0.06, 0], chest: [0.10, -0.04, 0], head: [-0.18, 0.02, 0],
+          legL: [-1.08, 0, 0.14], shinL: [1.42, 0, 0], legR: [-0.48, 0, -0.12], shinR: [1.08, 0, 0],
           armR: [0.24, 0.26, -0.18], foreR: [-0.98, 0, 0],
           armL: [-0.74, 0.14, 0.44], foreL: [-0.54, 0, 0],
         },
@@ -367,14 +418,27 @@ const HERO_LEAP_POSE: CineTrack = {
       },
     },
     {
-      t: 1.0,
+      t: 0.85, // 下落段双脚伸向地面（脚先着地）
       pose: {
-        bodyPos: [0, -0.04, 0],
+        bodyPos: [0, -0.02, 0],
         rot: {
-          hips: [0.12, -0.08, 0], spine: [0.18, 0.08, 0], chest: [0.08, 0.06, 0], head: [-0.14, 0.0, 0],
-          legL: [-0.56, 0, 0.12], shinL: [0.48, 0, 0], legR: [0.26, 0, -0.10], shinR: [0.64, 0, 0],
+          hips: [0.14, -0.06, 0], spine: [0.18, 0.06, 0], chest: [0.08, 0.04, 0], head: [-0.12, 0.0, 0],
+          legL: [-0.36, 0, 0.10], shinL: [0.28, 0, 0], legR: [0.14, 0, -0.10], shinR: [0.26, 0, 0],
           armR: [0.20, 0.28, -0.16], foreR: [-0.92, 0, 0],
-          armL: [-0.36, 0.20, 0.30], foreL: [-0.66, 0, 0],
+          armL: [-0.36, 0.20, 0.34], foreL: [-0.62, 0, 0],
+        },
+        bladeAim: [-0.28, 2.38, -1.18],
+      },
+    },
+    {
+      t: 1.0, // 触地瞬间准备屈膝缓冲
+      pose: {
+        bodyPos: [0, -0.08, 0],
+        rot: {
+          hips: [0.18, -0.08, 0], spine: [0.22, 0.08, 0], chest: [0.10, 0.06, 0], head: [-0.16, 0.0, 0],
+          legL: [-0.48, 0, 0.12], shinL: [0.58, 0, 0], legR: [0.22, 0, -0.12], shinR: [0.46, 0, 0],
+          armR: [0.22, 0.28, -0.18], foreR: [-0.94, 0, 0],
+          armL: [-0.32, 0.18, 0.38], foreL: [-0.66, 0, 0],
         },
         bladeAim: [-0.28, 2.38, -1.18],
       },
@@ -551,6 +615,23 @@ export class TempleT2Runner {
   private shiftCutTimes: number[] = [];
   private heroStartPos = V3(-2.6, 0, 2.2);
   private bossStartPos = V3(2.4, 0, -2.5);
+  private heroStartY = 0;
+  private heroStartYaw = 0;
+  private bossStartYaw = 0;
+  private heroCurYaw = 0;
+  private bossCurYaw = 0;
+  private heroRimPos = V3(-10.4, 0, 3.6);
+  private heroLandPos = V3(-6.8, 0, 3.4);
+  private bossFinalPos = V3(0.0, 0, -2.0);
+  private heroRunPath: ShiftPath = { pts: [], totalLen: 0 };
+  private heroRunStartT = 2.2;
+  private heroRunEndT = 3.92;
+  private bossWalkPath: ShiftPath = { pts: [], totalLen: 0 };
+  private bossWalkStartT = 2.4;
+  private bossWalkEndT = 2.4;
+  private heroFootLock = new WorldFootLockController();
+  private bossFootLock = new WorldFootLockController();
+  private heroLandDustDone = false;
   private firedStrike1 = false;
   private firedStrike2 = false;
   private firedStrike3 = false;
@@ -736,7 +817,7 @@ export class TempleT2Runner {
       this.cloudBackdropMesh = bm;
     }
 
-    // 28j: 2 块比刘白更大的崩裂下落大石块（紧邻院子边缘崩裂处，从地面仰拍刘白踩下落碎块剪影跃回正在上升的院子，全程 vy < -1.6 严格重力下坠）
+    // 28k: 2 块比刘白更大的崩裂下落大石块（紧邻院子边缘崩裂处，vy < -1.6 严格重力下坠，落脚高度与起跳平滑衔接零瞬移）
     const stepDefs: ReadonlyArray<{
       kind: 'slab' | 'pavilion' | 'roof';
       x: number; z: number; y0: number;
@@ -744,8 +825,8 @@ export class TempleT2Runner {
       kickVy: number; vxPost: number; vzPost: number;
       rotVel: [number, number, number]; scale: number;
     }> = [
-      { kind: 'slab',     x: 13.8, z: 5.0, y0: 1.65, releaseT: 4.30, kickT: 4.98, vy0: -1.6, g: 7.4, kickVy: -6.4, vxPost: 1.6, vzPost: 1.2, rotVel: [ 0.65,  0.40,  0.85], scale: 1.38 },
-      { kind: 'pavilion', x: 10.6, z: 3.4, y0: 2.55, releaseT: 5.02, kickT: 5.82, vy0: -1.6, g: 7.6, kickVy: -6.8, vxPost: 1.4, vzPost: 1.0, rotVel: [-0.60,  0.48,  0.90], scale: 1.32 },
+      { kind: 'slab',     x: 13.0, z: 4.4, y0: 1.45, releaseT: 4.28, kickT: 4.96, vy0: -1.6, g: 6.8, kickVy: -6.4, vxPost: 1.6, vzPost: 1.2, rotVel: [ 0.65,  0.40,  0.85], scale: 1.38 },
+      { kind: 'pavilion', x:  9.8, z: 3.0, y0: 2.05, releaseT: 5.04, kickT: 5.84, vy0: -1.6, g: 6.8, kickVy: -6.8, vxPost: 1.4, vzPost: 1.0, rotVel: [-0.60,  0.48,  0.90], scale: 1.32 },
     ];
     for (let i = 0; i < stepDefs.length; i++) {
       const sd = stepDefs[i];
@@ -1049,26 +1130,73 @@ export class TempleT2Runner {
     this.maxHeroSeamCmDuringShift = 0;
     this.maxBossSeamCmDuringShift = 0;
 
-    // 捕获开场瞬间刘白与石雷的真实站位，决定第③段起跳侧（左/右），零瞬移起步！
+    // 28k: 捕获开场瞬间刘白与石雷的真实站位与朝向（零瞬移、零单帧转身！），按真实站位动态规划无障碍跑动与落点
     const hp0 = this.host.heroPos();
     const bp0 = this.host.bossPos();
-    this.heroStartPos.set(
-      Math.max(-9.5, Math.min(9.5, hp0.x)),
-      0,
-      Math.max(-8.5, Math.min(8.5, hp0.z)),
-    );
+    const ha0 = this.host.heroActor();
+    const ba0 = this.host.bossActor();
+    this.heroStartPos.set(hp0.x, 0, hp0.z);
+    this.heroStartY = Math.max(0, hp0.y);
     if (bp0) {
-      this.bossStartPos.set(
-        Math.max(-8.5, Math.min(8.5, bp0.x)),
-        0,
-        Math.max(-9.0, Math.min(4.0, bp0.z)),
-      );
+      this.bossStartPos.set(bp0.x, 0, bp0.z);
     } else {
       this.bossStartPos.set(2.4, 0, -2.5);
     }
+    this.heroStartYaw = ha0 ? wrapAngle(ha0.root.rotation.y) : 0;
+    this.bossStartYaw = ba0 ? wrapAngle(ba0.root.rotation.y) : Math.PI;
+    this.heroCurYaw = this.heroStartYaw;
+    this.bossCurYaw = this.bossStartYaw;
+
     this.shiftSide = this.heroStartPos.x > 0.25 ? 1 : -1;
-    this.lastHeroPos.copy(this.heroStartPos);
+    const s = this.shiftSide;
+    this.heroRimPos.set(s * 10.4, 0, 3.6);
+
+    // 计算安全的第③段落地点（直接作为二阶段站位，第④段零额外平移！）与石雷稳立位
+    const staticObs = getCourtyardNavObstacles();
+    const [hlx, hlz] = pushOutOfObstacles(s * 6.8, 3.4, staticObs, 0.35);
+    this.heroLandPos.set(hlx, 0, hlz);
+
+    // 石雷若已在庭院中腹安全区且与刘白落点间距 >= 4.5m，则全程原地不动；否则在 Beat ② 实步走入安全中腹
+    const bossSafeAlready =
+      Math.abs(this.bossStartPos.x) <= 6.8 &&
+      this.bossStartPos.z >= -7.8 &&
+      this.bossStartPos.z <= 1.8 &&
+      Math.hypot(this.bossStartPos.x - hlx, this.bossStartPos.z - hlz) >= 4.5 &&
+      staticObs.every(o => Math.hypot(this.bossStartPos.x - o.x, this.bossStartPos.z - o.z) >= o.r + 0.3);
+    if (bossSafeAlready) {
+      this.bossFinalPos.copy(this.bossStartPos);
+      this.bossWalkPath = { pts: [{ x: this.bossStartPos.x, z: this.bossStartPos.z, s: 0 }], totalLen: 0 };
+      this.bossWalkStartT = 2.4;
+      this.bossWalkEndT = 2.4;
+    } else {
+      // 选离当前石雷位置最近、避开所有静物且距刘白落点 >= 5.2m 的安全中腹站位
+      const bossGoalRawX = Math.max(-5.5, Math.min(5.5, this.bossStartPos.x * 0.5 - s * 1.4));
+      const bossGoalRawZ = Math.max(-6.8, Math.min(0.8, this.bossStartPos.z * 0.6 - 1.2));
+      const bossObs = [...staticObs, { x: hlx, z: hlz, r: 4.8 }];
+      const [bfx, bfz] = pushOutOfObstacles(bossGoalRawX, bossGoalRawZ, bossObs, 0.35);
+      this.bossFinalPos.set(bfx, 0, bfz);
+      this.bossWalkPath = planShiftPath(this.bossStartPos.x, this.bossStartPos.z, bfx, bfz, staticObs);
+      this.bossWalkStartT = 2.48;
+      const walkDur = Math.max(0.70, Math.min(1.55, this.bossWalkPath.totalLen / 2.8));
+      this.bossWalkEndT = this.bossWalkStartT + walkDur;
+    }
+
+    // 规划刘白从真实战位跑到边缘起跳点的无障碍路径，自动计算自然起跑时机（不早于 1.68s，确保 Beat ① 原地稳身挡雷光）
+    const heroNavObs = [...staticObs, { x: this.bossFinalPos.x, z: this.bossFinalPos.z, r: 1.35 }];
+    this.heroRunPath = planShiftPath(
+      this.heroStartPos.x,
+      this.heroStartPos.z,
+      this.heroRimPos.x,
+      this.heroRimPos.z,
+      heroNavObs,
+    );
+    this.heroRunEndT = 3.90;
+    const idealRunDur = Math.max(0.65, Math.min(2.22, this.heroRunPath.totalLen / 5.2));
+    this.heroRunStartT = this.heroRunPath.totalLen > 0.35 ? Math.max(1.68, this.heroRunEndT - idealRunDur) : this.heroRunEndT;
+
+    this.lastHeroPos.set(this.heroStartPos.x, this.heroStartY, this.heroStartPos.z);
     this.lastBossPos.copy(this.bossStartPos);
+    this.heroLandDustDone = false;
 
     for (const sc of this.steppingChunks) {
       sc.kickBurstDone = false;
@@ -1084,10 +1212,18 @@ export class TempleT2Runner {
     this.pendingCameraCut = false;
     this.heroCtrl.reset();
     this.bossCtrl.reset();
-    const ha0 = this.host.heroActor();
-    const ba0 = this.host.bossActor();
-    if (ha0) { ha0.body.scale.set(1, 1, 1); this.resetArmBonePositions(ha0); }
-    if (ba0) { ba0.body.scale.set(1, 1, 1); this.resetArmBonePositions(ba0); }
+    this.heroFootLock.reset();
+    this.bossFootLock.reset();
+    if (ha0) {
+      ha0.body.scale.set(1, 1, 1);
+      this.resetArmBonePositions(ha0);
+      this.heroFootLock.captureFromActor(ha0);
+    }
+    if (ba0) {
+      ba0.body.scale.set(1, 1, 1);
+      this.resetArmBonePositions(ba0);
+      this.bossFootLock.captureFromActor(ba0);
+    }
     this.heroRestSeams = captureRestSeams(ha0);
     this.bossRestSeams = captureRestSeams(ba0);
 
@@ -1337,13 +1473,203 @@ export class TempleT2Runner {
 
     const s = this.shiftSide;
     const riseDist = evalAltarRiseDist(t);
-    const [hxEnd, hzEnd] = P2_TEMPLE_CLIFF_LAYOUT.heroStand;
-    const [bxEnd, bzEnd] = P2_TEMPLE_CLIFF_LAYOUT.bossStand;
-    let heroPoseKind: 'poise' | 'stagger' | 'leap' = 'poise';
+    let heroPoseKind: 'poise' | 'brace' | 'run' | 'leap' = 'poise';
     let heroPoseU = 0;
     let heroAirborne = false;
-    let bossPoseKind: 'summon' | 'stagger' = 'summon';
+    let heroRunSpeed = 0;
+    let heroRunFwdX = 0;
+    let heroRunFwdZ = 1;
+    let heroHipDrop = 0.09;
+    let heroSwayPitch = 0;
+    let heroSwayRoll = 0;
+    let heroTargetYaw = this.heroCurYaw;
+    let heroMaxTurnRate = 4.2;
+
+    let bossPoseKind: 'summon' | 'stagger' | 'walk' = 'summon';
     let bossPoseU = clamp01(t / T2_SHIFT_DUR);
+    let bossWalkSpeed = 0;
+    let bossWalkFwdX = 0;
+    let bossWalkFwdZ = 1;
+    let bossHipDrop = 0.06;
+    let bossSwayRoll = 0;
+    let bossTargetYaw = this.bossCurYaw;
+    let bossMaxTurnRate = 3.8;
+
+    // 统一计算石雷位置（若在安全区则全程原地不动；若需入中腹则在 Beat ② 实步走入，绝不漂移滑步）
+    if (this.bossWalkPath.totalLen > 0.35 && t >= this.bossWalkStartT && t <= this.bossWalkEndT) {
+      const wr = evalTrapezoidRun(t, this.bossWalkStartT, this.bossWalkEndT, this.bossWalkPath.totalLen, 0.20, 0.20);
+      const sp = sampleShiftPath(this.bossWalkPath, wr.dist);
+      this.lastBossPos.set(sp.x, 0, sp.z);
+      bossWalkSpeed = wr.speed;
+      bossWalkFwdX = sp.tx;
+      bossWalkFwdZ = sp.tz;
+      bossTargetYaw = Math.atan2(sp.tx, sp.tz);
+      bossMaxTurnRate = 9.0;
+      bossPoseKind = 'walk';
+      bossPoseU = wr.u;
+    } else if (this.bossWalkPath.totalLen > 0.35 && t > this.bossWalkEndT) {
+      this.lastBossPos.copy(this.bossFinalPos);
+    } else {
+      this.lastBossPos.copy(this.bossStartPos);
+    }
+
+    // 统一计算刘白在 0.00..9.00s 的物理位移（原地挡雷 → 实步跑向边缘 → 下蹲起跳踩两块下落碎石 → 落地缓冲 → 原地对峙入二阶段）
+    const hallYawFrom = (x: number, z: number) => Math.atan2(0 - x, -14.2 - z);
+    const runStartSample = sampleShiftPath(this.heroRunPath, 0);
+    const runStartYaw = Math.atan2(runStartSample.tx, runStartSample.tz);
+    const c1 = this.evalSideChunk(this.steppingChunks[0], t);
+    const c2 = this.evalSideChunk(this.steppingChunks[1], t);
+    const c1Land = this.evalSideChunk(this.steppingChunks[0], 4.48);
+    const c1Kick = this.evalSideChunk(this.steppingChunks[0], 4.96);
+    const c2Land = this.evalSideChunk(this.steppingChunks[1], 5.42);
+    const c2Kick = this.evalSideChunk(this.steppingChunks[1], 5.84);
+    const rimX = this.heroRimPos.x;
+    const rimZ = this.heroRimPos.z;
+    const landX = this.heroLandPos.x;
+    const landZ = this.heroLandPos.z;
+
+    if (t < this.heroRunStartT) {
+      // 原地稳住身子：起始若浮空则自然重力落回地面；屈膝抬臂挡雷光，起跑前 0.28s 提前平滑转身对准跑向
+      const fallY = this.heroStartY > 0.01 ? Math.max(0, this.heroStartY - 0.5 * 22 * t * t) : 0;
+      this.lastHeroPos.set(this.heroStartPos.x, fallY, this.heroStartPos.z);
+      heroAirborne = fallY > 0.05;
+      const preTurnStart = this.heroRunStartT - 0.30;
+      if (this.heroRunPath.totalLen > 0.35 && t >= preTurnStart) {
+        heroTargetYaw = runStartYaw;
+        heroMaxTurnRate = 7.5;
+      } else {
+        heroTargetYaw = hallYawFrom(this.heroStartPos.x, this.heroStartPos.z);
+        heroMaxTurnRate = 3.8;
+      }
+      if (t < 0.42) {
+        heroPoseKind = 'poise';
+        heroPoseU = smooth(t / 0.42) * 0.4;
+        heroHipDrop = 0.09;
+      } else {
+        heroPoseKind = 'brace';
+        heroPoseU = clamp01((t - 0.42) / Math.max(0.6, this.heroRunStartT - 0.42));
+        const flashS = Math.max(
+          Math.exp(-Math.pow((t - 0.56) / 0.22, 2)),
+          Math.exp(-Math.pow((t - 1.06) / 0.22, 2)),
+          Math.exp(-Math.pow((t - 1.56) / 0.24, 2)),
+        );
+        heroHipDrop = 0.14 + 0.07 * flashS;
+        heroSwayPitch = 0.04 * flashS;
+        heroSwayRoll = t >= T_BEAT1_END ? Math.sin(t * 11) * 0.07 : 0;
+      }
+    } else if (t < this.heroRunEndT) {
+      // 真实步幅跑向边缘起跳点（零滑步、朝向严格对准跑动方向）
+      const run = evalTrapezoidRun(t, this.heroRunStartT, this.heroRunEndT, this.heroRunPath.totalLen, 0.16, 0.14);
+      const sp = sampleShiftPath(this.heroRunPath, run.dist);
+      this.lastHeroPos.set(sp.x, 0, sp.z);
+      heroRunSpeed = run.speed;
+      heroRunFwdX = sp.tx;
+      heroRunFwdZ = sp.tz;
+      heroTargetYaw = Math.atan2(sp.tx, sp.tz);
+      heroMaxTurnRate = 11.0;
+      heroPoseKind = 'run';
+      heroPoseU = run.u;
+    } else if (t < 4.04) {
+      // 3.90..4.04s：边缘起跳前深屈膝蓄力，双脚锁死地面，朝向第一块下落碎石
+      const cu = clamp01((t - this.heroRunEndT) / (4.04 - this.heroRunEndT));
+      this.lastHeroPos.set(rimX, 0, rimZ);
+      heroTargetYaw = Math.atan2(c1Land.x - rimX, c1Land.z - rimZ);
+      heroMaxTurnRate = 8.5;
+      heroPoseKind = 'poise';
+      heroPoseU = 0.6 + 0.4 * cu;
+      heroHipDrop = lerp(0.12, 0.26, cu);
+    } else if (t < 4.48) {
+      // 4.04..4.48s：起跳跃向第一块正在下落的大石块（抛物线弧线 + 脚先着地）
+      const lu = clamp01((t - 4.04) / 0.44);
+      const arc = 4 * 1.05 * lu * (1 - lu);
+      this.lastHeroPos.set(lerp(rimX, c1Land.x, lu), lerp(0.0, c1Land.y, lu) + arc, lerp(rimZ, c1Land.z, lu));
+      heroTargetYaw = Math.atan2(c1Land.x - rimX, c1Land.z - rimZ);
+      heroMaxTurnRate = 9.0;
+      heroPoseKind = 'leap';
+      heroPoseU = lu;
+      heroAirborne = true;
+    } else if (t < 4.96) {
+      // 4.48..4.96s：踏在正在下坠的大石块 #1 上屈膝缓冲并转身蓄力（石块 vx=vz=0, vy<-2.9 -> 零水平滑步）
+      const cu = clamp01((t - 4.48) / 0.48);
+      this.lastHeroPos.set(c1.x, c1.y, c1.z);
+      heroTargetYaw = Math.atan2(c2Land.x - c1.x, c2Land.z - c1.z);
+      heroMaxTurnRate = 6.5;
+      heroPoseKind = 'poise';
+      heroPoseU = 0.7;
+      heroHipDrop = cu < 0.35 ? lerp(0.08, 0.26, cu / 0.35) : lerp(0.26, 0.22, (cu - 0.35) / 0.65);
+    } else if (t < 5.42) {
+      // 4.96..5.42s：第一跃（高弧度腾空跃向下落石块 #2）
+      const lu = clamp01((t - 4.96) / 0.46);
+      const arc = 4 * 1.85 * lu * (1 - lu);
+      this.lastHeroPos.set(lerp(c1Kick.x, c2Land.x, lu), lerp(c1Kick.y, c2Land.y, lu) + arc, lerp(c1Kick.z, c2Land.z, lu));
+      heroTargetYaw = Math.atan2(c2Land.x - c1Kick.x, c2Land.z - c1Kick.z);
+      heroMaxTurnRate = 9.0;
+      heroPoseKind = 'leap';
+      heroPoseU = lu;
+      heroAirborne = true;
+    } else if (t < 5.84) {
+      // 5.42..5.84s：稳踏下落石块 #2 屈膝缓冲并蓄力对准院子落点
+      const cu = clamp01((t - 5.42) / 0.42);
+      this.lastHeroPos.set(c2.x, c2.y, c2.z);
+      heroTargetYaw = Math.atan2(landX - c2.x, landZ - c2.z);
+      heroMaxTurnRate = 6.5;
+      heroPoseKind = 'poise';
+      heroPoseU = 0.75;
+      heroHipDrop = cu < 0.35 ? lerp(0.08, 0.26, cu / 0.35) : lerp(0.26, 0.22, (cu - 0.35) / 0.65);
+    } else if (t < 6.32) {
+      // 5.84..6.32s：第二跃（高跃过崖沿落回正在上升的院子，脚先着地）
+      const lu = clamp01((t - 5.84) / 0.48);
+      const arc = 4 * 2.05 * lu * (1 - lu);
+      this.lastHeroPos.set(lerp(c2Kick.x, landX, lu), lerp(c2Kick.y, 0.0, lu) + arc, lerp(c2Kick.z, landZ, lu));
+      heroTargetYaw = Math.atan2(landX - c2Kick.x, landZ - c2Kick.z);
+      heroMaxTurnRate = 9.0;
+      heroPoseKind = 'leap';
+      heroPoseU = lu;
+      heroAirborne = true;
+    } else {
+      // 6.32..9.00s：落在 heroLandPos 屈膝吸震起尘，随后原地对峙石雷直至无缝进入二阶段（零滑步、零平移！）
+      this.lastHeroPos.set(landX, 0, landZ);
+      if (!this.heroLandDustDone && this.frozenShiftT == null) {
+        this.heroLandDustDone = true;
+        fxSmoke(V3(landX, 0.16, landZ), 0x766c5e, 5, { r: 0.65, spd: 1.8, up: 0.5, s: 0.42, life: 0.62 });
+        fxChips(V3(landX, 0.12, landZ), [HC.slab, HC.stoneD, 0x4c3a2b], 6, { speed: 3.2, up: 1.5, size: 0.08 });
+      }
+      const landAge = t - 6.32;
+      heroTargetYaw = Math.atan2(this.lastBossPos.x - landX, this.lastBossPos.z - landZ);
+      heroMaxTurnRate = 4.5;
+      heroPoseKind = 'poise';
+      heroPoseU = smooth(landAge / 0.85);
+      // 6.32..6.72s 真实深屈膝缓冲，随后回升至待战立姿
+      heroHipDrop = landAge < 0.14
+        ? lerp(0.10, 0.27, landAge / 0.14)
+        : landAge < 0.48
+          ? lerp(0.27, 0.10, smooth((landAge - 0.14) / 0.34))
+          : 0.10;
+    }
+
+    // 石雷朝向与上身动作（非走动时原地稳身/召雷）
+    if (bossPoseKind !== 'walk') {
+      const wantWalkPreTurn = this.bossWalkPath.totalLen > 0.35 && t >= this.bossWalkStartT - 0.28 && t < this.bossWalkStartT;
+      if (wantWalkPreTurn) {
+        const bp0s = sampleShiftPath(this.bossWalkPath, 0);
+        bossTargetYaw = Math.atan2(bp0s.tx, bp0s.tz);
+        bossMaxTurnRate = 6.0;
+      } else {
+        bossTargetYaw = Math.atan2(this.lastHeroPos.x - this.lastBossPos.x, this.lastHeroPos.z - this.lastBossPos.z);
+        bossMaxTurnRate = 3.2;
+      }
+      if (t >= T_BEAT1_END && t < 3.45) {
+        bossPoseKind = 'stagger';
+        bossPoseU = clamp01((t - T_BEAT1_END) / 1.25);
+        bossHipDrop = 0.11 + 0.05 * Math.sin(bossPoseU * Math.PI);
+        bossSwayRoll = Math.sin(t * 10) * 0.06 * (1 - bossPoseU * 0.5);
+      } else {
+        bossPoseKind = 'summon';
+        bossPoseU = clamp01(t / T_CLIFF_ARRIVE);
+        bossHipDrop = 0.05;
+        bossSwayRoll = 0;
+      }
+    }
 
     const flashPulse = (tStart: number, dur = 0.36) => {
       const dtF = t - tStart;
@@ -1450,17 +1776,6 @@ export class TempleT2Runner {
       pushHallBolt(f3,  2.2, 6.2, 28151);
       drawRain(0.35, flashAmp);
 
-      // 刘白从真实战位略退稳身、望向大殿；石雷从真实战位迈步至院中并高举铜头戟召雷
-      const u1 = smooth(t / T_BEAT1_END);
-      const braceX = lerp(this.heroStartPos.x, Math.max(-7.5, Math.min(7.5, this.heroStartPos.x + s * 1.4)), u1);
-      const braceZ = lerp(this.heroStartPos.z, Math.max(-2.5, Math.min(4.8, this.heroStartPos.z + 1.0)), u1);
-      this.lastHeroPos.set(braceX, 0, braceZ);
-      this.lastBossPos.set(lerp(this.bossStartPos.x, 0.0, u1), 0, lerp(this.bossStartPos.z, -2.6, u1));
-      heroPoseKind = 'poise';
-      heroPoseU = u1;
-      bossPoseKind = 'summon';
-      bossPoseU = 0.15 + 0.45 * u1;
-
       this.syncRiseVisuals({
         shiftT: t,
         riseDist: 0,
@@ -1544,34 +1859,6 @@ export class TempleT2Runner {
 
       drawRain(0.45 + 0.18 * u2, 0);
 
-      // 刘白在剧烈晃动中踉跄退向本侧边缘（4.00s 以后脚下边缘崩开，跃向第一块正在下落的大石块！）
-      const b1EndX = Math.max(-7.5, Math.min(7.5, this.heroStartPos.x + s * 1.4));
-      const b1EndZ = Math.max(-2.5, Math.min(4.8, this.heroStartPos.z + 1.0));
-      const rimX = s * 10.6;
-      const rimZ = 4.0;
-      if (t < 4.02) {
-        const su = smooth((t - T_BEAT1_END) / (4.02 - T_BEAT1_END));
-        const wobX = Math.sin(t * 17) * 0.22 * (1 - su * 0.4);
-        const wobZ = Math.cos(t * 15) * 0.14;
-        this.lastHeroPos.set(lerp(b1EndX, rimX, su) + wobX, 0, lerp(b1EndZ, rimZ, su) + wobZ);
-        heroPoseKind = 'stagger';
-        heroPoseU = su;
-      } else {
-        // 4.02..4.42s：脚下院沿断裂，刘白跃出向正在下落的第一块巨石
-        const c1Start = this.evalSideChunk(this.steppingChunks[0], 4.42);
-        const lu = clamp01((t - 4.02) / 0.40);
-        const arc = 4 * 1.05 * lu * (1 - lu);
-        this.lastHeroPos.set(lerp(rimX, c1Start.x, lu), lerp(0.0, c1Start.y, lu) + arc, lerp(rimZ, c1Start.z, lu));
-        heroPoseKind = 'leap';
-        heroPoseU = 0.20 + 0.55 * lu;
-        heroAirborne = true;
-      }
-      // 石雷稳立院中，在震颤中踉跄稳住后再次高举铜头戟
-      const bossWob = t < 3.4 ? Math.sin(t * 14) * 0.14 : 0;
-      this.lastBossPos.set(bossWob, 0, -2.6);
-      bossPoseKind = t < 3.4 ? 'stagger' : 'summon';
-      bossPoseU = t < 3.4 ? clamp01((t - T_BEAT1_END) / 1.2) : clamp01((t - 3.4) / 1.5);
-
       this.syncRiseVisuals({
         shiftT: t,
         riseDist,
@@ -1647,64 +1934,6 @@ export class TempleT2Runner {
       if (this.shiftCelApplied) {
         setActorCelOverride(null);
         this.shiftCelApplied = false;
-      }
-
-      // 石雷始终立于院子中央，高举铜头戟召雷
-      this.lastBossPos.set(lerp(0.0, 0.9, u3), 0, lerp(-2.6, -2.0, u3));
-      bossPoseKind = 'summon';
-      bossPoseU = 0.45 + 0.45 * Math.sin(u3 * Math.PI);
-
-      // 刘白两跳回院：每块下落碎石严格受重力下坠 (vy < -1.6)，从地面仰拍她的剪影在天上跃回上升的院子！
-      const c1 = this.evalSideChunk(this.steppingChunks[0], t);
-      const c2 = this.evalSideChunk(this.steppingChunks[1], t);
-      const c1Start = this.evalSideChunk(this.steppingChunks[0], 4.42);
-      const c1Kick = this.evalSideChunk(this.steppingChunks[0], 4.98);
-      const c2Land = this.evalSideChunk(this.steppingChunks[1], 5.38);
-      const c2Kick = this.evalSideChunk(this.steppingChunks[1], 5.82);
-      const rimX = s * 10.6;
-      const rimZ = 4.0;
-      const landCourtX = s * 4.2;
-      const landCourtZ = 1.2;
-
-      if (t < 4.42) {
-        const lu = clamp01((t - 4.02) / 0.40);
-        const arc = 4 * 1.05 * lu * (1 - lu);
-        this.lastHeroPos.set(lerp(rimX, c1Start.x, lu), lerp(0.0, c1Start.y, lu) + arc, lerp(rimZ, c1Start.z, lu));
-        heroPoseKind = 'leap';
-        heroPoseU = 0.20 + 0.75 * lu;
-        heroAirborne = true;
-      } else if (t < 4.98) {
-        // 4.42..4.98s (0.56s)：踏在正在下坠的大石块 #1 上蓄力
-        this.lastHeroPos.set(c1.x, c1.y, c1.z);
-        heroPoseKind = 'leap';
-        heroPoseU = 0.05 + 0.14 * clamp01((t - 4.42) / 0.56);
-      } else if (t < 5.38) {
-        // 4.98..5.38s (0.40s)：第一跃（高弧度剪影腾空跃向正在下坠的大石块 #2）
-        const lu = (t - 4.98) / 0.40;
-        const arc = 4 * 2.65 * lu * (1 - lu);
-        this.lastHeroPos.set(lerp(c1Kick.x, c2Land.x, lu), lerp(c1Kick.y, c2Land.y, lu) + arc, lerp(c1Kick.z, c2Land.z, lu));
-        heroPoseKind = 'leap';
-        heroPoseU = 0.18 + 0.72 * lu;
-        heroAirborne = true;
-      } else if (t < 5.82) {
-        // 5.38..5.82s (0.44s)：稳踏正在下坠的大石块 #2 缓冲发力
-        this.lastHeroPos.set(c2.x, c2.y, c2.z);
-        heroPoseKind = 'leap';
-        heroPoseU = 0.04 + 0.14 * clamp01((t - 5.38) / 0.44);
-      } else if (t < 6.28) {
-        // 5.82..6.28s (0.46s)：第二跃（高跃过撕裂崖沿，落回正在上升的院子地砖上！）
-        const lu = (t - 5.82) / 0.46;
-        const arc = 4 * 3.10 * lu * (1 - lu);
-        this.lastHeroPos.set(lerp(c2Kick.x, landCourtX, lu), lerp(c2Kick.y, 0.0, lu) + arc, lerp(c2Kick.z, landCourtZ, lu));
-        heroPoseKind = 'leap';
-        heroPoseU = 0.18 + 0.76 * lu;
-        heroAirborne = true;
-      } else {
-        // 6.28..6.60s：落地缓冲滑步稳住身形
-        const su = smooth((t - 6.28) / 0.32);
-        this.lastHeroPos.set(lerp(landCourtX, s * 3.0, su), 0, lerp(landCourtZ, 0.9, su));
-        heroPoseKind = 'poise';
-        heroPoseU = su;
       }
 
       if (!this.firedJumpFlash1 && t >= 4.45) {
@@ -1852,26 +2081,29 @@ export class TempleT2Runner {
           dt,
         });
       }
-
-      // 穿云期间刘白从落点从容步入二阶段对峙站位，石雷落位，零硬切交还战斗
-      const su = smooth((t - T_BEAT3_END) / 1.55);
-      this.lastHeroPos.set(lerp(s * 3.0, hxEnd, su), 0, lerp(0.9, hzEnd, su));
-      this.lastBossPos.set(lerp(0.9, bxEnd, su), 0, lerp(-2.0, bzEnd, su));
-      heroPoseKind = 'poise';
-      heroPoseU = 0.5 + 0.5 * su;
-      bossPoseKind = 'summon';
-      bossPoseU = lerp(0.55, 1.0, su);
     }
 
     this.shiftBoltHalo.commit();
     this.shiftBoltCore.commit();
     this.shiftRainBatch.commit();
 
-    // 同步角色纯 FK 站姿/踉跄/连跳姿（零 IK、接缝误差 0 cm、刀在鞘里）
+    // 28k: 同步角色真实步幅/跳跃/世界锁脚（零滑步、零倒走、零单帧大转身、零手臂 IK 接缝误差、刀在鞘里）
     const ha = this.host.heroActor();
     const ba = this.host.bossActor();
-    const faceYaw = Math.atan2(this.lastBossPos.x - this.lastHeroPos.x, this.lastBossPos.z - this.lastHeroPos.z);
-    const bossYaw = Math.atan2(this.lastHeroPos.x - this.lastBossPos.x, this.lastHeroPos.z - this.lastBossPos.z);
+    const turnDt = this.frozenShiftT !== null ? 0.5 : Math.min(0.033, Math.max(0.001, dt));
+    if (t <= 0.001 && this.frozenShiftT === null) {
+      this.heroCurYaw = this.heroStartYaw;
+      this.bossCurYaw = this.bossStartYaw;
+    } else if (this.frozenShiftT !== null) {
+      this.heroCurYaw = heroTargetYaw;
+      this.bossCurYaw = bossTargetYaw;
+    } else {
+      // 严守单帧转身 <= 25°（限制单帧最大约 14°）
+      const maxH = Math.min(0.24, heroMaxTurnRate * turnDt);
+      const maxB = Math.min(0.24, bossMaxTurnRate * turnDt);
+      this.heroCurYaw = approachAngle(this.heroCurYaw, heroTargetYaw, maxH);
+      this.bossCurYaw = approachAngle(this.bossCurYaw, bossTargetYaw, maxB);
+    }
 
     const hp = this.host.heroPos();
     hp.copy(this.lastHeroPos);
@@ -1882,27 +2114,61 @@ export class TempleT2Runner {
       ha.root.visible = true;
       ha.home.copy(this.lastHeroPos);
       ha.root.position.copy(this.lastHeroPos);
-      const hallYaw = Math.atan2(0 - this.lastHeroPos.x, -14.2 - this.lastHeroPos.z);
-      ha.yaw = t < T_BEAT1_END ? hallYaw : faceYaw;
+      ha.yaw = this.heroCurYaw;
       ha.root.rotation.y = ha.yaw;
       this.resetArmBonePositions(ha);
-      if (heroPoseKind === 'leap') {
-        sampleCineTrack(ha, HERO_LEAP_POSE, clamp01(heroPoseU), this.heroWork);
-      } else if (heroPoseKind === 'stagger') {
-        sampleCineTrack(ha, HERO_STAGGER_TRACK, clamp01(heroPoseU), this.heroWork);
+
+      const exitWeight = t < 8.30 ? 1.0 : 1.0 - smooth((t - 8.30) / (T2_SHIFT_DUR - 8.30));
+      if (heroPoseKind === 'run') {
+        // 真实世界锁脚跑动：先让布料按风势更新，再用纯 FK 上身 + 世界锁脚双腿 IK 驱动步幅
+        this.heroFootLock.applyWorldStride(ha, turnDt, {
+          speed: heroRunSpeed,
+          forwardX: heroRunFwdX,
+          forwardZ: heroRunFwdZ,
+          sprintAmt: clamp01((heroRunSpeed - 2.0) / 3.2),
+          isBoss: false,
+        });
+        this.heroCtrl.cloth.update(ha, t, {
+          wind: V3(1.8, -2.4, 2.2),
+          updraft: 0.9,
+          airborne: false,
+          gustAmp: 1.8,
+        });
       } else {
-        sampleCineTrack(ha, HERO_POISE_TRACK, clamp01(heroPoseU), this.heroWork);
+        if (heroPoseKind === 'leap') {
+          sampleCineTrack(ha, HERO_LEAP_POSE, clamp01(heroPoseU), this.heroWork);
+        } else if (heroPoseKind === 'brace') {
+          sampleCineTrack(ha, HERO_BRACE_TRACK, clamp01(heroPoseU), this.heroWork);
+        } else {
+          sampleCineTrack(ha, HERO_POISE_TRACK, clamp01(heroPoseU), this.heroWork);
+        }
+        this.heroWork.yaw = ha.yaw;
+        applyBreathOverlay(this.heroWork, t, { amp: heroAirborne ? 0.25 : 0.65, sway: 0 });
+        if (!heroAirborne && this.heroFootLock.isAirborne()) {
+          // 落地首帧：在切换站姿前先捕获空中落脚的真实世界坐标，确保着陆瞬间 0 滑步！
+          this.heroFootLock.captureFromActor(ha);
+        }
+        const poseTag = heroPoseKind === 'leap' ? 'shift_leap' : heroPoseKind === 'brace' ? 'shift_brace' : 'shift_poise';
+        this.heroCtrl.apply(ha, poseTag, this.heroWork, t, {
+          blendDur: t < 0.20 ? 0.15 : 0.10,
+          exitWeight,
+          instant: this.frozenShiftT !== null,
+          clothEnv: { wind: V3(1.8, -3.2, 2.8), updraft: t >= T_BEAT2_END && t < T_CLIFF_ARRIVE ? 3.8 : 0.9, airborne: heroAirborne, gustAmp: 2.2 },
+        });
+        if (heroAirborne) {
+          this.heroFootLock.markAirborne(ha);
+        } else if (exitWeight > 0.001) {
+          // 非空中：双脚世界坐标锁死地面，退场阶段按 exitWeight 丝滑过渡至战斗待机，绝不脱锁跳变！
+          this.heroFootLock.applyPlantedStance(ha, turnDt, {
+            hipDrop: heroHipDrop,
+            swayPitch: heroSwayPitch,
+            swayRoll: heroSwayRoll,
+            pivotTriggerDist: t > 6.45 ? 0.20 : 0.34,
+            weight: exitWeight,
+            neutralFeet: t >= 7.20,
+          });
+        }
       }
-      this.heroWork.yaw = ha.yaw;
-      applyBreathOverlay(this.heroWork, t, { amp: heroAirborne ? 0.25 : 0.75, sway: heroAirborne ? 0.02 : 0.08 });
-      const exitWeight = t < T_CLIFF_ARRIVE ? 1.0 : 1.0 - smooth((t - T_CLIFF_ARRIVE) / (T2_SHIFT_DUR - T_CLIFF_ARRIVE));
-      const poseTag = heroPoseKind === 'leap' ? 'shift_leap' : heroPoseKind === 'stagger' ? 'shift_stagger' : 'shift_poise';
-      this.heroCtrl.apply(ha, poseTag, this.heroWork, t, {
-        blendDur: 0.08,
-        exitWeight,
-        instant: this.frozenShiftT !== null,
-        clothEnv: { wind: V3(1.8, -3.2, 2.8), updraft: t >= T_BEAT2_END && t < T_CLIFF_ARRIVE ? 3.8 : 0.9, airborne: heroAirborne, gustAmp: 2.2 },
-      });
       // 刀一直在鞘里
       this.ensureHeroScabbard(ha);
       const hb = ha.bones as Record<string, THREE.Object3D | undefined>;
@@ -1912,6 +2178,8 @@ export class TempleT2Runner {
 
     const bp = this.host.bossPos();
     if (bp) bp.copy(this.lastBossPos);
+    const bossFoe = this.host.bossFoe?.();
+    if (bossFoe) bossFoe.yaw = this.bossCurYaw;
     if (ba) {
       if (ba.act) { ba.act.cancel(); ba.act = null; }
       ba.body.scale.set(1, 1, 1);
@@ -1919,20 +2187,42 @@ export class TempleT2Runner {
       ba.root.visible = true;
       ba.home.copy(this.lastBossPos);
       ba.root.position.copy(this.lastBossPos);
-      ba.yaw = bossYaw;
-      ba.root.rotation.y = bossYaw;
+      ba.yaw = this.bossCurYaw;
+      ba.root.rotation.y = ba.yaw;
       this.resetArmBonePositions(ba);
-      if (bossPoseKind === 'stagger') {
-        sampleCineTrack(ba, SHILEI_STAGGER_TRACK, clamp01(bossPoseU), this.bossWork);
+
+      const exitWeight = t < 8.30 ? 1.0 : 1.0 - smooth((t - 8.30) / (T2_SHIFT_DUR - 8.30));
+      if (bossPoseKind === 'walk') {
+        this.bossFootLock.applyWorldStride(ba, turnDt, {
+          speed: bossWalkSpeed,
+          forwardX: bossWalkFwdX,
+          forwardZ: bossWalkFwdZ,
+          sprintAmt: clamp01((bossWalkSpeed - 1.6) / 2.2),
+          isBoss: true,
+        });
       } else {
-        sampleCineTrack(ba, SHILEI_SUMMON_TRACK, clamp01(bossPoseU), this.bossWork);
+        if (bossPoseKind === 'stagger') {
+          sampleCineTrack(ba, SHILEI_STAGGER_TRACK, clamp01(bossPoseU), this.bossWork);
+        } else {
+          sampleCineTrack(ba, SHILEI_SUMMON_TRACK, clamp01(bossPoseU), this.bossWork);
+        }
+        this.bossWork.yaw = ba.yaw;
+        applyBreathOverlay(this.bossWork, t + 0.3, { amp: 0.55, sway: 0 });
+        this.bossCtrl.apply(ba, bossPoseKind === 'stagger' ? 'shift_boss_stagger' : 'shift_summon', this.bossWork, t, {
+          blendDur: t < 0.20 ? 0.15 : 0.10,
+          exitWeight,
+          instant: this.frozenShiftT !== null,
+        });
+        if (exitWeight > 0.001) {
+          this.bossFootLock.applyPlantedStance(ba, turnDt, {
+            hipDrop: bossHipDrop,
+            swayRoll: bossSwayRoll,
+            pivotTriggerDist: t >= 7.20 ? 0.18 : 0.30,
+            weight: exitWeight,
+            neutralFeet: t >= 7.20,
+          });
+        }
       }
-      this.bossWork.yaw = bossYaw;
-      applyBreathOverlay(this.bossWork, t + 0.3, { amp: 0.65 });
-      const exitWeight = t < T_CLIFF_ARRIVE ? 1.0 : 1.0 - smooth((t - T_CLIFF_ARRIVE) / (T2_SHIFT_DUR - T_CLIFF_ARRIVE));
-      this.bossCtrl.apply(ba, bossPoseKind === 'stagger' ? 'shift_boss_stagger' : 'shift_summon', this.bossWork, t, {
-        blendDur: 0.08, exitWeight, instant: this.frozenShiftT !== null,
-      });
     }
 
     followShadow(this.lastHeroPos.x, this.lastHeroPos.z);
@@ -2137,20 +2427,40 @@ export class TempleT2Runner {
 
     this.lockPermanentPhase2Arena();
     this.host.refreshNav();
-    const [hx, hz] = P2_TEMPLE_CLIFF_LAYOUT.heroStand;
-    const [bx, bz] = P2_TEMPLE_CLIFF_LAYOUT.bossStand;
+    // 28k: 正常播完时二阶段站位严格等于第③段落地点，绝不瞬移或单帧转身！跳过时放到安全对峙位
+    const hx = skipped ? P2_TEMPLE_CLIFF_LAYOUT.heroStand[0] : this.heroLandPos.x;
+    const hz = skipped ? P2_TEMPLE_CLIFF_LAYOUT.heroStand[1] : this.heroLandPos.z;
+    const bx = skipped ? P2_TEMPLE_CLIFF_LAYOUT.bossStand[0] : this.bossFinalPos.x;
+    const bz = skipped ? P2_TEMPLE_CLIFF_LAYOUT.bossStand[1] : this.bossFinalPos.z;
+    const hYaw = skipped ? Math.atan2(bx - hx, bz - hz) : this.heroCurYaw;
+    const bYaw = skipped ? Math.atan2(hx - bx, hz - bz) : this.bossCurYaw;
+    this.lastHeroPos.set(hx, 0, hz);
+    this.lastBossPos.set(bx, 0, bz);
     this.host.placeHeroSafe(hx, hz);
     const ha = this.host.heroActor();
-    if (ha) ha.body.position.set(0, 0, 0);
+    if (ha) {
+      ha.body.position.set(0, 0, 0);
+      ha.body.rotation.set(0, 0, 0);
+      ha.yaw = hYaw;
+      ha.root.rotation.y = hYaw;
+      resetWalk(ha);
+    }
     const bp = this.host.bossPos();
     if (bp) bp.set(bx, 0, bz);
+    const bossFoe = this.host.bossFoe?.();
+    if (bossFoe) {
+      bossFoe.yaw = bYaw;
+      bossFoe.vel.set(0, 0, 0);
+    }
     const ba = this.host.bossActor();
     if (ba) {
-      const yaw = Math.atan2(hx - bx, hz - bz);
+      ba.body.position.set(0, 0, 0);
+      ba.body.rotation.set(0, 0, 0);
       ba.home.set(bx, 0, bz);
       ba.root.position.set(bx, 0, bz);
-      ba.yaw = yaw;
-      ba.root.rotation.y = yaw;
+      ba.yaw = bYaw;
+      ba.root.rotation.y = bYaw;
+      ba.setRunning(false);
     }
 
     this.active = false;
@@ -2191,7 +2501,8 @@ export class TempleT2Runner {
     if (!this.active) return null;
     let normalForShot = normal;
     if (this.shiftT >= T_BEAT3_END) {
-      const [ex, ez] = P2_TEMPLE_CLIFF_LAYOUT.heroStand;
+      const ex = this.heroLandPos.x;
+      const ez = this.heroLandPos.z;
       const dy = normal.base.y - normal.look.y;
       const dz = normal.base.z - normal.look.z;
       const ly = normal.look.y;

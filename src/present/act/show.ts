@@ -7825,6 +7825,8 @@ export class ActShow {
             f.lunge = null;
             f.combo = 0;
             f.vel.set(0, 0, 0);
+            f.a.setRunning(false);
+            if (isBoss(f)) f.yaw = f.a.yaw;
             if (f.st === 'windup' || f.st === 'strike' || f.st === 'recover') setFoeState(f, 'move', 0);
             f.cd = Math.max(f.cd, 2.2);
             if (!isBoss(f)) f.a.root.visible = false;
@@ -7840,6 +7842,8 @@ export class ActShow {
             f.lunge = null;
             f.combo = 0;
             f.vel.set(0, 0, 0);
+            f.a.setRunning(false);
+            if (isBoss(f)) f.yaw = f.a.yaw;
             if (f.st === 'windup' || f.st === 'strike' || f.st === 'recover') setFoeState(f, 'move', 0);
             f.cd = Math.max(f.cd, isBoss(f) ? 3.2 : 3.6);
             if (!isBoss(f)) f.a.root.visible = true;
