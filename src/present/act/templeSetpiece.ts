@@ -1436,10 +1436,10 @@ const RUIN_POSES: {
   wingE: RuinPosePair;
   cloisters: readonly [RuinPosePair, RuinPosePair, RuinPosePair, RuinPosePair];
 } = {
-  roofL: { startPos: [-3.5, 4.2, -14.5], endPos: [-4.4, 0.72, -14.7], endRot: [0.05, -0.06,  0.10] },
-  roofR: { startPos: [ 3.5, 4.2, -14.5], endPos: [ 4.4, 0.72, -14.7], endRot: [0.05,  0.06, -0.10] },
-  wingW: { startPos: [-10.2, 0.70, -14.5], endPos: [-12.4, 0.55, -14.9], endRot: [0.04,  0.05,  0.10] },
-  wingE: { startPos: [ 10.2, 0.70, -14.5], endPos: [ 12.4, 0.55, -14.9], endRot: [0.04, -0.05, -0.10] },
+  roofL: { startPos: [-3.5, 4.2, -14.5], endPos: [-4.5, 0.72, -15.6], endRot: [0.04, -0.06,  0.10] },
+  roofR: { startPos: [ 3.5, 4.2, -14.5], endPos: [ 4.5, 0.72, -15.6], endRot: [0.04,  0.06, -0.10] },
+  wingW: { startPos: [-10.2, 0.70, -14.5], endPos: [-12.5, 0.55, -15.5], endRot: [0.04,  0.05,  0.10] },
+  wingE: { startPos: [ 10.2, 0.70, -14.5], endPos: [ 12.5, 0.55, -15.5], endRot: [0.04, -0.05, -0.10] },
   cloisters: [
     { startPos: [-14.3, 2.95, -7.9], endPos: [-15.2, 0.48, -8.4], endRot: [ 0.04,  0.06,  0.14] },
     { startPos: [-14.3, 2.95, -3.7], endPos: [-15.1, 0.48, -3.2], endRot: [-0.04,  0.06,  0.14] },
@@ -1709,9 +1709,9 @@ function buildMainRoofHalf(side: -1 | 1): THREE.Group {
     {
       obj: lowerEave,
       delay: 0.14,
-      endOff: [side * 0.25, 0.02, 0.42],
-      endRot: [0.06, side * -0.05, side * -0.08],
-      halfExt: [3.2, 0.75, 2.1],
+      endOff: [side * 0.30, 0.02, -0.35],
+      endRot: [-0.04, side * -0.05, side * -0.08],
+      halfExt: [3.2, 0.75, 2.0],
       centerOff: [0, 0.78, 0],
     },
     {

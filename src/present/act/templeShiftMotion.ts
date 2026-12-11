@@ -379,13 +379,41 @@ export class WorldFootLockController {
     this.mode = 'stance';
   }
 
-  /** 告知控制器当前在空中（下次落地时重新锁死着陆脚）。 */
+  /** 告知控制器当前在空中，并记录本帧空中双脚真实世界坐标（下次落地首帧直接锁死该坐标，避免被 gameplay idle 覆盖导致 1 帧滑步）。 */
   markAirborne(a: BattleActor) {
     this.mode = 'air';
     this.prevRootX = a.root.position.x;
     this.prevRootZ = a.root.position.z;
     this.feet.L.inSwing = false;
     this.feet.R.inSwing = false;
+    a.root.updateMatrixWorld(true);
+    const b = a.bones as BonesMap;
+    for (const side of ['L', 'R'] as const) {
+      const fb = b['foot' + side];
+      if (fb) {
+        fb.getWorldPosition(_wp);
+        this.feet[side].wx = _wp.x;
+        this.feet[side].wz = _wp.z;
+      }
+    }
+  }
+
+  /** 着地瞬间直接把上一帧空中记录的双脚世界坐标锁为锚点（不再重读可能被 gameplay idle 覆盖的骨骼）。 */
+  lockLandedFromAirborne(a: BattleActor) {
+    this.readMetrics(a);
+    this.prevRootX = a.root.position.x;
+    this.prevRootZ = a.root.position.z;
+    for (const side of ['L', 'R'] as const) {
+      const fa = this.feet[side];
+      fa.inSwing = false;
+      fa.fromX = fa.wx;
+      fa.fromZ = fa.wz;
+      fa.pivotSwingT = 0;
+      fa.pivotTargetX = fa.wx;
+      fa.pivotTargetZ = fa.wz;
+    }
+    this.initialized = true;
+    this.mode = 'stance';
   }
 
   isAirborne(): boolean {
@@ -498,7 +526,7 @@ export class WorldFootLockController {
       const dx = flx - (hipLX + (legRef?.x ?? 0));
       const dz = flz - (hipLZ + (legRef?.z ?? 0));
       const horiz = Math.hypot(dx, dz);
-      const maxR = this.legLen * 0.985;
+      const maxR = this.legLen * 0.965;
       if (horiz < maxR) {
         const vert = Math.sqrt(Math.max(0, maxR * maxR - horiz * horiz));
         maxReachHipY = Math.min(maxReachHipY, fly + vert - legYOff);

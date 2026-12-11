@@ -2107,9 +2107,9 @@ export class TempleT2Runner {
       this.heroCurYaw = heroTargetYaw;
       this.bossCurYaw = bossTargetYaw;
     } else {
-      // 严守单帧转身 <= 25°（限制单帧最大约 14°）
-      const maxH = Math.min(0.24, heroMaxTurnRate * turnDt);
-      const maxB = Math.min(0.24, bossMaxTurnRate * turnDt);
+    // 严守单帧转身 <= 25°（限制单帧最大约 10.3°）
+      const maxH = Math.min(0.18, heroMaxTurnRate * turnDt);
+      const maxB = Math.min(0.18, bossMaxTurnRate * turnDt);
       this.heroCurYaw = approachAngle(this.heroCurYaw, heroTargetYaw, maxH);
       this.bossCurYaw = approachAngle(this.bossCurYaw, bossTargetYaw, maxB);
     }
@@ -2117,9 +2117,9 @@ export class TempleT2Runner {
     const hp = this.host.heroPos();
     hp.copy(this.lastHeroPos);
     if (ha) {
-      // 若上一帧在空中而本帧刚落地，必须在移动 root 之前先记录上一帧双脚真实世界坐标，确保着陆瞬间 0 滑步！
+      // 若上一帧在空中而本帧刚落地，直接锁死上一帧空中记录的真实双脚世界坐标（绝不重读被 idle 覆盖的骨骼！）
       if (!heroAirborne && this.heroFootLock.isAirborne()) {
-        this.heroFootLock.captureFromActor(ha);
+        this.heroFootLock.lockLandedFromAirborne(ha);
       }
       if (ha.act) { ha.act.cancel(); ha.act = null; }
       ha.body.scale.set(1, 1, 1);
@@ -2165,6 +2165,9 @@ export class TempleT2Runner {
           instant: this.frozenShiftT !== null,
           clothEnv: { wind: V3(1.8, -3.2, 2.8), updraft: t >= T_BEAT2_END && t < T_CLIFF_ARRIVE ? 3.8 : 0.9, airborne: heroAirborne, gustAmp: 2.2 },
         });
+        // 强制保持限速后的朝向，杜绝 CineActorController 首帧 blendFrom.yaw 结束时突然弹跳！
+        ha.yaw = this.heroCurYaw;
+        ha.root.rotation.y = this.heroCurYaw;
         if (heroAirborne) {
           this.heroFootLock.markAirborne(ha);
         } else if (exitWeight > 0.001) {
@@ -2222,6 +2225,8 @@ export class TempleT2Runner {
           exitWeight,
           instant: this.frozenShiftT !== null,
         });
+        ba.yaw = this.bossCurYaw;
+        ba.root.rotation.y = this.bossCurYaw;
         if (exitWeight > 0.001) {
           this.bossFootLock.applyPlantedStance(ba, turnDt, {
             hipDrop: bossHipDrop,
