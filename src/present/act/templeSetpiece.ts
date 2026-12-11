@@ -4607,17 +4607,17 @@ export class TempleSetpiece {
     if (fireUp > 0.01 && s.cloudMode !== 'p2') {
       const flick1 = 0.88 + 0.12 * Math.sin(this.blazeT * 10.4);
       const flick2 = 0.88 + 0.12 * Math.cos(this.blazeT * 8.6 + 1.4);
-      this.pillarFireUpLightHi.position.set(pSide * 15.2, -11.5, -1.5);
-      this.pillarFireUpLightHi.intensity = 10.5 * fireUp * flick1;
-      this.pillarFireUpLightLo.position.set(pSide * 14.5, -30.0, -5.0);
-      this.pillarFireUpLightLo.intensity = 17.5 * fireUp * flick2;
+      this.pillarFireUpLightHi.position.set(pSide * 15.8, -7.5, 1.2);
+      this.pillarFireUpLightHi.intensity = 21.0 * fireUp * flick1;
+      this.pillarFireUpLightLo.position.set(pSide * 15.0, -24.0, -3.5);
+      this.pillarFireUpLightLo.intensity = 32.0 * fireUp * flick2;
     } else {
       this.pillarFireUpLightHi.intensity = 0;
       this.pillarFireUpLightLo.intensity = 0;
     }
     if (boltSide > 0.02) {
-      this.pillarBoltSideLight.position.set(pSide * 19.5, 8.5, -6.0);
-      this.pillarBoltSideLight.intensity = 20.0 * boltSide;
+      this.pillarBoltSideLight.position.set(pSide * 20.0, 9.0, -5.0);
+      this.pillarBoltSideLight.intensity = 38.0 * boltSide;
     } else {
       this.pillarBoltSideLight.intensity = 0;
     }
@@ -7122,16 +7122,33 @@ export class TempleSetpiece {
   private visCamPos = new THREE.Vector3();
   private visDir = new THREE.Vector3();
   private visHits: THREE.Intersection[] = [];
+  private visTmpBox = new THREE.Box3();
+  private visTmpHit = new THREE.Vector3();
 
-  /** 28l: 收集当前场景内所有可遮挡视线的实体网格（排除雨、雷、云、雾、发光片与透明特效）。 */
+  /** 28l: 收集当前场景内所有可遮挡视线的实体网格（排除雨、雷、云、雾、发光片、粒子与透明特效）。 */
   private collectOcclusionMeshes(): THREE.Mesh[] {
     const out: THREE.Mesh[] = [];
+    const skipObjs = new Set<THREE.Object3D>([
+      this.midDynamicGroup,
+      this.skyCards.group,
+      this.clouds.group,
+      this.fireSea.group,
+      this.burnWood.mesh,
+      this.woodFireBatch.mesh,
+      this.pitSmoke.mesh,
+      this.hallSmoke.mesh,
+      this.fieldSmoke.mesh,
+      this.pitSparks.mesh,
+      this.fieldSparks.mesh,
+      this.lightning.group,
+      this.rushFx.mesh,
+    ]);
     const skipNameRe = /rain|bolt|lightning|cloud|smoke|spark|sky|glow|halo|ring|shadow|tele|particle|mist|veil|backdrop|fire|ember|scabbard|aim|arc/i;
     const visit = (o: THREE.Object3D) => {
-      if (!o.visible) return;
+      if (!o.visible || skipObjs.has(o)) return;
       if (o.name && skipNameRe.test(o.name)) return;
-      const m = o as THREE.Mesh;
-      if (m.isMesh && m.geometry) {
+      const m = o as THREE.Mesh & { isInstancedMesh?: boolean };
+      if (m.isMesh && !m.isInstancedMesh && m.geometry) {
         const mat = Array.isArray(m.material) ? m.material[0] : m.material;
         const isTransparentFx = !!mat && (
           mat.depthWrite === false ||
@@ -7139,6 +7156,7 @@ export class TempleSetpiece {
           (mat.transparent && typeof (mat as THREE.MeshBasicMaterial).opacity === 'number' && (mat as THREE.MeshBasicMaterial).opacity < 0.72)
         );
         if (!isTransparentFx) {
+          if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
           out.push(m);
         }
       }
@@ -7233,9 +7251,16 @@ export class TempleSetpiece {
       this.visRay.far = Math.max(0.06, dist - 0.14);
 
       let blocked = false;
+      const maxFarSq = this.visRay.far * this.visRay.far;
       for (let j = 0; j < occluders.length; j++) {
         const mesh = occluders[j];
         if (isSelfMesh(mesh)) continue;
+        const bb = mesh.geometry.boundingBox;
+        if (bb) {
+          this.visTmpBox.copy(bb).applyMatrix4(mesh.matrixWorld);
+          if (!this.visRay.ray.intersectBox(this.visTmpBox, this.visTmpHit)) continue;
+          if (this.visTmpHit.distanceToSquared(this.visCamPos) > maxFarSq) continue;
+        }
         this.visHits.length = 0;
         this.visRay.intersectObject(mesh, false, this.visHits);
         if (this.visHits.length > 0) {
@@ -7457,6 +7482,7 @@ export class TempleSetpiece {
       pos: [+o.position.x.toFixed(2), +o.position.y.toFixed(2), +o.position.z.toFixed(2)],
       rot: [+o.rotation.x.toFixed(2), +o.rotation.y.toFixed(2), +o.rotation.z.toFixed(2)],
     } : null;
+    const smokeDiag = this.diagnoseSmokeInPlayArea();
     const base = {
       introActive: this.introActive,
       introT: +this.introT.toFixed(2),
@@ -7485,8 +7511,8 @@ export class TempleSetpiece {
         woodFireClusters: this.woodFireBatch.mesh.visible && this.nearDynamicGroup.visible ? WOOD_FIRE_CLUSTERS.length : 0,
         pitCraterVisible: this.pillarCrater.visible && this.nearDynamicGroup.visible,
         pitSmokeVisible: this.pitSmoke.mesh.visible && this.nearDynamicGroup.visible,
-        smokeInPlayAreaGameplayCam: this.countSmokeTilesInPlayArea(),
-        smokeInPlayAreaDetail: this.diagnoseSmokeInPlayArea(),
+        smokeInPlayAreaGameplayCam: smokeDiag.total,
+        smokeInPlayAreaDetail: smokeDiag,
         fireSeaGroundGlow: this.fireSea.getGroundGlow(),
         glowingGroundTiles: (this.fireSea.getGroundGlow() > 0.01 || this.vistaHasGlowVisible() || this.fractureRim.visible || this.p2WarmRim.visible) ? 1 : 0,
         fractureRimVisible: this.fractureRim.visible,

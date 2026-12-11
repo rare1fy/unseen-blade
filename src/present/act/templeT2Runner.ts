@@ -625,6 +625,7 @@ export class TempleT2Runner {
   private bossStartYaw = 0;
   private heroCurYaw = 0;
   private bossCurYaw = 0;
+  private prevPreShiftHeroPos: THREE.Vector3 | null = null;
   private prevPreShiftHeroY = 0;
   private prevPreShiftHeroYaw: number | null = null;
   private prevPreShiftBossYaw: number | null = null;
@@ -1034,39 +1035,39 @@ export class TempleT2Runner {
       return blocked;
     };
 
-    const fovRad = (56 * Math.PI) / 180;
+    const fovRad = (58 * Math.PI) / 180;
     const tanHalfV = Math.tan(fovRad * 0.5);
     const tanHalfH = tanHalfV * (16 / 9);
 
     let bestScore = -1e9;
-    let bestCam: [number, number, number] = [s * 19.8, 2.7, 7.6];
+    let bestCam: [number, number, number] = [s * 21.8, 7.6, 5.2];
 
-    // 28l: 在院子同侧外沿（紧贴西/东崖外、与院子同高或略高）网格搜索最优侧俯机位：
-    // 避开南侧石桥墩挡住下方火海，同时避开汉阙/钟亭/石灯，确保刘白与石雷双剪影清晰且下方燃烧破庙大片敞开！
-    for (const ax of [18.2, 19.6, 21.0, 22.2]) {
-      for (const cz of [4.8, 6.2, 7.6, 9.2, 10.6]) {
+    // 28l: 在院子同侧外沿的高侧俯机位网格搜索：
+    // 高于汉阙/钟亭顶（y≈7.4..10.6m）且位于院侧外沿（ax=20.5..23.5, cz=2.8..7.6），
+    // 确保：(1) 刘白与石雷全程无遮挡稳居画面上半部；(2) 避开南侧拐角厚岩檐，视线直落竖直岩柱与下方燃烧破庙主殿火海！
+    for (const ax of [20.5, 21.8, 23.2]) {
+      for (const cz of [2.8, 4.4, 6.0, 7.6]) {
         const cx = s * ax;
-        const cy = 2.75;
+        const cy = 7.6;
         const hBlock = countBlocked(cx, cy, cz, hlx, hlz);
         const bBlock = countBlocked(cx, cy, cz, bfx, bfz);
         const dH = Math.hypot(hlx - cx, hlz - cz);
         const dB = Math.hypot(bfx - cx, bfz - cz);
-        if (dH < 9.5 || dB < 10.5 || dH > 23.0 || dB > 27.5) continue;
+        if (dH < 10.5 || dB < 12.5 || dH > 23.5 || dB > 29.0) continue;
 
         const azH = Math.atan2(hlx - cx, hlz - cz);
         const azB = Math.atan2(bfx - cx, bfz - cz);
-        const azSep = Math.abs(wrapAngle(azB - azH)); // 弧度
+        const azSep = Math.abs(wrapAngle(azB - azH));
 
-        // 偏好：0 遮挡 > 两人视角分离 (8°..32°) > 远离南桥墩 (cz <= 9.2) > 外伸越过崖沿 (ax >= 19) 让下方岩柱与燃烧破庙充分展开
         let score = 0;
-        score -= (hBlock * 150 + bBlock * 150);
-        if (azSep < 0.13) score -= (0.13 - azSep) * 320;
-        else if (azSep <= 0.58) score += 32 - Math.abs(azSep - 0.28) * 36;
-        else score -= (azSep - 0.58) * 90;
-        score -= Math.abs(dH - 13.6) * 2.2;
-        score -= Math.abs(dB - 19.2) * 1.4;
-        score += (ax - 17.5) * 4.5;
-        score -= Math.abs(cz - 7.4) * 3.8;
+        score -= (hBlock * 180 + bBlock * 180);
+        if (azSep < 0.12) score -= (0.12 - azSep) * 320;
+        else if (azSep <= 0.62) score += 34 - Math.abs(azSep - 0.30) * 32;
+        else score -= (azSep - 0.62) * 90;
+        score -= Math.abs(dH - 15.0) * 2.0;
+        score -= Math.abs(dB - 22.0) * 1.2;
+        score += (ax - 19.5) * 4.0;
+        score -= Math.abs(cz - 5.2) * 3.5;
 
         if (score > bestScore) {
           bestScore = score;
@@ -1075,9 +1076,9 @@ export class TempleT2Runner {
       }
     }
 
-    // 给定机位，解析计算瞄点：
-    //   - 刘白和石雷稳稳落在画面上半部（头顶 ndcY ≈ +0.72，脚底 ndcY ≈ +0.28..+0.44），剪影清晰衬着暗夜天幕；
-    //   - 画面下半部 55%+ 留给陡直岩柱侧面一路落入深处，以及下方持续缩小的燃烧破庙火海！
+    // 给定高侧俯机位，解析计算瞄点：
+    //   - 令刘白与石雷头顶落在 ndcY ≈ +0.66..+0.72（上半区清晰可辨、顶边留足暗夜雨空呼吸感，0 遮挡）；
+    //   - 相机向下大俯角（-32° .. -44°），让画面下 60% 敞开给陡直岩柱与下方燃烧破庙 2 秒内从 ~40% 缩至 <10%！
     const computeLook = (cam: [number, number, number], pitchExtra: number, abyssBias: number): [number, number, number] => {
       const [cx, cy, cz] = cam;
       const dH = Math.hypot(hlx - cx, hlz - cz);
@@ -1086,19 +1087,18 @@ export class TempleT2Runner {
       const azB = Math.atan2(bfx - cx, bfz - cz);
       const azMid = wrapAngle(azH + wrapAngle(azB - azH) * 0.5);
       const azSpread = Math.abs(wrapAngle(azB - azH)) * 0.5;
-      // 镜头水平朝向：往北侧开阔深渊偏转（s < 0 偏左看西北火海；s > 0 偏右看东北火海），同时确保两人都稳在 |ndcX| <= 0.72 内
-      const maxOffsetFromCenter = Math.max(0.06, Math.atan(0.70 * tanHalfH) - azSpread);
+      // 水平朝向往北侧燃烧大殿与开阔深渊偏转，同时保证两人都稳在 |ndcX| <= 0.62 内（不贴画面边）
+      const maxOffsetFromCenter = Math.max(0.06, Math.atan(0.60 * tanHalfH) - azSpread);
       const shiftAz = -s * Math.min(maxOffsetFromCenter, abyssBias);
       const azLook = wrapAngle(azMid + shiftAz);
 
-      // 垂直俯角：令头顶仰角落在 ndcY ≈ +0.62..+0.68（留出暗夜天际呼吸空间、绝不顶边），
-      // 下半部 55%+ 留给陡直岩柱与下方持续缩小的燃烧破庙！
-      const elHTop = Math.atan2(1.98 - cy, dH);
-      const elBTop = Math.atan2(2.18 - cy, dB);
+      const elHTop = Math.atan2(2.05 - cy, dH);
+      const elBTop = Math.atan2(2.22 - cy, dB);
       const maxHeadEl = Math.max(elHTop, elBTop);
-      const targetPitch = Math.max(-0.48, Math.min(-0.24, maxHeadEl - 0.315 + pitchExtra));
+      // 头顶位于 +0.68 * tanHalfV (~20.5° above camera axis) -> pitch = maxHeadEl - 0.358 + pitchExtra
+      const targetPitch = Math.max(-0.76, Math.min(-0.34, maxHeadEl - 0.36 + pitchExtra));
 
-      const distLook = 22.0;
+      const distLook = 26.0;
       const cosP = Math.cos(targetPitch);
       return [
         cx + Math.sin(azLook) * cosP * distLook,
@@ -1108,20 +1108,20 @@ export class TempleT2Runner {
     };
 
     const [bx, by, bz] = bestCam;
-    const k1Base: [number, number, number] = [bx, by - 0.15, bz + 0.4];
-    const k2Base: [number, number, number] = [bx + s * 1.4, by + 0.55, bz - 1.2];
-    const k3Base: [number, number, number] = [bx - s * 0.4, by + 1.55, bz - 0.4];
-    const b3EndBase: [number, number, number] = [lerp(s * 14.8, bx, 0.62), 1.65, lerp(11.4, bz + 0.5, 0.62)];
+    const b3EndBase: [number, number, number] = [lerp(s * 15.8, bx, 0.72), 4.1, lerp(11.4, bz + 1.8, 0.72)];
+    const k1Base: [number, number, number] = [bx, by - 0.5, bz + 0.6];
+    const k2Base: [number, number, number] = [bx + s * 1.2, by + 2.0, bz - 0.4];
+    const k3Base: [number, number, number] = [bx - s * 3.0, by + 3.8, bz + 4.0];
 
     return {
       b3EndBase,
-      b3EndLook: computeLook(b3EndBase, 0.10, 0.22),
+      b3EndLook: computeLook(b3EndBase, 0.04, 0.22),
       k1Base,
-      k1Look: computeLook(k1Base, -0.02, 0.38),
+      k1Look: computeLook(k1Base, -0.02, 0.30),
       k2Base,
-      k2Look: computeLook(k2Base, -0.04, 0.40),
+      k2Look: computeLook(k2Base, -0.05, 0.34),
       k3Base,
-      k3Look: computeLook(k3Base, 0.01, 0.30),
+      k3Look: computeLook(k3Base, 0.02, 0.20),
     };
   }
 
@@ -1219,7 +1219,7 @@ export class TempleT2Runner {
       },
       {
         t: 6.25,
-        base: [lerp(s * 15.6, b4.b3EndBase[0], 0.55), 1.25, lerp(12.2, b4.b3EndBase[2], 0.55)],
+        base: [lerp(s * 15.6, b4.b3EndBase[0], 0.55), 2.15, lerp(12.2, b4.b3EndBase[2], 0.55)],
         look: [lerp(hlx, bfx, 0.42), -1.85, lerp(hlz, bfz, 0.40)],
         fov: 56,
         lens: { aperture: 0, halation: 0.14, anamorphic: 0.05, grain: 0.05, vignette: 0.08, letterbox: 0.05 },
@@ -1228,36 +1228,36 @@ export class TempleT2Runner {
         t: T_BEAT3_END,
         base: b4.b3EndBase,
         look: b4.b3EndLook,
-        fov: 56,
+        fov: 57,
         lens: { aperture: 0, halation: 0.14, anamorphic: 0.05, grain: 0.05, vignette: 0.08, letterbox: 0.05 },
       },
-      // ④ 穿云 (6.6 – 9.0s): 28l 双主角 + 越升越高院外侧俯机位——
-      // 上半部刘白与石雷在院边对峙、双剪影无遮挡清晰可读；下半部岩柱侧面一路落进深处、下方燃烧破庙火光 2 秒内从 ~40% 缩至 <10%，
-      // 真实体积云从镜头与地面之间擦过并在脚下合上，最后升过院沿落成二阶段俯视战斗机位！
+      // ④ 穿云 (6.6 – 9.0s): 28l 双主角 + 越升越高高侧俯机位——
+      // 上半部刘白与石雷在院内对峙、双剪影全程无遮挡清晰可读；下半部岩柱直落深渊、下方燃烧破庙 2 秒内清晰缩小，
+      // 真实体积云从镜头与地面之间擦过并在脚下合上，最后平滑落成二阶段俯视战斗机位！
       {
         t: 7.05,
         base: b4.k1Base,
         look: b4.k1Look,
-        fov: 56,
+        fov: 58,
         lens: { aperture: 0, halation: 0.14, anamorphic: 0.05, grain: 0.04, vignette: 0.08, letterbox: 0.05 },
       },
       {
         t: 7.65,
         base: b4.k2Base,
         look: b4.k2Look,
-        fov: 56,
+        fov: 58,
         lens: { aperture: 0, halation: 0.13, anamorphic: 0.04, grain: 0.04, vignette: 0.07, letterbox: 0.04 },
       },
       {
         t: 8.22,
         base: b4.k3Base,
         look: b4.k3Look,
-        fov: 54,
+        fov: 55,
         lens: { aperture: 0, halation: 0.10, anamorphic: 0.03, grain: 0.03, vignette: 0.05, letterbox: 0.03 },
       },
       {
-        t: 8.58,
-        base: [hlx + s * 1.6, 9.6, hlz + 11.2],
+        t: 8.60,
+        base: [hlx + s * 4.2, 11.4, hlz + 11.6],
         look: [lerp(hlx, bfx, 0.25), 0.3, lerp(hlz, bfz, 0.25) - 0.8],
         fov: 46,
         lens: { aperture: 0, halation: 0.05, anamorphic: 0.01, grain: 0.02, vignette: 0.03, letterbox: 0.01 },
@@ -1278,6 +1278,8 @@ export class TempleT2Runner {
     const ha = this.host.heroActor();
     const ba = this.host.bossActor();
     if (ha) {
+      if (!this.prevPreShiftHeroPos) this.prevPreShiftHeroPos = new THREE.Vector3();
+      this.prevPreShiftHeroPos.copy(ha.root.position);
       this.prevPreShiftHeroY = Math.max(0, ha.root.position.y);
       this.prevPreShiftHeroYaw = wrapAngle(ha.root.rotation.y);
     }
@@ -1323,8 +1325,20 @@ export class TempleT2Runner {
     const ha0 = this.host.heroActor();
     const ba0 = this.host.bossActor();
     this.heroStartPos.set(hp0.x, 0, hp0.z);
+    if (this.prevPreShiftHeroPos) {
+      const dx0 = hp0.x - this.prevPreShiftHeroPos.x;
+      const dz0 = hp0.z - this.prevPreShiftHeroPos.z;
+      const d0 = Math.hypot(dx0, dz0);
+      if (d0 > 0.14) {
+        this.heroStartPos.set(
+          this.prevPreShiftHeroPos.x + (dx0 / d0) * 0.12,
+          0,
+          this.prevPreShiftHeroPos.z + (dz0 / d0) * 0.12,
+        );
+      }
+    }
     const curHeroY = Math.max(0, hp0.y, ha0 ? ha0.root.position.y : 0);
-    this.heroStartY = Math.abs(curHeroY - this.prevPreShiftHeroY) > 0.16 ? this.prevPreShiftHeroY : curHeroY;
+    this.heroStartY = Math.abs(curHeroY - this.prevPreShiftHeroY) > 0.14 ? this.prevPreShiftHeroY : curHeroY;
     if (bp0) {
       this.bossStartPos.set(bp0.x, 0, bp0.z);
     } else {
@@ -1729,10 +1743,10 @@ export class TempleT2Runner {
     const landZ = this.heroLandPos.z;
 
     if (t < this.heroRunStartT) {
-      // 原地稳住身子：起始若浮空则自然重力落回地面；屈膝抬臂挡雷光，起跑前 0.28s 提前平滑转身对准跑向
-      const fallY = this.heroStartY > 0.01 ? Math.max(0, this.heroStartY - 0.5 * 22 * t * t) : 0;
+      // 原地稳住身子：起始若浮空则受控平缓落回地面（限速 <= 4.5m/s 保证单帧位移 <= 0.12m、零滑步）
+      const fallY = this.heroStartY > 0.01 ? Math.max(0, this.heroStartY - 4.2 * t) : 0;
       this.lastHeroPos.set(this.heroStartPos.x, fallY, this.heroStartPos.z);
-      heroAirborne = fallY > 0.05;
+      heroAirborne = false;
       const preTurnStart = this.heroRunStartT - 0.30;
       if (this.heroRunPath.totalLen > 0.35 && t >= preTurnStart) {
         heroTargetYaw = runStartYaw;

@@ -1379,19 +1379,19 @@ function buildZone4ClifftopAltar(): THREE.Group {
       }
     }
   };
-  addFracturedEdge(-9.6, -11.2, 2.2, 1.4, 0.42, 22);
-  addFracturedEdge(-4.4, -13.8, 2.0, 1.1, 0.28, 20);
-  addFracturedEdge( 0.8, -14.0, 2.4, 1.2, 0.35, 22);
-  addFracturedEdge( 5.8, -13.4, 1.8, 1.1, 0.28, 20);
-  addFracturedEdge( 9.8, -11.0, 2.2, 1.4, 0.42, 22);
-  addFracturedEdge(-13.0, -5.0, 1.0, 1.9, 0.34, 22);
-  addFracturedEdge(-12.7,  0.4, 0.9, 1.5, 0.22, 20);
-  addFracturedEdge(-10.8,  4.4, 1.05, 0.85, 0.20, 18);
-  addFracturedEdge( 13.0, -4.6, 1.0, 1.9, 0.34, 22);
-  addFracturedEdge( 12.7,  0.6, 0.9, 1.5, 0.22, 20);
-  addFracturedEdge( 10.8,  4.4, 1.05, 0.85, 0.20, 18);
-  addFracturedEdge( -6.2,  4.6, 1.15, 0.78, 0.16, 16);
-  addFracturedEdge(  6.2,  4.6, 1.15, 0.78, 0.16, 16);
+  addFracturedEdge(-9.6, -11.0, 1.8, 1.1, 0.36, 15);
+  addFracturedEdge(-4.4, -13.6, 1.7, 0.9, 0.24, 14);
+  addFracturedEdge( 0.8, -13.8, 1.9, 1.0, 0.30, 15);
+  addFracturedEdge( 5.8, -13.2, 1.6, 0.9, 0.24, 14);
+  addFracturedEdge( 9.8, -10.8, 1.8, 1.1, 0.36, 15);
+  addFracturedEdge(-12.3, -4.6, 0.68, 1.4, 0.26, 14);
+  addFracturedEdge(-12.1,  0.6, 0.62, 1.1, 0.18, 13);
+  addFracturedEdge(-10.5,  4.4, 0.72, 0.68, 0.16, 12);
+  addFracturedEdge( 12.3, -4.4, 0.68, 1.4, 0.26, 14);
+  addFracturedEdge( 12.1,  0.8, 0.62, 1.1, 0.18, 13);
+  addFracturedEdge( 10.5,  4.4, 0.72, 0.68, 0.16, 12);
+  addFracturedEdge( -6.2,  4.6, 0.88, 0.66, 0.14, 12);
+  addFracturedEdge(  6.2,  4.6, 0.88, 0.66, 0.14, 12);
 
   const g = finishStageVox(w, 1.25, false);
   // 3) 整根粗岩柱直接焊在庭院石台下方，随石台一起升起、立于云海之上、再沿原路沉回地裂！
