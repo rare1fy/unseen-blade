@@ -9,10 +9,12 @@ import '../src/present/act/foes/xp_models';
 import '../src/present/act/foes/xp_poses';
 import '../src/present/act/foes/r45_models';
 import '../src/present/act/foes/r45_ai';
+import '../src/present/act/foes/north_models';
 import '../src/present/act/bossIntros/yanhuIntro';
 import '../src/present/act/bossIntros/fenghanIntro';
 import '../src/present/act/bossIntros/zhoumoIntro';
 import '../src/present/act/bossIntros/cuixuanIntro';
+import '../src/present/act/bossIntros/lifengIntro';
 import { BossIntroSystem } from '../src/present/act/bossIntroSystem';
 import type { EKind } from '../src/present/act/enemy';
 
@@ -180,5 +182,14 @@ describe('Task 4 #2-#9: Bespoke boss intros (in-scene Frame 0, zero sky-drop, ze
     sys.dispose();
     h.dispose();
     b.dispose();
+  });
+
+  it('#6 Li Feng (nr1_boss / nr1_boss_yard): seated on post bench with 3 chained peasants -> whips iron chain onto shoulder -> rises while peasants recoil to wall', () => {
+    verifyBossIntroChoreo({
+      bossKind: 'nr1_boss',
+      roomId: 'nr1_boss_yard',
+      heroStart: [0.0, 0, 4.5],
+      heroTooCloseStart: [0.0, 0, -4.0],
+    });
   });
 });

@@ -1,0 +1,632 @@
+// Task 4 #6 · 首领登场：厉锋 · 捉夫囚营（nr1_boss / nr1_boss_yard）
+// - 进屋前厉锋就大马金刀坐在驿站粗木条凳上，脚边蹲缩着一串用冷灰铁索串连的捉夫民夫；
+// - 第一波清完后，他猛地一把抖开脚边铁索，迸出清脆刺耳的铁链哗啦声与铁花，顺势甩上左肩；
+// - 他起身迈步压前，三名被链住的民夫惊惧缩步退回北墙根蹲紧；名牌亮起、进入对白/开打；
+// - 首次 4.20s / 重进 1.60s，纯前向 FK + 零倒走 + 零硬切平滑跟拍；二阶段望楼倒塌/滚木冲场时由 hiddenForShift 整体收起。
+import * as THREE from 'three';
+import { V3 } from '../../engine/world';
+import { PADD } from '../../engine/particles';
+import { VoxWorld } from '../../look/voxkit';
+import { BattleActor } from '../../bestiary/battle';
+import { resetPose } from '../../actors/rig';
+import { cue } from '../../../audio/cues';
+import { shake } from '../../engine/clock';
+import { fxSparks, fxSmoke } from '../../fx/fx';
+import type { Solid } from '../solids';
+import {
+  registerBossIntro,
+  buildVoxGroup,
+  disposeThreeGroup,
+  planHeroSafeStop,
+  stepHeroForwardTo,
+  initHeroForIntro,
+  clamp,
+  smooth,
+  lerp,
+  approachAngle,
+  rot,
+  mov,
+  type BossIntroCamPose,
+  type BossIntroChoreo,
+  type BossIntroMountCtx,
+  type BossIntroStartCtx,
+} from '../bossIntroSystem';
+
+// nr1_boss_yard (19×15, MAP_CELL=1.96): B=(0, -5.88), S=(0, +7.84), Tower=(-8.6,-3.6), LogPile=(6.4,-10.6)
+export const LIFENG_BENCH_POS: readonly [number, number, number] = [0.0, 0.0, -6.50];
+export const LIFENG_STAND_POS: readonly [number, number, number] = [0.0, 0.0, -4.45];
+
+interface CaptiveSlot {
+  mesh: THREE.Group;
+  startPos: [number, number];
+  wallPos: [number, number];
+  pos: THREE.Vector3;
+}
+
+/** 粗木驿站条凳 + 栓链铁桩 + 荒驿残灯柱（横平竖直体素） */
+function buildPostBenchStage(): {
+  group: THREE.Group;
+  peasants: CaptiveSlot[];
+  whipChainLinks: THREE.Mesh[];
+  peasantChainLinks: THREE.Mesh[];
+  shoulderChain: THREE.Group;
+} {
+  const group = new THREE.Group();
+  group.name = 'lifengPostBenchIntroStage';
+
+  // 1. 粗木条凳（长 2.45m × 深 0.65m × 高 0.50m）+ 东侧铁桩 + 西北侧驿站黄昏灯柱
+  const w = new VoxWorld(0.08, true);
+  const bx = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, col: number, glow = 0) => {
+    w.box(Math.min(x0, x1), Math.min(y0, y1), Math.min(z0, z1), Math.max(x0, x1), Math.max(y0, y1), Math.max(z0, z1), col, glow);
+  };
+  const WD0 = 0x3b2c1e; // 暗旧老木
+  const WD1 = 0x6c4f32; // 风化松木凳面
+  const WD2 = 0x947048; // 凳面浅木高光
+  const IRON = 0x5d6772;
+  const IRON_L = 0x8d9aa8;
+  const LAMP = 0xffb24c;
+
+  // 条凳厚木板面 (y = 5..6 => 0.48..0.56m)
+  bx(-15, 5, -4, 15, 6, 4, WD1);
+  bx(-14, 6, -3, 14, 6, 3, WD2);
+  // 粗凳腿与横撑
+  bx(-13, 0, -3, -10, 4, 3, WD0);
+  bx(10, 0, -3, 13, 4, 3, WD0);
+  bx(-11, 2, -1, 11, 3, 1, WD0);
+  // 东侧栓民夫铁桩与铁环
+  bx(17, 0, -1, 19, 10, 1, WD0);
+  bx(16, 8, -2, 20, 9, 2, IRON);
+  bx(17, 9, 2, 19, 10, 3, IRON_L);
+  // 西北侧荒驿旧木灯杆（不挡视线，一眼定调「荒驿门口」）
+  bx(-28, 0, -12, -26, 31, -10, WD0);
+  bx(-26, 28, -11, -19, 29, -10, WD1);
+  bx(-21, 22, -12, -18, 26, -9, LAMP, 1);
+  bx(-21, 27, -12, -18, 27, -9, WD0);
+  bx(-21, 21, -12, -18, 21, -9, WD0);
+
+  const benchMesh = buildVoxGroup(w, true);
+  benchMesh.position.set(LIFENG_BENCH_POS[0], 0, LIFENG_BENCH_POS[2]);
+  group.add(benchMesh);
+
+  // 2. 三名被铁索串连的蹲伏民夫（粗麻衣 + 斗笠/头巾 + 冷灰手铐脚镣）
+  const buildPeasant = (variant: number): THREE.Group => {
+    const wp = new VoxWorld(0.065, true);
+    const cloth = variant === 1 ? 0x4e463e : variant === 2 ? 0x3b3530 : 0x5c5042;
+    const clothD = 0x2c2724;
+    const skin = 0x9c7c5e;
+    const hat = 0xa88f62;
+    // 蹲屈双腿与草鞋
+    wp.box(-3, 0, -2, -1, 5, 2, clothD);
+    wp.box(1, 0, -2, 3, 5, 2, clothD);
+    // 佝偻躯干（粗麻衣）
+    wp.box(-4, 5, -2, 4, 13, 3, cloth);
+    wp.box(-4, 5, -2, 4, 6, 3, clothD);
+    // 抱膝垂头双臂与冷灰铁手铐！
+    wp.box(-5, 6, 1, -3, 12, 4, cloth);
+    wp.box(3, 6, 1, 5, 12, 4, cloth);
+    wp.box(-3, 7, 4, 3, 8, 5, IRON_L); // 醒目冷灰手铐
+    // 低垂头部 + 破旧斗笠/布巾
+    wp.box(-2, 14, -1, 2, 18, 3, skin);
+    if (variant !== 1) {
+      wp.box(-5, 18, -4, 5, 19, 4, hat);
+      wp.box(-3, 20, -2, 3, 20, 2, hat);
+    } else {
+      wp.box(-3, 18, -2, 3, 19, 3, 0x766c5c);
+    }
+    const g = buildVoxGroup(wp, true);
+    g.name = `lifengCaptive_${variant}`;
+    return g;
+  };
+
+  // 三名铁索民夫蹲在厉锋左前脚边（让出东侧平拍视线，确保条凳上的厉锋与一串民夫 100% 同框无遮挡！）
+  const pSpecs: Array<{ start: [number, number]; wall: [number, number] }> = [
+    { start: [-2.55, -5.35], wall: [-2.85, -10.35] },
+    { start: [-1.55, -5.05], wall: [-1.35, -10.60] },
+    { start: [-0.55, -5.25], wall: [0.35, -10.35] },
+  ];
+  const peasants: CaptiveSlot[] = pSpecs.map((sp, i) => {
+    const mesh = buildPeasant(i);
+    const pos = V3(sp.start[0], 0, sp.start[1]);
+    mesh.position.copy(pos);
+    mesh.rotation.y = 0.15 * (i - 1);
+    group.add(mesh);
+    return { mesh, startPos: sp.start, wallPos: sp.wall, pos };
+  });
+
+  // 3. 动态粗铁链（厉锋手中甩起的 14 节重铁链 + 民夫之间串连的 12 节冷灰铁链）
+  const linkGeo = new THREE.BoxGeometry(0.11, 0.11, 0.20);
+  const linkMatA = new THREE.MeshStandardMaterial({ color: 0x5c6672, roughness: 0.45, metalness: 0.72 });
+  const linkMatB = new THREE.MeshStandardMaterial({ color: 0x8e9ba8, roughness: 0.35, metalness: 0.80 });
+  const whipChainLinks: THREE.Mesh[] = [];
+  for (let i = 0; i < 14; i++) {
+    const m = new THREE.Mesh(linkGeo, i % 2 === 0 ? linkMatA : linkMatB);
+    m.castShadow = true;
+    group.add(m);
+    whipChainLinks.push(m);
+  }
+  const peasantChainLinks: THREE.Mesh[] = [];
+  for (let i = 0; i < 12; i++) {
+    const m = new THREE.Mesh(linkGeo, i % 2 === 0 ? linkMatB : linkMatA);
+    m.castShadow = true;
+    group.add(m);
+    peasantChainLinks.push(m);
+  }
+
+  // 4. 甩上左肩后的垂挂重铁索环（贴合厉锋左肩随身移动）
+  const ws = new VoxWorld(0.055, true);
+  ws.box(-2, 0, -3, 2, 1, 4, IRON);
+  ws.box(-1, 1, -3, 1, 2, 4, IRON_L);
+  ws.box(-2, -6, 3, 0, 0, 4, IRON_L);
+  ws.box(0, -7, -4, 2, 0, -3, IRON);
+  const shoulderChain = buildVoxGroup(ws, true);
+  shoulderChain.visible = false;
+  group.add(shoulderChain);
+
+  return { group, peasants, whipChainLinks, peasantChainLinks, shoulderChain };
+}
+
+// ------------------------------------------------------------------ 纯 FK 姿态：条凳箕踞 → 猛抖铁索甩上肩 → 起身大步压前 → 铁链立势
+function poseLiFengBenchLounge(a: BattleActor, t: number) {
+  const b = a.bones;
+  resetPose(b);
+  a.body.rotation.set(0, 0, 0);
+  const br = Math.sin(t * 2.1) * 0.02;
+  // 大马金刀坐于条凳上（双腿大开、身微前倾、左手抓着脚边铁索、右手按戟）
+  mov(b.hips, 0, -0.40 + br, 0);
+  rot(b.spine, 0.16, -0.06, 0);
+  rot(b.chest, 0.08, 0.06, 0);
+  rot(b.head, 0.06, Math.sin(t * 0.9) * 0.10, 0);
+  rot(b.legL, -1.28, 0.34, 0.24); rot(b.shinL, 1.38); rot(b.footL, -0.08);
+  rot(b.legR, -1.24, -0.34, -0.24); rot(b.shinR, 1.34); rot(b.footR, -0.08);
+  // 左手下垂攥着民夫铁索，右手斜搭膝头握铁戟
+  rot(b.armL, -0.45, 0.12, 0.22); rot(b.foreL, -0.38, 0, 0);
+  rot(b.armR, -0.52, -0.22, -0.26); rot(b.foreR, -0.78, 0, 0);
+}
+
+function poseLiFengWhipChain(a: BattleActor, u: number) {
+  const b = a.bones;
+  resetPose(b);
+  a.body.rotation.set(0, 0, 0);
+  const k = clamp(u, 0, 1);
+  // 0..0.42 猛然向右下扯链蓄力 -> 0.42..0.78 暴烈甩链过肩 -> 0.78..1.00 铁链落上左肩半起身
+  const riseK = k < 0.55 ? 0 : smooth((k - 0.55) / 0.45);
+  const swing = k < 0.40 ? smooth(k / 0.40) : 1 - smooth((k - 0.40) / 0.45);
+  const overShoulder = k < 0.42 ? 0 : smooth((k - 0.42) / 0.38);
+
+  mov(b.hips, 0, lerp(-0.40, -0.14, riseK), 0);
+  rot(b.spine, lerp(0.24, -0.08, overShoulder), lerp(0.22, -0.28, overShoulder), 0);
+  rot(b.chest, 0.08 * swing, lerp(0.16, -0.22, overShoulder), 0);
+  rot(b.head, -0.06, lerp(-0.14, 0.12, overShoulder), 0);
+
+  rot(b.legL, lerp(-1.28, -0.42, riseK), 0.24, 0.18); rot(b.shinL, lerp(1.38, 0.68, riseK));
+  rot(b.legR, lerp(-1.24, -0.36, riseK), -0.24, -0.18); rot(b.shinR, lerp(1.34, 0.58, riseK));
+
+  // 左臂猛甩铁链：由低猛挥向高空再搭落左肩！
+  rot(b.armL, lerp(-0.35, -2.55, overShoulder) + 0.45 * swing, lerp(0.10, 0.42, overShoulder), lerp(0.22, 0.55, overShoulder));
+  rot(b.foreL, lerp(-0.25, -1.25, overShoulder), 0, 0);
+  // 右手提铁戟借势撑起
+  rot(b.armR, lerp(-0.52, -0.28, riseK), -0.20, -0.32);
+  rot(b.foreR, -0.82, 0, 0);
+}
+
+function poseLiFengStepForward(a: BattleActor, phase: number, walkWeight: number, tauntU: number) {
+  const b = a.bones;
+  resetPose(b);
+  a.body.rotation.set(0, 0, 0);
+  const w = clamp(walkWeight, 0, 1);
+  const s = Math.sin(phase) * w;
+  const tU = smooth(clamp(tauntU, 0, 1));
+  mov(b.hips, 0, Math.abs(Math.cos(phase)) * 0.045 * w - 0.08 * tU, 0);
+  rot(b.spine, 0.08 + 0.06 * tU, -s * 0.12 - 0.14 * tU, 0);
+  rot(b.chest, 0.04, s * 0.08 + 0.12 * tU, 0);
+  rot(b.head, -0.06 * tU, 0, 0);
+  rot(b.legL, s * 0.54 - 0.16 * tU, 0.10, 0.08); rot(b.shinL, Math.max(0, -s) * 0.62 + 0.24 * tU);
+  rot(b.legR, -s * 0.54 + 0.12 * tU, -0.10, -0.08); rot(b.shinR, Math.max(0, s) * 0.62 + 0.18 * tU);
+  // 左手稳攥甩在左肩上的重铁索，右手横挺钩镰铁戟指向刘白
+  rot(b.armL, -1.55 + 0.15 * Math.sin(tU * Math.PI), 0.35, 0.32);
+  rot(b.foreL, -1.35, 0, 0);
+  rot(b.armR, lerp(0.18, -0.82, tU) + s * 0.25, -0.22, -0.34);
+  rot(b.foreR, lerp(-0.65, -0.45, tU), 0, 0);
+}
+
+class LiFengBossIntro implements BossIntroChoreo {
+  readonly bossKind = 'nr1_boss' as const;
+  readonly roomId = 'nr1_boss_yard';
+  readonly firstDur = 4.20;
+  readonly repeatDur = 1.60;
+
+  private stage: ReturnType<typeof buildPostBenchStage> | null = null;
+  private benchSolid: Solid | null = null;
+  private watcher: BattleActor | null = null;
+  private watcherT = 0;
+
+  private ctx: BossIntroStartCtx | null = null;
+  private heroPlan = { start: new THREE.Vector3(), stop: new THREE.Vector3(), walkDur: 0 };
+  private whipSfxFired = false;
+  private clatterSfxFired = false;
+  private stompSfxFired = false;
+  private bannerFired = false;
+
+  /** 沿折线把铁链各节均匀串在三名民夫之间 */
+  private layoutPeasantChain() {
+    if (!this.stage) return;
+    const ps = this.stage.peasants;
+    const links = this.stage.peasantChainLinks;
+    const half = Math.floor(links.length / 2);
+    for (let i = 0; i < links.length; i++) {
+      const seg = i < half ? 0 : 1;
+      const frac = ((seg === 0 ? i : i - half) + 0.5) / (seg === 0 ? half : links.length - half);
+      const a = ps[seg].pos;
+      const b = ps[seg + 1].pos;
+      const x = lerp(a.x, b.x, frac);
+      const z = lerp(a.z, b.z, frac);
+      const y = 0.52 - Math.sin(frac * Math.PI) * 0.26;
+      links[i].position.set(x, y, z);
+      links[i].rotation.set(0, Math.atan2(b.x - a.x, b.z - a.z), (i % 2) * (Math.PI / 2));
+    }
+  }
+
+  /** 厉锋手中铁索：在条凳上时垂连民夫 -> 甩链时飞扬画弧 -> 落肩后转为肩上盘索 */
+  private layoutBossChain(mode: 'slack' | 'whip' | 'shoulder', u: number, bossPos: THREE.Vector3, bossYaw: number) {
+    if (!this.stage) return;
+    const links = this.stage.whipChainLinks;
+    const sc = this.stage.shoulderChain;
+    if (mode === 'shoulder') {
+      for (const m of links) m.visible = false;
+      sc.visible = true;
+      const cosY = Math.cos(bossYaw);
+      const sinY = Math.sin(bossYaw);
+      // 紧贴左肩（局部 x = +0.36, y = 1.54）
+      sc.position.set(bossPos.x + cosY * 0.34, bossPos.y + 1.52, bossPos.z - sinY * 0.34);
+      sc.rotation.set(0, bossYaw, 0);
+      return;
+    }
+    sc.visible = false;
+    const handPt = V3(bossPos.x + 0.42, mode === 'slack' ? 0.92 : lerp(0.85, 1.95, Math.sin(clamp(u, 0, 1) * Math.PI)), bossPos.z + 0.32);
+    const pMid = this.stage.peasants[1].pos;
+    const tailPt = mode === 'slack'
+      ? V3(pMid.x, 0.52, pMid.z)
+      : V3(
+        lerp(pMid.x, bossPos.x + 0.38, smooth(clamp(u, 0, 1))),
+        lerp(0.52, 1.55, smooth(clamp(u, 0, 1))) + Math.sin(clamp(u, 0, 1) * Math.PI) * 1.15,
+        lerp(pMid.z, bossPos.z - 0.15, smooth(clamp(u, 0, 1))),
+      );
+
+    for (let i = 0; i < links.length; i++) {
+      const f = (i + 0.5) / links.length;
+      const m = links[i];
+      m.visible = true;
+      const sag = mode === 'slack'
+        ? -Math.sin(f * Math.PI) * 0.42
+        : Math.sin(f * Math.PI) * (0.95 * Math.sin(clamp(u, 0, 1) * Math.PI));
+      const x = lerp(handPt.x, tailPt.x, f) + (mode === 'whip' ? Math.sin(f * Math.PI * 2 + u * 6) * 0.22 * (1 - u) : 0);
+      const y = Math.max(0.08, lerp(handPt.y, tailPt.y, f) + sag);
+      const z = lerp(handPt.z, tailPt.z, f);
+      m.position.set(x, y, z);
+      m.rotation.set(0.35 * f, Math.atan2(tailPt.x - handPt.x, tailPt.z - handPt.z), (i % 2) * (Math.PI / 2));
+    }
+  }
+
+  mount(mctx: BossIntroMountCtx) {
+    this.stage = buildPostBenchStage();
+    mctx.root.add(this.stage.group);
+
+    this.benchSolid = mctx.solids.add({
+      kind: 'cover',
+      shape: 'box',
+      x: LIFENG_BENCH_POS[0],
+      z: LIFENG_BENCH_POS[2],
+      hx: 1.25,
+      hz: 0.36,
+      maxY: 0.75,
+      baseY: 0,
+      slam: false,
+    });
+
+    // Frame 0: 厉锋就坐在驿站条凳上，脚边锁着一串民夫！
+    const w = new BattleActor('nr1_boss');
+    w.root.name = 'lifengBenchWatcher';
+    w.home.set(LIFENG_BENCH_POS[0], 0, LIFENG_BENCH_POS[2]);
+    w.off.set(0, 0, 0);
+    w.yaw = 0;
+    w.root.position.copy(w.home);
+    w.root.rotation.y = 0;
+    w.setRunning(false);
+    poseLiFengBenchLounge(w, 0);
+    this.stage.group.add(w.root);
+    this.watcher = w;
+    this.watcherT = 0;
+
+    this.layoutPeasantChain();
+    this.layoutBossChain('slack', 0, w.home, 0);
+  }
+
+  updateWatcher(dt: number, _heroPos: THREE.Vector3 | null, hiddenForShift: boolean) {
+    if (this.stage) this.stage.group.visible = !hiddenForShift;
+    if (this.benchSolid) this.benchSolid.on = !hiddenForShift;
+    if (hiddenForShift) return;
+    this.watcherT += dt;
+    if (this.stage) {
+      // 民夫微微发抖
+      for (let i = 0; i < this.stage.peasants.length; i++) {
+        const p = this.stage.peasants[i];
+        p.mesh.rotation.z = Math.sin(this.watcherT * 4.5 + i * 1.7) * 0.03;
+      }
+    }
+    const w = this.watcher;
+    if (!w || !w.root.visible) return;
+    w.home.set(LIFENG_BENCH_POS[0], 0, LIFENG_BENCH_POS[2]);
+    w.off.set(0, 0, 0);
+    w.update(dt);
+    poseLiFengBenchLounge(w, this.watcherT);
+    w.root.position.copy(w.home);
+    w.root.rotation.y = 0;
+    this.layoutPeasantChain();
+    this.layoutBossChain('slack', 0, w.home, 0);
+  }
+
+  start(sctx: BossIntroStartCtx) {
+    this.ctx = sctx;
+    this.whipSfxFired = false;
+    this.clatterSfxFired = false;
+    this.stompSfxFired = false;
+    this.bannerFired = false;
+
+    if (this.watcher) this.watcher.root.visible = false;
+    if (this.stage) {
+      for (const p of this.stage.peasants) {
+        p.pos.set(p.startPos[0], 0, p.startPos[1]);
+        p.mesh.position.copy(p.pos);
+        p.mesh.visible = true;
+      }
+      this.layoutPeasantChain();
+    }
+
+    this.heroPlan = planHeroSafeStop(sctx.heroPos, [LIFENG_STAND_POS[0], LIFENG_STAND_POS[2]], {
+      repeat: sctx.repeat,
+      minClearDist: 4.4,
+      safeZ: 0.6,
+      clampX: [-4.5, 4.5],
+    });
+    initHeroForIntro(
+      sctx.heroActor,
+      this.heroPlan.start,
+      this.heroPlan.stop,
+      this.heroPlan.walkDur,
+      [LIFENG_BENCH_POS[0], LIFENG_BENCH_POS[2]],
+    );
+
+    sctx.bossPos.set(LIFENG_BENCH_POS[0], 0, LIFENG_BENCH_POS[2]);
+    sctx.bossActor.root.visible = true;
+    sctx.bossActor.home.copy(sctx.bossPos);
+    sctx.bossActor.off.set(0, 0, 0);
+    sctx.bossActor.yaw = 0;
+    sctx.bossActor.root.position.copy(sctx.bossPos);
+    sctx.bossActor.root.rotation.y = 0;
+    sctx.bossActor.setRunning(false);
+    poseLiFengBenchLounge(sctx.bossActor, this.watcherT);
+    this.layoutBossChain('slack', 0, sctx.bossPos, 0);
+  }
+
+  step(dt: number, t: number, dur: number): string {
+    const s = this.ctx;
+    if (!s) return 'done';
+    const bp = s.bossPos;
+    const ba = s.bossActor;
+
+    stepHeroForwardTo(
+      s.heroPos,
+      s.heroActor,
+      this.heroPlan.start,
+      this.heroPlan.stop,
+      t,
+      this.heroPlan.walkDur,
+      dt,
+      bp,
+    );
+
+    const rep = s.repeat;
+    const tLoungeEnd = rep ? 0.14 : 0.92;
+    const tWhipEnd = rep ? 0.62 : 1.92;
+    const tWalkEnd = rep ? 1.18 : 2.98;
+
+    ba.setRunning(false);
+    let phase = 'bench_lounge';
+
+    // 驱动民夫退缩到北墙根（从厉锋抖开铁索那一刻起，三名民夫惊恐退往墙根蹲紧！）
+    if (this.stage) {
+      const fleeStart = tLoungeEnd + (rep ? 0.08 : 0.35);
+      const fleeEnd = tWalkEnd;
+      const fu = smooth(clamp((t - fleeStart) / Math.max(0.1, fleeEnd - fleeStart), 0, 1));
+      for (let i = 0; i < this.stage.peasants.length; i++) {
+        const p = this.stage.peasants[i];
+        p.pos.set(
+          lerp(p.startPos[0], p.wallPos[0], fu),
+          0,
+          lerp(p.startPos[1], p.wallPos[1], fu),
+        );
+        const hop = fu > 0.02 && fu < 0.98 ? Math.abs(Math.sin(fu * Math.PI * 5 + i)) * 0.14 : 0;
+        p.mesh.position.set(p.pos.x, hop, p.pos.z);
+        p.mesh.rotation.y = fu > 0.05 && fu < 0.92 ? Math.PI : 0.15 * (i - 1);
+        p.mesh.rotation.z = Math.sin((this.watcherT + t) * 7.5 + i) * (fu >= 0.92 ? 0.05 : 0.02);
+      }
+      this.layoutPeasantChain();
+    }
+
+    if (t < tLoungeEnd) {
+      phase = 'bench_lounge';
+      bp.set(LIFENG_BENCH_POS[0], 0, LIFENG_BENCH_POS[2]);
+      ba.yaw = 0;
+      ba.home.copy(bp);
+      ba.off.set(0, 0, 0);
+      ba.update(dt);
+      poseLiFengBenchLounge(ba, this.watcherT + t);
+      ba.root.position.copy(bp);
+      ba.root.rotation.y = 0;
+      this.layoutBossChain('slack', 0, bp, 0);
+    } else if (t < tWhipEnd) {
+      phase = 'whip_chain';
+      const u = clamp((t - tLoungeEnd) / Math.max(0.05, tWhipEnd - tLoungeEnd), 0, 1);
+      if (!this.whipSfxFired && u >= 0.18) {
+        this.whipSfxFired = true;
+        // 标志性特点：清脆刺耳的铁链猛抖与金属碰撞声！
+        cue('parry', 0.88);
+        cue('click', 0.95);
+        shake(0.12);
+        if (PADD) {
+          fxSparks(V3(bp.x + 0.35, 1.15, bp.z + 0.55), 0xdbe6f4, 14, 4.2, { life: 0.42 });
+        }
+      }
+      if (!this.clatterSfxFired && u >= 0.72) {
+        this.clatterSfxFired = true;
+        cue('parry', 0.65);
+        cue('click', 0.85);
+      }
+      bp.set(LIFENG_BENCH_POS[0], 0, LIFENG_BENCH_POS[2] + smooth(u) * 0.28);
+      ba.yaw = 0;
+      ba.home.copy(bp);
+      ba.off.set(0, 0, 0);
+      ba.update(dt);
+      poseLiFengWhipChain(ba, u);
+      ba.root.position.copy(bp);
+      ba.root.rotation.y = 0;
+      this.layoutBossChain(u < 0.82 ? 'whip' : 'shoulder', u / 0.82, bp, 0);
+    } else if (t < tWalkEnd) {
+      phase = 'rise_march';
+      const u = clamp((t - tWhipEnd) / Math.max(0.05, tWalkEnd - tWhipEnd), 0, 1);
+      const ease = smooth(u);
+      const startZ = LIFENG_BENCH_POS[2] + 0.28;
+      bp.set(LIFENG_STAND_POS[0], 0, lerp(startZ, LIFENG_STAND_POS[2], ease));
+      ba.yaw = approachAngle(ba.yaw, Math.atan2(s.heroPos.x - bp.x, s.heroPos.z - bp.z), dt * 4.5);
+      ba.home.copy(bp);
+      ba.off.set(0, 0, 0);
+      ba.update(dt);
+      poseLiFengStepForward(ba, ease * Math.PI * 3.2, u < 0.90 ? 1.0 : (1 - u) / 0.10, 0);
+      ba.root.position.copy(bp);
+      ba.root.rotation.y = ba.yaw;
+      this.layoutBossChain('shoulder', 1, bp, ba.yaw);
+    } else {
+      phase = 'stance_banner';
+      const u = clamp((t - tWalkEnd) / Math.max(0.05, dur - tWalkEnd), 0, 1);
+      if (!this.stompSfxFired) {
+        this.stompSfxFired = true;
+        cue('land', 0.72);
+        cue('parry', 0.60);
+        shake(0.14);
+        if (PADD) {
+          fxSmoke(V3(LIFENG_STAND_POS[0], 0.12, LIFENG_STAND_POS[2]), 0x8e8068, 7, { r: 0.55, spd: 1.4, up: 0.35, s: 0.32, life: 0.55, alpha: 0.4 });
+        }
+      }
+      if (!this.bannerFired && u >= 0.22) {
+        this.bannerFired = true;
+        s.onBanner();
+      }
+      bp.set(LIFENG_STAND_POS[0], 0, LIFENG_STAND_POS[2]);
+      ba.yaw = approachAngle(ba.yaw, Math.atan2(s.heroPos.x - bp.x, s.heroPos.z - bp.z), dt * 5.0);
+      ba.home.copy(bp);
+      ba.off.set(0, 0, 0);
+      ba.update(dt);
+      poseLiFengStepForward(ba, 0, 0, u);
+      ba.root.position.copy(bp);
+      ba.root.rotation.y = ba.yaw;
+      // 镜头收尾前隐藏肩上装饰链（由正式铁钩锁链战斗技能接手）
+      this.layoutBossChain('shoulder', 1, bp, ba.yaw);
+      if (this.stage && u > 0.88) this.stage.shoulderChain.visible = false;
+    }
+
+    return phase;
+  }
+
+  camPose(normal: BossIntroCamPose, t: number, dur: number): BossIntroCamPose | null {
+    const s = this.ctx;
+    if (!s) return null;
+
+    // 关键帧 0（东侧偏低平拍）：条凳上大马金刀坐着的厉锋 + 脚边一串铁索民夫 + 驿站灯柱全入画
+    const k0Base = V3(3.15, 2.25, -1.65);
+    const k0Look = V3(-0.35, 1.05, -5.85);
+    const k0Fov = 44;
+
+    // 关键帧 1（抖链甩上肩近中景）：看清粗铁链飞甩上肩与民夫惊缩后退
+    const k1Base = V3(2.85, 2.15, -0.65);
+    const k1Look = V3(-0.15, 1.25, -5.55);
+    const k1Fov = 42;
+
+    // 关键帧 2（迈步立势 + 民夫已缩至后景墙根 + 名牌定格）
+    const k2Base = V3(2.45, 2.55, 1.15);
+    const k2Look = V3(0.0, 1.25, -5.05);
+    const k2Fov = 43;
+
+    if (s.repeat) {
+      if (t < 0.30) {
+        const p = smooth(t / 0.30);
+        return { base: normal.base.clone().lerp(k1Base, p), look: normal.look.clone().lerp(k1Look, p), fov: lerp(normal.fov, k1Fov, p) };
+      }
+      if (t < 1.12) {
+        const p = smooth((t - 0.30) / 0.82);
+        return { base: k1Base.clone().lerp(k2Base, p), look: k1Look.clone().lerp(k2Look, p), fov: lerp(k1Fov, k2Fov, p) };
+      }
+      const p = smooth((t - 1.12) / Math.max(0.05, dur - 1.12));
+      return { base: k2Base.clone().lerp(normal.base, p), look: k2Look.clone().lerp(normal.look, p), fov: lerp(k2Fov, normal.fov, p) };
+    }
+
+    if (t < 0.50) {
+      const p = smooth(t / 0.50);
+      return { base: normal.base.clone().lerp(k0Base, p), look: normal.look.clone().lerp(k0Look, p), fov: lerp(normal.fov, k0Fov, p) };
+    }
+    if (t < 2.05) {
+      const p = smooth((t - 0.50) / 1.55);
+      return { base: k0Base.clone().lerp(k1Base, p), look: k0Look.clone().lerp(k1Look, p), fov: lerp(k0Fov, k1Fov, p) };
+    }
+    if (t < 3.50) {
+      const p = smooth((t - 2.05) / 1.45);
+      return { base: k1Base.clone().lerp(k2Base, p), look: k1Look.clone().lerp(k2Look, p), fov: lerp(k1Fov, k2Fov, p) };
+    }
+    const p = smooth((t - 3.50) / Math.max(0.05, dur - 3.50));
+    return { base: k2Base.clone().lerp(normal.base, p), look: k2Look.clone().lerp(normal.look, p), fov: lerp(k2Fov, normal.fov, p) };
+  }
+
+  finishImmediate() {
+    const s = this.ctx;
+    if (!s) return;
+    if (this.watcher) this.watcher.root.visible = false;
+    if (this.stage) {
+      this.stage.shoulderChain.visible = false;
+      for (const m of this.stage.whipChainLinks) m.visible = false;
+      for (const p of this.stage.peasants) {
+        p.pos.set(p.wallPos[0], 0, p.wallPos[1]);
+        p.mesh.position.copy(p.pos);
+        p.mesh.rotation.y = 0;
+      }
+      this.layoutPeasantChain();
+    }
+    s.heroPos.copy(this.heroPlan.stop);
+    s.heroActor.home.copy(s.heroPos);
+    s.heroActor.off.set(0, 0, 0);
+    s.bossPos.set(LIFENG_STAND_POS[0], 0, LIFENG_STAND_POS[2]);
+    s.bossActor.home.copy(s.bossPos);
+    s.bossActor.off.set(0, 0, 0);
+    s.bossActor.body.rotation.set(0, 0, 0);
+    s.bossActor.yaw = Math.atan2(s.heroPos.x - s.bossPos.x, s.heroPos.z - s.bossPos.z);
+    s.bossActor.root.position.copy(s.bossPos);
+    s.bossActor.root.rotation.y = s.bossActor.yaw;
+    s.heroActor.yaw = Math.atan2(s.bossPos.x - s.heroPos.x, s.bossPos.z - s.heroPos.z);
+    s.heroActor.root.rotation.y = s.heroActor.yaw;
+  }
+
+  dispose() {
+    if (this.benchSolid) {
+      this.benchSolid.on = false;
+      this.benchSolid = null;
+    }
+    if (this.watcher) {
+      this.watcher.root.parent?.remove(this.watcher.root);
+      this.watcher.dispose();
+      this.watcher = null;
+    }
+    disposeThreeGroup(this.stage?.group);
+    this.stage = null;
+    this.ctx = null;
+  }
+}
+
+registerBossIntro('nr1_boss', () => new LiFengBossIntro());
