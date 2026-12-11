@@ -217,6 +217,7 @@ import './bossIntros/fenghanIntro';
 import './bossIntros/zhoumoIntro';
 import './bossIntros/cuixuanIntro';
 import './bossIntros/lifengIntro';
+import './bossIntros/yinduIntro';
 import { TempleStillStage } from './templeStillDebug';
 import type { SetpieceQteInputSnap, SetpieceQteMode } from './setpieceQte';
 import { isLightningOwningGrade, getActiveLightning, AdvancingFireFront, BuoyantSparks, SmokePlumeField } from './elementFx';

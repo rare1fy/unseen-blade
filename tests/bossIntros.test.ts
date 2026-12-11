@@ -15,6 +15,7 @@ import '../src/present/act/bossIntros/fenghanIntro';
 import '../src/present/act/bossIntros/zhoumoIntro';
 import '../src/present/act/bossIntros/cuixuanIntro';
 import '../src/present/act/bossIntros/lifengIntro';
+import '../src/present/act/bossIntros/yinduIntro';
 import { BossIntroSystem } from '../src/present/act/bossIntroSystem';
 import type { EKind } from '../src/present/act/enemy';
 
@@ -190,6 +191,15 @@ describe('Task 4 #2-#9: Bespoke boss intros (in-scene Frame 0, zero sky-drop, ze
       roomId: 'nr1_boss_yard',
       heroStart: [0.0, 0, 4.5],
       heroTooCloseStart: [0.0, 0, -4.0],
+    });
+  });
+
+  it('#7 Yin Du (nr2_boss / nr2_boss_kiln): concealed in opaque voxel toxic mist -> 3 approaching bronze bells -> mist parts radially -> walks out raising bell', () => {
+    verifyBossIntroChoreo({
+      bossKind: 'nr2_boss',
+      roomId: 'nr2_boss_kiln',
+      heroStart: [0.0, 0, 7.2],
+      heroTooCloseStart: [0.49, 0, 2.2],
     });
   });
 });
