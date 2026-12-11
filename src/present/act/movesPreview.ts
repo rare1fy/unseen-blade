@@ -2,7 +2,7 @@
 // 打开方式：网址加 ?moves，或桌面的「不见刀_全招式预览.html」。
 // 顶部常驻四柄名刀一键切换，右侧 5 大分页清晰归类，零杂乱堆砌：
 //   1. 核心招式：普攻 / 冲刺斩 / 藏锋拔刀 / 柳叶镖 / 普通劈山 vs 高空坠斩（按刀重分级裂地）/ 破势弹反 / 当前名刀绝技
-//   2. QTE · 特效：拼刀角力 / 连环破势 / 子弹时间·听弦断箭（支持「亲手按 J 实操」与「自动代打看演出」切换）+ 四把名刀大招收尾直测 + 飘字检视
+//   2. QTE · 特效：拼刀角力 / 连环破势（支持「亲手按 J 实操」与「自动代打看演出」切换）+ 四把名刀大招收尾直测 + 飘字检视
 //   3. 名刀 · 刀谱：紧跟顶部所选名刀，只呈现当前名刀的专属技 + 绝技 + 4 本专属刀谱（单本隔离，一眼看清质变）
 //   4. 流派秘传：16 项秘传按「血刃 / 破势 / 影脉 / 化劲」四大流派着色分组
 //   5. 沙盒模拟：一键切换 7 种靶阵、射箭、满杀意、一闪就绪、全刀谱开关、单类/全局巡演
@@ -14,7 +14,7 @@ import { BOONS, type BoonId } from './boons';
 
 export type Btn = 'attack' | 'dash' | 'special' | 'jump';
 export type StageFormation = 'line' | 'ring' | 'close' | 'far' | 'lowhp' | 'decoy' | 'duel';
-export type QtePreviewKind = 'clash' | 'chain' | 'arrow';
+export type QtePreviewKind = 'clash' | 'chain';
 export interface StageSetup {
   weapon?: WeaponId;
   weaponLv?: number;
@@ -225,19 +225,10 @@ const ENTRIES: MoveEntry[] = [
 
   // ================================================================ TAB 2: QTE · 特效与大招收尾
   {
-    id: 'qte_arrow', tab: 'qte', cat: 'qte', subGroup: '水墨朱印 QTE 演武',
-    name: '子弹时间 · 听弦断箭（3/4 过肩视角）', short: '听弦 · 断箭 QTE',
-    accent: '#7cd8f4',
-    keys: '3/4 过肩正对来箭 · 白框缩进红框时按 J 斩箭',
-    tip: '0.72秒干笔预兆 + 3D 弹道风痕 → 固定红框与匀速收拢白框双框合一 → 黄金窗「斩! J」反杀收刀',
-    formation: 'far', manuals: [], useGameCam: true, qteKind: 'arrow', span: 8.0,
-    steps: () => [{ at: 0.08, run: c => { c.host.qte('arrow'); } }],
-  },
-  {
     id: 'qte_clash', tab: 'qte', cat: 'qte', subGroup: '水墨朱印 QTE 演武',
     name: '拼刀角力 · 朱印墨槽', short: '拼刀角力 QTE',
     accent: '#f0b848',
-    keys: '预兆结束后疯狂连点 J（敌兵有两段发力反压）',
+    keys: '预兆结束后轻点或按住 J 即可稳推角力（保留敌方发力氛围波）',
     tip: '7° 斜向干笔墨槽 + 金玉/朱血双流 + 胜线竖金刃 + 碰撞点灼烧「拼」字朱印与火星',
     formation: 'duel', manuals: [], useGameCam: true, qteKind: 'clash', span: 8.5,
     steps: () => [{ at: 0.08, run: c => { c.host.qte('clash'); } }],
@@ -246,8 +237,8 @@ const ENTRIES: MoveEntry[] = [
     id: 'qte_chain', tab: 'qte', cat: 'qte', subGroup: '水墨朱印 QTE 演武',
     name: '连环破势 · 变速接刀', short: '连环破势 QTE',
     accent: '#ff7058',
-    keys: '留意敌刃蓄势变拍 · 双刃撞入中央「接！」朱印时按 J',
-    tip: '立体像素菱钻计数 + 干笔墨带 + 双斜插像素汉刀合击，含蓄势假动作与早按防抖',
+    keys: '双刃撞入中央「接！」朱印时按 J（含撞心微慢放与宽容预输入）',
+    tip: '立体像素菱钻计数 + 干笔墨带 + 双斜插像素汉刀合击，无早按锁死惩罚',
     formation: 'duel', manuals: [], useGameCam: true, qteKind: 'chain', span: 8.5,
     steps: () => [{ at: 0.08, run: c => { c.host.qte('chain'); } }],
   },
@@ -913,8 +904,8 @@ export function openMovesPreview(h: MovesHost) {
           h.hold('attack', 0.04);
           qteBotCd = 0.072; // ~13.8 taps/sec — beats surge pressure cleanly!
         }
-      } else if (qst.mode === 'chain' || qst.mode === 'arrow') {
-        const winTol = qst.mode === 'arrow' ? 0.036 : 0.045;
+      } else if (qst.mode === 'chain') {
+        const winTol = 0.045;
         if (qst.toBeat !== null && qst.toBeat <= winTol && qst.toBeat >= -0.05 && lastBeatHit !== qst.beat) {
           lastBeatHit = qst.beat;
           h.hold('attack', 0.045);
@@ -1220,7 +1211,7 @@ export function openMovesPreview(h: MovesHost) {
 
       const gQte = addSec('水墨朱印 QTE 演武', '点击即刻触发 · 自动切特写镜头', 'grid2', '#ff8a68');
       for (const e of ENTRIES.filter(x => x.tab === 'qte' && x.subGroup === '水墨朱印 QTE 演武')) {
-        addEntryBtn(gQte, e, e.id === 'qte_arrow' ? 'full' : '');
+        addEntryBtn(gQte, e);
       }
 
       const gUlt = addSec('四把名刀大招与收尾对比', '直出绝技 · 看耍帅定格', 'grid2', '#ffd86b');
@@ -1283,10 +1274,9 @@ export function openMovesPreview(h: MovesHost) {
         enterFreeMode(sandboxFormation);
       });
 
-      const gQ = addSec('一键直出 QTE', '即时拉进演出', 'grid3', '#ff8a68');
+      const gQ = addSec('一键直出 QTE', '即时拉进演出', 'grid2', '#ff8a68');
       mkBtn(gQ, '拼刀', 'sm', () => { const e = ENTRIES.find(x => x.id === 'qte_clash'); if (e) playMove(e); });
       mkBtn(gQ, '连斩', 'sm', () => { const e = ENTRIES.find(x => x.id === 'qte_chain'); if (e) playMove(e); });
-      mkBtn(gQ, '断箭', 'sm', () => { const e = ENTRIES.find(x => x.id === 'qte_arrow'); if (e) playMove(e); });
 
       const gTour = addSec('自动巡演', '无人值守循环播放', 'grid2', '#7de0c2');
       mkBtn(gTour, '▶ 巡演核心招式', '', () => startTour(ENTRIES.filter(x => x.tab === 'core')));

@@ -49,8 +49,8 @@ export const TUNE = {
   dodgeSlow: 0.35, counterTime: 2, counterMul: 1.6,
   /** 居合 · 见切（act-09 用户：「居合那种招数，按住，看准时机出招霸体反弹」）：松手抽刀后多久之内挨打算见切（秒）、反弹给出手者的伤害 */
   iaiWin: 0.25, iaiReflect: 18,
-  /** 绝 · 一刀（杀意满三格后随时可放，完美闪避 / 见切 / 破防时亦弹出慢放 QTE）：金环收拢用多久（真实秒）、一刀的基础伤害 */
-  qteTime: 1.85, ultDmg: 52,
+  /** 绝 · 一刀（杀意满三格后随时可按绝技键直出，不再弹出慢放 QTE） */
+  ultDmg: 52,
   /** act-265 氛围优先 QTE：爽快有代入感的电影级拼刀（2.1s · 轻按/按住皆可稳推）与宽容连环接刀（±0.32s + 撞心微慢放） */
   clashTime: 2.1, clashPush: 0.155, clashElite: 0.30, clashBoss: 0.38, chainWin: 0.32, qteCamD: 7.4, qteCamH: 2.65,
   // 敌人
@@ -80,7 +80,7 @@ export const TUNE_UI: Array<[TuneKey, string, number, number, number]> = [
   ['hitstop', '顿帧', 0, 2.5, 0.05], ['shake', '震屏', 0, 3, 0.05], ['knock', '击退', 0, 2, 0.05],
   ['deflectWin', '砍箭窗口（秒）', 0.1, 0.8, 0.01], ['deflectStop', '弹箭顿帧', 0, 0.3, 0.01], ['deflectSlow', '弹箭慢放', 0, 0.6, 0.02], ['deflectDmg', '弹箭伤害', 4, 40, 1],
   ['dodgeSlow', '完美闪避慢放', 0, 1, 0.02], ['counterTime', '回锋斩持续（秒）', 0.5, 4, 0.1], ['counterMul', '回锋斩伤害倍数', 1, 4, 0.1],
-  ['iaiWin', '破势窗口（秒）', 0.08, 0.6, 0.01], ['iaiReflect', '破势反弹伤害', 5, 60, 1], ['qteTime', '不见刀 QTE 收拢（秒）', 0.4, 2.5, 0.05], ['ultDmg', '不见刀伤害', 20, 150, 5],
+  ['iaiWin', '破势窗口（秒）', 0.08, 0.6, 0.01], ['iaiReflect', '破势反弹伤害', 5, 60, 1], ['ultDmg', '不见刀伤害', 20, 150, 5],
   ['clashTime', '拼刀：定胜负（秒）', 1, 4, 0.1], ['clashPush', '拼刀：点一下推多少', 0.02, 0.25, 0.005], ['clashElite', '拼刀：精英回压（每秒）', 0, 1, 0.02], ['clashBoss', '拼刀：头目回压（每秒）', 0, 1.2, 0.02],
   ['chainWin', '连环破势：判定窗口（± 秒）', 0.04, 0.5, 0.01], ['qteCamD', 'QTE 镜头距离', 3, 12, 0.1], ['qteCamH', 'QTE 镜头高度', 1.2, 6, 0.1],
   ['enemyHp', '敌人血量', 0.3, 3, 0.05], ['enemyDmg', '敌人伤害', 0, 3, 0.05], ['aggression', '敌人凶度', 0.4, 2, 0.05], ['maxAttackers', '同时出手', 1, 5, 1], ['atkCalm', '出手间隙（秒）', 0, 2, 0.05],
