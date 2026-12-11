@@ -1498,9 +1498,11 @@ export class TempleT2Runner {
       for (const ty of [0.28, 0.98, 1.66]) {
         let hit = false;
         for (const p of props) {
-          // 汉阙铜顶/钟亭屋脊比地面碰撞箱略高（可达 4.6m），校核时抬高包络杜绝第④段铜顶遮挡石雷！
-          const topY = p.maxY > 3.0 ? p.maxY + 0.85 : p.maxY + 0.20;
-          if (this.segmentHitsProp(cx, cy, cz, tx, ty, tz, p.x, p.z, p.hx + 0.24, p.hz + 0.24, topY)) {
+          // 汉阙铜顶实测高达 5.32m（步阶石檐宽于底座），钟亭屋脊比地面碰撞箱略高；校核时按真实体素高度抬高包络，杜绝第④段铜顶遮挡石雷！
+          const isQue = p.maxY >= 3.7;
+          const topY = isQue ? 5.60 : (p.maxY > 3.0 ? p.maxY + 0.85 : p.maxY + 0.22);
+          const pad = isQue ? 0.36 : 0.24;
+          if (this.segmentHitsProp(cx, cy, cz, tx, ty, tz, p.x, p.z, p.hx + pad, p.hz + pad, topY)) {
             hit = true;
             break;
           }
@@ -1555,8 +1557,8 @@ export class TempleT2Runner {
     let bestCam: [number, number, number] = [s * 20.6, 8.6, 3.6];
 
     for (const ax of [18.6, 19.8, 21.0, 22.2]) {
-      for (const cy of [7.8, 8.6, 9.4]) {
-        for (const cz of [1.6, 3.0, 4.4, 5.8]) {
+      for (const cy of [7.8, 8.6, 9.4, 10.2]) {
+        for (const cz of [-1.2, 0.2, 1.6, 3.0, 4.4, 5.8, 7.2, 8.6, 9.8]) {
           const cx = s * ax;
           const dH = Math.hypot(hlx - cx, hlz - cz);
           const dB = Math.hypot(bfx - cx, bfz - cz);

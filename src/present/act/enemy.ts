@@ -204,6 +204,7 @@ export interface FoeWorld {
   /** the room's shallow water (下邳: the 水鬼 make for it) */ pools?: Array<{ x0: number; x1: number; z0: number; z1: number }>;
   /** act-135: boss-summoned reinforcement enters from outside the arena perimeter (wall vault / edge rush, never popping out of thin air) */
   spawnReinforce?(kind: EKind, idx?: number): Foe | null;
+  spawnReinforceElite?(kind: EKind, idx?: number, elite?: boolean): Foe | null;
 }
 /** how high the hero must be to clear a low attack (m) */
 export const LOW_CLEAR = 0.45;
@@ -793,6 +794,15 @@ function spawnThunderFlags(boss: Foe, w: FoeWorld) {
   if (need > 0) cue('thunder', 0.7);
 }
 function spawnBossSquad(boss: Foe, w: FoeWorld, specs: Array<{ kind: EKind; elite?: boolean }>) {
+  // 28o: 破庙二/三阶段护法（33% 锁血波）改走随院子同升的藏身伏兵起身，不再空中烟雾凭空刷出！
+  if (boss.kind === 'hj_boss' && boss.phase >= 3 && (w.spawnReinforceElite || w.spawnReinforce)) {
+    specs.forEach(({ kind, elite }, i) => {
+      if (w.spawnReinforceElite) w.spawnReinforceElite(kind, i, !!elite);
+      else w.spawnReinforce!(kind, i);
+    });
+    cue('summon', 0.7);
+    return;
+  }
   specs.forEach(({ kind, elite }, i) => {
     const a = (i / Math.max(1, specs.length)) * Math.PI * 2 + 0.5;
     const p = V3(boss.pos.x + Math.cos(a) * 5.0, 0, boss.pos.z + Math.sin(a) * 4.5);

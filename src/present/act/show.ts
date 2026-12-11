@@ -97,6 +97,8 @@ import {
   type RealEntryWay,
   type VaultTiming,
 } from './entryPaths';
+import { poseTempleRiderRise, type RiderRisePhase } from './templeP2Riders';
+import { approachAngle, wrapAngle } from './templeShiftMotion';
 import { EstablishShotController } from './establishShot';
 import { bootBusy } from '../scenes/bootScreen';
 import { ridgeBeaconTopPos } from '../asm/hanmo/hj_ridge_set';
@@ -5995,6 +5997,7 @@ export class ActShow {
       mintFreeze: (t: number | null) => { this.mintSetpiece?.freezeShiftAt(t); return this.mintSetpiece?.state() ?? null; },
       mintElement: (stage: number) => { this.mintSetpiece?.demoElementStage(stage); return this.mintSetpiece?.state() ?? null; },
       templeState: () => this.templeSetpiece?.state() ?? null,
+      templeRiders: () => this.templeSetpiece?.p2RiderAudit() ?? null,
       templeShift: () => { this.templeSetpiece?.startShift(); return this.templeSetpiece?.state() ?? null; },
       templeSkip: () => { this.templeSetpiece?.skipShift(); return this.templeSetpiece?.state() ?? null; },
       templeBranch: (b?: 'left' | 'right' | null) => {
@@ -6490,11 +6493,11 @@ export class ActShow {
           records: this.entryAuditLog.map(r => ({ ...r, from: [...r.from] })),
         };
       },
-      /** 28n 调试辅助：按当前场规则立即刷出一波增援小怪（用于九大地区自动化进场验证） */
-      testReinforce: (kind: EKind = 'hj_blade', count = 2) => {
+      /** 28n/28o 调试辅助：按当前场规则立即刷出一波增援小怪（用于九大地区与破庙二阶段同升伏兵验证） */
+      testReinforce: (kind: EKind = 'hj_blade', count = 2, elite = false) => {
         const out: number[] = [];
         for (let idx = 0; idx < count; idx++) {
-          const f = this.spawnReinforce(kind, idx);
+          const f = this.spawnReinforce(kind, idx, elite);
           if (f) out.push(f.uid);
         }
         return out;
@@ -9815,6 +9818,18 @@ export class ActShow {
     wall: number; wallTopY?: number; fromGroundY?: number; t: number; perched: boolean; landed: boolean; posePhase: VaultPhase | null; poseU: number;
     rush?: boolean; rushDur?: number; rushGateId?: string; knocked?: boolean; bridgeLeap?: boolean;
     vaultTiming?: VaultTiming; auditIdx?: number;
+    riderRise?: {
+      phase: RiderRisePhase;
+      u: number;
+      headLookBossYaw: number;
+      pushDur: number;
+      lookDur: number;
+      chargeDur: number;
+      coverId: string;
+      waveIdx: number;
+      barked: boolean;
+      dustDone: boolean;
+    };
   }> = [];
 
   private entryCtx(): RealEntryCtx {
@@ -9916,32 +9931,87 @@ export class ActShow {
     return this.resolveRealEntry(p, hp, i, { zoneBox: zb, sz });
   }
 
-  /** 28n: 优先返回验证过的真实来路；破庙二阶段院子悬于岩柱顶时暂保留旧兜底（TODO 28o 改为跟院子一起升上来），其余房间绝不凭空造假墙。 */
+  /** 28n/28o: 只返回经场景验证的真实来路；破庙二阶段小怪改由 spawnReinforce 认领藏身碎块后的同升伏兵，绝不凭空造假墙或从悬崖边飞入。 */
   private entryFromGuaranteed(p: THREE.Vector3, hp: THREE.Vector3, i: number, zb: { x0: number; x1: number; z0: number; z1: number } | null, sz: number): RealEntryWay | null {
-    const real = this.entryFrom(p, hp, i, zb, sz);
-    if (real) return real;
-    // TODO(28o): 破庙二阶段院子托在半空没有门也没有墙，28o 会把小怪改成跟着院子一起升上来、从碎块后起身；此处仅保证 28o 之前不弄坏破庙二阶段。
-    if (this.arena?.shape?.fixed?.id === 'hj_boss_temple' && this.templeSetpiece?.shifted) {
-      const g = this.grid;
-      const to = p.clone().setY(0);
-      if (g && g.at(to.x, to.z) !== FLOOR) { const q = g.nearestFloor(to.x, to.z); to.set(q[0], 0, q[1]); }
-      this.clamp(to, 0.55);
-      const b = zb ?? (g ? g.sp.box : { x0: PLAY.x0, x1: PLAY.x1, z0: PLAY.z0, z1: PLAY.z1 });
-      const edgeX = to.x < 0 ? b.x0 : b.x1;
-      const crest = V3(edgeX, 0, to.z);
-      const from = V3(edgeX + (to.x < 0 ? -0.9 : 0.9), 0, to.z);
-      return {
-        from, wallBase: from.clone(), crest, land: to.clone(), to,
-        wall: 0, wallTopY: 0, fromGroundY: 0,
-        mode: 'opening', side: to.x < 0 ? 'left' : 'right', rush: true, rushDur: 0.75, entryKind: 'todo28o:temple_p2',
-      };
-    }
-    return null;
+    return this.entryFrom(p, hp, i, zb, sz);
   }
-  /** 28n: 首领召唤的增援小怪同样只走真实来路（门洞 / 开口 / 实墙），绝不跨水或从天上飞 */
-  private spawnReinforce(kind: EKind, idx = 0): Foe | null {
+  /** 28n/28o: 首领召唤增援小怪——破庙二阶段从随院子同升的倒梁/碎块/石灯后起身冲出，其余房间只走真实门洞/实墙。 */
+  private spawnReinforce(kind: EKind, idx = 0, elite = false): Foe | null {
     if (this.phase !== 'fight' || this.bossDefeated) return null;
     const hp = this.hero.pos, gd = this.grid;
+    // 28o: 破庙二阶段（悬空院子）——认领藏身碎块后的黄巾伏兵，手撑地起身 → 看石雷 → 冲出！
+    if (this.arena?.shape?.fixed?.id === 'hj_boss_temple' && this.templeSetpiece?.shifted) {
+      const claim = this.templeSetpiece.claimP2Rider(kind, elite);
+      if (!claim) return null;
+      const from = V3(claim.x, 0, claim.z);
+      const to = V3(claim.runOutPos[0], 0, claim.runOutPos[1]);
+      if (gd && gd.at(to.x, to.z) !== FLOOR) { const q = gd.nearestFloor(to.x, to.z); to.set(q[0], 0, q[1]); }
+      this.clamp(to, 0.50);
+      const f = spawnFoe(claim.kind, from, hp.clone(), claim.elite);
+      f.yaw = claim.yaw;
+      f.a.yaw = claim.yaw;
+      f.a.root.rotation.y = claim.yaw;
+      f.a.root.visible = true;
+      f.st = 'enter';
+      f.cd = R(0.7, 1.1);
+      f.inv = 0.55;
+      const entryKind = `rider:${claim.coverId}`;
+      this.recordEntry(f, entryKind);
+      this.templeSetpiece.registerP2RiderTrack(claim, f.uid);
+      const auditIdx = this.entryAuditLog.length;
+      this.entryAuditLog.push({
+        uid: f.uid,
+        kind: f.kind,
+        wave: claim.waveIdx,
+        roomId: 'hj_boss_temple',
+        locale: this.locale,
+        mode: 'rider_rise',
+        entryKind,
+        from: [+from.x.toFixed(2), 0, +from.z.toFixed(2)],
+        fromGroundY: 0,
+        startY: 0,
+        startGroundErr: 0,
+        realWallH: 0,
+        wallTopY: 0,
+        peakY: 0,
+        peakOverWall: 0,
+        climbMantleSec: 0,
+        roseWithoutWall: false,
+        fromPitOrVoid: false,
+        done: false,
+      });
+      this.foes.push(f);
+      this.entering.push({
+        f,
+        from,
+        wallBase: from.clone(),
+        crest: from.clone(),
+        land: from.clone(),
+        to,
+        wall: 0,
+        wallTopY: 0,
+        fromGroundY: 0,
+        t: -(idx * 0.16),
+        perched: true,
+        landed: true,
+        posePhase: null,
+        poseU: 0,
+        auditIdx,
+        riderRise: {
+          phase: 'push_up',
+          u: 0,
+          headLookBossYaw: 0,
+          pushDur: 0.44,
+          lookDur: 0.32,
+          chargeDur: 0.38,
+          coverId: claim.coverId,
+          waveIdx: claim.waveIdx,
+          barked: idx > 0,
+          dustDone: false,
+        },
+      });
+      return f;
+    }
     const sz = this.stageZ.length ? this.stageZ[this.stageOf[this.wave] ?? 0] : -1;
     const shipP1Box = (this.flagshipSetpiece && !this.flagshipSetpiece.shifted && this.arena?.shape)
       ? (() => { const L = flagshipLayout(this.arena!.shape!.box); return { x0: L.mainX0, x1: L.mainX1, z0: L.bowZ0, z1: L.sternZ1 }; })()
@@ -9964,7 +10034,7 @@ export class ActShow {
     const rushDur = indoorDoor ? indoorDoor.rushDur : (isRealWay ? (way as RealEntryWay).rushDur : undefined);
     const rushGateId = indoorDoor ? indoorDoor.rushGateId : (isRealWay ? (way as RealEntryWay).rushGateId : undefined);
     const entryKind = indoorDoor?.entryKind ?? (isRealWay ? (way as RealEntryWay).entryKind : (EDEFS[kind]?.boss ? 'boss' : kind === 'xp_diver' ? 'diver' : 'vault'));
-    const f = spawnFoe(kind, way.from, hp.clone());
+    const f = spawnFoe(kind, way.from, hp.clone(), elite);
     this.recordEntry(f, entryKind);
     f.st = 'enter'; f.cd = R(0.7, 1.3); f.inv = 0.35;
     const delay = indoorDoor ? (indoorDoor.rushDelay ?? 0) : idx * 0.18;
@@ -9986,6 +10056,75 @@ export class ActShow {
         continue;
       }
       e.t += dt;
+      if (e.riderRise) {
+        const rr = e.riderRise;
+        f.a.root.visible = true;
+        f.vel.set(0, 0, 0);
+        f.st = 'enter'; f.t = 0; f.dur = 0.35; f.cd = Math.max(f.cd, 0.40); f.inv = Math.max(f.inv, 0.20);
+        const boss = this.foes.find(o => o.kind === 'hj_boss' && o.st !== 'dead') ?? null;
+        const t1 = rr.pushDur;
+        const t2 = t1 + rr.lookDur;
+        const t3 = t2 + rr.chargeDur;
+        if (e.t < 0) {
+          // 短暂错峰等待期保持原位蹲伏姿态，绝不闪烁消失
+          rr.phase = 'push_up';
+          rr.u = 0;
+          f.pos.copy(e.from);
+          f.a.setRunning(false);
+          f.a.yaw = f.yaw;
+          f.a.home.copy(f.pos);
+          continue;
+        }
+        if (e.t < t1) {
+          rr.phase = 'push_up';
+          rr.u = Math.min(1, e.t / t1);
+          if (!rr.dustDone) {
+            rr.dustDone = true;
+            fxSmoke(e.from.clone().setY(0.10), 0x8a7d6d, 4, { r: 0.38, spd: 0.85, up: 0.35, s: 0.28, life: 0.46 });
+          }
+          f.pos.copy(e.from);
+          f.a.setRunning(false);
+        } else if (e.t < t2) {
+          rr.phase = 'look_boss';
+          rr.u = Math.min(1, (e.t - t1) / rr.lookDur);
+          if (!rr.barked) {
+            rr.barked = true;
+            cue('foeCry', 0.32);
+            const lines = ['大贤良师有令！', '杀！别让她靠近！', '黄天在上，冲！'];
+            this.barks?.say(() => f.a.head(), lines[(rr.waveIdx - 1) % lines.length]);
+          }
+          f.pos.copy(e.from);
+          if (boss) {
+            const bossYaw = Math.atan2(boss.pos.x - f.pos.x, boss.pos.z - f.pos.z);
+            f.yaw = approachAngle(f.yaw, bossYaw, Math.min(0.17, 5.4 * dt));
+            rr.headLookBossYaw = wrapAngle(bossYaw - f.yaw);
+          } else {
+            rr.headLookBossYaw = 0;
+          }
+          f.a.setRunning(false);
+        } else if (e.t < t3) {
+          rr.phase = 'charge_out';
+          rr.u = Math.min(1, (e.t - t2) / rr.chargeDur);
+          const runYaw = Math.atan2(e.to.x - e.from.x, e.to.z - e.from.z);
+          f.yaw = approachAngle(f.yaw, runYaw, Math.min(0.18, 8.5 * dt));
+          f.pos.lerpVectors(e.from, e.to, rr.u);
+          f.pos.y = this.grid ? this.grid.groundAt(f.pos.x, f.pos.z) : 0;
+          f.a.setRunning(true, 4.6, f.yaw);
+        } else {
+          f.pos.copy(e.to);
+          f.pos.y = this.grid ? this.grid.groundAt(f.pos.x, f.pos.z) : 0;
+          f.st = 'move'; f.inv = 0; f.a.setRunning(false);
+          f.a.body.rotation.set(0, 0, 0);
+          this.templeSetpiece?.recordP2RiderFrame(f.uid, e.t, f.pos.x, f.pos.y, f.pos.z, 'charge_out', true);
+          if (audit) audit.done = true;
+          this.entering.splice(n, 1);
+          continue;
+        }
+        this.templeSetpiece?.recordP2RiderFrame(f.uid, e.t, f.pos.x, f.pos.y, f.pos.z, rr.phase, false);
+        f.a.yaw = f.yaw;
+        f.a.home.copy(f.pos);
+        continue;
+      }
       if (e.t < 0) {
         f.a.root.visible = false; f.pos.copy(e.from); f.vel.set(0, 0, 0); e.posePhase = null;
         f.st = 'enter'; f.t = 0; f.dur = 0.35; f.inv = Math.max(f.inv, 0.25);
@@ -10459,6 +10598,7 @@ export class ActShow {
     freeze: t => { this.frozenT = Math.max(this.frozenT, t); this.hero?.vel.set(0, 0, 0); cue('parry', 0.5); },
     wet: (x, z) => this.pools.some(r => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1),
     spawnReinforce: (kind, idx) => this.spawnReinforce(kind, idx),
+    spawnReinforceElite: (kind, idx, elite) => this.spawnReinforce(kind, idx, elite),
     onBossPhase2: f => {
       const clearShiftConflict = () => {
         this.duel.abort();
@@ -14374,6 +14514,14 @@ export class ActShow {
       }
     }
     let barked = 0;
+    // 28o: 石雷倒下时，破庙二阶段仍藏在倒梁/石灯后的黄巾伏兵就地双膝抱头跪降（悬崖绝顶不跳崖逃散）
+    if (this.templeSetpiece) {
+      const surHeads = this.templeSetpiece.onBossDefeated(this.hero?.pos);
+      const surLines = ['石雷死了……饶命！', '别杀我，我降了！'];
+      surHeads.forEach((hFn, idx) => {
+        this.barks?.say(hFn, surLines[idx % surLines.length]);
+      });
+    }
     for (const m of this.foes) {
       if (m.st === 'dead' || m.kind === 'dummy' || isBoss(m)) continue;
       if (this.flats.has(m)) { m.a.body.rotation.x = 0; m.a.body.position.y = 0; this.flats.delete(m); }
@@ -17709,7 +17857,8 @@ export class ActShow {
       const ent = !this.ultOn ? this.entering.find(e => e.f === f) : undefined;
       if (!this.ultOn && (ent || this.bossDrops.some(d => d.f === f))) {
         f.a.update(dt);
-        if (ent && ent.posePhase) poseWallVault(f.a, ent.posePhase, ent.poseU);
+        if (ent && ent.riderRise) poseTempleRiderRise(f.a, ent.riderRise.phase, ent.riderRise.u, ent.riderRise.headLookBossYaw);
+        else if (ent && ent.posePhase) poseWallVault(f.a, ent.posePhase, ent.poseU);
         continue;
       }
       if (this.kneelingBoss && this.kneelingBoss.f === f && !this.kneelingBoss.executed) {

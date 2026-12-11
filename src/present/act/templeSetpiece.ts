@@ -48,13 +48,18 @@ import { TempleQteChoreo } from './templeQteChoreo';
 import { TempleT2Runner, type TempleBranchChoice, type TempleRiseSyncState } from './templeT2Runner';
 import { TempleShiftCollapseFx, type DebrisAuditBox } from './templeShiftFx';
 import {
+  TempleP2RiderSystem,
+  type RiderRisePhase,
+  type TempleP2RiderClaim,
+} from './templeP2Riders';
+import {
   TemplePlayController,
   TEMPLE_BELL_POS,
   TEMPLE_QUE_POS,
   TEMPLE_LANTERN_POS,
   type TempleRuleSnapshot,
 } from './templePlay';
-import type { Foe } from './enemy';
+import type { EKind, Foe } from './enemy';
 import {
   applyBreathOverlay,
   createZeroPose,
@@ -3260,6 +3265,7 @@ export class TempleSetpiece {
   private hanYueWall: THREE.Group;
   private pillarCrater: THREE.Group;
   private shiftCollapseFx: TempleShiftCollapseFx;
+  private p2Riders = new TempleP2RiderSystem();
   private woodFireBatch: VoxelBoxBatch;
   private woodFireLightW: THREE.PointLight;
   private woodFireLightE: THREE.PointLight;
@@ -3781,7 +3787,7 @@ export class TempleSetpiece {
       },
       s => this.syncT2Rise(s),
     );
-    this.group.add(this.t2Runner.group);
+    this.group.add(this.t2Runner.group, this.p2Riders.group);
     // Stage-edge cloud-sea mist dissolve: soft feathered translucent mist wisps hugging the terrace edge & lower rock pillar
     // during Hold & Phase 2 so the brick stage merges organically into the moonlit cloud sea!
     this.stageEdgeMist.name = 'templeStageEdgeMist';
@@ -5101,9 +5107,32 @@ export class TempleSetpiece {
     this.shiftCollapseFx.setStaticColliders(this.host.solids.list);
     this.resolveRoofCollapseTargets();
     this.play.clearGameplayMarkersForShift();
+    // 28o: 转阶段起势即激活 8 名藏身倒梁/石灯后的黄巾伏兵，随院子一同升起（零浮空、零穿模）
+    this.p2Riders.activateForShift(this.host.heroPos(), this.host.bossPos());
     // 28i: 零硬切起步（从当前一阶段俯视镜头平滑拉高拉远）
     this.pendingCameraCut = false;
     this.t2Runner.start(this.qteMode);
+  }
+
+  /** 28o: 二阶段刷怪认领一名藏身碎块后的伏兵；同种耗尽后返回 null，绝不空中/场外硬刷。 */
+  claimP2Rider(kind: EKind, elite = false): TempleP2RiderClaim | null {
+    return this.p2Riders.claimRider(kind, elite);
+  }
+
+  registerP2RiderTrack(claim: TempleP2RiderClaim, uid: number) {
+    this.p2Riders.registerClaimTrack(claim, uid);
+  }
+
+  recordP2RiderFrame(uid: number, t: number, x: number, y: number, z: number, phase: RiderRisePhase, done = false) {
+    this.p2Riders.recordRiderFrame(uid, t, x, y, z, phase, done);
+  }
+
+  onBossDefeated(heroPos?: THREE.Vector3 | null): Array<() => THREE.Vector3> {
+    return this.p2Riders.onBossDefeated(heroPos);
+  }
+
+  p2RiderAudit() {
+    return this.p2Riders.auditSnapshot();
   }
 
   /** Skip straight to the finished post-brake Phase-2 cloud-top Clifftop Sky-Altar state! */
@@ -5889,6 +5918,12 @@ export class TempleSetpiece {
         this.p2BoltTimer = 4.2;
         this.play.restoreGameplayMarkersAfterShift();
       }
+      this.p2Riders.step(dtEff, {
+        shiftActive: this.shiftActive,
+        shiftT: this.shiftT,
+        elevated: this.elevated,
+        descended: this.descended,
+      });
       if (this.t2Runner.pendingCameraCut) {
         this.pendingCameraCut = true;
         this.t2Runner.pendingCameraCut = false;
@@ -6008,6 +6043,12 @@ export class TempleSetpiece {
     this.fireLight.update(dt);
     const inCombatView = !this.introActive && !this.shiftActive && !this.descentActive && !this.descended;
     this.play.update(dt, inCombatView);
+    this.p2Riders.step(dt, {
+      shiftActive: this.shiftActive,
+      shiftT: this.shiftT,
+      elevated: this.elevated,
+      descended: this.descended,
+    });
 
     // 28b: 一阶段天色随石雷血量 (100% -> 66%) 从暖低黄昏连续压暗到墨黑暴雨夜（留住院内暖灯与远火）
     if (!this.shifted && !this.shiftActive && !this.introActive && !this.descended && this.baseMood && this.stormDarkMood) {
@@ -7113,12 +7154,23 @@ export class TempleSetpiece {
   /** QA helper: pause/hold shift timeline at a specific timestamp (or resume with null) for clean multi-tier comparison. */
   freezeShiftAt(t: number | null) {
     this.frozenShiftT = t;
-    if (t != null) this.play.clearGameplayMarkersForShift();
+    if (t != null) {
+      this.play.clearGameplayMarkersForShift();
+      if (!this.p2Riders.auditSnapshot().active) {
+        this.p2Riders.activateForShift(this.host.heroPos(), this.host.bossPos());
+      }
+    }
     this.t2Runner.freezeAt(t, this.qteMode);
     this.shiftActive = this.t2Runner.active;
     this.shiftT = this.t2Runner.shiftT;
     this.shifted = this.t2Runner.shifted;
     this.elevated = this.t2Runner.shifted;
+    this.p2Riders.step(0.001, {
+      shiftActive: this.shiftActive,
+      shiftT: this.shiftT,
+      elevated: this.elevated,
+      descended: this.descended,
+    });
     if (this.t2Runner.pendingCameraCut) {
       this.pendingCameraCut = true;
       this.t2Runner.pendingCameraCut = false;
@@ -7582,6 +7634,7 @@ export class TempleSetpiece {
       this.savedP1Grade = null;
     }
     this.play.dispose();
+    this.p2Riders.dispose();
     this.t2Runner.dispose();
     this.shiftCollapseFx.dispose();
     this.cineShot.stop();
