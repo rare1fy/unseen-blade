@@ -16,6 +16,7 @@ import '../src/present/act/bossIntros/zhoumoIntro';
 import '../src/present/act/bossIntros/cuixuanIntro';
 import '../src/present/act/bossIntros/lifengIntro';
 import '../src/present/act/bossIntros/yinduIntro';
+import '../src/present/act/bossIntros/tiezhenIntro';
 import { BossIntroSystem } from '../src/present/act/bossIntroSystem';
 import type { EKind } from '../src/present/act/enemy';
 
@@ -200,6 +201,15 @@ describe('Task 4 #2-#9: Bespoke boss intros (in-scene Frame 0, zero sky-drop, ze
       roomId: 'nr2_boss_kiln',
       heroStart: [0.0, 0, 7.2],
       heroTooCloseStart: [0.49, 0, 2.2],
+    });
+  });
+
+  it('#8 Tie Zhen (nr3_boss / nr3_boss_forge): command terrace with twin war drums -> heavy steps synced to drum beats -> Tiger Guards part way -> shield slam', () => {
+    verifyBossIntroChoreo({
+      bossKind: 'nr3_boss',
+      roomId: 'nr3_boss_forge',
+      heroStart: [1.6, 0, 4.5],
+      heroTooCloseStart: [1.6, 0, -2.8],
     });
   });
 });
