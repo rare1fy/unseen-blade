@@ -122,7 +122,7 @@ export const T2_SHIFT_WATCHDOG_SEC = 10.5;
 const T_BEAT1_END = 2.2;
 const T_BEAT2_END = 4.2;
 const T_BEAT3_END = 6.6;
-const T_HALL_SPLIT = 0.24;
+const T_HALL_SPLIT = 0.48;
 const T_LIFTOFF = 3.85;
 const T_CLIFF_ARRIVE = 8.45;
 
@@ -899,20 +899,20 @@ export class TempleT2Runner {
         fov: 'start',
         lens: { aperture: 0, halation: 0.14, anamorphic: 0.04, grain: 0.04, vignette: 0.10, letterbox: 0.02 },
       },
-      // ① 雷劈殿 (0.0 – 2.2s): 缓缓升高拉远成斜俯大全景
+      // ① 雷劈殿 (0.0 – 2.2s): 迅速平滑升高拉远成斜俯大全景，整座大殿（两半屋顶、屋脊、三道雷落点）完整落在上三分之一，院内刘白与石雷清晰可见！
       {
-        t: 0.85,
-        base: [s * 1.4, 16.2, 22.8],
-        look: [0.0, 2.0, -7.2],
-        fov: 48,
-        lens: { aperture: 0, halation: 0.22, anamorphic: 0.08, grain: 0.05, vignette: 0.14, letterbox: 0.07 },
+        t: 0.50,
+        base: [s * 1.0, 18.4, 26.8],
+        look: [0.0, 3.8, -7.8],
+        fov: 52,
+        lens: { aperture: 0, halation: 0.20, anamorphic: 0.07, grain: 0.05, vignette: 0.12, letterbox: 0.06 },
       },
       {
         t: T_BEAT1_END,
-        base: [s * 2.2, 16.8, 23.0],
-        look: [0.0, 1.0, -5.2],
-        fov: 48,
-        lens: { aperture: 0, halation: 0.20, anamorphic: 0.07, grain: 0.05, vignette: 0.14, letterbox: 0.07 },
+        base: [s * 2.0, 18.8, 26.6],
+        look: [0.0, 3.0, -6.4],
+        fov: 52,
+        lens: { aperture: 0, halation: 0.18, anamorphic: 0.06, grain: 0.05, vignette: 0.12, letterbox: 0.06 },
       },
       // ② 地裂 (2.2 – 4.2s): 大全景缓缓推近，紧盯沿院子/岩柱边界跑圈的黑裂、喷土、翻砖与东西回廊歪倒；3.45..4.20s 顺势下压落到院外废墟地面！
       {
@@ -972,27 +972,34 @@ export class TempleT2Runner {
         fov: 56,
         lens: { aperture: 0, halation: 0.14, anamorphic: 0.05, grain: 0.05, vignette: 0.10, letterbox: 0.06 },
       },
-      // ④ 穿云 (6.6 – 9.0s): 镜头从废墟地面升起贴岩柱往上追，略微俯瞥下面越来越小的燃烧破庙，穿云后越过院沿无缝落成二阶段俯视战斗机位！
+      // ④ 穿云 (6.6 – 9.0s): 镜头从废墟地面升起贴岩柱侧面往上追，略微朝下看（头 1.5s 画面下半部清楚看到下面越来越小的燃烧破庙与火光），穿云后越过院沿无缝落成二阶段俯视战斗机位！
       {
-        t: 7.15,
-        base: [s * 16.2, -4.5, 11.8],
-        look: [s * 2.0, -13.5, -4.0],
+        t: 7.10,
+        base: [s * 15.8, -4.2, 11.4],
+        look: [s * 1.5, -14.8, -5.5],
         fov: 55,
         lens: { aperture: 0, halation: 0.14, anamorphic: 0.05, grain: 0.04, vignette: 0.09, letterbox: 0.06 },
       },
       {
         t: 7.65,
-        base: [s * 14.5, 1.5, 12.0],
-        look: [s * 1.0, -14.5, -6.5],
+        base: [s * 14.0, 1.8, 11.8],
+        look: [s * 0.8, -16.5, -7.2],
         fov: 54,
         lens: { aperture: 0, halation: 0.14, anamorphic: 0.04, grain: 0.04, vignette: 0.08, letterbox: 0.05 },
       },
       {
-        t: 8.15,
-        base: [s * 9.5, 7.2, 14.2],
-        look: [0.0, -3.2, -3.5],
-        fov: 49,
+        t: 8.12,
+        base: [s * 10.2, 6.6, 13.6],
+        look: [0.0, -5.5, -4.5],
+        fov: 50,
         lens: { aperture: 0, halation: 0.10, anamorphic: 0.03, grain: 0.03, vignette: 0.06, letterbox: 0.03 },
+      },
+      {
+        t: 8.55,
+        base: [s * 2.4, 10.2, 14.8],
+        look: [0.0, 0.2, -1.5],
+        fov: 45,
+        lens: { aperture: 0, halation: 0.05, anamorphic: 0.01, grain: 0.02, vignette: 0.03, letterbox: 0.01 },
       },
       {
         t: T2_SHIFT_DUR,
@@ -1357,8 +1364,8 @@ export class TempleT2Runner {
       }
     };
 
-    // 大殿劈裂进度 (Beat ①: 0.24..1.98s) & 回廊塌落进度 (Beat ②: 2.65..3.78s) & 边界地裂进度 (Beat ②: 2.20..3.65s)
-    const hallCollapseT = clamp01((t - T_HALL_SPLIT) / (1.98 - T_HALL_SPLIT));
+    // 大殿劈裂进度 (Beat ①: 0.48..2.12s) & 回廊塌落进度 (Beat ②: 2.65..3.78s) & 边界地裂进度 (Beat ②: 2.20..3.65s)
+    const hallCollapseT = clamp01((t - T_HALL_SPLIT) / (2.12 - T_HALL_SPLIT));
     const crackProgress = clamp01((t - T_BEAT1_END) / (3.65 - T_BEAT1_END));
     const cloisterCollapseT = clamp01((t - 2.65) / (3.78 - 2.65));
 
@@ -1367,10 +1374,10 @@ export class TempleT2Runner {
     this.shiftRainBatch.reset();
 
     if (t < T_BEAT1_END) {
-      // ── ① 雷劈殿 (0.0 – 2.2s)：三道雷劈大殿屋脊，雷闪照亮整庙，大殿正中裂开先慢后快往外倒、瓦梁滑落扬尘！ ──
-      const f1 = flashPulse(0.24, 0.42);
-      const f2 = flashPulse(0.78, 0.42);
-      const f3 = flashPulse(1.32, 0.44);
+      // ── ① 雷劈殿 (0.0 – 2.2s)：三道雷劈大殿屋脊（0.48s / 0.98s / 1.48s），雷闪照亮整庙，大殿正中裂开先慢后快往外倒、瓦梁滑落扬尘！ ──
+      const f1 = flashPulse(0.48, 0.36);
+      const f2 = flashPulse(0.98, 0.36);
+      const f3 = flashPulse(1.48, 0.38);
       const flashAmp = Math.max(f1, f2, f3);
       const atmos = this.evalShiftAtmos(t, riseDist, flashAmp);
 
@@ -1394,34 +1401,34 @@ export class TempleT2Runner {
         this.shiftCelApplied = false;
       }
 
-      if (!this.firedStrike1 && t >= 0.24) {
+      if (!this.firedStrike1 && t >= 0.48) {
         this.firedStrike1 = true;
         this.volClouds.flashAt(0.0, 22.0, -24.0, 1.15, 42.0, 0.36);
-        fxChips(V3(0.0, 6.4, -14.2), [HC.tile, HC.tileL, HC.char, 0xffe49c], 14, { speed: 6.8, up: 4.2, size: 0.13 });
+        fxChips(V3(0.0, 8.8, -14.4), [HC.tile, HC.tileL, HC.char, 0xffe49c], 14, { speed: 6.8, up: 4.2, size: 0.13 });
         cue('spThunderNear', 0.94, 0);
         cue('boom', 0.90);
         shake(0.45 * TUNE.shake);
       }
-      if (!this.firedStrike2 && t >= 0.78) {
+      if (!this.firedStrike2 && t >= 0.98) {
         this.firedStrike2 = true;
         this.volClouds.flashAt(-3.5, 22.0, -24.0, 1.15, 42.0, 0.36);
-        fxChips(V3(-2.0, 5.8, -14.2), [HC.tile, HC.woodD, HC.char, 0xffe49c], 14, { speed: 6.4, up: 3.8, size: 0.13 });
+        fxChips(V3(-2.0, 7.6, -14.4), [HC.tile, HC.woodD, HC.char, 0xffe49c], 14, { speed: 6.4, up: 3.8, size: 0.13 });
         cue('spThunderNear', 0.96, 1);
         cue('wallSlam', 0.80);
         shake(0.50 * TUNE.shake);
       }
-      if (!this.firedStrike3 && t >= 1.32) {
+      if (!this.firedStrike3 && t >= 1.48) {
         this.firedStrike3 = true;
         this.volClouds.flashAt(3.5, 22.0, -24.0, 1.25, 44.0, 0.38);
-        fxChips(V3(2.0, 5.2, -14.2), [HC.tile, HC.woodD, HC.char, 0xffe49c], 16, { speed: 6.8, up: 4.0, size: 0.14 });
+        fxChips(V3(2.0, 6.2, -14.4), [HC.tile, HC.woodD, HC.char, 0xffe49c], 16, { speed: 6.8, up: 4.0, size: 0.14 });
         cue('spThunderNear', 1.0, 2);
         cue('boom', 0.96);
         shake(0.58 * TUNE.shake);
       }
 
-      const pushHallBolt = (amp: number, tx: number, seedBase: number) => {
+      const pushHallBolt = (amp: number, tx: number, ty: number, seedBase: number) => {
         if (amp <= 0.06) return;
-        const segs = buildJaggedBoltSegs(V3(tx - 0.6, 38.0, -15.0), V3(tx, 5.2, -14.2), seedBase, 3);
+        const segs = buildJaggedBoltSegs(V3(tx - 0.6, 38.0, -15.0), V3(tx, ty, -14.4), seedBase, 3);
         for (const seg of segs) {
           const tw = seg.tier === 0 ? 1.15 : seg.tier === 1 ? 0.82 : seg.tier === 2 ? 0.56 : 0.34;
           const cw = 0.14 * tw * (0.72 + 0.38 * amp);
@@ -1429,9 +1436,9 @@ export class TempleT2Runner {
           this.shiftBoltCore.pushSeg(seg.ax, seg.ay, seg.az, seg.bx, seg.by, seg.bz, cw, cw * 0.88, 0xffffff, 2.25 * amp);
         }
       };
-      pushHallBolt(f1,  0.0, 28101);
-      pushHallBolt(f2, -2.2, 28127);
-      pushHallBolt(f3,  2.2, 28151);
+      pushHallBolt(f1,  0.0, 8.8, 28101);
+      pushHallBolt(f2, -2.2, 7.6, 28127);
+      pushHallBolt(f3,  2.2, 6.2, 28151);
       drawRain(0.35, flashAmp);
 
       // 刘白从真实战位略退稳身、望向大殿；石雷从真实战位迈步至院中并高举铜头戟召雷
@@ -2233,6 +2240,29 @@ export class TempleT2Runner {
       ...this.gravityDebris.filter(c => c.mesh.visible).map(c => ({ y: +c.lastY.toFixed(2), vy: +c.lastVy.toFixed(2) })),
     ];
     const stationaryFloatingNow = activeFalling.filter(c => Math.abs(c.vy) < 0.5).length;
+    const riseNow = evalAltarRiseDist(this.shiftT);
+    const groundYNow = -riseNow;
+    worldCamera.updateMatrixWorld(true);
+    const projPt = (x: number, y: number, z: number) => {
+      const v = V3(x, y, z).project(worldCamera);
+      return { x: +v.x.toFixed(3), y: +v.y.toFixed(3), z: +v.z.toFixed(3), inView: v.z >= -1 && v.z <= 1 && Math.abs(v.x) <= 0.98 && Math.abs(v.y) <= 0.96 };
+    };
+    const s = this.shiftSide;
+    const hallPts = [
+      projPt(-6.8, 9.7, -14.5),
+      projPt( 0.0, 9.7, -14.5),
+      projPt( 6.8, 9.7, -14.5),
+      projPt( 0.0, 4.2, -14.5),
+    ];
+    const groundPts = [
+      projPt(s * 12.6, groundYNow + 0.4,  5.6),
+      projPt(s * 12.4, groundYNow + 0.8, -3.5),
+      projPt(s * 12.6, groundYNow + 0.8, -8.1),
+      projPt( 0.0,     groundYNow + 0.7, -14.2),
+      projPt(s * 8.6,  groundYNow + 0.5, 13.0),
+    ];
+    const groundVisibleNow = this.shiftT < 8.20 && groundPts.some(p => p.inView);
+    const hallFullyInFrameNow = hallPts.every(p => p.inView);
     return {
       shiftActive: this.active,
       shifted: this.shifted,
@@ -2248,7 +2278,11 @@ export class TempleT2Runner {
       seenTempleShift: hasSeenTempleShift(),
       shiftWallSec: +this.shiftWallElapsedSec.toFixed(2),
       watchdogTriggered: this.watchdogTriggered,
-      platformY: +evalAltarRiseDist(this.shiftT).toFixed(2),
+      platformY: +riseNow.toFixed(2),
+      camHeightAboveGround: +(worldCamera.position.y - groundYNow).toFixed(2),
+      groundVisibleNow,
+      hallFullyInFrameNow,
+      hallTopNdcY: Math.max(...hallPts.map(p => p.y)),
       activeZone: this.shiftT < T_BEAT2_END ? 1 : this.shiftT < T_CLIFF_ARRIVE ? 2 : 4,
       branch: 'v3_physics_pillar',
       heroPos: [+this.lastHeroPos.x.toFixed(3), +this.lastHeroPos.y.toFixed(3), +this.lastHeroPos.z.toFixed(3)],

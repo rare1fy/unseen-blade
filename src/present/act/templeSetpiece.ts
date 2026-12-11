@@ -3466,6 +3466,7 @@ export class TempleSetpiece {
       const fireSpots: ReadonlyArray<readonly [number, number, number, number]> = [
         [-9.8, 3.2, -14.2, 2.8], [-5.2, 4.4, -14.0, 3.4], [-1.0, 3.6, -13.6, 3.8],
         [ 2.6, 4.2, -13.9, 3.4], [ 7.2, 3.8, -14.2, 3.0], [10.4, 2.8, -14.4, 2.6],
+        [-12.5, 1.9, -6.2, 2.6], [12.5, 1.9, -6.2, 2.6],
       ];
       for (let i = 0; i < fireSpots.length; i++) {
         const [fx, fy, fz, sc] = fireSpots[i];

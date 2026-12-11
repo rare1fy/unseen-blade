@@ -300,7 +300,7 @@ export class TempleShiftCollapseFx {
         vy0: -0.6 - rng() * 1.4,
         vz: 1.4 + rng() * 2.2,
         g: 19.5 + rng() * 3.5,
-        releaseT: 0.42 + (i / 16) * 1.12,
+        releaseT: 0.56 + (i / 16) * 1.15,
         floorY: 0.22,
         rotVel: [side * (1.8 + rng() * 2.2), (rng() - 0.5) * 2.5, -side * (2.2 + rng() * 2.6)],
         landFxDone: false,
