@@ -46,7 +46,7 @@ import {
 } from './setpieceQte';
 import { TempleQteChoreo } from './templeQteChoreo';
 import { TempleT2Runner, type TempleBranchChoice, type TempleRiseSyncState } from './templeT2Runner';
-import { TempleShiftCollapseFx } from './templeShiftFx';
+import { TempleShiftCollapseFx, type DebrisAuditBox } from './templeShiftFx';
 import {
   TemplePlayController,
   TEMPLE_BELL_POS,
@@ -1401,10 +1401,10 @@ const WOOD_FIRE_CLUSTERS: ReadonlyArray<{ x: number; y: number; z: number; scale
   { x:  -4.4, y: 1.65, z: -13.4, scale: 0.88, phase: 1.9 }, // 西半殿顶椽子
   { x:   5.5, y: 2.05, z: -13.8, scale: 1.05, phase: 3.1 }, // 倒塌东半殿顶木梁
   { x: -10.7, y: 1.55, z: -14.0, scale: 0.86, phase: 4.5 }, // 塌落西侧翼木椽
-  { x: -12.6, y: 1.48, z:  -8.1, scale: 0.92, phase: 2.3 }, // 倒塌西回廊北段木柱椽子
-  { x: -12.4, y: 1.42, z:  -3.5, scale: 0.92, phase: 5.2 }, // 倒塌西回廊南段木柱椽子
-  { x:  12.6, y: 1.48, z:  -8.1, scale: 0.92, phase: 0.9 }, // 倒塌东回廊北段木柱椽子
-  { x:  12.4, y: 1.42, z:  -3.5, scale: 0.92, phase: 2.7 }, // 倒塌东回廊南段木柱椽子
+  { x: -14.8, y: 1.48, z:  -8.4, scale: 0.92, phase: 2.3 }, // 倒塌西回廊北段木柱椽子
+  { x: -14.7, y: 1.42, z:  -3.2, scale: 0.92, phase: 5.2 }, // 倒塌西回廊南段木柱椽子
+  { x:  14.8, y: 1.48, z:  -8.4, scale: 0.92, phase: 0.9 }, // 倒塌东回廊北段木柱椽子
+  { x:  14.7, y: 1.42, z:  -3.2, scale: 0.92, phase: 2.7 }, // 倒塌东回廊南段木柱椽子
   { x:  -5.2, y: 0.78, z: -10.5, scale: 0.78, phase: 3.8 }, // 北沿倒落焦木梁
   { x: -13.6, y: 0.85, z:   2.4, scale: 0.82, phase: 1.3 }, // 西侧裂口边燃烧断椽
   { x:  13.6, y: 0.85, z:   2.4, scale: 0.82, phase: 4.1 }, // 东侧裂口边燃烧断椽
@@ -1414,11 +1414,20 @@ const WOOD_FIRE_CLUSTERS: ReadonlyArray<{ x: number; y: number; z: number; scale
   { x:   9.0, y: 0.54, z:   9.6, scale: 0.64, phase: 3.4 }, // 东南外沿断梁余火
 ];
 
-/** 28i: 大殿两半、东西侧翼与四段回廊的「完好起位 → 残局终位」唯一权威真值表（转阶段动画直接倒到这里，降落后直接复用同一套坐标与角度，位置差/角度差严格 0）。 */
+/** 28i/28k: 大殿两半、东西侧翼与四段回廊的「完好起位 → 残局终位」唯一权威真值表（全部朝外侧分段断裂落地、minY>=0、互不穿插、避开静物与角色，且转阶段结束与降落残局位置/角度差严格 0）。 */
 interface RuinPosePair {
   startPos: readonly [number, number, number];
   endPos: readonly [number, number, number];
   endRot: readonly [number, number, number];
+}
+interface FractureSubPart {
+  obj: THREE.Object3D;
+  delay: number;
+  endOff: readonly [number, number, number];
+  endRot: readonly [number, number, number];
+  /** 局部空间精确包围盒半尺寸与中心偏移（供每帧穿模审计使用） */
+  halfExt: readonly [number, number, number];
+  centerOff: readonly [number, number, number];
 }
 const RUIN_POSES: {
   roofL: RuinPosePair;
@@ -1427,15 +1436,15 @@ const RUIN_POSES: {
   wingE: RuinPosePair;
   cloisters: readonly [RuinPosePair, RuinPosePair, RuinPosePair, RuinPosePair];
 } = {
-  roofL: { startPos: [-3.5, 4.2, -14.5], endPos: [-5.75, 0.72, -14.2], endRot: [0.24, -0.10,  0.48] },
-  roofR: { startPos: [ 3.5, 4.2, -14.5], endPos: [ 5.75, 0.72, -14.2], endRot: [0.24,  0.10, -0.48] },
-  wingW: { startPos: [-10.2, 0.70, -14.5], endPos: [-10.85, 0.35, -14.4], endRot: [0.12,  0.05,  0.22] },
-  wingE: { startPos: [ 10.2, 0.70, -14.5], endPos: [ 10.85, 0.35, -14.4], endRot: [0.12, -0.05, -0.22] },
+  roofL: { startPos: [-3.5, 4.2, -14.5], endPos: [-4.4, 0.72, -14.7], endRot: [0.05, -0.06,  0.10] },
+  roofR: { startPos: [ 3.5, 4.2, -14.5], endPos: [ 4.4, 0.72, -14.7], endRot: [0.05,  0.06, -0.10] },
+  wingW: { startPos: [-10.2, 0.70, -14.5], endPos: [-12.4, 0.55, -14.9], endRot: [0.04,  0.05,  0.10] },
+  wingE: { startPos: [ 10.2, 0.70, -14.5], endPos: [ 12.4, 0.55, -14.9], endRot: [0.04, -0.05, -0.10] },
   cloisters: [
-    { startPos: [-14.3, 2.95, -7.9], endPos: [-12.6, 0.38, -8.1], endRot: [ 0.25,  0.14, -1.05] },
-    { startPos: [-14.3, 2.95, -3.7], endPos: [-12.4, 0.38, -3.5], endRot: [-0.20,  0.12, -0.98] },
-    { startPos: [ 14.3, 2.95, -7.9], endPos: [ 12.6, 0.38, -8.1], endRot: [ 0.25, -0.14,  1.05] },
-    { startPos: [ 14.3, 2.95, -3.7], endPos: [ 12.4, 0.38, -3.5], endRot: [-0.20, -0.12,  0.98] },
+    { startPos: [-14.3, 2.95, -7.9], endPos: [-15.2, 0.48, -8.4], endRot: [ 0.04,  0.06,  0.14] },
+    { startPos: [-14.3, 2.95, -3.7], endPos: [-15.1, 0.48, -3.2], endRot: [-0.04,  0.06,  0.14] },
+    { startPos: [ 14.3, 2.95, -7.9], endPos: [ 15.2, 0.48, -8.4], endRot: [ 0.04, -0.06, -0.14] },
+    { startPos: [ 14.3, 2.95, -3.7], endPos: [ 15.1, 0.48, -3.2], endRot: [-0.04, -0.06, -0.14] },
   ],
 };
 
@@ -1464,6 +1473,18 @@ function applyDeterministicTopple(
     spec.endRot[1] * uRot,
     spec.endRot[2] * uRot,
   );
+  // 28k: 同步推进沿梁断裂的各分段子件（每截各自错开翻滚分离，u=1 时严格落定成残局）
+  const parts = obj.userData.fractureParts as FractureSubPart[] | undefined;
+  if (parts) {
+    for (let i = 0; i < parts.length; i++) {
+      const fp = parts[i];
+      const pu = clamp01((u - fp.delay) / Math.max(0.15, 1.0 - fp.delay));
+      const pPos = Math.pow(pu, 1.65);
+      const pRot = Math.pow(pu, 1.85);
+      fp.obj.position.set(fp.endOff[0] * pPos, fp.endOff[1] * pPos, fp.endOff[2] * pPos);
+      fp.obj.rotation.set(fp.endRot[0] * pRot, fp.endRot[1] * pRot, fp.endRot[2] * pRot);
+    }
+  }
 }
 
 /** 28c: 破庙东北侧幸存完好砖墙（立于大殿东侧翼与东回廊前外沿 x=7.4..12.2, z=-12.4..-11.6, 顶高 2.28m），一阶段即存在、转阶段留在地面不被劈塌、打完落回地面后供韩越真正翻墙登场！ */
@@ -1615,13 +1636,103 @@ function stampHallWing(w: VoxWorld, ox: number, oy: number, oz: number, side: -1
   }
 }
 
+/** 28k: 大殿半边双檐顶按承重檩梁分成 3 截独立可断裂体素子件（下檐+梁头 / 夹层木构 / 上檐正脊），u=0 严丝合缝，塌落时沿梁断裂各自翻滚分离！ */
 function buildMainRoofHalf(side: -1 | 1): THREE.Group {
-  const w = new VoxWorld(HALL_VOX, true);
-  stampMainDoubleRoofHalf(w, 0, 0, 0, side);
-  const g = finishVox(w);
-  g.position.set(side * 3.5, 4.2, -14.5);
-  g.name = side < 0 ? 'templeRoofL' : 'templeRoofR';
-  return g;
+  const root = new THREE.Group();
+  root.position.set(side * 3.5, 4.2, -14.5);
+  root.name = side < 0 ? 'templeRoofL' : 'templeRoofR';
+
+  const makeBx = (w: VoxWorld) => (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, col: number, glow = 0) => {
+    w.box(Math.min(x0, x1), Math.min(y0, y1), Math.min(z0, z1), Math.max(x0, x1), Math.max(y0, y1), Math.max(z0, z1), col, glow);
+  };
+  const hw = 25;
+
+  // 子件 1：下檐瓦坡 + 折断横梁梁头（oy = 0..10）
+  const wLow = new VoxWorld(HALL_VOX, true);
+  const bL = makeBx(wLow);
+  bL(-hw, 0, -15, hw, 2, -11, HC.woodD);
+  bL(-hw, 0,  10, hw, 2,  14, HC.woodD);
+  bL(-hw, 1,  14, hw, 1,  14, HC.redD);
+  for (let x = -hw + 4; x <= hw - 4; x += 12) bL(x - 1, 0, -14, x + 1, 2, 13, HC.wood);
+  const lowTiers: ReadonlyArray<readonly [number, number, number, number]> = [[0, 3, 17, 3], [2, 6, 13, 3], [4, 9, 10, 2]];
+  for (let ti = 0; ti < lowTiers.length; ti++) {
+    const [ins, yb, zh, th] = lowTiers[ti];
+    const x0 = side < 0 ? -hw + ins : -hw;
+    const x1 = side > 0 ? hw - ins : hw;
+    bL(x0, yb, -zh, x1, yb + th - 1, zh, ti % 2 === 0 ? HC.tile : HC.tileD);
+    for (let x = x0 + 2; x <= x1 - 2; x += 3) bL(x, yb + th - 1, -zh, x, yb + th - 1, zh, HC.tileL);
+  }
+  // 焦黑梁头断裂处
+  if (side < 0) bL(1, 2, -12, 24, 4, 8, HC.char);
+  else bL(-24, 2, -12, -9, 5, 6, HC.char);
+  const lowerEave = finishVox(wLow);
+  lowerEave.name = side < 0 ? 'roofL_lowerEave' : 'roofR_lowerEave';
+
+  // 子件 2：中层夹壁木构与断裂檩条（oy = 11..19）
+  const wMid = new VoxWorld(HALL_VOX, true);
+  const bM = makeBx(wMid);
+  const ux0 = side < 0 ? -hw + 6 : -hw;
+  const ux1 = side > 0 ? hw - 6 : hw;
+  bM(ux0, 11, -9, ux1, 18, 9, HC.earthD);
+  bM(ux0, 11,  9, ux1, 18, 9, HC.redD);
+  for (let x = ux0 + 2; x <= ux1 - 2; x += 8) {
+    bM(x, 11,  9, x + 1, 18, 10, HC.woodD);
+    bM(x, 11, -10, x + 1, 18, -9, HC.woodD);
+  }
+  bM(ux0 - 1, 18, -10, ux1 + 1, 19, 10, HC.woodD);
+  const midFrame = finishVox(wMid);
+  midFrame.name = side < 0 ? 'roofL_midFrame' : 'roofR_midFrame';
+
+  // 子件 3：上檐重脊与吻兽（oy = 20..39，受雷劈最先断裂往后外侧滑翻！）
+  const wUp = new VoxWorld(HALL_VOX, true);
+  const bU = makeBx(wUp);
+  const upTiers: ReadonlyArray<readonly [number, number, number, number]> = [[4, 20, 13, 3], [7, 23, 10, 3], [10, 26, 7, 3], [13, 29, 4, 3]];
+  for (let ti = 0; ti < upTiers.length; ti++) {
+    const [ins, yb, zh, th] = upTiers[ti];
+    const x0 = side < 0 ? -hw + ins : -hw;
+    const x1 = side > 0 ? hw - ins : hw;
+    bU(x0, yb, -zh, x1, yb + th - 1, zh, ti % 2 === 0 ? HC.tile : HC.tileD);
+    for (let x = x0 + 2; x <= x1 - 2; x += 3) bU(x, yb + th - 1, -zh, x, yb + th - 1, zh, HC.tileL);
+  }
+  const rx0 = side < 0 ? -hw + 13 : -hw;
+  const rx1 = side > 0 ? hw - 13 : hw;
+  bU(rx0, 32, -1, rx1, 34, 1, HC.tileD);
+  bU(rx0, 35,  0, rx1, 35, 0, HC.tileL);
+  const finX = side < 0 ? rx0 : rx1 - 2;
+  bU(finX, 33, -2, finX + 2, 39, 2, HC.tileD);
+  bU(finX, 39, -1, finX + 2, 39, 1, HC.stoneL);
+  const upperRidge = finishVox(wUp);
+  upperRidge.name = side < 0 ? 'roofL_upperRidge' : 'roofR_upperRidge';
+
+  root.add(lowerEave, midFrame, upperRidge);
+  const parts: FractureSubPart[] = [
+    {
+      obj: lowerEave,
+      delay: 0.14,
+      endOff: [side * 0.25, 0.02, 0.42],
+      endRot: [0.06, side * -0.05, side * -0.08],
+      halfExt: [3.2, 0.75, 2.1],
+      centerOff: [0, 0.78, 0],
+    },
+    {
+      obj: midFrame,
+      delay: 0.08,
+      endOff: [side * 0.55, -0.42, -0.38],
+      endRot: [-0.08, side * 0.08, side * -0.14],
+      halfExt: [2.6, 0.65, 1.3],
+      centerOff: [0, 2.1, 0],
+    },
+    {
+      obj: upperRidge,
+      delay: 0.0,
+      endOff: [side * 1.15, -1.65, -2.55],
+      endRot: [-0.14, side * -0.12, side * -0.16],
+      halfExt: [2.4, 1.1, 1.5],
+      centerOff: [0, 3.8, 0],
+    },
+  ];
+  root.userData.fractureParts = parts;
+  return root;
 }
 
 function buildHallWing(side: -1 | 1): THREE.Group {
@@ -1651,19 +1762,47 @@ function buildStandingColumn(heightVox: number, broken = false): (w: VoxWorld) =
   };
 }
 
+/** 28k: 每段回廊屋顶沿檩条断成 3 截独立体素段落（北/中/南三截，含折断椽头与筒瓦垄），塌落时依次错开往外侧翻落，绝不整块往内插进石灯/人物！ */
 function buildCloisterRoofHalf(side: -1 | 1, zCenter: number): THREE.Group {
-  const w = new VoxWorld(HALL_VOX, true);
-  const bx = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, col: number) => {
-    w.box(Math.min(x0, x1), Math.min(y0, y1), Math.min(z0, z1), Math.max(x0, x1), Math.max(y0, y1), Math.max(z0, z1), col);
-  };
-  bx(-8, 0, -15, 8, 2, 15, HC.woodD);
-  bx(-10, 3, -15, 10, 5, 15, HC.tile);
-  for (let z = -14; z <= 14; z += 3) bx(-10, 5, z, 10, 5, z, HC.tileL);
-  const hi0 = side < 0 ? -10 : -1, hi1 = side < 0 ? 1 : 10;
-  bx(hi0, 6, -15, hi1, 8, 15, HC.tileD);
-  const g = finishVox(w);
-  g.position.set(side * 14.3, 2.95, zCenter);
-  return g;
+  const root = new THREE.Group();
+  root.position.set(side * 14.3, 2.95, zCenter);
+  const spans: ReadonlyArray<readonly [number, number, number, number, number]> = [
+    // [z0, z1, delay, dzEnd, dxEnd]
+    [-15, -6, 0.00, -0.45, side * 0.45],
+    [ -5,  5, 0.14,  0.00, side * 0.20],
+    [  6, 15, 0.28,  0.48, side * 0.52],
+  ];
+  const parts: FractureSubPart[] = [];
+  for (let i = 0; i < spans.length; i++) {
+    const [z0, z1, delay, dzEnd, dxEnd] = spans[i];
+    const w = new VoxWorld(HALL_VOX, true);
+    const bx = (x0: number, y0: number, za: number, x1: number, y1: number, zb: number, col: number) => {
+      w.box(Math.min(x0, x1), Math.min(y0, y1), Math.min(za, zb), Math.max(x0, x1), Math.max(y0, y1), Math.max(za, zb), col);
+    };
+    bx(-8, 0, z0, 8, 2, z1, HC.woodD);
+    // 断口处裸露焦黑折断梁头
+    bx(-6, 0, z0, 6, 1, z0, HC.char);
+    bx(-6, 0, z1, 6, 1, z1, HC.char);
+    bx(-10, 3, z0, 10, 5, z1, HC.tile);
+    for (let z = z0 + 1; z <= z1 - 1; z += 3) bx(-10, 5, z, 10, 5, z, HC.tileL);
+    const hi0 = side < 0 ? -10 : -1, hi1 = side < 0 ? 1 : 10;
+    bx(hi0, 6, z0, hi1, 8, z1, HC.tileD);
+    const seg = finishVox(w);
+    seg.name = `cloisterSeg_${side < 0 ? 'W' : 'E'}_${i}`;
+    root.add(seg);
+    const zMid = ((z0 + z1) * 0.5) * HALL_VOX;
+    const zHalf = ((z1 - z0 + 1) * 0.5) * HALL_VOX;
+    parts.push({
+      obj: seg,
+      delay,
+      endOff: [dxEnd, 0.06 * i, dzEnd],
+      endRot: [(i - 1) * 0.08, side * (0.06 - i * 0.05), side * (0.10 + i * 0.04)],
+      halfExt: [1.35, 0.62, zHalf],
+      centerOff: [0, 0.58, zMid],
+    });
+  }
+  root.userData.fractureParts = parts;
+  return root;
 }
 
 function buildGreatBronzeBell(): THREE.Group {
@@ -4108,26 +4247,24 @@ export class TempleSetpiece {
 
         if (!this.hallColumnsCollapsed && hU >= 0.22) {
           this.hallColumnsCollapsed = true;
+          // 28k: 隐藏原无碰撞直立柱并由 TempleShiftCollapseFx 的真碰撞柱段与折断梁接管，杜绝无碰撞柱块穿模
           for (let i = 0; i < this.hallPieces.length; i++) {
             const p = this.hallPieces[i];
-            if (p.state === 'idle') this.host.blocks.collapse(p, { dir: [i < 3 ? -0.55 : 0.55, 0.85], chunks: 5 });
+            if (p.state === 'idle') p.g.visible = false;
           }
-          // 瓦片与焦木梁顺坡滑落扬尘
-          this.burnWood.spawnBeam(-2.6, 5.0, -13.6, 2.2, 0.24, 0.28, 0.4);
-          this.burnWood.spawnBeam( 2.6, 5.0, -13.6, 2.2, 0.24, 0.28, 0.4);
           fxChips(V3(0, 6.0, -14.2), [HC.tile, HC.tileD, HC.char, HC.wood], 16, { speed: 6.2, up: 3.4, size: 0.14 });
           fxSmoke(V3(0, 3.6, -13.8), 0x766c5e, 10, { r: 3.2, spd: 2.4, up: 1.4, s: 0.85, life: 1.15 });
         }
         if (!this.hallLandFxDone && hU >= 0.94) {
           this.hallLandFxDone = true;
-          for (const [lx, lz] of [[-5.75, -13.6], [5.75, -13.6]] as const) {
+          for (const [lx, lz] of [[-4.4, -14.2], [4.4, -14.2]] as const) {
             fxSmoke(V3(lx, 0.65, lz), 0x766c5e, 12, { r: 2.8, spd: 2.6, up: 1.6, s: 0.92, life: 1.25 });
             fxChips(V3(lx, 0.85, lz), [HC.tile, HC.tileD, HC.char, HC.stone], 14, { speed: 5.2, up: 3.6, size: 0.13 });
           }
           cue('wallSlam', 0.86);
         }
 
-        // Beat ② 两侧回廊歪倒塌落到裂缝边缘终位
+        // Beat ② 两侧回廊沿檩条分段往外侧翻落（绝不向内穿进石灯/石碑/人物）
         const cU = clamp01(s.cloisterCollapseT ?? 0);
         this.cloistersDropped = cU > 0;
         if (this.cloisterRoofs.length >= 4) {
@@ -4140,31 +4277,62 @@ export class TempleSetpiece {
         }
         if (!this.cloisterColumnsCollapsed && cU >= 0.08) {
           this.cloisterColumnsCollapsed = true;
-          // 28i: 用 collapse 替代带地面白预警框的 topple，避免转阶段画面出现突兀白色预警方块
+          // 28k: 隐藏原回廊红柱，改由带真实碰撞与角色避让的折断柱段接管，彻底消除穿模！
           for (let i = 0; i < this.cloisterPiecesW.length; i++) {
             const pw = this.cloisterPiecesW[i];
-            if (pw.state === 'idle') this.host.blocks.collapse(pw, { dir: [1, 0.12], chunks: 4 });
+            if (pw.state === 'idle') pw.g.visible = false;
           }
           for (let i = 0; i < this.cloisterPiecesE.length; i++) {
             const pe = this.cloisterPiecesE[i];
-            if (pe.state === 'idle') this.host.blocks.collapse(pe, { dir: [-1, 0.12], chunks: 4 });
+            if (pe.state === 'idle') pe.g.visible = false;
           }
         }
         if (!this.cloisterLandFxDone && cU >= 0.92) {
           this.cloisterLandFxDone = true;
-          for (const [cx, cz] of [[-12.5, -5.8], [12.5, -5.8]] as const) {
+          for (const [cx, cz] of [[-15.1, -5.8], [15.1, -5.8]] as const) {
             fxSmoke(V3(cx, 0.6, cz), 0x72695c, 10, { r: 2.4, spd: 2.2, up: 1.4, s: 0.82, life: 1.1 });
             fxChips(V3(cx, 0.7, cz), [HC.tile, HC.woodD, HC.char], 12, { speed: 4.6, up: 3.0, size: 0.12 });
           }
         }
       }
-      // 28i: 步进 Beat ① 屋瓦断梁滑落 + Beat ② 跑圈发黑地裂/往上喷土/翻砖/回廊落缝
+      // 28k: 收集大殿/回廊断裂分段的实时包围盒传入穿模审计器
+      const archAuditBoxes: DebrisAuditBox[] = [];
+      if (!this.p1Static && !hideGroundLayers) {
+        this.nearDynamicGroup.updateMatrixWorld(true);
+        const addFractureAudit = (root: THREE.Object3D | null) => {
+          if (!root || !root.visible) return;
+          const parts = root.userData.fractureParts as FractureSubPart[] | undefined;
+          if (!parts) return;
+          for (const fp of parts) {
+            const c = V3(fp.centerOff[0], fp.centerOff[1], fp.centerOff[2]).applyMatrix4(fp.obj.matrixWorld);
+            archAuditBoxes.push({
+              name: fp.obj.name || root.name,
+              minX: c.x - fp.halfExt[0], maxX: c.x + fp.halfExt[0],
+              minY: c.y - fp.halfExt[1], maxY: c.y + fp.halfExt[1],
+              minZ: c.z - fp.halfExt[2], maxZ: c.z + fp.halfExt[2],
+              checkGround: true,
+              checkDebrisPair: false,
+            });
+          }
+        };
+        if (s.hallCollapseT > 0.05) {
+          addFractureAudit(this.roofL);
+          addFractureAudit(this.roofR);
+        }
+        if ((s.cloisterCollapseT ?? 0) > 0.05) {
+          for (const cr of this.cloisterRoofs) addFractureAudit(cr);
+        }
+      }
+      // 28k: 步进真碰撞屋瓦滑落/断梁/柱段 + 跑圈黑地裂 + 每帧穿模审计
       this.shiftCollapseFx.update(
         s.shiftT,
         s.crackProgress ?? 0,
         s.riseDist,
         s.dt > 0.002,
         hideGroundLayers,
+        this.host.heroPos(),
+        this.host.bossPos(),
+        archAuditBoxes,
       );
     } else {
       if (s.hallSplit && this.p1Static) {
@@ -4881,6 +5049,7 @@ export class TempleSetpiece {
     this.hallColumnsCollapsed = false;
     this.cloisterColumnsCollapsed = false;
     this.shiftCollapseFx.reset();
+    this.shiftCollapseFx.setStaticColliders(this.host.solids.list);
     // 28i: 零硬切起步（从当前一阶段俯视镜头平滑拉高拉远）
     this.pendingCameraCut = false;
     this.t2Runner.start(this.qteMode);
@@ -5251,34 +5420,30 @@ export class TempleSetpiece {
     }
     this.hallDropped = true;
     this.cloistersDropped = true;
-    // 28i: 严格使用与转阶段动画完全相同的 RUIN_POSES 终位，确保转阶段结束与降落残局位置/角度差恒为 0
-    const settleObj = (obj: THREE.Object3D | null, pos: readonly [number, number, number], rot: readonly [number, number, number]) => {
+    // 28i/28k: 严格使用与转阶段动画完全相同的 RUIN_POSES 及分段子件终位，确保转阶段结束与降落残局位置/角度差恒为 0
+    const settleObj = (obj: THREE.Object3D | null, spec: RuinPosePair) => {
       if (!obj) return;
       const chunk = this.fallChunks.find(c => c.obj === obj);
       if (chunk) chunk.done = true;
-      obj.visible = true;
-      obj.position.set(pos[0], pos[1], pos[2]);
-      obj.rotation.set(rot[0], rot[1], rot[2]);
+      applyDeterministicTopple(obj, spec, 1.0, 2.2, 2.5);
     };
-    settleObj(this.roofL, RUIN_POSES.roofL.endPos, RUIN_POSES.roofL.endRot);
-    settleObj(this.roofR, RUIN_POSES.roofR.endPos, RUIN_POSES.roofR.endRot);
-    settleObj(this.wingW, RUIN_POSES.wingW.endPos, RUIN_POSES.wingW.endRot);
-    settleObj(this.wingE, RUIN_POSES.wingE.endPos, RUIN_POSES.wingE.endRot);
+    settleObj(this.roofL, RUIN_POSES.roofL);
+    settleObj(this.roofR, RUIN_POSES.roofR);
+    settleObj(this.wingW, RUIN_POSES.wingW);
+    settleObj(this.wingE, RUIN_POSES.wingE);
     if (this.cloisterRoofs.length >= 4) {
       for (let i = 0; i < 4; i++) {
-        settleObj(this.cloisterRoofs[i], RUIN_POSES.cloisters[i].endPos, RUIN_POSES.cloisters[i].endRot);
+        settleObj(this.cloisterRoofs[i], RUIN_POSES.cloisters[i]);
       }
     }
     for (const p of [...this.hallPieces, ...this.cloisterPiecesW, ...this.cloisterPiecesE]) {
       if (p.state === 'idle') {
-        if (spawnGroundDebris) {
-          this.host.blocks.collapse(p, { dir: [0, 1], chunks: 3 });
-        } else {
-          p.g.visible = false;
-        }
+        p.g.visible = false;
       }
     }
-    if (!spawnGroundDebris) {
+    if (spawnGroundDebris) {
+      this.shiftCollapseFx.settleAllToRuins(this.host.heroPos(), this.host.bossPos());
+    } else {
       this.host.blocks.debris.clear();
     }
     if (spawnGroundDebris && !this.groundCracksScarred) {
@@ -7149,6 +7314,8 @@ export class TempleSetpiece {
         +this.bellGroup.position.y.toFixed(2),
         +this.bellGroup.position.z.toFixed(2),
       ],
+      debrisMaxPenetrationCm: this.shiftCollapseFx.getPenetrationStats().maxPenetrationCm,
+      debrisPenetrationDetail: this.shiftCollapseFx.getPenetrationStats(),
     };
     return this.t2Runner.active || this.t2Runner.shifted
       ? { ...base, ...this.t2Runner.measureState() }
