@@ -1378,6 +1378,58 @@ const WOOD_FIRE_CLUSTERS: ReadonlyArray<{ x: number; y: number; z: number; scale
   { x:  -5.2, y: 0.78, z: -10.5, scale: 0.78, phase: 3.8 }, // 北沿倒落焦木梁
 ];
 
+/** 28i: 大殿两半、东西侧翼与四段回廊的「完好起位 → 残局终位」唯一权威真值表（转阶段动画直接倒到这里，降落后直接复用同一套坐标与角度，位置差/角度差严格 0）。 */
+interface RuinPosePair {
+  startPos: readonly [number, number, number];
+  endPos: readonly [number, number, number];
+  endRot: readonly [number, number, number];
+}
+const RUIN_POSES: {
+  roofL: RuinPosePair;
+  roofR: RuinPosePair;
+  wingW: RuinPosePair;
+  wingE: RuinPosePair;
+  cloisters: readonly [RuinPosePair, RuinPosePair, RuinPosePair, RuinPosePair];
+} = {
+  roofL: { startPos: [-3.5, 4.2, -14.5], endPos: [-5.75, 0.72, -14.2], endRot: [0.24, -0.10,  0.48] },
+  roofR: { startPos: [ 3.5, 4.2, -14.5], endPos: [ 5.75, 0.72, -14.2], endRot: [0.24,  0.10, -0.48] },
+  wingW: { startPos: [-10.2, 0.70, -14.5], endPos: [-10.85, 0.35, -14.4], endRot: [0.12,  0.05,  0.22] },
+  wingE: { startPos: [ 10.2, 0.70, -14.5], endPos: [ 10.85, 0.35, -14.4], endRot: [0.12, -0.05, -0.22] },
+  cloisters: [
+    { startPos: [-14.3, 2.95, -7.9], endPos: [-12.6, 0.38, -8.1], endRot: [ 0.25,  0.14, -1.05] },
+    { startPos: [-14.3, 2.95, -3.7], endPos: [-12.4, 0.38, -3.5], endRot: [-0.20,  0.12, -0.98] },
+    { startPos: [ 14.3, 2.95, -7.9], endPos: [ 12.6, 0.38, -8.1], endRot: [ 0.25, -0.14,  1.05] },
+    { startPos: [ 14.3, 2.95, -3.7], endPos: [ 12.4, 0.38, -3.5], endRot: [-0.20, -0.12,  0.98] },
+  ],
+};
+
+function applyDeterministicTopple(
+  obj: THREE.Object3D | null,
+  spec: RuinPosePair,
+  uRaw: number,
+  tiltPower = 2.35,
+  dropPower = 2.65,
+) {
+  if (!obj) return;
+  const u = clamp01(uRaw);
+  // 先慢后快：前段劈裂微倾、中后段重力加速砸落并在 0.94..1.00 微微落定反弹
+  const uXZ = Math.pow(u, 1.85);
+  const uRot = Math.pow(u, tiltPower);
+  const uY = u < 0.94 ? Math.pow(u / 0.94, dropPower) : 1.0 - 0.04 * Math.sin(((u - 0.94) / 0.06) * Math.PI);
+  const settleY = u >= 1.0 ? 1.0 : uY;
+  obj.visible = true;
+  obj.position.set(
+    spec.startPos[0] + (spec.endPos[0] - spec.startPos[0]) * uXZ,
+    spec.startPos[1] + (spec.endPos[1] - spec.startPos[1]) * settleY,
+    spec.startPos[2] + (spec.endPos[2] - spec.startPos[2]) * uXZ,
+  );
+  obj.rotation.set(
+    spec.endRot[0] * uRot,
+    spec.endRot[1] * uRot,
+    spec.endRot[2] * uRot,
+  );
+}
+
 /** 28c: 破庙东北侧幸存完好砖墙（立于大殿东侧翼与东回廊前外沿 x=7.4..12.2, z=-12.4..-11.6, 顶高 2.28m），一阶段即存在、转阶段留在地面不被劈塌、打完落回地面后供韩越真正翻墙登场！ */
 function buildHanYueStandingWall(): THREE.Group {
   const w = new VoxWorld(HALL_VOX, true);
@@ -3974,9 +4026,14 @@ export class TempleSetpiece {
     this.pillarSkirt.visible = dist > 0.15;
   }
 
-  /** Sync last night's FULL AAA vertical-rising engine (perimeter lightning trace, splitting hall + real falling beams + flung grunts, 3-tier parallax plunging fire-sea, volumetric clouds, rushing rain/cloud wisps, wet reflections, cold storm rim & moonlit Hero Hold rim lighting) with TempleT2Runner! */
+  private hallLandFxDone = false;
+  private cloisterLandFxDone = false;
+  private hallColumnsCollapsed = false;
+  private cloisterColumnsCollapsed = false;
+
+  /** Sync 28i continuous 4-beat collapse/fissure/rise/cloud-punch visuals with TempleT2Runner! */
   private syncT2Rise(s: TempleRiseSyncState) {
-    // 1) Perimeter lightning trace racing around the stone platform square (x: -6..+6, z: -6..+6) before liftoff!
+    // 1) Perimeter lightning trace racing around the stone platform square (legacy opt-in)
     if (s.perimeterTrace && !this.perimeterTraced) {
       this.perimeterTraced = true;
       const x0 = -6.2, x1 = 6.2, z0 = -6.2, z1 = 5.4;
@@ -3984,11 +4041,75 @@ export class TempleSetpiece {
       this.lightning.spawnPerimeterTrace([[0, z0], [x1, z0], [x1, z1], [0, z1]], { y: 0.09, stepMs: 22, holdS: 1.45, thick: 0.14 });
     }
 
-    // 2) Real double-eave hall cleave + falling roof halves & cloister collapse (triggered immediately on s.hallSplit in watch-only shift!)
-    const hideGroundLayers = s.cloudMode === 'p2' || s.riseDist >= 88;
+    // 2) 28i: 确定性先慢后快大殿劈裂 (Beat ①) 与回廊歪倒塌落 (Beat ②)，最终姿态与降落残局 100% 严格一致！
+    const hideGroundLayers = s.cloudMode === 'p2' || s.riseDist >= 92;
     if (s.hallSplit && hideGroundLayers) {
-      // 28c: 已在云顶二阶段（含跳过转阶段直入 P2）时，直接把地面残局定格在 nearDynamicGroup 隐藏态，绝不在云顶外圈生成悬空木柱或地面碎块！
       this.ensureGroundRuinsSettled(false);
+    } else if (s.hallCollapseT !== undefined) {
+      if (s.hallSplit && this.p1Static) {
+        this.activateDynamicPieces();
+      }
+      if (!this.p1Static) {
+        this.hallDropped = s.hallCollapseT > 0;
+        const hU = clamp01(s.hallCollapseT);
+        // 大殿两半从屋脊正中裂开先慢后快往外倒；侧翼紧随其后倒向外侧
+        applyDeterministicTopple(this.roofL, RUIN_POSES.roofL, hU, 2.35, 2.65);
+        applyDeterministicTopple(this.roofR, RUIN_POSES.roofR, hU, 2.35, 2.65);
+        const wU = clamp01((hU - 0.18) / 0.82);
+        applyDeterministicTopple(this.wingW, RUIN_POSES.wingW, wU, 2.1, 2.4);
+        applyDeterministicTopple(this.wingE, RUIN_POSES.wingE, wU, 2.1, 2.4);
+
+        if (!this.hallColumnsCollapsed && hU >= 0.22) {
+          this.hallColumnsCollapsed = true;
+          for (let i = 0; i < this.hallPieces.length; i++) {
+            const p = this.hallPieces[i];
+            if (p.state === 'idle') this.host.blocks.collapse(p, { dir: [i < 3 ? -0.55 : 0.55, 0.85], chunks: 5 });
+          }
+          // 瓦片与焦木梁顺坡滑落扬尘
+          this.burnWood.spawnBeam(-2.6, 5.0, -13.6, 2.2, 0.24, 0.28, 0.4);
+          this.burnWood.spawnBeam( 2.6, 5.0, -13.6, 2.2, 0.24, 0.28, 0.4);
+          fxChips(V3(0, 6.0, -14.2), [HC.tile, HC.tileD, HC.char, HC.wood], 16, { speed: 6.2, up: 3.4, size: 0.14 });
+          fxSmoke(V3(0, 3.6, -13.8), 0x766c5e, 10, { r: 3.2, spd: 2.4, up: 1.4, s: 0.85, life: 1.15 });
+        }
+        if (!this.hallLandFxDone && hU >= 0.94) {
+          this.hallLandFxDone = true;
+          for (const [lx, lz] of [[-5.75, -13.6], [5.75, -13.6]] as const) {
+            fxSmoke(V3(lx, 0.65, lz), 0x766c5e, 12, { r: 2.8, spd: 2.6, up: 1.6, s: 0.92, life: 1.25 });
+            fxChips(V3(lx, 0.85, lz), [HC.tile, HC.tileD, HC.char, HC.stone], 14, { speed: 5.2, up: 3.6, size: 0.13 });
+          }
+          cue('wallSlam', 0.86);
+        }
+
+        // Beat ② 两侧回廊歪倒塌落到裂缝边缘终位
+        const cU = clamp01(s.cloisterCollapseT ?? 0);
+        this.cloistersDropped = cU > 0;
+        if (this.cloisterRoofs.length >= 4) {
+          const cN = clamp01(cU / 0.86);
+          const cS = clamp01((cU - 0.14) / 0.86);
+          applyDeterministicTopple(this.cloisterRoofs[0], RUIN_POSES.cloisters[0], cN, 2.2, 2.5);
+          applyDeterministicTopple(this.cloisterRoofs[1], RUIN_POSES.cloisters[1], cS, 2.2, 2.5);
+          applyDeterministicTopple(this.cloisterRoofs[2], RUIN_POSES.cloisters[2], cN, 2.2, 2.5);
+          applyDeterministicTopple(this.cloisterRoofs[3], RUIN_POSES.cloisters[3], cS, 2.2, 2.5);
+        }
+        if (!this.cloisterColumnsCollapsed && cU >= 0.08) {
+          this.cloisterColumnsCollapsed = true;
+          for (let i = 0; i < this.cloisterPiecesW.length; i++) {
+            const pw = this.cloisterPiecesW[i];
+            if (pw.state === 'idle') this.host.blocks.topple(pw, { dir: [1, 0.12], warn: 0.06 + i * 0.08, dmgFoe: 0, dmgHero: 0, then: 'shatter' });
+          }
+          for (let i = 0; i < this.cloisterPiecesE.length; i++) {
+            const pe = this.cloisterPiecesE[i];
+            if (pe.state === 'idle') this.host.blocks.topple(pe, { dir: [-1, 0.12], warn: 0.06 + i * 0.08, dmgFoe: 0, dmgHero: 0, then: 'shatter' });
+          }
+        }
+        if (!this.cloisterLandFxDone && cU >= 0.92) {
+          this.cloisterLandFxDone = true;
+          for (const [cx, cz] of [[-12.5, -5.8], [12.5, -5.8]] as const) {
+            fxSmoke(V3(cx, 0.6, cz), 0x72695c, 10, { r: 2.4, spd: 2.2, up: 1.4, s: 0.82, life: 1.1 });
+            fxChips(V3(cx, 0.7, cz), [HC.tile, HC.woodD, HC.char], 12, { speed: 4.6, up: 3.0, size: 0.12 });
+          }
+        }
+      }
     } else {
       if (s.hallSplit && this.p1Static) {
         this.activateDynamicPieces();
@@ -4004,6 +4125,23 @@ export class TempleSetpiece {
       this.clearClingingDebris();
     }
     this.fractureRim.visible = s.fractureRimOn;
+
+    // 28i: 大殿劈倒后在倒塌木头上燃起簇状木火，让 Beat ③/④ 升空时下方残庙火光清晰可见
+    const showWoodFire = !!s.woodFireOn && !hideGroundLayers;
+    this.woodFireBatch.mesh.visible = showWoodFire;
+    if (showWoodFire) {
+      this.rebuildWoodFireClusters(this.blazeT);
+      this.woodFireLightW.intensity = 2.8;
+      this.woodFireLightE.intensity = 2.4;
+    } else {
+      this.woodFireLightW.intensity = 0;
+      this.woodFireLightE.intensity = 0;
+    }
+
+    // 28i: 连续平滑光照混色 + Beat ① 雷闪照亮整庙（0 着色器重编、暗部不死黑）
+    if (s.moodKeyA && s.moodKeyB && s.moodBlendK !== undefined) {
+      this.applyShiftBlendedMood(s.moodKeyA, s.moodKeyB, s.moodBlendK, s.lightningFlashAmp ?? 0);
+    }
 
     // Step tumbling roof/cloister chunks + flung Yellow Turban grunts during liftoff & wildfire climb!
     for (const fc of this.fallChunks) {
@@ -4347,13 +4485,51 @@ export class TempleSetpiece {
     }
   }
 
-  private setMoodState(key: 'base' | 'omen' | 'cloud' | 'p2') {
-    if (this.activeMoodKey === key) return;
-    this.activeMoodKey = key;
-    const m = key === 'base' ? this.baseMood
+  private resolveMoodByKey(key: 'base' | 'omen' | 'cloud' | 'p2'): Mood | null {
+    return key === 'base' ? this.baseMood
       : key === 'omen' ? this.stormDarkMood
       : key === 'cloud' ? this.cloudInteriorMood
       : this.phase2CoolMood;
+  }
+
+  /** 28i: 连续过渡氛围 + 雷闪瞬时全庙补光（只改 uniform 与已有光源强度，零着色器重编）。 */
+  private applyShiftBlendedMood(
+    keyA: 'base' | 'omen' | 'cloud' | 'p2',
+    keyB: 'base' | 'omen' | 'cloud' | 'p2',
+    kRaw: number,
+    flashAmp: number,
+  ) {
+    const mA = this.resolveMoodByKey(keyA);
+    const mB = this.resolveMoodByKey(keyB);
+    if (!mA || !mB || !this.moodWork) return;
+    this.activeMoodKey = null;
+    const k = clamp01(kRaw);
+    const cA = new THREE.Color(), cB = new THREE.Color(), cFlash = new THREE.Color(0x3a4d68);
+    const lerpHex = (a: number, b: number, t: number) => cA.setHex(a).lerp(cB.setHex(b), t).getHex();
+    const lerpNum = (a: number, b: number, t: number) => a + (b - a) * t;
+    const w = this.moodWork;
+    const fa = clamp01(flashAmp);
+    w.bg = lerpHex(lerpHex(mA.bg, mB.bg, k), cFlash.getHex(), fa * 0.45);
+    w.fog = lerpHex(lerpHex(mA.fog, mB.fog, k), cFlash.getHex(), fa * 0.42);
+    w.fogD = lerpNum(mA.fogD, mB.fogD, k);
+    w.hemiSky = lerpHex(lerpHex(mA.hemiSky, mB.hemiSky, k), 0xc8dcff, fa * 0.55);
+    w.hemiGround = lerpHex(lerpHex(mA.hemiGround, mB.hemiGround, k), 0x5c6878, fa * 0.45);
+    w.hemiI = lerpNum(mA.hemiI, mB.hemiI, k) + 0.55 * fa;
+    w.key = lerpHex(lerpHex(mA.key, mB.key, k), 0xe6f0ff, fa * 0.65);
+    w.keyI = lerpNum(mA.keyI, mB.keyI, k) + 0.95 * fa;
+    w.moon = lerpHex(lerpHex(mA.moon, mB.moon, k), 0xdbeaff, fa * 0.65);
+    w.moonI = lerpNum(mA.moonI, mB.moonI, k) + 0.85 * fa;
+    w.skyTop = lerpHex(lerpHex(mA.skyTop ?? 0x090c14, mB.skyTop ?? 0x090c14, k), 0x26354d, fa * 0.50);
+    w.skyMid = lerpHex(lerpHex(mA.skyMid ?? 0x101622, mB.skyMid ?? 0x101622, k), 0x354966, fa * 0.52);
+    w.skyHor = lerpHex(lerpHex(mA.skyHor ?? 0x221a14, mB.skyHor ?? 0x221a14, k), 0x4b5f7a, fa * 0.48);
+    w.skyStyle = k < 0.5 ? mA.skyStyle : mB.skyStyle;
+    applyMood(w);
+  }
+
+  private setMoodState(key: 'base' | 'omen' | 'cloud' | 'p2') {
+    if (this.activeMoodKey === key) return;
+    this.activeMoodKey = key;
+    const m = this.resolveMoodByKey(key);
     if (m) applyMood(m);
   }
 
@@ -5004,28 +5180,23 @@ export class TempleSetpiece {
     }
     this.hallDropped = true;
     this.cloistersDropped = true;
-    // 若转阶段被跳过（如调试跳 p2）导致 fallChunks 未走完，直接把劈开的大殿与倒塌回廊放到塌落地面终位
-    const settleObj = (obj: THREE.Object3D | null, pos: [number, number, number], rot: [number, number, number]) => {
+    // 28i: 严格使用与转阶段动画完全相同的 RUIN_POSES 终位，确保转阶段结束与降落残局位置/角度差恒为 0
+    const settleObj = (obj: THREE.Object3D | null, pos: readonly [number, number, number], rot: readonly [number, number, number]) => {
       if (!obj) return;
       const chunk = this.fallChunks.find(c => c.obj === obj);
-      if (chunk && chunk.done) {
-        obj.visible = true;
-        return;
-      }
       if (chunk) chunk.done = true;
       obj.visible = true;
       obj.position.set(pos[0], pos[1], pos[2]);
       obj.rotation.set(rot[0], rot[1], rot[2]);
     };
-    settleObj(this.roofL, [-5.75, 0.72, -14.2], [0.24, -0.10,  0.48]);
-    settleObj(this.roofR, [ 5.75, 0.72, -14.2], [0.24,  0.10, -0.48]);
-    settleObj(this.wingW, [-10.85, 0.35, -14.4], [0.12,  0.05,  0.22]);
-    settleObj(this.wingE, [ 10.85, 0.35, -14.4], [0.12, -0.05, -0.22]);
+    settleObj(this.roofL, RUIN_POSES.roofL.endPos, RUIN_POSES.roofL.endRot);
+    settleObj(this.roofR, RUIN_POSES.roofR.endPos, RUIN_POSES.roofR.endRot);
+    settleObj(this.wingW, RUIN_POSES.wingW.endPos, RUIN_POSES.wingW.endRot);
+    settleObj(this.wingE, RUIN_POSES.wingE.endPos, RUIN_POSES.wingE.endRot);
     if (this.cloisterRoofs.length >= 4) {
-      settleObj(this.cloisterRoofs[0], [-12.6, 0.38, -8.1], [ 0.25,  0.14, -1.05]);
-      settleObj(this.cloisterRoofs[1], [-12.4, 0.38, -3.5], [-0.20,  0.12, -0.98]);
-      settleObj(this.cloisterRoofs[2], [ 12.6, 0.38, -8.1], [ 0.25, -0.14,  1.05]);
-      settleObj(this.cloisterRoofs[3], [ 12.4, 0.38, -3.5], [-0.20, -0.12,  0.98]);
+      for (let i = 0; i < 4; i++) {
+        settleObj(this.cloisterRoofs[i], RUIN_POSES.cloisters[i].endPos, RUIN_POSES.cloisters[i].endRot);
+      }
     }
     for (const p of [...this.hallPieces, ...this.cloisterPiecesW, ...this.cloisterPiecesE]) {
       if (p.state === 'idle') {

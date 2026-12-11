@@ -17785,7 +17785,14 @@ export class ActShow {
       const wasDescent = this.templeSetpiece.descentActive;
       const skipIntro = !bladeBusy() && this.templeSetpiece.introActive && (this.inp.b.attack.pressed || this.inp.b.dash.pressed || this.inp.b.jump.pressed || this.inp.b.special.pressed);
       if (!bladeBusy() || this.templeSetpiece.shiftActive || this.templeSetpiece.descentActive) this.templeSetpiece.update(rdt, skipIntro, templeQteSnap);
-      if (this.templeSetpiece.consumeCameraCut()) shot('act', () => this.camPose(), { cut: true, speed: this.templeSetpiece.shiftActive ? 45 : 8 });
+      if (this.templeSetpiece.consumeCameraCut()) {
+        shot('act', () => this.camPose(), { cut: true, speed: this.templeSetpiece.shiftActive ? 45 : 8 });
+      } else if (!wasShift && this.templeSetpiece.shiftActive) {
+        // 28i: 零硬切进转阶段，仅平滑拉高跟拍速率（cut: false），保证 9 秒连续运镜无拖滞也无跳切
+        shot('act', () => this.camPose(), { cut: false, speed: 34 });
+      } else if (wasShift && !this.templeSetpiece.shiftActive) {
+        shot('act', () => this.camPose(), { cut: false, speed: 8 });
+      }
       if (this.templeSetpiece.introActive) {
         this.hud.on = false;
       } else if (wasIntro) {

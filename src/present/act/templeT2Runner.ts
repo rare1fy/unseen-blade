@@ -1,7 +1,8 @@
-// 28a · 破庙 · 石雷 转阶段（3.60 秒纯观赏演出，无按键提示、无一闪、无黑底白人、无跑酷跳跃）
-//   镜头 1 · 天裂 (0.00..1.45s)：低机位黑天大远景，雷劈裂大殿，残殿塌落露出火海，石台震裂离地；
-//   镜头 2 · 升   (1.45..2.95s)：低机位宽广侧仰拍，刘白脚踏断裂石台、石雷立于高耸岩柱冲入云层，残垣雨丝视差下掠；
-//   收尾交还     (2.95..3.60s)：穿出云层落至云上崖顶，镜头平滑抬回俯视战斗视角，无缝交回操作。
+// 28i · 破庙 · 石雷 转阶段（9.0 秒一镜到底四段连续运镜，全自动只看，零硬切）：
+//   ① 雷劈殿 (0.0 – 2.2s)：不切，从战斗俯视镜头拉高拉远至斜俯大全景；三道雷劈大殿屋脊，雷闪照亮整座庙，大殿正中裂开两半先慢后快往外倒、瓦梁滑落扬尘；
+//   ② 地裂   (2.2 – 4.2s)：大全景缓推；裂缝沿院子/岩柱边界跑一圈、变宽发黑往上喷土，接缝方砖翻落裂缝，东西回廊歪倒塌落，刘白与石雷晃动踉跄；
+//   ③ 顶起   (4.2 – 6.6s)：院子自 3.75s 已破土拔升，镜头顺势压低至院外仰拍；分层岩柱拱出、泥土与地基石顺柱身坠落；刘白脚下边缘断开，踩两块下落碎石连跳回院，石雷立于院中举戟召雷；
+//   ④ 穿云   (6.6 – 9.0s)：院子持续升空，下方燃烧残庙越来越小、火光可见，暴雨加剧冲出云层；镜头贴岩柱爬升越过院沿，无缝落回二阶段俯视战斗机位。
 import * as THREE from 'three';
 import { V3, scene as worldScene, camera as worldCamera, lightFocus, prewarmSubtree } from '../engine/world';
 import { FLOOR } from '../asm/roomShape';
@@ -58,6 +59,20 @@ export interface TempleRiseSyncState {
   midYOverride?: number;
   brakeOvershootY: number;
   hallSplit: boolean;
+  /** 28i: Beat ① 大殿劈裂倒塌确定性进度 (0 = 完好，1 = 落定至残局终位) */
+  hallCollapseT?: number;
+  /** 28i: Beat ② 两侧回廊歪倒塌落确定性进度 (0 = 完好，1 = 落定至残局终位) */
+  cloisterCollapseT?: number;
+  /** 28i: Beat ② 沿院子/岩柱边界跑圈地裂进度 (0..1) */
+  crackProgress?: number;
+  /** 28i: Beat ①/② 雷闪照亮整庙的光照强度 (0..1) */
+  lightningFlashAmp?: number;
+  /** 28i: 连续氛围过渡：moodBlendA -> moodBlendB 按 moodBlendK 混色 */
+  moodKeyA?: 'base' | 'omen' | 'cloud' | 'p2';
+  moodKeyB?: 'base' | 'omen' | 'cloud' | 'p2';
+  moodBlendK?: number;
+  /** 28i: 残局倒塌木头簇火开关（大殿倒塌后点起，让升空时下方残庙火光清晰可见） */
+  woodFireOn?: boolean;
   perimeterTrace: boolean;
   fractureRimOn: boolean;
   stokeCrater: boolean;
@@ -78,14 +93,16 @@ export interface TempleRiseSyncState {
   dt: number;
 }
 
-/** 转阶段总时长：3.85 秒（严格满足 3~4 秒、只看不按、≤ 4 秒门禁，留足两跳每跳 ≥0.35s 清晰读秒）。 */
-export const T2_SHIFT_DUR = 3.85;
-/** 28f: 转阶段硬保底时长（超过 4.5 秒无论任何异常都强制收尾并打印控制台警告，绝不卡死）。 */
-export const T2_SHIFT_WATCHDOG_SEC = 4.5;
-const T_HALL_SPLIT = 0.18;
-const T_LIFTOFF = 0.65;
-const T_CUT_ASCENT = 1.12;
-const T_CLIFF_ARRIVE = 3.25;
+/** 28i: 转阶段总时长 9.0 秒（四段连续全自动，零硬切）。 */
+export const T2_SHIFT_DUR = 9.0;
+/** 28i: 转阶段硬保底时长（从 4.5s 上调至 10.5s，超过则强制收尾并告警，绝不卡死）。 */
+export const T2_SHIFT_WATCHDOG_SEC = 10.5;
+const T_BEAT1_END = 2.2;
+const T_BEAT2_END = 4.2;
+const T_BEAT3_END = 6.6;
+const T_HALL_SPLIT = 0.24;
+const T_LIFTOFF = 3.75;
+const T_CLIFF_ARRIVE = 8.45;
 
 const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
 const smooth = (t: number) => {
@@ -197,6 +214,106 @@ function measureMaxSeamErrCm(a: BattleActor | null, rest: SeamRest | null): numb
   );
   return +(m * 100).toFixed(2);
 }
+
+/** 28i: 刘白地震踉跄稳身姿（纯前向 FK，双膝吸震、左右晃肩、扶鞘稳重心）。 */
+const HERO_STAGGER_TRACK: CineTrack = {
+  keys: [
+    {
+      t: 0.0,
+      pose: {
+        bodyPos: [0, -0.06, 0],
+        rot: {
+          hips: [0.10, -0.18, -0.08], spine: [0.14, 0.20, -0.10], chest: [0.08, 0.16, -0.06], head: [-0.14, -0.16, 0.08],
+          legL: [-0.36, 0, 0.16], shinL: [0.48, 0, 0], legR: [0.24, 0, -0.18], shinR: [0.36, 0, 0],
+          armR: [0.22, 0.24, -0.22], foreR: [-0.94, 0, 0],
+          armL: [-0.34, 0.16, 0.56], foreL: [-0.46, 0, 0],
+        },
+        bladeAim: [-0.28, 2.38, -1.18],
+      },
+    },
+    {
+      t: 0.35,
+      pose: {
+        bodyPos: [-0.08, -0.14, 0.06],
+        rot: {
+          hips: [0.18, 0.16, 0.14], spine: [0.22, -0.18, 0.16], chest: [0.12, -0.14, 0.10], head: [-0.18, 0.18, -0.12],
+          legL: [0.26, 0, 0.22], shinL: [0.42, 0, 0], legR: [-0.46, 0, -0.24], shinR: [0.68, 0, 0],
+          armR: [0.28, 0.18, -0.34], foreR: [-0.84, 0, 0],
+          armL: [-0.52, 0.10, 0.82], foreL: [-0.38, 0, 0],
+        },
+        bladeAim: [-0.28, 2.38, -1.18],
+      },
+    },
+    {
+      t: 0.70,
+      pose: {
+        bodyPos: [0.06, -0.16, -0.04],
+        rot: {
+          hips: [0.22, -0.22, -0.14], spine: [0.24, 0.22, -0.14], chest: [0.14, 0.16, -0.08], head: [-0.20, -0.12, 0.10],
+          legL: [-0.52, 0, 0.26], shinL: [0.76, 0, 0], legR: [0.22, 0, -0.20], shinR: [0.44, 0, 0],
+          armR: [0.24, 0.26, -0.28], foreR: [-0.96, 0, 0],
+          armL: [-0.42, 0.18, 0.74], foreL: [-0.52, 0, 0],
+        },
+        bladeAim: [-0.28, 2.38, -1.18],
+      },
+    },
+    {
+      t: 1.0,
+      pose: {
+        bodyPos: [0, -0.12, 0],
+        rot: {
+          hips: [0.16, -0.12, -0.06], spine: [0.20, 0.14, -0.06], chest: [0.10, 0.10, -0.04], head: [-0.16, -0.08, 0.04],
+          legL: [-0.42, 0, 0.20], shinL: [0.62, 0, 0], legR: [0.18, 0, -0.18], shinR: [0.40, 0, 0],
+          armR: [0.20, 0.28, -0.20], foreR: [-0.94, 0, 0],
+          armL: [-0.36, 0.16, 0.62], foreL: [-0.58, 0, 0],
+        },
+        bladeAim: [-0.28, 2.38, -1.18],
+      },
+    },
+  ],
+};
+
+/** 28i: 石雷地震晃稳 + 高举铜头戟召雷姿（纯前向 FK）。 */
+const SHILEI_STAGGER_TRACK: CineTrack = {
+  keys: [
+    {
+      t: 0.0,
+      pose: {
+        bodyPos: [0, -0.08, 0],
+        rot: {
+          hips: [0.08, -0.16, -0.10], spine: [0.06, -0.12, -0.08], chest: [0.04, -0.10, -0.06], head: [-0.12, 0.14, 0.06],
+          legL: [-0.34, 0, 0.22], shinL: [0.46, 0, 0], legR: [0.26, 0, -0.22], shinR: [0.38, 0, 0],
+          armR: [-2.18, 0.14, -0.24], foreR: [-0.32, 0, 0],
+          armL: [-0.52, 0.18, 0.62], foreL: [-0.44, 0, 0],
+        },
+      },
+    },
+    {
+      t: 0.5,
+      pose: {
+        bodyPos: [0.07, -0.13, 0.04],
+        rot: {
+          hips: [0.12, 0.14, 0.12], spine: [0.08, 0.12, 0.10], chest: [0.06, 0.08, 0.08], head: [-0.14, -0.10, -0.08],
+          legL: [0.22, 0, 0.24], shinL: [0.36, 0, 0], legR: [-0.38, 0, -0.24], shinR: [0.54, 0, 0],
+          armR: [-2.36, 0.08, -0.18], foreR: [-0.26, 0, 0],
+          armL: [-0.66, 0.16, 0.72], foreL: [-0.38, 0, 0],
+        },
+      },
+    },
+    {
+      t: 1.0,
+      pose: {
+        bodyPos: [0, -0.03, 0],
+        rot: {
+          hips: [-0.04, -0.08, 0], spine: [-0.10, -0.06, 0], chest: [-0.08, -0.04, 0], head: [-0.18, 0.06, 0],
+          legL: [-0.24, 0, 0.16], shinL: [0.28, 0, 0], legR: [0.18, 0, -0.16], shinR: [0.24, 0, 0],
+          armR: [-2.68, 0.06, -0.14], foreR: [-0.14, 0, 0],
+          armL: [-0.56, 0.18, 0.44], foreL: [-0.42, 0, 0],
+        },
+      },
+    },
+  ],
+};
 
 /** 刘白踩下落碎石腾空跃起姿（纯前向 FK，刀在鞘内，零手臂 IK）。 */
 const HERO_LEAP_POSE: CineTrack = {
@@ -326,18 +443,20 @@ function evalSteppingChunk(sc: SteppingChunkSpec, t: number): { visible: boolean
 
 export function evalAltarRiseDist(t: number): number {
   if (t <= T_LIFTOFF) return 0;
-  if (t < T_CUT_ASCENT) {
-    const u = (t - T_LIFTOFF) / (T_CUT_ASCENT - T_LIFTOFF);
-    return 4.2 * u * u;
+  if (t < 4.35) {
+    // 3.75..4.35s: 院子破土起步，先慢后快抬出地裂（4.20s 时已升约 2.5m，肉眼清晰看到开始上升！）
+    const u = (t - T_LIFTOFF) / (4.35 - T_LIFTOFF);
+    return 4.4 * u * u;
   }
-  if (t < 2.75) {
-    // 升镜前中段匀速稳升（4.2m -> 46m），让下方燃烧大殿与西廊火光肉眼可见地一帧帧往下退！
-    const u = (t - T_CUT_ASCENT) / (2.75 - T_CUT_ASCENT);
-    return 4.2 + 41.8 * Math.pow(u, 1.15);
+  if (t < T_BEAT3_END) {
+    // 4.35..6.60s (Beat ③ 顶起): 粗岩柱稳健托举院子拔升 (4.4m -> 34.0m)，下方残庙与倒塌回廊肉眼可见一路下沉！
+    const u = (t - 4.35) / (T_BEAT3_END - 4.35);
+    return 4.4 + 29.6 * Math.pow(u, 1.12);
   }
   if (t < T_CLIFF_ARRIVE) {
-    const u = (t - 2.75) / (T_CLIFF_ARRIVE - 2.75);
-    return 46.0 + 64.0 * smooth(u);
+    // 6.60..8.45s (Beat ④ 穿云): 加速爬升穿破暴雨云层 (34.0m -> 110.0m)
+    const u = (t - T_BEAT3_END) / (T_CLIFF_ARRIVE - T_BEAT3_END);
+    return 34.0 + 76.0 * smooth(u);
   }
   return 110.0;
 }
@@ -389,11 +508,19 @@ export class TempleT2Runner {
   private shiftWallElapsedSec = 0;
   private watchdogTriggered = false;
   private lastShotId = -1;
-  private firedCleave = false;
-  private firedCleave2 = false;
+  private shiftSide: -1 | 1 = -1;
+  private shiftCutTimes: number[] = [];
+  private heroStartPos = V3(-2.6, 0, 2.2);
+  private bossStartPos = V3(2.4, 0, -2.5);
+  private firedStrike1 = false;
+  private firedStrike2 = false;
+  private firedStrike3 = false;
+  private firedCrackSfx = false;
+  private firedLiftoffSfx = false;
   private firedJumpFlash1 = false;
   private firedJumpFlash2 = false;
   private firedJumpFlash3 = false;
+  private firedCloudPunchSfx = false;
   private lastHeroPos = V3(-2.1, 0, 2.2);
   private lastBossPos = V3(2.4, 0, -2.5);
 
@@ -569,7 +696,7 @@ export class TempleT2Runner {
       this.cloudBackdropMesh = bm;
     }
 
-    // 28d: 2 块比刘白更大的崩裂下落大石块（~4.4m×4.8m，放在西汉阙外侧纯净亮云背景下，严格重力下坠 vy < -1.4，每跳落脚清晰停留 ≥0.36s）
+    // 28i: 2 块比刘白更大的崩裂下落大石块（~4.4m×4.8m，按 shiftSide 镜像在刘白起跳侧，严格重力下坠 vy < -1.5，每跳落脚清晰停留 ≥0.45s）
     const stepDefs: ReadonlyArray<{
       kind: 'slab' | 'pavilion' | 'roof';
       x: number; z: number; y0: number;
@@ -577,8 +704,8 @@ export class TempleT2Runner {
       kickVy: number; vxPost: number; vzPost: number;
       rotVel: [number, number, number]; scale: number;
     }> = [
-      { kind: 'slab',     x: -15.4, z: 5.8, y0: 1.55, releaseT: 1.06, kickT: 1.48, vy0: -1.5, g: 7.8, kickVy: -6.4, vxPost: -1.8, vzPost: 1.3, rotVel: [ 0.65,  0.40,  0.85], scale: 1.45 },
-      { kind: 'pavilion', x: -12.0, z: 5.0, y0: 2.55, releaseT: 1.52, kickT: 2.20, vy0: -1.5, g: 8.0, kickVy: -6.4, vxPost: -1.5, vzPost: 1.1, rotVel: [-0.60,  0.48,  0.90], scale: 1.38 },
+      { kind: 'slab',     x: 15.0, z: 5.6, y0: 1.65, releaseT: 4.25, kickT: 4.85, vy0: -1.6, g: 7.4, kickVy: -6.4, vxPost: 1.8, vzPost: 1.3, rotVel: [ 0.65,  0.40,  0.85], scale: 1.45 },
+      { kind: 'pavilion', x: 11.8, z: 4.8, y0: 2.60, releaseT: 4.88, kickT: 5.75, vy0: -1.6, g: 7.6, kickVy: -6.8, vxPost: 1.5, vzPost: 1.1, rotVel: [-0.60,  0.48,  0.90], scale: 1.38 },
     ];
     for (let i = 0; i < stepDefs.length; i++) {
       const sd = stepDefs[i];
@@ -597,21 +724,27 @@ export class TempleT2Runner {
       });
     }
 
-    // 28c: 12 块从粗岩柱侧面与石台外圈崩落的碎砖/残檐/断梁/土石块，全部按真实重力加速下坠到看不见为止（0 悬空静止！）
+    // 28i: 18 块从粗岩柱侧面与石台外圈崩落的碎砖/残檐/断梁/泥土地基石，全在 Beat ③–④ 顶起与穿云期间按真实重力加速下坠到看不见为止（0 悬空静止！）
     const debSpecs: ReadonlyArray<readonly [boolean, number, number, number, number, number, number, number, number, number]> = [
       // [isArch, archOrSeed, x0, y0, z0, vx, vy0, vz, g, releaseT]
-      [true,  0,  11.4, -0.4,  2.4,  2.2, -1.6,  0.8, 20.0, 0.92],
-      [true,  1, -11.6, -0.3, -1.8, -2.5, -1.8, -0.4, 21.0, 1.04],
-      [true,  2,   9.6, -0.5, -9.2,  1.8, -1.4, -1.6, 22.0, 1.18],
-      [true,  3, -10.8, -0.4,  4.8, -2.1, -1.5,  1.5, 20.0, 1.38],
-      [true,  0,   8.2, -0.6,  5.2,  2.4, -2.0,  1.8, 22.0, 1.54],
-      [true,  1,  -6.4, -0.5, -11.2,-1.6, -1.8, -1.9, 23.0, 1.72],
-      [false, 11, -8.8, -2.6,  5.0, -1.8, -2.4,  1.6, 24.0, 1.36],
-      [false, 17, -3.4, -4.2,  6.2, -0.8, -2.8,  2.1, 25.0, 1.46],
-      [false, 23,  4.6, -3.5,  5.8,  1.6, -2.6,  1.8, 24.0, 1.62],
-      [false, 31, -9.2, -6.5,  0.8, -2.2, -3.0,  0.6, 25.0, 1.82],
-      [false, 37,  7.4, -5.2,  3.2,  2.1, -2.8,  1.4, 24.0, 2.02],
-      [false, 43, -4.8, -3.8,  5.4, -1.4, -2.5,  1.9, 25.0, 2.22],
+      [true,  0,  11.4, -0.4,  2.4,  2.2, -1.6,  0.8, 20.0, 3.88],
+      [true,  1, -11.6, -0.3, -1.8, -2.5, -1.8, -0.4, 21.0, 4.02],
+      [true,  2,   9.6, -0.5, -9.2,  1.8, -1.4, -1.6, 22.0, 4.18],
+      [true,  3, -10.8, -0.4,  4.8, -2.1, -1.5,  1.5, 20.0, 4.35],
+      [true,  0,   8.2, -0.6,  5.2,  2.4, -2.0,  1.8, 22.0, 4.58],
+      [true,  1,  -6.4, -0.5, -11.2,-1.6, -1.8, -1.9, 23.0, 4.82],
+      [false, 11, -8.8, -2.6,  5.0, -1.8, -2.4,  1.6, 24.0, 4.28],
+      [false, 17, -3.4, -4.2,  6.2, -0.8, -2.8,  2.1, 25.0, 4.46],
+      [false, 23,  4.6, -3.5,  5.8,  1.6, -2.6,  1.8, 24.0, 4.72],
+      [false, 31, -9.2, -6.5,  0.8, -2.2, -3.0,  0.6, 25.0, 5.04],
+      [false, 37,  7.4, -5.2,  3.2,  2.1, -2.8,  1.4, 24.0, 5.32],
+      [false, 43, -4.8, -3.8,  5.4, -1.4, -2.5,  1.9, 25.0, 5.62],
+      [false, 53,  9.0, -2.8,  4.6,  1.9, -2.4,  1.6, 24.0, 5.95],
+      [false, 61, -7.2, -4.8,  4.2, -1.7, -2.6,  1.5, 24.0, 6.28],
+      [true,  2,   6.2, -0.5,  5.6,  1.6, -2.2,  1.9, 22.0, 6.62],
+      [false, 71, -3.8, -3.4,  6.0, -1.2, -2.8,  2.0, 25.0, 6.95],
+      [false, 79,  5.2, -4.6,  5.2,  1.5, -2.9,  1.8, 24.0, 7.25],
+      [false, 83, -6.5, -5.2,  3.6, -1.8, -3.0,  1.5, 25.0, 7.55],
     ];
     for (let i = 0; i < debSpecs.length; i++) {
       const [isArch, key, x0, y0, z0, vx, vy0, vz, g, releaseT] = debSpecs[i];
@@ -690,47 +823,76 @@ export class TempleT2Runner {
   }
 
   private buildCineKnots(): CineShotKnot[] {
+    const s = this.shiftSide;
     return [
-      // 镜头 1 · 天裂与破土顶起 (0.00..1.35s)：院内极低机位大广角仰拍，三道粗雷劈裂大殿，0.72s 起粗岩柱顶起同一块院子！
+      // 0.00s: 从当前一阶段俯视战斗镜头无痕起步（零硬切！）
       {
         t: 0.0,
-        base: [0.0, 0.78, 13.4],
-        look: [0.0, 5.6, -12.5],
-        fov: 58,
-        lens: { aperture: 0, halation: 0.34, anamorphic: 0.14, grain: 0.08, vignette: 0.24, letterbox: 0.10 },
+        base: 'start',
+        look: 'start',
+        fov: 'start',
+        lens: { aperture: 0, halation: 0.14, anamorphic: 0.04, grain: 0.04, vignette: 0.10, letterbox: 0.02 },
+      },
+      // ① 雷劈殿 (0.0 – 2.2s): 缓缓升高拉远成斜俯大全景，整座院子、双人、东西回廊与大殿尽收眼底！
+      {
+        t: 0.85,
+        base: [s * 1.4, 16.2, 22.8],
+        look: [0.0, 2.0, -7.2],
+        fov: 48,
+        lens: { aperture: 0, halation: 0.22, anamorphic: 0.08, grain: 0.05, vignette: 0.14, letterbox: 0.08 },
       },
       {
-        t: T_CUT_ASCENT - 0.02,
-        base: [0.0, 1.05, 13.8],
-        look: [0.0, 5.2, -12.5],
-        fov: 59,
-        lens: { aperture: 0, halation: 0.36, anamorphic: 0.15, grain: 0.09, vignette: 0.25, letterbox: 0.10 },
+        t: T_BEAT1_END,
+        base: [s * 2.2, 16.8, 23.0],
+        look: [0.0, 1.0, -5.2],
+        fov: 48,
+        lens: { aperture: 0, halation: 0.20, anamorphic: 0.07, grain: 0.05, vignette: 0.14, letterbox: 0.08 },
       },
-      // 镜头 2 · 升 (1.12..3.25s)：西南低广角（远景不拉中景），左侧亮云天空专门留给刘白踩两块下落巨石凌空两跳（彻底避开汉阙重叠），
-      // 右中为分层湿岩柱顶起整块庭院，左下可见燃烧塌廊与主殿火光随上升一帧帧往下退！
+      // ② 地裂 (2.2 – 4.2s): 大全景缓缓推近，紧盯沿院子/岩柱边界跑圈的黑裂、喷土、翻砖与东西回廊歪倒！
       {
-        t: T_CUT_ASCENT,
-        cut: true,
-        base: [-22.8, -2.4, 21.4],
-        look: [-5.2, -1.6, 0.2],
+        t: 3.45,
+        base: [s * 5.2, 14.2, 20.6],
+        look: [s * 1.4, 0.2, -2.6],
+        fov: 47,
+        lens: { aperture: 0, halation: 0.18, anamorphic: 0.06, grain: 0.05, vignette: 0.13, letterbox: 0.08 },
+      },
+      // ②→③ 运动中顺滑下压至院外地面仰拍（零硬切！此时 3.75s 院子已开始上升，4.2s 正在拔升中）
+      {
+        t: T_BEAT2_END,
+        base: [s * 16.4, 5.4, 21.6],
+        look: [s * 3.8, 0.2, -0.8],
+        fov: 49,
+        lens: { aperture: 0, halation: 0.16, anamorphic: 0.05, grain: 0.05, vignette: 0.12, letterbox: 0.09 },
+      },
+      // ③ 顶起 (4.2 – 6.6s): 院外低机位仰拍——分层湿岩柱顶起院子，泥石剥落，刘白踩两块下落碎石连跳回院，石雷立于院中举戟！
+      {
+        t: 4.70,
+        base: [s * 22.4, -1.6, 21.2],
+        look: [s * 4.8, -0.6, 0.2],
         fov: 50,
-        lens: { aperture: 0, halation: 0.16, anamorphic: 0.05, grain: 0.05, vignette: 0.12, letterbox: 0.10 },
+        lens: { aperture: 0, halation: 0.16, anamorphic: 0.05, grain: 0.05, vignette: 0.12, letterbox: 0.09 },
       },
       {
-        t: T_CLIFF_ARRIVE - 0.02,
-        base: [-19.8, 0.8, 19.6],
-        look: [-3.2, 0.2, -0.6],
-        fov: 48,
-        lens: { aperture: 0, halation: 0.15, anamorphic: 0.05, grain: 0.05, vignette: 0.10, letterbox: 0.10 },
+        t: 6.25,
+        base: [s * 20.2, 0.9, 19.6],
+        look: [s * 2.8, 0.4, -0.5],
+        fov: 49,
+        lens: { aperture: 0, halation: 0.15, anamorphic: 0.05, grain: 0.05, vignette: 0.10, letterbox: 0.09 },
       },
-      // 镜头 3 · 云上交还 (3.00..3.60s)：同一块院子已冲破云层，平滑切回俯视战斗视角（零换景！）
+      // ④ 穿云 (6.6 – 9.0s): 镜头贴着岩柱往上走，越过院沿看到下方越来越小的燃烧残庙与暴雨穿云，无缝落成二阶段俯视战斗机位（零硬切！）
       {
-        t: T_CLIFF_ARRIVE,
-        cut: true,
-        base: [0.0, 5.6, 17.8],
-        look: [0.0, 1.6, -1.2],
-        fov: 48,
-        lens: { aperture: 0, halation: 0.16, anamorphic: 0.05, grain: 0.04, vignette: 0.10, letterbox: 0.04 },
+        t: 6.85,
+        base: [s * 16.2, 3.8, 18.8],
+        look: [s * 1.4, -1.2, -1.4],
+        fov: 49,
+        lens: { aperture: 0, halation: 0.16, anamorphic: 0.05, grain: 0.04, vignette: 0.10, letterbox: 0.08 },
+      },
+      {
+        t: 7.95,
+        base: [s * 6.0, 10.6, 17.8],
+        look: [0.0, 0.8, -1.0],
+        fov: 46,
+        lens: { aperture: 0, halation: 0.12, anamorphic: 0.03, grain: 0.03, vignette: 0.07, letterbox: 0.04 },
       },
       {
         t: T2_SHIFT_DUR,
@@ -754,13 +916,40 @@ export class TempleT2Runner {
     this.watchdogTriggered = false;
     this.frozenShiftT = null;
     this.clifftopLockedInShift = false;
-    this.lastShotId = -1;
-    this.firedCleave = false;
-    this.firedCleave2 = false;
+    this.lastShotId = 0;
+    this.shiftCutTimes = [];
+    this.firedStrike1 = false;
+    this.firedStrike2 = false;
+    this.firedStrike3 = false;
+    this.firedCrackSfx = false;
+    this.firedLiftoffSfx = false;
     this.firedJumpFlash1 = false;
     this.firedJumpFlash2 = false;
     this.firedJumpFlash3 = false;
+    this.firedCloudPunchSfx = false;
     this.maxStationaryFloatObserved = 0;
+
+    // 捕获开场瞬间刘白与石雷的真实站位，决定第③段起跳侧（左/右），零瞬移起步！
+    const hp0 = this.host.heroPos();
+    const bp0 = this.host.bossPos();
+    this.heroStartPos.set(
+      Math.max(-9.5, Math.min(9.5, hp0.x)),
+      0,
+      Math.max(-8.5, Math.min(8.5, hp0.z)),
+    );
+    if (bp0) {
+      this.bossStartPos.set(
+        Math.max(-8.5, Math.min(8.5, bp0.x)),
+        0,
+        Math.max(-9.0, Math.min(4.0, bp0.z)),
+      );
+    } else {
+      this.bossStartPos.set(2.4, 0, -2.5);
+    }
+    this.shiftSide = this.heroStartPos.x > 0.25 ? 1 : -1;
+    this.lastHeroPos.copy(this.heroStartPos);
+    this.lastBossPos.copy(this.bossStartPos);
+
     for (const sc of this.steppingChunks) {
       sc.kickBurstDone = false;
       sc.mesh.visible = false;
@@ -770,7 +959,8 @@ export class TempleT2Runner {
       gd.mesh.visible = false;
       gd.lastVy = 0;
     }
-    this.pendingCameraCut = true;
+    // 28i: 零硬切起步，不触发 pendingCameraCut！
+    this.pendingCameraCut = false;
     this.heroCtrl.reset();
     this.bossCtrl.reset();
     const ha0 = this.host.heroActor();
@@ -786,7 +976,7 @@ export class TempleT2Runner {
     GRADE.setpieceHdr = false;
 
     this.host.onShiftStart?.();
-    this.host.setHeroInv(10);
+    this.host.setHeroInv(14);
     this.host.setHeroScriptPose(() => {});
     this.hideP1TempleExtras(false);
     this.ascentGroup.visible = false;
@@ -801,10 +991,22 @@ export class TempleT2Runner {
     this.updateVisuals(0, 0.016);
   }
 
-  private resolveShotId(t: number): number {
-    if (t < T_CUT_ASCENT) return 0;
-    if (t < T_CLIFF_ARRIVE) return 1;
-    return 2;
+  private resolveBeatIndex(t: number): 1 | 2 | 3 | 4 {
+    if (t < T_BEAT1_END) return 1;
+    if (t < T_BEAT2_END) return 2;
+    if (t < T_BEAT3_END) return 3;
+    return 4;
+  }
+
+  /** 按 shiftSide 镜像评估踩脚碎石的世界坐标与下坠速度（保证左右起跳侧均守物理）。 */
+  private evalSideChunk(sc: SteppingChunkSpec, t: number) {
+    const st = evalSteppingChunk(sc, t);
+    const s = this.shiftSide;
+    return {
+      ...st,
+      x: st.x * s,
+      rz: st.rz * s,
+    };
   }
 
   /** 28c: 将同一块破庙庭院石台（带崩裂岩边与下方粗岩柱）摆在 y=0 处并隐藏外围原地表，零换景无缝衔接！ */
@@ -834,11 +1036,11 @@ export class TempleT2Runner {
     }
   }
 
-  /** 28c: 步进所有崩裂踩脚碎石与岩柱/台沿碎块（全部严格受重力加速下落，0 悬空静止！）。 */
+  /** 28c/28i: 步进所有崩裂踩脚碎石与岩柱/台沿碎块（全部严格受重力加速下落，0 悬空静止！）。 */
   private stepGravityChunks(t: number, allowFx: boolean) {
     let stationaryCount = 0;
     for (const sc of this.steppingChunks) {
-      const st = evalSteppingChunk(sc, t);
+      const st = this.evalSideChunk(sc, t);
       sc.mesh.visible = st.visible;
       sc.lastY = st.y;
       sc.lastVy = st.vy;
@@ -883,38 +1085,186 @@ export class TempleT2Runner {
   }
 
   private updateVisuals(t: number, dt: number) {
-    const shotId = this.resolveShotId(t);
-    if (shotId !== this.lastShotId) {
-      this.lastShotId = shotId;
-      this.pendingCameraCut = true;
-    }
-
     // 绝对禁一闪 / 禁黑底白人 / 禁定格
     GRADE.flash = 0;
     GRADE.flashHold = false;
     GRADE.impact = 0;
 
+    if (!this.savedGrade) {
+      this.savedGrade = { sat: GRADE.sat, exposure: GRADE.exposure, vig: GRADE.vig };
+    }
+
+    const s = this.shiftSide;
     const riseDist = evalAltarRiseDist(t);
     const [hxEnd, hzEnd] = P2_TEMPLE_CLIFF_LAYOUT.heroStand;
     const [bxEnd, bzEnd] = P2_TEMPLE_CLIFF_LAYOUT.bossStand;
-    let heroPoseKind: 'poise' | 'leap' = 'poise';
-    let heroLeapU = 0;
+    let heroPoseKind: 'poise' | 'stagger' | 'leap' = 'poise';
+    let heroPoseU = 0;
     let heroAirborne = false;
+    let bossPoseKind: 'summon' | 'stagger' = 'summon';
+    let bossPoseU = clamp01(t / T2_SHIFT_DUR);
 
-    if (t < T_CUT_ASCENT) {
-      // ── 镜头 1 · 天裂与破土顶起 (0.00..1.35s)：三道雷劈裂大殿，0.72s 地面裂开、粗岩柱顶起同一块院子！ ──
-      if (!this.savedGrade) {
-        this.savedGrade = { sat: GRADE.sat, exposure: GRADE.exposure, vig: GRADE.vig };
+    const flashPulse = (tStart: number, dur = 0.36) => {
+      const dtF = t - tStart;
+      if (dtF < 0 || dtF > dur) return 0;
+      const p = dtF / dur;
+      return p < 0.14 ? (p / 0.14) : Math.pow(1 - (p - 0.14) / 0.86, 1.45);
+    };
+
+    const drawRain = (intensity: number, flashAmp: number) => {
+      const count = Math.min(this.shiftRainDrops.length, Math.round(this.shiftRainDrops.length * clamp01(intensity)));
+      for (let i = 0; i < count; i++) {
+        const rd = this.shiftRainDrops[i];
+        rd.ry -= rd.spd * (0.85 + 0.45 * intensity) * dt;
+        rd.rx -= 0.34 * rd.spd * dt;
+        if (rd.ry < -10) {
+          rd.ry += 22;
+          rd.rx = ((rd.rx + 17) % 34 + 34) % 34 - 17;
+        }
+        const wx = rd.rx + s * 4.0;
+        const wy = rd.ry + 3.5;
+        const wz = rd.rz + 2.0;
+        this.shiftRainBatch.pushSeg(
+          wx, wy, wz,
+          wx - 0.34 * rd.len, wy - rd.len, wz + 0.05 * rd.len,
+          rd.w * (1.0 + 0.3 * intensity), rd.w * 0.78, 0xd8e2ee, (0.28 + 0.24 * intensity) + 0.14 * flashAmp,
+        );
       }
-      GRADE.sat = 0.46;
-      GRADE.exposure = 0.84;
-      GRADE.vig = 0.68;
+    };
+
+    // 大殿劈裂进度 (Beat ①: 0.24..1.98s) & 回廊塌落进度 (Beat ②: 2.65..3.78s) & 边界地裂进度 (Beat ②: 2.20..3.65s)
+    const hallCollapseT = clamp01((t - T_HALL_SPLIT) / (1.98 - T_HALL_SPLIT));
+    const crackProgress = clamp01((t - T_BEAT1_END) / (3.65 - T_BEAT1_END));
+    const cloisterCollapseT = clamp01((t - 2.65) / (3.78 - 2.65));
+
+    this.shiftBoltHalo.reset();
+    this.shiftBoltCore.reset();
+    this.shiftRainBatch.reset();
+
+    if (t < T_BEAT1_END) {
+      // ── ① 雷劈殿 (0.0 – 2.2s)：三道雷劈大殿屋脊，雷闪照亮整庙，大殿正中裂开先慢后快往外倒、瓦梁滑落扬尘！ ──
+      const f1 = flashPulse(0.24, 0.42);
+      const f2 = flashPulse(0.78, 0.42);
+      const f3 = flashPulse(1.32, 0.44);
+      const flashAmp = Math.max(f1, f2, f3);
+
+      // 不再压暗点光也不拉黑暗角：平时保持冷暗可读，每道雷闪瞬时照亮整座大殿与裂口！
+      this.dimCourtyardLightsForShot1(false);
+      GRADE.sat = lerp(0.56, 0.36, flashAmp);
+      GRADE.exposure = 1.06 + 0.42 * flashAmp;
+      GRADE.vig = 0.20;
+
+      this.hideP1TempleExtras(false);
+      if (this.cloudBackdropMesh) this.cloudBackdropMesh.visible = false;
+      this.ascentGroup.visible = false;
+      if (this.chaseWorld) this.chaseWorld.root.visible = false;
+      for (const rec of this.baseSceneryRoots) {
+        rec.obj.visible = true;
+        rec.obj.position.y = rec.baseY;
+      }
+
+      if (this.shiftCelApplied) {
+        setActorCelOverride(null);
+        this.shiftCelApplied = false;
+      }
+
+      if (!this.firedStrike1 && t >= 0.24) {
+        this.firedStrike1 = true;
+        this.volClouds.flashAt(0.0, 22.0, -24.0, 1.15, 42.0, 0.36);
+        cue('spThunderNear', 0.94, 0);
+        cue('boom', 0.90);
+        shake(0.45 * TUNE.shake);
+      }
+      if (!this.firedStrike2 && t >= 0.78) {
+        this.firedStrike2 = true;
+        this.volClouds.flashAt(-3.5, 22.0, -24.0, 1.15, 42.0, 0.36);
+        cue('spThunderNear', 0.96, 1);
+        cue('wallSlam', 0.80);
+        shake(0.50 * TUNE.shake);
+      }
+      if (!this.firedStrike3 && t >= 1.32) {
+        this.firedStrike3 = true;
+        this.volClouds.flashAt(3.5, 22.0, -24.0, 1.25, 44.0, 0.38);
+        cue('spThunderNear', 1.0, 2);
+        cue('boom', 0.96);
+        shake(0.58 * TUNE.shake);
+      }
+
+      const pushHallBolt = (amp: number, tx: number, seedBase: number) => {
+        if (amp <= 0.06) return;
+        const segs = buildJaggedBoltSegs(V3(tx - 0.6, 38.0, -15.0), V3(tx, 5.2, -14.2), seedBase, 3);
+        for (const seg of segs) {
+          const tw = seg.tier === 0 ? 1.15 : seg.tier === 1 ? 0.82 : seg.tier === 2 ? 0.56 : 0.34;
+          const cw = 0.14 * tw * (0.72 + 0.38 * amp);
+          this.shiftBoltHalo.pushSeg(seg.ax, seg.ay, seg.az, seg.bx, seg.by, seg.bz, cw * 4.2, cw * 3.6, 0x8cb0ff, 0.85 * amp);
+          this.shiftBoltCore.pushSeg(seg.ax, seg.ay, seg.az, seg.bx, seg.by, seg.bz, cw, cw * 0.88, 0xffffff, 2.25 * amp);
+        }
+      };
+      pushHallBolt(f1,  0.0, 28101);
+      pushHallBolt(f2, -2.2, 28127);
+      pushHallBolt(f3,  2.2, 28151);
+      drawRain(0.35, flashAmp);
+
+      // 刘白从真实战位略退稳身、望向大殿；石雷从真实战位迈步至院中并高举铜头戟召雷
+      const u1 = smooth(t / T_BEAT1_END);
+      const braceX = lerp(this.heroStartPos.x, Math.max(-7.5, Math.min(7.5, this.heroStartPos.x + s * 1.4)), u1);
+      const braceZ = lerp(this.heroStartPos.z, Math.max(-2.5, Math.min(4.8, this.heroStartPos.z + 1.0)), u1);
+      this.lastHeroPos.set(braceX, 0, braceZ);
+      this.lastBossPos.set(lerp(this.bossStartPos.x, 0.0, u1), 0, lerp(this.bossStartPos.z, -2.6, u1));
+      heroPoseKind = 'poise';
+      heroPoseU = u1;
+      bossPoseKind = 'summon';
+      bossPoseU = 0.15 + 0.45 * u1;
+
+      this.syncRiseVisuals({
+        shiftT: t,
+        riseDist: 0,
+        heroY: 0,
+        midYOverride: 0,
+        brakeOvershootY: 0,
+        hallSplit: t >= T_HALL_SPLIT,
+        hallCollapseT,
+        cloisterCollapseT: 0,
+        crackProgress: 0,
+        lightningFlashAmp: flashAmp,
+        moodKeyA: 'omen',
+        moodKeyB: 'cloud',
+        moodBlendK: clamp01(0.32 + 0.65 * flashAmp),
+        woodFireOn: t >= 1.65,
+        perimeterTrace: false,
+        fractureRimOn: false,
+        stokeCrater: false,
+        punchAmt: 0,
+        breakout: 0,
+        skyMood: 0.12 + 0.25 * flashAmp,
+        stars: 0,
+        fireGlow: 0.14,
+        duskRim: 0.0,
+        cloudMode: 'p1',
+        cloudY: 22.0,
+        cloudOpacity: 0.28,
+        rushAmt: 0,
+        stormRim: 0.18 + 0.35 * flashAmp,
+        groundReflectAmt: 0,
+        coldRimOn: false,
+        holdGlow: 0,
+        dt,
+      });
+    } else if (t < T_BEAT2_END) {
+      // ── ② 地裂 (2.2 – 4.2s)：裂缝沿院子/岩柱边界跑一圈、变宽发黑喷土，方砖翻落，两侧回廊歪倒，双人踉跄；3.75s 起院子已开始拔升！ ──
+      const u2 = clamp01((t - T_BEAT1_END) / (T_BEAT2_END - T_BEAT1_END));
+      const fCrack = Math.max(flashPulse(2.35, 0.36), flashPulse(3.25, 0.36), flashPulse(3.82, 0.38));
+
+      this.dimCourtyardLightsForShot1(false);
+      GRADE.sat = lerp(0.52, 0.34, clamp01((t - 3.65) / 0.55));
+      GRADE.exposure = 1.08 + 0.26 * fCrack + 0.10 * smooth((t - 3.70) / 0.50);
+      GRADE.vig = 0.18;
 
       this.hideP1TempleExtras(false);
       if (this.cloudBackdropMesh) this.cloudBackdropMesh.visible = false;
       this.ascentGroup.visible = t >= T_LIFTOFF;
+
       if (t >= T_LIFTOFF) {
-        // 0.72s 起外圈地皮崩断，同一块院子连同下方粗岩柱破土拔升（地面与碎殿向下相对沉退）
         this.showElevatedCourtyardPlatform();
         this.stepGravityChunks(t, this.frozenShiftT == null);
       } else {
@@ -924,110 +1274,101 @@ export class TempleT2Runner {
           rec.obj.position.y = rec.baseY;
         }
       }
-      this.dimCourtyardLightsForShot1(true);
-      setActorCelOverride({
-        tint: [0.16, 0.20, 0.28],
-        dir: [0.0, 0.65, -0.75],
-        shadow: [0.07, 0.09, 0.15],
-        weight: 0.90,
-      });
-      this.shiftCelApplied = true;
 
-      if (!this.firedCleave && t >= T_HALL_SPLIT) {
-        this.firedCleave = true;
-        this.volClouds.flashAt(0.0, 22.0, -24.0, 0.80, 32.0, 0.30);
-        cue('spThunderNear', 0.92, 0);
-        cue('boom', 0.95);
-        shake(0.46 * TUNE.shake);
-      }
-      if (!this.firedCleave2 && t >= T_LIFTOFF) {
-        this.firedCleave2 = true;
-        cue('spThunderMid', 0.82, 0);
-        cue('wallSlam', 0.78);
-        shake(0.36 * TUNE.shake);
+      if (this.shiftCelApplied) {
+        setActorCelOverride(null);
+        this.shiftCelApplied = false;
       }
 
-      // 持续绘制三道锐利贯天雷齐劈大殿正脊与左右檐（对齐 定调_破庙_1_天裂.jpg）
-      this.shiftBoltHalo.reset();
-      this.shiftBoltCore.reset();
-      this.shiftRainBatch.reset();
-      if (t >= 0.12) {
-        const pulsePhase = Math.floor((t - 0.12) / 0.34);
-        const inPulse = ((t - 0.12) % 0.34) / 0.34;
-        const env = inPulse < 0.72 ? (1.0 - inPulse * 0.25) : Math.max(0.42, 1.0 - (inPulse - 0.72) * 2.0);
-        const bolts: ReadonlyArray<readonly [THREE.Vector3, THREE.Vector3, number, number]> = [
-          [V3(-0.4, 37.0, -14.2), V3( 0.0, 4.6 - riseDist, -13.6), 0.125, 28101 + pulsePhase * 31],
-          [V3(-5.6, 35.0, -14.8), V3(-4.2, 4.4 - riseDist, -13.8), 0.088, 28109 + pulsePhase * 37],
-          [V3( 5.8, 35.0, -14.8), V3( 4.3, 4.4 - riseDist, -13.8), 0.088, 28117 + pulsePhase * 41],
-        ];
-        for (const [from, to, cwBase, seed] of bolts) {
-          const segs = buildJaggedBoltSegs(from, to, seed, 3);
-          for (const s of segs) {
-            const tw = s.tier === 0 ? 1.05 : s.tier === 1 ? 0.78 : s.tier === 2 ? 0.56 : 0.34;
-            const cw = cwBase * tw * (0.82 + 0.18 * env);
-            this.shiftBoltHalo.pushSeg(s.ax, s.ay, s.az, s.bx, s.by, s.bz, cw * 3.6, cw * 3.2, 0x7c9eff, 0.72 * env);
-            this.shiftBoltCore.pushSeg(s.ax, s.ay, s.az, s.bx, s.by, s.bz, cw, cw * 0.88, 0xffffff, 2.05 * env);
-          }
-        }
+      if (!this.firedCrackSfx && t >= T_BEAT1_END) {
+        this.firedCrackSfx = true;
+        cue('wallSlam', 0.88);
+        cue('spThunderMid', 0.78, 0);
+        shake(0.42 * TUNE.shake);
       }
-      this.shiftBoltHalo.commit();
-      this.shiftBoltCore.commit();
-      this.shiftRainBatch.commit();
+      if (!this.firedLiftoffSfx && t >= T_LIFTOFF) {
+        this.firedLiftoffSfx = true;
+        cue('boom', 0.96);
+        cue('spThunderNear', 0.88, 1);
+        shake(0.54 * TUNE.shake);
+      }
 
-      const trembleY = t >= T_HALL_SPLIT ? Math.sin(t * 42) * 0.04 : 0;
-      this.lastHeroPos.set(-1.6, trembleY, 1.8);
-      this.lastBossPos.set(bxEnd, trembleY, bzEnd);
+      drawRain(0.45 + 0.20 * u2, fCrack);
 
+      // 刘白在剧烈晃动中踉跄退向本侧边缘（3.95s 以后脚下边缘崩开，开始跃向第一块下落碎石！）
+      const b1EndX = Math.max(-7.5, Math.min(7.5, this.heroStartPos.x + s * 1.4));
+      const b1EndZ = Math.max(-2.5, Math.min(4.8, this.heroStartPos.z + 1.0));
+      const rimX = s * 11.4;
+      const rimZ = 4.6;
+      if (t < 3.95) {
+        const su = smooth((t - T_BEAT1_END) / (3.95 - T_BEAT1_END));
+        const wobX = Math.sin(t * 17) * 0.22 * (1 - su * 0.4);
+        const wobZ = Math.cos(t * 15) * 0.14;
+        this.lastHeroPos.set(lerp(b1EndX, rimX, su) + wobX, 0, lerp(b1EndZ, rimZ, su) + wobZ);
+        heroPoseKind = 'stagger';
+        heroPoseU = su;
+      } else {
+        // 3.95..4.20s：脚下院沿断裂，刘白跃出向正在下落的第一块巨石
+        const c1Start = this.evalSideChunk(this.steppingChunks[0], 4.35);
+        const lu = clamp01((t - 3.95) / 0.40);
+        const arc = 4 * 0.95 * lu * (1 - lu);
+        this.lastHeroPos.set(lerp(rimX, c1Start.x, lu), lerp(0.0, c1Start.y, lu) + arc, lerp(rimZ, c1Start.z, lu));
+        heroPoseKind = 'leap';
+        heroPoseU = 0.20 + 0.55 * lu;
+        heroAirborne = true;
+      }
+      // 石雷稳立院中，在震颤中踉跄稳住后再次高举铜头戟
+      const bossWob = t < 3.4 ? Math.sin(t * 14) * 0.14 : 0;
+      this.lastBossPos.set(bossWob, 0, -2.6);
+      bossPoseKind = t < 3.4 ? 'stagger' : 'summon';
+      bossPoseU = t < 3.4 ? clamp01((t - T_BEAT1_END) / 1.2) : clamp01((t - 3.4) / 1.5);
+
+      const liftBlend = smooth((t - 3.55) / 0.65);
       this.syncRiseVisuals({
         shiftT: t,
         riseDist,
         heroY: 0,
         midYOverride: -riseDist,
         brakeOvershootY: 0,
-        hallSplit: t >= T_HALL_SPLIT,
+        hallSplit: true,
+        hallCollapseT: 1.0,
+        cloisterCollapseT,
+        crackProgress,
+        lightningFlashAmp: fCrack,
+        moodKeyA: 'omen',
+        moodKeyB: 'cloud',
+        moodBlendK: clamp01(0.36 + 0.45 * fCrack + 0.64 * liftBlend),
+        woodFireOn: true,
         perimeterTrace: false,
         fractureRimOn: false,
-        stokeCrater: false,
-        punchAmt: 0,
+        stokeCrater: t >= T_LIFTOFF,
+        punchAmt: 0.08 * liftBlend,
         breakout: 0,
-        skyMood: 0.0,
+        skyMood: lerp(0.18, 0.72, liftBlend),
         stars: 0,
-        fireGlow: 0.08,
+        fireGlow: 0.20,
         duskRim: 0.0,
         cloudMode: 'p1',
-        cloudY: 22.0 - riseDist * 0.45,
-        cloudOpacity: 0.20,
+        cloudY: lerp(22.0, 15.5, liftBlend),
+        cloudOpacity: lerp(0.30, 0.56, liftBlend),
         rushAmt: 0,
-        stormRim: 0.14,
+        stormRim: 0.20 + 0.20 * fCrack,
         groundReflectAmt: 0,
         coldRimOn: false,
         holdGlow: 0,
         dt,
       });
-      this.setMoodState('omen');
-    } else if (t < T_CLIFF_ARRIVE) {
-      // ── 镜头 2 · 升 (1.12..3.25s)：分层湿岩柱顶起同一块院子，燃烧残殿在下方越退越远，刘白踩两大块下落碎石两跳回台，远雷照亮云面挑出剪影！ ──
-      const u = clamp01((t - T_CUT_ASCENT) / (T_CLIFF_ARRIVE - T_CUT_ASCENT));
-      if (!this.savedGrade) {
-        this.savedGrade = { sat: GRADE.sat, exposure: GRADE.exposure, vig: GRADE.vig };
-      }
-
-      // 每次落脚配一道远雷闪光（落脚 1: 1.12..1.48s, 落脚 2: 1.84..2.20s, 上台落脚 3: 2.58..2.94s）
-      const flashPulse = (tStart: number, dur = 0.36) => {
-        const dtF = t - tStart;
-        if (dtF < 0 || dtF > dur) return 0;
-        const p = dtF / dur;
-        return p < 0.18 ? (p / 0.18) : Math.pow(1 - (p - 0.18) / 0.82, 1.35);
-      };
-      const f1 = flashPulse(1.12, 0.36);
-      const f2 = flashPulse(1.84, 0.36);
-      const f3 = flashPulse(2.58, 0.36);
+    } else if (t < T_BEAT3_END) {
+      // ── ③ 顶起 (4.2 – 6.6s)：分层湿岩柱拱出地面顶起院子，泥土与地基石顺柱身坠落，刘白踩两块下落碎石连跳回院，石雷立于院中举戟！ ──
+      const u3 = clamp01((t - T_BEAT2_END) / (T_BEAT3_END - T_BEAT2_END));
+      const f1 = flashPulse(4.35, 0.38);
+      const f2 = flashPulse(5.30, 0.38);
+      const f3 = flashPulse(6.22, 0.38);
       const flashAmp = Math.max(f1, f2, f3);
 
-      // 亮度照着定调帧「升」（mean ~48.8）抬高一档，暗部不死黑，远雷落脚瞬间再轻提亮
-      GRADE.sat = 0.26;
-      GRADE.exposure = 1.24 + 0.18 * flashAmp;
-      GRADE.vig = 0.18;
+      GRADE.sat = 0.32;
+      GRADE.exposure = 1.20 + 0.18 * flashAmp;
+      GRADE.vig = 0.15;
 
       this.dimCourtyardLightsForShot1(false);
       this.hideP1TempleExtras(false);
@@ -1035,125 +1376,113 @@ export class TempleT2Runner {
       this.ascentGroup.visible = true;
       this.stepGravityChunks(t, this.frozenShiftT == null);
 
-      // 刘白与石雷采用暗剪影人物光（在被远雷照亮的雾灰云前轮廓一眼读出！）
       setActorCelOverride({
-        tint: [0.22, 0.26, 0.32],
-        dir: [-0.45, 0.60, 0.65],
-        shadow: [0.10, 0.12, 0.16],
-        weight: 0.86,
+        tint: [0.24, 0.28, 0.34],
+        dir: [s * 0.45, 0.60, 0.65],
+        shadow: [0.11, 0.13, 0.17],
+        weight: 0.78,
       });
       this.shiftCelApplied = true;
 
-      // 石雷始终稳立在升起的同一块庭院石台上（二阶段站位旁）
-      this.lastBossPos.set(bxEnd, 0, bzEnd);
+      // 石雷始终立于院子中央，高举铜头戟召雷
+      this.lastBossPos.set(lerp(0.0, 0.9, u3), 0, lerp(-2.6, -2.0, u3));
+      bossPoseKind = 'summon';
+      bossPoseU = 0.45 + 0.45 * Math.sin(u3 * Math.PI);
 
-      // 刘白两跳：每块下落碎石都比她大（~4.4m），每跳落脚清晰停留 0.36s！
-      const c1 = evalSteppingChunk(this.steppingChunks[0], t);
-      const c2 = evalSteppingChunk(this.steppingChunks[1], t);
-      const c1Kick = evalSteppingChunk(this.steppingChunks[0], 1.48);
-      const c2Land = evalSteppingChunk(this.steppingChunks[1], 1.84);
-      const c2Kick = evalSteppingChunk(this.steppingChunks[1], 2.20);
+      // 刘白两跳回院：每块下落碎石严格受重力下坠 (vy < -1.6)，每脚停留 >= 0.45s 清晰可读！
+      const c1 = this.evalSideChunk(this.steppingChunks[0], t);
+      const c2 = this.evalSideChunk(this.steppingChunks[1], t);
+      const c1Start = this.evalSideChunk(this.steppingChunks[0], 4.35);
+      const c1Kick = this.evalSideChunk(this.steppingChunks[0], 4.85);
+      const c2Land = this.evalSideChunk(this.steppingChunks[1], 5.30);
+      const c2Kick = this.evalSideChunk(this.steppingChunks[1], 5.75);
+      const rimX = s * 11.4;
+      const rimZ = 4.6;
+      const landCourtX = s * 4.2;
+      const landCourtZ = 1.2;
 
-      if (t < 1.48) {
-        // 1.12..1.48s (0.36s)：踏在正在下坠的大石块 #1 上蓄力助跑（剪影清晰立于远雷亮云前）
+      if (t < 4.35) {
+        const lu = clamp01((t - 3.95) / 0.40);
+        const arc = 4 * 0.95 * lu * (1 - lu);
+        this.lastHeroPos.set(lerp(rimX, c1Start.x, lu), lerp(0.0, c1Start.y, lu) + arc, lerp(rimZ, c1Start.z, lu));
+        heroPoseKind = 'leap';
+        heroPoseU = 0.20 + 0.75 * lu;
+        heroAirborne = true;
+      } else if (t < 4.85) {
+        // 4.35..4.85s (0.50s)：踏在正在下坠的大石块 #1 上蓄力奔袭
         this.lastHeroPos.set(c1.x, c1.y, c1.z);
         heroPoseKind = 'leap';
-        heroLeapU = 0.06 + 0.12 * clamp01((t - T_CUT_ASCENT) / 0.36);
-      } else if (t < 1.84) {
-        // 1.48..1.84s (0.36s)：第一跃（腾空大弧度跃向正在下坠的大石块 #2）
-        const lu = (t - 1.48) / 0.36;
-        const arc = 4 * 2.25 * lu * (1 - lu);
+        heroPoseU = 0.05 + 0.14 * clamp01((t - 4.35) / 0.50);
+      } else if (t < 5.30) {
+        // 4.85..5.30s (0.45s)：第一跃（大弧度腾空跃向正在下坠的大石块 #2）
+        const lu = (t - 4.85) / 0.45;
+        const arc = 4 * 2.30 * lu * (1 - lu);
         this.lastHeroPos.set(lerp(c1Kick.x, c2Land.x, lu), lerp(c1Kick.y, c2Land.y, lu) + arc, lerp(c1Kick.z, c2Land.z, lu));
         heroPoseKind = 'leap';
-        heroLeapU = 0.18 + 0.72 * lu;
+        heroPoseU = 0.18 + 0.72 * lu;
         heroAirborne = true;
-      } else if (t < 2.20) {
-        // 1.84..2.20s (0.36s)：稳踏正在下坠的大石块 #2 缓冲发力（随石块下沉 0.36s，清晰可读！）
+      } else if (t < 5.75) {
+        // 5.30..5.75s (0.45s)：稳踏正在下坠的大石块 #2 缓冲发力
         this.lastHeroPos.set(c2.x, c2.y, c2.z);
         heroPoseKind = 'leap';
-        heroLeapU = 0.04 + 0.14 * clamp01((t - 1.84) / 0.36);
-      } else if (t < 2.60) {
-        // 2.20..2.60s (0.40s)：第二跃（高高跃过撕裂崖沿，落回升起的庭院地砖上！）
-        const lu = (t - 2.20) / 0.40;
-        const arc = 4 * 2.65 * lu * (1 - lu);
-        this.lastHeroPos.set(lerp(c2Kick.x, -4.0, lu), lerp(c2Kick.y, 0.0, lu) + arc, lerp(c2Kick.z, 1.1, lu));
+        heroPoseU = 0.04 + 0.14 * clamp01((t - 5.30) / 0.45);
+      } else if (t < 6.22) {
+        // 5.75..6.22s (0.47s)：第二跃（高跃过撕裂崖沿，落回正在上升的院子地砖上！）
+        const lu = (t - 5.75) / 0.47;
+        const arc = 4 * 2.85 * lu * (1 - lu);
+        this.lastHeroPos.set(lerp(c2Kick.x, landCourtX, lu), lerp(c2Kick.y, 0.0, lu) + arc, lerp(c2Kick.z, landCourtZ, lu));
         heroPoseKind = 'leap';
-        heroLeapU = 0.18 + 0.76 * lu;
+        heroPoseU = 0.18 + 0.76 * lu;
         heroAirborne = true;
       } else {
-        // 2.60..3.25s (0.65s)：落地缓冲滑步至二阶段站位，与石雷隔空对峙
-        const su = smooth((t - 2.60) / 0.42);
-        this.lastHeroPos.set(lerp(-4.0, hxEnd, su), 0, lerp(1.1, hzEnd, su));
+        // 6.22..6.60s：落地缓冲滑步稳住身形
+        const su = smooth((t - 6.22) / 0.38);
+        this.lastHeroPos.set(lerp(landCourtX, s * 3.0, su), 0, lerp(landCourtZ, 0.9, su));
         heroPoseKind = 'poise';
+        heroPoseU = su;
       }
 
-      // 每次落脚触发对应位置的远雷体积云闪光 + 柔和远云光晕背板（把刘白剪影牢牢托在亮云前面！）
-      if (!this.firedJumpFlash1 && t >= 1.12) {
+      if (!this.firedJumpFlash1 && t >= 4.35) {
         this.firedJumpFlash1 = true;
-        this.volClouds.flashAt(-5.0, 10.0, -18.0, 1.45, 44.0, 0.42);
+        this.volClouds.flashAt(s * 5.0, 10.0, -18.0, 1.45, 44.0, 0.42);
         cue('spThunderFar', 0.72, 0);
       }
-      if (!this.firedJumpFlash2 && t >= 1.84) {
+      if (!this.firedJumpFlash2 && t >= 5.30) {
         this.firedJumpFlash2 = true;
-        this.volClouds.flashAt(-2.0, 11.0, -20.0, 1.55, 46.0, 0.42);
+        this.volClouds.flashAt(s * 2.0, 11.0, -20.0, 1.55, 46.0, 0.42);
         cue('spThunderMid', 0.78, 1);
       }
-      if (!this.firedJumpFlash3 && t >= 2.58) {
+      if (!this.firedJumpFlash3 && t >= 6.22) {
         this.firedJumpFlash3 = true;
-        this.volClouds.flashAt(2.5, 11.5, -20.0, 1.40, 44.0, 0.40);
+        this.volClouds.flashAt(-s * 2.5, 11.5, -20.0, 1.40, 44.0, 0.40);
         cue('spThunderFar', 0.68, 2);
       }
 
       if (this.cloudBackdropMesh) {
         this.cloudBackdropMesh.visible = true;
-        // 宽幅多瓣积雨云雷光层放在远云背景处（绝不形成圆球，整片云随远雷一起亮起！）
-        const bx = lerp(-9.5, -2.5, u);
-        const by = lerp(4.6, 6.4, u);
-        const bz = -25.0;
-        this.cloudBackdropMesh.position.set(bx, by, bz);
+        const bx = s * lerp(9.5, 2.5, u3);
+        const by = lerp(4.6, 6.2, u3);
+        this.cloudBackdropMesh.position.set(bx, by, -25.0);
         this.cloudBackdropMesh.quaternion.copy(worldCamera.quaternion);
         const sMul = 1.0 + 0.22 * flashAmp;
         this.cloudBackdropMesh.scale.set(sMul, sMul * 0.96, 1);
-        (this.cloudBackdropMesh.material as THREE.MeshBasicMaterial).opacity = 0.34 + 0.40 * flashAmp;
+        (this.cloudBackdropMesh.material as THREE.MeshBasicMaterial).opacity = 0.32 + 0.38 * flashAmp;
       }
 
-      // 镜头 2 远雷闪电（藏在远云背景中，随三次落脚闪亮）+ 冷灰斜暴雨丝（对齐 定调_破庙_2_升.jpg）
-      this.shiftBoltHalo.reset();
-      this.shiftBoltCore.reset();
-      this.shiftRainBatch.reset();
       const pushDistantBolt = (amp: number, bx: number, seedBase: number) => {
         if (amp <= 0.08) return;
         const segs = buildJaggedBoltSegs(V3(bx - 1.2, 24.0, -26.0), V3(bx + 1.4, -2.0, -26.0), seedBase, 2);
-        for (const s of segs) {
-          const tw = s.tier === 0 ? 1.0 : s.tier === 1 ? 0.68 : 0.42;
+        for (const seg of segs) {
+          const tw = seg.tier === 0 ? 1.0 : seg.tier === 1 ? 0.68 : 0.42;
           const cw = 0.095 * tw * (0.65 + 0.35 * amp);
-          this.shiftBoltHalo.pushSeg(s.ax, s.ay, s.az, s.bx, s.by, s.bz, cw * 5.2, cw * 4.6, 0xa8c2e8, 0.58 * amp);
-          this.shiftBoltCore.pushSeg(s.ax, s.ay, s.az, s.bx, s.by, s.bz, cw, cw * 0.85, 0xf2f7ff, 1.35 * amp);
+          this.shiftBoltHalo.pushSeg(seg.ax, seg.ay, seg.az, seg.bx, seg.by, seg.bz, cw * 5.2, cw * 4.6, 0xa8c2e8, 0.58 * amp);
+          this.shiftBoltCore.pushSeg(seg.ax, seg.ay, seg.az, seg.bx, seg.by, seg.bz, cw, cw * 0.85, 0xf2f7ff, 1.35 * amp);
         }
       };
-      pushDistantBolt(f1, -13.5, 28401);
-      pushDistantBolt(f2,  -9.0, 28417);
-      pushDistantBolt(f3,  -1.5, 28431);
-
-      for (const rd of this.shiftRainDrops) {
-        rd.ry -= rd.spd * dt;
-        rd.rx -= 0.34 * rd.spd * dt;
-        if (rd.ry < -10) {
-          rd.ry += 22;
-          rd.rx = ((rd.rx + 17) % 34 + 34) % 34 - 17;
-        }
-        const wx = rd.rx - 4.0;
-        const wy = rd.ry + 3.0;
-        const wz = rd.rz + 3.0;
-        this.shiftRainBatch.pushSeg(
-          wx, wy, wz,
-          wx - 0.34 * rd.len, wy - rd.len, wz + 0.05 * rd.len,
-          rd.w * 1.15, rd.w * 0.8, 0xd8e2ee, 0.44 + 0.14 * flashAmp,
-        );
-      }
-      this.shiftBoltHalo.commit();
-      this.shiftBoltCore.commit();
-      this.shiftRainBatch.commit();
+      pushDistantBolt(f1, s * 13.5, 28401);
+      pushDistantBolt(f2, s * 9.0, 28417);
+      pushDistantBolt(f3, s * 1.5, 28431);
+      drawRain(0.75, flashAmp);
 
       this.syncRiseVisuals({
         shiftT: t,
@@ -1162,40 +1491,137 @@ export class TempleT2Runner {
         midYOverride: -riseDist,
         brakeOvershootY: 0,
         hallSplit: true,
+        hallCollapseT: 1.0,
+        cloisterCollapseT: 1.0,
+        crackProgress: 1.0,
+        lightningFlashAmp: flashAmp * 0.5,
+        moodKeyA: 'cloud',
+        moodKeyB: 'cloud',
+        moodBlendK: 0,
+        woodFireOn: true,
         perimeterTrace: false,
         fractureRimOn: false,
-        stokeCrater: false,
-        punchAmt: lerp(0.12, 0.24, Math.sin(u * Math.PI)),
+        stokeCrater: true,
+        punchAmt: lerp(0.10, 0.24, Math.sin(u3 * Math.PI)),
         breakout: 0.0,
-        skyMood: lerp(0.65, 1.45, u),
+        skyMood: lerp(0.72, 1.22, u3),
         stars: 0,
-        fireGlow: Math.max(0.06, 0.24 * (1 - u * 0.9)),
+        fireGlow: lerp(0.24, 0.16, u3),
         duskRim: 0.0,
-        cloudMode: u < 0.82 ? 'p1' : 'p2',
-        cloudY: lerp(15.0, -5.8, smooth(u)),
-        cloudOpacity: lerp(0.56, 0.90, u),
-        rushAmt: 0,
-        stormRim: 0.28 + 0.16 * flashAmp,
+        cloudMode: 'p1',
+        cloudY: lerp(15.5, 2.0, smooth(u3)),
+        cloudOpacity: lerp(0.56, 0.86, u3),
+        rushAmt: 0.35 * u3,
+        stormRim: 0.26 + 0.16 * flashAmp,
         groundReflectAmt: 0,
         coldRimOn: false,
         holdGlow: 0,
         dt,
       });
-      // 全段保持雾灰冷调 cloudInteriorMood（对齐定调帧「升」，绝不在中途掉进死黑）
-      this.setMoodState('cloud');
     } else {
-      // ── 镜头 3 · 云上交还 + 平滑抬回俯视战斗镜头 (3.00..3.60s，同一块院子零换景！) ──
-      this.clearShiftFx();
-      this.stepGravityChunks(t, false);
-      if (!this.clifftopLockedInShift) {
-        this.clifftopLockedInShift = true;
-        this.lockPermanentPhase2Arena();
+      // ── ④ 穿云 (6.6 – 9.0s)：院子继续上升，下方燃烧残庙越来越小火光可见，雨越下越大，冲出云层后无缝落成二阶段俯视战斗机位！ ──
+      const u4 = clamp01((t - T_BEAT3_END) / (T2_SHIFT_DUR - T_BEAT3_END));
+      const breakoutU = smooth((t - 7.55) / 0.85);
+      const rainGain = u4 < 0.65 ? lerp(0.80, 1.0, u4 / 0.65) : lerp(1.0, 0.25, (u4 - 0.65) / 0.35);
+
+      if (!this.firedCloudPunchSfx && t >= 7.35) {
+        this.firedCloudPunchSfx = true;
+        this.volClouds.flashAt(0.0, 6.0, -22.0, 1.20, 44.0, 0.38);
+        cue('spThunderFar', 0.74, 2);
       }
-      this.lastHeroPos.set(hxEnd, 0, hzEnd);
-      this.lastBossPos.set(bxEnd, 0, bzEnd);
+
+      this.dimCourtyardLightsForShot1(false);
+      this.hideP1TempleExtras(false);
+      this.stepGravityChunks(t, false);
+
+      if (t >= T_CLIFF_ARRIVE) {
+        this.clearShiftFx();
+        if (!this.clifftopLockedInShift) {
+          this.clifftopLockedInShift = true;
+          this.lockPermanentPhase2Arena();
+        }
+      } else {
+        this.showElevatedCourtyardPlatform();
+        this.ascentGroup.visible = true;
+        GRADE.sat = lerp(0.32, this.savedGrade.sat, breakoutU);
+        GRADE.exposure = lerp(1.18, this.savedGrade.exposure, breakoutU);
+        GRADE.vig = lerp(0.14, this.savedGrade.vig, breakoutU);
+
+        if (this.cloudBackdropMesh) {
+          const op = 0.28 * (1 - breakoutU);
+          this.cloudBackdropMesh.visible = op > 0.02;
+          if (this.cloudBackdropMesh.visible) {
+            this.cloudBackdropMesh.position.set(0, 4.5, -26.0);
+            this.cloudBackdropMesh.quaternion.copy(worldCamera.quaternion);
+            (this.cloudBackdropMesh.material as THREE.MeshBasicMaterial).opacity = op;
+          }
+        }
+        if (breakoutU < 0.85) {
+          setActorCelOverride({
+            tint: [0.24, 0.28, 0.34],
+            dir: [s * 0.35, 0.60, 0.65],
+            shadow: [0.11, 0.13, 0.17],
+            weight: 0.72 * (1 - breakoutU),
+          });
+          this.shiftCelApplied = true;
+        } else if (this.shiftCelApplied) {
+          setActorCelOverride(null);
+          this.shiftCelApplied = false;
+        }
+
+        drawRain(rainGain, 0);
+
+        this.syncRiseVisuals({
+          shiftT: t,
+          riseDist,
+          heroY: 0,
+          midYOverride: -riseDist,
+          brakeOvershootY: 0,
+          hallSplit: true,
+          hallCollapseT: 1.0,
+          cloisterCollapseT: 1.0,
+          crackProgress: 1.0,
+          lightningFlashAmp: 0,
+          moodKeyA: 'cloud',
+          moodKeyB: 'p2',
+          moodBlendK: breakoutU,
+          woodFireOn: true,
+          perimeterTrace: false,
+          fractureRimOn: false,
+          stokeCrater: true,
+          punchAmt: lerp(0.28, 0.0, breakoutU),
+          breakout: breakoutU,
+          skyMood: lerp(1.22, 1.85, breakoutU),
+          stars: 0,
+          fireGlow: Math.max(0.0, 0.18 * (1 - breakoutU)),
+          duskRim: 0.06 * breakoutU,
+          cloudMode: t < 7.85 ? 'p1' : 'p2',
+          cloudY: lerp(2.0, -6.2, smooth(u4 / 0.82)),
+          cloudOpacity: lerp(0.86, 1.0, breakoutU),
+          rushAmt: lerp(0.68, 0.0, breakoutU),
+          stormRim: 0.22 * (1 - breakoutU),
+          groundReflectAmt: 0,
+          coldRimOn: false,
+          holdGlow: 0,
+          dt,
+        });
+      }
+
+      // 穿云期间刘白从落点从容步入二阶段对峙站位，石雷落位，零硬切交还战斗
+      const su = smooth((t - T_BEAT3_END) / 1.55);
+      this.lastHeroPos.set(lerp(s * 3.0, hxEnd, su), 0, lerp(0.9, hzEnd, su));
+      this.lastBossPos.set(lerp(0.9, bxEnd, su), 0, lerp(-2.0, bzEnd, su));
+      heroPoseKind = 'poise';
+      heroPoseU = 0.5 + 0.5 * su;
+      bossPoseKind = 'summon';
+      bossPoseU = lerp(0.55, 1.0, su);
     }
 
-    // 同步角色纯 FK 站姿/连跳姿（零 IK、接缝误差 0 cm、刀在鞘里）
+    this.shiftBoltHalo.commit();
+    this.shiftBoltCore.commit();
+    this.shiftRainBatch.commit();
+
+    // 同步角色纯 FK 站姿/踉跄/连跳姿（零 IK、接缝误差 0 cm、刀在鞘里）
     const ha = this.host.heroActor();
     const ba = this.host.bossActor();
     const faceYaw = Math.atan2(this.lastBossPos.x - this.lastHeroPos.x, this.lastBossPos.z - this.lastHeroPos.z);
@@ -1210,22 +1636,26 @@ export class TempleT2Runner {
       ha.root.visible = true;
       ha.home.copy(this.lastHeroPos);
       ha.root.position.copy(this.lastHeroPos);
-      ha.yaw = t < T_CUT_ASCENT ? Math.PI + 0.18 : faceYaw;
+      const hallYaw = Math.atan2(0 - this.lastHeroPos.x, -14.2 - this.lastHeroPos.z);
+      ha.yaw = t < T_BEAT1_END ? hallYaw : faceYaw;
       ha.root.rotation.y = ha.yaw;
       this.resetArmBonePositions(ha);
       if (heroPoseKind === 'leap') {
-        sampleCineTrack(ha, HERO_LEAP_POSE, clamp01(heroLeapU), this.heroWork);
+        sampleCineTrack(ha, HERO_LEAP_POSE, clamp01(heroPoseU), this.heroWork);
+      } else if (heroPoseKind === 'stagger') {
+        sampleCineTrack(ha, HERO_STAGGER_TRACK, clamp01(heroPoseU), this.heroWork);
       } else {
-        sampleCineTrack(ha, HERO_POISE_TRACK, clamp01(t / T2_SHIFT_DUR), this.heroWork);
+        sampleCineTrack(ha, HERO_POISE_TRACK, clamp01(heroPoseU), this.heroWork);
       }
       this.heroWork.yaw = ha.yaw;
       applyBreathOverlay(this.heroWork, t, { amp: heroAirborne ? 0.25 : 0.75, sway: heroAirborne ? 0.02 : 0.08 });
       const exitWeight = t < T_CLIFF_ARRIVE ? 1.0 : 1.0 - smooth((t - T_CLIFF_ARRIVE) / (T2_SHIFT_DUR - T_CLIFF_ARRIVE));
-      this.heroCtrl.apply(ha, heroPoseKind === 'leap' ? 'shift_leap' : 'shift_poise', this.heroWork, t, {
-        blendDur: 0.05,
+      const poseTag = heroPoseKind === 'leap' ? 'shift_leap' : heroPoseKind === 'stagger' ? 'shift_stagger' : 'shift_poise';
+      this.heroCtrl.apply(ha, poseTag, this.heroWork, t, {
+        blendDur: 0.08,
         exitWeight,
         instant: this.frozenShiftT !== null,
-        clothEnv: { wind: V3(1.8, -3.2, 2.8), updraft: t >= T_CUT_ASCENT && t < T_CLIFF_ARRIVE ? 3.6 : 0.8, airborne: heroAirborne, gustAmp: 2.2 },
+        clothEnv: { wind: V3(1.8, -3.2, 2.8), updraft: t >= T_BEAT2_END && t < T_CLIFF_ARRIVE ? 3.8 : 0.9, airborne: heroAirborne, gustAmp: 2.2 },
       });
       // 刀一直在鞘里
       this.ensureHeroScabbard(ha);
@@ -1246,12 +1676,16 @@ export class TempleT2Runner {
       ba.yaw = bossYaw;
       ba.root.rotation.y = bossYaw;
       this.resetArmBonePositions(ba);
-      sampleCineTrack(ba, SHILEI_SUMMON_TRACK, clamp01(t / T2_SHIFT_DUR), this.bossWork);
+      if (bossPoseKind === 'stagger') {
+        sampleCineTrack(ba, SHILEI_STAGGER_TRACK, clamp01(bossPoseU), this.bossWork);
+      } else {
+        sampleCineTrack(ba, SHILEI_SUMMON_TRACK, clamp01(bossPoseU), this.bossWork);
+      }
       this.bossWork.yaw = bossYaw;
       applyBreathOverlay(this.bossWork, t + 0.3, { amp: 0.65 });
       const exitWeight = t < T_CLIFF_ARRIVE ? 1.0 : 1.0 - smooth((t - T_CLIFF_ARRIVE) / (T2_SHIFT_DUR - T_CLIFF_ARRIVE));
-      this.bossCtrl.apply(ba, 'shift_summon', this.bossWork, t, {
-        blendDur: 0.05, exitWeight, instant: this.frozenShiftT !== null,
+      this.bossCtrl.apply(ba, bossPoseKind === 'stagger' ? 'shift_boss_stagger' : 'shift_summon', this.bossWork, t, {
+        blendDur: 0.08, exitWeight, instant: this.frozenShiftT !== null,
       });
     }
 
@@ -1499,7 +1933,7 @@ export class TempleT2Runner {
   camPose(normal: CineShotPose): CineShotPose | null {
     if (!this.active) return null;
     let normalForShot = normal;
-    if (this.shiftT >= T_CLIFF_ARRIVE - 0.05) {
+    if (this.shiftT >= T_BEAT3_END) {
       const [ex, ez] = P2_TEMPLE_CLIFF_LAYOUT.heroStand;
       const dy = normal.base.y - normal.look.y;
       const dz = normal.base.z - normal.look.z;
@@ -1511,13 +1945,22 @@ export class TempleT2Runner {
       };
     }
     return this.cineShot.camPose(normalForShot, (cam, ct) => {
-      if (ct >= T_HALL_SPLIT && ct < T_CUT_ASCENT) {
-        const vib = 0.055 * (1 - (ct - T_HALL_SPLIT) / (T_CUT_ASCENT - T_HALL_SPLIT));
-        cam.base.x += Math.sin(ct * 54) * vib;
-        cam.base.y += Math.cos(ct * 61) * vib;
-      } else if (ct >= T_CUT_ASCENT && ct < T_CLIFF_ARRIVE) {
-        cam.base.x += Math.sin(ct * 46) * 0.025;
-        cam.base.y += Math.cos(ct * 53) * 0.020;
+      if (ct >= T_HALL_SPLIT && ct < T_BEAT1_END) {
+        // 第①段：三道劈雷震动
+        const vib = 0.08 * (1 - 0.35 * ((ct - T_HALL_SPLIT) / (T_BEAT1_END - T_HALL_SPLIT)));
+        cam.base.x += Math.sin(ct * 56) * vib;
+        cam.base.y += Math.cos(ct * 63) * vib;
+      } else if (ct >= T_BEAT1_END && ct < T_BEAT2_END) {
+        // 第②段：地裂剧烈晃动（配合人物踉跄）
+        const u2 = (ct - T_BEAT1_END) / (T_BEAT2_END - T_BEAT1_END);
+        const vib = 0.14 * (0.55 + 0.45 * Math.sin(u2 * Math.PI));
+        cam.base.x += Math.sin(ct * 44) * vib;
+        cam.base.y += Math.cos(ct * 51) * vib * 0.85;
+      } else if (ct >= T_BEAT2_END && ct < T_CLIFF_ARRIVE) {
+        // 第③～④段：岩柱隆隆爬升微震
+        const damp = ct < T_BEAT3_END ? 1.0 : 1.0 - smooth((ct - T_BEAT3_END) / (T_CLIFF_ARRIVE - T_BEAT3_END));
+        cam.base.x += Math.sin(ct * 46) * 0.035 * damp;
+        cam.base.y += Math.cos(ct * 53) * 0.028 * damp;
       }
     });
   }
@@ -1554,10 +1997,15 @@ export class TempleT2Runner {
       shiftT: +this.shiftT.toFixed(2),
       shiftTExact: this.shiftT,
       shiftDur: T2_SHIFT_DUR,
+      shiftTotalSec: T2_SHIFT_DUR,
+      shiftCutCount: this.shiftCutTimes.length,
+      shiftCutTimes: this.shiftCutTimes.slice(),
+      shiftBeat: this.resolveBeatIndex(this.shiftT),
+      shiftSide: this.shiftSide < 0 ? 'west' : 'east',
       shiftWallSec: +this.shiftWallElapsedSec.toFixed(2),
       watchdogTriggered: this.watchdogTriggered,
       platformY: +evalAltarRiseDist(this.shiftT).toFixed(2),
-      activeZone: this.shiftT < T_CUT_ASCENT ? 1 : this.shiftT < T_CLIFF_ARRIVE ? 2 : 4,
+      activeZone: this.shiftT < T_BEAT2_END ? 1 : this.shiftT < T_CLIFF_ARRIVE ? 2 : 4,
       branch: 'v3_physics_pillar',
       heroPos: [+this.lastHeroPos.x.toFixed(3), +this.lastHeroPos.y.toFixed(3), +this.lastHeroPos.z.toFixed(3)],
       bossPos: [+this.lastBossPos.x.toFixed(3), +this.lastBossPos.y.toFixed(3), +this.lastBossPos.z.toFixed(3)],

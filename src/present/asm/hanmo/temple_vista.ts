@@ -324,10 +324,8 @@ export function buildTempleVista(c: Ctx, seed: number) {
   }
   // Broken timber lintel beam sheared across the west gate pier
   addNS(-4.8, 2.45, pz1 + 1.5, -0.8, 2.85, pz1 + 2.5, 0x6b4a35, 0x855d42);
-  // Glowing cracked fissure glow right inside the torn socket lip (restrained amber-ember)
-  addNG(px0 - 0.8, -0.12, zEdge - 0.2, px0 + 0.2, 0.16, pz1 + 0.8, 0xc2452e, 0xf08a3c);
-  addNG(px1 - 0.2, -0.12, zEdge - 0.2, px1 + 0.8, 0.16, pz1 + 0.8, 0xc2452e, 0xf08a3c);
-  addNG(px0 - 0.2, -0.12, pz1 - 0.2, px1 + 0.2, 0.16, pz1 + 0.8, 0xc2452e, 0xf08a3c);
+  // 28i: Removed glowing socket-lip strips (addNG along px0/px1/pz1) — under low-sat storm grading they clipped to a harsh white L-corner edge!
+  // Ground edge fracture is rendered physically as a dark earth chasm + displaced flagstones + mud/stone debris.
 
   // 1b. Heavy weathered Han stone & rammed-earth bluff cliff wall dropping 6.8m down to the wheatfield valley (compact hilltop span, zero 120m flat ruler-wall!)
   addNS(hillW, valleyY, zEdge - 1.6, hillE, -0.10, zEdge + 0.35, 0x5c5346, 0x766c5c);
