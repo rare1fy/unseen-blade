@@ -17,7 +17,8 @@ import '../src/present/act/bossIntros/cuixuanIntro';
 import '../src/present/act/bossIntros/lifengIntro';
 import '../src/present/act/bossIntros/yinduIntro';
 import '../src/present/act/bossIntros/tiezhenIntro';
-import { BossIntroSystem } from '../src/present/act/bossIntroSystem';
+import '../src/present/act/bossIntros/xieyuanIntro';
+import { BossIntroSystem, hasCustomBossIntro } from '../src/present/act/bossIntroSystem';
 import type { EKind } from '../src/present/act/enemy';
 
 export function verifyBossIntroChoreo(opts: {
@@ -211,5 +212,23 @@ describe('Task 4 #2-#9: Bespoke boss intros (in-scene Frame 0, zero sky-drop, ze
       heroStart: [1.6, 0, 4.5],
       heroTooCloseStart: [1.6, 0, -2.8],
     });
+  });
+
+  it('#9 Xie Yuan (nr4_boss / nr4_boss_board): back-turned at high Go plinth -> places black stone -> 8 perimeter lamps ignite sequentially -> calm turn & descent', () => {
+    verifyBossIntroChoreo({
+      bossKind: 'nr4_boss',
+      roomId: 'nr4_boss_board',
+      heroStart: [0.0, 0, 5.0],
+      heroTooCloseStart: [0.0, 0, -5.8],
+    });
+  });
+
+  it('registers all 8 non-temple story bosses and excludes random pool bosses (which enter via room doorways)', () => {
+    for (const k of ['ly_boss', 'xp_boss', 'wl_boss', 'cx_boss', 'nr1_boss', 'nr2_boss', 'nr3_boss', 'nr4_boss'] as const) {
+      expect(hasCustomBossIntro(k)).toBe(true);
+    }
+    for (const pk of ['pb_heishan', 'pb_feixiong', 'pb_xianzhen', 'pb_yingge', 'pb_tiebi', 'pb_daowei'] as const) {
+      expect(hasCustomBossIntro(pk)).toBe(false);
+    }
   });
 });
