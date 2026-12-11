@@ -497,3 +497,56 @@
   - `58_破庙_整场.webm`、`58_full_frames.jpg`
   - `58_shift_vs_ruins.jpg`、`58_tiers_b1_b3.jpg`
   - `58_gates.json`（同步自 `%TEMP%\ub_art\v6\temple_play\gates.json`）
+
+---
+
+## 十五、28k · 破庙转阶段：人动得像人、碎块不穿模、升起以人为主（2026-12-11）
+
+针对用户 28j 审片及 `mine_shift_log_act.json` / `mine_shift_log_an.py` 逐帧诊断暴露的三大核心缺陷（人物原地平移/背身滑走/单帧闪转、整片屋顶无碰撞穿插石灯与人、第③④段人物出画或缩成小点），基于 `b2e86db` 按 `A → B → C` 分节重构并经多轮实录打磨（提交链：`ed7eca5` → `2260c0f` → `681e9e9` → `35a450f` → `e1f41a2` → `38b7239` → `1e5e911` → `7e97d31` → `4a8c7e9` → `90d2fb0` → `1476505`），在完整守住 28i/28j 全部门禁的前提下实现全部 28k 硬指标达标。
+
+### 1. 本次核心改动
+
+1. **A · 角色真实运动、世界锁脚与进出无痕衔接（`ed7eca5` / `35a450f` / `e1f41a2` / `1e5e911` / `4a8c7e9`，新增 `templeShiftMotion.ts`，改 `templeT2Runner.ts` / `show.ts`）**：
+   - 新增 `WorldFootLockController`（2-Bone 世界空间锁脚 IK）、无障碍路径规划 `planShiftPath`（绕开钟亭/双阙/四石灯）与梯形加减速步态 `evalTrapezoidRun`：
+     - **原地稳身（Beat ①、②）**：刘白与石雷双脚锁死世界坐标（`fv = 0`），仅做屈膝吸震、抬臂挡雷光与地震晃动；
+     - **真实步幅走/跑**：刘白奔赴崩裂边缘与石雷步入安全区均按真实步幅驱动，着地脚世界坐标锁定、摆动脚抬高迈步、身体朝向严格对准行进方向（零背身、零滑步）；
+     - **完整跳跃弧与缓冲**：Beat ③ 踩两块下落碎石连跳按完整抛物线起跳、脚先着地并通过 `markAirborne` / `lockLandedFromAirborne` 消除落地首帧脚滑，落地深屈膝吸震扬尘；
+     - **第④段零额外平移**：第③段落地点直接作为二阶段初始战斗站位，第④段原地对峙直至交还操控，退场 `7.60–9.00s` 线性缓释锁脚权重；
+   - **进出零闪与空中进场承接**：`recordPreShiftActors()` 在转阶段前每帧记录角色真实渲染高度与朝向，即便在空中跃击或攻击转身同帧破盾触发转阶段，也能平滑重力下落（`≤ 0.14m/帧`）且单帧转身严格限幅（`≤ 10.3° ≤ 25°`）；交还二阶段战斗时同步 `f.yaw = f.a.yaw` 与 `setRunning(false)`，杜绝石雷单帧转身。
+2. **B · 建筑沿梁分段断裂与真碰撞刚体碎块（`2260c0f` / `38b7239` / `1e5e911` / `7e97d31` / `1476505`，`templeShiftFx.ts` / `templeSetpiece.ts`）**：
+   - 将大殿屋顶（`buildMainRoofHalf`）与回廊屋顶（`buildCloisterRoofHalf`）沿梁与檩条各拆分为 3 个独立断裂子件（`lowerEave / midFrame / upperRidge` 与 `bayN / Mid / S`），每截错峰翻滚分离并各自受统一 `RUIN_POSES` 收口；若触发时角色正站在大殿檐下，动态向北外掀屋顶终位并在降落残局复用同一终位（兼顾 `0 cm` 穿人与 `ruinsMatchShiftEnd = 0`）。
+   - 重写 `TempleShiftCollapseFx` 刚体碰撞解算：12 片滑落筒瓦、6 根折断木梁、8 段倒塌柱鼓、10 块回廊碎瓦及翻砖土块全部对**地面、庭院全部静物（钟亭/双汉阙/四石灯/韩越墙/场内实心石碑铜鼎）、刘白与石雷 `0.60m` 圆柱及已落地碎块**做发射前避人偏转 + 多轮碰撞反弹 + 8 方位防夹挤逃逸解算；落地扬尘，停住后直接成为持久残局。
+   - 新增每帧穿模深度审计器 `auditPenetrations()`，将对人/静物/地面/碎块对的最大穿插深度实时写入 `debrisMaxPenetrationCm`（实测 `0.00–1.26 cm ≤ 3 cm`）。
+3. **C · 第③、④段以人为主重构机位与连续亮度（`681e9e9` / `38b7239` / `90d2fb0`，`templeT2Runner.ts`）**：
+   - **第③段（`4.2 – 6.6s`）**：地面低机位仰拍（`camH = 2.16–3.42m`）紧盯刘白在崩裂边缘与两连跳的剪影（中位屏高 `22.4%`），下方清晰呈现拱出的分层岩柱、坠落土石与燃烧地面（`groundVisibleFracBeat3 = 1.0`）；同步拉平 `3.55–4.20s` 俯仰压低弧线，将非雷闪相邻帧最大亮度跳变压至 `5.87 ≤ 8.0`。
+   - **第④段（`6.6 – 9.0s`）**：院外略高越肩对峙机位，近前景聚焦刘白与石雷剪影对峙（中位屏高 `25.1%`），中远景下方直瞰湿岩柱与缩小的燃烧残庙火海（`groundVisibleSecBeat4 = 1.65s`），雨云擦肩而过后升入二阶段俯视机位；同时剔除镜头近区雨丝（`dCam² < 14.5`）消除粗白竖杠。
+
+### 2. 28k 门禁与全项回归汇总（基于 `1476505`，`mine_shift_log_an.py` 判据）
+
+| 验收 / 回归项 | 标准 | 实测结果（`1476505`） | 状态 |
+|---|---|---|---|
+| `heroBackwardFrames` / `bossBackwardFrames` | `0` / `0` | 正常流程 A & B 均为 **`0` / `0`** | 通过 |
+| `heroFootSlideFrames` / `bossFootSlideFrames` | `0` / `0` | 正常流程 A & B 均为 **`0` / `0`** | 通过 |
+| `maxRootJumpPerFrame`（非跳跃帧） | `≤ 0.20 m`（跳跃帧单列） | 正常流程 A **`0.178 m`** / B **`0.114 m`**（跳跃弧峰值 `0.353 m` 单列于 `maxRootJumpAirPerFrame`） | 通过 |
+| `maxYawSnapDeg`（含进出转阶段帧） | `≤ 25°` | 正常流程 A **`10.3°`** / B **`8.6°`**（石雷 `5.7°` / `3.1°`） | 通过 |
+| `debrisMaxPenetrationCm`（人/静物/地面/碎块对） | `≤ 3.0 cm` | 正常流程 A **`0.00 cm`** / 近景 **`0.00 cm`** / 6 态 **`0.00 cm`** / 整场 **`0.00 cm`** / B **`1.26 cm`** | 通过 |
+| `heroInFrameFracBeat34` / `heroMaxOffscreenSec` | `≥ 0.80` / `≤ 0.50 s` | 正常流程 A & B 均为 **`1.000`** / **`0.000 s`** | 通过 |
+| `heroScreenPctMedianBeat34` | `≥ 12.0%` | 正常流程 A **`23.3%`** / B **`23.1%`** | 通过 |
+| 28j 门禁回归（地面可见 / 亮度连续 / 大殿入画 / 零硬切） | `1.0` / `≥1.5s` / `≤8.0` / `true` / `0` | `groundVisibleFracBeat3 = 1.0`、`groundVisibleSecBeat4 = 1.65s`、`maxFrameLumaJump = 5.87`、`beat1HallFullyInFrame = true`（`7/7`）、`shiftCutCount = 0` | 通过 |
+| `ruinsMatchShiftEnd`（`59_shift_vs_ruins.jpg`） | 转阶段结束与降落残局一致 | 8 块残骸全部 **`posDiff = 0.000m, rotDiff = 0.000 rad`** | 通过 |
+| `skipFirstTimeBlocked` / `skipRepeatWorks` / 6 态起跳 | 首看禁跳、再看可跳、6 态正常 | `firstBlocked: true`、`repeatSkipped: true`；6 态时长 `9.02–9.06s`、接缝 `0 cm`、悬空 `0`、穿模 `0.00 cm` | 通过 |
+| 整场实机录像（`59_破庙_整场.webm`） | 正常流程、三阶段接雷、到韩越结束 | `149.23s`（8,085 帧），`phasesSeen: [1,2,3]`，转阶段 `9.02s` 零切，接雷成功（67 伤、跪地 `1.98s`），降落/韩越完好，0 控制台报错 | 通过 |
+| 三档画质 + 重进屋 + 铸钱场/白门楼 + 单测 + 微信 WebGL1 | 全项无退化 | 三档清晰（`59_tiers_b1_b3.jpg`）；重进完好；铸钱场 **`76/100`**、白门楼掉血 **`30`（`70/100`）**；`tsc` 0 错；10 组 Vitest（**357** 用例）全过；微信 `?gl1=1`：`webgl2: false`、`badShaders: 0`、`simErrors: []` | 通过 |
+
+### 3. 28k 交付物路径
+
+- 验收目录：`%TEMP%\ub_art\v6\temple_play\`
+- 桌面同步目录：`%USERPROFILE%\Desktop\不见刀_美术验收\`
+- 清单：
+  - `59_转阶段_关键帧.jpg`（每 0.25 秒一帧，共 37 帧带时间戳与亮度差）
+  - `59_转阶段_正常流程_A.webm`（起点北中 `[0.03, 0.52, -12.44]` 空中无缝进场，前 2s 至交还后 2s，虚拟时钟）
+  - `59_转阶段_正常流程_B.webm`（起点西侧 `[-9.24, 0, -8.70]`，前 2s 至交还后 2s，虚拟时钟）
+  - `59_碎块近景.webm`（第②段塌落固定近景，清晰呈现碎块与石灯/钟亭/地面接触）
+  - `59_破庙_整场.webm`、`59_full_frames.jpg`
+  - `59_shift_vs_ruins.jpg`、`59_tiers_b1_b3.jpg`
+  - `59_gates.json`（同步自 `%TEMP%\ub_art\v6\temple_play\gates.json`）
