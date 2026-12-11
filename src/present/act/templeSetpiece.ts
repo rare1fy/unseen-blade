@@ -1441,10 +1441,10 @@ const RUIN_POSES: {
   wingW: { startPos: [-10.2, 0.70, -14.5], endPos: [-12.5, 0.55, -15.5], endRot: [0.04,  0.05,  0.10] },
   wingE: { startPos: [ 10.2, 0.70, -14.5], endPos: [ 12.5, 0.55, -15.5], endRot: [0.04, -0.05, -0.10] },
   cloisters: [
-    { startPos: [-14.3, 2.95, -7.9], endPos: [-15.2, 0.48, -8.4], endRot: [ 0.04,  0.06,  0.14] },
-    { startPos: [-14.3, 2.95, -3.7], endPos: [-15.1, 0.48, -3.2], endRot: [-0.04,  0.06,  0.14] },
-    { startPos: [ 14.3, 2.95, -7.9], endPos: [ 15.2, 0.48, -8.4], endRot: [ 0.04, -0.06, -0.14] },
-    { startPos: [ 14.3, 2.95, -3.7], endPos: [ 15.1, 0.48, -3.2], endRot: [-0.04, -0.06, -0.14] },
+    { startPos: [-14.3, 2.95, -7.9], endPos: [-15.7, 0.48, -8.4], endRot: [ 0.04,  0.06,  0.14] },
+    { startPos: [-14.3, 2.95, -3.7], endPos: [-15.6, 0.48, -3.2], endRot: [-0.04,  0.06,  0.14] },
+    { startPos: [ 14.3, 2.95, -7.9], endPos: [ 15.7, 0.48, -8.4], endRot: [ 0.04, -0.06, -0.14] },
+    { startPos: [ 14.3, 2.95, -3.7], endPos: [ 15.6, 0.48, -3.2], endRot: [-0.04, -0.06, -0.14] },
   ],
 };
 
@@ -1768,9 +1768,9 @@ function buildCloisterRoofHalf(side: -1 | 1, zCenter: number): THREE.Group {
   root.position.set(side * 14.3, 2.95, zCenter);
   const spans: ReadonlyArray<readonly [number, number, number, number, number]> = [
     // [z0, z1, delay, dzEnd, dxEnd]
-    [-15, -6, 0.00, -0.45, side * 0.45],
-    [ -5,  5, 0.14,  0.00, side * 0.20],
-    [  6, 15, 0.28,  0.48, side * 0.52],
+    [-15, -6, 0.00, -0.45, side * 0.65],
+    [ -5,  5, 0.14,  0.00, side * 0.45],
+    [  6, 15, 0.28,  0.48, side * 0.72],
   ];
   const parts: FractureSubPart[] = [];
   for (let i = 0; i < spans.length; i++) {
