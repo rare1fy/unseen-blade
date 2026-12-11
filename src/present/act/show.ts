@@ -6511,7 +6511,7 @@ export class ActShow {
       // agents / captures: a foe of any kind at (x, z), facing the hero (elite: the stronger variant, where the kind has one)
       spawn: (kind: EKind, x = 0, z = -2, elite = false) => { const f = spawnFoe(kind, V3(x, 0, z), this.hero.pos.clone(), elite); /* wp/foes: elite into spawnFoe */ f.st = 'move'; this.foes.push(f); return f.uid; },
       // 11-18 QTE: 拼刀 ('clash') / 连环破势 ('chain') against the nearest elite / boss at once (captures); what they did
-      qte: (kind: 'clash' | 'chain' | 'arrow' = 'clash') => this.duel.force(kind), qteStats: () => this.duel.state,
+      qte: (kind: 'clash' | 'chain' = 'clash') => this.duel.force(kind), qteStats: () => this.duel.state,
       arrow: (d = 6) => { const h = this.hero, f = h.a.fwd(), p = h.pos.clone().addScaledVector(f, d).setY(1.25); this.arrows.push(new Arrow(p, Math.atan2(-f.x, -f.z), 8)); },
       // captures: every costume in a row facing the camera (the hero hidden), or gone again
       // any models by id (foes, the hideout's people…) standing in a row facing the camera (captures of model work); [] clears
@@ -6545,8 +6545,6 @@ export class ActShow {
     // the charge ring under the hero: a gold arc that grows round with the charge
     this.ring = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.74, 48, 1, 0, 0.01).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffc848, transparent: true, opacity: 0.7, depthWrite: false, side: THREE.DoubleSide }));
     this.ring.renderOrder = 3; this.ring.visible = false; scene.add(this.ring);
-    this.qteW = new THREE.Mesh(new THREE.RingGeometry(0.92, 1.0, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffb040, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide }));
-    this.qteW.renderOrder = 3; this.qteW.visible = false; scene.add(this.qteW);
     // browsers only let sound start after a touch or a key: the first input starts the music (a touch also comes through the platform:
     // unlockAudio)
     if (HAS_DOM) { const unlock = () => this.unlockAudio(); window.addEventListener('pointerdown', unlock); window.addEventListener('keydown', unlock); }
@@ -6921,7 +6919,7 @@ export class ActShow {
       qte: kind => {
         this.camOverride = null;
         this.duel?.abort();
-        if (kind !== 'arrow' && !this.foes.some(f => f.st !== 'dead' && f.elite)) {
+        if (!this.foes.some(f => f.st !== 'dead' && f.elite)) {
           spawnSpar(HOME.x + 1.95, HOME.z, { elite: true, maxHp: 460, immortal: true, passive: true });
         }
         return this.duel.force(kind);
@@ -10558,30 +10556,14 @@ export class ActShow {
   private duelHost: DuelHost = {
     L: this.L, hud: () => this.hud, inp: this.inp,
     hero: () => this.hero, foes: () => this.foes, grid: () => this.grid,
-    arrows: () => this.arrows,
-    spawnArrow: (p, yaw, dmg, speed = 14) => { const a = new Arrow(p, yaw, dmg, speed); this.arrows.push(a); return a; },
-    deflectArrow: (a, yaw, boosted = false) => {
-      if (!boosted) { a.kill(); return; }
-      let ang = yaw, best = 0.72;
-      for (const f of this.foes) {
-        if (f.st === 'dead') continue;
-        const dx = f.pos.x - a.p.x, dz = f.pos.z - a.p.z, l = Math.hypot(dx, dz); if (l > 16 || l < 0.5) continue;
-        let d = Math.atan2(dx, dz) - ang; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2;
-        if (Math.abs(d) < best) { best = Math.abs(d); ang = Math.atan2(dx, dz); }
-      }
-      const dir = V3(Math.sin(ang), 0, Math.cos(ang));
-      a.dmg = 99;
-      a.deflect(dir);
-      a.v.multiplyScalar(1.32);
-    },
     // act-218: enable Clash / Dual-Blade Collide QTE starting in Prologue Room 2 (Elite) & Room 3 (Cui Xuan)!
     tutEnabled: () => this.tut.enabled,
-    canRun: forced => (this.phase === 'fight' || this.phase === 'yard') && (this.prologue !== 1 || !!forced) && (!!forced || (!this.tut.cur && this.tut.k <= 0.05 && !this.tut.awaitingParry)) && !this.proFalling && this.qteT < 0 && !this.ultOn && !this.cards.on && !this.demo.on && !this.dialogue.on && !this.timeline.on && !PAUSE.on,
+    canRun: forced => (this.phase === 'fight' || this.phase === 'yard') && (this.prologue !== 1 || !!forced) && (!!forced || (!this.tut.cur && this.tut.k <= 0.05 && !this.tut.awaitingParry)) && !this.proFalling && !this.ultOn && !this.cards.on && !this.demo.on && !this.dialogue.on && !this.timeline.on && !PAUSE.on,
     clamp: (p, r) => this.clamp(p, r), solids: () => this.solids.list, bannerY: () => this.banner.bottomY, log: s => this.log.push(s),
     hitFoe: (f, dmg, from, o) => this.hitFoe(f, dmg, from, o),
     feel: dir => this.feel('rel', true, 1, dir),
     hurtHero: (dmg, from, f) => this.hurtHero(dmg, from, f),
-    addIntent: () => { if (this.intent >= 3) this.startQte(); else this.addIntent(); },
+    addIntent: () => { this.addIntent(); },
     camKick: (d, m) => this.camKick(d, m), camPunch: m => this.camPunch(m),
     splitScreen: k => { this.splitScreen(k); if (k >= 0.65) this.impactScreen(0.85); },
     vibrate: l => this.platform.vibrate(l),
@@ -12233,7 +12215,7 @@ export class ActShow {
       this.hero?.gainQi(0.55 * style.qiMul + (hasBoon(this.perks, 'focusQi') ? 0.55 * v(this.perks, 'focusQi') / 100 : 0));
       if (this.mods.poiseHeal > 0 && clock.time - this.poiseHealAt >= 6.0) { this.poiseHealAt = clock.time; this.healHero(this.mods.poiseHeal); }
       const intentAdd = 0.60 + (hasBoon(this.perks, 'focusQi') ? 0.35 * v2(this.perks, 'focusQi') / 100 : 0);
-      if ((this.phase === 'fight' || this.phase === 'yard') && !this.duel.on) { if (this.intent >= 3) this.startQte(); else this.addIntent(intentAdd); }
+      if ((this.phase === 'fight' || this.phase === 'yard') && !this.duel.on) this.addIntent(intentAdd);
       this.generalEvent?.onFoePoiseBreak(f);
       // 裂盾 (guardCrack): 破甲立得护盾并延长破甲时间
       if (hasBoon(this.perks, 'guardCrack')) {
@@ -12264,7 +12246,6 @@ export class ActShow {
       }
       if (this.prologue === 4 && !this.proUltDone && !this.proFalling) {
         this.addIntent(3, true);
-        after(0.28, () => { if (this.prologue === 4 && !this.proUltDone && !this.proFalling && !this.ultOn) this.startQte(); }, { real: true });
       }
     }
     if (this.prologue === 4 && isBoss(f)) f.hp = Math.max(f.hp, Math.ceil(f.maxHp * 0.25));
@@ -12527,7 +12508,7 @@ export class ActShow {
     }
     if (n > 0) {
       popPix('听声一闪', this.hero.a.head().add(V3(0, 0.55, 0)), { tier: 'highlight', color: '#ffe4c4', accent: '#c84a2a', h: 0.90, life: 0.95 });
-      if (this.intent >= 3) this.startQte(); else this.addIntent(0.50);
+      this.addIntent(0.50);
       if (o.lv >= 2 && killed) this.hero.freeFlash = true;
     }
     if (this.props) this.applyProps(this.props.hitSeg(o.from, o.to, o.r, { src: 'hero', heavy: true, cleave: true }, this.targets()));
@@ -12797,7 +12778,7 @@ export class ActShow {
       }
     }
     this.generalEvent?.onHeroPerfectDodge();
-    if (this.intent >= 3) this.startQte(); else this.addIntent(0.50);
+    this.addIntent(0.50);
   }
   /** the attacks that will land on the hero within `win` seconds: foes winding up with the hero inside their warning (a little slack),
    *  dogs already flying at the hero, arrows that will arrive in time */
@@ -12985,12 +12966,12 @@ export class ActShow {
     fxRing(h.pos.clone().setY(0.9), 0xfff2c8, 1.6, { life: 0.35 } as never); fxRing(h.pos.clone().setY(0.08), 0xffd890, 2.6, { life: 0.5 } as never); fxSparks(h.a.chest(), 0xfff2c8, 24, 7);
     popPix('识破', h.a.head().add(V3(0, 0.48, 0)), { tier: 'highlight', slash: 'white', color: '#fff8de', accent: '#ffe078', h: 0.98, life: 1.08 });
     cue('parry', 1); cue('cutHeavy', 0.9); this.platform.vibrate('heavy'); this.tut.parried();
-    // act-218 / act-219: in Prologue Room 4 (崔府), landing your first 見切 immediately charges 3 bars of 杀意 & triggers the signature 「不见刀」 QTE climax!
+    // act-218 / act-219: in Prologue Room 4 (崔府), landing your first 见切 immediately charges 3 bars of 杀意 so 「不见刀」 lights up ready to cast!
     if (this.prologue === 4 && !this.proUltDone && !this.proFalling) {
       this.addIntent(3, true);
-      after(0.28, () => { if (this.prologue === 4 && !this.proUltDone && !this.proFalling && !this.ultOn) this.startQte(); }, { real: true });
-    } else if (this.intent >= 3) this.startQte();
-    else this.addIntent(1.0, true);
+    } else {
+      this.addIntent(1.0, true);
+    }
   }
   /** 11-17 (用户选「新学的刀谱派生，前三次能接招时慢放」): the first three times (on this device) each 刀谱 link opens in a fight, time
    *  runs at half speed for a moment while the button turns over to it — so the player sees 「now this can follow」. Not in the yard */
@@ -13050,64 +13031,22 @@ export class ActShow {
       fxRing(this.hero.pos.clone().setY(0.08), 0xffe098, 1.55, { life: 0.4 } as never);
     }
   }
-  /** 绝 · 一刀 QTE (original QTE form, deadlock-proofed): pops out during slowmo QTE when 3 bars are full and player lands dodge/parry/poise-break/clash */
-  private qteT = -1; private qteFirst = false; private ultOn = false; private qteW!: THREE.Mesh; private qteWin = false;
-  private isFirstUltQte(): boolean {
-    if (!this.tut.enabled || this.botOn || this.labOn) return false;
-    try { const o = JSON.parse(profileStorage.getItem('ub.qte') || '{}') ?? {}; return (o.ult ?? 0) < 1; } catch { return false; }
-  }
-  private markUltQteSeen() {
-    try { const o = JSON.parse(profileStorage.getItem('ub.qte') || '{}') ?? {}; o.ult = (o.ult ?? 0) + 1; profileStorage.setItem('ub.qte', JSON.stringify(o)); } catch { /* private mode */ }
-  }
+  /** 不见刀直出大招：满 3 格杀意时直接亮起绝技按钮供随时释放，彻底取消慢放收圈 QTE 打断 */
+  private ultOn = false;
   private cancelQte() {
-    if (this.qteT >= 0 && FX.slowmo > 0 && FX.slowmoScale <= 0.1) FX.slowmo = 0;
-    if (this.qteFirst) audio.slowBand(0);
-    this.qteT = -1; this.qteFirst = false; this.qteWin = false;
-    this.hud?.qte(null);
-    this.L.text.hide('act.qte.first');
-    if (this.qteW) this.qteW.visible = false;
+    this.hud?.setUltReady(false);
   }
-  private startQte() {
-    if (this.qteT >= 0 || this.ultOn || this.proFalling || this.duel.on || this.cards.on || this.dialogue.on || this.timeline.on) return;
-    if (this.phase !== 'fight' && this.phase !== 'yard') return;
-    if (!this.hero?.alive) return;
-    this.qteFirst = this.isFirstUltQte();
-    if (this.qteFirst) { this.markUltQteSeen(); audio.slowBand(0.55); }
-    this.qteT = 0; this.qteWin = true; slowmo(TUNE.qteTime * (this.qteFirst ? 3.2 : 1.3) + 0.25, this.qteFirst ? 0.035 : 0.05); cue('timeSlow', 1);
-    cue('bladeRing', 0.85); this.platform.vibrate('light');
-  }
-  private qteFrame(rdt: number) {
-    if (this.qteT < 0) {
-      this.hud.qte(null); this.qteW.visible = false; this.L.text.hide('act.qte.first');
-      this.inp.b.ult.pressed = false;
-      return;
-    }
-    if (this.ultOn || this.proFalling || this.cards.on || this.dialogue.on || this.timeline.on || !this.hero?.alive || (this.phase !== 'fight' && this.phase !== 'yard')) {
-      this.cancelQte();
-      return;
-    }
-    // First-time 不见刀 QTE teaching slow-motion: stretch convergence to ~2.4x so new players clearly read the golden ring & button!
-    const qteRate = this.qteFirst ? 0.42 : 1;
-    this.qteT += rdt * qteRate;
-    if (this.qteFirst) slowmo(0.22, 0.035);
-    const h = this.hero, k = this.qteT / TUNE.qteTime, urgent = k >= 0.72;
-    this.qteWin = k <= 1.25;
-    this.hud.qteDt = rdt * qteRate; this.hud.qte(Math.min(1, k), urgent);
-    this.qteW.visible = true; this.qteW.position.set(h.pos.x, 0.07, h.pos.z); this.qteW.scale.setScalar((0.9 + 2.6 * Math.max(0, 1 - k)) * (urgent ? 1.06 : 1));
-    (this.qteW.material as THREE.MeshBasicMaterial).color.setHex(urgent ? 0xfff8dc : 0xffdc78);
-    if (this.qteFirst) {
-      const dev = this.inp.lastDevice, touch = isTouchLayout() || dev === 'touch';
-      const tip = touch ? localize('首次绝杀 · 点「不见刀」释放') : dev === 'pad' ? msg`首次绝杀 · 按 ${actPad('ult')} 释放` : msg`首次绝杀 · 按 ${localize(actKey('ult'))} 释放`;
-      const pk = Math.max(1, Math.round(2 * this.hud.k * this.L.dpr));
-      this.L.text.set('act.qte.first', { text: tip, x: this.L.w * 0.5, y: Math.max(this.banner.bottomY + 38, this.L.h * 0.24), pix: pk, color: '#fff6d6', outline: '#140c0a', align: 'center' });
-    } else {
-      this.L.text.hide('act.qte.first');
-    }
-    // Pressing 不见刀 at any time during the QTE ring triggers 不见刀 cleanly
+  private ultReadyFrame() {
+    const ready = this.intent >= 3 && !this.ultOn && !this.proFalling && !this.duel.on
+      && !this.cards.on && !this.demo.on && !this.dialogue.on && !this.timeline.on && !PAUSE.on
+      && !!this.hero?.alive && (this.phase === 'fight' || this.phase === 'yard');
+    this.hud.setUltReady(ready);
     const pressed = this.inp.b.ult.pressed;
     if (pressed) this.inp.b.ult.pressed = false;
-    if (pressed && this.qteWin) { if (this.qteFirst) audio.slowBand(0); this.qteT = -1; this.qteFirst = false; this.hud.qte(null); this.L.text.hide('act.qte.first'); this.qteW.visible = false; void this.ult(); }
-    else if (k > 1.25) { this.cancelQte(); cue('click', 0.5); }
+    if (ready && pressed) {
+      this.hud.setUltReady(false);
+      void this.ult();
+    }
   }
   /** act-214: 4-blade signature Ultimates — each Wen-family blade unleashes its own distinct cinematography, VFX, and combat identity */
   private async ult() {
@@ -17568,15 +17507,14 @@ export class ActShow {
     // act-29 / act-218: prologue Room 4 (崔府) — fallback timer if neither 25% HP climax nor defeat triggered
     if (this.prologue === 4 && this.phase === 'fight' && !this.proFalling && this.foes.some(f => isBoss(f))) { this.proFightT += dt; if (this.proFightT > 70) void this.prologueFall(); }
     if (this.botOn) this.bot();
-    // the model page plays 不见刀's QTE by itself (press as the ring closes)
-    else if (this.labOn && this.qteT >= 0) { const k = this.qteT / TUNE.qteTime, b = this.inp.b.ult, on = k > 0.85 && k < 1.0; b.pressed = on && !b.down; b.down = on; }
+    else if (this.labOn && this.intent >= 3 && !this.ultOn && !this.duel.on) { const b = this.inp.b.ult; b.pressed = true; b.down = true; }
     const h = this.hero; if (!h) return;
     // 11-18: a 刀谱's demonstration — the ghost plays on real time, the HUD shows its presses; she stands still, the world is quiet
     if (this.demo.on) {
       this.demo.update(rdt);
     }
     const busy = uiLocked || this.cards.on || this.phase === 'pick' || this.phase === 'leaving' || (this.ultOn && !this.ultFree) || !!h.scriptPose || this.demo.on || this.duel.locks || !!this.giantHand?.locksInput || !!this.mintSetpiece?.locksInput || !!this.templeSetpiece?.locksInput || !!this.baimenSetpiece?.locksInput || !!this.flagshipSetpiece?.locksInput || !!this.cxHallSetpiece?.locksInput || !!this.kilnSetpiece?.locksInput || !!this.yardSetpiece?.locksInput;   // (act-46: lying on the mat / getting up — no sliding off it) (11-18 QTE: held in a 拼刀 / a 连环) (act-165: uiLocked prevents same-frame close leak)
-    this.qteFrame(rdt); this.parryCd -= rdt;
+    this.ultReadyFrame(); this.parryCd -= rdt;
     this.tut.frame(rdt, {
       phase: this.phase, prologue: this.prologue, hero: h, inp: this.inp, foes: this.foes,
       threats: w => { const t = this.threats(w); return t.foes.length + t.arrows.length; },
@@ -17600,7 +17538,7 @@ export class ActShow {
           h.inv = Math.max(h.inv, 0.55);
         }
       },
-    }, busy || this.duel.locks || this.qteT >= 0 || this.botOn);
+    }, busy || this.duel.locks || this.botOn);
     this.duel.frame(rdt);   // 11-18 拼刀 / 连环破势: reads the attack button before it is cleared below
     this.hud.duelTapActive = this.duel.locks;
     const qteSnap: SetpieceQteInputSnap | undefined = (this.templeSetpiece?.shiftActive || this.mintSetpiece?.shiftActive || this.baimenSetpiece?.shiftActive || this.cxHallSetpiece?.finaleActive) ? {
@@ -17938,7 +17876,7 @@ export class ActShow {
       this.waterFx.update(dt, nwInfo?.flowDir ?? [1, 0], nwInfo?.flowSpeed ?? 1.55);
     }
     for (let i = this.foes.length - 1; i >= 0; i--) if (this.foes[i].st === 'dead' && !this.foes[i].a.root.parent) this.foes.splice(i, 1);
-    for (const a of this.arrows) if (!this.duel.holdsArrow(a)) a.update(dt, fw);
+    for (const a of this.arrows) a.update(dt, fw);
     for (let i = this.arrows.length - 1; i >= 0; i--) {
       const ar = this.arrows[i];
       if (ar.dead) {
@@ -18063,7 +18001,7 @@ export class ActShow {
       this.setpieceUiHidden = false;
       if (!this.pause.on) setPopsVisible(true);
     }
-    (this.barks ??= new Barks(this.L)).update(rdt, setpieceNow || (this.phase as string) === 'talk' || (this.phase as string) === 'cine' || this.dialogue.on || this.cards.on || this.pause.on || this.duel.on || this.qteT >= 0, this.banner.bottomY);
+    (this.barks ??= new Barks(this.L)).update(rdt, setpieceNow || (this.phase as string) === 'talk' || (this.phase as string) === 'cine' || this.dialogue.on || this.cards.on || this.pause.on || this.duel.on, this.banner.bottomY);
     if (this.props && this.phase !== 'pick') {
       this.applyProps(this.props.update(dt, this.targets()), true);   // act-19: fuses, fires, the falling pillars
       const aimOn = (this.phase === 'fight' || this.phase === 'doors') && !this.cards.on && !this.dialogue.on && !this.pause.on && !this.timeline.on && !this.duel.on && h.alive && !setpieceNow;
@@ -19621,7 +19559,8 @@ export class ActShow {
     const h = this.hero, I = this.inp; if (!h) return;
     // 11-18 QTE: the bot mashes a 拼刀 and presses a 连环's beats (else the smoke run would stand in the bind)
     if (this.duel.locks) { for (const n of ['dash', 'special', 'jump'] as const) { const b = I.b[n]; b.pressed = false; b.down = false; b.held = 0; } I.move.x = I.move.y = 0; this.duel.bot(I.b.attack, clock.rdt); return; }
-    if (this.qteT >= 0) { const k = this.qteT / TUNE.qteTime; const b = I.b.ult; const on = k > 0.85 && k < 1.0; b.pressed = on && !b.down; b.down = on; return; }
+    if (this.intent >= 3 && !this.ultOn && this.phase === 'fight' && this.foes.some(f => f.st !== 'dead' && f.kind !== 'dummy' && !f.mem.hidden)) { const b = I.b.ult; b.pressed = !b.down; b.down = true; return; }
+    else { I.b.ult.pressed = false; I.b.ult.down = false; }
     if (this.cards.on) { this.cardT += clock.rdt; if (this.cardT > 1.2) { this.cardT = 0; this.cards.key('ok'); } return; } else this.cardT = 0;
     const live = this.foes.filter(f => f.st !== 'dead' && f.kind !== 'dummy' && !f.mem.hidden);   // (11-18: the bot can't see the hidden ones either)
     const set = (n: 'attack' | 'dash' | 'special' | 'jump', on: boolean) => { const b = I.b[n]; b.pressed = on && !b.down; b.down = on; b.held = on ? b.held + clock.rdt : 0; };

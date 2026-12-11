@@ -17,7 +17,7 @@ import { isBoss, POISE_BREAK_DUR, poiseCap, type Foe } from './enemy';   // wp/f
 import { V3 } from '../engine/world';
 import { TUNE } from './tune';
 import { SKIN, PALETTE, SkinBtn, SkinStick, SkinHp, type SkinId } from './skin';
-import { IronBtn, IronStick, IronHp, QteRing , type HintKey, HP_LAG, HP_LAG_HOLD, closeLag } from './ironUi';
+import { IronBtn, IronStick, IronHp, type HintKey, HP_LAG, HP_LAG_HOLD, closeLag } from './ironUi';
 import type { SetpieceQteHudState } from './setpieceQte';
 import { textCells, pixTextW, HUD_FONT } from '../ui3d/pixfont';
 import { PIX_H } from '../v2/pix';
@@ -135,7 +135,7 @@ function makeDockRail(skin: SkinId = 'iron'): THREE.Group {
 export class ActHud {
   flask!: AnyHp; sparks: UiSparks; stick!: SkinStick | IronStick; btns!: Record<BtnName, AnyBtn>; skin: SkinId = SKIN.id;
   /** 杀意 (0..3): shown as the ingots under the iron health bar */
-  intent = 0; private qteRing: QteRing;
+  intent = 0;
   /** console/PC horizontal iron dock backing rail (hidden in mobile touch mode) */
   private dockRail: THREE.Group; private dockGeom = { x: 640, y: 658, w: 340, h: 48 };
   /** tracks whether current button layout is touch (mobile thumb-arc + stick) or console/PC (compact dock, no stick) */
@@ -254,7 +254,7 @@ export class ActHud {
     if (m) m.visible = false;
   }
   constructor(private L: UiLayer) {
-    this.sparks = new UiSparks(L.scene, 80); this.qteRing = new QteRing(L);
+    this.sparks = new UiSparks(L.scene, 80);
     this.hudPlates = new UiPlatePool(L);
     this.dockRail = makeDockRail(); this.dockRail.visible = false; L.scene.add(this.dockRail);
     this.build();
@@ -334,18 +334,19 @@ export class ActHud {
       b.dash.x = W - 282 * tk - rInset; b.dash.y = H - 92 * tk - bInset;
       b.jump.x = W - 270 * tk - rInset; b.jump.y = H - 240 * tk - bInset;
       b.special.x = W - 126 * tk - rInset; b.special.y = H - 288 * tk - bInset;
-      b.ult.size = 134 * tk; b.ult.x = W - 234 * tk - rInset; b.ult.y = H - 210 * tk - bInset;
+      // Dedicated non-overlapping slot left of Dash/Jump so direct-cast 不见刀 stays cleanly reachable during live combat
+      b.ult.size = 108 * tk; b.ult.x = W - 392 * tk - rInset; b.ult.y = H - 178 * tk - bInset;
     } else {
-      // Console / PC mode: NO virtual joystick, 4-medallion forged-iron horizontal skill dock centered at bottom; 不见刀 pops above ONLY during QTE!
+      // Console / PC mode: NO virtual joystick, 4-medallion forged-iron horizontal skill dock centered at bottom; 不见刀 pops cleanly above when 杀意=3
       const cx = safe.left + (W - safe.left - safe.right) * 0.5, dockY = H - 80 * k - bInset, step = 96 * k;
       if (b.attack instanceof IronBtn) { b.attack.badgeSide = 1; b.attack.pipArc = [0, 0.38]; b.attack.pipR = 0.66; }
       if (b.special instanceof IronBtn) { b.special.pipArc = [0, 0.36]; b.special.pipR = 0.66; }
-      b.attack.size = 68 * k; b.dash.size = 58 * k; b.jump.size = 58 * k; b.special.size = 58 * k; b.ult.size = 92 * k;
+      b.attack.size = 68 * k; b.dash.size = 58 * k; b.jump.size = 58 * k; b.special.size = 58 * k; b.ult.size = 78 * k;
       b.attack.x = cx - 1.5 * step; b.attack.y = dockY - 3 * k;
       b.dash.x = cx - 0.5 * step; b.dash.y = dockY;
       b.jump.x = cx + 0.5 * step; b.jump.y = dockY;
       b.special.x = cx + 1.5 * step; b.special.y = dockY;
-      b.ult.x = cx; b.ult.y = dockY - 82 * k;
+      b.ult.x = cx; b.ult.y = dockY - 88 * k;
       this.dockGeom = { x: cx, y: dockY + 2 * k, w: step * 3.85, h: 52 * k };
     }
     // (the laid-out places: the 不见刀 button's coming in moves the others from here, see makeWay)
@@ -444,20 +445,14 @@ export class ActHud {
     if (type === 'up' || type === 'cancel') { for (const b of Object.values(this.btns)) if (b.pid === id) { b.down = false; b.pid = null; } inp.releaseAll(id); return true; }
     return false;
   }
-  /** the 绝·一刀 QTE: k 0 → 1 as the ring closes on the cut button; hit = inside the press window; null hides it */
-  // 11-18: the ring closes on 不见刀's own button, which pops up for it (the cut button no longer lets it loose)
-  qte(k: number | null, hit = false) {
-    const b = this.btns.ult, up = k != null;
-    if (up && !this.ultUp && b instanceof IronBtn) b.kick(1.4, 0xffd060);
-    this.ultUp = up;
-    if (b instanceof IronBtn) { b.qteOn = up; b.hot = up; }
-    // (the moment to press: the button itself jumps and glows white-gold too)
-    if (up && hit && !this.ultHit && b instanceof IronBtn) b.kick(1.2, 0xfff0c0);
-    this.ultHit = up && hit;
-    if (k == null) this.qteRing.hide(); else this.qteRing.show(b.x, b.y, b.size, k, hit, this.qteDt);
+  /** 不见刀满杀意就绪态：直接亮起绝技按钮供随时施放，不再弹出慢放收圈 QTE */
+  setUltReady(ready: boolean) {
+    const b = this.btns.ult;
+    if (ready && !this.ultUp && b instanceof IronBtn) b.kick(1.2, 0xffd060);
+    this.ultUp = ready;
+    if (b instanceof IronBtn) { b.qteOn = false; b.hot = ready; }
   }
-  private ultHit = false; qteDt = 1 / 60;
-  /** 不见刀's button is up only during the QTE ring (never permanently parked on the HUD) */
+  /** 不见刀 button pops up cleanly whenever 3 bars of 杀意 are full and combat allows casting */
   private ultUp = false;
   private home: Partial<Record<BtnName, { x: number; y: number; size: number }>> = {}; private wayK = 0;
   private makeWay(dt: number) {
@@ -521,10 +516,10 @@ export class ActHud {
         continue;
       }
       if (this.layoutTouch) {
-        const g = 1 - 0.10 * e; b.x = W + (h.x - W) * g; b.y = H + (h.y - H) * g - this.cinemaBarH * 0.65; b.size = h.size * (1 - 0.10 * e);
+        b.x = h.x; b.y = h.y - this.cinemaBarH * 0.65; b.size = h.size;
       } else {
         const barLift = this.cinemaBarH > 0 ? this.cinemaBarH + 6 : 0;
-        b.x = h.x; b.y = h.y + 4 * this.k * e - barLift; b.size = h.size * (1 - 0.06 * e);
+        b.x = h.x; b.y = h.y - barLift; b.size = h.size;
       }
     }
   }
@@ -630,12 +625,12 @@ export class ActHud {
       this.L.at(dg.x, dg.y - barLift + sqSlideY, -12, this.dockRail.position);
       this.dockRail.scale.set(dg.w * u, dg.h * u, dg.h * u);
     }
-    // 不见刀 button is strictly QTE-only (appears ONLY while the QTE ring is active, never permanently parked on HUD)
+    // 不见刀 button appears cleanly when 3 bars of 杀意 are full (direct cast, no QTE ring)
     const ultBtn = this.btns.ult;
     ultBtn.cd = 0;
     if (ultBtn instanceof IronBtn) {
       ultBtn.hot = this.ultUp;
-      ultBtn.qteOn = this.ultUp;
+      ultBtn.qteOn = false;
     }
     const actOnly = !this.on && !sqte && !!this.actionPrompt?.active;
     for (const n of Object.keys(this.btns) as BtnName[]) {

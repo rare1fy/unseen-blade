@@ -1,10 +1,5 @@
-// QTE 三种：拼刀（高张力连点角力+敌方发力波）、连环接刀（双刃对撞变速节奏接招）、听弦断箭（子弹时间斩箭弹反）。
-// act-246 深度体验重做：
-//   1. 全 QTE 加入 0.36~0.42s「短暂预兆前摇」（stage='telegraph'）：镜头先推入 + 轻慢动作 + 刀尖/箭簇寒光一闪 + 顶部像素预警字，不再突兀跳脸；
-//   2. 连环接刀加入多套「变速节奏谱」（快-快-停顿重劈 / 慢蓄-急双斩 / 四拍变奏）：停顿拍敌刃先缓蓄泛赤金、后段猛冲撞心，3D 动作与像素轨同步变速；
-//   3. 拼刀重做为真正有压力的角力：提高敌方回推、加入两次「敌方发力反扑波」（红光震条 ×1.48 回压）+ 力条金线优势门槛（未过门槛仅震开、被压退真吃伤）；
-//   4. 新增高光 QTE「听弦 · 断箭」：冷箭/齐射箭群直袭主角时切入黑泽明微墨子弹时间，侧推低机位按拍凌空劈反单箭/连箭，断木飞屑+炽金箭原路穿敌！
-//   5. 全特效光度对齐普攻基准（1.20~1.52），实心体素尘土/血块/断箭唱主角，克制不光污染。
+// QTE 两种：拼刀（角力推条 + 敌方发力波）、连环接刀（双刃对撞变速节奏接招）。
+// 氛围与代入感优先：保留 0.42s 预兆前摇、宽容判定窗与撞心微慢放；砍箭 QTE 与绝·一刀弹窗 QTE 已移除，回归流畅直操。
 import * as THREE from 'three';
 import { V3 } from '../engine/world';
 import { FX, anim, slowmo, hitstop, shake } from '../engine/clock';
@@ -17,7 +12,7 @@ import { dustBlocks } from '../kyoto/ninja_fx';
 import { drawPixBold, popPix } from '../v2/pix';
 import { GRADE } from '../look/post';
 import { slashArc } from './slashArc';
-import { voxDustPlume, voxSnappedArrow } from './pixGroundFx';
+import { voxDustPlume } from './pixGroundFx';
 import { actKey, actPad, isTouchLayout } from './pad';
 import { msg, t as localize } from './i18n';
 import { worldToUi, type UiLayer } from '../ui3d/layer';
@@ -25,7 +20,7 @@ import { uiSafeInsets } from './uiScale';
 import { southFloorEdge } from './camBounds';
 import { PLAY } from '../scenes/props';
 import { OUT, type FloorGrid } from '../asm/roomShape';
-import { isBoss, dropTeles, setFoeState, markCalm, hiddenFoe, Arrow, Talisman, type Foe } from './enemy';
+import { isBoss, dropTeles, setFoeState, markCalm, hiddenFoe, type Foe } from './enemy';
 import { movesOf } from './animCatalog';
 import { TUNE } from './tune';
 import { profileStorage } from '../../platform/crazygames';
@@ -35,7 +30,7 @@ import type { Hero } from './hero';
 import type { Input, Btn } from './input';
 import type { ActHud } from './hud';
 
-export type QteKind = 'clash' | 'chain' | 'arrow';
+export type QteKind = 'clash' | 'chain';
 const CLASH_HOLD_KEY = 'ub.clashHold';
 let clashHoldCached: boolean | null = null;
 /** B6 无障碍选项：开启后拼刀 QTE 按住攻击/跳键即可按稳定角力节奏推条，免连点伤手 */
@@ -54,13 +49,7 @@ export function setClashHold(on: boolean): boolean {
 export interface DuelHost {
   L: UiLayer; hud: () => ActHud; inp: Input;
   hero(): Hero | undefined; foes(): Foe[]; grid(): FloorGrid | null;
-  /** live projectiles in the arena (used by Bullet-Time Arrow Deflect QTE) */
-  arrows?(): Arrow[];
-  /** spawn a live enemy arrow (used when __dh.qte('arrow') is forced with no arrows in flight) */
-  spawnArrow?(p: THREE.Vector3, yaw: number, dmg: number, speed?: number): Arrow;
-  /** reflect an arrow cleanly toward foes (boosted = high-speed piercing golden return shot) */
-  deflectArrow?(a: Arrow, yaw: number, boosted?: boolean): void;
-  /** a fight is on and nothing else owns the moment (not the prologue, not 不见刀's ring, not the cards…); forced = __dh.qte (the yard too) */
+  /** a fight is on and nothing else owns the moment (not the prologue, not the cards…); forced = __dh.qte (the yard too) */
   canRun(forced?: boolean): boolean;
   /** whether 操作提示 is enabled (controls first-time QTE teaching slow-motion) */
   tutEnabled?(): boolean;
@@ -126,8 +115,6 @@ function tempoProgress(k: number, curve: TempoCurve): number {
 }
 
 const TELE_DUR_MELEE = 0.42;
-const TELE_DUR_ARROW = 0.82;
-const ARROW_WIN_MIN = 0.36;
 const CLASH_WIN_LINE = 0.08;
 const HOLD_K = 0.52;
 
@@ -294,7 +281,6 @@ class DuelUi {
   private tapP: PixPlane | null = null;
   private chainP: PixPlane | null = null;
   private teleP: PixPlane | null = null;
-  private arrowRetP: PixPlane | null = null;
   private barTop: THREE.Mesh | null = null;
   private barBot: THREE.Mesh | null = null;
   private barK = 0;
@@ -406,7 +392,6 @@ class DuelUi {
     this.placePlane(p, cx, cy, Math.round(W * scale), Math.round(H * scale));
     if (this.clashP) this.clashP.mesh.visible = false;
     if (this.chainP) this.chainP.mesh.visible = false;
-    if (this.arrowRetP) this.arrowRetP.mesh.visible = false;
     if (this.tapP) this.tapP.mesh.visible = false;
   }
 
@@ -428,7 +413,6 @@ class DuelUi {
     this.paintT += dt;
     this.setCinemaBars(true, dt);
     if (this.teleP) this.teleP.mesh.visible = false;
-    if (this.arrowRetP) this.arrowRetP.mesh.visible = false;
     const W = 320, H = 96;
     const p = this.clashP = this.ensurePlane(this.clashP, W, H);
     const shouldPaint = this.paintT >= 0.025 || this.tapFlash > 0.85 || surging || !p.mesh.visible;
@@ -563,7 +547,6 @@ class DuelUi {
     this.paintT += dt;
     this.setCinemaBars(true, dt);
     if (this.teleP) this.teleP.mesh.visible = false;
-    if (this.arrowRetP) this.arrowRetP.mesh.visible = false;
     const W = 300, H = 112;
     const p = this.chainP = this.ensurePlane(this.chainP, W, H);
     const shouldPaint = this.paintT >= 0.025 || hot || earlyWarn || holdCue || !p.mesh.visible;
@@ -658,179 +641,11 @@ class DuelUi {
     }
   }
 
-  /** Option A/D Hybrid World-Space Bullet-Time Arrow Reticle:
-   *  Rhythm-game clear DUAL-FRAME alignment — fixed vermilion target box on the arrow + shrinking bright white-silver outer brackets!
-   *  When outer brackets snap into the red target box -> blazing gold-white lock + 「斩! J」! */
-  showArrowWorld(
-    arrowScreenX: number,
-    arrowScreenY: number,
-    topCx: number,
-    topCy: number,
-    scale: number,
-    prog: number,
-    hot: boolean,
-    n: number,
-    res: number[],
-    cur: number,
-    earlyWarn: boolean,
-    waitLabel: string,
-    slashLabel: string,
-    dt: number,
-    showTouchRipple: boolean,
-    previewOnly = false,
-  ) {
-    this.t += dt;
-    this.tapFlash = Math.max(0, this.tapFlash - dt * 6.5);
-    this.paintT += dt;
-    this.setCinemaBars(true, dt);
-    if (!previewOnly && this.teleP) this.teleP.mesh.visible = false;
-    if (this.clashP) this.clashP.mesh.visible = false;
-
-    const shouldPaint = this.paintT >= 0.025 || hot || earlyWarn || !this.arrowRetP?.mesh.visible;
-
-    // 1. Minimal top tally bar (clean diamond notches; hidden during telegraph preview because the telegraph banner is already on top)
-    if (!previewOnly) {
-      const TW0 = 180, TH0 = 28;
-      const tp0 = this.chainP = this.ensurePlane(this.chainP, TW0, TH0);
-      if (shouldPaint) {
-        const g = tp0.ctx;
-        g.clearRect(0, 0, TW0, TH0);
-        const gap = 24;
-        const sx = TW0 / 2 - ((n - 1) * gap) / 2;
-        for (let i = 0; i < n; i++) {
-          const nx = Math.round(sx + i * gap);
-          const st = res[i] ?? 0;
-          if (st > 0) drawPixDiamond(g, nx, 14, 7, '#e8b642', '#fff4b8', '#ffffff');
-          else if (st < 0) drawPixDiamond(g, nx, 14, 6, '#7a1c18', '#c8483c');
-          else if (i === cur) drawPixDiamond(g, nx, 14, hot ? 8 : 7, hot ? '#ffffff' : '#9ad8f4', '#ffffff', '#ffffff');
-          else drawPixDiamond(g, nx, 14, 6, '#2a323e', '#6c7c92');
-        }
-        tp0.tex.needsUpdate = true;
-      }
-      this.placePlane(tp0, topCx, topCy, Math.round(TW0 * scale), Math.round(TH0 * scale));
-    } else if (this.chainP) {
-      this.chainP.mesh.visible = false;
-    }
-
-    // 2. World-space Dual-Frame Reticle (Fixed Red Target Box + Shrinking Bright White Outer Brackets -> Snap Gold to Slash!)
-    // Centered callout sits cleanly BELOW the dual-frame box so it never clips off the right shoulder or right edge!
-    const RW = 168, RH = 148;
-    const rp = this.arrowRetP = this.ensurePlane(this.arrowRetP, RW, RH);
-    if (shouldPaint) {
-      this.paintT = 0;
-      const g = rp.ctx;
-      g.clearRect(0, 0, RW, RH);
-      const rcx = Math.round(RW * 0.5), rcy = 54;
-      const TARGET_R = 16;
-      const clamped = previewOnly ? 0 : Math.max(0, Math.min(1, prog));
-      const pulse = previewOnly ? Math.round(Math.sin(this.t * 14) * 2) : 0;
-      const outerR = Math.round(44 - clamped * (44 - TARGET_R)) + pulse;
-      const rimOut = '#0a0408';
-
-      // 2a. FIXED TARGET ZONE BOX (Red-vermilion inner square frame at TARGET_R = 16px — always shows the exact lock target!)
-      const tCol = hot ? '#fff6c0' : '#d83624';
-      const tHi = hot ? '#ffffff' : '#ff7b58';
-      const tSpan = TARGET_R * 2 + 1;
-      g.fillStyle = rimOut;
-      g.fillRect(rcx - TARGET_R - 1, rcy - TARGET_R - 1, tSpan + 2, 4);
-      g.fillRect(rcx - TARGET_R - 1, rcy + TARGET_R - 2, tSpan + 2, 4);
-      g.fillRect(rcx - TARGET_R - 1, rcy - TARGET_R - 1, 4, tSpan + 2);
-      g.fillRect(rcx + TARGET_R - 2, rcy - TARGET_R - 1, 4, tSpan + 2);
-      g.fillStyle = tCol;
-      g.fillRect(rcx - TARGET_R, rcy - TARGET_R, tSpan, 2);
-      g.fillRect(rcx - TARGET_R, rcy + TARGET_R - 1, tSpan, 2);
-      g.fillRect(rcx - TARGET_R, rcy - TARGET_R, 2, tSpan);
-      g.fillRect(rcx + TARGET_R - 1, rcy - TARGET_R, 2, tSpan);
-      g.fillStyle = tHi;
-      g.fillRect(rcx - TARGET_R, rcy - TARGET_R, 3, 3);
-      g.fillRect(rcx + TARGET_R - 2, rcy - TARGET_R, 3, 3);
-      g.fillRect(rcx - TARGET_R, rcy + TARGET_R - 2, 3, 3);
-      g.fillRect(rcx + TARGET_R - 2, rcy + TARGET_R - 2, 3, 3);
-
-      // Center crosshair on the arrow tip
-      g.fillStyle = rimOut;
-      g.fillRect(rcx - 6, rcy - 1, 13, 3);
-      g.fillRect(rcx - 1, rcy - 6, 3, 13);
-      g.fillStyle = hot ? '#ffffff' : '#f2c054';
-      g.fillRect(rcx - 5, rcy, 11, 1);
-      g.fillRect(rcx, rcy - 5, 1, 11);
-
-      // 2b. SHRINKING OUTER CORNER BRACKETS (Bright crisp white-cyan converging smoothly into the fixed red target box!)
-      const arm = hot ? 11 : 10;
-      const oMain = hot ? '#ffffff' : previewOnly ? '#b8e8ff' : '#eef8ff';
-      const oHi = hot ? '#ffe680' : '#7cd4f8';
-      for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-        const px = rcx + sx * outerR, py = rcy + sy * outerR;
-        g.fillStyle = rimOut;
-        g.fillRect(sx < 0 ? px - 1 : px - arm - 1, py - 1, arm + 3, 5);
-        g.fillRect(px - 1, sy < 0 ? py - 1 : py - arm - 1, 5, arm + 3);
-        g.fillStyle = oMain;
-        g.fillRect(sx < 0 ? px : px - arm, py, arm + 1, 3);
-        g.fillRect(px, sy < 0 ? py : py - arm, 3, arm + 1);
-        g.fillStyle = oHi;
-        g.fillRect(px, py, 2, 2);
-      }
-
-      // 2c. Contextual centered callout directly BELOW the dual-frame reticle (zero right-edge clipping!)
-      const labelY = 122;
-      if (!previewOnly) {
-        if (hot) {
-          for (let k = -20; k <= 20; k++) {
-            g.fillStyle = Math.abs(k) < 11 ? '#ffffff' : '#ffe278';
-            g.fillRect(rcx + Math.round(k * 0.55), rcy - k, 2, 2);
-          }
-          drawInkBrushSlash(g, 14, RW - 14, labelY, 15, -0.03, 61);
-          drawPixBold(g, slashLabel, rcx, labelY + 7, 1, {
-            topCol: '#ffffff', botCol: '#ff6c3c', outline: '#140506', shadowCol: '#090204', shadowDepth: 2, eightWay: true, slant: 0.18,
-          });
-        } else if (earlyWarn) {
-          const jx = Math.round(Math.sin(this.t * 64) * 3);
-          drawInkBrushSlash(g, 18, RW - 18, labelY, 13, 0, 67);
-          drawPixBold(g, '稍等合框', rcx + jx, labelY + 6, 1, { topCol: '#ffe2d4', botCol: '#f28268', outline: '#180608', shadowDepth: 1, eightWay: true });
-        } else if (waitLabel) {
-          drawInkBrushSlash(g, 20, RW - 20, labelY, 13, 0, 53);
-          drawPixBold(g, waitLabel, rcx, labelY + 6, 1, { topCol: '#eef6ff', botCol: '#a6cde2', outline: '#0e0a10', shadowDepth: 1 });
-        }
-      }
-      rp.tex.needsUpdate = true;
-    }
-    const cssW = Math.round(RW * scale), cssH = Math.round(RH * scale);
-    const offsetY = (RH * 0.5 - 54) * scale;
-    const safe = uiSafeInsets(this.L.w, this.L.h);
-    const barH = this.targetBarH();
-    const dockClear = showTouchRipple ? 16 * scale : Math.round(112 * Math.min(1.15, this.L.h / 720));
-    const minX = safe.left + Math.round(RW * 0.5 * scale) + 8;
-    const maxX = this.L.w - safe.right - Math.round(RW * 0.5 * scale) - 8;
-    const minY = Math.max(topCy + 24 * scale, barH + safe.top + 58 * scale);
-    const maxY = this.L.h - barH - safe.bottom - dockClear - 96 * scale;
-    const clampedX = Math.max(minX, Math.min(maxX, arrowScreenX));
-    const clampedY = Math.max(minY, Math.min(Math.max(minY, maxY), arrowScreenY));
-    this.placePlane(rp, clampedX, clampedY + offsetY, cssW, cssH);
-
-    if (!previewOnly && showTouchRipple && hot) {
-      const TW = 48, TH = 48;
-      const tp = this.tapP = this.ensurePlane(this.tapP, TW, TH);
-      if (shouldPaint) {
-        const g = tp.ctx;
-        g.clearRect(0, 0, TW, TH);
-        drawSquareSeal(g, TW / 2, TH / 2, 11, '斩', true, true);
-        tp.tex.needsUpdate = true;
-      }
-      const trSz = Math.round(52 * scale);
-      const tx = Math.min(this.L.w - safe.right - trSz * 0.65 - 8, this.L.w * 0.85);
-      const ty = Math.max(barH + safe.top + trSz * 0.65 + 8, Math.min(this.L.h - barH - safe.bottom - trSz * 0.65 - 8, this.L.h * 0.36));
-      this.placePlane(tp, tx, ty, trSz, trSz);
-    } else if (this.tapP) {
-      this.tapP.mesh.visible = false;
-    }
-  }
-
   hideAll() {
     if (this.clashP) this.clashP.mesh.visible = false;
     if (this.tapP) this.tapP.mesh.visible = false;
     if (this.chainP) this.chainP.mesh.visible = false;
     if (this.teleP) this.teleP.mesh.visible = false;
-    if (this.arrowRetP) this.arrowRetP.mesh.visible = false;
     if (this.barTop) this.barTop.visible = false;
     if (this.barBot) this.barBot.visible = false;
     this.barK = 0;
@@ -857,25 +672,22 @@ interface Beat {
   glinted: boolean;
   holdGlinted: boolean;
   earlyCd: number;
-  arrow?: Arrow;
-  arrowStartPos?: THREE.Vector3;
 }
 
 export class Duel {
   /** the QTE running (null = none); 'tail' = a string went on after a miss, she is free again */
   mode: QteKind | null = null;
-  private f: Foe | null = null; private pend: { f: Foe | null; kind: QteKind; force: boolean; arrows?: Arrow[] } | null = null;
+  private f: Foe | null = null; private pend: { f: Foe; kind: QteKind; force: boolean } | null = null;
   private stage: 'telegraph' | 'run' | 'win' | 'lose' | 'tail' | 'out' = 'run'; private t = 0; private endT = 0;
   private teleDur = TELE_DUR_MELEE;
-  private ui: DuelUi; private cool = 0; private arrowCool = 0; private arrowRoomN = 0;
+  private ui: DuelUi; private cool = 0;
   // the clash
   private m = 0; private presses = 0; private dur = 2.35; private first = false; private firstSlow = false; private teachSlowK = 0; private pushKick = 0;
   private holdAcc = 0;
   private surgeIdx = 0;
   private hero0 = V3(); private foe0 = V3(); private u = V3(0, 0, 1); private contact = V3(); private sparkT = 0; private dustT = 0; private downT = 0;
-  // the chain / arrow beats
+  // the chain beats
   private beats: Beat[] = []; private bi = 0; private ct = 0; private win = 0.185; private earlyWarnT = 0;
-  private arrowList: Arrow[] = []; private arrowTrailT = 0; private savedInk = 0;
   // the camera: the framing (base / look / fov) and how much of it is in the view (0..1, eased)
   private camK = 0; private camT = 0; private camIn = true; private camOut = 0; private side = V3(1, 0, 0); private gain = false; private lift = 0;
   private cBase = V3(); private cLook = V3(); private cFov = 33;
@@ -883,7 +695,6 @@ export class Duel {
   stats = {
     clash: { n: 0, win: 0, draw: 0, lose: 0, presses: 0, rate: 0 },
     chain: { n: 0, full: 0, caught: 0, missed: 0 },
-    arrow: { n: 0, full: 0, caught: 0, missed: 0 },
     last: '',
   };
   constructor(private host: DuelHost) { this.ui = new DuelUi(host.L); }
@@ -906,8 +717,6 @@ export class Duel {
   get shields() { return this.pend != null || (this.mode != null && (this.stage === 'telegraph' || this.stage === 'run')); }
   /** the foe the duel moves itself this frame (show.ts skips its AI) */
   holds(f: Foe) { return (this.pend?.f === f) || (this.f === f && this.mode != null && (this.stage === 'telegraph' || this.stage === 'run' || this.stage === 'tail')); }
-  /** true while Bullet-Time Arrow Deflect owns the projectiles so show.ts skips advancing them */
-  holdsArrow(a: Arrow) { return this.mode === 'arrow' && (this.stage === 'telegraph' || this.stage === 'run') && this.arrowList.includes(a); }
   /** the blade-on-blade drone while blades are locked (−1 = the duel says nothing; show.ts's stance hum otherwise) */
   hum = -1;
 
@@ -925,7 +734,7 @@ export class Duel {
     return (k === 'clash' ? f.mem.qClash ?? 0 : f.mem.qChain ?? 0) < 2 && n < 3;
   }
   /** a new room: counts reset, anything under way is dropped */
-  newRoom() { this.abort(); this.roomN = 0; this.arrowRoomN = 0; this.cool = 0; this.arrowCool = 0; }
+  newRoom() { this.abort(); this.roomN = 0; this.cool = 0; }
   /** 破势 / 箭步斩 / 回锋反击 / 重招撞上精英或头目的近战重招: 进拼刀 */
   offerClash(f: Foe, draw = false): boolean {
     if (this.pend?.f === f) return true;
@@ -938,31 +747,15 @@ export class Duel {
   flush() {
     if (this.pend && !this.mode) {
       const p = this.pend; this.pend = null;
-      const foeOk = p.kind === 'arrow' || (!!p.f && p.f.st !== 'dead');
-      if (foeOk && this.host.hero()?.alive && this.host.canRun(p.force)) {
+      if (p.f.st !== 'dead' && this.host.hero()?.alive && this.host.canRun(p.force)) {
         this.forced = p.force;
-        this.begin(p.f, p.kind, p.arrows);
+        this.begin(p.f, p.kind);
       }
     }
   }
-  /** __dh.qte(kind): trigger clash / chain / arrow immediately for testing & demos */
+  /** __dh.qte(kind): trigger clash / chain immediately for testing & demos */
   force(kind: QteKind = 'clash') {
     const h = this.host.hero(); if (!h || this.on) return false;
-    if (kind === 'arrow') {
-      const fwd = h.a.fwd();
-      const incoming = (this.host.arrows?.() ?? []).filter(a => !a.dead && !a.friendly && !(a instanceof Talisman));
-      let arrs = incoming.slice(0, 3);
-      if (!arrs.length && this.host.spawnArrow) {
-        const yaw = Math.atan2(-fwd.x, -fwd.z);
-        const side = V3(fwd.z, 0, -fwd.x);
-        const p1 = h.pos.clone().addScaledVector(fwd, 4.6).setY(1.22);
-        const p2 = h.pos.clone().addScaledVector(fwd, 6.2).addScaledVector(side, 0.25).setY(1.26);
-        arrs = [this.host.spawnArrow(p1, yaw, 8, 14), this.host.spawnArrow(p2, yaw, 8, 14)];
-      }
-      if (!arrs.length) return false;
-      this.pend = { f: null, kind: 'arrow', force: true, arrows: arrs };
-      return true;
-    }
     const live = this.host.foes().filter(f => f.st !== 'dead' && f.kind !== 'dummy' && !hiddenFoe(f));
     const pick = (l: Foe[]) => l.sort((a, b) => a.pos.distanceTo(h.pos) - b.pos.distanceTo(h.pos))[0];
     const f = pick(live.filter(f => f.elite || isBoss(f))) ?? pick(live); if (!f) return false;
@@ -983,29 +776,6 @@ export class Duel {
       if (go) { this.pend = { f, kind: 'chain', force: false }; return; }
     }
   }
-  /** Highlight Bullet-Time Arrow Deflect trigger: strictly rate-limited (1x/room, 15s CD) when crisp arrows streak directly at a grounded heroine. */
-  private watchArrows() {
-    if (this.on || this.cool > 0 || this.arrowCool > 0 || !this.host.arrows) return;
-    const h = this.host.hero(); if (!h || !h.alive || !this.host.canRun()) return;
-    if (h.y > 0.05 || h.dodgeWin || !/^(free|k[1-5]|charge|noto)$/.test(h.st)) return;
-    const hasBoss = this.host.foes().some(f => f.st !== 'dead' && isBoss(f));
-    if (this.arrowRoomN >= (hasBoss ? 2 : 1)) return;
-    const danger: Array<{ a: Arrow; d: number }> = [];
-    for (const a of this.host.arrows()) {
-      if (a.dead || a.friendly || a instanceof Talisman) continue;
-      const toH = h.pos.clone().sub(a.p).setY(0), dist = toH.length();
-      if (dist < 2.4 || dist > 6.4) continue;
-      const vn = a.v.clone().setY(0); if (vn.lengthSq() < 1) continue;
-      vn.normalize();
-      if (vn.dot(toH.multiplyScalar(1 / dist)) < 0.84) continue;
-      danger.push({ a, d: dist });
-    }
-    if (!danger.length) return;
-    danger.sort((x, y) => x.d - y.d);
-    // Only trigger once the nearest arrow enters the dramatic 2.8m..5.0m killzone!
-    if (danger[0].d > 5.0 || danger[0].d < 2.6) return;
-    this.pend = { f: null, kind: 'arrow', force: false, arrows: danger.slice(0, 3).map(x => x.a) };
-  }
 
   // ---------------------------------------------------------------- every frame
   private lastA = false; private lastJ = false; private forced = false; private roomN = 0;
@@ -1022,26 +792,23 @@ export class Duel {
   }
   frame(rdt: number) {
     this.cool = Math.max(0, this.cool - rdt);
-    this.arrowCool = Math.max(0, this.arrowCool - rdt);
     this.flush();
     if (!this.mode) {
       this.syncDown(this.host.inp.b.attack, this.host.inp.b.jump);
       this.watchChains();
-      if (!this.pend) this.watchArrows();
       this.camStep(rdt);
       return;
     }
     const h = this.host.hero(), f = this.f;
     const held = this.stage === 'telegraph' || this.stage === 'run' || this.stage === 'tail';
-    const foeLost = this.mode !== 'arrow' && held && (!f || f.st === 'dead' || !this.host.foes().includes(f));
+    const foeLost = held && (!f || f.st === 'dead' || !this.host.foes().includes(f));
     if (!h || !h.alive || foeLost || (!this.host.canRun(this.forced) && this.stage !== 'out')) {
       this.abort(); this.camStep(rdt); return;
     }
     this.t += rdt;
     if (this.stage === 'telegraph' || this.stage === 'run') markCalm();
     if (this.mode === 'clash') this.clashFrame(rdt, h, f!);
-    else if (this.mode === 'chain') this.chainFrame(rdt, h, f!);
-    else this.arrowFrame(rdt, h);
+    else this.chainFrame(rdt, h, f!);
     this.camStep(rdt);
   }
 
@@ -1056,37 +823,26 @@ export class Duel {
       audio.slowBand(0);
     }
   }
-  private begin(f: Foe | null, kind: QteKind, arrows?: Arrow[]) {
+  private begin(f: Foe, kind: QteKind) {
     const h = this.host.hero()!;
     this.mode = kind; this.f = f; this.stage = 'telegraph'; this.t = 0; this.camT = 0; this.camIn = true;
     this.first = this.firstTime(kind) && (this.host.tutEnabled?.() ?? true);
     this.teachSlowK = 0;
-    this.teleDur = kind === 'arrow'
-      ? (this.first ? 1.20 : TELE_DUR_ARROW)
-      : kind === 'chain'
-        ? (this.first ? 1.00 : TELE_DUR_MELEE)
-        : (this.first ? 0.95 : TELE_DUR_MELEE);
-    if (kind === 'clash' && f) f.mem.qClash = (f.mem.qClash ?? 0) + 1;
-    else if (kind === 'chain' && f) f.mem.qChain = (f.mem.qChain ?? 0) + 1;
-    else if (kind === 'arrow') { this.arrowRoomN++; this.arrowCool = 15; }
-    if (f && !isBoss(f)) this.roomN++;
+    this.teleDur = kind === 'chain'
+      ? (this.first ? 1.00 : TELE_DUR_MELEE)
+      : (this.first ? 0.95 : TELE_DUR_MELEE);
+    if (kind === 'clash') f.mem.qClash = (f.mem.qClash ?? 0) + 1;
+    else f.mem.qChain = (f.mem.qChain ?? 0) + 1;
+    if (!isBoss(f)) this.roomN++;
     this.seen(kind); this.syncDown(this.host.inp.b.attack, this.host.inp.b.jump);
-    this.host.log('qte ' + kind + (f ? ' ' + f.kind + (f.elite ? ' elite ' : ' ') + f.atk : ' volley:' + (arrows?.length ?? 0)));
+    this.host.log('qte ' + kind + ' ' + f.kind + (f.elite ? ' elite ' : ' ') + f.atk);
     h.forceFree(); h.parryT = 0; h.iaiBonus = false; h.clearInput(); h.inv = 30;
-    if (f) {
-      dropTeles(f); f.vel.set(0, 0, 0); f.lunge = null; f.attacking = true; setFoeState(f, 'stagger', 99);
-      const d = h.pos.clone().sub(f.pos).setY(0); if (d.lengthSq() < 1e-4) d.set(0, 0, 1); d.normalize();
-      this.u.copy(d).multiplyScalar(-1);
-      this.chooseSide(h.pos.clone().add(f.pos).multiplyScalar(0.5));
-    } else if (arrows?.length) {
-      const a0 = arrows[0];
-      const d = a0.p.clone().sub(h.pos).setY(0); if (d.lengthSq() < 1e-4) d.copy(h.a.fwd()); d.normalize();
-      this.u.copy(d);
-      this.chooseSide(h.pos.clone().addScaledVector(this.u, 1.8));
-    }
-    if (kind === 'clash') this.prepClash(h, f!);
-    else if (kind === 'chain') this.prepChain(h, f!);
-    else this.prepArrow(h, arrows ?? []);
+    dropTeles(f); f.vel.set(0, 0, 0); f.lunge = null; f.attacking = true; setFoeState(f, 'stagger', 99);
+    const d = h.pos.clone().sub(f.pos).setY(0); if (d.lengthSq() < 1e-4) d.set(0, 0, 1); d.normalize();
+    this.u.copy(d).multiplyScalar(-1);
+    this.chooseSide(h.pos.clone().add(f.pos).multiplyScalar(0.5));
+    if (kind === 'clash') this.prepClash(h, f);
+    else this.prepChain(h, f);
   }
 
   /** Restrained crisp 3D pixel cross-glint (calibrated to normal-attack luminosity baseline, zero light pollution). */
@@ -1137,7 +893,7 @@ export class Duel {
       rot(b.chest, 0.06 + 0.05 * k);
       rot(b.armR, tr - this.pushKick * 0.12, 0, tr * 0.6);
       rot(b.neck, -0.08);
-    } else if ((this.mode === 'chain' || this.mode === 'arrow') && (this.stage === 'telegraph' || this.stage === 'run')) {
+    } else if (this.mode === 'chain' && (this.stage === 'telegraph' || this.stage === 'run')) {
       rot(b.spine, 0.16); rot(b.neck, -0.06); rot(b.legL, -0.18); rot(b.shinL, 0.3); rot(b.legR, 0.1); rot(b.shinR, 0.25);
     }
   }
@@ -1560,242 +1316,6 @@ export class Duel {
     slowmo(0.45, 0.25); this.host.camPunch(0.11); this.gain = true;
   }
 
-  // ---------------------------------------------------------------- act-246 NEW: 子弹时间 · 听弦断箭 QTE!
-  private prepArrow(h: Hero, arrows: Arrow[]) {
-    this.stats.arrow.n++;
-    this.earlyWarnT = 0;
-    this.arrowList = arrows.slice(0, 3);
-    this.arrowTrailT = 0;
-    this.savedInk = GRADE.cinemaInk;
-    const slow = this.first ? 1.30 : 1;
-    this.win = Math.max(ARROW_WIN_MIN, TUNE.chainWin * 1.12) * (this.first ? 1.30 : 1);
-    const arrowGaps = [1.18, 1.00, 0.96];
-    this.beats = []; let T = 0, start = 0;
-    for (let i = 0; i < this.arrowList.length; i++) {
-      const a = this.arrowList[i];
-      // Stage each arrow neatly at a readable bullet-time distance along its line of flight!
-      const toA = a.p.clone().sub(h.pos).setY(0);
-      const dir = toA.lengthSq() > 1e-4 ? toA.normalize() : this.u.clone();
-      const startDist = 4.6 + i * 1.65;
-      a.p.copy(h.pos).addScaledVector(dir, startDist).setY(1.22 + (i % 2) * 0.06);
-      a.g.position.copy(a.p);
-      a.life = Math.max(a.life, 5.0);
-      const dur = arrowGaps[Math.min(i, arrowGaps.length - 1)] * slow;
-      T = start + dur;
-      this.beats.push({
-        move: ['k1', 0.5],
-        start, T,
-        curve: 'lin', // smooth steady linear convergence so players read the dual-frame snap with zero guesswork!
-        heavy: i === this.arrowList.length - 1,
-        pressed: false, ok: false, pressAt: -1, res: 0,
-        played: false, glinted: false, holdGlinted: false, earlyCd: 0,
-        arrow: a,
-        arrowStartPos: a.p.clone(),
-      });
-      start = T;
-    }
-    this.bi = 0; this.ct = 0;
-    this.hero0.copy(h.pos);
-    h.a.yaw = Math.atan2(this.u.x, this.u.z);
-    h.a.play(new Action('noto', 0.9, 0.4));
-    h.scriptPose = () => this.lean(h);
-    // Crisp bullet-time entry: cool monochrome hush + arrow-tip glint!
-    this.spawnPixelGlint(this.arrowList[0].p.clone(), 0xfff8e0, 0x90d0f0);
-    cue('timeSlow', 0.95); cue('bladeRing', 0.72, 1.48); this.host.vibrate('light');
-  }
-  private arrowFrame(rdt: number, h: Hero) {
-    const inp = this.host.inp, A = inp.b.attack, J = inp.b.jump;
-    const L = this.host.L, dev = inp.lastDevice, touch = isTouchLayout() || dev === 'touch';
-    const scale = this.qteScale();
-    const keyName = dev === 'pad' ? actPad('attack') : dev === 'key' ? localize(actKey('attack')) : '';
-    const arrowWin = Math.max(this.win, ARROW_WIN_MIN * (this.first ? 1.35 : 1));
-
-    if (this.stage === 'telegraph') {
-      slowmo(0.05, 0.12);
-      if (this.first) this.setTeachSlow(0.55);
-      GRADE.cinemaInk = Math.max(this.savedInk, 0.42 * Math.min(1, this.t / 0.24));
-      h.pos.copy(this.hero0); h.vel.set(0, 0, 0); h.a.yaw = Math.atan2(this.u.x, this.u.z);
-      const sub = this.first
-        ? (keyName ? msg`首次断箭 · 合框瞬间按 ${keyName}` : '首次断箭 · 合框瞬间点按')
-        : (keyName ? msg`白框缩进红框时 按 ${keyName} 斩箭` : '白框缩进红框时 点按斩箭');
-      this.ui.showTelegraph(L.w * 0.5, this.topHudY(43, scale), scale, this.t / this.teleDur, '听弦 · 断箭', sub, '#9ad8f4', '箭', rdt);
-      // Pre-lock the dual-frame reticle ON the arrow + drift silver trajectory particles during telegraph so the player's eyes lock onto the arrow BEFORE it moves!
-      const a0 = this.beats[0]?.arrow;
-      if (a0 && !a0.dead) {
-        const sp0 = worldToUi(a0.p);
-        this.ui.showArrowWorld(sp0.x, sp0.y, L.w * 0.5, this.topHudY(14, scale), scale, 0, false, this.beats.length, this.beats.map(x => x.res), 0, false, '', '', rdt, false, true);
-        this.arrowTrailT -= rdt;
-        if (this.arrowTrailT <= 0) {
-          this.arrowTrailT = 0.08;
-          const cutSpot = h.pos.clone().addScaledVector(this.u, 0.85).setY(1.18);
-          const frac = 0.15 + Math.random() * 0.65;
-          const tp = a0.p.clone().lerp(cutSpot, frac);
-          addBlock(tp, {
-            size: [0.055, 0.055, 0.24],
-            v: cutSpot.clone().sub(a0.p).normalize().multiplyScalar(2.4),
-            col: 0xd8f0ff, glow: true, bright: 1.25, life: 0.26, shrink: 0.3, drag: 2, grav: 0,
-          });
-        }
-      }
-      if (this.t >= this.teleDur) {
-        this.stage = 'run'; this.t = 0; this.ct = 0;
-        this.setTeachSlow(0);
-        this.syncDown(A, J);
-      }
-      return;
-    }
-    if (this.stage === 'run') {
-      slowmo(0.05, 0.12);
-      GRADE.cinemaInk = Math.max(this.savedInk, 0.46);
-      const bPre = this.beats[this.bi];
-      let beatRate = 1;
-      if (bPre) {
-        const toHit = bPre.T - this.ct;
-        if (bPre.pressed && bPre.ok) {
-          beatRate = 1.9;
-          this.setTeachSlow(0);
-        } else if (this.first && this.bi === 0 && toHit <= arrowWin * 1.15 && toHit >= -arrowWin) {
-          // First-time arrow snap teaching slow-motion: hold the converging frame clearly inside the red box!
-          beatRate = 0.20;
-          this.setTeachSlow(0.55);
-        } else if (this.first && this.bi === 1 && Math.abs(toHit) <= arrowWin) {
-          beatRate = 0.48;
-          this.setTeachSlow(0.28);
-        } else if (Math.abs(toHit) <= arrowWin) {
-          // Cinematic bullet-time breath inside the red lock box on EVERY arrow QTE — pure wuxia satisfaction!
-          beatRate = 0.45;
-          this.setTeachSlow(0);
-        } else {
-          this.setTeachSlow(0);
-        }
-      } else {
-        this.setTeachSlow(0);
-      }
-      this.ct += rdt * beatRate;
-      this.earlyWarnT = Math.max(0, this.earlyWarnT - rdt);
-      h.pos.copy(this.hero0); h.vel.set(0, 0, 0);
-      const b = this.beats[this.bi];
-      const a = b.arrow;
-      if (!a || a.dead) { this.arrowWin(h); return; }
-      const beatSpan = Math.max(0.05, b.T - b.start);
-      const rawK = Math.min(1.06, Math.max(0, (this.ct - b.start) / beatSpan));
-      const prog = tempoProgress(Math.min(1, rawK), b.curve);
-      const cutSpot = h.pos.clone().addScaledVector(this.u, 0.85).setY(1.18);
-      // Smoothly glide each live arrow in bullet time toward the heroine's blade!
-      a.p.copy(b.arrowStartPos!).lerp(cutSpot, Math.min(1.06, prog));
-      a.g.position.copy(a.p);
-      h.a.yaw = Math.atan2(a.p.x - h.pos.x, a.p.z - h.pos.z);
-      // Crisp silver-ice pixel slipstream + subtle trajectory cue so the arrow stands out sharply against any background!
-      this.arrowTrailT -= rdt;
-      if (this.arrowTrailT <= 0) {
-        this.arrowTrailT = 0.05;
-        addBlock(a.p.clone().addScaledVector(this.u, 0.32), {
-          size: [0.065, 0.065, 0.20],
-          v: this.u.clone().multiplyScalar(0.9),
-          col: 0xe6f2ff, glow: true, bright: 1.24, life: 0.30, shrink: 0.25, drag: 3, grav: 0,
-        });
-      }
-
-      b.earlyCd = 0;
-      const hot = Math.abs(this.ct - b.T) <= arrowWin;
-      if (hot && !b.glinted) {
-        b.glinted = true;
-        this.spawnPixelGlint(a.p.clone(), 0xfff8dc, 0x9cd8f4);
-        this.host.hud().btnKick('attack', 0.55, 0xfff8cc);
-        cue('bladeRing', 0.72, 1.50);
-      }
-
-      const pressed = this.edge(A, J);
-      if (pressed && !b.pressed) {
-        // Generous lock-on: pressing anytime inside hot window OR once the outer white brackets are clearly closing in (prog >= 0.52) cleaves cleanly with ZERO lockout!
-        if (hot || prog >= 0.52) {
-          b.pressed = true; b.pressAt = this.ct; b.ok = true;
-          this.ui.press();
-          this.host.hud().btnKick('attack', 0.45, 0xfff4c0);
-        } else {
-          this.earlyWarnT = 0.24;
-          cue('swish', 0.35);
-        }
-      }
-
-      const waitLabel = keyName ? msg`合框按 ${keyName}` : '合框即斩';
-      const slashLabel = this.first && this.bi === 0
-        ? (keyName ? msg`合框! 按 ${keyName} 斩` : '合框! 立即斩')
-        : (keyName ? msg`斩! ${keyName}` : '立即斩!');
-      const sp = worldToUi(a.p);
-      this.ui.showArrowWorld(sp.x, sp.y, L.w * 0.5, this.topHudY(14, scale), scale, prog, hot, this.beats.length, this.beats.map(x => x.res), this.bi, this.earlyWarnT > 0, waitLabel, slashLabel, rdt, touch, false);
-
-      if (b.pressed && b.ok && (prog >= 0.72 || this.ct >= Math.max(b.T - 0.12, b.pressAt))) this.catchArrow(h, b);
-      else if (!b.pressed && this.ct > b.T + arrowWin) this.missArrow(h, b);
-      return;
-    }
-    this.ui.hideAll();
-    if (this.stage === 'win' && this.t >= this.endT) { GRADE.cinemaInk = this.savedInk; this.release(h, 0.35); }
-    if (this.stage === 'out' && this.camK <= 0.001 && !this.camIn) { GRADE.cinemaInk = this.savedInk; this.finish(); }
-  }
-  private catchArrow(h: Hero, b: Beat) {
-    b.res = 1; this.stats.arrow.caught++;
-    this.earlyWarnT = 0;
-    const a = b.arrow!;
-    const at = a.p.clone();
-    const side = V3(this.u.z, 0, -this.u.x);
-    const isLast = this.bi >= this.beats.length - 1;
-    h.a.play(new Action(isLast ? 'rel' : (this.bi % 2 === 0 ? 'k1' : 'k2'), 0.40, 0.32));
-    slashArc.clashCross(at, side, this.bi % 2 === 0 ? 0.56 : -0.56, isLast ? 'iai' : 'dcut', 0.22, isLast ? 1.12 : 0.90);
-    // Crisp restrained steel-spark cubes + snapping arrow wood/feather splinters!
-    for (let i = 0; i < 8; i++) {
-      addBlock(at.clone(), { size: 0.09, v: V3((Math.random() - 0.5) * 5.6, 1.5 + Math.random() * 2.5, (Math.random() - 0.5) * 5.6), col: i % 2 === 0 ? 0xfff6dc : 0x9ad8f4, glow: true, bright: 1.44, life: 0.28, shrink: 0.32, drag: 2.2, grav: 6.5 });
-    }
-    if (isLast && this.host.deflectArrow) {
-      // Final arrow gets cleanly batted STRAIGHT BACK at blazing golden speed to pierce the archer!
-      this.host.deflectArrow(a, h.a.yaw, true);
-      voxSnappedArrow(at.clone().add(V3(0, 0.1, 0)), this.u);
-      popPix(this.beats.length > 1 ? '穿杨' : '断箭', h.a.head().add(V3(0.38, 0.52, 0)), { tier: 'highlight', seal: true, life: 1.15 });
-    } else {
-      // Non-final volley arrows are sliced cleanly in two mid-air!
-      voxSnappedArrow(at, this.u);
-      if (this.host.deflectArrow) this.host.deflectArrow(a, h.a.yaw, false);
-      else a.kill();
-      popPix('断箭', at.clone().add(V3(0, 0.45, 0)), { tier: 'highlight', color: '#eef8ff', accent: '#6ca8d0', life: 0.85 });
-    }
-    cue('parry', 1.1, 1.12 + this.bi * 0.14); cue('swishHeavy', 0.85);
-    shake(0.18 * TUNE.shake); this.host.camPunch(0.06); this.host.vibrate('medium');
-    this.bi++;
-    if (this.bi >= this.beats.length) this.arrowWin(h);
-  }
-  private missArrow(h: Hero, b: Beat) {
-    this.setTeachSlow(0);
-    b.res = -1; this.stats.arrow.missed++; this.stats.last = 'arrow miss';
-    this.host.log('qte arrow miss ' + (this.bi + 1) + '/' + this.beats.length);
-    this.ui.hideAll();
-    FX.slowmo = 0; GRADE.cinemaInk = this.savedInk;
-    h.inv = 0; h.scriptPose = null; this.host.inp.latch(false);
-    const a = b.arrow;
-    if (a && !a.dead) {
-      this.host.hurtHero(Math.max(2, Math.round(a.dmg * 0.5)), a.p.clone());
-      a.kill();
-    }
-    this.arrowList = [];
-    this.stage = 'out'; this.camIn = false; this.camT = 0; this.cool = 3.5;
-  }
-  private arrowWin(h: Hero) {
-    this.setTeachSlow(0);
-    this.stage = 'win'; this.stats.arrow.full++; this.stats.last = 'arrow full';
-    this.host.log('qte arrow full ' + this.beats.length);
-    this.endT = this.t + 0.42;
-    this.ui.hideAll();
-    FX.slowmo = 0;
-    // Brief stylish sheath poise as time rushes back in and the reflected golden arrow skewers the archer!
-    h.a.play(new Action('noto', 0.52, 0.42));
-    this.host.splitScreen?.(0.52);
-    this.pulseVictoryInk();
-    cue('sheathe', 0.9); this.host.vibrate('heavy');
-    slowmo(0.32, 0.30);
-    h.qi = Math.min(3, h.qi + 0.65);
-    this.gain = true;
-    this.arrowList = [];
-  }
-
   private dim(f: Foe) { const a = f.a as unknown as { flash: number }; a.flash = Math.min(a.flash, 0.3); }
 
   // ---------------------------------------------------------------- the end
@@ -1809,8 +1329,7 @@ export class Duel {
   }
   private finish() {
     this.setTeachSlow(0);
-    if (this.mode === 'arrow') GRADE.cinemaInk = this.savedInk;
-    this.mode = null; this.f = null; this.arrowList = []; this.stage = 'run'; this.hum = -1; this.gain = false; this.ui.hideAll();
+    this.mode = null; this.f = null; this.stage = 'run'; this.hum = -1; this.gain = false; this.ui.hideAll();
   }
   abort() {
     this.setTeachSlow(0);
@@ -1864,35 +1383,17 @@ export class Duel {
     this.camT += rdt;
     if (this.mode && this.camIn) { this.camK = easeIn(Math.min(1, this.camT / 0.26)); this.camOut = this.camK; }
     else this.camK = Math.max(0, Math.min(1, this.camOut) * (1 - this.camT / 0.24));
-    const h = this.host.hero(), f = this.f; if (!this.mode || !h) return;
-    if (this.mode === 'arrow') {
-      // Full-body medium 3/4 side shot (~43-47% screen height) from south half:
-      // heroine stands head-to-toe on one side while incoming arrows streak cleanly across open mid-air toward her blade.
-      const mid = h.pos.clone().addScaledVector(this.u, 1.65);
-      const D = 8.45;
-      const dA = this.lookDir(this.side, 0.28);
-      const bA = mid.clone().addScaledVector(dA, D).setY(2.65 + this.lift);
-      if (this.floorOk(bA)) {
-        this.cBase.copy(bA);
-      } else {
-        const dB = this.lookDir(this.side.clone().multiplyScalar(-1), 0.28);
-        const bB = mid.clone().addScaledVector(dB, D).setY(2.65 + this.lift);
-        this.cBase.copy(this.floorOk(bB) ? bB : bA);
-      }
-      this.cLook.copy(mid).setY(1.06);
-      this.cFov = 34;
-    } else if (f) {
-      const mid = h.pos.clone().add(f.pos).multiplyScalar(0.5), k = this.tension();
-      if (this.mode === 'clash') {
-        const D = Math.max(8.45, TUNE.qteCamD * 1.15) * (1 - 0.05 * k);
-        const ride = this.stage === 'win' ? Math.min(1, Math.max(0, this.t - (this.endT - 0.4)) / 0.4) * 0.50 : 0;
-        this.cBase.copy(mid).addScaledVector(this.lookDir(this.side, 0.16), D).addScaledVector(this.u, ride).setY(Math.max(2.85, TUNE.qteCamH + 0.55) + this.lift);
-        this.cLook.copy(mid).addScaledVector(this.u, this.m * 0.22 + ride).setY(1.04); this.cFov = 34;
-      } else {
-        const D = Math.max(8.65, TUNE.qteCamD * 1.18) * (1 - 0.03 * this.bi) * (this.stage === 'win' ? 0.90 : 1);
-        this.cBase.copy(mid).addScaledVector(this.lookDir(this.side, 0.22), D).setY(Math.max(2.95, TUNE.qteCamH + 0.65) + this.lift);
-        this.cLook.copy(mid).setY(1.04); this.cFov = 34;
-      }
+    const h = this.host.hero(), f = this.f; if (!this.mode || !h || !f) return;
+    const mid = h.pos.clone().add(f.pos).multiplyScalar(0.5), k = this.tension();
+    if (this.mode === 'clash') {
+      const D = Math.max(8.45, TUNE.qteCamD * 1.15) * (1 - 0.05 * k);
+      const ride = this.stage === 'win' ? Math.min(1, Math.max(0, this.t - (this.endT - 0.4)) / 0.4) * 0.50 : 0;
+      this.cBase.copy(mid).addScaledVector(this.lookDir(this.side, 0.16), D).addScaledVector(this.u, ride).setY(Math.max(2.85, TUNE.qteCamH + 0.55) + this.lift);
+      this.cLook.copy(mid).addScaledVector(this.u, this.m * 0.22 + ride).setY(1.04); this.cFov = 34;
+    } else {
+      const D = Math.max(8.65, TUNE.qteCamD * 1.18) * (1 - 0.03 * this.bi) * (this.stage === 'win' ? 0.90 : 1);
+      this.cBase.copy(mid).addScaledVector(this.lookDir(this.side, 0.22), D).setY(Math.max(2.95, TUNE.qteCamH + 0.65) + this.lift);
+      this.cLook.copy(mid).setY(1.04); this.cFov = 34;
     }
     this.cBase.x = Math.max(PLAY.x0 + 0.8, Math.min(PLAY.x1 - 0.8, this.cBase.x));
     this.cBase.z = Math.max(PLAY.z0 + 0.8, Math.min(PLAY.z1 + 12, this.cBase.z));
@@ -1935,14 +1436,14 @@ export class Duel {
     let on = false;
     if (this.pend || this.stage === 'telegraph') on = false;
     else if (this.mode === 'clash' && this.stage === 'run') on = Math.floor(this.botT / 0.032) % 2 === 0;
-    else if ((this.mode === 'chain' || this.mode === 'arrow') && this.stage === 'run') {
+    else if (this.mode === 'chain' && this.stage === 'run') {
       const bt = this.beats[this.bi];
       on = !!bt && !bt.pressed && Math.abs(this.ct - bt.T) < this.win * 0.5;
     }
     b.pressed = on && !b.down; b.down = on; b.held = on ? b.held + rdt : 0;
   }
   get state() {
-    const b = (this.mode === 'chain' || this.mode === 'arrow') ? this.beats[this.bi] : null;
+    const b = this.mode === 'chain' ? this.beats[this.bi] : null;
     return {
       mode: this.mode, stage: this.stage, m: +this.m.toFixed(3), t: +this.t.toFixed(3),
       beat: this.bi, beats: this.beats.length,
