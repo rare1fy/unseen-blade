@@ -214,6 +214,7 @@ import { SHILEI_STATUE_PERCH } from './templeBossIntro';
 import { BossIntroSystem, hasCustomBossIntro } from './bossIntroSystem';
 import './bossIntros/yanhuIntro';
 import './bossIntros/fenghanIntro';
+import './bossIntros/zhoumoIntro';
 import { TempleStillStage } from './templeStillDebug';
 import type { SetpieceQteInputSnap, SetpieceQteMode } from './setpieceQte';
 import { isLightningOwningGrade, getActiveLightning, AdvancingFireFront, BuoyantSparks, SmokePlumeField } from './elementFx';

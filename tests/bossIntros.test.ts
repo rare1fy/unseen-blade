@@ -7,8 +7,11 @@ import '../src/present/act/foes/ly_models';
 import '../src/present/act/foes/ly_poses';
 import '../src/present/act/foes/xp_models';
 import '../src/present/act/foes/xp_poses';
+import '../src/present/act/foes/r45_models';
+import '../src/present/act/foes/r45_ai';
 import '../src/present/act/bossIntros/yanhuIntro';
 import '../src/present/act/bossIntros/fenghanIntro';
+import '../src/present/act/bossIntros/zhoumoIntro';
 import { BossIntroSystem } from '../src/present/act/bossIntroSystem';
 import type { EKind } from '../src/present/act/enemy';
 
@@ -121,6 +124,15 @@ describe('Task 4 #2-#9: Bespoke boss intros (in-scene Frame 0, zero sky-drop, ze
       roomId: 'baimen',
       heroStart: [0.0, 0, 3.0],
       heroTooCloseStart: [-1.6, 0, -7.2],
+    });
+  });
+
+  it('#4 Zhou Mo (wl_boss / wl_flagship): top pavilion clutching iron box -> ship rolls -> descends gangway -> 4 shield guards encircle in front', () => {
+    verifyBossIntroChoreo({
+      bossKind: 'wl_boss',
+      roomId: 'wl_flagship',
+      heroStart: [-7.84, 0, 2.5],
+      heroTooCloseStart: [-7.84, 0, -7.4],
     });
   });
 });
