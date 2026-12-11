@@ -46,6 +46,7 @@ import {
 } from './setpieceQte';
 import { TempleQteChoreo } from './templeQteChoreo';
 import { TempleT2Runner, type TempleBranchChoice, type TempleRiseSyncState } from './templeT2Runner';
+import { TempleShiftCollapseFx } from './templeShiftFx';
 import {
   TemplePlayController,
   TEMPLE_BELL_POS,
@@ -3078,6 +3079,7 @@ export class TempleSetpiece {
   private hallBase: THREE.Group;
   private hanYueWall: THREE.Group;
   private pillarCrater: THREE.Group;
+  private shiftCollapseFx: TempleShiftCollapseFx;
   private woodFireBatch: VoxelBoxBatch;
   private woodFireLightW: THREE.PointLight;
   private woodFireLightE: THREE.PointLight;
@@ -3399,6 +3401,7 @@ export class TempleSetpiece {
     this.hanYueWall = buildHanYueStandingWall();
     this.hanYueWall.traverse(o => { if (o instanceof THREE.Mesh) o.castShadow = false; });
     this.pillarCrater = buildPillarCraterAndRim();
+    this.shiftCollapseFx = new TempleShiftCollapseFx();
     this.woodFireBatch = new VoxelBoxBatch(96, {
       name: 'templeRuinsWoodFires',
       emissive: true,
@@ -3476,6 +3479,7 @@ export class TempleSetpiece {
       this.hallBase,
       this.hanYueWall,
       this.pillarCrater,
+      this.shiftCollapseFx.group,
       this.woodFireBatch.mesh,
       this.woodFireLightW,
       this.woodFireLightE,
@@ -4044,6 +4048,7 @@ export class TempleSetpiece {
     // 2) 28i: 确定性先慢后快大殿劈裂 (Beat ①) 与回廊歪倒塌落 (Beat ②)，最终姿态与降落残局 100% 严格一致！
     const hideGroundLayers = s.cloudMode === 'p2' || s.riseDist >= 92;
     if (s.hallSplit && hideGroundLayers) {
+      this.shiftCollapseFx.group.visible = false;
       this.ensureGroundRuinsSettled(false);
     } else if (s.hallCollapseT !== undefined) {
       if (s.hallSplit && this.p1Static) {
@@ -4093,13 +4098,14 @@ export class TempleSetpiece {
         }
         if (!this.cloisterColumnsCollapsed && cU >= 0.08) {
           this.cloisterColumnsCollapsed = true;
+          // 28i: 用 collapse 替代带地面白预警框的 topple，避免转阶段画面出现突兀白色预警方块
           for (let i = 0; i < this.cloisterPiecesW.length; i++) {
             const pw = this.cloisterPiecesW[i];
-            if (pw.state === 'idle') this.host.blocks.topple(pw, { dir: [1, 0.12], warn: 0.06 + i * 0.08, dmgFoe: 0, dmgHero: 0, then: 'shatter' });
+            if (pw.state === 'idle') this.host.blocks.collapse(pw, { dir: [1, 0.12], chunks: 4 });
           }
           for (let i = 0; i < this.cloisterPiecesE.length; i++) {
             const pe = this.cloisterPiecesE[i];
-            if (pe.state === 'idle') this.host.blocks.topple(pe, { dir: [-1, 0.12], warn: 0.06 + i * 0.08, dmgFoe: 0, dmgHero: 0, then: 'shatter' });
+            if (pe.state === 'idle') this.host.blocks.collapse(pe, { dir: [-1, 0.12], chunks: 4 });
           }
         }
         if (!this.cloisterLandFxDone && cU >= 0.92) {
@@ -4110,6 +4116,14 @@ export class TempleSetpiece {
           }
         }
       }
+      // 28i: 步进 Beat ① 屋瓦断梁滑落 + Beat ② 跑圈发黑地裂/往上喷土/翻砖/回廊落缝
+      this.shiftCollapseFx.update(
+        s.shiftT,
+        s.crackProgress ?? 0,
+        s.riseDist,
+        s.dt > 0.002,
+        hideGroundLayers,
+      );
     } else {
       if (s.hallSplit && this.p1Static) {
         this.activateDynamicPieces();
@@ -4811,7 +4825,13 @@ export class TempleSetpiece {
     this.introActive = false;
     this.shiftActive = true;
     this.shiftT = 0;
-    this.pendingCameraCut = true;
+    this.hallLandFxDone = false;
+    this.cloisterLandFxDone = false;
+    this.hallColumnsCollapsed = false;
+    this.cloisterColumnsCollapsed = false;
+    this.shiftCollapseFx.reset();
+    // 28i: 零硬切起步（从当前一阶段俯视镜头平滑拉高拉远）
+    this.pendingCameraCut = false;
     this.t2Runner.start(this.qteMode);
   }
 
@@ -5224,6 +5244,7 @@ export class TempleSetpiece {
     }
     this.hanYueWall.visible = true;
     this.pillarCrater.visible = true;
+    this.shiftCollapseFx.group.visible = false;
     this.rubbleGroup.visible = spawnGroundDebris;
     this.rubbleSettled = spawnGroundDebris;
   }
@@ -5297,6 +5318,7 @@ export class TempleSetpiece {
     this.rubbleGroup.visible = true;
     this.rubbleSettled = true;
     this.pillarCrater.visible = true;
+    this.shiftCollapseFx.group.visible = false;
     this.descentActive = true;
     this.descentT = 0;
     this.descentStartDist = Math.max(85.0, this.riseDist || 110.0);
@@ -5340,6 +5362,7 @@ export class TempleSetpiece {
     this.fireSea.setGroundGlow(0);
     this.setVistaGlowVisible(false);
     this.pillarCrater.visible = true;
+    this.shiftCollapseFx.group.visible = false;
     this.nearDynamicGroup.visible = true;
     this.midDynamicGroup.visible = true;
     if (this.vistaNear) this.vistaNear.visible = true;
@@ -7089,6 +7112,7 @@ export class TempleSetpiece {
     }
     this.play.dispose();
     this.t2Runner.dispose();
+    this.shiftCollapseFx.dispose();
     this.cineShot.stop();
     this.hideMidAscentVisuals();
     this.qte?.dispose();

@@ -449,14 +449,14 @@ export function evalAltarRiseDist(t: number): number {
     return 4.4 * u * u;
   }
   if (t < T_BEAT3_END) {
-    // 4.35..6.60s (Beat ③ 顶起): 粗岩柱稳健托举院子拔升 (4.4m -> 34.0m)，下方残庙与倒塌回廊肉眼可见一路下沉！
+    // 4.35..6.60s (Beat ③ 顶起): 粗岩柱稳健托举院子拔升 (4.4m -> 22.0m)，下方燃烧残庙与倒塌回廊一路清晰留在画面下方缩小！
     const u = (t - 4.35) / (T_BEAT3_END - 4.35);
-    return 4.4 + 29.6 * Math.pow(u, 1.12);
+    return 4.4 + 17.6 * Math.pow(u, 1.15);
   }
   if (t < T_CLIFF_ARRIVE) {
-    // 6.60..8.45s (Beat ④ 穿云): 加速爬升穿破暴雨云层 (34.0m -> 110.0m)
+    // 6.60..8.45s (Beat ④ 穿云): 加速爬升，下方燃烧破庙迅速缩小隐入暴雨云层 (22.0m -> 110.0m)
     const u = (t - T_BEAT3_END) / (T_CLIFF_ARRIVE - T_BEAT3_END);
-    return 34.0 + 76.0 * smooth(u);
+    return 22.0 + 88.0 * smooth(u);
   }
   return 110.0;
 }
@@ -481,6 +481,8 @@ export class TempleT2Runner {
   private clifftopLockedInShift = false;
   private heroScabbard: THREE.Group | null = null;
   private maxStationaryFloatObserved = 0;
+  private maxHeroSeamCmDuringShift = 0;
+  private maxBossSeamCmDuringShift = 0;
 
   // 28b/28d: 转阶段专属粗雷（天裂 & 远雷剪影闪光）+ 冷灰暴雨丝 + 柔和远云雷光背板（零硬边，照出刘白剪影）
   private shiftBoltHalo: LightningRibbonBatch;
@@ -696,7 +698,7 @@ export class TempleT2Runner {
       this.cloudBackdropMesh = bm;
     }
 
-    // 28i: 2 块比刘白更大的崩裂下落大石块（~4.4m×4.8m，按 shiftSide 镜像在刘白起跳侧，严格重力下坠 vy < -1.5，每跳落脚清晰停留 ≥0.45s）
+    // 28i: 2 块比刘白更大的崩裂下落大石块（~4.4m×4.8m，放在汉阙南外侧纯净亮云背景下彻底避开汉阙重叠，严格重力下坠 vy < -1.6，每跳停留 ≥0.45s）
     const stepDefs: ReadonlyArray<{
       kind: 'slab' | 'pavilion' | 'roof';
       x: number; z: number; y0: number;
@@ -704,8 +706,8 @@ export class TempleT2Runner {
       kickVy: number; vxPost: number; vzPost: number;
       rotVel: [number, number, number]; scale: number;
     }> = [
-      { kind: 'slab',     x: 15.0, z: 5.6, y0: 1.65, releaseT: 4.25, kickT: 4.85, vy0: -1.6, g: 7.4, kickVy: -6.4, vxPost: 1.8, vzPost: 1.3, rotVel: [ 0.65,  0.40,  0.85], scale: 1.45 },
-      { kind: 'pavilion', x: 11.8, z: 4.8, y0: 2.60, releaseT: 4.88, kickT: 5.75, vy0: -1.6, g: 7.6, kickVy: -6.8, vxPost: 1.5, vzPost: 1.1, rotVel: [-0.60,  0.48,  0.90], scale: 1.38 },
+      { kind: 'slab',     x: 15.6, z: 6.8, y0: 1.75, releaseT: 4.25, kickT: 4.85, vy0: -1.6, g: 7.4, kickVy: -6.4, vxPost: 1.8, vzPost: 1.3, rotVel: [ 0.65,  0.40,  0.85], scale: 1.45 },
+      { kind: 'pavilion', x: 12.2, z: 6.0, y0: 2.65, releaseT: 4.88, kickT: 5.75, vy0: -1.6, g: 7.6, kickVy: -6.8, vxPost: 1.5, vzPost: 1.1, rotVel: [-0.60,  0.48,  0.90], scale: 1.38 },
     ];
     for (let i = 0; i < stepDefs.length; i++) {
       const sd = stepDefs[i];
@@ -745,6 +747,12 @@ export class TempleT2Runner {
       [false, 71, -3.8, -3.4,  6.0, -1.2, -2.8,  2.0, 25.0, 6.95],
       [false, 79,  5.2, -4.6,  5.2,  1.5, -2.9,  1.8, 24.0, 7.25],
       [false, 83, -6.5, -5.2,  3.6, -1.8, -3.0,  1.5, 25.0, 7.55],
+      [false, 89, -10.2, -1.8,  4.4, -2.0, -2.2,  1.4, 24.0, 4.10],
+      [false, 97,  10.4, -2.2,  3.8,  2.2, -2.4,  1.2, 24.0, 4.42],
+      [false, 103, -6.4, -3.0,  6.6, -1.4, -2.5,  2.2, 25.0, 4.92],
+      [false, 109,  6.8, -3.2,  6.4,  1.5, -2.6,  2.0, 25.0, 5.18],
+      [false, 113, -8.4, -5.8,  4.8, -1.9, -3.1,  1.7, 25.0, 5.48],
+      [false, 127,  8.6, -5.6,  4.6,  1.8, -3.0,  1.6, 25.0, 5.82],
     ];
     for (let i = 0; i < debSpecs.length; i++) {
       const [isArch, key, x0, y0, z0, vx, vy0, vz, g, releaseT] = debSpecs[i];
@@ -879,12 +887,12 @@ export class TempleT2Runner {
         fov: 49,
         lens: { aperture: 0, halation: 0.15, anamorphic: 0.05, grain: 0.05, vignette: 0.10, letterbox: 0.09 },
       },
-      // ④ 穿云 (6.6 – 9.0s): 镜头贴着岩柱往上走，越过院沿看到下方越来越小的燃烧残庙与暴雨穿云，无缝落成二阶段俯视战斗机位（零硬切！）
+      // ④ 穿云 (6.6 – 9.0s): 镜头贴着岩柱往上走，俯瞥院沿下方越来越小的燃烧残庙与火光，再穿出暴雨云层无缝落成二阶段俯视战斗机位（零硬切！）
       {
-        t: 6.85,
-        base: [s * 16.2, 3.8, 18.8],
-        look: [s * 1.4, -1.2, -1.4],
-        fov: 49,
+        t: 6.95,
+        base: [s * 18.8, 6.2, 19.6],
+        look: [s * 2.2, -5.8, -3.5],
+        fov: 50,
         lens: { aperture: 0, halation: 0.16, anamorphic: 0.05, grain: 0.04, vignette: 0.10, letterbox: 0.08 },
       },
       {
@@ -928,6 +936,8 @@ export class TempleT2Runner {
     this.firedJumpFlash3 = false;
     this.firedCloudPunchSfx = false;
     this.maxStationaryFloatObserved = 0;
+    this.maxHeroSeamCmDuringShift = 0;
+    this.maxBossSeamCmDuringShift = 0;
 
     // 捕获开场瞬间刘白与石雷的真实站位，决定第③段起跳侧（左/右），零瞬移起步！
     const hp0 = this.host.heroPos();
@@ -1150,9 +1160,9 @@ export class TempleT2Runner {
 
       // 不再压暗点光也不拉黑暗角：平时保持冷暗可读，每道雷闪瞬时照亮整座大殿与裂口！
       this.dimCourtyardLightsForShot1(false);
-      GRADE.sat = lerp(0.56, 0.36, flashAmp);
-      GRADE.exposure = 1.06 + 0.42 * flashAmp;
-      GRADE.vig = 0.20;
+      GRADE.sat = lerp(0.56, 0.34, flashAmp);
+      GRADE.exposure = 1.08 + 0.50 * flashAmp;
+      GRADE.vig = 0.18;
 
       this.hideP1TempleExtras(false);
       if (this.cloudBackdropMesh) this.cloudBackdropMesh.visible = false;
@@ -1171,6 +1181,7 @@ export class TempleT2Runner {
       if (!this.firedStrike1 && t >= 0.24) {
         this.firedStrike1 = true;
         this.volClouds.flashAt(0.0, 22.0, -24.0, 1.15, 42.0, 0.36);
+        fxChips(V3(0.0, 6.4, -14.2), [HC.tile, HC.tileL, HC.char, 0xffe49c], 14, { speed: 6.8, up: 4.2, size: 0.13 });
         cue('spThunderNear', 0.94, 0);
         cue('boom', 0.90);
         shake(0.45 * TUNE.shake);
@@ -1178,6 +1189,7 @@ export class TempleT2Runner {
       if (!this.firedStrike2 && t >= 0.78) {
         this.firedStrike2 = true;
         this.volClouds.flashAt(-3.5, 22.0, -24.0, 1.15, 42.0, 0.36);
+        fxChips(V3(-2.0, 5.8, -14.2), [HC.tile, HC.woodD, HC.char, 0xffe49c], 14, { speed: 6.4, up: 3.8, size: 0.13 });
         cue('spThunderNear', 0.96, 1);
         cue('wallSlam', 0.80);
         shake(0.50 * TUNE.shake);
@@ -1185,6 +1197,7 @@ export class TempleT2Runner {
       if (!this.firedStrike3 && t >= 1.32) {
         this.firedStrike3 = true;
         this.volClouds.flashAt(3.5, 22.0, -24.0, 1.25, 44.0, 0.38);
+        fxChips(V3(2.0, 5.2, -14.2), [HC.tile, HC.woodD, HC.char, 0xffe49c], 16, { speed: 6.8, up: 4.0, size: 0.14 });
         cue('spThunderNear', 1.0, 2);
         cue('boom', 0.96);
         shake(0.58 * TUNE.shake);
@@ -1230,7 +1243,7 @@ export class TempleT2Runner {
         moodKeyA: 'omen',
         moodKeyB: 'cloud',
         moodBlendK: clamp01(0.32 + 0.65 * flashAmp),
-        woodFireOn: t >= 1.65,
+        woodFireOn: t >= 1.15,
         perimeterTrace: false,
         fractureRimOn: false,
         stokeCrater: false,
@@ -1691,6 +1704,14 @@ export class TempleT2Runner {
 
     followShadow(this.lastHeroPos.x, this.lastHeroPos.z);
     lightFocus.set(this.lastHeroPos.x, this.lastHeroPos.y, this.lastHeroPos.z);
+
+    // 记录转阶段播放期间的最大接缝误差（排除转阶段结束后正常战斗动作的影响）
+    if (ha && ba && t < T_CLIFF_ARRIVE) {
+      const hs = measureMaxSeamErrCm(ha, this.heroRestSeams);
+      const bs = measureMaxSeamErrCm(ba, this.bossRestSeams);
+      if (hs > this.maxHeroSeamCmDuringShift) this.maxHeroSeamCmDuringShift = hs;
+      if (bs > this.maxBossSeamCmDuringShift) this.maxBossSeamCmDuringShift = bs;
+    }
   }
 
   lockPermanentPhase2Arena() {
@@ -2010,8 +2031,8 @@ export class TempleT2Runner {
       heroPos: [+this.lastHeroPos.x.toFixed(3), +this.lastHeroPos.y.toFixed(3), +this.lastHeroPos.z.toFixed(3)],
       bossPos: [+this.lastBossPos.x.toFixed(3), +this.lastBossPos.y.toFixed(3), +this.lastBossPos.z.toFixed(3)],
       heroBossTorsoDist,
-      heroMaxSeamCm,
-      bossMaxSeamCm,
+      heroMaxSeamCm: this.active ? heroMaxSeamCm : this.maxHeroSeamCmDuringShift,
+      bossMaxSeamCm: this.active ? bossMaxSeamCm : this.maxBossSeamCmDuringShift,
       stationaryFloatingNow,
       maxStationaryFloatObserved: this.maxStationaryFloatObserved,
       activeFallingCount: activeFalling.length,
