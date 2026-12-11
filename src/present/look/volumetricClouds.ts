@@ -512,7 +512,7 @@ vec4 evalP1Macro(vec3 p, float tRay, float viewUp) {
     float rushSpd = tierK < 0.25 ? 54.0 : (tierK < 0.75 ? 38.0 : 24.0);
     float freqX   = tierK < 0.25 ? 0.036 : (tierK < 0.75 ? 0.024 : 0.017);
     float freqY   = tierK < 0.25 ? 0.095 : (tierK < 0.75 ? 0.064 : 0.044);
-    float windX   = (2.4 - tierK * 1.1) * uTime;
+    float windX   = (mix(2.4, 14.5, uStormCap) - tierK * mix(1.1, 4.5, uStormCap)) * uTime;
     // Moving +Y in sample space moves cloud features DOWNWARD on screen!
     vec3 pRush = vec3(p.x - windX - p.y * 0.22, p.y + uTime * rushSpd, p.z);
     vec2 q0 = vec2(pRush.x * freqX + pRush.z * freqX * 0.45, pRush.y * freqY) + vec2(47.3 + tierK * 19.7, 19.8 + tierK * 11.3);
@@ -528,7 +528,7 @@ vec4 evalP1Macro(vec3 p, float tRay, float viewUp) {
     float midZone  = smoothstep(34.0, 44.0, tRay) * (1.0 - smoothstep(74.0, 86.0, tRay));
     float farZone  = smoothstep(86.0, 102.0, tRay) * (1.0 - smoothstep(152.0, 176.0, tRay));
     float zone = tierK < 0.25 ? nearZone : (tierK < 0.75 ? midZone : farZone);
-    float baseCut = tierK < 0.25 ? 0.56 : (tierK < 0.75 ? 0.44 : 0.34);
+    float baseCut = tierK < 0.25 ? mix(0.56, 0.42, uStormCap) : (tierK < 0.75 ? mix(0.44, 0.38, uStormCap) : 0.34);
     float cutT = mix(baseCut, 0.92, breakDrop);
     float pEnv = smoothstep(cutT, cutT + 0.22, cM) * zone * punchVis * (1.0 - uBreakout * 0.55) * 1.24;
     if (pEnv > macro) {
@@ -684,7 +684,7 @@ void main() {
       float crevAo = mix(0.28, 1.0, crev);
 
       // Compute cloud lighting
-      float layerLum = (isPunch > 0.5) ? (mOut.z < 0.25 ? 0.24 : (mOut.z > 0.75 ? 1.46 : 1.05)) : 1.0;
+      float layerLum = (isPunch > 0.5) ? (mOut.z < 0.25 ? mix(0.24, 0.82, uStormCap) : (mOut.z > 0.75 ? 1.46 : 1.15)) : 1.0;
       float cavityAo = mix(0.14, 1.0, smoothstep(0.06, 0.86, hN)) * crevAo;
       vec3 cloudLit = mix(ambBot, ambTop, cavityAo) * (0.46 + 0.54 * directVis) * layerLum;
       cloudLit += keyCol * (directVis * hgTotal * mix(0.16, 1.0, hN) * crevAo * layerLum);

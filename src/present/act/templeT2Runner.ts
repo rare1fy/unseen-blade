@@ -105,6 +105,12 @@ export interface TempleRiseSyncState {
   cloudPassT?: number;
   /** 28j: 庭院石灯平滑亮度（杜绝 1 帧突跳） */
   lanternIntensity?: number;
+  /** 28l: 下方燃烧破庙打到岩柱与院子底面的暖色火光反照强度 (0..1) */
+  fireUpAmp?: number;
+  /** 28l: 雷闪时打在岩柱侧面的冷色侧光强度 (0..1) */
+  boltSideAmp?: number;
+  /** 28l: 当前转阶段机位所在侧 (-1 西侧, +1 东侧) */
+  shiftSide?: -1 | 1;
   /** 28i: 残局倒塌木头簇火开关（大殿倒塌后点起，让升空时下方残庙火光清晰可见） */
   woodFireOn?: boolean;
   perimeterTrace: boolean;
@@ -642,6 +648,8 @@ export class TempleT2Runner {
   private firedJumpFlash1 = false;
   private firedJumpFlash2 = false;
   private firedJumpFlash3 = false;
+  private firedBeat4Flash1 = false;
+  private firedBeat4Flash2 = false;
   private firedCloudPunchSfx = false;
   private craterSprayAcc = 0;
   private lastHeroPos = V3(-2.1, 0, 2.2);
@@ -971,16 +979,161 @@ export class TempleT2Runner {
     }
   }
 
+  /** 28l: 3D 线段-AABB 相交测试，用来在第④段选出绝对不被汉阙/钟亭/石灯遮挡刘白与石雷的院外机位。 */
+  private segmentHitsProp(
+    ax: number, ay: number, az: number,
+    bx: number, by: number, bz: number,
+    px: number, pz: number, hx: number, hz: number, maxY: number,
+  ): boolean {
+    const dx = bx - ax, dy = by - ay, dz = bz - az;
+    let tMin = 0.02, tMax = 0.98;
+    const clipAxis = (p0: number, d: number, lo: number, hi: number): boolean => {
+      if (Math.abs(d) < 1e-6) return p0 >= lo && p0 <= hi;
+      let t1 = (lo - p0) / d;
+      let t2 = (hi - p0) / d;
+      if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+      tMin = Math.max(tMin, t1);
+      tMax = Math.min(tMax, t2);
+      return tMin <= tMax;
+    };
+    if (!clipAxis(ax, dx, px - hx, px + hx)) return false;
+    if (!clipAxis(ay, dy, -0.1, maxY)) return false;
+    if (!clipAxis(az, dz, pz - hz, pz + hz)) return false;
+    return tMin <= tMax;
+  }
+
+  /**
+   * 28l: 按刘白与石雷的真实落点动态求解第④段院外侧俯机位：
+   *   - 画面上半部：刘白与石雷都在画框内、互不遮挡、不被汉阙/钟亭/石灯挡住，剪影清晰；
+   *   - 画面下半部：越过院子边缘看到陡峭岩柱侧面一路落入深处，以及下方持续缩小的燃烧破庙火海。
+   */
+  private solveBeat4Overlook(
+    hlx: number, hlz: number,
+    bfx: number, bfz: number,
+    s: -1 | 1,
+  ): {
+    b3EndBase: [number, number, number];
+    b3EndLook: [number, number, number];
+    k1Base: [number, number, number]; k1Look: [number, number, number];
+    k2Base: [number, number, number]; k2Look: [number, number, number];
+    k3Base: [number, number, number]; k3Look: [number, number, number];
+  } {
+    const props = P2_TEMPLE_CLIFF_LAYOUT.solids;
+    const countBlocked = (cx: number, cy: number, cz: number, tx: number, tz: number): number => {
+      let blocked = 0;
+      for (const ty of [0.28, 0.98, 1.66]) {
+        let hit = false;
+        for (const p of props) {
+          if (this.segmentHitsProp(cx, cy, cz, tx, ty, tz, p.x, p.z, p.hx + 0.14, p.hz + 0.14, p.maxY + 0.12)) {
+            hit = true;
+            break;
+          }
+        }
+        if (hit) blocked++;
+      }
+      return blocked;
+    };
+
+    const fovRad = (56 * Math.PI) / 180;
+    const tanHalfV = Math.tan(fovRad * 0.5);
+    const tanHalfH = tanHalfV * (16 / 9);
+
+    let bestScore = -1e9;
+    let bestCam: [number, number, number] = [s * 19.8, 2.7, 7.6];
+
+    // 28l: 在院子同侧外沿（紧贴西/东崖外、与院子同高或略高）网格搜索最优侧俯机位：
+    // 避开南侧石桥墩挡住下方火海，同时避开汉阙/钟亭/石灯，确保刘白与石雷双剪影清晰且下方燃烧破庙大片敞开！
+    for (const ax of [18.2, 19.6, 21.0, 22.2]) {
+      for (const cz of [4.8, 6.2, 7.6, 9.2, 10.6]) {
+        const cx = s * ax;
+        const cy = 2.75;
+        const hBlock = countBlocked(cx, cy, cz, hlx, hlz);
+        const bBlock = countBlocked(cx, cy, cz, bfx, bfz);
+        const dH = Math.hypot(hlx - cx, hlz - cz);
+        const dB = Math.hypot(bfx - cx, bfz - cz);
+        if (dH < 9.5 || dB < 10.5 || dH > 23.0 || dB > 27.5) continue;
+
+        const azH = Math.atan2(hlx - cx, hlz - cz);
+        const azB = Math.atan2(bfx - cx, bfz - cz);
+        const azSep = Math.abs(wrapAngle(azB - azH)); // 弧度
+
+        // 偏好：0 遮挡 > 两人视角分离 (8°..32°) > 远离南桥墩 (cz <= 9.2) > 外伸越过崖沿 (ax >= 19) 让下方岩柱与燃烧破庙充分展开
+        let score = 0;
+        score -= (hBlock * 150 + bBlock * 150);
+        if (azSep < 0.13) score -= (0.13 - azSep) * 320;
+        else if (azSep <= 0.58) score += 32 - Math.abs(azSep - 0.28) * 36;
+        else score -= (azSep - 0.58) * 90;
+        score -= Math.abs(dH - 13.6) * 2.2;
+        score -= Math.abs(dB - 19.2) * 1.4;
+        score += (ax - 17.5) * 4.5;
+        score -= Math.abs(cz - 7.4) * 3.8;
+
+        if (score > bestScore) {
+          bestScore = score;
+          bestCam = [cx, cy, cz];
+        }
+      }
+    }
+
+    // 给定机位，解析计算瞄点：
+    //   - 刘白和石雷稳稳落在画面上半部（头顶 ndcY ≈ +0.72，脚底 ndcY ≈ +0.28..+0.44），剪影清晰衬着暗夜天幕；
+    //   - 画面下半部 55%+ 留给陡直岩柱侧面一路落入深处，以及下方持续缩小的燃烧破庙火海！
+    const computeLook = (cam: [number, number, number], pitchExtra: number, abyssBias: number): [number, number, number] => {
+      const [cx, cy, cz] = cam;
+      const dH = Math.hypot(hlx - cx, hlz - cz);
+      const dB = Math.hypot(bfx - cx, bfz - cz);
+      const azH = Math.atan2(hlx - cx, hlz - cz);
+      const azB = Math.atan2(bfx - cx, bfz - cz);
+      const azMid = wrapAngle(azH + wrapAngle(azB - azH) * 0.5);
+      const azSpread = Math.abs(wrapAngle(azB - azH)) * 0.5;
+      // 镜头水平朝向：往北侧开阔深渊偏转（s < 0 偏左看西北火海；s > 0 偏右看东北火海），同时确保两人都稳在 |ndcX| <= 0.72 内
+      const maxOffsetFromCenter = Math.max(0.06, Math.atan(0.70 * tanHalfH) - azSpread);
+      const shiftAz = -s * Math.min(maxOffsetFromCenter, abyssBias);
+      const azLook = wrapAngle(azMid + shiftAz);
+
+      // 垂直俯角：令头顶仰角落在 ndcY ≈ +0.62..+0.68（留出暗夜天际呼吸空间、绝不顶边），
+      // 下半部 55%+ 留给陡直岩柱与下方持续缩小的燃烧破庙！
+      const elHTop = Math.atan2(1.98 - cy, dH);
+      const elBTop = Math.atan2(2.18 - cy, dB);
+      const maxHeadEl = Math.max(elHTop, elBTop);
+      const targetPitch = Math.max(-0.48, Math.min(-0.24, maxHeadEl - 0.315 + pitchExtra));
+
+      const distLook = 22.0;
+      const cosP = Math.cos(targetPitch);
+      return [
+        cx + Math.sin(azLook) * cosP * distLook,
+        cy + Math.sin(targetPitch) * distLook,
+        cz + Math.cos(azLook) * cosP * distLook,
+      ];
+    };
+
+    const [bx, by, bz] = bestCam;
+    const k1Base: [number, number, number] = [bx, by - 0.15, bz + 0.4];
+    const k2Base: [number, number, number] = [bx + s * 1.4, by + 0.55, bz - 1.2];
+    const k3Base: [number, number, number] = [bx - s * 0.4, by + 1.55, bz - 0.4];
+    const b3EndBase: [number, number, number] = [lerp(s * 14.8, bx, 0.62), 1.65, lerp(11.4, bz + 0.5, 0.62)];
+
+    return {
+      b3EndBase,
+      b3EndLook: computeLook(b3EndBase, 0.10, 0.22),
+      k1Base,
+      k1Look: computeLook(k1Base, -0.02, 0.38),
+      k2Base,
+      k2Look: computeLook(k2Base, -0.04, 0.40),
+      k3Base,
+      k3Look: computeLook(k3Base, 0.01, 0.30),
+    };
+  }
+
   private buildCineKnots(): CineShotKnot[] {
     const s = this.shiftSide;
-    const gCamY = (tk: number) => -evalAltarRiseDist(tk) + 2.20;
+    const gCamY = (tk: number) => -evalAltarRiseDist(tk) + 2.25;
     const gLookY = (tk: number, h: number) => -evalAltarRiseDist(tk) + h;
     const hlx = this.heroLandPos.x;
     const hlz = this.heroLandPos.z;
     const bfx = this.bossFinalPos.x;
     const bfz = this.bossFinalPos.z;
-    const midX = lerp(hlx, bfx, 0.48);
-    const midZ = lerp(hlz, bfz, 0.48);
+    const b4 = this.solveBeat4Overlook(hlx, hlz, bfx, bfz, s);
     return [
       // 0.00s: 从当前一阶段俯视战斗镜头无痕起步（零硬切！）
       {
@@ -1027,82 +1180,85 @@ export class TempleT2Runner {
         fov: 53.5,
         lens: { aperture: 0, halation: 0.145, anamorphic: 0.05, grain: 0.05, vignette: 0.09, letterbox: 0.055 },
       },
-      // ③ 顶起 (4.2 – 6.6s): 28k 以人为主的地面低机位仰拍——稳停在院外废墟地面（高 2.2m，距院边 ~10m），紧盯刘白在边缘剪影跃起、踩两块下落碎块跳回院子；岩柱拱出、泥土下坠与燃烧地面均在她下方！
+      // ③ 顶起 (4.2 – 6.6s): 前半段地面低机位仰拍（废墟地面全程可见，刘白踩碎石两连跳、石雷举戟召雷均入画），
+      // 5.4s 起顺势沿岩柱外侧平滑爬升，避免院沿长时间遮死石雷并丝滑衔接到第④段院外侧俯机位！
       {
         t: T_BEAT2_END,
         base: [s * 14.4, gCamY(T_BEAT2_END), 11.8],
-        look: [s * 9.8, gLookY(T_BEAT2_END, 2.1), 3.6],
+        look: [s * 9.2, gLookY(T_BEAT2_END, 2.1), 3.2],
         fov: 54,
         lens: { aperture: 0, halation: 0.14, anamorphic: 0.05, grain: 0.05, vignette: 0.08, letterbox: 0.05 },
       },
       {
         t: 4.60,
         base: [s * 14.4, gCamY(4.60), 11.8],
-        look: [s * 10.6, gLookY(4.60, 2.5), 3.8],
+        look: [s * 9.6, gLookY(4.60, 2.5), 3.3],
         fov: 54,
         lens: { aperture: 0, halation: 0.14, anamorphic: 0.05, grain: 0.05, vignette: 0.08, letterbox: 0.05 },
       },
       {
         t: 5.00,
         base: [s * 14.4, gCamY(5.00), 11.8],
-        look: [s * 9.8, gLookY(5.00, 3.1), 3.2],
+        look: [s * 8.6, gLookY(5.00, 3.2), 2.8],
         fov: 54,
         lens: { aperture: 0, halation: 0.14, anamorphic: 0.05, grain: 0.05, vignette: 0.08, letterbox: 0.05 },
       },
       {
         t: 5.40,
-        base: [s * 14.4, gCamY(5.40), 11.8],
-        look: [s * 8.4, gLookY(5.40, 3.9), 2.8],
+        base: [s * 14.8, Math.max(-0.55, gCamY(5.40) + 0.9), 12.0],
+        look: [lerp(s * 8.0, bfx, 0.25), 0.15, lerp(2.8, bfz, 0.22)],
         fov: 55,
         lens: { aperture: 0, halation: 0.14, anamorphic: 0.05, grain: 0.05, vignette: 0.08, letterbox: 0.05 },
       },
       {
-        t: 5.80,
-        base: [s * 14.4, gCamY(5.80) + 0.25, 12.2],
-        look: [s * 7.6, gLookY(5.80, 4.9), 2.8],
+        t: 5.85,
+        base: [s * 15.4, 0.35, 12.2],
+        look: [lerp(hlx, bfx, 0.38), -0.85, lerp(hlz, bfz, 0.35)],
         fov: 55,
         lens: { aperture: 0, halation: 0.14, anamorphic: 0.05, grain: 0.05, vignette: 0.08, letterbox: 0.05 },
       },
       {
-        t: 6.20,
-        base: [s * 14.4, gCamY(6.20) + 0.85, 12.6],
-        look: [s * 6.8, gLookY(6.20, 5.9), 2.8],
+        t: 6.25,
+        base: [lerp(s * 15.6, b4.b3EndBase[0], 0.55), 1.25, lerp(12.2, b4.b3EndBase[2], 0.55)],
+        look: [lerp(hlx, bfx, 0.42), -1.85, lerp(hlz, bfz, 0.40)],
         fov: 56,
         lens: { aperture: 0, halation: 0.14, anamorphic: 0.05, grain: 0.05, vignette: 0.08, letterbox: 0.05 },
       },
       {
         t: T_BEAT3_END,
-        base: [s * 14.2, gCamY(T_BEAT3_END) + 1.55, 12.4],
-        look: [s * 6.4, gLookY(T_BEAT3_END, 6.8), 2.8],
+        base: b4.b3EndBase,
+        look: b4.b3EndLook,
         fov: 56,
         lens: { aperture: 0, halation: 0.14, anamorphic: 0.05, grain: 0.05, vignette: 0.08, letterbox: 0.05 },
       },
-      // ④ 穿云 (6.6 – 9.0s): 28k 越肩对峙俯瞰机位——镜头从地面贴柱升到院沿外侧略高处，一侧越过刘白与石雷对峙剪影，另一侧与下方直瞰湿岩柱与越来越小的燃烧破庙火海，云从两人身边擦过！
+      // ④ 穿云 (6.6 – 9.0s): 28l 双主角 + 越升越高院外侧俯机位——
+      // 上半部刘白与石雷在院边对峙、双剪影无遮挡清晰可读；下半部岩柱侧面一路落进深处、下方燃烧破庙火光 2 秒内从 ~40% 缩至 <10%，
+      // 真实体积云从镜头与地面之间擦过并在脚下合上，最后升过院沿落成二阶段俯视战斗机位！
       {
         t: 7.05,
-        base: [hlx + s * 7.0, 2.2, hlz + 6.4],
-        look: [hlx + s * 0.4, -4.4, midZ - 4.4],
-        fov: 55,
+        base: b4.k1Base,
+        look: b4.k1Look,
+        fov: 56,
         lens: { aperture: 0, halation: 0.14, anamorphic: 0.05, grain: 0.04, vignette: 0.08, letterbox: 0.05 },
       },
       {
-        t: 7.60,
-        base: [hlx + s * 6.6, 3.6, hlz + 5.8],
-        look: [hlx + s * 0.2, -5.8, midZ - 5.2],
-        fov: 55,
+        t: 7.65,
+        base: b4.k2Base,
+        look: b4.k2Look,
+        fov: 56,
         lens: { aperture: 0, halation: 0.13, anamorphic: 0.04, grain: 0.04, vignette: 0.07, letterbox: 0.04 },
       },
       {
-        t: 8.15,
-        base: [hlx + s * 5.6, 5.0, hlz + 6.6],
-        look: [midX + s * 0.8, -3.6, midZ - 3.6],
-        fov: 53,
+        t: 8.22,
+        base: b4.k3Base,
+        look: b4.k3Look,
+        fov: 54,
         lens: { aperture: 0, halation: 0.10, anamorphic: 0.03, grain: 0.03, vignette: 0.05, letterbox: 0.03 },
       },
       {
         t: 8.58,
-        base: [hlx + s * 1.4, 9.4, hlz + 10.8],
-        look: [hlx, 0.3, hlz - 1.0],
+        base: [hlx + s * 1.6, 9.6, hlz + 11.2],
+        look: [lerp(hlx, bfx, 0.25), 0.3, lerp(hlz, bfz, 0.25) - 0.8],
         fov: 46,
         lens: { aperture: 0, halation: 0.05, anamorphic: 0.01, grain: 0.02, vignette: 0.03, letterbox: 0.01 },
       },
@@ -1153,6 +1309,8 @@ export class TempleT2Runner {
     this.firedJumpFlash1 = false;
     this.firedJumpFlash2 = false;
     this.firedJumpFlash3 = false;
+    this.firedBeat4Flash1 = false;
+    this.firedBeat4Flash2 = false;
     this.firedCloudPunchSfx = false;
     this.craterSprayAcc = 0;
     this.maxStationaryFloatObserved = 0;
@@ -1192,28 +1350,28 @@ export class TempleT2Runner {
     const [hlx, hlz] = pushOutOfObstacles(s * 6.8, 3.4, staticObs, 0.35);
     this.heroLandPos.set(hlx, 0, hlz);
 
-    // 石雷若已在庭院中腹安全区且与刘白落点间距 >= 4.5m，则全程原地不动；否则在 Beat ② 实步走入安全中腹
+    // 28l: 石雷若已在第③/④段双机位无遮挡对峙区且距刘白落点 >= 4.5m，则全程原地不动；否则在 Beat ② 实步走入近崖对峙位（避免藏在钟亭/北端深处被崖沿或汉阙挡住！）
     const bossSafeAlready =
-      Math.abs(this.bossStartPos.x) <= 6.8 &&
-      this.bossStartPos.z >= -7.8 &&
-      this.bossStartPos.z <= 1.8 &&
+      Math.abs(this.bossStartPos.x) <= 5.6 &&
+      this.bossStartPos.z >= -3.8 &&
+      this.bossStartPos.z <= 2.4 &&
       Math.hypot(this.bossStartPos.x - hlx, this.bossStartPos.z - hlz) >= 4.5 &&
-      staticObs.every(o => Math.hypot(this.bossStartPos.x - o.x, this.bossStartPos.z - o.z) >= o.r + 0.3);
+      staticObs.every(o => Math.hypot(this.bossStartPos.x - o.x, this.bossStartPos.z - o.z) >= o.r + 0.35);
     if (bossSafeAlready) {
       this.bossFinalPos.copy(this.bossStartPos);
       this.bossWalkPath = { pts: [{ x: this.bossStartPos.x, z: this.bossStartPos.z, s: 0 }], totalLen: 0 };
       this.bossWalkStartT = 2.4;
       this.bossWalkEndT = 2.4;
     } else {
-      // 选离当前石雷位置最近、避开所有静物且距刘白落点 >= 5.2m 的安全中腹站位
-      const bossGoalRawX = Math.max(-5.5, Math.min(5.5, this.bossStartPos.x * 0.5 - s * 1.4));
-      const bossGoalRawZ = Math.max(-6.8, Math.min(0.8, this.bossStartPos.z * 0.6 - 1.2));
-      const bossObs = [...staticObs, { x: hlx, z: hlz, r: 4.8 }];
-      const [bfx, bfz] = pushOutOfObstacles(bossGoalRawX, bossGoalRawZ, bossObs, 0.35);
+      // 选离当前石雷较近、避开钟亭/汉阙/石灯且位于近南崖开阔区、距刘白落点 >= 5.2m 的对峙站位
+      const bossGoalRawX = Math.max(-3.6, Math.min(3.6, this.bossStartPos.x * 0.35 - s * 1.1));
+      const bossGoalRawZ = Math.max(-2.2, Math.min(2.0, this.bossStartPos.z * 0.30 + 0.6));
+      const bossObs = [...staticObs, { x: hlx, z: hlz, r: 5.0 }];
+      const [bfx, bfz] = pushOutOfObstacles(bossGoalRawX, bossGoalRawZ, bossObs, 0.38);
       this.bossFinalPos.set(bfx, 0, bfz);
       this.bossWalkPath = planShiftPath(this.bossStartPos.x, this.bossStartPos.z, bfx, bfz, staticObs);
-      this.bossWalkStartT = 2.48;
-      const walkDur = Math.max(0.70, Math.min(1.55, this.bossWalkPath.totalLen / 2.8));
+      this.bossWalkStartT = 2.45;
+      const walkDur = Math.max(0.75, Math.min(1.65, this.bossWalkPath.totalLen / 3.1));
       this.bossWalkEndT = this.bossWalkStartT + walkDur;
     }
 
@@ -1433,24 +1591,24 @@ export class TempleT2Runner {
       cloudY = lerp(15.82, -6.2, u4);
     }
 
-    // 4) 穿云强度 punchAmt & 云絮过镜：第①–③段严格 0；第④段 6.95..8.50s 平滑钟形起落（温和峰值 0.36，绝不拉爆 7.50s 亮度！）
+    // 4) 28l: 穿云强度 punchAmt：第①–③段严格 0；第④段 6.85..8.52s 平滑钟形起落（峰值 0.72，让真实体积云从镜头与地面之间清晰横扫擦过并在脚下合上，零雾片！）
     let punchAmt = 0;
-    if (t >= 6.95 && t < T_CLIFF_ARRIVE) {
-      const pu = clamp01((t - 6.95) / (T_CLIFF_ARRIVE - 6.95));
-      punchAmt = 0.36 * Math.pow(Math.sin(pu * Math.PI), 1.2);
+    if (t >= 6.85 && t < T_CLIFF_ARRIVE) {
+      const pu = clamp01((t - 6.85) / (T_CLIFF_ARRIVE - 6.85));
+      punchAmt = 0.72 * Math.pow(Math.sin(pu * Math.PI), 1.10);
     }
-    const breakout = t < 7.65 ? 0 : smooth((t - 7.65) / (T_CLIFF_ARRIVE - 7.65));
+    const breakout = t < 7.82 ? 0 : smooth((t - 7.82) / (T_CLIFF_ARRIVE - 7.82));
     const rushAmt = t < 6.60 ? 0 : t < 7.95 ? lerp(0.14, 0.76, smooth((t - 6.60) / 1.35)) : lerp(0.76, 0.0, smooth((t - 7.95) / (T_CLIFF_ARRIVE - 7.95)));
 
-    // 5) 云层 mode 平滑过渡（8.30s 切到 p2 云海，确保第④段前 1.65s 下方燃烧破庙与火海完整可见且亮度零跳变！）
-    const cloudMode: 'p1' | 'p2' = t < 8.30 ? 'p1' : 'p2';
+    // 5) 云层 mode 平滑过渡（8.18s 切到 p2 云海在脚下合拢，确保第④段前 1.58s 下方燃烧破庙与火海完整缩小可见且随后云海合在脚下！）
+    const cloudMode: 'p1' | 'p2' = t < 8.18 ? 'p1' : 'p2';
     let cloudOpacity: number;
     if (t < T_BEAT3_END) {
-      cloudOpacity = lerp(0.42, 0.56, clamp01(t / T_BEAT3_END));
-    } else if (t < 8.26) {
-      cloudOpacity = lerp(0.56, 0.74, smooth((t - T_BEAT3_END) / (8.26 - T_BEAT3_END)));
+      cloudOpacity = lerp(0.42, 0.60, clamp01(t / T_BEAT3_END));
+    } else if (t < 8.15) {
+      cloudOpacity = lerp(0.60, 0.88, smooth((t - T_BEAT3_END) / (8.15 - T_BEAT3_END)));
     } else {
-      cloudOpacity = lerp(0.74, 1.0, smooth((t - 8.26) / (T_CLIFF_ARRIVE - 8.26)));
+      cloudOpacity = lerp(0.88, 1.0, smooth((t - 8.15) / (T_CLIFF_ARRIVE - 8.15)));
     }
 
     // 6) 画面调色连续曲线：平缓补偿 Beat ③ 仰拍暗度，在 Beat ④ 俯视明亮火谷前自然回落，确保全程非雷闪相邻帧 |ΔLuma| ≤ 7！
@@ -1461,15 +1619,20 @@ export class TempleT2Runner {
     const b3Lift = smooth((t - 3.35) / 0.90) * (1.0 - smooth((t - 6.35) / 0.85));
     const b4Dip  = Math.pow(Math.sin(clamp01((t - 6.92) / 0.64) * Math.PI), 1.3);
     const b4CloudBellyLift = Math.pow(Math.sin(clamp01((t - 7.50) / 0.56) * Math.PI), 1.4);
-    const gradeSat = lerp(baseSat, Math.min(baseSat, 0.72), stormEnv) - 0.14 * beat1FlashAmp;
-    const gradeExposure = baseExp + 0.02 * stormEnv + 0.36 * b3Lift - 0.16 * b4Dip + 0.11 * b4CloudBellyLift + 0.44 * beat1FlashAmp;
-    const gradeVig = lerp(baseVig, Math.max(baseVig, 0.11), stormEnv);
+    const gradeSat = lerp(baseSat, Math.min(baseSat, 0.76), stormEnv) - 0.14 * beat1FlashAmp;
+    const gradeExposure = baseExp + 0.02 * stormEnv + 0.34 * b3Lift - 0.14 * b4Dip + 0.10 * b4CloudBellyLift + 0.44 * beat1FlashAmp;
+    const gradeVig = lerp(baseVig, Math.max(baseVig, 0.10), stormEnv);
 
-    // 7) 石灯、边缘光、地面隐藏时机连续过渡（保持地面残庙与火海至少可见至 8.30s -> 第④段地面可见 ≥ 1.65s）
+    // 7) 石灯、岩柱底部火光反照、地面隐藏时机连续过渡（保持地面残庙与火海至少可见至 8.36s -> 第④段地面可见 ≥ 1.70s）
     const lanternIntensity = t < 7.60
       ? lerp(0.84, 0.76, clamp01(t / 7.60))
       : lerp(0.76, 1.0, smooth((t - 7.60) / (T_CLIFF_ARRIVE - 7.60)));
-    const hideGround = t >= 8.32;
+    const hideGround = t >= 8.36;
+    const fireUpAmp = t < T_LIFTOFF
+      ? 0
+      : t < 7.45
+        ? smooth((t - T_LIFTOFF) / 1.35)
+        : 1.0 - smooth((t - 7.45) / (8.34 - 7.45));
     const duskRim = 0.06 * breakout;
     const stormRim = (0.18 + 0.28 * beat1FlashAmp) * (1.0 - breakout);
 
@@ -1491,6 +1654,7 @@ export class TempleT2Runner {
       gradeExposure,
       gradeVig,
       lanternIntensity,
+      fireUpAmp,
       hideGround,
       duskRim,
       stormRim,
@@ -1917,6 +2081,9 @@ export class TempleT2Runner {
         hideGround: atmos.hideGround,
         cloudPassT: atmos.cloudPassT,
         lanternIntensity: atmos.lanternIntensity,
+        fireUpAmp: atmos.fireUpAmp,
+        boltSideAmp: 0,
+        shiftSide: s,
         woodFireOn: true,
         perimeterTrace: false,
         fractureRimOn: false,
@@ -2025,6 +2192,9 @@ export class TempleT2Runner {
         hideGround: atmos.hideGround,
         cloudPassT: atmos.cloudPassT,
         lanternIntensity: atmos.lanternIntensity,
+        fireUpAmp: atmos.fireUpAmp,
+        boltSideAmp: boltAmp,
+        shiftSide: s,
         woodFireOn: true,
         perimeterTrace: false,
         fractureRimOn: false,
@@ -2046,15 +2216,27 @@ export class TempleT2Runner {
         dt,
       });
     } else {
-      // ── ④ 穿云 (6.6 – 9.0s)：镜头从地面升起贴岩柱往上追，头 1.5s 清楚看到下面燃烧破庙一簇簇火光越缩越小，随后云从上方压来擦镜而过落到下面，越过院沿落成二阶段俯视战斗机位！ ──
+      // ── ④ 穿云 (6.6 – 9.0s)：镜头在院子边缘外侧略高处侧俯——上半部刘白与石雷清晰对峙，下半部岩柱直落深渊、下方燃烧破庙 2 秒内迅速缩小，真实体积云横擦而过并在脚下合上！ ──
       const u4 = clamp01((t - T_BEAT3_END) / (T2_SHIFT_DUR - T_BEAT3_END));
       const rainGain = u4 < 0.65 ? lerp(0.80, 1.0, u4 / 0.65) : lerp(1.0, 0.25, (u4 - 0.65) / 0.35);
+      const b4f1 = flashPulse(7.32, 0.30);
+      const b4f2 = flashPulse(7.92, 0.28);
+      const b4BoltAmp = Math.max(b4f1, b4f2);
       const atmos = this.evalShiftAtmos(t, riseDist, 0);
 
+      if (!this.firedBeat4Flash1 && t >= 7.32) {
+        this.firedBeat4Flash1 = true;
+        this.volClouds.flashAt(s * 14.0, 10.0, -22.0, 0.58, 42.0, 0.32);
+        cue('spThunderFar', 0.72, 1);
+      }
       if (!this.firedCloudPunchSfx && t >= 7.45) {
         this.firedCloudPunchSfx = true;
         this.volClouds.flashAt(0.0, 8.0, -24.0, 0.45, 38.0, 0.36);
         cue('spThunderFar', 0.74, 2);
+      }
+      if (!this.firedBeat4Flash2 && t >= 7.92) {
+        this.firedBeat4Flash2 = true;
+        this.volClouds.flashAt(s * 18.0, 6.0, -18.0, 0.54, 40.0, 0.30);
       }
 
       this.dimCourtyardLightsForShot1(false);
@@ -2080,7 +2262,19 @@ export class TempleT2Runner {
           this.shiftCelApplied = false;
         }
 
-        drawRain(rainGain, 0);
+        const pushB4Bolt = (amp: number, bx: number, seedBase: number) => {
+          if (amp <= 0.12) return;
+          const segs = buildJaggedBoltSegs(V3(bx, 24.0, -26.0), V3(bx - s * 2.5, -6.0, -24.0), seedBase, 2);
+          for (const seg of segs) {
+            const tw = seg.tier === 0 ? 0.88 : seg.tier === 1 ? 0.60 : 0.36;
+            const cw = 0.08 * tw * (0.65 + 0.35 * amp);
+            this.shiftBoltHalo.pushSeg(seg.ax, seg.ay, seg.az, seg.bx, seg.by, seg.bz, cw * 4.2, cw * 3.8, 0x9ec0ee, 0.44 * amp);
+            this.shiftBoltCore.pushSeg(seg.ax, seg.ay, seg.az, seg.bx, seg.by, seg.bz, cw, cw * 0.85, 0xedf5ff, 1.15 * amp);
+          }
+        };
+        pushB4Bolt(b4f1, s * 16.0, 28701);
+        pushB4Bolt(b4f2, s * 10.0, 28729);
+        drawRain(rainGain, b4BoltAmp * 0.6);
 
         this.syncRiseVisuals({
           shiftT: t,
@@ -2100,6 +2294,9 @@ export class TempleT2Runner {
           hideGround: atmos.hideGround,
           cloudPassT: atmos.cloudPassT,
           lanternIntensity: atmos.lanternIntensity,
+          fireUpAmp: atmos.fireUpAmp,
+          boltSideAmp: b4BoltAmp,
+          shiftSide: s,
           woodFireOn: true,
           perimeterTrace: false,
           fractureRimOn: false,

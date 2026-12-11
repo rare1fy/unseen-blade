@@ -3242,6 +3242,9 @@ export class TempleSetpiece {
   private p2WarmRim: THREE.Group;
   private actorRimLight: THREE.PointLight;
   private p2RimLightN: THREE.PointLight;
+  private pillarFireUpLightHi: THREE.PointLight;
+  private pillarFireUpLightLo: THREE.PointLight;
+  private pillarBoltSideLight: THREE.PointLight;
   private rushFx: AscentRushFX;
 
   readonly fireSea: LivingFireSea;
@@ -3563,6 +3566,13 @@ export class TempleSetpiece {
     this.actorRimLight.position.set(-1.5, 4.5, 1.5);
     this.p2RimLightN = new THREE.PointLight(0xdc7838, 0.0, 14, 1.8);
     this.p2RimLightN.position.set(0.0, 1.6, PLAY.z0 - 1.6);
+    // 28l: 真实点光从下方燃烧破庙向上照亮岩柱与院子底面（暖橙反照）+ 雷闪冷侧光（零雾片、零发光面片）
+    this.pillarFireUpLightHi = new THREE.PointLight(0xff7a24, 0.0, 58, 1.12);
+    this.pillarFireUpLightHi.position.set(-15.8, -8.5, 4.2);
+    this.pillarFireUpLightLo = new THREE.PointLight(0xff6018, 0.0, 78, 1.04);
+    this.pillarFireUpLightLo.position.set(-14.5, -26.5, -3.5);
+    this.pillarBoltSideLight = new THREE.PointLight(0x9ec8ff, 0.0, 66, 1.12);
+    this.pillarBoltSideLight.position.set(-19.5, 8.5, -6.0);
     this.rushFx = new AscentRushFX();
 
     // Living cellular wildfire map (DataTexture + river reflections + near Blaze + fire-tracking smoke plumes + buoyant sparks!) -> midDynamicGroup
@@ -3692,6 +3702,9 @@ export class TempleSetpiece {
       this.p2WarmRim,
       this.actorRimLight,
       this.p2RimLightN,
+      this.pillarFireUpLightHi,
+      this.pillarFireUpLightLo,
+      this.pillarBoltSideLight,
       this.rushFx.mesh,
       this.bellGroup,
       this.fireLight.light,
@@ -3745,6 +3758,9 @@ export class TempleSetpiece {
           this.groundReflectGroup.visible = false;
           this.cloudColdRim.visible = false;
           this.fractureRim.visible = false;
+          this.pillarFireUpLightHi.intensity = 0;
+          this.pillarFireUpLightLo.intensity = 0;
+          this.pillarBoltSideLight.intensity = 0;
           this.clearClingingDebris();
           this.resetFlungGrunts();
           resetStormRim();
@@ -4461,20 +4477,9 @@ export class TempleSetpiece {
       this.fieldSmoke.update(s.dt);
       this.hallSmoke.update(s.dt);
     }
-    const showHallFire = !hideGroundLayers && s.riseDist < 105.0;
-    const distScaleFire = 1.0 + Math.min(1.4, Math.max(0, s.riseDist - 12.0) / 55.0);
-    const farFadeFire = 1.0 - smooth((s.riseDist - 88.0) / 18.0);
+    // 28l: 转阶段禁用发光面片 hallFireGlows，全靠真实 3D 体素簇火 woodFireBatch + LivingFireSea + 真实点光表现下方火海！
     for (const hf of this.hallFireGlows) {
-      hf.mesh.visible = showHallFire;
-      if (showHallFire) {
-        const ph = this.blazeT * 6.5 + hf.phase;
-        const flick = 0.86 + 0.20 * Math.sin(ph) + 0.10 * Math.cos(ph * 1.7);
-        const boost = (s.hallSplit ? 1.18 : 0.85) * distScaleFire;
-        hf.mesh.position.set(hf.baseX + Math.sin(ph * 0.7) * 0.25, hf.baseY + Math.cos(ph * 0.9) * 0.22, hf.baseZ);
-        hf.mesh.scale.set(flick * boost, (0.92 + 0.22 * flick) * boost, 1);
-        hf.mesh.quaternion.copy(worldCamera.quaternion);
-        (hf.mesh.material as THREE.MeshBasicMaterial).opacity = (s.hallSplit ? 0.80 : 0.56) * farFadeFire * (0.85 + 0.15 * Math.sin(ph * 1.3));
-      }
+      hf.mesh.visible = false;
     }
     this.burnWood.update(s.dt);
     this.fireLight.update(s.dt);
@@ -4525,16 +4530,8 @@ export class TempleSetpiece {
         0.07 * p1W + 0.09 * clW + 0.12 * topW,
       ],
     });
-    // Soft feathered stage-edge mist dissolving the Clifftop Altar edge cleanly into the moonlit cloud sea!
-    const mistAmt = this.descended ? 0 : smooth((sm - 1.35) / 0.65);
-    this.stageEdgeMist.visible = mistAmt > 0.02;
-    if (this.stageEdgeMist.visible) {
-      for (const sp of this.stageEdgeMistPanels) {
-        const drift = Math.sin(this.blazeT * 0.28 + sp.phase) * 2.2;
-        sp.mesh.position.x = sp.baseX + drift;
-        (sp.mesh.material as THREE.MeshBasicMaterial).opacity = sp.baseOp * mistAmt * (0.86 + 0.14 * Math.sin(this.blazeT * 0.55 + sp.phase));
-      }
-    }
+    // 28l: 转阶段绝不开启平面雾片 stageEdgeMist，统一交由真实体积云 volClouds 渲染云海与穿云！
+    this.stageEdgeMist.visible = false;
     const rainVis = this.descended || s.shiftT >= 16.8 ? 0 : clamp01(p1W * (1.0 - s.riseDist / 95.0));
     this.distantRainVeil.visible = rainVis > 0.02;
     if (this.distantRainVeil.visible) {
@@ -4594,31 +4591,33 @@ export class TempleSetpiece {
         }
       }
       this.rushFx.update(s.dt);
-
-      const wispEnv = clamp01((s.punchAmt - 0.04) / 0.28);
-      this.rushCloudGroup.visible = wispEnv > 0.02;
-      if (this.rushCloudGroup.visible) {
-        const wt = s.shiftT;
-        // 28j: 云层穿行偏置：cloudPassT 0 -> 1 让云絮从画面上方压来、擦过镜头两侧、再落到画面下方！
-        const passBias = s.cloudPassT !== undefined ? (0.5 - s.cloudPassT) * 7.5 : 0;
-        for (const w of this.rushCloudWisps) {
-          const span = w.tier === 'near' ? 11.0 : 18.0;
-          const topY = w.tier === 'near' ? 5.2 : 9.8;
-          const frac = ((wt * (w.speed / span) + w.phase) % 1.0 + 1.0) % 1.0;
-          const yOff = topY - frac * span + passBias * (w.tier === 'near' ? 0.65 : 1.0);
-          const fadeY = Math.sin(frac * Math.PI);
-          w.mesh.position.set(
-            cp.x + camFwd.x * w.depth + camRight.x * (w.side * w.lateral) + camUp.x * yOff,
-            cp.y + camFwd.y * w.depth + camRight.y * (w.side * w.lateral) + camUp.y * yOff,
-            cp.z + camFwd.z * w.depth + camRight.z * (w.side * w.lateral) + camUp.z * yOff,
-          );
-          w.mesh.quaternion.copy(camQ);
-          (w.mesh.material as THREE.MeshBasicMaterial).opacity = w.baseOp * wispEnv * fadeY * 0.96;
-        }
-      }
+      // 28l: 绝不启用近景平面雾片 rushCloudGroup，云层穿行全部由真实体积云 volClouds 呈现！
+      this.rushCloudGroup.visible = false;
     } else {
       this.rushFx.mesh.visible = false;
       this.rushCloudGroup.visible = false;
+    }
+
+    // 28l: 岩柱与院子底面的真实光层次——下方燃烧破庙暖橙反照 + 雷闪冷侧光（零雾片、零发光面片）
+    const pSide = s.shiftSide ?? -1;
+    const fireUp = clamp01(s.fireUpAmp ?? 0);
+    const boltSide = clamp01(s.boltSideAmp ?? 0);
+    if (fireUp > 0.01 && s.cloudMode !== 'p2') {
+      const flick1 = 0.88 + 0.12 * Math.sin(this.blazeT * 10.4);
+      const flick2 = 0.88 + 0.12 * Math.cos(this.blazeT * 8.6 + 1.4);
+      this.pillarFireUpLightHi.position.set(pSide * 15.2, -11.5, -1.5);
+      this.pillarFireUpLightHi.intensity = 10.5 * fireUp * flick1;
+      this.pillarFireUpLightLo.position.set(pSide * 14.5, -30.0, -5.0);
+      this.pillarFireUpLightLo.intensity = 17.5 * fireUp * flick2;
+    } else {
+      this.pillarFireUpLightHi.intensity = 0;
+      this.pillarFireUpLightLo.intensity = 0;
+    }
+    if (boltSide > 0.02) {
+      this.pillarBoltSideLight.position.set(pSide * 19.5, 8.5, -6.0);
+      this.pillarBoltSideLight.intensity = 20.0 * boltSide;
+    } else {
+      this.pillarBoltSideLight.intensity = 0;
     }
 
     // 6) Restrained storm lighting & Freeze Frame moonlight contour rim (Rule 8: edge-only rim highlight, NEVER alters character local colors!)

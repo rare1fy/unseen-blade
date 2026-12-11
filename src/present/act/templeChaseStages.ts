@@ -996,17 +996,17 @@ function buildCourtyardRockPillar(yTop: number, zCenter: number): THREE.Mesh {
     };
 
     // +Y top (rain-slicked upward surface catches cool sky)
-    writeFace([ax, by, bz], [bx, by, bz], [bx, by, az], [ax, by, az], 0, 1, 0, cTop, 1.06);
-    // -Y bottom (deep wet shadow)
-    writeFace([ax, ay, az], [bx, ay, az], [bx, ay, bz], [ax, ay, bz], 0, -1, 0, cBot, 0.58);
+    writeFace([ax, by, bz], [bx, by, bz], [bx, by, az], [ax, by, az], 0, 1, 0, cTop, 1.12);
+    // -Y bottom (receptive to warm fire uplight bouncing up from the burning temple below!)
+    writeFace([ax, ay, az], [bx, ay, az], [bx, ay, bz], [ax, ay, bz], 0, -1, 0, cBot, 0.86);
     // +Z south
-    writeFace([ax, ay, bz], [bx, ay, bz], [bx, by, bz], [ax, by, bz], 0, 0, 1, cSide, 1.00);
+    writeFace([ax, ay, bz], [bx, ay, bz], [bx, by, bz], [ax, by, bz], 0, 0, 1, cSide, 1.04);
     // -Z north
-    writeFace([bx, ay, az], [ax, ay, az], [ax, by, az], [bx, by, az], 0, 0, -1, cSide, 0.80);
+    writeFace([bx, ay, az], [ax, ay, az], [ax, by, az], [bx, by, az], 0, 0, -1, cSide, 0.86);
     // +X east
-    writeFace([bx, ay, bz], [bx, ay, az], [bx, by, az], [bx, by, bz], 1, 0, 0, cSide, 0.86);
+    writeFace([bx, ay, bz], [bx, ay, az], [bx, by, az], [bx, by, bz], 1, 0, 0, cSide, 0.94);
     // -X west
-    writeFace([ax, ay, az], [ax, ay, bz], [ax, by, bz], [ax, by, az], -1, 0, 0, cSide, 0.94);
+    writeFace([ax, ay, az], [ax, ay, bz], [ax, by, bz], [ax, by, az], -1, 0, 0, cSide, 1.02);
   };
 
   /** Add a thin opaque rain-wet cool highlight bevel along the upper arris of protruding rock ledges (zero translucent planes!). */
@@ -1122,14 +1122,14 @@ function buildCourtyardRockPillar(yTop: number, zCenter: number): THREE.Mesh {
 
   // ── 1) 第一层：撕裂方砖层下的参差夯土层 (yTop - 2.35 .. yTop - 0.65) ──
   // 紧贴顶面方砖下缘，湿褐黄夯土块高低参差撕裂露出（颜色略提温以和下方冷青灰岩层形成鲜明分层！）
-  const rammedEarthPal = [0x765a3f, 0x674e36, 0x826548, 0x5c4530];
+  const rammedEarthPal = [0x8a6949, 0x76593d, 0x967452, 0x674e36];
   layPerimeterBlocks(yTop - 2.35, yTop - 0.62, hw * 0.985, hd * 0.975, rammedEarthPal, {
     minW: 1.4, maxW: 2.9, jutMin: -0.15, jutMax: 0.65, gap: 0.14, wet: 0.12, edgeLip: false, yJitter: 0.42, thickDepth: 1.9,
   });
 
   // ── 2) 第二层：错缝垒砌的汉代地基条石层 (yTop - 4.75 .. yTop - 2.20，两皮错缝石块) ──
   // 粗琢灰褐地基条石，块体较规整扁长，和上方参差夯土、下方深青灰湿岩层形成明确三段过渡
-  const foundationStonePal = [0x6d6961, 0x5e5b55, 0x7a756c, 0x53514d];
+  const foundationStonePal = [0x827c72, 0x6f6a62, 0x928b7f, 0x625e57];
   layPerimeterBlocks(yTop - 3.45, yTop - 2.20, hw * 1.00, hd * 0.99, foundationStonePal, {
     minW: 1.8, maxW: 3.5, jutMin: 0.10, jutMax: 0.62, gap: 0.12, wet: 0.24, edgeLip: true, yJitter: 0.14, thickDepth: 2.1,
   });
@@ -1151,21 +1151,21 @@ function buildCourtyardRockPillar(yTop: number, zCenter: number): THREE.Mesh {
     wet: number;
     courses: number;
   }> = [
-    // 岩层 1：深灰岩层，中等石块略收进
-    { yt:  -4.75, yb:  -9.2, wf: 0.93, df: 0.92, minW: 2.0, maxW: 3.7, jutMin: 0.05, jutMax: 0.90, pal: [0x464f59, 0x3b434d, 0x505a65, 0x333b44], wet: 0.36, courses: 2 },
-    // 岩层 2：青灰巨岩挑檐层，宽厚大块明显探出
-    { yt:  -9.2, yb: -15.4, wf: 0.98, df: 0.97, minW: 2.8, maxW: 5.0, jutMin: 0.45, jutMax: 1.60, pal: [0x344352, 0x2c3946, 0x3f5061, 0x26323e], wet: 0.44, courses: 2 },
-    // 岩层 3：深炭灰收腰断层，块体偏小偏密、明显内收
-    { yt: -15.4, yb: -23.0, wf: 0.80, df: 0.80, minW: 1.8, maxW: 3.4, jutMin: -0.05, jutMax: 0.75, pal: [0x2a313a, 0x333b45, 0x232931, 0x3b4550], wet: 0.34, courses: 3 },
+    // 岩层 1：暖灰砂岩层，与上方条石及下方深青岩拉开色层，吃下方火光反照最明显
+    { yt:  -4.75, yb:  -9.2, wf: 0.93, df: 0.92, minW: 2.0, maxW: 3.7, jutMin: 0.08, jutMax: 0.95, pal: [0x606870, 0x505861, 0x70777e, 0x454e57], wet: 0.36, courses: 2 },
+    // 岩层 2：青灰巨岩挑檐层，宽厚大块明显探出（底部吃火光、顶棱吃冷天光）
+    { yt:  -9.2, yb: -15.4, wf: 0.98, df: 0.97, minW: 2.8, maxW: 5.0, jutMin: 0.50, jutMax: 1.65, pal: [0x4c5d6e, 0x3f4e5e, 0x5c6e80, 0x384655], wet: 0.44, courses: 2 },
+    // 岩层 3：深炭灰收腰断层，块体偏小偏密、明显内收形成强明暗对比
+    { yt: -15.4, yb: -23.0, wf: 0.79, df: 0.79, minW: 1.8, maxW: 3.4, jutMin: -0.05, jutMax: 0.75, pal: [0x3b444f, 0x47525f, 0x313943, 0x525e6c], wet: 0.34, courses: 3 },
     // 岩层 4：青灰厚块承托层，再次外凸撑开体量
-    { yt: -23.0, yb: -32.4, wf: 0.88, df: 0.86, minW: 3.0, maxW: 5.5, jutMin: 0.35, jutMax: 1.50, pal: [0x384655, 0x2e3b48, 0x435465, 0x283440], wet: 0.40, courses: 2 },
+    { yt: -23.0, yb: -32.4, wf: 0.89, df: 0.87, minW: 3.0, maxW: 5.5, jutMin: 0.40, jutMax: 1.55, pal: [0x506173, 0x425161, 0x607387, 0x394756], wet: 0.40, courses: 2 },
     // 岩层 5：深灰板岩层
-    { yt: -32.4, yb: -44.5, wf: 0.79, df: 0.78, minW: 2.3, maxW: 4.3, jutMin: 0.10, jutMax: 1.00, pal: [0x2c343e, 0x353f4b, 0x252c35, 0x3d4856], wet: 0.32, courses: 3 },
+    { yt: -32.4, yb: -44.5, wf: 0.78, df: 0.77, minW: 2.3, maxW: 4.3, jutMin: 0.10, jutMax: 1.05, pal: [0x3d4754, 0x495564, 0x333c47, 0x546273], wet: 0.32, courses: 3 },
     // 岩层 6：深青灰岩基大块
-    { yt: -44.5, yb: -62.5, wf: 0.85, df: 0.84, minW: 3.3, maxW: 6.0, jutMin: 0.25, jutMax: 1.35, pal: [0x303d4b, 0x27323e, 0x3a4959], wet: 0.30, courses: 3 },
+    { yt: -44.5, yb: -62.5, wf: 0.86, df: 0.85, minW: 3.3, maxW: 6.0, jutMin: 0.30, jutMax: 1.40, pal: [0x445364, 0x384655, 0x516276], wet: 0.30, courses: 3 },
     // 岩层 7：深地底岩柱根部（扎入云海/地底）
-    { yt: -62.5, yb: -86.5, wf: 0.88, df: 0.86, minW: 3.8, maxW: 6.6, jutMin: 0.20, jutMax: 1.15, pal: [0x26303b, 0x2e3946, 0x202832], wet: 0.24, courses: 3 },
-    { yt: -86.5, yb: -112., wf: 0.92, df: 0.90, minW: 4.2, maxW: 7.2, jutMin: 0.20, jutMax: 1.05, pal: [0x212933, 0x293340], wet: 0.20, courses: 2 },
+    { yt: -62.5, yb: -86.5, wf: 0.89, df: 0.87, minW: 3.8, maxW: 6.6, jutMin: 0.22, jutMax: 1.20, pal: [0x364352, 0x425162, 0x2e3946], wet: 0.24, courses: 3 },
+    { yt: -86.5, yb: -112., wf: 0.92, df: 0.90, minW: 4.2, maxW: 7.2, jutMin: 0.20, jutMax: 1.05, pal: [0x2e3946, 0x384655], wet: 0.20, courses: 2 },
   ];
 
   for (const st of rockStrata) {
@@ -1372,7 +1372,11 @@ function buildZone4ClifftopAltar(): THREE.Group {
     // 顶面残断方砖/条石与一点雨湿冷光顶面
     B(cx - hx + 1, yTopCell - 5, cz - hz, cx + hx - 1, yTopCell - 5, cz + hz, wetRockRimL);
     if (hTop >= 1) {
-      B(cx - Math.max(2, hx - 2), yTopCell, cz - Math.max(2, hz - 2), cx + Math.max(2, hx - 2), yTopCell + hTop, cz + Math.max(2, hz - 2), hTop >= 3 ? ashlarL : wetRockRimM);
+      // 28l: 顶面做成错落断砖与条石层次，避免大片平灰方块抢占第④段前景
+      B(cx - Math.max(2, hx - 2), yTopCell, cz - Math.max(2, hz - 2), cx + Math.max(2, hx - 2), yTopCell + Math.min(2, hTop), cz + Math.max(2, hz - 2), ashlarL);
+      if (hTop >= 3) {
+        B(cx - Math.max(1, hx - 4), yTopCell + 2, cz - Math.max(1, hz - 3), cx + Math.max(1, hx - 5), yTopCell + hTop, cz + Math.max(1, hz - 4), edgeSlab);
+      }
     }
   };
   addFracturedEdge(-9.6, -11.2, 2.2, 1.4, 0.42, 22);
@@ -1380,14 +1384,14 @@ function buildZone4ClifftopAltar(): THREE.Group {
   addFracturedEdge( 0.8, -14.0, 2.4, 1.2, 0.35, 22);
   addFracturedEdge( 5.8, -13.4, 1.8, 1.1, 0.28, 20);
   addFracturedEdge( 9.8, -11.0, 2.2, 1.4, 0.42, 22);
-  addFracturedEdge(-13.2, -5.0, 1.2, 2.1, 0.48, 22);
-  addFracturedEdge(-13.0,  0.4, 1.1, 1.8, 0.32, 20);
-  addFracturedEdge(-11.0,  4.6, 1.6, 1.3, 0.42, 20);
-  addFracturedEdge( 13.2, -4.6, 1.2, 2.2, 0.46, 22);
-  addFracturedEdge( 13.0,  0.6, 1.1, 1.8, 0.32, 20);
-  addFracturedEdge( 11.0,  4.6, 1.6, 1.3, 0.42, 20);
-  addFracturedEdge( -6.2,  5.0, 1.7, 1.1, 0.28, 18);
-  addFracturedEdge(  6.2,  5.0, 1.7, 1.1, 0.28, 18);
+  addFracturedEdge(-13.0, -5.0, 1.0, 1.9, 0.34, 22);
+  addFracturedEdge(-12.7,  0.4, 0.9, 1.5, 0.22, 20);
+  addFracturedEdge(-10.8,  4.4, 1.05, 0.85, 0.20, 18);
+  addFracturedEdge( 13.0, -4.6, 1.0, 1.9, 0.34, 22);
+  addFracturedEdge( 12.7,  0.6, 0.9, 1.5, 0.22, 20);
+  addFracturedEdge( 10.8,  4.4, 1.05, 0.85, 0.20, 18);
+  addFracturedEdge( -6.2,  4.6, 1.15, 0.78, 0.16, 16);
+  addFracturedEdge(  6.2,  4.6, 1.15, 0.78, 0.16, 16);
 
   const g = finishStageVox(w, 1.25, false);
   // 3) 整根粗岩柱直接焊在庭院石台下方，随石台一起升起、立于云海之上、再沿原路沉回地裂！
