@@ -5,7 +5,10 @@ import { FINE_WHITE } from '../src/present/act/heroineFine';
 import { Solids } from '../src/present/act/solids';
 import '../src/present/act/foes/ly_models';
 import '../src/present/act/foes/ly_poses';
+import '../src/present/act/foes/xp_models';
+import '../src/present/act/foes/xp_poses';
 import '../src/present/act/bossIntros/yanhuIntro';
+import '../src/present/act/bossIntros/fenghanIntro';
 import { BossIntroSystem } from '../src/present/act/bossIntroSystem';
 import type { EKind } from '../src/present/act/enemy';
 
@@ -109,6 +112,15 @@ describe('Task 4 #2-#9: Bespoke boss intros (in-scene Frame 0, zero sky-drop, ze
       roomId: 'mint',
       heroStart: [-1.0, 0, 2.5],
       heroTooCloseStart: [-1.0, 0, -7.8],
+    });
+  });
+
+  it('#3 Feng Han (xp_boss / baimen): suspended on iron chain over water + bound Du Wu -> slides -> toe-taps floating timber -> soundless landing', () => {
+    verifyBossIntroChoreo({
+      bossKind: 'xp_boss',
+      roomId: 'baimen',
+      heroStart: [0.0, 0, 3.0],
+      heroTooCloseStart: [-1.6, 0, -7.2],
     });
   });
 });
