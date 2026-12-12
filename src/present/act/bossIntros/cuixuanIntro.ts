@@ -135,10 +135,10 @@ function poseCuiSeated(
   a.body.rotation.set(0, 0, 0);
   const br = Math.sin(t * 1.7) * 0.012;
   // 汉魏端正跪坐（腰背挺直沉稳，重心落于织锦坐垫上，绝不歪斜）
-  mov(b.hips, 0, -0.44 + br, 0);
+  mov(b.hips, 0, -.44, 0);
   rot(b.legL, -1.42, 0.14, 0.06); rot(b.shinL, 2.25); rot(b.footL, 0.45);
   rot(b.legR, -1.42, -0.14, -0.06); rot(b.shinR, 2.25); rot(b.footR, 0.45);
-  rot(b.spine, 0.04, 0, 0);
+  rot(b.spine, .04 + br, 0, 0);
   rot(b.chest, 0.02, 0, 0);
   // 左手始终从容垂按膝畔
   rot(b.armL, -0.22, 0.18, 0.14);
@@ -147,7 +147,7 @@ function poseCuiSeated(
   if (mode === 'pour') {
     const pourK = u < 0.22 ? smooth(u / 0.22) : u < 0.78 ? 1.0 : 1 - smooth((u - 0.78) / 0.22);
     rot(b.spine, 0.17 * pourK, -0.06 * pourK, 0);
-    rot(b.head, 0.14 * pourK + 0.04, -0.06 * pourK, 0); // 低眉凝视茶汤注杯，全然不抬头看客
+    rot(b.head, .04 + .14 * pourK, -.14 * pourK + .07 * smooth((u - .69) / .25), 0); // 低眉凝视茶汤注杯，全然不抬头看客
     rot(b.armR, lerp(-0.32, -0.92, pourK), lerp(-0.18, -0.22, pourK), lerp(-0.12, -0.28, pourK));
     rot(b.foreR, lerp(-0.62, -0.42, pourK), 0, 0);
   } else if (mode === 'idle') {
@@ -176,8 +176,10 @@ function poseCuiRiseSmooth(a: BattleActor, u: number) {
   resetPose(b);
   a.body.rotation.set(0, 0, 0);
   const k = smooth(clamp(u, 0, 1));
-  mov(b.hips, 0, lerp(-0.44, 0.0, k), 0);
-  rot(b.spine, lerp(0.14, 0.02, k), 0, 0);
+  // Press forward over the first foot before uncoiling the hips.
+  const push = Math.sin(Math.PI * k);
+  mov(b.hips, .04 * push, lerp(-.44, -.018, k), .062 * push);
+  rot(b.spine, lerp(.09, .02, k) + .14 * push, -.06 * push, 0);
   rot(b.chest, lerp(0.06, 0.0, k), 0, 0);
   rot(b.head, lerp(0.10, -0.02, k), 0, 0);
   rot(b.legL, lerp(-1.42, -0.06, k), lerp(0.14, 0.04, k), 0.04);
@@ -191,6 +193,7 @@ function poseCuiRiseSmooth(a: BattleActor, u: number) {
   rot(b.foreL, lerp(-0.62, -0.35, k), 0, 0);
   rot(b.armR, lerp(-0.36, 0.18, k), -0.16, -0.14);
   rot(b.foreR, lerp(-0.56, -0.42, k), 0, 0);
+  plantStance(a, .03, .04, smooth((k - .34) / .66));
 }
 
 function poseCuiCalmStep(a: BattleActor, walkPhase: number, walkWeight: number, drawU: number) {
@@ -199,11 +202,11 @@ function poseCuiCalmStep(a: BattleActor, walkPhase: number, walkWeight: number, 
   a.body.rotation.set(0, 0, 0);
   const w = clamp(walkWeight, 0, 1);
   const s = Math.sin(walkPhase) * w;
-  mov(b.hips, 0, Math.abs(Math.cos(walkPhase)) * 0.025 * w, 0);
+  mov(b.hips, .032 * s, -.018 - Math.abs(s) * .037, 0);
   rot(b.spine, 0.02, -s * 0.06, 0);
   rot(b.head, -0.02, 0, 0);
-  rot(b.legL, s * 0.42); rot(b.shinL, Math.max(0, -s) * 0.48);
-  rot(b.legR, -s * 0.42); rot(b.shinR, Math.max(0, s) * 0.48);
+  rot(b.legL, s * .42 - .09 * w); rot(b.shinL, Math.max(0, -Math.cos(walkPhase)) * .57 * w);
+  rot(b.legR, -s * .42 - .09 * w); rot(b.shinR, Math.max(0, Math.cos(walkPhase)) * .57 * w);
   // 站定后右手缓缓按上剑柄拔刀，左手负于腰侧
   const d = smooth(clamp(drawU, 0, 1));
   rot(b.armL, 0.18 - s * 0.20, 0.16, 0.16);
@@ -247,23 +250,24 @@ class CuiXuanBossIntro implements BossIntroChoreo {
     const cupRest = V3(tx - 0.09, tableTopY, tz - 0.23);
 
     if (mode === 'pour') {
-      const k = u < 0.22 ? smooth(u / 0.22) : u < 0.78 ? 1.0 : 1 - smooth((u - 0.78) / 0.22);
+      const k = smooth((u - .085) / .14) * smooth((.915 - u) / .14);
       this.stage.teapot.position.set(
-        lerp(potRest.x, cupRest.x - 0.16, k),
+        lerp(potRest.x, cupRest.x - .204, k),
         lerp(potRest.y, tableTopY + 0.28, k),
         lerp(potRest.z, cupRest.z, k),
       );
       this.stage.teapot.rotation.set(0, 0, -0.58 * k);
       this.stage.cuiCup.position.copy(cupRest);
       this.stage.cuiCup.rotation.set(0, 0, 0);
-      const pouring = u >= 0.24 && u <= 0.76;
+      const stream = smooth((u - .225) / .052) * smooth((.775 - u) / .052);
+      const pouring = stream > 0;
       this.stage.teaStream.visible = pouring;
       if (pouring) {
         const lip = this.stage.teapot.localToWorld(V3(.216, .09, .018));
         this.stage.group.worldToLocal(lip);
         const height = Math.max(.001, lip.y - (tableTopY + .116));
         this.stage.teaStream.position.set(lip.x, lip.y - height / 2, lip.z);
-        this.stage.teaStream.scale.y = height / .24;
+        this.stage.teaStream.scale.set(stream, height / .24, stream);
       }
       const grip = this.stage.teapot.localToWorld(V3(-0.19, 0.12, -0.06));
       const actor = this.ctx?.bossActor ?? this.watcher;
@@ -281,7 +285,7 @@ class CuiXuanBossIntro implements BossIntroChoreo {
         : bossPos.clone().add(V3(0, 1.08, .30));
       cup.position.copy(cupRest).lerp(mouth, k);
       cup.position.y += .07 * Math.sin(k * Math.PI);
-      cup.rotation.set(-.55 * smooth((k - .72) / .28), 0, 0);
+      cup.rotation.set(-.40 * smooth((k - .76) / .24), 0, 0);
       if (actor) reachForProp(actor, 'R', cup.localToWorld(V3(-.12, .045, -.045)), smooth((sip ? u : 1 - u) / .18));
     } else {
       this.stage.teaStream.visible = false;
@@ -476,7 +480,7 @@ class CuiXuanBossIntro implements BossIntroChoreo {
       phase = 'rise';
       const u = clamp((t - tSetEnd) / Math.max(0.05, tRiseEnd - tSetEnd), 0, 1);
       bp.set(CUIXUAN_SEAT_POS[0], 0, CUIXUAN_SEAT_POS[2]);
-      ba.yaw = approachAngle(ba.yaw, 0.35, dt * 2.5);
+      ba.yaw = approachAngle(ba.yaw, .64 * smooth((u - .34) / .66), dt * 2.5);
       ba.home.copy(bp);
       ba.off.set(0, 0, 0);
       ba.update(dt);
@@ -523,7 +527,7 @@ class CuiXuanBossIntro implements BossIntroChoreo {
       ba.off.set(0, 0, 0);
       ba.update(dt);
       this.setWeaponsVisible(ba, true);
-      poseCuiCalmStep(ba, ease * Math.PI * 2.8, stepU < 0.92 ? 1.0 : (1 - stepU) / 0.08, (u - 0.42) / 0.45);
+      poseCuiCalmStep(ba, ease * Math.PI * 4, smooth(stepU / .2) * smooth((1-stepU) / .18), (u - .42) / .45);
       ba.root.position.copy(bp);
       ba.root.rotation.y = ba.yaw;
       this.placeTeaWare('rest', 0, bp);

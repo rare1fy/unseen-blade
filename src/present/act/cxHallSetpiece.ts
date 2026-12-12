@@ -2259,10 +2259,14 @@ export class CxHallSetpiece {
     if (this.shiftActive) {
       const t = this.p2CamFreezeT ?? this.shiftT;
       // Low wide dramatic framing: sees Liu Bai in foreground + all 3 blade walls dropping into the hall floor + Cui Xuan + north breach opening to snowy Xudu (ZERO hand/hilt closeups!)
-      const lowStartBase = V3(L.cx + 1.4, 1.85, L.southZ + 0.6);
-      const lowStartLook = V3(L.cx, 2.20, L.northWallZ + 5.4);
-      const lowEndBase = V3(L.cx + 0.8, 2.02, L.southZ - 0.8);
-      const lowEndLook = V3(L.cx, 2.68, L.northWallZ + 2.0);
+      // The moon rises on the right. Hold her silhouette on the left as the
+      // roof peels away. Even at the south rail the dolly cannot cross her.
+      const hp = this.host.heroPos();
+      const shoulder = Math.max(-1.55, Math.min(1.55, hp.x - L.cx));
+      const lowStartBase = V3(L.cx + 1.08 + shoulder, 1.68, Math.max(hp.z + 3.15, L.southZ + .74));
+      const lowStartLook = V3(L.cx, 2.02, L.northWallZ + 5.4);
+      const lowEndBase = V3(L.cx + .82 + shoulder, 1.82, Math.max(hp.z + 2.65, L.southZ - .14));
+      const lowEndLook = V3(L.cx, 2.42, L.northWallZ + 2.0);
       const driftU = smooth((t - 0.42) / (P2_CAM_RETURN_T - 0.42));
       const lowBase = lowStartBase.clone().lerp(lowEndBase, driftU);
       const lowLook = lowStartLook.clone().lerp(lowEndLook, driftU);

@@ -124,6 +124,7 @@ declare module 'pxui/core/pxui.js' {
 
 // The decoder bundled with three.js r162.
 declare module 'three/examples/jsm/libs/fflate.module.js' {
+  export function deflateSync(data: Uint8Array): Uint8Array;
   export function inflateSync(data: Uint8Array): Uint8Array;
   export function strFromU8(data: Uint8Array): string;
 }

@@ -11,6 +11,7 @@
 // come on one after another, the moon and its shadows arrive — and the whole village stands there. Then they come over.
 // show.ts owns the flow (startPrologue); this file is the walk's own state.
 import * as THREE from 'three';
+import type { CamKey } from './timeline';
 import { HEARD, HEARDU, HEARD_BEAT, heardBegin, heardPing, heardUpdate, heardAll, heardAt, heardEnd } from '../look/heardWorld';
 import { LOOK_TUNER } from '../look/styleRig';
 import { onUpdate } from '../engine/world';
@@ -59,27 +60,63 @@ export interface HeardOpts {
   lures: Lure[];
 }
 
+// At first the empty space is above her, an echo of the last frame of the forge.
+// As her steps lengthen, let the two sides of the lane enter at the edges.
+// The camera follows distance, never the ripples themselves.
+export function heardWalkCamera(ho: Pick<HeardOpening, 'follow' | 'wide'>) {
+  const { follow: p, wide } = ho, k = wide * wide * (3 - 2 * wide);
+  return {
+    base: new THREE.Vector3(p.x + 0.48 * (1 - k), 2.65 + 2.95 * k, p.z + 5.85 + 4.55 * k),
+    look: new THREE.Vector3(p.x, 1.08 + 0.52 * k, p.z - 1.8 - 4.2 * k),
+    fov: 39 + 15 * k,
+  };
+}
+
+// The gate is the vanishing point during the lift. By the time the sentries
+// land, drop just enough to put them on the skyline without losing the floor.
+export function heardRevealCamera(cx: number, cz: number, z1: number, k: number): CamKey {
+  return {
+    pos: [cx, 7.35 - 1.65 * k, z1 + 11.6 - 4.35 * k],
+    look: [cx, 1.65 - 0.24 * k, cz - 7.8 + 1.05 * k],
+    fov: 47 - 1.5 * k,
+  };
+}
+
 // ---------------------------------------------------------------- a man as she hears him
 type Box = [number, number, number, number, number, number, number];   // x0 y0 z0 x1 y1 z1, tone
-/** legs, trunk, arms, a blade held out, a wrapped head (faces +z), bottom to top — each box drawn after its own dark, slightly
- *  larger shell (a hard outline: the mesh is drawn over everything, in index order). Pure red, two tones: the final pass knows
- *  the colour and lets it through the dark (HEARDU.uHeardFig) */
-const FIGURE: Box[] = [
-  [-0.21, 0, -0.105, -0.035, 0.7, 0.105, 0.86], [0.035, 0, -0.105, 0.21, 0.7, 0.105, 0.86],
-  [-0.28, 0.7, -0.14, 0.28, 1.26, 0.14, 1], [-0.455, 0.63, -0.105, -0.28, 1.26, 0.105, 0.86], [0.28, 0.63, -0.105, 0.455, 1.26, 0.105, 0.86],
-  [0.315, 0.84, 0.105, 0.385, 0.91, 0.98, 1],
-  [-0.175, 1.295, -0.175, 0.175, 1.61, 0.175, 1], [-0.21, 1.505, -0.21, 0.21, 1.645, 0.21, 0.86],
-];
-/** where the draw starts once the rising wall has covered him to the knees / the chest / the head (boxes from the bottom) */
-const COVER = [0, 2, 6, 8];
-function figureMesh() {
+// Single mesh per man. First the boots and bent knees, then tunic and
+// crooked arms, finally the heads peering over the wall. Each course covers
+// the corresponding band, without scaling the whole body to a heartbeat.
+function figureMesh(index: number) {
+  const lead = index % 2 === 0 ? 1 : -1, crouch = index === 1 ? .17 : index === 0 ? .08 : 0;
+  const hip = .74 - crouch, chest = hip + .49, head = chest + .31;
+  const boxes: Box[] = [];
+  for (const side of [-1, 1]) {
+    const forward = side === lead, stride = forward ? .18 : -.18;
+    const x = side * (forward ? .2 : .23);
+    boxes.push([x - .105, 0, stride - .12, x + .105, .14, stride + .21, .87],
+      [x - .09, .12, stride - .095, x + .09, .4, stride + .1, .9],
+      [x - .108, .31, stride * .47 - .115, x + .108, hip + .01, stride * .47 + .17, .95]);
+  }
+  boxes.push([-.29, hip - .15, -.16, .29, hip + .09, .19, .88],
+    [-.24, hip + .08, -.13, .24, chest, .23, 1],
+    [-.31, chest - .12, -.1, .31, chest + .07, .24, .92]);
+  for (const side of [-1, 1]) {
+    const x = side * .34, raised = side === lead;
+    const y = hip + (raised ? .25 : .06);
+    boxes.push([x - .09, y, -.045, x + .09, chest, .16, .87],
+      [x - .09, y - .04, .1, x + .09, y + .14, raised ? .53 : .33, 1]);
+  }
+  boxes.push([-.17, chest + .055, -.044, .17, head + .09, .32, 1],
+    [-.21, head - .02, -.08, .21, head + .13, .34, .88],
+    [-.083, head + .13, -.045, .083, head + .22, .11, .95]);
   const pos: number[] = [], col: number[] = [], idx: number[] = [], E = 0.045;
   const put = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, c: number[]) => {
     const b = pos.length / 3;
     for (let i = 0; i < 8; i++) { pos.push(i & 1 ? x1 : x0, i & 2 ? y1 : y0, i & 4 ? z1 : z0); col.push(c[0], c[1], c[2]); }
     for (const q of [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]]) idx.push(b + q[0], b + q[1], b + q[2], b + q[0], b + q[2], b + q[3]);
   };
-  for (const [x0, y0, z0, x1, y1, z1, t] of FIGURE) {
+  for (const [x0, y0, z0, x1, y1, z1, t] of boxes) {
     put(x0 - E, Math.max(0, y0 - E), z0 - E, x1 + E, y1 + E, z1 + E, [0.014, 0.008, 0.012]);
     put(x0, y0, z0, x1, y1, z1, [t, 0.062 * t, 0.045 * t]);
   }
@@ -159,7 +196,7 @@ export class HeardOpening {
     const back = this.after < 0 ? 0 : Math.min(1, this.after / 3.5);
     for (const k of this.lamps) {
       if (k.lit < 0) continue;
-      k.lit += dt; const s = Math.floor(Math.min(1, k.lit / 0.42) * 3) / 3;
+      k.lit += dt; const s = THREE.MathUtils.smoothstep(k.lit, 0, .42);
       k.l.distance = k.d * (1 + (FLARE - 1 + (WIDE - FLARE) * s) * (1 - back));
       if (back >= 1) k.lit = -1;
     }
@@ -179,7 +216,8 @@ export class HeardOpening {
     this.glow(dt);
     if (!HEARD.on) return;
     const p = this.o.pos(); this.t += dt;
-    this.follow.lerp(p, Math.min(1, dt * 5)); this.wide += (Math.min(1, this.walked / 6.5) - this.wide) * Math.min(1, dt * 1.6);
+    this.follow.lerp(p, 1 - Math.exp(-dt * 5));
+    this.wide += (Math.min(1, this.walked / 6.5) - this.wide) * (1 - Math.exp(-dt * 1.6));
     HEARDU.uHeardHero.value.set(p.x, p.z, 1.0);
     if (this.walking) this.walk(dt, p);
     if (this.figT >= 0) this.beat(dt);
@@ -230,7 +268,7 @@ export class HeardOpening {
   listen(at: Array<{ x: number; z: number; yaw: number }>, delay = 0.7) {
     this.walking = false; this.figT = 0; this.beatN = -1;
     for (const [i, a] of at.entries()) {
-      const m = figureMesh(); m.position.set(a.x, 0, a.z); m.rotation.y = a.yaw; m.scale.setScalar(FIG_SCALE); this.o.root.add(m);
+      const m = figureMesh(i); m.position.set(a.x, 0, a.z); m.rotation.y = a.yaw; m.scale.setScalar(FIG_SCALE); this.o.root.add(m);
       this.figs.push({ m, at: delay + i * PULSE, x: a.x, z: a.z, shown: false, gone: false, wallAt: 1e9 });
     }
   }
@@ -255,7 +293,7 @@ export class HeardOpening {
       }
     }
     HEARDU.uHeardFig.value = live ? 0.78 + 0.6 * e : 0;
-    for (const f of this.figs) if (f.shown && !f.gone) f.m.scale.setScalar(FIG_SCALE * (1 + 0.08 * e));
+    for (const f of this.figs) if (f.shown && !f.gone) f.m.scale.y = FIG_SCALE * (1 + .014 * e);
   }
   /** this one has come over the wall for real (or the scene was cut short): his figure goes */
   dropFigure(i: number) { const f = this.figs[i]; if (f && !f.gone) { f.gone = true; f.shown = true; f.m.visible = false; } }
@@ -294,20 +332,20 @@ export class HeardOpening {
   private closing(dt: number) {
     const t = this.closeT += dt;
     if (t > 1.75) HEARD.rise = 28;
-    // past the texture: the far houses and the hills go up a course at a time from 1.6 s, then the sky in four steps
+    // past the texture: the far houses and the hills go up a course at a time from 1.6 s, then the sky
     HEARDU.uHeardFar.value = t < 1.6 ? -1 : t > 2.4 ? 1e4 : Math.floor((t - 1.6) / HEARD_BEAT) * 0.84;
-    HEARDU.uHeardSky.value = Math.floor(Math.max(0, Math.min(1, (t - 2.15) / 0.48)) * 4) / 4;
+    HEARDU.uHeardSky.value = THREE.MathUtils.smoothstep(t, 2.09, 2.63);
     // the wall in front of each figure rises and covers him: knees, chest, head
     for (const f of this.figs) {
       if (f.gone || !f.shown) continue;
       const s = Math.floor((t - f.wallAt) / 0.15);
-      if (s >= 3) { f.gone = true; f.m.visible = false; } else if (s >= 0) f.m.geometry.setDrawRange(COVER[s + 1] * 72, Infinity);
+      if (s >= 3) { f.gone = true; f.m.visible = false; } else if (s >= 0) f.m.geometry.setDrawRange([6, 13, 16][s] * 72, Infinity);
     }
     for (const k of this.lamps) if (!k.on && k.due >= 0 && t >= k.due) { this.light(k, true); audio.any('ub_fire_', { gain: 0.2, jitter: 0.08 }); }
     for (const e of this.extras) if (!e.on && e.due >= 0 && t >= e.due) { this.lightExtra(e); audio.any('ub_fire_', { gain: 0.14, jitter: 0.08 }); }
     if (t > LAMPS_AT) HEARD.bloom = true;
-    // the moon (and its cold roof rim) comes up in four steps while the lamps light; fog clears so outer roofs stay crisp
-    const mk = Math.floor(Math.max(0, Math.min(1, (t - 1.65) / 0.88)) * 4) / 4;
+    // the moon (and its cold roof rim) comes up as the lamps light; fog clears so outer roofs stay crisp
+    const mk = THREE.MathUtils.smoothstep(t, 1.65, 2.53);
     this.moon(mk);
     this.clarity(mk);
     if (t > 2.25) heardAll(2);

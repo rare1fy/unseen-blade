@@ -780,33 +780,36 @@ export class HeardBlocks {
       }
     };
 
-    // (a) Thick rising ground blocks (3 punchy beats: emerge -> fast rise + overshoot apex -> drop -> lock flush)
+    // Keep the reveal on its three beats. Between beats a block moves
+    // continuously, with a lower crest beside the walker so her feet stay visible.
     for (let i = this.rises.length - 1; i >= 0; i--) {
       const b = this.rises[i];
-      if (b.delay > 0) { b.delay -= dt; continue; }
-      b.age += dt;
+      const held = Math.min(dt, b.delay);
+      b.delay -= held;
+      if (b.delay > 0) continue;
+      b.age += dt - held;
       const step = Math.floor(b.age / B);
       if (step >= GROUND_RISE_BEATS) { this.rises.splice(i, 1); continue; }
       if (n >= limit) continue;
-      const fb = b.farBoost;
-      const topY = step === 0 ? (0.22 + fb * 0.42)
-        : step === 1 ? (0.52 + fb)
-        : (0.18 + fb * 0.26);
+      const crest = Math.sin(Math.PI * b.age / (GROUND_RISE_BEATS * B));
+      const topY = .015 + (.37 + 1.5 * b.farBoost + (b.isSweep ? .09 : 0)) * crest;
       const botY = -0.04;
       const hy = (topY - botY) * 0.5;
-      const flash = step === 1 ? 0.54 : step === 2 ? 0.24 : 0.12;
+      const flash = .1 + .44 * crest * crest;
       emitBox(P, N, C, n++, b.x, botY + hy, b.z, b.half, hy, b.half, b.r, b.g, b.b, flash, 0);
     }
 
-    // (b) 3D soundwave ground ripples (quantized beat lift on already-built floor tiles)
+    // (b) 3D soundwave ground ripples (one crest on the already-built floor tiles)
     for (let i = this.ripples.length - 1; i >= 0; i--) {
       const b = this.ripples[i];
-      if (b.delay > 0) { b.delay -= dt; continue; }
-      b.age += dt;
+      const held = Math.min(dt, b.delay);
+      b.delay -= held;
+      if (b.delay > 0) continue;
+      b.age += dt - held;
       const step = Math.floor(b.age / B);
       if (step >= 3) { this.ripples.splice(i, 1); continue; }
       if (n >= limit) continue;
-      const h = step === 0 ? b.peakH * 0.65 : step === 1 ? b.peakH : b.peakH * 0.38;
+      const h = b.peakH * Math.sin(Math.PI * b.age / (3 * B));
       const hy = (h + 0.03) * 0.5;
       const flash = b.tint === 'cold' ? (step === 1 ? 0.52 : 0.24) : 0;
       emitBox(P, N, C, n++, b.x, hy - 0.015, b.z, b.half, hy, b.half, b.r, b.g, b.b, flash, 0);
@@ -815,23 +818,24 @@ export class HeardBlocks {
     // (c) Flying assembly voxel cubes (arc from dark void / ground wave -> snap onto course w/ 1-beat cold flash)
     for (let i = this.flyers.length - 1; i >= 0; i--) {
       const b = this.flyers[i];
-      if (b.delay > 0) { b.delay -= dt; continue; }
-      b.age += dt;
+      const held = Math.min(dt, b.delay);
+      b.delay -= held;
+      if (b.delay > 0) continue;
+      b.age += dt - held;
       if (b.age >= b.dur + b.hold) { this.flyers.splice(i, 1); continue; }
       if (n >= limit) continue;
       if (b.age < b.dur) {
-        const rawU = b.age / b.dur;
-        const u = Math.min(1, Math.floor(rawU * 8) / 8 + (rawU - Math.floor(rawU * 8) / 8) * 0.45);
+        const u = b.age / b.dur;
         const ease = 1 - (1 - u) * (1 - u);
         const x = b.sx + (b.tx - b.sx) * ease;
         const z = b.sz + (b.tz - b.sz) * ease;
         const y = b.sy + (b.ty - b.sy) * ease + 4 * b.arcH * u * (1 - u);
-        const yaw = Math.round(((1 - ease) * b.spinY) / (Math.PI * 0.25)) * (Math.PI * 0.25);
+        const yaw = (1 - ease) * b.spinY * .52;
         emitBox(P, N, C, n++, x, y, z, b.hx, b.hy, b.hz, b.r, b.g, b.b, b.farRim, yaw);
       } else {
         if (!b.landed) { b.landed = true; this.playLandTap(b.tx, b.ty, b.tz); }
         const holdU = (b.age - b.dur) / Math.max(0.01, b.hold);
-        const flash = holdU < 0.65 ? 0.72 : 0.28;
+        const flash = .72 * (1 - holdU * holdU);
         emitBox(P, N, C, n++, b.tx, b.ty, b.tz, b.hx, b.hy, b.hz, b.r, b.g, b.b, flash, 0);
       }
     }

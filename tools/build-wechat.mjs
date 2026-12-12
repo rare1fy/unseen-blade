@@ -34,6 +34,7 @@ const kb = n => (n / 1024 / 1024).toFixed(2) + ' MB';
 const size = d => { let n = 0; for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); n += e.isDirectory() ? size(p) : fs.statSync(p).size; } return n; };
 
 // 1. the bundle
+process.env.UB_WX_PACK_EN = '1';
 await build({ root: ROOT, configFile: path.join(ROOT, 'vite.config.ts'), mode: 'wechat', logLevel: 'warn' });
 const DW = path.join(ROOT, 'dist-wx'), bundle = fs.readFileSync(path.join(DW, 'game.js'), 'utf8'), assets = JSON.parse(fs.readFileSync(path.join(DW, 'wx-assets.json'), 'utf8'));
 // --scenes-from reads a fresh, complete UB_STAGE_OUT directory without ever writing to it.
@@ -171,6 +172,12 @@ for (const [to, from] of Object.entries(assets)) {
     converted.set(to, packed);
     voiceCount++;
     voiceSaved += mp3.length - packed.length;
+  } else if (to === 'i18n/en.bin') {
+    const json = Buffer.from(JSON.stringify(JSON.parse(fs.readFileSync(from, 'utf8'))));
+    const packed = deflateRawSync(json, { level: 9 });
+    if (!json.equals(inflateSync(packed))) throw Error('English pack failed round-trip validation');
+    converted.set(to, packed);
+    console.log('  英文词表无损压缩节省 ' + kb(json.length - packed.length));
   } else if (/\.json$/i.test(to)) {
     converted.set(to, Buffer.from(JSON.stringify(JSON.parse(fs.readFileSync(from, 'utf8')))));
   }

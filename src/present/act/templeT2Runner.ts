@@ -1,4 +1,4 @@
-// 28i · 破庙 · 石雷 转阶段（9.0 秒一镜到底四段连续运镜，全自动只看，零硬切）：
+// 28i · 破庙 · 石雷 转阶段（9 秒分镜轨，按实时时钟剪辑，四段连续运镜，全自动只看，零硬切）：
 //   ① 雷劈殿 (0.0 – 2.2s)：不切，从战斗俯视镜头拉高拉远至斜俯大全景；三道雷劈大殿屋脊，雷闪照亮整座庙，大殿正中裂开两半先慢后快往外倒、瓦梁滑落扬尘；
 //   ② 地裂   (2.2 – 4.2s)：大全景缓推；裂缝沿院子/岩柱边界跑一圈、变宽发黑往上喷土，接缝方砖翻落裂缝，东西回廊歪倒塌落，刘白与石雷晃动踉跄；
 //   ③ 顶起   (4.2 – 6.6s)：院子自 3.75s 已破土拔升，镜头顺势压低至院外仰拍；分层岩柱拱出、泥土与地基石顺柱身坠落；刘白脚下边缘断开，踩两块下落碎石连跳回院，石雷立于院中举戟召雷；
@@ -138,6 +138,16 @@ export interface TempleRiseSyncState {
 export const T2_SHIFT_DUR = 9.0;
 /** 28i: 转阶段硬保底时长（从 4.5s 上调至 10.5s，超过则强制收尾并告警，绝不卡死）。 */
 export const T2_SHIFT_WATCHDOG_SEC = 10.5;
+// Preserve the authored contact frames. Tighten the two establishing moves
+// and the empty sky, but give the feet time to plant before the second jump.
+// Speed eases to 1 around takeoff rather than accelerating the whole skeleton.
+export function templePlaybackRate(t: number) {
+  const ramp = (a: number, b: number) => {
+    const u = Math.max(0, Math.min(1, (t-a)/(b-a))); return u*u*(3-2*u);
+  };
+  return 1 + .66 * ramp(.38, 1.25) * (1-ramp(3.34,4.32))
+    + .54 * ramp(6.58,7.1) * (1-ramp(8.02,8.74));
+}
 const T_BEAT1_END = 2.2;
 const T_BEAT2_END = 4.2;
 const T_BEAT3_END = 6.6;
@@ -815,6 +825,7 @@ export class TempleT2Runner {
   private shiftWallElapsedSec = 0;
   private watchdogTriggered = false;
   private canUserSkip = false;
+  private skipHold = 0;
   private lastShotId = -1;
   private shiftSide: -1 | 1 = -1;
   private shiftCutTimes: number[] = [];
@@ -1842,7 +1853,8 @@ export class TempleT2Runner {
     this.lastStepWallMs = now0;
     this.shiftWallElapsedSec = 0;
     this.watchdogTriggered = false;
-    this.canUserSkip = hasSeenTempleShift();
+    this.canUserSkip = true;
+    this.skipHold = 0;
     this.frozenShiftT = null;
     this.clifftopLockedInShift = false;
     this.lastShotId = 0;
@@ -3589,14 +3601,15 @@ export class TempleT2Runner {
       this.shiftT = this.frozenShiftT;
       simDt = 0;
     } else {
-      if (qteInput?.skipHeld && this.canUserSkip && this.shiftT >= 0.25) {
+      this.skipHold = qteInput?.skipHeld ? this.skipHold + baseDt : 0;
+      if (this.canUserSkip && this.skipHold >= .32) {
         this.skip();
         return true;
       }
       if (this.shiftWallStartMs > 0) {
         this.shiftWallElapsedSec = (nowMs - this.shiftWallStartMs) / 1000;
       }
-      if (this.shiftWallElapsedSec >= T2_SHIFT_WATCHDOG_SEC) {
+      if (this.shiftWallElapsedSec >= T2_SHIFT_WATCHDOG_SEC && this.shiftT > 8.55) {
         console.warn(
           `[TempleT2Runner] Shift exceeded ${T2_SHIFT_WATCHDOG_SEC}s watchdog (shiftT=${this.shiftT.toFixed(2)}s, wall=${this.shiftWallElapsedSec.toFixed(2)}s); forcing finishClean.`,
         );
@@ -3606,10 +3619,12 @@ export class TempleT2Runner {
       }
       const prevT = this.shiftT;
       if (baseDt > 0) {
-        const nextT = this.shiftWallStartMs > 0
-          ? Math.max(prevT + baseDt, Math.min(T2_SHIFT_DUR, this.shiftWallElapsedSec))
-          : prevT + baseDt;
-        simDt = Math.max(baseDt, nextT - prevT);
+        // No catch-up teleports after an expensive frame. All poses, debris,
+        // cloud reveals and camera curves advance on the same bounded clock.
+        const elapsed = this.lastStepWallMs > 0 ? (nowMs - this.lastStepWallMs) / 1000 : baseDt;
+        const motionDt = Math.min(.082, Math.max(baseDt, elapsed));
+        const nextT = Math.min(T2_SHIFT_DUR, prevT + motionDt * templePlaybackRate(prevT));
+        simDt = nextT - prevT;
         this.shiftT = nextT;
       }
     }
@@ -3684,9 +3699,7 @@ export class TempleT2Runner {
     this.active = false;
     this.shifted = true;
     this.frozenShiftT = null;
-    if (!skipped) {
-      markTempleShiftSeen();
-    }
+    if (!hasSeenTempleShift()) markTempleShiftSeen();
     this.pendingCameraCut = skipped;
     this.host.onShiftEnd?.();
     this.host.setHeroInv(0);

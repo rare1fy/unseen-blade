@@ -3,6 +3,7 @@
 // - 听见刘白脚步也不回头，慢条斯理吃完那口才起身提巨钺转身；
 // - 一脚踢翻炉前盛满熔铜的铁水槽，滚烫铜水顺地沟一路奔涌向南，在门口横封出一道炽烈火线（「他根本不急；退路没了」）；
 // - 首次进入完整演 4.55s，重进压缩为 1.70s，纯前向 FK 姿态 + 零硬切平滑跟拍。
+import { reachForProp } from './propContact';
 import { plantStance } from '../foes/stageRig';
 import * as THREE from 'three';
 import { V3 } from '../../engine/world';
@@ -36,8 +37,8 @@ import {
 } from '../bossIntroSystem';
 
 export const YANHU_INGOT_POS: readonly [number, number, number] = [-1.0, 0.0, -10.8];
-export const YANHU_SEAT_POS: readonly [number, number, number] = [-1.0, 0.72, -10.55];
-export const YANHU_TROUGH_POS: readonly [number, number, number] = [-1.0, 0.0, -8.35];
+export const YANHU_SEAT_POS: readonly [number, number, number] = [-1.0, .34, -10.55];
+export const YANHU_TROUGH_POS: readonly [number, number, number] = [-1.0, 0.0, -7.78];
 export const YANHU_END_POS: readonly [number, number, number] = [-1.0, 0.0, -9.25];
 export const YANHU_GATE_LINE_Z = 7.4;
 
@@ -58,11 +59,11 @@ function buildCopperIngotPile(): THREE.Group {
   bx(-9, 0, -6, 9, 1, 6, SLAG);
   bx(-8, 0, -5, -6, 0, -4, EMBER, 1);
   bx(6, 0, 4, 8, 0, 5, EMBER, 1);
-  // 叠放整齐的铸铜大锭垛（坐面严格平齐 y = 5 => 5*0.14 = 0.70m）
-  bx(-8, 2, -5, 8, 4, 5, BZ0);
-  bx(-7, 2, -4, -1, 5, 4, BZ1);
-  bx(1, 2, -4, 7, 5, 4, BZ1);
-  bx(-6, 5, -3, 6, 5, 3, BZ2);
+  // 叠放整齐的铸铜大锭垛（北侧留出双膝，坐面顶沿 6 × .14 = .84m）
+  bx(-8, 2, -1, 8, 4, 5, BZ0);
+  bx(-7, 2, -1, -1, 5, 4, BZ1);
+  bx(1, 2, -1, 7, 5, 4, BZ1);
+  bx(-6, 5, -1, 6, 5, 3, BZ2);
   // 侧面错落高堆的铜锭靠背与扶手
   bx(-9, 2, -5, -6, 8, 2, BZ1);
   bx(-8, 8, -4, -6, 9, 1, BZ3);
@@ -174,7 +175,7 @@ class MoltenTrenchFireLine {
     addSeg(YANHU_TROUGH_POS[0], 0.045, YANHU_TROUGH_POS[2] + 1.05, 2.6, 0.07, 1.8, this.matFlow, 0.01);
     addSeg(YANHU_TROUGH_POS[0], 0.078, YANHU_TROUGH_POS[2] + 1.05, 1.8, 0.05, 1.2, this.matCore, 0.02);
 
-    const feedZ = YANHU_TROUGH_POS[2] + 1.75; // z = -6.60
+    const feedZ = YANHU_TROUGH_POS[2] + 1.75;
     const armSteps = 6;
     for (let i = 0; i < armSteps; i++) {
       const u = (i + 0.5) / armSteps;
@@ -285,7 +286,9 @@ function poseYanHuSeatedCarve(a: BattleActor, t: number) {
   rot(b.chest, 0.12, -0.10, 0);
   const chew = Math.sin(t * 3.8);
   const slice = Math.sin(t * 2.4);
-  rot(b.head, 0.18 + 0.08 * Math.max(0, chew), -0.10, 0);
+  const listen = smooth((t % 3.8 - 1.14) / .68) * smooth((3.8 - t % 3.8) / .55);
+  rot(b.head, .18 + .06 * Math.max(0, chew) - .21 * listen, -.1 - .44 * listen, -.06 * listen);
+  rot(b.jaw, .045 + .04 * chew);
   // 双腿坐姿屈膝
   rot(b.legL, -1.28, 0.16, 0.16); rot(b.shinL, 1.32); rot(b.footL, -0.05);
   rot(b.legR, -1.24, -0.16, -0.16); rot(b.shinR, 1.28); rot(b.footR, -0.05);
@@ -294,6 +297,17 @@ function poseYanHuSeatedCarve(a: BattleActor, t: number) {
   rot(b.foreL, -1.05 - 0.16 * Math.max(0, chew), 0, 0);
   rot(b.armR, -0.82 + 0.22 * slice, -0.38, -0.18);
   rot(b.foreR, -0.95 + 0.28 * slice, 0, 0);
+  // Both props live in the wrists. Fold the elbows toward the same point
+  // rather than swinging the hands away from each other.
+  const bite = Math.max(0, chew);
+  reachForProp(a, 'L', b.chest.localToWorld(V3(.15, .22 + .07 * bite, .52 - .06 * bite)));
+  reachForProp(a, 'R', b.chest.localToWorld(V3(-.25 + .065 * slice, .17, .50)));
+  const knife = b.handR.getObjectByName('yanhuBaipiKnife');
+  const meat = b.handL.getObjectByName('yanhuRoastMeat');
+  if (knife && meat) {
+    const contact = meat.localToWorld(V3(-.045, .11 + .045 * slice, .02));
+    knife.quaternion.setFromUnitVectors(V3(0, 0, 1), b.handR.worldToLocal(contact).normalize());
+  }
   if (b.cape) rot(b.cape, 0.42, 0, 0);
 }
 
@@ -303,7 +317,8 @@ function poseYanHuStandUp(a: BattleActor, u: number) {
   a.body.rotation.set(0, 0, 0);
   const k = smooth(u);
   const sit = 1 - k;
-  mov(b.hips, 0, -0.34 * sit, 0.04 * sit);
+  const transfer = Math.sin(Math.PI * k);
+  mov(b.hips, .05 * transfer, -.34 * sit - .05 * transfer, .04 * sit + .08 * transfer);
   rot(b.spine, 0.22 * Math.sin(k * Math.PI) + 0.14 * sit, 0, 0);
   rot(b.chest, 0.10 * sit - 0.06 * k, 0, 0);
   rot(b.head, 0.14 * sit - 0.04 * k, 0, 0);
@@ -317,6 +332,7 @@ function poseYanHuStandUp(a: BattleActor, u: number) {
   rot(b.armL, -0.78 * sit + 0.18 * k, -0.10, 0.22);
   rot(b.foreL, -0.85 * sit - 0.32 * k, 0, 0);
   if (b.cape) rot(b.cape, 0.38 - 0.16 * k, 0, 0);
+  plantStance(a, .07, -.065, smooth((k - .52) / .48));
 }
 
 function poseYanHuKickTrough(a: BattleActor, u: number) {
@@ -329,17 +345,19 @@ function poseYanHuKickTrough(a: BattleActor, u: number) {
   const wind = smooth(k / .24) * (1 - drive);
   const strike = drive * (1 - smooth((k - .46) / .48));
   const recover = smooth((k - .45) / .14) * (1 - smooth((k - .59) / .35));
-  mov(b.hips, 0, -0.06 * wind - 0.04 * strike, 0.12 * strike);
+  const load = smooth(k / .23) * (1 - smooth((k - .55) / .4));
+  mov(b.hips, .105 * load, -.032 - .05 * wind - .025 * strike, .11 * strike);
   rot(b.shL, 0, .14 * wind - .1 * strike, .19 * wind);
   rot(b.spine, -0.16 * strike + 0.12 * wind, -0.26 * wind + 0.28 * strike, 0);
   rot(b.chest, -0.10 * strike, -0.18 * wind + 0.22 * strike, 0);
   rot(b.head, 0.08 * strike, -0.12 * strike, 0);
   // 支撑左腿稳踩石板，右腿前踹铁槽！
-  rot(b.legL, -0.18 * (wind + strike), 0.12, 0.14);
-  rot(b.shinL, 0.28 * (wind + strike));
-  rot(b.legR, -1.06 * wind - 1.08 * strike - .17 * recover, -0.10, -0.08);
-  rot(b.shinR, 1.38 * wind + .12 * strike + .58 * recover);
-  rot(b.footR, -.2 * wind + .68 * strike - .25 * recover);
+  plantStance(a, .07, -.065);
+  const free = smooth(k / .13) * (1 - smooth((k - .76) / .2));
+  b.legR.rotation.set(lerp(b.legR.rotation.x, -1.06 * wind - 1.08 * strike - .17 * recover, free),
+    lerp(b.legR.rotation.y, -.1, free), lerp(b.legR.rotation.z, -.08, free));
+  b.shinR.rotation.x = lerp(b.shinR.rotation.x, 1.38 * wind + .12 * strike + .58 * recover, free);
+  b.footR.rotation.x = lerp(b.footR.rotation.x, -.2 * wind + .68 * strike - .25 * recover, free);
   // 右手横提重钺稳住重心，左臂外展平衡
   rot(b.armR, -0.52 - 0.35 * strike, 0.24, -0.45);
   rot(b.foreR, -0.42, 0, 0);
@@ -354,7 +372,7 @@ function poseYanHuRoarStance(a: BattleActor, u: number) {
   a.body.rotation.set(0, 0, 0);
   const k = smooth(u);
   const peak = Math.sin(k * Math.PI);
-  mov(b.hips, 0, -0.06 * peak, 0);
+  mov(b.hips, 0, -.032 - .06 * peak, 0);
   rot(b.spine, -0.14 * peak, -0.12 * k, 0);
   rot(b.chest, -0.12 * peak, 0.16 * peak, 0);
   rot(b.head, -0.18 * peak, 0, 0);
@@ -363,7 +381,7 @@ function poseYanHuRoarStance(a: BattleActor, u: number) {
   // 右手单臂高举巨钺斜指天空咆哮，左手张开下压
   rot(b.armR, -1.95 * k - 0.45 * (1 - k), 0.18, -0.36);
   rot(b.foreR, -0.30, 0, 0);
-  rot(b.armL, 0.25, -0.18, 0.48 * peak + 0.22);
+  rot(b.armL, lerp(-.35, .25, k), -.18, .32 * peak + lerp(.52, .22, k));
   rot(b.foreL, -0.52, 0, 0);
   if (b.cape) rot(b.cape, 0.36 + 0.28 * peak, 0, 0);
   plantStance(a, .09, -.085);

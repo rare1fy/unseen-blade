@@ -60,7 +60,9 @@ export function wxAssets(root: string): Plugin {
     },
     load(id) {
       if (id === EN_VIRT) {
-        const out = 'i18n/en.json';
+        // TapTap uses the same plugin and still expects plain JSON.
+        this.addWatchFile(EN_SRC);
+        const out = process.env.UB_WX_PACK_EN === '1' ? 'i18n/en.bin' : 'i18n/en.json';
         used.set(out, EN_SRC);
         return `export default ${JSON.stringify(out)};`;
       }

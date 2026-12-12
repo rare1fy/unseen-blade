@@ -228,9 +228,12 @@ function poseDrummerBeat(a: BattleActor, beatPulse: number, alt: number) {
   rot(b.spine, .08 * hit + .065 * compress, .12 * alt * hit, -.045 * alt * hit);
   rot(b.chest, .14 * hit, -.07 * alt * hit, 0);
   rot(b.head, .1 - .16 * compress, -.05 * alt * hit, 0);
-  plantStance(a, .06, .065);
-  rot(b.handR, -.22 * (1-hit), 0, 0);
-  rot(b.handL, -.22 * (1-hit), 0, 0);
+  const flick = Math.sin(Math.PI * hit);
+  rot(b.shL, -.15 * hit, .14 * hit, -.06 * flick);
+  rot(b.shR, -.15 * hit, -.14 * hit, .06 * flick);
+  rot(b.handR, -.34 * (1-hit) + .2 * flick, 0, 0);
+  rot(b.handL, -.34 * (1-hit) + .2 * flick, 0, 0);
+  plantStance(a, .082, .085);
   rot(b.armL, lerp(-1.55, -0.78, hit) + alt * 0.12, 0.22, 0.20); rot(b.foreL, -0.68, 0, 0);
   rot(b.armR, lerp(-1.45, -0.72, hit) - alt * 0.12, -0.22, -0.20); rot(b.foreR, -0.68, 0, 0);
 }
@@ -244,6 +247,7 @@ function poseTigerGuard(a: BattleActor, marching: boolean, phase: number) {
     const s = Math.sin(phase);
     supportStride(a, phase, 1, 0.52);
     rot(b.spine, 0.08, -s * 0.08, 0);
+    rot(b.chest, .035, .09 * s, .035 * s);
     rot(b.head, -0.05, s * 0.06, 0);
     rot(b.armL, -s * 0.28 + 0.18, 0.12, 0.14); rot(b.foreL, -0.55);
     rot(b.armR, -0.35, -0.16, -0.18); rot(b.foreR, -0.72);
@@ -253,10 +257,12 @@ function poseTigerGuard(a: BattleActor, marching: boolean, phase: number) {
     rot(b.armR, -0.42, -0.18, -0.18); rot(b.foreR, -0.78);
     rot(b.legL, -0.04, 0.06, 0.06); rot(b.shinL, 0.08);
     rot(b.legR, -0.04, -0.06, -0.06); rot(b.shinR, 0.08);
+    plantStance(a, .035, .075);
   }
 }
 
-class TieZhenBossIntro implements BossIntroChoreo {
+export class TieZhenBossIntro implements BossIntroChoreo {
+  static readonly stages = new WeakMap<THREE.Object3D, TieZhenBossIntro>();
   readonly bossKind = 'nr3_boss' as const;
   readonly roomId = 'nr3_boss_forge';
   readonly firstDur = 4.35;
@@ -291,7 +297,17 @@ class TieZhenBossIntro implements BossIntroChoreo {
     }
   }
 
-  mount(mctx: BossIntroMountCtx) {
+  /** 冲锋的预备、锁向和发力三拍与开场共用两位鼓手。 */
+  chargeBeat(beat: number) {
+    this.drumPulse = 1;
+    cue('boom', .42 + .19 * beat);
+    if (this.stage && PADD) for (const drum of [this.stage.drumL, this.stage.drumR]) {
+      fxRing(drum.position.clone().add(V3(0, 1.1, .65)), 0xffc966, 1.45, { life: .26, width: .08 });
+    }
+  }
+
+  mount(mctx: BossIntroMountCtx, battleOnly = false) {
+    TieZhenBossIntro.stages.set(mctx.root, this);
     this.stage = buildCommandTerraceStage();
     mctx.root.add(this.stage.group);
 
@@ -333,6 +349,8 @@ class TieZhenBossIntro implements BossIntroChoreo {
       this.stage!.group.add(d.root);
       return d;
     });
+
+    if (battleOnly) return;
 
     // 4 名台下虎贲甲兵（开场列阵挡于南桥头校场，随铁镇下阶齐步退向东西两翼让出场地！）
     const gSpecs: Array<{ kind: 'nr_halberd' | 'nr_baipi'; start: [number, number]; out: [number, number]; s: -1 | 1 }> = [
@@ -376,11 +394,16 @@ class TieZhenBossIntro implements BossIntroChoreo {
     if (this.terraceSolid) this.terraceSolid.on = !hiddenForShift;
     if (hiddenForShift) return;
     this.watcherT += dt;
-    const idlePulse = Math.max(0, Math.sin(this.watcherT * 3.8));
+    this.drumPulse = Math.max(0, this.drumPulse - dt * 4.8);
+    const idlePulse = this.watcher?.root.visible ? Math.max(0, Math.sin(this.watcherT * 3.8)) * .4 : 0;
+    const pulse = Math.max(idlePulse, this.drumPulse);
+    if (this.stage) for (const drum of [this.stage.drumL, this.stage.drumR]) {
+      drum.scale.set(1 + pulse * .045, 1 + pulse * .045, 1 - pulse * .06);
+    }
     for (let i = 0; i < this.drummers.length; i++) {
       const d = this.drummers[i];
       d.update(dt);
-      poseDrummerBeat(d, idlePulse * 0.45, i === 0 ? -1 : 1);
+      poseDrummerBeat(d, pulse, i === 0 ? -1 : 1);
       d.root.position.copy(d.home);
       d.root.rotation.y = d.yaw;
     }
@@ -514,14 +537,21 @@ class TieZhenBossIntro implements BossIntroChoreo {
         g.pos.set(nx, 0, nz);
         g.actor.yaw = approachAngle(g.actor.yaw, gu > 0.82 ? saluteYaw : walkYaw, dt * 8.5);
         g.actor.update(dt);
-        poseTigerGuard(g.actor, gu < 0.88, gu * Math.PI * 4.5 + i * 0.7);
+        const stride = Math.hypot(nx - g.startPos[0], nz - g.startPos[1]);
+        poseTigerGuard(g.actor, gu < .98, stride * Math.PI / .89);
+        // 先回望再立定，末步向外侧点地，避免最后一米站姿平移。
+        const turn = smooth((gu - .77) / .22);
+        rot(g.actor.bones.head, .045, -g.sideSign * .42 * Math.sin(turn * Math.PI), 0);
       } else {
         const su = clamp((t - guardEnd) / Math.max(0.05, dur - guardEnd), 0, 1);
         g.pos.set(g.outPos[0], 0, g.outPos[1]);
         g.actor.yaw = approachAngle(g.actor.yaw, g.sideSign < 0 ? Math.PI * 0.35 : -Math.PI * 0.35, dt * 6.0);
         g.actor.update(dt);
         poseTigerGuard(g.actor, false, 0);
-        if (su > 0.92) g.actor.root.visible = false;
+        if (su > .82 && g.actor.root.visible) {
+          if (PADD) fxSmoke(g.pos.clone().setY(.6), 0x676277, 8, { r: .46, spd: .85, up: .4, s: .48, life: .52, alpha: .45 });
+          g.actor.root.visible = false;
+        }
       }
       g.actor.home.copy(g.pos);
       g.actor.root.position.copy(g.pos);
@@ -664,6 +694,7 @@ class TieZhenBossIntro implements BossIntroChoreo {
   }
 
   dispose() {
+    if (this.stage?.group.parent) TieZhenBossIntro.stages.delete(this.stage.group.parent);
     if (this.terraceSolid) {
       this.terraceSolid.on = false;
       this.terraceSolid = null;

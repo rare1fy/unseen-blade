@@ -133,10 +133,10 @@ function makeBoxHelper(w: VoxWorld) {
 
 type CellBx = ReturnType<typeof makeBoxHelper>;
 
-function finishVoxGroup(w: VoxWorld, name: string, glowStrength = 1.4, castShadow = false): THREE.Group {
+function* finishVoxGroup(w: VoxWorld, name: string, glowStrength = 1.4, castShadow = false): Generator<void, THREE.Group> {
   const g = new THREE.Group();
   g.name = name;
-  for (const m of w.build({ glow: glowStrength })) {
+  for (const m of yield* w.buildSteps({ glow: glowStrength })) {
     m.castShadow = castShadow;
     m.receiveShadow = true;
     m.frustumCulled = false;
@@ -426,7 +426,7 @@ function addSunkSkiff(B: CellBx, cx: number, cz: number, yWater: number, alongZ 
 
 // ================================================================== ZONE 2: Seamless South Gate + 60m Flooded Xiapi Ancient Street (z = +18.6 .. +78.5)
 
-function buildZone2Street(): THREE.Group {
+function* buildZone2Street(): Generator<void, THREE.Group> {
   const w = new VoxWorld(C, true);
   const B = makeBoxHelper(w);
   const cap = XP.snow;
@@ -672,12 +672,12 @@ function buildZone2Street(): THREE.Group {
     B(G(px) - 1, 3, G(79.8), G(px) + 1, 3, G(80.6), cap);
   }
 
-  return finishVoxGroup(w, 'baimenZone2Street', 1.38, false);
+  return yield* finishVoxGroup(w, 'baimenZone2Street', 1.38, false);
 }
 
 // ================================================================== ZONE 3: Frozen Si River Gorge & Authentic Han Stone Arch Bridge (z = +78.5 .. +135.5)
 
-function buildZone3Viaduct(): THREE.Group {
+function* buildZone3Viaduct(): Generator<void, THREE.Group> {
   const w = new VoxWorld(C, true);
   const B = makeBoxHelper(w);
   const cap = XP.snow;
@@ -810,7 +810,7 @@ function buildZone3Viaduct(): THREE.Group {
   addSunkSkiff(B, G( 11.2), G(111.0), -4, false);
   addSunkSkiff(B, G(-10.8), G(125.5), -4, true);
 
-  return finishVoxGroup(w, 'baimenZone3Viaduct', 1.4, false);
+  return yield* finishVoxGroup(w, 'baimenZone3Viaduct', 1.4, false);
 }
 
 // ================================================================== ZONE 4: Brand-New Permanent Phase-2 Battlefield (泗水河心八角孤亭 · 断桥搁浅战船阵)
@@ -841,7 +841,7 @@ function addBrokenCrimsonPillar(B: CellBx, cx: number, cz: number, hCells: numbe
   B(cx - 2, hCells + 1, cz + 1, cx - 1, hCells + 1, cz + 2, cap);
 }
 
-function buildZone4P2Arena(sp: ShapePlan): THREE.Group {
+function* buildZone4P2Arena(sp: ShapePlan): Generator<void, THREE.Group> {
   const w = new VoxWorld(C, true);
   const B = makeBoxHelper(w);
   const cap = XP.snow;
@@ -1107,14 +1107,14 @@ function buildZone4P2Arena(sp: ShapePlan): THREE.Group {
     }
   }
 
-  return finishVoxGroup(w, 'baimenZone4P2Arena', 1.48, false);
+  return yield* finishVoxGroup(w, 'baimenZone4P2Arena', 1.48, false);
 }
 
 // ================================================================== Distant Flooded Xiapi + White Gate Tower Horizon Silhouette
 // Placed ~78m North of Zone 4 (zLocal = -82, i.e., z = +64 during chase & z = -82 in Phase 2) ONLY visible looking North
 // from Zone 4 / Phase 2 once baseArena is hidden, giving an unmistakable distant horizon silhouette of the flooded city left behind!
 
-function buildNorthDistantCity(): THREE.Group {
+function* buildNorthDistantCity(): Generator<void, THREE.Group> {
   const Cfar = 0.56; // Macro distant skyline voxels -> 2 DCs, super crisp silhouette at 75m!
   const w = new VoxWorld(Cfar, true);
   const gf = (m: number) => Math.round(m / Cfar);
@@ -1146,7 +1146,7 @@ function buildNorthDistantCity(): THREE.Group {
   bx(-105, 22.0, zW - 24, -52, 24.0, zW - 12, 0x768b9c);
   bx(  50, 20.0, zW - 24, 108, 22.0, zW - 12, 0x768b9c);
 
-  return finishVoxGroup(w, 'baimenNorthDistantCity', 1.35, false);
+  return yield* finishVoxGroup(w, 'baimenNorthDistantCity', 1.35, false);
 }
 
 // ================================================================== Continuous Si River Water Basin (Seamless Under Zones 2, 3 & 4!)
@@ -1178,39 +1178,50 @@ function buildRiverBasin(): THREE.Group {
 }
 
 /** Build the complete 1-World Continuous Chase Corridor & New Phase-2 Battlefield (all 3 new zones seamlessly joined!). */
-export function buildContinuousBaimenChaseWorld(sp: ShapePlan): ContinuousBaimenWorld {
+export function* buildContinuousBaimenChaseWorld(sp: ShapePlan, repeat = false): Generator<void, ContinuousBaimenWorld> {
   const root = new THREE.Group();
   root.name = 'baimenContinuousChaseWorld';
   root.visible = false;
 
-  const riverBasin = buildRiverBasin();
-  const zone2Street = buildZone2Street();
-  const zone3Viaduct = buildZone3Viaduct();
+  // Room loading can be cancelled between slices. Attach each completed mesh
+  // immediately so the generator's finally block can release every finished zone.
+  let ready = false;
+  try {
+    const riverBasin = buildRiverBasin();
+    root.add(riverBasin);
+    const zone2Street = repeat ? new THREE.Group() : yield* buildZone2Street();
+    root.add(zone2Street);
+    const zone3Viaduct = yield* buildZone3Viaduct();
+    root.add(zone3Viaduct);
 
-  const zone4P2Arena = buildZone4P2Arena(sp);
-  zone4P2Arena.position.set(0, 0, P2_OFFSET_Z);
+    const zone4P2Arena = yield* buildZone4P2Arena(sp);
+    root.add(zone4P2Arena);
+    zone4P2Arena.position.set(0, 0, P2_OFFSET_Z);
 
-  const northDistantCity = buildNorthDistantCity();
-  northDistantCity.position.set(0, 0, P2_OFFSET_Z);
-  northDistantCity.visible = false;
+    const northDistantCity = yield* buildNorthDistantCity();
+    northDistantCity.position.set(0, 0, P2_OFFSET_Z);
+    northDistantCity.visible = false;
 
-  // Warm brazier glow centered on the new Zone 4 Ruined Bridgehead Piers (follows P2_OFFSET_Z automatically inside root!)
-  const p2BrazierLight = new THREE.PointLight(0xffa84c, 0.0, 22, 1.4);
-  p2BrazierLight.position.set(-1.0, 4.4, P2_OFFSET_Z - 12.2);
+    // Warm brazier glow centered on the new Zone 4 Ruined Bridgehead Piers (follows P2_OFFSET_Z automatically inside root!)
+    const p2BrazierLight = new THREE.PointLight(0xffa84c, 0.0, 22, 1.4);
+    p2BrazierLight.position.set(-1.0, 4.4, P2_OFFSET_Z - 12.2);
 
-  root.add(riverBasin, zone2Street, zone3Viaduct, zone4P2Arena, northDistantCity, p2BrazierLight);
-
-  return {
-    root,
-    zone2Street,
-    zone3Viaduct,
-    zone4P2Arena,
-    riverBasin,
-    northDistantCity,
-    p2BrazierLight,
-    dispose: () => {
-      disposeObjTree(root);
-      root.parent?.remove(root);
-    },
-  };
+    root.add(northDistantCity, p2BrazierLight);
+    ready = true;
+    return {
+      root,
+      zone2Street,
+      zone3Viaduct,
+      zone4P2Arena,
+      riverBasin,
+      northDistantCity,
+      p2BrazierLight,
+      dispose: () => {
+        disposeObjTree(root);
+        root.parent?.remove(root);
+      },
+    };
+  } finally {
+    if (!ready) disposeObjTree(root);
+  }
 }

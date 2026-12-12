@@ -1,8 +1,8 @@
-import { strFromU8 } from 'three/examples/jsm/libs/fflate.module.js';
+import { inflateSync, strFromU8 } from 'three/examples/jsm/libs/fflate.module.js';
 import EN from './en.json';
 import { preferences } from '../../platform/preferences';
 
-// In WeChat builds, tools/wxAssets.ts replaces en.json with its subpackage file path ("i18n/en.json") so the 126 KB table stays out
+// In mini-game builds, tools/wxAssets.ts replaces en.json with a subpackage path. Keep the table out
 // of the engine bundle until the player actually switches to English.
 const enSource: unknown = EN;
 let english: Readonly<Record<string, string>> = typeof enSource === 'string' ? {} : (enSource as Record<string, string>);
@@ -25,16 +25,18 @@ const listeners = new Set<() => void>();
 function ensureEnglish() {
   if (enLoading || typeof enSource !== 'string') return;
   const filePath = enSource;
+  const packed = filePath.endsWith('.bin');
   const api = typeof wx !== 'undefined' ? wx : (globalThis as { wx?: any }).wx;
   if (!api?.getFileSystemManager) return;
   const subName = filePath.split('/')[0];
   enLoading = new Promise<void>((resolve, reject) => {
     const read = () => api.getFileSystemManager().readFile({
       filePath,
-      encoding: 'utf8',
+      ...(packed ? {} : { encoding: 'utf8' }),
       success: (res: { data: string | ArrayBuffer }) => {
         try {
-          const text = typeof res.data === 'string' ? res.data : strFromU8(new Uint8Array(res.data));
+          const bytes = typeof res.data === 'string' ? null : new Uint8Array(res.data);
+          const text = bytes ? strFromU8(packed ? inflateSync(bytes) : bytes) : String(res.data);
           english = JSON.parse(text);
           resolve();
         } catch (e) { reject(e); }

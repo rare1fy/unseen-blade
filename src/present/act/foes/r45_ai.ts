@@ -515,8 +515,8 @@ FOE_AI.wl_boss = {
       f.mem.barMaxT = (f.mem.barMaxT ?? 24) - dt;
       if (f.mem.barrier === 1) {
         f.mem.fleeT = Math.max(0, (f.mem.fleeT ?? 0) - dt);
-        f.mem.barrierLabel = '无敌 · 躲避全舰齐射';
-        if (f.mem.barPulseT <= 0 && w.heroAlive) {
+        f.mem.barrierLabel = '登上邻船 · 打断齐射';
+        if (!f.mem.boarded && f.mem.barPulseT <= 0 && w.heroAlive) {
           f.mem.barPulseT = 1.5;
           const step = (f.mem.barStep ?? 0) % 4; f.mem.barStep = step + 1;
           if (step === 0) ballista(f, w, true);
@@ -525,7 +525,8 @@ FOE_AI.wl_boss = {
           else { ballista(f, w, false); chainLines(f, w); }
         }
         if (f.mem.fleeT <= 0) {
-          shatterBossBarrier(f, w, 0xffa848, '居然躲过了全舰齐射？！');
+          shatterBossBarrier(f, w, 0xffa848, f.mem.boarded ? '拦住她！' : '居然躲过了全舰齐射？！');
+          if (f.mem.boarded) f.cd = Math.max(f.cd, 1.15);
           x.bal = 3.5; x.pole = 5; x.lines = 6.5;
         }
       } else {

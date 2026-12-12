@@ -479,6 +479,7 @@ export class MintSetpiece {
   private headMid = new THREE.Vector3();
   private headEnd = new THREE.Vector3();
   private headHitBoss = false;
+  private impactT = 0;
   private headHitHero = false;
 
   private timeAcc = 0;
@@ -1191,6 +1192,7 @@ export class MintSetpiece {
     const bp = this.host.bossPos();
     if (!this.headHitBoss && bp && Math.hypot(bp.x - x, bp.z - z) <= HEAD_BOSS_HIT_RADIUS) {
       this.headHitBoss = true;
+      this.impactT = .52;
       // Keep the edges visible for players still in the path after impact.
       this.rollWarnFill.visible = false;
       const impactPt = bp.clone().setY(1.25);
@@ -1368,6 +1370,7 @@ export class MintSetpiece {
 
   update(dt: number, skipPressed: boolean, qteInput?: SetpieceQteInputSnap) {
     this.timeAcc += dt;
+    this.impactT = Math.max(0, this.impactT - dt);
     for (let i = 0; i < 2; i++) {
       if (this.chainFlashT[i] > 0) this.chainFlashT[i] = Math.max(0, this.chainFlashT[i] - dt);
     }
@@ -1412,6 +1415,16 @@ export class MintSetpiece {
       }
       if (this.shiftT >= SHIFT_DUR) this.finishShiftImmediate();
     }
+  }
+
+  /** A single breath in at armor contact. The line of danger stays readable. */
+  impactFrame(cam: MintCam) {
+    if (this.impactT <= 0) return;
+    const bp = this.host.bossPos();
+    if (!bp) return;
+    const k = smooth((.52 - this.impactT) / .09) * smooth(this.impactT / .39);
+    const toward = bp.clone().sub(cam.look).setY(0).clampLength(0, 4).multiplyScalar(.17 * k);
+    cam.base.add(toward); cam.look.add(toward); cam.fov -= 2.6 * k;
   }
 
   camPose(normal: MintCam): MintCam | null {

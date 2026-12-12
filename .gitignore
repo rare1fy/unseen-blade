@@ -23,5 +23,8 @@ server/data/
 *.db-wal
 *.db-shm
 
+# Local conversation references and private release details
+/docs/CONTEXT.local.md
+
 dist-iconlab/
 .vite-iconlab/

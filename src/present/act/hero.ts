@@ -215,7 +215,15 @@ export interface HeroWorld {
 export class Hero {
   perks: Perks = newPerks();
   a: BattleActor; st: HSt = 'free'; t = 0; dur = 0; hp = TUNE.heroHp; maxHp = TUNE.heroHp;
-  vel = V3(); inv = 0; dashCd = 0; dartCd = 0;
+  vel = V3(); dashCd = 0; dartCd = 0;
+  private protection = 0;
+  private hurtBlink = false;
+  get inv() { return this.protection; }
+  set inv(value: number) {
+    // Spawn, ledge and cutscene protection must never hide a character.
+    if (value <= 0 || value > this.protection) this.hurtBlink = false;
+    this.protection = value;
+  }
   /** darts in hand, and the reload left once they are all thrown (s; 0 = not reloading) */
   dartAmmo = TUNE.dartCharges; dartReload = 0; private buf = { atk: 0, press: 0, dash: 0, sp: 0, jump: 0 };
   /** the cut button: a press only becomes a cut when it is let go within TUNE.holdToCharge (a tap); held longer it is the stance and no
@@ -503,7 +511,7 @@ export class Hero {
     if (!this.alive || this.iframe) return false;
     if (!mitigated) dmg = this.incomingDamage(dmg);
     const armored = this.hyperArmored;
-    this.hp = Math.max(0, this.hp - dmg); this.inv = TUNE.hurtIframe; this.linkT = 0; this.dashTailT = 0;
+    this.hp = Math.max(0, this.hp - dmg); this.inv = TUNE.hurtIframe; this.hurtBlink = dmg > 0; this.linkT = 0; this.dashTailT = 0;
     const away = this.pos.clone().sub(from).setY(0); if (away.lengthSq() < 1e-4) away.set(0, 0, 1); away.normalize();
     // Direction blow arrived FROM in hero's local frame (0 = front, PI = back, +PI/2 = left, -PI/2 = right)
     const rawFrom = Math.atan2(from.x - this.pos.x, from.z - this.pos.z) - this.a.yaw;
@@ -543,7 +551,7 @@ export class Hero {
     // (the hit blink is for the short i-frames after a hit; a scripted invulnerability — the prologue's fall sets 99 — must not blink:
     //  act-40 用户：「剧情杀的时候主角的模型不见了」— a cutscene froze her on an off frame of the blink)
     // (A19: no blinking while a closing pose is still on her — the half second of mercy after an ult starts while the shot is on its way home)
-    this.a.root.visible = this.st === 'dead' || this.inv <= 0 || this.inv > 20 || !!this.a.act?.name.startsWith('ultEnd_') || Math.floor(this.inv * 18) % 2 === 0;
+    this.a.root.visible = this.st === 'dead' || !this.hurtBlink || !!this.a.act?.name.startsWith('ultEnd_') || Math.floor(this.inv * 18) % 2 === 0;
     if (this.st === 'dead') { this.vel.multiplyScalar(Math.exp(-dt * 6)); this.fall(dt); this.move(dt, w); m.run = 0; m.air = this.y; return; }
     const stick = w.stickWorld(), sl = Math.min(1, stick.length());
     const canDash = this.dashCd <= 0 && this.buf.dash > 0, canJump = this.buf.jump > 0 && !this.airborne;

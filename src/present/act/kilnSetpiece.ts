@@ -972,11 +972,13 @@ export class KilnSetpiece {
 
       // Pre-blast rumble & emerald fissure glow (0.00..0.68 s)
       if (!this.blastDone) {
-        const j = 0.06 + 0.14 * (this.shiftT / 0.68);
+        // The stone base holds. Pressure rocks the lip twice, then pushes it up.
+        const u = Math.min(1, this.shiftT / .68);
+        const j = u * u * .105;
         this.furnaceUpper.position.set(
-          FURNACE_X + (Math.random() - 0.5) * j,
-          (Math.random() - 0.5) * j * 0.4,
-          FURNACE_Z + (Math.random() - 0.5) * j,
+          FURNACE_X + Math.sin(12.56 * u) * j,
+          j * (1.1 - .27 * Math.cos(12.56 * u)),
+          FURNACE_Z + Math.sin(6.28 * u) * j * .46,
         );
         this.blastCracks.position.copy(this.furnaceUpper.position);
         if (Math.random() < dt * 24) {
@@ -1091,8 +1093,11 @@ export class KilnSetpiece {
       const pBlast = V3(FURNACE_X + 1.0, 12.2, 16.5);
       const lBlast = V3(FURNACE_X, 1.4, FURNACE_Z - 2.2);
 
-      const pValley = V3(FURNACE_X, 10.4, 15.8);
-      const lValley = V3(FURNACE_X, 0.2, -16.5);
+      // Drift through the settling dust. Keep the valley horizon in frame
+      // and the ruined rim in the foreground during the half-beat of silence.
+      const drift = smooth(Math.max(0, Math.min(1, (t - 1.65) / 1.8)));
+      const pValley = V3(FURNACE_X - 1.65 * drift, 10.4 - 1.75 * drift, 15.8 - 1.2 * drift);
+      const lValley = V3(FURNACE_X + .9 * drift, 0.2 + 1.95 * drift, -16.5);
 
       if (t < 0.68) {
         const u = smooth(t / 0.68);

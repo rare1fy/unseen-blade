@@ -33,6 +33,8 @@ export const HEARDU = {
   uHeardFar: { value: -1 },
   /** how bright the course just laid is (1 near, less for a sweep seen from far) */
   uHeardGlow: { value: 1 },
+  // 函谷暗棋仍在实战，没被声波照到的路径、道具和高台留一层冷色剪影。
+  uHeardAmbience: { value: 0 },
   /** the people heard through the walls (pure red, drawn over everything): their brightness; 0 = none on screen */
   uHeardFig: { value: 0 },
   /** crisp 1-art-pixel cold moonlight silhouette rim on the north gate & outer roofs (0 = off, 1 = full moon arrived) */
@@ -40,7 +42,7 @@ export const HEARDU = {
   /** world Z threshold north of which high roofs/walls catch the moonlight rim */
   uMoonRimZ: { value: -11.5 },
 };
-export const HEARD_GLSL_DECL = `uniform float uHeard, uHeardSky, uHeardFar, uHeardGlow, uHeardFig, uMoonRim, uMoonRimZ; uniform sampler2D tHeard; uniform vec4 uHeardBox; uniform mat4 uHeardInvVP; uniform vec3 uHeardHero, uHeardCam;`;
+export const HEARD_GLSL_DECL = `uniform float uHeard, uHeardAmbience, uHeardSky, uHeardFar, uHeardGlow, uHeardFig, uMoonRim, uMoonRimZ; uniform sampler2D tHeard; uniform vec4 uHeardBox; uniform mat4 uHeardInvVP; uniform vec3 uHeardHero, uHeardCam;`;
 /** in the final pass, on the graded linear colour (before the flash and sRGB). Reads c0 (the raw sample), col, vUv, tDepth, d0, dl, dr, du, dd */
 export const HEARD_GLSL_MAIN = `
   float mhvis = 1.0;
@@ -110,7 +112,8 @@ export const HEARD_GLSL_MAIN = `
     mhvis = hvis;
     // Heard-exempt actors / giant hand / glowing warnings write alpha ~0.91 (>= 0.88 so occlusion pass ignores them)
     if (c0.a > 0.885 && c0.a < 0.985) { hvis = 1.0; hadd = vec3(0.0); }
-    col = col * hvis + hadd;
+    vec3 shade = vec3(0.62, 0.87, 1.23) * (col + vec3(.018,.026,.05)) * uHeardAmbience;
+    col = mix(shade, col, hvis) + hadd;
     if (uHeardFig > 0.001 && !hPool && c0.r > 0.8 && max(c0.g, c0.b) < c0.r * 0.16) col = vec3(1.0, 0.105, 0.075) * (c0.r * c0.r * uHeardFig);
   }
   if (uMoonRim > 0.001) {
@@ -205,6 +208,7 @@ export function heardBegin(cx: number, cz: number, whole = false) {
     S.lastC = new Uint8Array(N * N); S.flashT = new Float32Array(N * N);
     S.line = new Uint8Array(N * N); S.data = new Uint8Array(N * N * 4);
   }
+  HEARDU.uHeardAmbience.value = 0;
   S.t0.fill(whole ? -1e6 : UNHEARD); S.g0!.fill(-1e6);
   S.lastC!.fill(whole ? COURSES : 0); S.flashT!.fill(-1e6);
   S.bloom = false; S.line!.fill(0); S.data!.fill(0); S.hooks = null;
@@ -395,6 +399,20 @@ export function heardUpdate(dt: number) {
   }
   S.pending = pending; S.tex.needsUpdate = true;
 }
+/** After heardUpdate, reveal the live rig (including a raised arm or hem) for this frame.
+ * Only touch the texture's height channel. Ring colours, the next sweep and its timing stay intact. */
+export function heardKeepVisible(x: number, z: number, r: number) {
+  if (!S.on || !S.data || !S.tex) return;
+  const ix = (x - S.x0) / HEARD_CELL, iz = (z - S.z0) / HEARD_CELL;
+  const cells = r / HEARD_CELL;
+  const x0 = Math.max(0, Math.floor(ix - cells)), x1 = Math.min(N - 1, Math.floor(ix + cells));
+  const z0 = Math.max(0, Math.floor(iz - cells)), z1 = Math.min(N - 1, Math.floor(iz + cells));
+  for (let j = z0; j <= z1; j++) for (let i = x0; i <= x1; i++) {
+    S.data[(j * N + i) * 4] = 255;
+  }
+  // heardUpdate already scheduled this data texture for upload.
+}
+
 /** called by the final pass once the scene has been drawn: this frame's camera, to get each pixel's place in the world back */
 export function heardCamera(camera: THREE.Camera) {
   HEARDU.uHeardInvVP.value.copy(camera.matrixWorld).multiply(camera.projectionMatrixInverse);
@@ -402,6 +420,7 @@ export function heardCamera(camera: THREE.Camera) {
 }
 /** the mask off: the frame is the plain frame again (the arrays stay for the next time; the texture goes) */
 export function heardEnd() {
+  HEARDU.uHeardAmbience.value = 0;
   S.on = false; S.pings.length = 0; S.hooks = null; HEARDU.uHeard.value = 0; HEARDU.uHeardFig.value = 0; HEARDU.uHeardSky.value = 0;
   HEARDU.tHeard.value = null; S.tex?.dispose(); S.tex = null;
 }
