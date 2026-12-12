@@ -8,6 +8,7 @@
 import { PLAY, GRID, SZ, hash } from '../scenes/props';
 import type { Layout, Rect } from './types';
 import type { CoverKind } from './arena';
+import type { WaterSpec } from './waterBodyLogic';
 
 export type ShapeId = 'square' | 'ell' | 'cloister' | 'neck' | 'bridge' | 'pond' | 'map';
 /** water / a gully; 'flood' = water over a sunken causeway (a sluice drains it — LEVEL_DESIGN 开闸); 'poison' = toxic emerald valley mire; 'grain' = sunken indoor millet pit */
@@ -204,6 +205,8 @@ export interface FixedPlan {
   indoor?: IndoorPlan;
   /** per-map water visual switch (absent = legacy water, unchanged) */
   waterLook?: 'natural';
+  /** per-map generalized natural water declaration (river / canal / pond; absent = legacy water unless waterLook set) */
+  water?: WaterSpec;
   /** where the boss stands when it comes in */
   boss?: [number, number];
   stations?: [number, number];

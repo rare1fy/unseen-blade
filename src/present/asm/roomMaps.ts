@@ -16,6 +16,7 @@ import { PLAY, GRID, setStage } from '../scenes/props';
 import type { Rect, TimeId, WeatherId } from './types';
 import { LOW_PLAT_H, PLAT_H, type BumpRect, type EncounterDef, type EstablishKnot, type FixedPlan, type IndoorDef, type PitKind, type PlatformRect, type RampDir, type RampRect, type ShapePlan } from './roomShape';
 import { buildIndoorPlan } from './indoorPlan';
+import type { WaterSpec } from './waterBodyLogic';
 import type { CoverKind } from './arena';
 import type { RegionDef } from '../act/regionDef';
 
@@ -59,6 +60,8 @@ export interface RoomMap {
   indoor?: IndoorDef;
   /** 水面样板按图开关（未填 = 老水，行为不变） */
   waterLook?: 'natural';
+  /** 真水按水类声明（river / canal / pond；未填则沿用 waterLook 或老水） */
+  water?: WaterSpec;
   /** the room's own decoration seed, time of day and weather */
   seed: number; time?: TimeId; weather?: WeatherId;
 }
@@ -181,6 +184,7 @@ export const ROOM_MAPS: RoomMap[] = [
   {
     // hj_mill（水车麦渠）| 22×16 | 1段 | 坑:water | W×1 u×18 H×6 a×2 m×4 | 出口:北/西/东
     id: 'hj_mill', name: '水车麦渠', locale: 'hj_field', kind: 'fight', stages: 1, seed: 4437, time: 'day', weather: 'clear', pit: 'water',
+    water: { look: 'natural', kind: 'canal', flow: [0, 1], level: -0.35, customSurface: true },
     coverKinds: ['cart', 'mill'],
     play: '开闸放水，借水杀人：一条干渠把场地分成两岸，三下开闸，浪头沿渠冲走渠里的人，之后几秒只剩石板桥能过',
     encounter: { needRanged: { n: 2, kind: 'hj_archer' }, from: ['back', 'right'], rush: true, reveal: [8, 4] },
@@ -348,6 +352,7 @@ export const ROOM_MAPS: RoomMap[] = [
   {
     // pro_bridge（荒村断桥）| 17×18 | 1段 | 坑:water | !×1 P×1 G×3 | 出口:北×2
     id: 'pro_bridge', name: '荒村断桥', locale: 'hj_village', kind: 'fight', stages: 1, seed: 4199, time: 'night', weather: 'snow', pit: 'water',
+    water: { look: 'natural', kind: 'river' }, // 序章断桥真水单行开关：删掉这一行即退回老水
     prologueOnly: true, brokenBridge: true, gapCell: [8, 13],
     coverKinds: ['cart', 'well'],
     rows: [
@@ -637,6 +642,7 @@ export const ROOM_MAPS: RoomMap[] = [
     id: 'ly_canal', name: '宫渠残坊', locale: 'ly_ward', kind: 'fight', stages: 1, seed: 5477, time: 'night', weather: 'mist', pit: 'water',
     play: '由坊巷小桥横穿宫渠，抢北岸轮台封住增援',
     encounter: { from: ['back'], rush: true, reveal: [10, 9], crossRow: 4 },
+    water: { look: 'natural', kind: 'canal', flow: [0, 1] },
     coverKinds: ['beast'],
     rows: [
       '#####...E..~~~~####',
@@ -738,6 +744,15 @@ export const ROOM_MAPS: RoomMap[] = [
     id: 'islands', name: '水巷岛链', locale: 'xp_lane', kind: 'fight', stages: 1, seed: 4313, pit: 'water',
     play: '跳石近道和狭窄浮桥并存，争夺双岛之间的桥口',
     encounter: { from: ['back'], rush: true, reveal: [10, 10] },
+    water: {
+      look: 'natural', kind: 'river', flow: [0, 1], outer: 'flood', bankStyle: 'ice',
+      zones: [
+        { cells: [1, 4, 10, 5], kind: 'canal', flow: [1, 0] },
+        { cells: [15, 4, 19, 5], kind: 'canal', flow: [-1, 0] },
+        { cells: [1, 11, 10, 12], kind: 'canal', flow: [1, 0] },
+        { cells: [15, 11, 19, 12], kind: 'canal', flow: [-1, 0] },
+      ],
+    },
     rows: [
       '#####..E...~~~~..E###',
       '#####......~~~~...###',
@@ -764,6 +779,13 @@ export const ROOM_MAPS: RoomMap[] = [
     id: 'xp_ferry', name: '冰河渡口', locale: 'xp_lane', kind: 'fight', stages: 1, seed: 6207, time: 'day', weather: 'snow', pit: 'water',
     play: '横渡薄冰，先夺东岸或沿船头截击西侧追兵',
     encounter: { from: ['left', 'right'], rush: true, reveal: [13, 9] },
+    water: {
+      look: 'natural', kind: 'river', flow: [0, 1], outer: 'extend', outerFlood: true, bankStyle: 'ice',
+      zones: [
+        { cells: [18, 0, 22, 1], kind: 'river', flow: [-0.45, 0.89] },
+        { cells: [18, 10, 22, 11], kind: 'river', flow: [0.55, 0.84] },
+      ],
+    },
     rows: [
       '#######...E...~~~~~~~~~',
       '#######.......~~~~~~~~~',
@@ -786,12 +808,21 @@ export const ROOM_MAPS: RoomMap[] = [
     id: 'xp_sluice', name: '双闸分水口', locale: 'xp_lane', kind: 'fight', stages: 1, seed: 6221, time: 'day', weather: 'snow', pit: 'water',
     play: '排水露出水鬼或在中桥引浪，北闸与东岸都能夺取',
     encounter: { from: ['right', 'back'], rush: true, reveal: [8, 7], crossRow: 5 },
+    water: {
+      look: 'natural', kind: 'canal', flow: [1, 0], outer: 'extend', outerFlood: true, bankStyle: 'stone',
+      zones: [
+        { cells: [11, 0, 14, 4], kind: 'canal', flow: [0, -1] },
+        { cells: [0, 6, 18, 7], kind: 'canal', flow: [1, 0] },
+        { cells: [11, 8, 12, 13], kind: 'canal', flow: [0, 1] },
+        { cells: [11, 14, 18, 15], kind: 'canal', flow: [1, 0], closedSides: ['S'] },
+      ],
+    },
     rows: [
       '#####...E..~~~~####',
       '#####......~~~~####',
       '####..o....wwww..$#',
       'E........W.~~~~...#',
-      '##..j......~~~~~~~~',
+      '##..j......~~~~####',
       '###.....a.....a....',
       '~~~~~~~===~~~~~~~~~',
       '~~~~~~~===~~~~~~~~~',
@@ -810,6 +841,9 @@ export const ROOM_MAPS: RoomMap[] = [
     id: 'xp_barbican', name: '冰城瓮道', locale: 'xp_wall', kind: 'fight', stages: 2, seed: 6239, time: 'night', weather: 'snow', pit: 'water',
     play: '挤过雪城门洞，第二阵在两块压板间穿插',
     encounter: { from: ['right', 'left'], rush: true, reveal: [11, 15] },
+    water: {
+      look: 'natural', kind: 'canal', flow: [1, 0], outer: 'extend', outerFlood: true, bankStyle: 'stone',
+    },
     rows: [
       '#####...E....#####',
       '#####........#####',
@@ -822,8 +856,8 @@ export const ROOM_MAPS: RoomMap[] = [
       '###...o........###',
       '########DDD#######',
       '~~~~~~======~~~~~~',
-      '###...a........###',
-      '##...o....a.om..##',
+      '~~~~~~======~~~~~~',
+      '##...oa...a.om..##',
       '##......t.......##',
       '##.....m........##',
       '##...j.....mj...##',
@@ -839,6 +873,14 @@ export const ROOM_MAPS: RoomMap[] = [
     id: 'xp_zigzag', name: '浮桥暗巷', locale: 'xp_lane', kind: 'fight', stages: 1, seed: 6257, time: 'dusk', weather: 'mist', pit: 'water',
     play: '绕过水巷弯角，保留油坛封锁远岸回援',
     encounter: { from: ['right'], rush: true, reveal: [11, 8] },
+    water: {
+      look: 'natural', kind: 'canal', flow: [0, 1], outer: 'extend', outerFlood: true, bankStyle: 'stone',
+      zones: [
+        { cells: [8, 0, 10, 10], kind: 'canal', flow: [0, 1] },
+        { cells: [0, 4, 7, 5], kind: 'canal', flow: [1, 0] },
+        { cells: [8, 11, 14, 12], kind: 'canal', flow: [1, 0] },
+      ],
+    },
     rows: [
       '###..E..~~~####',
       '###.....~~~####',
@@ -852,7 +894,7 @@ export const ROOM_MAPS: RoomMap[] = [
       '###...m.===....',
       '###..j..~~~..o.',
       '##...t..~:~~~~~',
-      '##...S..#######',
+      '##...S..~~~~~~~',
       '##......#######',
     ],
   },
@@ -886,6 +928,13 @@ export const ROOM_MAPS: RoomMap[] = [
     id: 'xp_bellwall', name: '雪夜烽台', locale: 'xp_wall', kind: 'fight', stages: 1, seed: 6287, time: 'night', weather: 'clear', pit: 'water',
     play: '雪地无声脚印遇到高台哨兵，夺台后触发西侧回援',
     encounter: { from: ['left'], rush: true, reveal: [13, 9], crossRow: 5 },
+    water: {
+      look: 'natural', kind: 'canal', flow: [0, 1], outer: 'extend', outerFlood: true, bankStyle: 'stone',
+      zones: [
+        { cells: [0, 7, 1, 10], kind: 'canal', flow: [-1, 0] },
+        { cells: [20, 7, 21, 10], kind: 'canal', flow: [1, 0] },
+      ],
+    },
     low: [[15,2,17,3]],
     rows: [
       '#######...E....#######',
@@ -936,6 +985,7 @@ export const ROOM_MAPS: RoomMap[] = [
   {
     // yard_3（寒潭小院）| 12×10 | 1段 | 坑:water | 无记号 | 出口:北/东
     id: 'yard_3', name: '寒潭小院', locale: 'xp_lane', kind: 'calm', stages: 1, seed: 6405, time: 'dawn', weather: 'snow', pit: 'water',
+    water: { look: 'natural', kind: 'pond', outer: 'enclose', outerFlood: true },
     rows: [
       '####.E...~~~',
       '####.....~~~',
@@ -2290,6 +2340,7 @@ export function mapShape(m: RoomMap): ShapePlan {
   }
   if (m.establish?.length) fixed.establish = m.establish;
   if (m.waterLook) fixed.waterLook = m.waterLook;
+  if (m.water) fixed.water = m.water;
   if (m.indoor) {
     const lampMarks = fixed.marks.filter(mk => mk.kind === 'lamp');
     fixed.indoor = buildIndoorPlan(m.indoor, box, MAP_CELL, enter, fixed.exits, lampMarks, m.pit);

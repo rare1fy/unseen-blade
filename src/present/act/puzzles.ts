@@ -22,6 +22,9 @@ import { cue } from '../../audio/cues';
 import { M } from '../scenes/props';
 import { FloorGrid, FLOOR, OUT, type ShapePlan } from '../asm/roomShape';
 import { gateHouse, gateLeaf, wallPiece, WALL, wallHOf, type WallStyle } from '../asm/arena';
+import { usesNewRiverBank, waterLevelAt } from '../asm/riverBankLogic';
+import { setNaturalWaterDrain, waterRipple } from '../look/waterNatural';
+import { createCausewayRunoff, type CausewayRunoffRig } from '../look/causewayRunoff';
 import { barricade } from './gates';
 import { LiquidCopper } from '../asm/luoyang/molten';
 import { LampSystem, type LampChangeListener } from './lamps';
@@ -147,7 +150,7 @@ interface Drop { rect: Rect; post: [number, number]; postY: number; posts: DropP
 interface Bell { x: number; z: number; baseY: number; g: THREE.Group; bell: THREE.Group; note: number; swing: number; halo: THREE.Mesh }
 interface Reward { x: number; z: number; baseY: number; zone: number; g: THREE.Group; beam: THREE.Mesh; xrayBeam: THREE.Mesh; halo: THREE.Mesh; gem: THREE.Mesh; tier: RewardTier; taken: boolean; t: number; revealed?: boolean }
 interface Plate { x: number; z: number; baseY: number; slab: THREE.Group; seal: THREE.Mesh; timer: THREE.Mesh; gate: Piece; down: boolean; grace: number; hint: number; shiverT: number; stepped: boolean }
-interface Causeway { rect: Rect; water: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshLambertMaterial>; deck: THREE.Group; passable?: boolean }
+interface Causeway { rect: Rect; water: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshLambertMaterial>; deck: THREE.Group; runoff?: CausewayRunoffRig; passable?: boolean }
 export type WheelMode = 'drain' | 'flood';
 export interface FloodWheelVisual {
   pipsLit: number;
@@ -158,7 +161,7 @@ export interface FloodWheelVisual {
 interface Wheel {
   mode: WheelMode;
   x: number; z: number; baseY: number; rim: THREE.Mesh; pips: THREE.Mesh[];
-  paths: Causeway[]; blows: number[]; drain: number; bubbles: number; hint: number;
+  paths: Causeway[]; blows: number[]; drain: number; dryT: number; bubbles: number; hint: number;
   onFloodStrike?: () => 'charged' | 'triggered' | 'locked';
   floodVisual?: () => FloodWheelVisual;
 }
@@ -445,9 +448,12 @@ export class RoomPieces {
     for (const s of fx.sunk) if (s.kind === 'flood') {
       if (fx.id !== 'xp_sluice' && sunkZones(s).some(z => deadSecretZones.has(z))) {
         // Keep calm water surface visually intact over the pit, with no puzzle wheel or drainable causeway
-        const w = s.x1 - s.x0, d = s.z1 - s.z0;
-        const calmW = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshLambertMaterial({ color: 0x385668, emissive: 0x0b202c, transparent: true, opacity: 0.9, depthWrite: false }));
-        calmW.rotation.x = -Math.PI / 2; calmW.position.set(s.x0 + w / 2, -0.2, s.z0 + d / 2); calmW.renderOrder = 2; this.root.add(calmW);
+        // (natural water rooms already render continuous water over the channel — never layer a legacy flat quad on top!)
+        if (!usesNewRiverBank(this.sp)) {
+          const w = s.x1 - s.x0, d = s.z1 - s.z0;
+          const calmW = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshLambertMaterial({ color: 0x385668, emissive: 0x0b202c, transparent: true, opacity: 0.9, depthWrite: false }));
+          calmW.rotation.x = -Math.PI / 2; calmW.position.set(s.x0 + w / 2, -0.2, s.z0 + d / 2); calmW.renderOrder = 2; this.root.add(calmW);
+        }
         continue;
       }
       const x = (s.x0 + s.x1) / 2, z = (s.z0 + s.z1) / 2;
@@ -765,7 +771,7 @@ export class RoomPieces {
       pip.position.set(x + (i - (WHEEL_HITS - 1) / 2) * 0.34, baseY + 1.68, z - 0.14);
       this.root.add(pip); pips.push(pip);
     }
-    return { mode, x, z, baseY, rim, pips, paths: [], blows: [], drain: -1, bubbles: 2, hint: 1 };
+    return { mode, x, z, baseY, rim, pips, paths: [], blows: [], drain: -1, dryT: 0, bubbles: 2, hint: 1 };
   }
   /** Bind a flood-mode sluice wheel to external reversible canal logic (floodCanal.ts). */
   bindFloodWheels(onStrike: () => 'charged' | 'triggered' | 'locked', getVisual: () => FloodWheelVisual) {
@@ -808,22 +814,55 @@ export class RoomPieces {
     w.blows = w.blows.filter(t => this.t - t <= WHEEL_WIN);
     w.blows.push(this.t); w.rim.rotation.z += Math.PI / 5;
     cue('clack', vol); fxRing(V3(w.x, w.baseY + 0.07, w.z), HINT, 1 + w.blows.length * 0.3);
-    for (const { rect } of w.paths) this.spawnTrail(w.x, w.z, (rect.x0 + rect.x1) / 2, (rect.z0 + rect.z1) / 2, CUE_COL);
+    if (!usesNewRiverBank(this.sp)) {
+      for (const { rect } of w.paths) this.spawnTrail(w.x, w.z, (rect.x0 + rect.x1) / 2, (rect.z0 + rect.z1) / 2, CUE_COL);
+    }
     if (w.blows.length >= WHEEL_HITS) this.drain(w);
   }
   private causeway(rect: Rect): Causeway {
     const w = rect.x1 - rect.x0, d = rect.z1 - rect.z0;
     const isPoison = this.sp.pits.some(p => p.kind === 'poison');
+    const natural = usesNewRiverBank(this.sp);
     const water = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshLambertMaterial({
       color: isPoison ? 0x28984c : 0x385668, emissive: isPoison ? 0x165a2a : 0x0b202c, transparent: true, opacity: 0.9, depthWrite: false,
     }));
     water.rotation.x = -Math.PI / 2; water.position.set(rect.x0 + w / 2, -0.2, rect.z0 + d / 2);
-    water.renderOrder = 2; this.root.add(water);
+    water.renderOrder = 2; water.visible = !natural; this.root.add(water);
     const stone = new VoxWorld(CELL), W = M(w), D = M(d);
-    stone.box(0, -2, 0, W - 1, -1, D - 1, COL.stoneD);
-    for (let x = 1; x < W - 1; x += 12) stone.box(x, -1, 1, Math.min(W - 2, x + 10), -1, D - 2, COL.stone);
-    const deck = mesh(stone); deck.position.set(rect.x0, -0.42, rect.z0); this.root.add(deck);
-    return { rect, water, deck };
+    let runoff: CausewayRunoffRig | undefined;
+    if (natural) {
+      // Solid Han bluestone masonry causeway grounded deep into canal (-8..-1) so it never floats above water;
+      // crisp dressed coping curbs along North & South rims + alternating dressed flagstones across the deck.
+      const subCol = 0x1e252c;
+      const wetCol = 0x2c353e;
+      const jointCol = 0x36404a;
+      const slabA = 0x4f5963;
+      const slabB = 0x58636e;
+      const curbCol = 0x626d78;
+      stone.box(0, -8, 0, W - 1, -4, D - 1, subCol);
+      stone.box(0, -3, 0, W - 1, -2, D - 1, wetCol);
+      stone.box(0, -1, 0, W - 1, -1, D - 1, jointCol);
+      // North & South dressed bluestone curb stones (3 voxels wide)
+      stone.box(0, -1, 0, W - 1, -1, 2, curbCol);
+      stone.box(0, -1, D - 3, W - 1, -1, D - 1, curbCol);
+      for (let x = 0, sIdx = 0; x < W - 1; x += 12, sIdx++) {
+        const xa = x + 1, xb = Math.min(W - 2, x + 10);
+        if (xb >= xa) {
+          stone.box(xa, -1, 3, xb, -1, D - 4, (sIdx & 1) === 0 ? slabA : slabB);
+        }
+        if (x > 0 && x < W - 1) {
+          stone.box(x, -1, 0, x, -1, 2, jointCol);
+          stone.box(x, -1, D - 3, x, -1, D - 1, jointCol);
+        }
+      }
+      runoff = createCausewayRunoff(rect, waterLevelAt(this.sp));
+      this.root.add(runoff.mesh);
+    } else {
+      stone.box(0, -2, 0, W - 1, -1, D - 1, COL.stoneD);
+      for (let x = 1; x < W - 1; x += 12) stone.box(x, -1, 1, Math.min(W - 2, x + 10), -1, D - 2, COL.stone);
+    }
+    const deck = mesh(stone); deck.position.set(rect.x0, natural ? -0.46 : -0.42, rect.z0); this.root.add(deck);
+    return { rect, water, deck, runoff };
   }
   private reward(x: number, z: number, tier: RewardTier, zone = -1): Reward {
     const mythic = tier === 'mythic';
@@ -1131,8 +1170,10 @@ export class RoomPieces {
   private drain(w: Wheel) {
     if (w.drain >= 0) return;
     this.ground?.openSluice(w.z);
-    w.drain = 0; w.bubbles = 0; cue('doorOpen', 0.7); cue('splash', 0.65);
-    for (const { rect } of w.paths) this.spawnTrail(w.x, w.z, (rect.x0 + rect.x1) / 2, (rect.z0 + rect.z1) / 2, CUE_COL);
+    w.drain = 0; w.dryT = 0; w.bubbles = 0; cue('doorOpen', 0.7); cue('splash', 0.65);
+    if (!usesNewRiverBank(this.sp)) {
+      for (const { rect } of w.paths) this.spawnTrail(w.x, w.z, (rect.x0 + rect.x1) / 2, (rect.z0 + rect.z1) / 2, CUE_COL);
+    }
   }
   private updateWheel(w: Wheel, hero: THREE.Vector3, dt: number) {
     if (w.mode === 'flood') {
@@ -1152,7 +1193,14 @@ export class RoomPieces {
       (pip.material as THREE.MeshBasicMaterial).color.setHex(w.drain >= 0 ? GOOD : lit ? CUE_COL : 0x364048);
       pip.scale.setScalar(lit ? 1.18 : 0.85);
     });
-    if (w.drain >= 1.5) return;
+    if (w.drain >= 1.5) {
+      if (w.dryT < 2.4) {
+        w.dryT = Math.min(2.4, w.dryT + dt);
+        const dry01 = w.dryT / 2.4;
+        for (const path of w.paths) path.runoff?.update(1, dry01, 0);
+      }
+      return;
+    }
     w.hint -= dt; w.bubbles -= dt;
     if (w.drain < 0 && w.hint <= 0 && Math.hypot(hero.x - w.x, hero.z - w.z) < 7) {
       w.hint = 2.5; cue('doorOpen', 0.23);
@@ -1162,16 +1210,32 @@ export class RoomPieces {
       w.drain = Math.min(1.5, w.drain + dt);
       w.rim.rotation.z = Math.PI / 2 + Math.PI * w.drain;
     }
+    const natural = usesNewRiverBank(this.sp);
     for (const path of w.paths) {
       const { water, deck, rect } = path;
       const k = Math.max(0, w.drain / 1.5);
-      water.position.y = -0.2 - 0.32 * k; water.material.opacity = 0.9 * (1 - k);
-      deck.position.y = -0.42 * (1 - k);
-      if (w.bubbles <= 0) {
-        for (const a of [-0.22, 0, 0.22]) PALPHA.emit({
-          p: V3(water.position.x + a, water.position.y + 0.02, water.position.z + a * 0.5),
-          v: V3(0, 0.45 + a, 0), tile: TILE.ring, c0: BUBBLE, s0: 0.08, s1: 0.17, life: 0.85,
-        });
+      if (natural) {
+        water.visible = false;
+        if (w.drain >= 0) setNaturalWaterDrain(rect, k);
+        // Smooth continuous emergence starting around k=0.08..0.92 (breaks waterline cleanly around 0.30s, zero sudden pop!)
+        const u = Math.max(0, Math.min(1, (k - 0.08) / 0.84));
+        const deckY = -0.46 * (1 - Math.pow(u, 1.15));
+        deck.position.y = deckY;
+        path.runoff?.update(k, 0, deckY);
+        // Subtle downstream edge spill ripples only while water actively runs off the stone edges (no giant lingering rings)
+        if (w.bubbles <= 0 && w.drain >= 0 && k > 0.20 && k < 0.72) {
+          const cx = (rect.x0 + rect.x1) * 0.5;
+          waterRipple(cx + (Math.random() - 0.5) * 4.2, rect.z1 + 0.32, 0.22 * (1 - k * 0.5));
+        }
+      } else {
+        water.position.y = -0.2 - 0.32 * k; water.material.opacity = 0.9 * (1 - k);
+        deck.position.y = -0.42 * (1 - k);
+        if (w.bubbles <= 0) {
+          for (const a of [-0.22, 0, 0.22]) PALPHA.emit({
+            p: V3(water.position.x + a, water.position.y + 0.02, water.position.z + a * 0.5),
+            v: V3(0, 0.45 + a, 0), tile: TILE.ring, c0: BUBBLE, s0: 0.08, s1: 0.17, life: 0.85,
+          });
+        }
       }
       if (k === 1) { water.visible = false; if (!path.passable) { path.passable = true; this.grid.set(rect, FLOOR); } }
     }
@@ -1547,7 +1611,7 @@ export class RoomPieces {
     for (const w of this.wheels) {
       (w.rim.material as THREE.Material).dispose();
       for (const pip of w.pips) (pip.material as THREE.Material).dispose();
-      for (const { water } of w.paths) water.material.dispose();
+      for (const { water, runoff } of w.paths) { water.material.dispose(); runoff?.dispose(); }
     }
     for (const p of this.plates) { (p.seal.material as THREE.Material).dispose(); (p.timer.material as THREE.Material).dispose(); }
     for (const b of this.bells) (b.halo.material as THREE.Material).dispose();

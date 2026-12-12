@@ -60,11 +60,19 @@ describe('W1 natural river pure logic', () => {
     expect(c).not.toEqual(a);
   });
 
-  it('waterLook switch only enables natural water on hj_broken_bridge and leaves pro_bridge & other maps on legacy level', () => {
+  it('water switch enables natural water on batch-1 maps (hj_broken_bridge, pro_bridge, hj_mill, ly_canal) and leaves other maps legacy', () => {
     setWaterLookOverride(null);
     const broken = ROOM_MAPS.find(m => m.id === 'hj_broken_bridge')!;
     const pro = ROOM_MAPS.find(m => m.id === 'pro_bridge')!;
     const islands = ROOM_MAPS.find(m => m.id === 'islands')!;
+    const ferry = ROOM_MAPS.find(m => m.id === 'xp_ferry')!;
+    const yard3 = ROOM_MAPS.find(m => m.id === 'yard_3')!;
+    const sluice = ROOM_MAPS.find(m => m.id === 'xp_sluice')!;
+    const zigzag = ROOM_MAPS.find(m => m.id === 'xp_zigzag')!;
+    const barbican = ROOM_MAPS.find(m => m.id === 'xp_barbican')!;
+    const bellwall = ROOM_MAPS.find(m => m.id === 'xp_bellwall')!;
+    const dockyard = ROOM_MAPS.find(m => m.id === 'xp_dockyard')!;
+    const rampart = ROOM_MAPS.find(m => m.id === 'xp_rampart')!;
 
     mapStage(broken);
     const spBroken = mapShape(broken);
@@ -73,14 +81,61 @@ describe('W1 natural river pure logic', () => {
     expect(NATURAL_WATER_Y).toBeLessThanOrEqual(-0.21);
     expect(NATURAL_WATER_Y).toBeGreaterThanOrEqual(-0.28);
 
-    // Override switches pilot room back to old water cleanly
+    // pro_bridge uses the single-line water switch; deleting that line reverts cleanly to legacy water
+    mapStage(pro);
+    const spPro = mapShape(pro);
+    expect(effectiveWaterLook(spPro)).toBe('natural');
+    expect(waterLevelAt(spPro, 0, 4)).toBe(NATURAL_WATER_Y);
+    const spProReverted = { ...spPro, fixed: { ...spPro.fixed!, water: undefined } };
+    expect(effectiveWaterLook(spProReverted)).toBe('old');
+    expect(waterLevelAt(spProReverted, 0, 4)).toBe(OLD_WATER_Y);
+
+    // Override switches enabled rooms back to old water cleanly
     setWaterLookOverride('old');
     expect(effectiveWaterLook(spBroken)).toBe('old');
     expect(waterLevelAt(spBroken, 0, 4)).toBe(OLD_WATER_Y);
+    expect(effectiveWaterLook(spPro)).toBe('old');
     setWaterLookOverride(null);
 
-    // Non-pilot maps stay strictly legacy regardless of override
-    for (const m of [pro, islands]) {
+    // Batch-2 maps xp_ferry & islands use natural water and revert cleanly under 'old' override
+    mapStage(ferry);
+    const spFerry = mapShape(ferry);
+    expect(effectiveWaterLook(spFerry)).toBe('natural');
+    expect(waterLevelAt(spFerry, 10, 0)).toBe(NATURAL_WATER_Y);
+    setWaterLookOverride('old');
+    expect(effectiveWaterLook(spFerry)).toBe('old');
+    setWaterLookOverride(null);
+
+    mapStage(islands);
+    const spIslands = mapShape(islands);
+    expect(effectiveWaterLook(spIslands)).toBe('natural');
+    expect(waterLevelAt(spIslands, spIslands.box.x0 + 5.5 * 1.96, spIslands.box.z0 + 4.5 * 1.96)).toBe(-0.35);
+    expect(waterLevelAt(spIslands, spIslands.box.x0 + 12.5 * 1.96, spIslands.box.z0 + 8.5 * 1.96)).toBe(NATURAL_WATER_Y);
+    setWaterLookOverride('old');
+    expect(effectiveWaterLook(spIslands)).toBe('old');
+    setWaterLookOverride(null);
+
+    mapStage(yard3);
+    const spYard3 = mapShape(yard3);
+    expect(effectiveWaterLook(spYard3)).toBe('natural');
+    expect(waterLevelAt(spYard3, spYard3.box.x0 + 10.5 * 1.96, spYard3.box.z0 + 1.5 * 1.96)).toBe(-0.21);
+    setWaterLookOverride('old');
+    expect(effectiveWaterLook(spYard3)).toBe('old');
+    setWaterLookOverride(null);
+
+    // Batch-3 maps xp_sluice, xp_zigzag, xp_barbican & xp_bellwall use natural canal water and revert cleanly under 'old' override
+    for (const [m, c, r] of [[sluice, 12.5, 1.5], [zigzag, 9.5, 5.5], [barbican, 2.5, 10.5], [bellwall, 0.5, 8.5]] as const) {
+      mapStage(m);
+      const sp = mapShape(m);
+      expect(effectiveWaterLook(sp)).toBe('natural');
+      expect(waterLevelAt(sp, sp.box.x0 + c * 1.96, sp.box.z0 + r * 1.96)).toBe(-0.35);
+      setWaterLookOverride('old');
+      expect(effectiveWaterLook(sp)).toBe('old');
+      setWaterLookOverride(null);
+    }
+
+    // Non-batch maps stay strictly legacy regardless of override
+    for (const m of [dockyard, rampart]) {
       mapStage(m);
       const sp = mapShape(m);
       expect(effectiveWaterLook(sp)).toBe('old');

@@ -54,25 +54,36 @@ export function millHorizonInner(sp: ShapePlan): Rect {
   };
 }
 
-/** 3E(1)：场内水碓渠石砌深槽（不发射静态水面——水面由 hj_mill_rig.ts 单张可升降合并水网格负责） */
+/** 3E(1)：场内水碓渠石砌深槽（直上直下青石条石渠帮 + 不可见深黑渠底；水面由 hj_mill_rig.ts 真水网格负责） */
 export function millHeadracePit(c: Ctx, box: MillBoxFn, p: Rect, sp: ShapePlan) {
   const X0 = M(p.x0), X1 = M(p.x1) - 1, Z0 = M(p.z0), Z1 = M(p.z1) - 1;
-  box(X0, -12, Z0, X1, -1, Z1, null);
-  box(X0, -13, Z0, X1, -13, Z1, HC.bed);
-  // 石砌南北渠岸与东头挡水壁（西边敞开接穿墙石水口）
-  box(X0, -12, Z0, X1, -2, Z0 + 1, PL.stoneD);
-  box(X0, -1, Z0, X1, -1, Z0 + 1, PL.stoneL);
-  box(X0, -12, Z1 - 1, X1, -2, Z1, PL.stoneD);
-  box(X0, -1, Z1 - 1, X1, -1, Z1, PL.stoneL);
-  box(X1 - 1, -12, Z0, X1, -2, Z1, PL.stoneD);
-  box(X1 - 1, -1, Z0, X1, -1, Z1, PL.stoneL);
+  box(X0, -15, Z0, X1, -1, Z1, null);
+  box(X0, -16, Z0, X1, -16, Z1, 0x090d12);
+  // 直上直下的青石条石南北渠岸与东头挡水壁（西边敞开接穿墙石水口）
+  const wallStone = 0x525962, wallWet = 0x323a42, wallSub = 0x161c22, coping = 0x6c737c, copingL = 0x7e8690, mortar = 0x2c323a;
+  for (const [za, zb, faceZ] of [[Z0, Z0 + 2, Z0 + 2], [Z1 - 2, Z1, Z1 - 2]] as const) {
+    box(X0, -15, za, X1, -8, zb, wallSub);
+    box(X0, -7, za, X1, -5, zb, wallWet);
+    box(X0, -4, za, X1, -2, zb, wallStone);
+    box(X0, -1, za, X1, -1, zb, coping);
+    box(X0, -1, faceZ, X1, -1, faceZ, copingL);
+    box(X0, -5, faceZ, X1, -5, faceZ, mortar);
+    for (let x = Math.ceil(X0 / 14) * 14; x <= X1; x += 14) {
+      box(x, -1, za, x, -1, zb, mortar);
+      box(x, -4, faceZ, x, -2, faceZ, mortar);
+    }
+  }
+  box(X1 - 2, -15, Z0, X1, -8, Z1, wallSub);
+  box(X1 - 2, -7, Z0, X1, -5, Z1, wallWet);
+  box(X1 - 2, -4, Z0, X1, -2, Z1, wallStone);
+  box(X1 - 2, -1, Z0, X1, -1, Z1, coping);
 
   // 闸口位置（第 10–11 列南缘）：压平为深色石门槛，让水流从闸板下顺畅衔接干渠
   const northCanal = sp.fixed?.canals?.[0];
   if (northCanal) {
     const cx0 = M(northCanal.x0), cx1 = M(northCanal.x1) - 1;
-    box(cx0, -12, Z1 - 1, cx1, -5, Z1, PL.stoneD);
-    box(cx0, -4, Z1 - 1, cx1, -1, Z1, HC.bedL);
+    box(cx0, -15, Z1 - 2, cx1, -6, Z1, wallWet);
+    box(cx0, -5, Z1 - 2, cx1, -1, Z1, HC.bedL);
   }
   void c;
 }
@@ -294,21 +305,23 @@ export function millPostBuild(c: Ctx, box: MillBoxFn, sp: ShapePlan, plan: Arena
   const extCells = Math.round(MILL_WEST_EXT_M / CELL);
   const wx0 = XW - extCells;
   c.earthHole?.(bx0 - MILL_WEST_EXT_M - 3.5, bz0 + 2 * MAP_CELL, bx0 + 0.35, bz0 + 4 * MAP_CELL);
-  // 清出渠槽（含西墙脚 y = -12..10，西墙顶部 y = 11..wallH 保留并改为石水口过梁）
-  box(wx0, -12, hZ0, XW + 1, 10, hZ1, null);
-  box(wx0, -13, hZ0, XW + 1, -13, hZ1, HC.bed);
-  // 南北石砌护岸延伸至墙外
-  box(wx0, -12, hZ0, XW, -2, hZ0 + 1, PL.stoneD);
-  box(wx0, -1, hZ0, XW, 0, hZ0 + 1, PL.stoneL);
-  box(wx0, -12, hZ1 - 1, XW, -2, hZ1, PL.stoneD);
-  box(wx0, -1, hZ1 - 1, XW, 0, hZ1, PL.stoneL);
+  // 清出渠槽（含西墙脚 y = -15..10，西墙顶部 y = 11..wallH 保留并改为石水口过梁）
+  box(wx0, -15, hZ0, XW + 1, 10, hZ1, null);
+  box(wx0, -16, hZ0, XW + 1, -16, hZ1, 0x090d12);
+  // 南北青石护岸延伸至墙外
+  box(wx0, -15, hZ0, XW, -5, hZ0 + 2, 0x323a42);
+  box(wx0, -4, hZ0, XW, -2, hZ0 + 2, 0x525962);
+  box(wx0, -1, hZ0, XW, 0, hZ0 + 2, 0x6c737c);
+  box(wx0, -15, hZ1 - 2, XW, -5, hZ1, 0x323a42);
+  box(wx0, -4, hZ1 - 2, XW, -2, hZ1, 0x525962);
+  box(wx0, -1, hZ1 - 2, XW, 0, hZ1, 0x6c737c);
   // 西墙远端向北拐弯（从任何镜头看不到断头）
   const bendX0 = wx0 - 16, bendX1 = wx0 + 36, bendZ0 = hZ0 - 100;
   c.earthHole?.(bx0 - MILL_WEST_EXT_M - 3.0, bz0 - 6.0, bx0 - MILL_WEST_EXT_M + 2.5, bz0 + 2 * MAP_CELL + 0.3);
-  box(bendX0, -12, bendZ0, bendX1, 12, hZ0 - 1, null);
-  box(bendX0, -13, bendZ0, bendX1, -13, hZ1, HC.bed);
-  box(bendX0, -12, bendZ0, bendX0 + 1, 0, hZ1, PL.stoneD);
-  box(bendX1 - 1, -12, bendZ0, bendX1, 0, hZ0 - 1, PL.stoneD);
+  box(bendX0, -15, bendZ0, bendX1, 12, hZ0 - 1, null);
+  box(bendX0, -16, bendZ0, bendX1, -16, hZ1, 0x090d12);
+  box(bendX0, -15, bendZ0, bendX0 + 2, 0, hZ1, 0x525962);
+  box(bendX1 - 2, -15, bendZ0, bendX1, 0, hZ0 - 1, 0x525962);
 
   // 西墙处的石砌水口（左右石墩从渠底立到墙顶 + 粗石过梁架在渠上）
   const archX0 = XW - T, archX1 = XW + 2;

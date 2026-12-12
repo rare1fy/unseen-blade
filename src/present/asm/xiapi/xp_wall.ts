@@ -9,6 +9,8 @@ import type { Group, Landmark, Layout, Locale, Place, Rect } from '../types';
 import { XP, frame, up, faceOf, orient, wp, capCol, fireLight, blackRoof, plasterWall, lattice, icicles, markWater, cityWall, grille, sackRow, crate, brazier, deadWillow, smoke } from './xp_kit';
 import { poolsOf, clipPoolsToShape, specSeedOf, xpFloor, carveMarks, slabs, commonGroups, commonFiller, xpDress, farHouse, farMass, farWall, XP_WALL_MOOD } from './xp_common';
 import { xiapiInfill, xiapiEdgeDress, xiapiDistantBackdrop } from './xp_infill';
+import { naturalWaterClearRects, usesMixedWater } from '../riverBankLogic';
+import type { ShapePlan } from '../roomShape';
 
 /** this place's pools (its own pattern for a seed: salt 2) */
 const pools = (seed: number) => poolsOf(seed, 2);
@@ -180,9 +182,12 @@ function floor(c: Ctx, f: Parameters<Locale['floor']>[1]) {
 }
 
 // ------------------------------------------------------------------ the far ring: the city wall the whole width, its towers, the flood and roofs beyond the flanks
-function far(c: Ctx, f: { layout: Layout; p: Place }) {
+function far(c: Ctx, f: { layout: Layout; p: Place; arena?: { shape?: ShapePlan } }) {
   carveMarks(c);
   const w = c.w, r = f.p.rnd, cap = capCol(f.p), wz = WALL_Z(), lm = f.layout.landmark;
+  const wClears = usesMixedWater(f.arena?.shape) ? naturalWaterClearRects(f.arena?.shape, 1.4) : [];
+  const hitsOutflow = (x: number, z: number, hwM = 2.0, hdM = 2.0) =>
+    wClears.some(rc => x + hwM > rc.x0 && x - hwM < rc.x1 && z + hdM > rc.z0 && z - hdM < rc.z1);
   // the wall itself in cells (it is near: real voxels for its crenels and courses), across the whole stage
   const B = frame(w, 0, wz, 0), half = M(AREA.x1 + 7), D = 30;
   cityWall(B, -half, half, -D, 0, WALL_H, cap, { stain: 22, hollow: true });
@@ -201,9 +206,15 @@ function far(c: Ctx, f: { layout: Layout; p: Place }) {
   // beyond the flanks: flooded roofs and dead willows standing in the water
   for (const s of [-1, 1]) for (let i = 0; i < 4; i++) {
     const z = SZ(-14) + i * 7 + (r(10 + i + (s > 0 ? 20 : 0)) - 0.5); if (z > SZ(2)) break;
-    farHouse(c, s * (AREA.x1 + 6.4 + r(40 + i) * 1.5), z, 22 + Math.floor(r(60 + i) * 6), 28, 24 + Math.floor(r(100 + i) * 8), cap, { cut: r(120 + i) < 0.3 });
+    const hx = s * (AREA.x1 + 6.4 + r(40 + i) * 1.5);
+    if (hitsOutflow(hx, z, 2.2, 2.4)) continue;
+    farHouse(c, hx, z, 22 + Math.floor(r(60 + i) * 6), 28, 24 + Math.floor(r(100 + i) * 8), cap, { cut: r(120 + i) < 0.3 });
   }
-  for (let i = 0; i < 4; i++) deadWillow(c, (i % 2 ? 1 : -1) * (AREA.x1 + 3.0 + r(280 + i) * 1.2), SZ(-8) + i * 5.2 + r(290 + i) * 2, 4.4 + r(300 + i) * 1.2, 500 + i);
+  for (let i = 0; i < 4; i++) {
+    const wx = (i % 2 ? 1 : -1) * (AREA.x1 + 3.0 + r(280 + i) * 1.2), wz2 = SZ(-8) + i * 5.2 + r(290 + i) * 2;
+    if (hitsOutflow(wx, wz2, 1.6, 1.6)) continue;
+    deadWillow(c, wx, wz2, 4.4 + r(300 + i) * 1.2, 500 + i);
+  }
   // over the wall, far off: the roofs of the drowned city and a second wall line in the mist
   farWall(c, -52, 52, wz - 14, 60, cap, 24);
   for (let i = 0; i < 6; i++) farHouse(c, -26 + i * 10.4 + (r(320 + i) - 0.5) * 2, wz - 6.5 - r(330 + i) * 2, 26, 22, 70 + Math.floor(r(340 + i) * 12), cap);

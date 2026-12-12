@@ -16,6 +16,7 @@ import {
   XP, frame, up, capCol, plasterWall, icicles, grille, boardsX, crate, brazier, fireLight, sackRow, noose, deadWillow, bollard,
 } from './xp_kit';
 import { farHouse } from './xp_common';
+import { naturalWaterClearRects, usesMixedWater } from '../riverBankLogic';
 
 type ExitSpec = FixedPlan['exits'][number];
 interface CellBox { x0: number; x1: number; z0: number; z1: number }
@@ -705,7 +706,7 @@ export function xiapiInfill(kind: 'lane' | 'wall' | 'gate'): NonNullable<Locale[
 }
 
 /** Distant atmospheric misty river-fortress & snow-dusted Xuzhou mountain skyline + detailed flanking flooded canal houses */
-export function xiapiDistantBackdrop(c: Ctx, f: { layout: Layout; p: Place }, kind: 'lane' | 'wall' | 'gate') {
+export function xiapiDistantBackdrop(c: Ctx, f: { layout: Layout; p: Place; arena?: { shape?: import('../roomShape').ShapePlan } }, kind: 'lane' | 'wall' | 'gate') {
   const w = c.w, r = f.p.rnd, cap = capCol(f.p);
   const addMass = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, side: number, topC?: number, lowC?: number) => {
     plot(w).masses.push({
@@ -748,6 +749,7 @@ export function xiapiDistantBackdrop(c: Ctx, f: { layout: Layout; p: Place }, ki
     }
     return true;
   };
+  const wClears = usesMixedWater(f.arena?.shape) ? naturalWaterClearRects(f.arena?.shape, 1.0) : [];
   for (const side of [-1, 1] as const) {
     const sideName = side < 0 ? 'left' : 'right';
     const edgeX = side < 0 ? PLAY.x0 : PLAY.x1;
@@ -756,6 +758,7 @@ export function xiapiDistantBackdrop(c: Ctx, f: { layout: Layout; p: Place }, ki
       if (zc > PLAY.z1 - 4.2) continue; // keep camera-side south water open
       if (blocksExit(sideName, zc)) continue;
       const xc = edgeX + side * (5.8 + (i % 2) * 1.4);
+      if (wClears.some(rc => xc + 2.0 > rc.x0 && xc - 2.0 < rc.x1 && zc + 2.0 > rc.z0 && zc - 2.0 < rc.z1)) continue;
       const cx = M(xc), cz = M(zc);
       if (!checkEmpty(cx - 30, cz - 24, cx + 30, cz + 24)) continue;
       const hw = 24 + Math.floor(r(350 + i + (side > 0 ? 15 : 0)) * 5);

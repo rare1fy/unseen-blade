@@ -22,6 +22,7 @@ const LEGACY_R5 = new Set<string>([
   'xp_rampart',
   'islands',
   'xp_ferry',
+  'xp_sluice',
   'xp_barbican',
   'xp_zigzag',
   'xp_dockyard',

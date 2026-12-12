@@ -167,7 +167,7 @@ export function stepFloodCanalHost(session: FloodCanalSession | null, host: Floo
     if (session.sprayT <= 0) {
       session.sprayT = rt.phase === 'warn' ? 0.12 : 0.08;
       const z = rt.phase === 'warn' ? rt.zStart + 0.35 : Math.min(rt.zEnd, rt.frontZ);
-      fxSparks(V3(rt.midX, 0.35, z), 0xe8f4ff, rt.phase === 'warn' ? 12 : 16, 4.2, { grav: 14, life: 0.42 } as never);
+      fxSparks(V3(rt.midX, 0.35, z), 0xe8f4ff, rt.phase === 'warn' ? 10 : 14, 4.2, { grav: 14, life: 0.42 } as never);
     }
   } else {
     session.sprayT = 0;

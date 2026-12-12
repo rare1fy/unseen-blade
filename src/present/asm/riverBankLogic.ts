@@ -2,6 +2,14 @@
 // Zero Three.js or DOM dependencies — safe to import anywhere and test directly in vitest.
 import type { Rect } from './types';
 import type { ShapePlan } from './roomShape';
+import {
+  CANAL_WATER_Y,
+  POND_WATER_Y,
+  analyzeWaterBody,
+  resolveZoneWaterY,
+  type WaterKind,
+  type WaterSpec,
+} from './waterBodyLogic';
 
 export type WaterLook = 'natural';
 export type EffectiveWaterLook = 'old' | 'natural';
@@ -88,22 +96,70 @@ export function getWaterLookOverride(): EffectiveWaterLook | null {
   return lookOverride;
 }
 
-/** Active water visual style for a room shape (always 'old' on rooms without authored waterLook). */
+/** Resolve per-map natural water spec (supports both new `water` and legacy `waterLook: 'natural'`). */
+export function resolveWaterSpec(sp?: ShapePlan | null): WaterSpec | null {
+  if (sp?.fixed?.water?.look === 'natural') return sp.fixed.water;
+  if (sp?.fixed?.waterLook === 'natural') return { look: 'natural', kind: 'river' };
+  return null;
+}
+
+/** Active water visual style for a room shape (always 'old' on rooms without authored water/waterLook). */
 export function effectiveWaterLook(sp?: ShapePlan | null): EffectiveWaterLook {
-  if (sp?.fixed?.waterLook === 'natural') {
+  if (resolveWaterSpec(sp)) {
     return lookOverride ?? 'natural';
   }
   return 'old';
 }
 
-/** True whenever this room uses the new voxel river bank + wall extensions + natural water FX. */
+/** Active natural water kind ('river' | 'canal' | 'pond') or null when using legacy water. */
+export function effectiveWaterKind(sp?: ShapePlan | null): WaterKind | null {
+  if (effectiveWaterLook(sp) !== 'natural') return null;
+  return resolveWaterSpec(sp)?.kind ?? 'river';
+}
+
+/** True whenever this room uses natural water & natural water FX (river, canal, or pond). */
 export function usesNewRiverBank(sp?: ShapePlan | null): boolean {
   return effectiveWaterLook(sp) !== 'old';
 }
 
+/** True when this spec uses the generalized W4 multi-kind / Xiapi water builder (waterMixedBank.ts). */
+export function isEnhancedWaterSpec(spec: WaterSpec | null | undefined): boolean {
+  if (!spec || spec.customSurface) return false;
+  return Boolean(spec.zones?.length || spec.outer || spec.bankStyle || spec.outerFlood || (spec.kind === 'river' && spec.flow));
+}
+
+/** True when this room uses the W1 east-west natural river bank builder (earth steps, reeds, rocks — hj_broken_bridge & pro_bridge). */
+export function usesNaturalRiver(sp?: ShapePlan | null): boolean {
+  if (effectiveWaterKind(sp) !== 'river') return false;
+  const spec = resolveWaterSpec(sp);
+  return !isEnhancedWaterSpec(spec);
+}
+
+/** True when this room uses the W3 generalized single-kind canal/pond builder (hj_mill & ly_canal). */
+export function usesNaturalCanal(sp?: ShapePlan | null): boolean {
+  const k = effectiveWaterKind(sp);
+  if (k !== 'canal' && k !== 'pond') return false;
+  const spec = resolveWaterSpec(sp);
+  return !isEnhancedWaterSpec(spec);
+}
+
+/** True when this room uses the W4 multi-kind / Xiapi water builder (xp_ferry, islands, yard_3, etc.). */
+export function usesMixedWater(sp?: ShapePlan | null): boolean {
+  if (effectiveWaterLook(sp) !== 'natural') return false;
+  return isEnhancedWaterSpec(resolveWaterSpec(sp));
+}
+
 /** Single source of truth for water surface elevation (m) at world (x, z). */
-export function waterLevelAt(sp: ShapePlan | null | undefined, _x?: number, _z?: number): number {
-  return usesNewRiverBank(sp) ? NATURAL_WATER_Y : OLD_WATER_Y;
+export function waterLevelAt(sp: ShapePlan | null | undefined, x?: number, z?: number): number {
+  const spec = resolveWaterSpec(sp);
+  if (!spec || effectiveWaterLook(sp) === 'old') return OLD_WATER_Y;
+  if (spec.zones?.length && x != null && z != null) {
+    return resolveZoneWaterY(sp, spec, x, z);
+  }
+  if (spec.level != null) return spec.level;
+  if (spec.kind === 'canal') return CANAL_WATER_Y;
+  if (spec.kind === 'pond') return POND_WATER_Y;
+  return NATURAL_WATER_Y;
 }
 
 /** Deterministic integer hash in [0, 1). */
@@ -161,9 +217,9 @@ export function planBankSegments(
   return out;
 }
 
-/** Identify the continuous main east-west water channel on a natural-water room shape. */
+/** Identify the continuous main east-west water channel on a natural-river room shape. */
 export function findNaturalRiverSpan(sp: ShapePlan | null | undefined): RiverSpan | null {
-  if (!sp || !usesNewRiverBank(sp)) return null;
+  if (!sp || !usesNaturalRiver(sp)) return null;
   const waterPits = sp.pits.filter(p => p.kind === 'water');
   if (!waterPits.length) return null;
   // Pick the widest continuous east-west channel touching the arena width (e.g. rows 10..13 on hj_broken_bridge)
@@ -200,16 +256,60 @@ export function findNaturalRiverSpan(sp: ShapePlan | null | undefined): RiverSpa
   };
 }
 
-/** Safe inner rectangle passed to farHorizon so Layer-1 props never spawn inside the extended river corridor. */
+/** Safe inner rectangle passed to farHorizon so Layer-1 props never spawn inside extended rivers or canals. */
 export function naturalRiverHorizonInner(sp: ShapePlan | null | undefined): Rect | undefined {
   const span = findNaturalRiverSpan(sp);
-  if (!span || !sp) return undefined;
+  if (span && sp) {
+    return {
+      x0: span.x0 - 4.0,
+      x1: span.x1 + 4.0,
+      z0: sp.box.z0 - 8.0,
+      z1: sp.box.z1 + 6.0,
+    };
+  }
+  if (!sp || (!usesNaturalCanal(sp) && !usesMixedWater(sp))) return undefined;
+  const spec = resolveWaterSpec(sp);
+  if (!spec || spec.customSurface) return undefined;
+  const body = analyzeWaterBody(sp, spec);
+  if (!body || !body.wallOpenings.length) return undefined;
+  // Clamp horizon inner pushback for broad flood aprons so farHorizon still frames the skyline cleanly
+  const maxReach = 34.0;
   return {
-    x0: span.x0 - 4.0,
-    x1: span.x1 + 4.0,
-    z0: sp.box.z0 - 8.0,
-    z1: sp.box.z1 + 6.0,
+    x0: Math.max(sp.box.x0 - maxReach, Math.min(sp.box.x0 - 6.0, body.bounds.x0 - 4.0)),
+    x1: Math.min(sp.box.x1 + maxReach, Math.max(sp.box.x1 + 6.0, body.bounds.x1 + 4.0)),
+    z0: Math.max(sp.box.z0 - maxReach, Math.min(sp.box.z0 - 8.0, body.bounds.z0 - 4.0)),
+    z1: Math.min(sp.box.z1 + maxReach, Math.max(sp.box.z1 + 6.0, body.bounds.z1 + 4.0)),
   };
+}
+
+/** World-space outer water clearance rectangles (for skipping outer props/buildings overlapping extended canals/rivers). */
+export function naturalWaterClearRects(sp: ShapePlan | null | undefined, bankPad = 2.0): Rect[] {
+  const r = naturalRiverClearRect(sp, bankPad);
+  if (r) return [r];
+  if (!sp || (!usesNaturalCanal(sp) && !usesMixedWater(sp))) return [];
+  const spec = resolveWaterSpec(sp);
+  if (!spec || spec.customSurface) return [];
+  const body = analyzeWaterBody(sp, spec);
+  if (!body) return [];
+  if (usesMixedWater(sp)) {
+    const ext = 26.0;
+    const out: Rect[] = [];
+    for (const op of body.wallOpenings) {
+      if (op.side === 'N') out.push({ x0: op.a0 - bankPad, x1: op.a1 + bankPad, z0: op.coord - ext, z1: op.coord + 0.5 });
+      else if (op.side === 'S') out.push({ x0: op.a0 - bankPad, x1: op.a1 + bankPad, z0: op.coord - 0.5, z1: op.coord + ext });
+      else if (op.side === 'W') out.push({ x0: op.coord - ext, x1: op.coord + 0.5, z0: op.a0 - bankPad, z1: op.a1 + bankPad });
+      else if (op.side === 'E') out.push({ x0: op.coord - 0.5, x1: op.coord + ext, z0: op.a0 - bankPad, z1: op.a1 + bankPad });
+    }
+    return out;
+  }
+  return body.segments
+    .filter(s => s.outer)
+    .map(s => ({
+      x0: s.x0 - bankPad,
+      x1: s.x1 + bankPad,
+      z0: s.z0 - bankPad,
+      z1: s.z1 + bankPad,
+    }));
 }
 
 /** World-space river clearance rectangle (for skipping outer wheat fields, bluffs, and grass cards). */

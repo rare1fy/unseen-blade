@@ -26,13 +26,13 @@ import {
 const MAX_OBS = 12;
 const MAX_RIPPLES = RIPPLE_POOL_CAP; // 16
 
-export interface NaturalWaterHandle {
+export interface NaturalWaterSurfaceLike {
   readonly mesh: THREE.Object3D;
-  readonly data: NaturalRiverData;
-  readonly ripples: WaterRipplePool;
   preset: NaturalWaterPreset;
   setPreset(name: string): NaturalWaterPreset | null;
   addRipple(x: number, z: number, strength?: number): void;
+  flowAt?(x: number, z: number): [number, number];
+  setDrain?(rect: { x0: number; x1: number; z0: number; z1: number }, drain01: number): void;
   syncTier(): void;
   update(): void;
   info(): {
@@ -45,11 +45,18 @@ export interface NaturalWaterHandle {
     flowDir: [number, number];
     flowSpeed: number;
     level: number;
+    kind?: string;
   };
   dispose(): void;
 }
 
-let activeHandle: NaturalWaterHandle | null = null;
+export interface NaturalWaterHandle extends NaturalWaterSurfaceLike {
+  readonly data: NaturalRiverData;
+  readonly ripples: WaterRipplePool;
+}
+
+let activeHandle: NaturalWaterSurfaceLike | null = null;
+const extraHandles = new Set<NaturalWaterSurfaceLike>();
 let qualityHooked = false;
 
 function ensureQualityHook() {
@@ -57,31 +64,62 @@ function ensureQualityHook() {
   qualityHooked = true;
   onQualityChange(() => {
     activeHandle?.syncTier();
+    for (const h of extraHandles) h.syncTier();
   });
 }
 
-/** Register/unregister the currently mounted natural river surface handle. */
-export function registerActiveWaterHandle(handle: NaturalWaterHandle | null, expectedPrev?: NaturalWaterHandle) {
+/** Register/unregister the currently mounted natural river/canal surface handle. */
+export function registerActiveWaterHandle(handle: NaturalWaterSurfaceLike | null, expectedPrev?: NaturalWaterSurfaceLike) {
   ensureQualityHook();
   if (expectedPrev && activeHandle !== expectedPrev) return;
   activeHandle = handle;
 }
 
-/** Active natural river handle in the currently mounted room (null on legacy-water rooms). */
-export function getActiveNaturalWater(): NaturalWaterHandle | null {
+/** Register/unregister an auxiliary natural water surface in rooms with multiple bodies (e.g. hj_mill headrace + flood canal). */
+export function registerExtraWaterHandle(handle: NaturalWaterSurfaceLike, add: boolean) {
+  ensureQualityHook();
+  if (add) {
+    extraHandles.add(handle);
+    if (!activeHandle) activeHandle = handle;
+  } else {
+    extraHandles.delete(handle);
+    if (activeHandle === handle) {
+      activeHandle = extraHandles.values().next().value ?? null;
+    }
+  }
+}
+
+/** Active natural water handle in the currently mounted room (null on legacy-water rooms). */
+export function getActiveNaturalWater(): NaturalWaterSurfaceLike | null {
   return activeHandle;
+}
+
+/** Update drain progress (0..1) on active natural water surfaces covering a drainable sluice rect ('wwww'). */
+export function setNaturalWaterDrain(rect: { x0: number; x1: number; z0: number; z1: number }, drain01: number): boolean {
+  let hit = false;
+  if (activeHandle?.setDrain) { activeHandle.setDrain(rect, drain01); hit = true; }
+  for (const h of extraHandles) {
+    if (h !== activeHandle && h.setDrain) { h.setDrain(rect, drain01); hit = true; }
+  }
+  return hit;
 }
 
 /** Public ripple API (used by act/waterFx.ts when hero, foes, darts, arrows, or debris hit natural water). */
 export function waterRipple(x: number, z: number, strength = 0.85): boolean {
-  if (!activeHandle) return false;
-  activeHandle.addRipple(x, z, strength);
-  return true;
+  let hit = false;
+  if (activeHandle) { activeHandle.addRipple(x, z, strength); hit = true; }
+  for (const h of extraHandles) {
+    if (h !== activeHandle) { h.addRipple(x, z, strength); hit = true; }
+  }
+  return hit;
 }
 
 /** Tick active natural water uniforms (ripples, tier) once per frame using CRAFTU.uCraftTime. */
 export function updateNaturalWater() {
   activeHandle?.update();
+  for (const h of extraHandles) {
+    if (h !== activeHandle) h.update();
+  }
 }
 
 /** Sample shoreTex CPU-side at world (wx, wz) so vertex shader needs ZERO vertex texture fetches (WebGL1-safe). */

@@ -15,7 +15,9 @@ import { fieldLook } from '../look/fieldLight';
 import { attachFarHorizon, themeForLocale } from '../scenes/farHorizon';
 import { ridgeHorizonInner } from './hanmo/hj_ridge_set';
 import { millHorizonInner } from './hanmo/hj_mill_set';
-import { naturalRiverClearRect, naturalRiverHorizonInner } from './riverBankLogic';
+import { naturalRiverClearRect, naturalRiverHorizonInner, naturalWaterClearRects, usesMixedWater } from './riverBankLogic';
+import { postFarNaturalCanal } from './canalBank';
+import { postFarMixedWater } from './waterMixedBank';
 import { buildGranaryFloorAndYard, buildGranaryInfill, indoorMoodFor } from './hanmo/hj_granary_set';
 import { snowPass } from './season';
 import { withExits } from './exits';
@@ -261,7 +263,8 @@ export function assemble(spec: Spec, reg: Registry): { def: SceneDef; report: Re
       const pool = indoor ? [] : [...loc.groups, ...(loc.borrow ?? []).flatMap(t => reg.groupsByTag(t))];
       const slots = indoor ? [] : [...layout.slots].sort((a, b) => SIZE_RANK[b.size] - SIZE_RANK[a.size] || a.id.localeCompare(b.id));
       const riverClear = naturalRiverClearRect(spec.arena?.shape, 2.2);
-      const hitsRiver = (x: number, z: number, hw = 0, hd = 0) => !!riverClear && x + hw > riverClear.x0 && x - hw < riverClear.x1 && z + hd > riverClear.z0 && z - hd < riverClear.z1;
+      const waterClears = naturalWaterClearRects(spec.arena?.shape, 2.2);
+      const hitsRiver = (x: number, z: number, hw = 0, hd = 0) => waterClears.some(rc => x + hw > rc.x0 && x - hw < rc.x1 && z + hd > rc.z0 && z - hd < rc.z1);
       for (const [si, sl] of slots.entries()) {
         yield;
         if (openNorthBoss && sl.z - sl.d * 0.5 < PLAY.z0 + 0.5) continue;
@@ -292,6 +295,7 @@ export function assemble(spec: Spec, reg: Registry): { def: SceneDef; report: Re
           const g = fill[t % fill.length], s: -1 | 1 = r(950 + t) < 0.5 ? -1 : 1;
           const x = s * (PLAY.x1 + (STAGE_BIG.on ? 1.2 : 0.6) + g.foot.w / 2 + r(960 + t) * 4.2), z = SZ(-9.5) + r(970 + t) * (SZ(4.5) - SZ(-9.5));
           if (openNorthBoss && z < PLAY.z0 + 1.5) continue;
+          if (usesMixedWater(spec.arena?.shape) && g.id.endsWith('_f_ice')) continue;
           if (hitsRiver(x, z, g.foot.w * 0.5, g.foot.d * 0.5)) continue;
           if ((count.get(g.id) ?? 0) >= (g.max ?? 3)) continue;
           if (tryPlace(g, x, z, s, 300 + t, 'filler', { strict: true })) n++;
@@ -326,10 +330,13 @@ export function assemble(spec: Spec, reg: Registry): { def: SceneDef; report: Re
           }
           for (const q of [...sh.pits, ...sh.bridges]) arenaClear.push({ x0: q.x0 - 0.2, x1: q.x1 + 0.2, z0: q.z0 - 0.2, z1: q.z1 + 0.2 });
           if (riverClear) arenaClear.push(riverClear);
+          else for (const wc of waterClears) arenaClear.push(wc);
         }
       }
       yield;
       if (!indoor) loc.far?.(c, { layout, p: place(0, 0, 0, 3), arena: spec.arena });
+      if (!indoor) postFarNaturalCanal(c, spec.arena?.shape, spec.arena);
+      if (!indoor) postFarMixedWater(c, spec.arena?.shape, spec.arena);
       if (!indoor) southForegroundPass(c, spec);
       if (snowCovered) snowPass(c, walk);
       yield;
@@ -454,7 +461,10 @@ function southForegroundPass(c: Ctx, spec: Spec) {
         }
       } else if (isXP) {
         // Flooded Xiapi stone quay bastion / timber flood-gate abutment rooted into canal bed
-        if (emptyAbove(FX, FZ, 5)) {
+        // Skip detached corner bastions on mixed-water rooms when open river/floodwater borders the corner
+        const skipCorner = usesMixedWater(spec.arena?.shape) && naturalWaterClearRects(spec.arena?.shape, 3.0)
+          .some(rc => fx > rc.x0 && fx < rc.x1 && fz > rc.z0 && fz < rc.z1);
+        if (!skipCorner && emptyAbove(FX, FZ, 5)) {
           w.box(FX - 8, -9, FZ - 5, FX + 8, 4, FZ + 5, 0x485058);
           w.box(FX - 7, 5, FZ - 4, FX + 7, 8, FZ + 4, 0x646e78);
           w.box(FX - 6, 9, FZ - 3, FX + 6, 10, FZ + 3, 0x9aa6ae);
@@ -540,6 +550,8 @@ function southForegroundPass(c: Ctx, spec: Spec) {
   }
 
   // 2) Region-themed low-profile foreground props scattered across both south flanks (strictly y <= 8!)
+  const mixedWater = usesMixedWater(spec.arena?.shape);
+  const fgWaterClears = mixedWater ? naturalWaterClearRects(spec.arena?.shape, 1.4) : [];
   const count = isXP || isWLWater ? 16 : 20;
   for (let i = 0; i < count; i++) {
     const side = i % 2 === 0 ? -1 : 1;
@@ -550,8 +562,9 @@ function southForegroundPass(c: Ctx, spec: Spec) {
 
     if (isXP) {
       if (!emptyAbove(X, Z, 3)) continue;
+      if (fgWaterClears.some(rc => tx > rc.x0 && tx < rc.x1 && tz > rc.z0 && tz < rc.z1)) continue;
       if (!w.has(X, -1, Z)) {
-        if (i % 3 === 0) {
+        if (!mixedWater && i % 3 === 0) {
           w.box(X - 4, -8, Z - 3, X + 4, -1, Z + 3, 0x4e6474);
           w.box(X - 3, 0, Z - 2, X + 3, 0, Z + 2, 0xb8d4e6);
         } else {
