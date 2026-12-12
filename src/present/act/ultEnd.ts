@@ -17,7 +17,7 @@
 //    toes turn out.
 //  · On top: the sink of the click, the breath in the hold, the listening head.
 import * as THREE from 'three';
-import type { Bone } from '../actors/rig';
+import { preparePoseQuery, type Bone } from '../actors/rig';
 import { wrist } from '../bestiary/heroPose';
 import { mix, type Pose } from '../kyoto/ninja_pose';
 
@@ -684,7 +684,7 @@ function rootQ(b: Bones, bone: THREE.Object3D | null, out: THREE.Quaternion) {
 function armReach(b: Bones, side: 'L' | 'R', goal: THREE.Vector3, pole: V3T, w: number, ext: number) {
   const up = b['arm' + side], lo = b['fore' + side], hand = b['hand' + side];
   if (!up || !lo || !hand || !up.parent || w <= 0.001) return;
-  b.root.updateMatrixWorld(true);
+  preparePoseQuery(b.root);
   const par = up.parent;
   par.worldToLocal(b.root.localToWorld(_a.copy(goal)));
   rootQ(b, par, _pq).invert(); _pole.set(pole[0], pole[1], pole[2]).applyQuaternion(_pq);
@@ -721,14 +721,14 @@ export function ultApply(b: Bones, P: Pose, X: UltX) {
     _q.setFromEuler(_e.set(P.tL, X.outL, P.pL, 'ZYX')); b.legL.quaternion.slerp(_q, w);
     _q.setFromEuler(_e.set(P.tR, -X.outR, P.pR, 'ZYX')); b.legR.quaternion.slerp(_q, w);
     // Exact millimeter grounding: plant weight-bearing right foot at exact ANKLE_H, then fine-tune left knee so left sole also sits flush
-    b.root.updateMatrixWorld(true);
+    preparePoseQuery(b.root);
     const fyR = b.root.worldToLocal(b.footR.localToWorld(_a.set(0, 0, 0))).y;
     const liftR = X.heelR > 0 ? ANKLE_H * (Math.cos(X.heelR) - 1) + TOE_R * Math.sin(X.heelR) : 0;
     const wantR = ANKLE_H + liftR - X.up;
     b.hips.position.y += (wantR - fyR) * w;
     const liftL = X.heelL > 0 ? ANKLE_H * (Math.cos(X.heelL) - 1) + TOE_R * Math.sin(X.heelL) : 0;
     const wantL = ANKLE_H + liftL - X.up;
-    b.root.updateMatrixWorld(true);
+    preparePoseQuery(b.root);
     const fyL0 = b.root.worldToLocal(b.footL.localToWorld(_a.set(0, 0, 0))).y;
     if (Math.abs(fyL0 - wantL) > 0.003) {
       // Gently adjust left knee bend toward exact floor contact (choosing the closer branch around vertical shin)
@@ -738,7 +738,7 @@ export function ultApply(b: Bones, P: Pose, X: UltX) {
       for (let i = 0; i < 10; i++) {
         const mid = (lo + hi) * 0.5;
         b.shinL.rotation.x = mid;
-        b.root.updateMatrixWorld(true);
+        preparePoseQuery(b.root);
         const y = b.root.worldToLocal(b.footL.localToWorld(_a.set(0, 0, 0))).y;
         // On forwardShin branch (tL+k < 0), larger k moves shin closer to vertical -> LOWER y; on backShin branch, larger k -> HIGHER y
         if (forwardShin ? y > wantL : y < wantL) lo = mid; else hi = mid;
@@ -754,7 +754,7 @@ export function ultApply(b: Bones, P: Pose, X: UltX) {
     // the blade's direction in her frame (the hand takes it whatever the arm does)
     const e = P.eR, y = P.yR;
     _bladeDir.set(Math.sin(y) * Math.cos(e), Math.sin(e), Math.cos(y) * Math.cos(e));
-    b.root.updateMatrixWorld(true);
+    preparePoseQuery(b.root);
     // (frame 4: the sword hand rides the blade's own line through the free hand's place — the slow draw home)
     if (X.rAf === 4 || X.rBf === 4) toRoot(b, X.lBf === 3 || X.lBf === 4 ? 1 : X.lBf, X.lB, _anchor);
     toRoot(b, X.rAf, X.rA, _a, _anchor, _bladeDir); toRoot(b, X.rBf, X.rB, _b, _anchor, _bladeDir);
@@ -767,7 +767,7 @@ export function ultApply(b: Bones, P: Pose, X: UltX) {
 /** after the wrist is limited (the blade is where it will be drawn): the free hand — it may lie on the blade */
 export function ultApplyLate(b: Bones, X: UltX) {
   const w = X.w * X.lw; if (w <= 0.001) return;
-  b.root.updateMatrixWorld(true);
+  preparePoseQuery(b.root);
   toRoot(b, X.lAf, X.lA, _a); toRoot(b, X.lBf, X.lB, _b);
   const k = X.lk, bulge = Math.sin(clamp(k, 0, 1) * Math.PI);
   _goal.copy(_a).lerp(_b, k); _goal.x += X.lArc[0] * bulge; _goal.y += X.lArc[1] * bulge; _goal.z += X.lArc[2] * bulge;

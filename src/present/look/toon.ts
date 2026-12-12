@@ -1,7 +1,7 @@
 // Cel-shaded materials: MeshToon with a 4-step ramp, a cool moonlight rim, optional emissive. Ink lines come from the post pass.
 // High-craft mode (look/craft.ts, uniform uCraft): smooth sculpted half-Lambert + cool shadow tint + material-aware Blinn-Phong specular.
 import * as THREE from 'three';
-import { CAPS } from '../engine/perfOpts';
+import { CAPS, OPT } from '../engine/perfOpts';
 import { CRAFTU } from './craft';
 
 let ramp: THREE.DataTexture | null = null;
@@ -73,6 +73,22 @@ export function resetFireUplight() {
 export interface ToonOpts { emissive?: THREE.ColorRepresentation; emissiveIntensity?: number; map?: THREE.Texture | null; vertexColors?: boolean; rim?: number; transparent?: boolean; opacity?: number; side?: THREE.Side; flat?: boolean; /** albedo-proportional self light: lifts dark colours without washing their hue (characters) */ self?: number }
 const cache = new Map<string, THREE.MeshToonMaterial>();
 
+// r162 unrolls the full multi-style lighting function up to 24 times per
+// fragment shader. A single loop keeps the same accumulation order.
+// The two-slot mobile tier compiles faster unrolled. WebGL1 and shadow
+// samplers also keep the original chunk with constant indices.
+const pointLoop = THREE.ShaderChunk.lights_fragment_begin.replace(
+  /#pragma unroll_loop_start\s+for \( int i = 0; i < NUM_POINT_LIGHTS;[\s\S]*?#pragma unroll_loop_end/,
+  `for (int i = 0; i < NUM_POINT_LIGHTS; ++i) {
+    pointLight = pointLights[i];
+    if (pointLight.color == vec3(0.0)) continue;
+    getPointLightInfo(pointLight, geometryPosition, directLight);
+    if (directLight.visible) {
+      RE_Direct(directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
+    }
+  }`,
+);
+
 /** A shared toon material (cached by its parameters so meshes batch onto the same program). */
 export function toon(color: THREE.ColorRepresentation, o: ToonOpts = {}): THREE.MeshToonMaterial {
   const key = !o.map && !o.transparent ? `${new THREE.Color(color).getHexString()}|${o.emissive ?? ''}|${o.emissiveIntensity ?? ''}|${o.vertexColors ? 1 : 0}|${o.rim ?? ''}|${o.side ?? ''}|${o.flat ? 1 : 0}|${o.self ?? 0}` : '';
@@ -82,6 +98,9 @@ export function toon(color: THREE.ColorRepresentation, o: ToonOpts = {}): THREE.
   if (o.flat) { let want = true; Object.defineProperty(m, 'flatShading', { get: () => want && CAPS.derivatives, set: v => { want = !!v; }, configurable: true }); }
   const rimK = o.rim ?? 1, selfK = o.self ?? 0;
   m.onBeforeCompile = sh => {
+    if (OPT.lightLoop && sh.isWebGL2 && sh.numPointLights > 2 && sh.numPointLightShadows === 0) {
+      sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_begin>', pointLoop);
+    }
     sh.uniforms.uRimColor = rimUniforms.uRimColor; sh.uniforms.uRimStrength = rimUniforms.uRimStrength; sh.uniforms.uRimPow = rimUniforms.uRimPow; sh.uniforms.uRimK = { value: rimK }; sh.uniforms.uSelf = { value: selfK };
     sh.uniforms.uStormRimCol = stormRimUniforms.uStormRimCol; sh.uniforms.uStormRimStr = stormRimUniforms.uStormRimStr; sh.uniforms.uStormRimDir = stormRimUniforms.uStormRimDir; sh.uniforms.uStormFloor = stormRimUniforms.uStormFloor;
     sh.uniforms.uFireUpCol = fireUplightUniforms.uFireUpCol; sh.uniforms.uFireUpStr = fireUplightUniforms.uFireUpStr; sh.uniforms.uFireUpGroundY = fireUplightUniforms.uFireUpGroundY; sh.uniforms.uFireUpDir = fireUplightUniforms.uFireUpDir; sh.uniforms.uFireUpSlabY = fireUplightUniforms.uFireUpSlabY;
@@ -282,7 +301,7 @@ void RE_IndirectDiffuse_Toon( const in vec3 irradiance, const in vec3 geometryPo
   };
   // uRimK and uSelf are pure uniforms (identical GLSL for all rim/self values), so all toon
   // materials share one compiled WebGLProgram instead of recompiling per rim/self combination.
-  m.customProgramCacheKey = () => 'toonrimc';
+  m.customProgramCacheKey = () => OPT.lightLoop ? 'toonrimc-loop' : 'toonrimc';
   if (key) cache.set(key, m);
   return m;
 }

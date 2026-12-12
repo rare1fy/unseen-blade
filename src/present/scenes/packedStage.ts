@@ -174,8 +174,14 @@ function alignedBuffer(u: Uint8Array): ArrayBuffer {
 function alignedOffset(u: Uint8Array): number {
   return (u.byteOffset & 3) === 0 ? u.byteOffset : 0;
 }
-function inflateSpan(file: Uint8Array, base: number, span: Span): Uint8Array {
-  return inflateSync(file.subarray(base + span.start, base + span.start + span.size));
+function inflateSpan(file: Uint8Array, base: number, span: Span, raw?: number): Uint8Array {
+  const data = file.subarray(base + span.start, base + span.start + span.size);
+  if (raw === undefined || !OPT.compactStagePacks) return inflateSync(data);
+  // r162's fflate grows a scratch buffer by at least 128 KiB even for tiny streams.
+  // With an exact destination it returns that same object only on an exact decode.
+  const out = new Uint8Array(raw);
+  if (!data.length || inflateSync(data, out) !== out) throw new Error('Invalid scenery buffer');
+  return out;
 }
 function decodeDeltaU16(packed: Uint8Array, n: number): Int16Array {
   const out = new Int16Array(n);
@@ -202,23 +208,30 @@ function decodeDeltaU16Unsigned(packed: Uint8Array, n: number): Uint16Array {
 }
 function* decodeVoxelMesh(file: Uint8Array, base: number, v: VoxelQuads, tiles?: PackedTilesV2['tiles']): Generator<void, THREE.BufferGeometry> {
   const nq = v.nq;
-  const plane = decodeDeltaU16(inflateSpan(file, base, v.plane), nq); yield;
-  const w0 = decodeDeltaU16(inflateSpan(file, base, v.w0), nq); yield;
-  const u0 = decodeDeltaU16(inflateSpan(file, base, v.u0), nq); yield;
-  const suRaw = inflateSpan(file, base, v.su);
+  const plane = decodeDeltaU16(inflateSpan(file, base, v.plane, nq * 2), nq); yield;
+  const w0 = decodeDeltaU16(inflateSpan(file, base, v.w0, nq * 2), nq); yield;
+  const u0 = decodeDeltaU16(inflateSpan(file, base, v.u0, nq * 2), nq); yield;
+  const suRaw = inflateSpan(file, base, v.su, nq * v.su.bytes);
   const su = v.su.bytes === 1 ? suRaw : decodeRawU16(suRaw, nq);
-  const swRaw = inflateSpan(file, base, v.sw);
+  const swRaw = inflateSpan(file, base, v.sw, nq * v.sw.bytes);
   const sw = v.sw.bytes === 1 ? swRaw : decodeRawU16(swRaw, nq);
   const palBuf = inflateSpan(file, base, v.palRgb);
   const palRgb = new Float32Array(alignedBuffer(palBuf), alignedOffset(palBuf), palBuf.byteLength >> 2);
-  const palIdxRaw = inflateSpan(file, base, v.palIdx);
+  const palIdxRaw = inflateSpan(file, base, v.palIdx, nq * v.palIdx.bytes);
   const palIdx = v.palIdx.bytes === 1 ? palIdxRaw : decodeDeltaU16Unsigned(palIdxRaw, nq);
-  const ao = inflateSpan(file, base, v.ao);
-  const open = inflateSpan(file, base, v.open);
+  const ao = inflateSpan(file, base, v.ao, nq);
+  const open = inflateSpan(file, base, v.open, nq);
   yield;
 
-  const P = new Float32Array(nq * 12), N = new Float32Array(nq * 12), C = new Float32Array(nq * 12);
-  const U = new Float32Array(nq * 8), S = new Float32Array(nq * 8), E = new Float32Array(nq * 16);
+  // The shader sees exactly the same floats. Axis normals are -1/0/1, edge flags
+  // are bits and both face dimensions are unsigned integers in the pack. Leave
+  // normalization off so CPU readers and both WebGL versions agree.
+  const compact = OPT.compactStagePacks;
+  const Dim = !compact ? Float32Array : v.su.bytes === 1 && v.sw.bytes === 1 ? Uint8Array : Uint16Array;
+  const P = new Float32Array(nq * 12), C = new Float32Array(nq * 12);
+  const N = compact ? new Int8Array(nq * 12) : new Float32Array(nq * 12);
+  const U = new Dim(nq * 8), S = new Dim(nq * 8);
+  const E = compact ? new Uint8Array(nq * 16) : new Float32Array(nq * 16);
   const I = nq * 4 > 65535 ? new Uint32Array(nq * 6) : new Uint16Array(nq * 6);
 
   // Build contiguous direction segments (either per tile in V_ORDER or global dirCounts in V_ORDER)
@@ -246,7 +259,8 @@ function* decodeVoxelMesh(file: Uint8Array, base: number, v: VoxelQuads, tiles?:
   for (let si = 0; si < segDir.length; si++) {
     const d = segDir[si], endQ = segEnd[si];
     const [dx, dy, dz] = V_DIRS[d];
-    const pos = dx + dy + dz > 0;
+    const axis = dx ? 0 : dy ? 1 : 2, sign = dx + dy + dz;
+    const pos = sign > 0;
     for (; q < endQ; q++) {
       const pl = plane[q], uu = u0[q], ww = w0[q], dsu = su[q], dsw = sw[q];
       const u1 = uu + dsu, w1 = ww + dsw;
@@ -270,10 +284,8 @@ function* decodeVoxelMesh(file: Uint8Array, base: number, v: VoxelQuads, tiles?:
         P[vp + 6] = x1; P[vp + 7] = y1; P[vp + 8] = z;
         P[vp + 9] = x0; P[vp + 10] = y1; P[vp + 11] = z;
       }
-      N[vp] = dx; N[vp + 1] = dy; N[vp + 2] = dz;
-      N[vp + 3] = dx; N[vp + 4] = dy; N[vp + 5] = dz;
-      N[vp + 6] = dx; N[vp + 7] = dy; N[vp + 8] = dz;
-      N[vp + 9] = dx; N[vp + 10] = dy; N[vp + 11] = dz;
+      const vn = vp + axis;
+      N[vn] = N[vn + 3] = N[vn + 6] = N[vn + 9] = sign;
 
       const pc = palIdx[q] * 3, r = palRgb[pc], g = palRgb[pc + 1], b = palRgb[pc + 2];
       const am = ao[q], a0 = am & 3, a1 = (am >> 2) & 3, a2 = (am >> 4) & 3, a3 = (am >> 6) & 3;
@@ -284,7 +296,7 @@ function* decodeVoxelMesh(file: Uint8Array, base: number, v: VoxelQuads, tiles?:
       C[vp + 9] = r * f3; C[vp + 10] = g * f3; C[vp + 11] = b * f3;
 
       const vu = q * 8;
-      U[vu] = 0; U[vu + 1] = 0; U[vu + 2] = dsu; U[vu + 3] = 0; U[vu + 4] = dsu; U[vu + 5] = dsw; U[vu + 6] = 0; U[vu + 7] = dsw;
+      U[vu + 2] = U[vu + 4] = dsu; U[vu + 5] = U[vu + 7] = dsw;
       S[vu] = dsu; S[vu + 1] = dsw; S[vu + 2] = dsu; S[vu + 3] = dsw; S[vu + 4] = dsu; S[vu + 5] = dsw; S[vu + 6] = dsu; S[vu + 7] = dsw;
 
       const om = open[q], o0 = om & 1, o1 = (om >> 1) & 1, o2 = (om >> 2) & 1, o3 = (om >> 3) & 1;
@@ -317,7 +329,7 @@ function* decodeVoxelMesh(file: Uint8Array, base: number, v: VoxelQuads, tiles?:
   return geometry;
 }
 function decodePartnerV2(file: Uint8Array, base: number, layout: PackedTilesV2, nq: number): Int32Array {
-  const code = inflateSpan(file, base, layout.pCode);
+  const code = inflateSpan(file, base, layout.pCode, nq);
   const extraRaw = layout.pExtra ? inflateSpan(file, base, layout.pExtra) : null;
   const extra = extraRaw ? new Int32Array(alignedBuffer(extraRaw), alignedOffset(extraRaw), extraRaw.byteLength >> 2) : null;
   const partner = new Int32Array(nq);
@@ -337,7 +349,7 @@ function* decodeAttribute(file: Uint8Array, base: number, a: Attribute): Generat
   const words = bytes === 2 ? new Uint16Array(array.buffer) : new Uint32Array(array.buffer);
   let offset = 0;
   for (const part of a.parts) {
-    const packed = inflateSync(file.subarray(base + part.start, base + part.start + part.size));
+    const packed = inflateSpan(file, base, part, part.raw);
     const n = part.raw / bytes;
     if (packed.length !== part.raw || offset + n > array.length) throw new Error('Invalid scenery buffer');
     for (let j = 0; j < n; j++) {
@@ -513,7 +525,7 @@ export function* unpackStage(
   const { start, length, ...light } = meta.light;
   const depth = isV3
     ? file.slice(base + start, base + start + length)
-    : inflateSync(file.subarray(base + start, base + start + length));
+    : inflateSpan(file, base, { start, size: length }, light.size * light.size);
   if (depth.length !== light.size * light.size) throw Error('Invalid baked light size');
   return { ...light, depth };
 }

@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { V3 } from '../engine/world';
+import { OPT } from '../engine/perfOpts';
 
 export type Bone = THREE.Object3D & { rest?: { p: THREE.Vector3; r: THREE.Euler; s: THREE.Vector3 } };
 
@@ -35,12 +36,25 @@ export class RigBuilder {
   }
 }
 
+/** In r162 getWorldPosition/Quaternion and localToWorld/worldToLocal update the queried
+ * joint and its ancestors. Walking all unrelated limbs before each query is redundant.
+ * Keep the old walk for A/B checks. The renderer still updates the final pose as usual. */
+export function preparePoseQuery(root: THREE.Object3D) {
+  if (!OPT.poseMatrices) root.updateMatrixWorld(true);
+}
+
 /** Reset every bone to its rest pose (call at the start of a pose update, then add offsets). */
 export function resetPose(bones: Record<string, Bone>) {
   for (const b of Object.values(bones)) { if (!b.rest) continue; b.position.copy(b.rest.p); b.rotation.copy(b.rest.r); b.scale.copy(b.rest.s); }
 }
 /** Add Euler offsets to a bone. */
-export const rot = (b: Bone | undefined, x = 0, y = 0, z = 0) => { if (!b) return; b.rotation.x += x; b.rotation.y += y; b.rotation.z += z; };
+export const rot = (b: Bone | undefined, x = 0, y = 0, z = 0) => {
+  if (!b) return;
+  const r = b.rotation;
+  // Euler.set updates the linked quaternion once for the complete offset.
+  if (OPT.poseMatrices) r.set(r.x + x, r.y + y, r.z + z);
+  else { r.x += x; r.y += y; r.z += z; }
+};
 export const mov = (b: Bone | undefined, x = 0, y = 0, z = 0) => { if (!b) return; b.position.x += x; b.position.y += y; b.position.z += z; };
 
 /** Critically damped spring toward a target (scalar). */

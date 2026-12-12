@@ -125,7 +125,31 @@ export class WorldGrid {
     };
     return { b, at, occ, ny, nz };
   }
-  *entries(bits?: NonNullable<ReturnType<WorldGrid['occupancy']>>): Generator<[number, Cell]> {
+  // Snow needs the highest voxel of each column. Keep first-visit order (snow can
+  // create new tiles), but probe the map only once per column in each 8-high tile.
+  columnTops(minY: number) {
+    const top = new Map<number, number>();
+    for (const t of this.tiles.values()) {
+      const bottom = t.y * 8;
+      for (let x = 0; x < 8; x++) {
+        let seen = 0;
+        for (let y = Math.max(0, minY - bottom); y < 8; y++) {
+          let mask = t.rows[x * 8 + y] & ~seen;
+          seen |= mask;
+          while (mask) {
+            const bit = mask & -mask;
+            let h = 7;
+            while (h > y && !(t.rows[x * 8 + h] & bit)) h--;
+            const col = voxCol(t.x * 8 + x, t.z * 32 + 31 - Math.clz32(bit));
+            if ((top.get(col) ?? -Infinity) < bottom + h) top.set(col, bottom + h);
+            mask &= mask - 1;
+          }
+        }
+      }
+    }
+    return top;
+  }
+  *entries(bits?: NonNullable<ReturnType<WorldGrid['occupancy']>>, { ground = false, cullNorth = false, glowOnly = false } = {}): Generator<[number, Cell]> {
     for (const t of this.tiles.values())
       for (let row = 0; row < 64; row++) {
         let mask = t.rows[row];
@@ -140,13 +164,15 @@ export class WorldGrid {
             dx = bits.ny * dy;
           const left = (mask << 1) | (b[i - 1] >>> 31),
             right = (mask >>> 1) | (b[i + 1] << 31);
-          mask &= ~(left & right & b[i - dx] & b[i + dx] & b[i - dy] & b[i + dy]);
+          // Match VoxWorld's existing face exclusions before allocating a tuple for the cell.
+          const below = ground && y <= 0 ? -1 : b[i - dy];
+          mask &= ~((cullNorth ? -1 : left) & right & b[i - dx] & b[i + dx] & below & b[i + dy]);
         }
         const first = voxKey(x, y, z);
         while (mask) {
           const bit = 31 - Math.clz32(mask & -mask);
           const cell = t.data[row * 32 + bit];
-          if (cell) yield [first + bit, cell];
+          if (cell && (!glowOnly || cell.g)) yield [first + bit, cell];
           mask &= mask - 1;
         }
       }
@@ -155,9 +181,14 @@ export class WorldGrid {
     return this.entries();
   }
   *keys() {
-    for (const [k] of this) yield k;
+    for (const t of this.tiles.values()) for (let row = 0; row < 64; row++) {
+      const first = voxKey(t.x * 8 + (row >> 3), t.y * 8 + (row & 7), t.z * 32);
+      for (let mask = t.rows[row]; mask; mask &= mask - 1) yield first + 31 - Math.clz32(mask & -mask);
+    }
   }
   *values() {
-    for (const [, v] of this) yield v;
+    for (const t of this.tiles.values()) for (let row = 0; row < 64; row++) {
+      for (let mask = t.rows[row]; mask; mask &= mask - 1) yield t.data[row * 32 + 31 - Math.clz32(mask & -mask)];
+    }
   }
 }

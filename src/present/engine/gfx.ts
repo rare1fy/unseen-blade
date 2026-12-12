@@ -64,7 +64,9 @@ export function createGfx(platform: Platform, canvas: any, o: { preserve?: boole
       renderer.setRenderTarget(post.rt);
       if (renderer.extensions.has('KHR_parallel_shader_compile')) ready = compileWarmup(renderer, scene, camera);
       else renderer.compile(scene, camera);
-      hiddenReady = prewarmSubtree(scene, { sync: true, targetRt: post.rt });
+      // r162 compile() traverses all materials, including hidden branches.
+      // Compiling a second scene of proxy meshes only repeats the same work.
+      if (!OPT.warmWorld) hiddenReady = prewarmSubtree(scene, { sync: true, targetRt: post.rt });
       skyReady = VOLUMETRIC_SKY.active?.prewarm?.(renderer, post.rt);
       if (VOLUMETRIC_SKY.active) cineReady = post.prewarmCine(renderer);
     } finally { renderer.setRenderTarget(previous); restoreLights(); }

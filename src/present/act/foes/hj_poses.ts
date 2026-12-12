@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { curve, type Action, type Bone } from '../../actors/rig';
+import { preparePoseQuery, curve, type Action, type Bone } from '../../actors/rig';
 import { POSE_AFTER, type PoseFn } from '../../bestiary/poseHooks';
 import type { BattleActor } from '../../bestiary/battle';
 import { attackBeats, attackBody } from './foe_motion';
@@ -189,7 +189,7 @@ const pose: PoseFn = (b, t, action) => {
   // Refresh matrices before reading weapon haft for two-handed guide grip (prevents 1-frame support lag)
   const guide = blend(from?.grip ?? 0, to?.grip ?? 0);
   if (guide > 0) {
-    frame.updateMatrixWorld(true);
+    preparePoseQuery(frame);
     const haft = frame.worldToLocal(b.weapon.localToWorld(new THREE.Vector3(-0.015, 0.015, -0.47)));
     const left = positionIn(frame, b.handL), palm = rotationIn(frame, b.handL);
     left.lerp(haft.add(new THREE.Vector3(-0.018, 0.09, -0.018).applyQuaternion(grip)), guide);

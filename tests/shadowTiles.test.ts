@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { finishBuild } from '../src/present/engine/buildSteps';
 import { OPT } from '../src/present/engine/perfOpts';
-import { restoreShadowTiles, updateStageTiles, type ShadowLayout } from '../src/present/engine/shadowTiles';
+import { shadowBake, shadowTiles, restoreShadowTiles, updateStageTiles, type ShadowLayout } from '../src/present/engine/shadowTiles';
 import { QUALITY } from '../src/present/look/quality';
 
 function tile(x: number, count: number) {
@@ -79,4 +79,29 @@ describe('camera tile index rebuilds', () => {
       dispose();
     }
   });
+});
+
+it('matches both endpoints and the last identical edge even on a hash collision', () => {
+  const old = OPT.edgeLookup, capture = shadowBake.capture;
+  const build = (fast: boolean) => {
+    OPT.edgeLookup = fast;
+    const g = new THREE.BufferGeometry();
+    // Duplicate, nearby unequal start, unequal end, different colour, distant tile.
+    const xs = [0, 1, 1, 1.00001, 1, 1, 85];
+    const pos = xs.flatMap((x,i) => [x,0,0, x+1,0,0, x+1,1,0, x,i === 4 ? 1.00001 : 1,0]);
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(xs.flatMap(() => Array(4).fill([0,0,1]).flat()), 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(xs.flatMap((_,i) => Array(12).fill(i === 5 ? 1 : 0)), 3));
+    g.setIndex(xs.flatMap((_,i) => [0,1,2,0,2,3].map(k => i*4+k)));
+    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial());
+    let partners: number[] = [];
+    shadowBake.capture = (_, layout) => { partners = Array.from(layout.partner); };
+    for (const t of shadowTiles(m)) t.geometry.dispose();
+    g.dispose(); m.material.dispose();
+    return partners;
+  };
+  try {
+    expect(build(false)[0]).toBe(3);
+    expect(build(true)).toEqual(build(false));
+  } finally { OPT.edgeLookup = old; shadowBake.capture = capture; }
 });

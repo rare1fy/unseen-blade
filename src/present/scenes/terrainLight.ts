@@ -97,8 +97,9 @@ export function stageLighting(surfaces: THREE.Mesh[], earth: THREE.Mesh, field: 
       original.customProgramCacheKey = () => source.customProgramCacheKey() + '|field-shadow';
       original.onBeforeCompile = (s, r) => {
         source.onBeforeCompile(s, r);
-        const lights = THREE.ShaderChunk.lights_fragment_begin.replace(/getShadow\( directionalShadowMap[^)]*\)/g, 'mix(1.0, $&, 0.68)');
-        s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_begin>', lights);
+        // Toon may already have expanded this chunk to keep point lights in a loop.
+        s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin)
+          .replace(/getShadow\( directionalShadowMap[^)]*\)/g, 'mix(1.0, $&, 0.68)');
       };
       receivers.set(source, original);
     }

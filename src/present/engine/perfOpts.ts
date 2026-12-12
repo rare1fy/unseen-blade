@@ -6,19 +6,23 @@
 export const CAPS = { gl2: true, instancing: true, boneTex: true, /** dFdx / dFdy (the block bevel, flat shading): WebGL2, or WebGL1's OES_standard_derivatives — the devtools have neither */ derivatives: true };
 
 export const OPT = {
+  terrainSlices: true, // compact greedy meshing and direct tile scans for procedural terrain
   roomPacks: true, packedLighting: true, roomAhead: true, slicedRoom: true,
+  compactStagePacks: true,
   foeContacts: true, bannerFaces: true, propBatch: true, mobileTargets: true, effectBudget: true, bakedShadows: true, cameraTiles: true,
+  poseMatrices: true, compactSkin: true, actorScratch: true,
   poseLod: true, cheapVoxels: true, singleMusic: true, greedyActors: true,
   /** pack smooth-cel humanoid colors + smooth normals/AO into per-template RGBA atlases so coplanar voxel faces greedy-merge across color/normal changes */
   atlasActors: true,
   /** big places cast their shadow from 12 m position-only tiles (engine/shadowTiles.ts) */
-  shadowTiles: true,
+  shadowTiles: true, edgeLookup: true,
   /** a character's body parts drawn as one skinned mesh per material (engine/rigidBatch.ts) */
   batch: true,
   /** the UI layer's composite only over the screen rectangles the UI covers (look/uiPass.ts) */
   uiScissor: true,
   uiBatch: true,
   pointLights: true,
+  warmWorld: true, lightLoop: true,
   fightWarmup: true,
   dirtyUploads: true,
   staticMatrices: true,

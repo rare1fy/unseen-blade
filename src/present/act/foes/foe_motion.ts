@@ -1,5 +1,5 @@
 import { Euler, Mesh, Quaternion, Vector3 } from 'three';
-import { curve, mov, rot, snap, type Action, type Bone } from '../../actors/rig';
+import { preparePoseQuery, curve, mov, rot, snap, type Action, type Bone } from '../../actors/rig';
 import type { BattleActor } from '../../bestiary/battle';
 import { MOTION_TUNE } from '../motionTune';
 import { troopStep } from './troopPerformance';
@@ -639,7 +639,7 @@ export class FoeAccessories {
 
     // World-gravity pendulum for foe sword tassel (e.g. Taoist peach-wood sword red tassel)
     if (this.swTassel && b.weapon && b.root) {
-      b.root.updateMatrixWorld(true);
+      preparePoseQuery(b.root);
       b.weapon.getWorldQuaternion(_fQ);
       this.swTassel.getWorldPosition(_fPos);
       _fVel.set(0, 0, 0);

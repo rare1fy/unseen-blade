@@ -1,7 +1,8 @@
 // 季节：调色板（树冠、地面苔草、樱花）按季节取色，冬天再做一遍「积雪」：每一根露天的格子柱，最上面那个格子如果是水平面朝上，
 // 就在上面盖一层雪（屋顶、灯笼帽、石头顶、树冠顶），地面除走道外也染白。雪只加在柱子顶上，所以不会出现悬空和噪点。
 import { CELL } from '../bestiary/kit';
-import { voxX, voxY, voxZ, voxCol, voxColX, voxColZ } from '../look/worldGrid';
+import { OPT } from '../engine/perfOpts';
+import { WorldGrid, voxX, voxY, voxZ, voxCol, voxColX, voxColZ } from '../look/worldGrid';
 import { plot, tone } from '../scenes/flora';
 import type { Ctx } from '../scenes/stage';
 import type { Rect, SeasonId } from './types';
@@ -21,8 +22,13 @@ export const SAKURA: Array<[number, number]> = [[0xe8a0b4, 0xfcd0dc], [0xf0b4c4,
 export const MOSS_BY: Record<SeasonId, [number, number, number]> = { spring: [0x46603a, 0x384e30, 0x58744a], summer: [0x3e5a30, 0x30482a, 0x4e6c3e], autumn: [0x544c32, 0x423c2a, 0x665a3c], winter: [0x8a9298, 0x747c84, 0xa0a8ae] };
 
 export function snowPass(c: Ctx, keep: Rect[]) {
-  const w = c.w, top = new Map<number, number>();
-  for (const k of w.cells.keys()) { const x = voxX(k), y = voxY(k), z = voxZ(k), ck = voxCol(x, z); if ((top.get(ck) ?? -99) < y) top.set(ck, y); }
+  const w = c.w;
+  let top: Map<number, number>;
+  if (OPT.terrainSlices && w.cells instanceof WorldGrid) top = w.cells.columnTops(-98);
+  else {
+    top = new Map();
+    for (const k of w.cells.keys()) { const x = voxX(k), y = voxY(k), z = voxZ(k), ck = voxCol(x, z); if ((top.get(ck) ?? -99) < y) top.set(ck, y); }
+  }
   const inKeep = (x: number, z: number) => keep.some(r => (x + 0.5) * CELL > r.x0 && (x + 0.5) * CELL < r.x1 && (z + 0.5) * CELL > r.z0 && (z + 0.5) * CELL < r.z1);
   for (const [ck, y] of top) {
     const x = voxColX(ck), z = voxColZ(ck), cell = w.get(x, y, z); if (!cell || cell.g > 0) continue;
