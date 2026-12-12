@@ -377,8 +377,8 @@ export class MintStillStage {
     this.host.hideBreakables?.(true);
     if (UI3D.layer) UI3D.layer.on = false;
     setPopsVisible(false);
-    // Hide default static slabs & original static chains so we drive progressive batches + 2 hero anchor chains cleanly!
-    for (const nm of ['mintFloorStatic', 'mintIronChains']) {
+    // Hide default slab batches, live anchor chains & cradle so debug stills can pose progressive batches cleanly!
+    for (const nm of ['mintFloorStatic', 'mintIronChains', 'mintAnchorChains', 'mintSmelterCradle', 'mintSlabBatch_0', 'mintSlabBatch_1', 'mintSlabBatch_2', 'mintSlabBatch_3']) {
       const o = this.findInStage(nm);
       if (o && o.visible) {
         o.visible = false;

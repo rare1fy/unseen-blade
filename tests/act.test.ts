@@ -576,15 +576,15 @@ describe('combat wave 2: poise break & staggered cadence (act-113)', () => {
   });
 
   it('act-135: boss summons & prologue ambushers enter over outer walls (never pop out of thin air) and elite HP bars are visually distinct', () => {
-    // 1. All 4 boss summon call sites route through w.spawnReinforce
+    // 1. Boss summon call sites route through w.spawnReinforce (ly_boss Task 5 #1 removed periodic minion waves for pure 1v1 duel)
     for (const file of [
       'src/present/act/enemy.ts',
-      'src/present/act/foes/ly_ai.ts',
       'src/present/act/foes/xp_ai.ts',
       'src/present/act/foes/r45_ai.ts',
     ]) {
       expect(SRC[file], `${file} must route boss summons through w.spawnReinforce`).toContain('w.spawnReinforce');
     }
+    expect(SRC['src/present/act/foes/ly_ai.ts']).not.toContain('spawnFoe(');
 
     // 2. show.ts provides guaranteed perimeter wall-vault entry for both wave spawns and boss reinforcements, plus prologue perimeter vaulting
     const showSrc = SRC['src/present/act/show.ts'];

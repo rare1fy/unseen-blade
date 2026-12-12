@@ -242,7 +242,7 @@ import { ROLE_AI } from './foes/roles';
 import { unfade } from './foes/fade';
 // 11-18: the later regions' foe models (bestiary ROSTER) — a glob, so a region's model file is picked up the moment it exists
 import.meta.glob(['./foes/ly_models.ts', './foes/xp_models.ts'], { eager: true });
-import './foes/ly_ai';
+import { shatterYanHuArmor } from './foes/ly_ai';
 import './foes/xp_ai';
 // (until a region's models are in: each of its foes stands in as the 黄巾 one of the nearest build — a missing model would throw)
 { const STAND: Record<string, string> = { ly_halberd: 'hj_blade', ly_rider: 'hj_brute', ly_shield: 'hj_brute', ly_xbow: 'hj_archer', ly_torch: 'hj_taoist', ly_looter: 'hj_mob', ly_boss: 'hj_boss',
@@ -6000,6 +6000,8 @@ export class ActShow {
       mintState: () => this.mintSetpiece?.state() ?? null,
       mintShift: () => { this.mintSetpiece?.startShift(); return this.mintSetpiece?.state() ?? null; },
       mintSkip: () => { this.mintSetpiece?.skipShift(); return this.mintSetpiece?.state() ?? null; },
+      mintSeverChain: (idx: 0 | 1) => { this.mintSetpiece?.severChain(idx); return this.mintSetpiece?.state() ?? null; },
+      mintSinkNext: () => { this.mintSetpiece?.triggerNextSlabBatch(); return this.mintSetpiece?.state() ?? null; },
       mintQte: (m?: SetpieceQteMode) => {
         if (m !== undefined) {
           this.mintQteMode = m;
@@ -7751,7 +7753,7 @@ export class ActShow {
       }
     }
     this.hud.flask.set({ hp: this.hero.hp, maxHp });
-    // 12-05 首领场样板：洛阳铸钱场（高台远景 + 半熔铜人 + 进场亮相镜头 + 二阶段崩坏转场）
+    // 12-05 / Task 5 首领场样板：洛阳铸钱场（全高台战斗、逐批塌地入熔铜、引斧断双链巨首滚落破甲、零QTE零切场）
     if (this.arena?.shape?.fixed?.id === 'mint' && this.stage && this.grid) {
       setTeleHighContrast(true);
       this.mintSetpiece = new MintSetpiece({
@@ -7762,6 +7764,8 @@ export class ActShow {
         blocks: this.blocks,
         refreshNav: () => this.refreshGridBlocks(),
         heroPos: () => this.hero.pos,
+        heroY: () => this.hero?.y ?? 0,
+        heroDodging: () => !!this.hero?.dodging,
         heroActor: () => this.hero?.a ?? null,
         setHeroScriptPose: fn => { if (this.hero) this.hero.scriptPose = fn; },
         resetHeroMotion: () => { if (this.hero) { this.hero.y = 0; this.hero.vy = 0; this.hero.vel.set(0, 0, 0); if (this.hero.st !== 'free') this.hero.forceFree(); } },
@@ -7774,31 +7778,52 @@ export class ActShow {
         },
         bossPos: () => this.foes.find(f => isBoss(f) && f.st !== 'dead')?.pos ?? null,
         bossActor: () => this.foes.find(f => isBoss(f) && f.st !== 'dead')?.a ?? null,
+        placeBossSafe: (x, z) => {
+          const boss = this.foes.find(f => f.kind === 'ly_boss' && f.st !== 'dead');
+          if (!boss) return;
+          boss.pos.set(x, 0, z);
+          boss.vel.set(0, 0, 0);
+          boss.a.place(boss.pos, boss.yaw);
+        },
         minions: () => this.foes
           .filter(f => !isBoss(f) && f.st !== 'dead' && f.kind !== 'totem_flag')
           .map(f => ({ id: f.uid, a: f.a, pos: f.pos })),
         setHeroInv: s => { if (this.hero) this.hero.inv = s; },
+        hurtHero: (dmg, from) => this.hurtHero(dmg, from),
+        perfectDodge: from => this.perfectDodge(from),
         flareCopper: s => this.pieces?.flareCopper(s),
         setCopperState: (r, c) => this.pieces?.setCopperState(r, c),
         uiLayer: this.L,
         onVibrate: lv => this.platform.vibrate(lv),
-        onQteMissDamage: dmg => {
-          const h = this.hero;
-          if (!h || !h.alive) return;
-          const loss = Math.min(dmg, Math.max(0, h.hp - 1));
-          if (loss > 0) h.hp -= loss;
-          this.hud.flask.hit(loss, { hp: h.hp, maxHp: h.maxHp });
-        },
-        onQteComplete: res => {
-          if (res.skipped) return;
-          if (res.hits >= res.total && res.total > 0) {
-            this.addIntent(1, true);
-            this.pendingMintPoiseBreak = true;
-          } else if (res.hits >= 2 && this.hero) {
-            this.hero.qi = Math.min(Hero.QI_MAX, this.hero.qi + 1);
-            this.hud.btnKick('attack', 0.9, 0x9ef0dc);
-            cue('exitChime', 0.55);
+        onChainBroken: (brokenCount, bollardPos) => {
+          const boss = this.foes.find(f => f.kind === 'ly_boss' && f.st !== 'dead');
+          if (brokenCount === 1) {
+            popPix('断链 1/2', bollardPos.clone().add(V3(0, 0.72, 0)), { tier: 'highlight', slash: 'gold', color: '#fff4c4', accent: '#ffb236', life: 1.45 });
+            if (boss) this.barks?.say(() => boss.a.head(), '……嗯？那锁链松了！');
+          } else {
+            popPix('巨首滚落！', bollardPos.clone().add(V3(0, 0.80, 0)), { tier: 'highlight', slash: 'blood', color: '#fff2c8', accent: '#ff5218', life: 0.95 });
+            if (boss) {
+              // Startle Yan Hu for 1.25s as the 20-ton bronze head breaks loose overhead — stops him from casually jogging out of the roll!
+              dropTeles(boss);
+              boss.attacking = false;
+              boss.lunge = null;
+              boss.vel.set(0, 0, 0);
+              boss.cd = Math.max(boss.cd, 1.35);
+              setFoeState(boss, 'recover', 1.25);
+              boss.a.play(new Action('roar', 1.25, 0.2));
+              this.barks?.say(() => boss.a.head(), '滚开——！！');
+            }
           }
+        },
+        onBronzeHeadHitBoss: () => {
+          const boss = this.foes.find(f => f.kind === 'ly_boss' && f.st !== 'dead');
+          if (!boss) return;
+          shatterYanHuArmor(boss, this.foeWorld, true);
+          this.addIntent(1, true);
+          this.splitScreen(0.68);
+          this.impactScreen(0.85);
+          popPix('巨首破甲！', boss.a.head().add(V3(0, 0.72, 0)), { tier: 'highlight', slash: 'gold', color: '#fff4c4', accent: '#ff9624', life: 1.6 });
+          this.barks?.say(() => boss.a.head(), '我的甲——！！老子赤膊撕了你！');
         },
         onShiftStart: () => {
           this.banner.hide();
@@ -7813,8 +7838,14 @@ export class ActShow {
             f.combo = 0;
             f.vel.set(0, 0, 0);
             if (f.st === 'windup' || f.st === 'strike' || f.st === 'recover') setFoeState(f, 'move', 0);
-            f.cd = Math.max(f.cd, 2.2);
-            if (!isBoss(f)) f.a.root.visible = false;
+            f.cd = Math.max(f.cd, 2.0);
+            if (f.kind === 'ly_boss') {
+              // Yan Hu stays visibly on the courtyard, stomps & roars toward the camera/hero as the slabs crack!
+              if (this.hero) f.yaw = Math.atan2(this.hero.pos.x - f.pos.x, this.hero.pos.z - f.pos.z);
+              f.a.place(f.pos, f.yaw);
+              f.a.play(new Action('roar', 1.45, 0.14));
+              this.barks?.say(() => f.a.head(), '这高台塌了又如何——拿命来！');
+            }
           }
         },
         onShiftEnd: () => {
@@ -7828,17 +7859,14 @@ export class ActShow {
             f.combo = 0;
             f.vel.set(0, 0, 0);
             if (f.st === 'windup' || f.st === 'strike' || f.st === 'recover') setFoeState(f, 'move', 0);
-            f.cd = Math.max(f.cd, isBoss(f) ? 3.0 : 3.4);
-            if (!isBoss(f)) f.a.root.visible = true;
+            f.cd = Math.max(f.cd, isBoss(f) ? 1.35 : 2.2);
           }
           if (this.hero) {
-            this.hero.inv = Math.max(this.hero.inv, 2.8);
+            this.hero.inv = Math.max(this.hero.inv, 1.8);
             this.hud.flask.set({ hp: this.hero.hp, maxHp: this.hero.maxHp });
-            this.cam.set(this.hero.pos.x, 0, Math.max(PLAY.z0 + 2.0, Math.min(PLAY.z1 - 3.2, this.hero.pos.z - 0.8)));
           }
         },
       }, !isYard && !this.skipRoomIntro && !this.viewSpec && !res);
-      this.mintSetpiece.setQteMode(this.mintQteMode);
     }
     // 黄巾破庙首领场（残殿遮天 + 进场亮相镜头 + 二阶段天雷劈殿与燃烧麦田展开 + 大铜钟）
     if (this.arena?.shape?.fixed?.id === 'hj_boss_temple' && this.stage && this.grid) {
@@ -10753,6 +10781,9 @@ export class ActShow {
       if (f.kind === 'cx_boss' && this.cxHallSetpiece && !this.cxHallSetpiece.shifted) { clearShiftConflict(); this.cxHallSetpiece.startShift(); }
       if (f.kind === 'nr2_boss' && this.kilnSetpiece && !this.kilnSetpiece.shifted) { clearShiftConflict(); this.kilnSetpiece.startShift(); }
       if (f.kind === 'nr1_boss' && this.yardSetpiece && !this.yardSetpiece.shifted) { clearShiftConflict(); this.yardSetpiece.startShift(); }
+    },
+    onMintBossStrike: (atk, origin, yaw, reach) => {
+      this.mintSetpiece?.onBossStrike(atk, origin, yaw, reach);
     },
     onBossBarrierShatter: (f, barrier) => {
       if (f.kind === 'hj_boss' && barrier === 1 && this.templeSetpiece && !this.templeSetpiece.shifted) {

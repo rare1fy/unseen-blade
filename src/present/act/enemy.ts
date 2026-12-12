@@ -166,6 +166,8 @@ export interface FoeWorld {
   clampAir?(p: THREE.Vector3, r: number): void;
   /** 12-05 首领场转阶段回调（如铸钱场阎虎半血触发断链滚首与地面陷落） */
   onBossPhase2?(f: Foe): void;
+  /** Task 5 #2: 铸钱场阎虎挥劈/冲阵判定钩子（一阶段轻震铁链埋伏笔；二阶段引斧斩断烤红铁链、加快石板震塌） */
+  onMintBossStrike?(atk: string, origin: THREE.Vector3, yaw: number, reach: number, f: Foe): void;
   /** Optional hook when a Thunder bolt strikes (x, z) — used by hj_boss_temple's great bronze bell. */
   onThunder?(x: number, z: number): void;
   /** 28a: Resolve "雷认铜" (lightning seeks copper) before a Thunder bolt lands. Returns true if deflected to a copper object. */
@@ -746,8 +748,7 @@ export function bossGateFloor(f: Foe): number {
     if (f.phase === 1) return Math.floor(f.maxHp * 0.66);
     if (f.phase === 2) return Math.floor(f.maxHp * 0.33);
   } else if (f.kind === 'ly_boss') {
-    if (f.phase === 1) return Math.floor(f.maxHp * 0.60);
-    if (f.phase === 2 && !f.mem.gate2) return Math.floor(f.maxHp * 0.30);
+    if (f.phase === 1) return Math.floor(f.maxHp * 0.66);
   } else if (f.kind === 'xp_boss') {
     if (!f.mem.gate1) return Math.floor(f.maxHp * 0.65);
     if (!f.mem.gate2) return Math.floor(f.maxHp * 0.32);
