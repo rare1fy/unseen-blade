@@ -18,7 +18,8 @@ import { POSE_HOOKS, type PoseFn } from '../bestiary/poseHooks';
 import { rot, mov, type Bone } from '../actors/rig';
 import { VoxChar, type Col } from '../look/voxkit';
 import { BattleActor } from '../bestiary/battle';
-import { V3, scene, onUpdate } from '../engine/world';
+import { V3, onUpdate } from '../engine/world';
+import { FoeGait } from './foes/foe_motion';
 import { dh } from '../../debug/dh';
 import { sculptHead, armBracer, sculptLimb, sculptPauldron, sculptSkirtHalves, sculptDrapedCape, MX, SIDES } from './foes/fine_kit';
 
@@ -200,8 +201,12 @@ POSE_HOOKS.child_wenjiao = (b: Bones, t: number, _a, _off, self) => {
     rot(b.armR, -1.4 * sb, 0.72 * sb, 0); rot(b.foreR, -1.3 * sb, 0, 0);
     mov(b.chest, 0, 0.008 * heave * sb, 0);
   }
-  // the cord ends swing a little
-  rot(b.bfA1, 0.06 + Math.sin(t * 1.9) * 0.08, 0, 0.05 + Math.sin(t * 1.3) * 0.05); rot(b.bfB1, 0.06 + Math.sin(t * 2.1 + 1) * 0.08, 0, -0.05 - Math.sin(t * 1.4) * 0.05);
+  // 两侧红绳长短不同，第二截比发髻迟半拍，俯身时顺重力贴向耳后。
+  const sway = .15 * Math.sin(t * 2.4) + .19 * w * s + .12 * heave;
+  rot(b.bfA1, -.14 * kn + sway, 0, .045);
+  rot(b.bfB1, -.16 * kn + sway * .8, 0, -.065);
+  rot(b.bfA2, -.18 * kn + .13 * Math.sin(t * 2.4 - .45), 0, .02);
+  rot(b.bfB2, -.19 * kn + .11 * Math.sin(t * 2.4 - .62), 0, -.025);
 };
 export const CHILD_WENJIAO: ModelDef = { id: 'child_wenjiao', name: '文皎', group: '普通', role: '十一岁', line: '', kind: 'biped', attack: 'swing', tip: 8, build: buildChild };
 
@@ -338,39 +343,48 @@ function buildKiller(big: boolean): V {
 /** a torch-bearer's pose targets: walk = m/s (0 stands), look = head yaw (rad, + = his left), down = 0..1 looking at the floor,
  *  reach = 0..1 the right arm out forward and down (to take hold of something), torch = 1 held up (0 = lowered to the side) */
 export interface KillerPose { walk: number; look: number; down: number; reach: number; torch: number; swing: number; laugh: number; kick: number }
-const KILL = new WeakMap<object, { tgt: KillerPose; cur: KillerPose; ph: number; t: number }>();
-const killState = (a: object) => { let s = KILL.get(a); if (!s) { const z = { walk: 0, look: 0, down: 0, reach: 0, torch: 1, swing: 0, laugh: 0, kick: 0 }; s = { tgt: { ...z }, cur: { ...z }, ph: Math.random() * 6, t: -1 }; KILL.set(a, s); } return s; };
+const KILL = new WeakMap<object, { tgt: KillerPose; cur: KillerPose; gait?: FoeGait; t: number }>();
+function killState(a: object) {
+  let s = KILL.get(a);
+  if (!s) {
+    const z = { walk: 0, look: 0, down: 0, reach: 0, torch: 1, swing: 0, laugh: 0, kick: 0 };
+    s = { tgt: { ...z }, cur: { ...z }, t: -1 };
+    KILL.set(a, s);
+  }
+  return s;
+}
 export const killerPose = (a: object): KillerPose => killState(a).tgt;
 export const killerSnap = (a: object) => { const s = killState(a); Object.assign(s.cur, s.tgt); };
 const killerHook = (big: boolean): PoseFn => (b: Bones, t, _a, _off, self) => {
   const st = killState(self as object), dt = st.t < 0 ? 0 : Math.max(0, Math.min(0.1, t - st.t)); st.t = t;
   const c = st.cur, g = st.tgt;
   for (const k of Object.keys(c) as Array<keyof KillerPose>) c[k] = ease(c[k], g[k], dt * (k === 'walk' ? 5 : k === 'swing' ? 16 : k === 'kick' ? 14 : 3.5));
-  const stride = big ? 0.86 : 0.76, w = clamp01(c.walk / 0.8), rc = c.reach, tu = c.torch;
-  st.ph += dt * Math.PI * c.walk / stride;
-  const s = Math.sin(st.ph), co = Math.cos(st.ph), br = Math.sin(t * 1.5);
-  // ---- legs: a soldier's heavy walk (the swinging knee lifts, the foot stays near level); standing, feet a little apart
-  // (act-37: past a walk it is a run — a longer stride, the knee lifted high, the body leaning into it)
-  const rk = clamp01((c.walk - 2.2) / 2), A = 0.5 * w + 0.32 * rk;
-  const kL = (0.08 + (0.85 + 0.6 * rk) * Math.max(0, co)) * w, kR = (0.08 + (0.85 + 0.6 * rk) * Math.max(0, -co)) * w;
-  rot(b.legL, -A * s, 0, 0.05 * (1 - w)); rot(b.shinL, kL, 0, 0); rot(b.footL, -0.45 * (-A * s + kL) + 0.1 * w, 0, 0);
-  rot(b.legR, A * s, 0, -0.05 * (1 - w)); rot(b.shinR, kR, 0, 0); rot(b.footR, -0.45 * (A * s + kR) + 0.1 * w, 0, 0);
-  const land = s * s * w;
-  mov(b.hips, (big ? 0.029 : 0.017) * co * w, -(big ? 0.063 : 0.046) * land + br * 0.006 * (1 - w), 0);
-  rot(b.hips, 0, -0.06 * s * w, (big ? -0.028 : -0.013) * co * w);
-  rot(b.head, (big ? 0.038 : 0.017) * land, -0.026 * s * w, 0);
-  // ---- body: a little forward into the walk, the shoulders countering the hips; the breath when still; leaning in to reach / look down
-  const sx = 0.05 + 0.06 * w + 0.26 * rk + br * 0.01 * (1 - w) + 0.1 * c.down + 0.35 * rc - 0.18 * c.laugh - 0.2 * c.kick, cx = 0.02 + 0.08 * rc;
-  rot(b.spine, sx, 0.05 * s * w, 0); rot(b.chest, cx, 0.03 * s * w, 0);
-  rot(b.neck, 0.25 * c.down - 0.1 * rc, c.look * 0.4, 0); rot(b.head, 0.35 * c.down - 0.05 * w, c.look * 0.6 + Math.sin(t * 0.4) * 0.06 * (1 - w), 0);
-  // ---- the torch arm: upper arm forward, forearm up, the torch stood upright whatever the body does; a slight sway with the stride
-  const aL = -0.5 * tu + 0.06 * (1 - tu) + 0.03 * s * w, fL = -1.45 * tu - 0.3 * (1 - tu);
-  rot(b.armL, aL, 0, 0.06); rot(b.foreL, fL, 0, 0);
-  rot(b.offhand, (-Math.PI / 2 - (sx + cx + aL + fL)) * tu + 0.2 * (1 - tu), 0, -0.06);
-  // ---- the sabre arm: hanging with a soft elbow, swinging against the left leg; the blade pointed forward and down
-  const aR = 0.05 - 0.24 * s * w - 1.15 * rc, fR = -0.38 + 0.2 * rc;
-  rot(b.armR, aR, 0, -0.1 + 0.05 * rc); rot(b.foreR, fR, 0, 0);
-  rot(b.weapon, 1.05 - (sx + cx + aR + fR) * (1 - rc) + 0.4 * rc, 0, 0);
+  // 用脚下实际跑过的距离驱动步相，转过门洞时按移动方向落脚。开镜已在跑，首帧直接取跑姿。
+  const actor = self as BattleActor;
+  if (!st.gait) { st.gait = new FoeGait(actor); st.gait.speed = c.walk; }
+  st.gait.pose(actor, dt, c.walk > .01);
+  const phase = st.gait.phase * Math.PI * 2, s = st.gait.armSwing;
+  const w = clamp01(st.gait.speed / .8), rk = clamp01((st.gait.speed - 2) / 1.3);
+  const rc = c.reach, tu = c.torch, br = Math.sin(t * 1.5);
+  // 头稳，肩略迟于腰。持火的一侧压住摆幅，空手的一侧留给摆臂。
+  const load = (.5 + .5 * Math.cos(phase * 2 - .5)) * w;
+  mov(b.hips, 0, br * .006 * (1 - w), 0);
+  rot(b.spine, .05 + .026 * w + .025 * load + br * .01 * (1 - w) + .1 * c.down + .35 * rc - .18 * c.laugh - .2 * c.kick,
+    -.045 * Math.cos(phase - .33) * w, 0);
+  rot(b.chest, .02 + .08 * rc, 0, -.018 * s);
+  rot(b.neck, .25 * c.down - .10 * rc - .06 * rk, c.look * .4, 0);
+  rot(b.head, .35 * c.down - .10 * rk - .025 * load, c.look * .6 + .025 * s + Math.sin(t * .4) * .06 * (1 - w), 0);
+  const sx = b.spine.rotation.x, cx = b.chest.rotation.x;
+  const lag = Math.sin(phase - (big ? .74 : .45)) * w;
+  const aL = -.5 * tu + .06 * (1 - tu) + s * (.42 - .33 * tu), fL = -1.45 * tu - (.30 + .62 * rk) * (1 - tu);
+  b.armL.rotation.set(aL, 0, .06);
+  b.foreL.rotation.set(fL, 0, 0);
+  rot(b.offhand, (-Math.PI / 2 - (sx + cx + aL + fL) + .08 * rk + .05 * lag) * tu + .2 * (1 - tu), 0, -.06);
+  // 过门时道具横向收住，跑动中的远端始终在雪面之上。
+  const aR = .05 - .30 * s - 1.15 * rc, fR = -.38 - .36 * rk + .2 * rc;
+  b.armR.rotation.set(aR, 0, -.1 + .05 * rc);
+  b.foreR.rotation.set(fR, 0, 0);
+  rot(b.weapon, .48 - .17 * w + .035 * lag - (sx + cx + aR + fR) * (1 - rc) + .4 * rc, .08 * w, 0);
   // ---- act-37 the cold open's flashbacks: the chop (swing 1 = the sabre raised over the head, 2 = brought down and through), the laugh
   // (head thrown back, the jaw dropped, the chest shaking, the sabre arm flung out), the kick (the right leg driven out straight)
   const sw = c.swing;
@@ -394,11 +408,10 @@ const killerHook = (big: boolean): PoseFn => (b: Bones, t, _a, _off, self) => {
   const kk = c.kick;
   if (kk > 0.001) { rot(b.legR, -1.35 * kk, 0, -0.05); rot(b.shinR, 0.2 * kk, 0, 0); rot(b.footR, -0.3 * kk, 0, 0); rot(b.legL, 0.15 * kk, 0, 0.05); rot(b.shinL, 0.15 * kk, 0, 0); }
   // ---- the cloak's back panel lifts back off the legs as he walks
-  const lag = Math.sin(st.ph - (big ? 0.74 : 0.45)) * w;
   rot(b.cape, 0.05 + (big ? 0.14 : 0.21) * w + 0.095 * rk + 0.08 * lag * lag + Math.sin(t * 1.1) * 0.02,
     0.045 * lag, Math.sin(t * 0.8) * 0.02 - 0.055 * lag);
   // ---- the flame: flickers in length and width
-  if (b.flame) b.flame.scale.set(1 + Math.sin(t * 17 + st.ph) * 0.1, 1 + Math.sin(t * 21) * 0.1, 1 + Math.sin(t * 13) * 0.16 + Math.sin(t * 31) * 0.08);
+  if (b.flame) b.flame.scale.set(1 + Math.sin(t * 17 + phase) * 0.1, 1 + Math.sin(t * 21) * 0.1, 1 + Math.sin(t * 13) * 0.16 + Math.sin(t * 31) * 0.08);
 };
 POSE_HOOKS.killer_cloak = killerHook(false);
 POSE_HOOKS.killer_big = killerHook(true);
@@ -408,10 +421,16 @@ export const KILLER_BIG: ModelDef = { id: 'killer_big', name: '石雷（七年�
 /** the torch flame's world position (the middle of the flame) */
 export function torchTip(a: BattleActor) { const f = a.bones.flame; return f ? f.localToWorld(V3(0, 0, 3 * a.cx)) : a.local(0.4, 1.8, 0.3); }
 /** a warm light that follows a torch-bearer's flame and flickers; returns a function that removes it */
-const TORCHES: Array<{ l: THREE.PointLight; a: BattleActor; i: number; ph: number }> = [];
 export function torchLight(a: BattleActor, intensity = 2.2, dist = 6) {
-  const l = new THREE.PointLight(0xff9a48, intensity, dist, 1.8); scene.add(l); const e = { l, a, i: intensity, ph: Math.random() * 9 }; TORCHES.push(e);
-  return () => { scene.remove(l); const k = TORCHES.indexOf(e); if (k >= 0) TORCHES.splice(k, 1); };
+  // 随焰芯一同变换，整个人、左手或上级场景隐藏时不再单独照亮雪地。
+  const l = new THREE.PointLight(0xff9a48, intensity, dist, 1.8);
+  l.position.z = 3 * a.cx;
+  a.bones.flame.add(l);
+  const ph = a.t * 9;
+  const stop = onUpdate(() => {
+    l.intensity = intensity * (1 + Math.sin(a.t * 9 + ph) * .12 + Math.sin(a.t * 23 + ph) * .07);
+  });
+  return () => { stop(); l.removeFromParent(); };
 }
 
 // ================================================================== 阿爹（文家铸刀匠，那一夜）
@@ -485,6 +504,35 @@ export const WEN_GUARD_DEF = victimVariant('wen_guard', '文家护院', {
   TROU: 0x3c3a3e, TROU_D: 0x28262a, WRAP: 0x6a645a, BAND: 0x6e2a24,
 });
 
+/** 俯拍雪院。给靠地的一侧留出发髻和衣甲的厚度，另一侧膝弯、手肘松落。 */
+export function layHanshanVictim(a: BattleActor, side: number) {
+  a.faceOverride = 'hurt';
+  a.update(0);
+  const b = a.bones, elder = a.def.id === WEN_ELDER_DEF.id, guard = a.def.id === WEN_GUARD_DEF.id;
+  const roll = side * 2 - 1;
+  const support = (guard ? 6.6 : 6) * a.cx;
+  a.body.position.set(0, support * (a.def.scale ?? 1), -.05);
+  a.body.rotation.x = -Math.PI / 2;
+  b.spine.rotation.set(0, 0, -.06 * roll);
+  // 妇老的低髻和学徒的布结落在脑后，托起肩颈，脸自然偏到一侧。
+  const tilt = guard ? 0 : elder ? .11 : .07;
+  b.chest.rotation.set(tilt, .045 * roll, 0);
+  b.neck.rotation.x = guard ? 0 : elder ? .18 : .17 * Math.abs(roll);
+  b.head.rotation.set(guard ? .06 : elder ? .35 : .17 * Math.abs(roll), (elder ? 1.42 : .74) * roll, .15 * roll);
+  for (const [l, sign] of SIDES) {
+    const open = sign * roll > 0;
+    const bend = elder ? .08 : open ? .32 : .10;
+    b['leg' + l].rotation.set(-bend, 0, sign * (elder ? .055 : open ? .23 : .11));
+    const shin = 2.25 * bend + (guard ? .47 : elder ? .06 : .27);
+    b['shin' + l].rotation.x = shin;
+    b['foot' + l].rotation.x = bend - shin + (elder ? .04 : .07);
+    const spread = open ? .66 + .4 * Math.abs(roll) : .31;
+    const armDrop = guard ? .27 : elder ? (open ? .09 : .13) : (open ? .14 : .18);
+    b['arm' + l].rotation.set(armDrop, 0, sign * spread);
+    b['fore' + l].rotation.set(open ? .068 : .012, 0, sign * (open ? -.16 : .29));
+  }
+}
+
 // ================================================================== 杜五的驴板车（cart）：7 厘米场景格
 // 一辆平板两轮车：木板车床（顺着车身的板缝）、两边矮挡板、前挡板；车床下两根纵梁一直伸到前面成一对车辕（驴站在两根辕中间）；
 // 一根轴，两个实心木轮（两块矩形叠成的八角，深色轮缘一圈，两道板缝，铁轴头）；车上一卷草席、两个麻袋、一盘绳。
@@ -557,11 +605,8 @@ export const HANSHAN_PEOPLE = { child: CHILD_WENJIAO, cloak: KILLER_CLOAK, big: 
 
 // ================================================================== captures / tuning: a few of them stood in the scene
 const CAST: BattleActor[] = [];
-onUpdate(dt => {
-  for (const a of CAST) a.update(dt);
-  const t = performance.now() / 1000;
-  for (const e of TORCHES) { if (!e.a.root.parent) continue; e.l.position.copy(torchTip(e.a)); e.l.intensity = e.i * (1 + Math.sin(t * 9 + e.ph) * 0.12 + Math.sin(t * 23 + e.ph) * 0.07); }
-});
+const castLights: Array<() => void> = [];
+onUpdate(dt => { for (const a of CAST) a.update(dt); });
 /** triangles of one actor's meshes */
 const trisOf = (a: BattleActor) => a.meshes.reduce((n, m) => n + (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3, 0);
 dh.add({
@@ -569,7 +614,7 @@ dh.add({
    *  (childPose / killerPose keys), poses = one per actor; light = a torch light on each torch-bearer; place = per-actor [x, y, z, yaw]
    *  instead of the row; keep = add to the ones already standing */
   hsCast: (o: { ids?: string[]; at?: number[]; gap?: number; yaw?: number; pose?: Record<string, number>; poses?: Array<Record<string, number>>; light?: boolean; place?: number[][]; keep?: boolean } = {}) => {
-    if (!o.keep) { for (const a of CAST) a.dispose(); CAST.length = 0; for (const e of [...TORCHES]) { scene.remove(e.l); } TORCHES.length = 0; }
+    if (!o.keep) { for (const a of CAST) a.dispose(); CAST.length = 0; for (const stop of castLights) stop(); castLights.length = 0; }
     const ids = o.ids ?? ['child_wenjiao', 'killer_cloak', 'killer_big', 'cart'], at = o.at ?? [0, 0, 0], gap = o.gap ?? 1.4;
     const out: Record<string, number> = {};
     ids.forEach((id, i) => {
@@ -578,7 +623,7 @@ dh.add({
       a.place(p ? V3(p[0], p[1], p[2]) : V3(at[0] + (i - (ids.length - 1) / 2) * gap, at[1], at[2]), p?.[3] ?? o.yaw ?? 0);
       const pz = o.poses?.[i] ?? o.pose;
       if (pz) { if (id === 'child_wenjiao') { Object.assign(childPose(a), pz); childSnap(a); } else if (id.startsWith('killer_')) { Object.assign(killerPose(a), pz); killerSnap(a); } }
-      if (o.light && id.startsWith('killer_')) torchLight(a);
+      if (o.light && id.startsWith('killer_')) castLights.push(torchLight(a));
       a.update(0.016); CAST.push(a); out[id] = Math.round(trisOf(a));
     });
     return out;

@@ -748,6 +748,8 @@ export function collectRealEntryCandidates(
     }
   }
 
+  // 雪村的方院在 PLAY 外还有一道墙缝、出挑的压顶石与积雪。两波守哨共用实测墙冠和墙外起步点。
+  const snowYard = !sp && arena?.openFront && ctx.locale === 'hj_village';
   // ── 4) Verified real walls along outline(baseGrid) ──
   for (const s of samples) {
     const inX = -s.outX, inZ = -s.outZ;
@@ -758,12 +760,13 @@ export function collectRealEntryCandidates(
     if (ctx.stage?.entryWallHeightAt) {
       const measured = ctx.stage.entryWallHeightAt(wallSampleX, wallSampleZ);
       if (measured < 0.45) continue; // No real wall built here!
-      realWallTop = Math.min(s.expectedWallTop + 0.12, Math.max(0.45, measured));
+      if (snowYard && measured > s.expectedWallTop + .42) continue; // gatehouse
+      realWallTop = snowYard ? measured : Math.min(s.expectedWallTop + 0.12, Math.max(0.45, measured));
     }
     if (realWallTop < 0.45 || realWallTop > 4.6) continue;
 
     // Place climb start directly outside the outer face of the real wall on solid ground
-    const outerDist = WALL.thick + 0.26;
+    const outerDist = WALL.thick + (snowYard ? WALL.gap + .5 : .26);
     const wallBaseX = s.ex + s.outX * outerDist;
     const wallBaseZ = s.ez + s.outZ * outerDist;
     const fromX = wallBaseX;

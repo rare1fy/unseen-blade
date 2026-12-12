@@ -595,9 +595,9 @@ describe('combat wave 2: poise break & staggered cadence (act-113)', () => {
     expect(showSrc).toContain('spawnReinforce: (kind, idx) => this.spawnReinforce(kind, idx)');
     expect(showSrc).toContain('this.entryFromGuaranteed(p, hp, i, zb ?? null, sz)');
     expect(showSrc).toContain('!this.entering.some(e => e.f === f)');
-    // Opening 4 Yellow Turban ambushers start strictly outside the arena perimeter, hidden before j.t0, and climb+vault over walls
-    expect(showSrc).toContain('const crest = V3(to.x + dx * edgeDist, 0, to.z + dz * edgeDist);');
-    expect(showSrc).toContain('const from = V3(crest.x + dx * 0.9, 0, crest.z + dz * 0.9);');
+    // The actual geometry, wall crossing and final marks are checked in prologueEntry.test.ts.
+    expect(showSrc).toContain('sentryPaths(this.entryCtx(), stop, HEARD_AHEAD)');
+    expect(showSrc).toContain('advanceSentry(f, j, h.pos, el, dt)');
     expect(showSrc).toContain('f.a.root.visible = false;');
     expect(showSrc).toContain('if (el < 0) { f.a.root.visible = false; continue; }');
 
@@ -629,7 +629,7 @@ describe('combat wave 2: poise break & staggered cadence (act-113)', () => {
     // 2. Articulated parkour wall-vault (climb -> perch -> leap -> land -> sprint-in)
     expect(proSrc).toContain('export function poseWallVault(');
     expect(showSrc).toContain('poseWallVault(f.a, ent.posePhase, ent.poseU)');
-    expect(showSrc).toContain('poseWallVault(f.a, pPhase, pU)');
+    expect(showSrc).toContain('poseSentryVault(f.a, ent.posePhase, ent.poseU)');
 
     // 3. Dash passes cleanly through enemies with ZERO body shoving
     expect(heroSrc).toContain("const phasing = this.dodgeWin || this.st === 'dash'");

@@ -114,5 +114,11 @@ export function stepWalk(self: object, b: Bones, pos: THREE.Vector3, yaw: number
   if (b.foreR) b.foreR.rotation.x = mix(b.foreR.rotation.x, (b.foreR.rest?.r.x ?? 0) - 0.18 - 0.06 * Math.max(0, tw), k);
   return { w: g.w, ph: g.ph };
 }
+/** Contact phase from the actual stride, including costume, speed and blend. */
+export function walkPhase(self: object) {
+  const gait = GAIT.get(self);
+  return gait && gait.w > .5 ? gait.ph : undefined;
+}
+
 /** forget her stride (a new actor in the same place, a teleport) */
 export function resetWalk(self: object) { GAIT.delete(self); }

@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { BattleActor } from '../src/present/bestiary/battle';
 import { FATHER_DEF, CHILD_WENJIAO, KILLER_BIG } from '../src/present/act/hanshan_people';
-import { stageForge, FORGE_HITS, HAND_TIME } from '../src/present/act/hanshanMemory';
-import { HEARD } from '../src/present/look/heardWorld';
-import { HeardOpening, heardRevealCamera, heardWalkCamera } from '../src/present/act/heardOpening';
+import { stageForge, stageAftermath, FORGE_HITS, HAND_TIME } from '../src/present/act/hanshanMemory';
+import { HEARD, HEARDU } from '../src/present/look/heardWorld';
+import { heelStrike, HeardOpening, heardRevealCamera, heardWalkCamera } from '../src/present/act/heardOpening';
 
 describe('寒山坞父女', () => {
   it('锤声落在铁砧上，夺匣、倾炉、父亲手落先后可读，跳过后不残留道具', () => {
@@ -49,23 +49,56 @@ describe('寒山坞父女', () => {
     expect(root.children).toHaveLength(0);
   });
 
+  it('四镜版手落雪地之后女孩追握，遗留道具不会悬浮', () => {
+    const root = new THREE.Group(), dad = new BattleActor(FATHER_DEF), girl = new BattleActor(CHILD_WENJIAO);
+    const family = stageAftermath(root, dad, girl);
+    try {
+      expect(root.getObjectByName('lacquerCasket')).toBeUndefined();
+      for (const name of ['smithHammer', 'coalPan']) {
+        const box = new THREE.Box3().setFromObject(root.getObjectByName(name)!);
+        expect(Math.abs(box.min.y)).toBeLessThan(.021);
+      }
+      const pose = (t: number) => {
+        family.pose(t, 1 / 30);
+        return [dad.bonePos('handR', 0, -.06, 0), girl.bonePos('handR')];
+      };
+      const [raised] = pose(HAND_TIME - .7), [fallen, reaching] = pose(HAND_TIME);
+      const [rest, held] = pose(HAND_TIME + .57);
+      expect(raised.y - fallen.y).toBeGreaterThan(.28);
+      expect(reaching.y - held.y).toBeGreaterThan(.03);
+      expect(held.distanceTo(rest)).toBeLessThan(.34);
+    } finally {
+      family.dispose(); dad.dispose(); girl.dispose();
+    }
+    expect(root.children).toHaveLength(0);
+  });
+
+  it('真正换脚时才产生声音，停步和重新混入步态时不补拍', () => {
+    expect([undefined, .14, .49, .5, .5, .89, .03, .13].map((p, i, all) =>
+      heelStrike(all[i - 1], p)).filter(Boolean)).toEqual(['R', 'L']);
+    expect(heelStrike(.85, undefined)).toBeUndefined();
+    expect(heelStrike(undefined, .08)).toBeUndefined();
+  });
+
   it('伏兵心跳中断后，月光和原场景恢复，红影及搭建方块全部移除', () => {
     const root = new THREE.Group(), lights = new THREE.Scene();
     const moon = new THREE.DirectionalLight(0xffffff, 1.25);
     moon.castShadow = true;
     lights.add(moon);
-    const opening = new HeardOpening({ root, lights, cx: 0, cz: 0, pos: () => new THREE.Vector3(), lures: [] });
+    const actor = new BattleActor(CHILD_WENJIAO);
+    const opening = new HeardOpening({ root, lights, actor, cx: 0, cz: 0, pos: () => new THREE.Vector3(), lures: [] });
     try {
       expect(moon.intensity).toBe(0);
       const start = root.children.length;
-      opening.listen([-4, 4, 0].map(x => ({ x, z: -6, yaw: 0 })));
+      opening.listen([-4, 4, 0].map(x => ({ actor, x, z: -6, yaw: 0 })));
       expect(root.children).toHaveLength(start + 3);
       opening.finish();
       expect(root.children).toHaveLength(start);
       expect(moon.intensity).toBeCloseTo(1.25);
       expect(HEARD.on).toBe(false);
+      expect(HEARDU.uHeardWalk.value).toBe(0);
     } finally {
-      opening.dispose();
+      opening.dispose(); actor.dispose();
     }
     expect(root.children).toHaveLength(0);
   });
