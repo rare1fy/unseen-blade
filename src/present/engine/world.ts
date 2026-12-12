@@ -1,6 +1,7 @@
 // The shared 3D world: one scene, the main camera, the renderer, and the per-frame update hooks. Created once at boot (gfx.ts);
 // presentation modules import these handles instead of passing them around.
 import * as THREE from 'three';
+import { compileWarmup } from './shaderWarmup';
 import { makeCanvas, recycleCanvas } from '../../platform/index';
 import { QUALITY, tierNow } from '../look/quality';
 import { OPT } from './perfOpts';
@@ -75,12 +76,12 @@ export function restoreLights() { for (const l of muted) l.visible = true; muted
 /** compile every material the scene now holds, so the first frames after a scene swap do not stall on shader compiles */
 export function precompile() { padLights(); try { syncBatches(); GL.renderer?.compile(scene, camera); } catch (e) { console.warn('[precompile]', e); } finally { restoreLights(); } }
 /** Precompile all materials in a subtree (including currently-hidden visible=false branches) against the live
- *  scene's lights, fog and world RT. Uses KHR_parallel_shader_compile (compileAsync) when available so it never
+ *  scene's lights, fog and world RT. Uses KHR_parallel_shader_compile when available so it never
  *  stalls the main thread; falls back to sync compile only when `sync` is explicitly requested (e.g. behind loading blade). */
 export function prewarmSubtree(root: THREE.Object3D, opts?: { sync?: boolean; targetRt?: THREE.WebGLRenderTarget | null }): Promise<void> | void {
   const r = GL.renderer;
   if (!r) return;
-  const hasParallel = r.extensions.has('KHR_parallel_shader_compile') && typeof r.compileAsync === 'function';
+  const hasParallel = r.extensions.has('KHR_parallel_shader_compile');
   if (!hasParallel && !opts?.sync) return;
   const probe = new THREE.Scene();
   const seen = new Set<string>();
@@ -127,7 +128,7 @@ export function prewarmSubtree(root: THREE.Object3D, opts?: { sync?: boolean; ta
   try {
     syncBatches();
     r.setRenderTarget(opts?.targetRt !== undefined ? opts.targetRt : GL.worldRt);
-    if (hasParallel) job = r.compileAsync(probe, camera, scene);
+    if (hasParallel) job = compileWarmup(r, probe, camera, scene);
     else r.compile(probe, camera, scene);
   } catch (e) {
     console.warn('[prewarmSubtree]', e);

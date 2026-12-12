@@ -11,7 +11,7 @@ import {
   ENDING, ENDING_A_NO_DUWU, ENDING_C_NO_DUWU, NORTH_ENDING, NORTH_ENDING_CLEARED, TRUE_ENDING,
   DEATH_SUNAO_AFTER_DUWU, DEATH_SUNAO_WALL_LINES, DUWU_TALLY_LINES, duwuDeathTallyLine,
   DEATH_BIG_CHAR, DEATH_SUBTITLES_ALIVE, DEATH_SUBTITLE_NO_DUWU_WALL, pickDeathSubtitle,
-  availableEndings, hasDeepWarmth,
+  availableEndings, hasDeepWarmth, southernHomecoming, deathLine,
   GEN_BEFORE, GEN_AFTER,
   ARRIVAL_FENG, ARRIVAL_HUANYUE, ARRIVAL_LUZHAO, ARRIVAL_BY_ZONE,
   ARRIVAL_FENG_FIELD, ARRIVAL_HUANYUE_FIELD, ARRIVAL_LUZHAO_FIELD, ARRIVAL_FIELD_BY_NPC,
@@ -37,6 +37,20 @@ function collectSpokenLines(lines: ReadonlyArray<Line>): Array<{ who: string; te
 }
 
 describe('act-246: 剧情逻辑、选项反应与 NPC 慢热三阶关系', () => {
+  it('杜五失踪期间不回窑迎门或记账，仍保留归窑动作和风雪题词', () => {
+    const missing = southernHomecoming('missing');
+    expect(missing.welcome.map(l => l.who)).toEqual(['jiangjin']);
+    expect(missing.farewell.map(l => l.who)).toEqual(['caption']);
+    expect(missing.hearth.some(l => l.who === 'duwu' || l.text.includes('到死'))).toBe(false);
+    expect(missing.hearth.flatMap(l => l.action ? [l.action.verb] : [])).toEqual(['解开蒙眼布', '捧起热汤']);
+    expect(southernHomecoming('present').welcome.some(l => l.who === 'duwu')).toBe(true);
+    expect(southernHomecoming('dead').hearth).toEqual(ENDING_C_NO_DUWU);
+    for (const who of ['duwu', 'sunao', 'fengtiebi']) for (let i = 0; i < 100; i++) {
+      const [line] = deathLine(who, () => i / 100, true);
+      expect(line.who).not.toBe('duwu');
+      expect(line.text).not.toContain('杜五');
+    }
+  });
   it('杜五两次送饭不预设羁绊称呼，接饼动作衔接递饼与收下', () => {
     const food = [...DUWU_ROAD_1, ...DUWU_ROAD_2].filter(l => l.who === 'duwu');
     expect(food).toHaveLength(6);
@@ -307,6 +321,14 @@ describe('act-246: 剧情逻辑、选项反应与 NPC 慢热三阶关系', () =>
     expect(northAll).not.toContain('私吞百辟刀');
     expect(northAll).not.toContain('寒山坞的百辟刀');
     expect(northAll).not.toContain('从南门杀到');
+
+    // 杜五留了半块饼，北二诀别时才有饼可递。南三旧奇遇撤下后，北四是夏侯惇首次登场。
+    const witness = NORTH_CLUE_1.find(l => l.who === 'xuhuang' && l.text.includes('左手缺两指'));
+    expect(witness?.text).toMatch(/半块.*孩子.*半块.*怀里/);
+    expect(DUWU_DIE_NORTH_A.some(l => l.who === 'duwu' && l.text.includes('饼还揣里衣'))).toBe(true);
+    const greeting = NORTH_GEN_4.find(l => l.who === 'xiahoudun');
+    expect(greeting?.text).toContain('函谷玄台');
+    expect(greeting?.text).not.toMatch(/又是你|这回/);
 
     // C2: 北道单线结局含双顺序变体
     expect(NORTH_ENDING.some(l => l.text.includes('司空府'))).toBe(true);

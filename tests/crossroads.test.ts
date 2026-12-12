@@ -47,7 +47,8 @@ import {
 } from '../src/present/act/chapters';
 import { bank } from '../src/present/act/meta';
 import { shopPriceMul, roomsIn } from '../src/present/act/flow';
-import { doorsFrom, firstRoom, freshRewardBag, RUN_ROOMS, type RoomType } from '../src/present/act/run';
+import { doorsFrom, firstRoom, freshRewardBag, onward, RUN_ROOMS, type RoomType } from '../src/present/act/run';
+import { recordStageProgress } from '../src/present/act/hideoutProgress';
 import { HIDEOUT, hideoutScene, hideoutSolids } from '../src/present/act/hideout';
 import {
   HIDEOUT_TRAILS, HideoutTrailAtmosphere, TrailMistVeil, buildTrailStateMesh, hideoutTrailLockSolids, isOnHideoutTrail,
@@ -144,8 +145,7 @@ describe('主线分章进度与通关后的千里独行（chapters.ts）', () =>
         expect(canStartRun(p, route, i, 'chapter')).toBe(true);
         expect(canStartRun(p, route, i + 1, 'chapter')).toBe(false);
         expect(canStartRun(p, route, 0, 'gauntlet')).toBe(false);
-        if (route === 'north') p.northBestRegion = i;
-        else p.bestRegion = i;
+        recordStageProgress(p, i, roomsIn(i, route) - 1, route);
         bank(p, { route, rooms: 6, kills: 18, elites: 1, boss: false, won: false });
         expect(canStartRun(p, route, 0, 'gauntlet')).toBe(false);
         expect(markChapterCleared(p, route, i)).toBe(true);
@@ -224,9 +224,19 @@ describe('单章 7 间构筑加速节奏（run.ts + flow.ts）', () => {
         expect(road.filter(p => p.reward?.k === 'boon')).toHaveLength(3);
         expect(road[6].waves).toEqual([[(route === 'north' ? NORTH_REGIONS : REGIONS)[ri].boss]]);
         expect(road.every(p => p.map && p.locale)).toBe(true);
-        expect(doorsFrom(6, visited, rng(1), ri, undefined, route)).toEqual([]);
+        expect(onward(6, visited, ri, { mode: 'chapter', boons: 3, ups: 2 }, route, rng(1))).toEqual([]);
       }
     }
+  });
+
+  it('千里独行固定刀谱不消耗奖励袋，下一次普通战仍能抽到袋内最后一张秘传', () => {
+    const ctx = { mode: 'gauntlet' as const, boons: 1, ups: 1, bag: freshRewardBag('gauntlet').slice(0, 1) };
+    const doors = onward(1, ['fight', 'fight'], 0, ctx, 'south', () => 0);
+    expect(doors[0]).toMatchObject({ type: 'fight', reward: { k: 'manual' } });
+    expect(ctx.bag).toEqual(['boon']);
+    const next = onward(2, ['fight', 'fight', 'fight'], 0, ctx, 'south', () => 0);
+    expect(next[0]).toMatchObject({ type: 'fight', reward: { k: 'boon' } });
+    expect(ctx.bag).toEqual([]);
   });
 
   it('商店物价在单章模式保持亲民，千里独行模式更高', () => {

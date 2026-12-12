@@ -4,6 +4,7 @@
 // so D3D11 FXC compiles in ~1.5s while rendering true solid-core 2-scale cauliflower cumulonimbus towers, 3 monumental fire-lit smoke columns,
 // dark-silhouette in-cloud lightning, and GPU-baked unified 3-tier panoramas!
 import * as THREE from 'three';
+import { compileWarmup } from '../engine/shaderWarmup';
 import { QUALITY, type Tier } from './quality';
 import { halfFloatOk } from './bloomMips';
 
@@ -2469,7 +2470,7 @@ export class VolumetricCloudSystem implements VolumetricSkyHook {
     try {
       renderer.setRenderTarget(targetRt);
       if (hasPar) {
-        const p = renderer.compileAsync(tmpScene, this.orthoCam).then(() => {
+        const p = compileWarmup(renderer, tmpScene, this.orthoCam).then(() => {
           for (const m of pending) {
             this.compilingMats.delete(m);
             this.compiledMats.add(m);
@@ -2507,7 +2508,7 @@ export class VolumetricCloudSystem implements VolumetricSkyHook {
    * Precompile every cloud shader variant this room can use during the loading transition:
    * - Always precompiles skyMat + Low/panorama shaders (needed on Low/WebGL1 and if auto-quality drops mid-fight).
    * - On High/Mid with depth texture support, also precompiles the shared volumetric shaders (cloudMatP1, cloudMatTop, blurMat, compMat).
-   * Uses THREE.WebGLRenderer.compileAsync when KHR_parallel_shader_compile is present, or sync compile during loading otherwise.
+   * Uses KHR_parallel_shader_compile when present, or sync compile during loading otherwise.
    */
   prewarm(renderer: THREE.WebGLRenderer, targetRt: THREE.WebGLRenderTarget): Promise<void> {
     if (this.prewarmPromise) return this.prewarmPromise;

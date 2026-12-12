@@ -5,6 +5,7 @@
 // At 1 CSS px per art pixel (the default since R5, "高清体素") and in the standard look the HDR target is multisampled (MSAA ×4 when the
 // GPU can), and the bloom stays smooth. The UI-layer 3D scene is always drawn at native resolution on top (look/uiPass.ts).
 import * as THREE from 'three';
+import { compileWarmup } from '../engine/shaderWarmup';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { PX, PXU, UI3D, liftOverlays, drawOverlays } from './pixel';
 import { UiPass } from './uiPass';
@@ -800,7 +801,7 @@ export class Post {
     if (this.cinePass.isReady() && this.cinePostReady) return;
     if (this.cinePostPromise) return this.cinePostPromise;
     const cineJob = this.cinePass.prewarm(renderer, this.rt, this.hdr);
-    const hasParallel = renderer.extensions.has('KHR_parallel_shader_compile') && typeof renderer.compileAsync === 'function';
+    const hasParallel = renderer.extensions.has('KHR_parallel_shader_compile');
     const prevRt = renderer.getRenderTarget();
     const prevMat = this.quad.material;
     const jobs: Array<Promise<unknown>> = [];
@@ -817,10 +818,10 @@ export class Post {
       renderer.setRenderTarget(cineLdr);
       for (const m of [this.matPx, this.matStd]) {
         this.quad.material = m;
-        if (hasParallel) jobs.push(renderer.compileAsync(this.qs, this.cam));
+        if (hasParallel) jobs.push(compileWarmup(renderer, this.qs, this.cam));
         else renderer.compile(this.qs, this.cam);
       }
-      if (hasParallel) jobs.push(renderer.compileAsync(this.bs, this.cam));
+      if (hasParallel) jobs.push(compileWarmup(renderer, this.bs, this.cam));
       else renderer.compile(this.bs, this.cam);
     } finally {
       this.quad.material = prevMat;

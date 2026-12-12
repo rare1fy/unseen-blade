@@ -17,6 +17,7 @@
 //   with zero extra FBOs, zero shader switches, and bit-identical pixel output.
 // All shaders are pure GLSL ES 1.00 (WebGL1 + WebGL2 safe, zero derivatives, zero dynamic loop bounds, zero MRT).
 import * as THREE from 'three';
+import { compileWarmup } from '../engine/shaderWarmup';
 import { QUALITY, type Tier } from './quality';
 import { gpuMark } from '../engine/gpuTime';
 
@@ -1038,7 +1039,7 @@ export class CineLensPass {
 
   /**
    * Precompile CineLens shaders ahead of the first cutscene so cutscene entry never stalls the main thread.
-   * Uses KHR_parallel_shader_compile (compileAsync) when available; falls back to sync compile during loading blade.
+   * Uses KHR_parallel_shader_compile when available, falling back to sync compile during loading blade.
    */
   prewarm(renderer: THREE.WebGLRenderer, targetRt: THREE.WebGLRenderTarget, hdr: boolean): Promise<void> | void {
     if (this.ready) return;
@@ -1062,7 +1063,7 @@ export class CineLensPass {
     this.finishMat.uniforms.tLdr.value = this.ldrRt?.texture ?? tex;
 
     const tier = CINE_LENS.effectiveTier(renderer);
-    const hasParallel = renderer.extensions.has('KHR_parallel_shader_compile') && typeof renderer.compileAsync === 'function';
+    const hasParallel = renderer.extensions.has('KHR_parallel_shader_compile');
     const rtScenes = hasParallel || tier !== 'low'
       ? [this.cocScene, this.nearScene, this.bokehScene, this.copyScene, this.haloExScene, this.haloBlurScene, this.haloAddScene]
       : [];
@@ -1074,12 +1075,12 @@ export class CineLensPass {
       if (rtScenes.length > 0) {
         renderer.setRenderTarget(targetRt);
         for (const sc of rtScenes) {
-          if (hasParallel) jobs.push(renderer.compileAsync(sc, this.orthoCam));
+          if (hasParallel) jobs.push(compileWarmup(renderer, sc, this.orthoCam));
           else renderer.compile(sc, this.orthoCam);
         }
       }
       renderer.setRenderTarget(null);
-      if (hasParallel) jobs.push(renderer.compileAsync(this.finishScene, this.orthoCam));
+      if (hasParallel) jobs.push(compileWarmup(renderer, this.finishScene, this.orthoCam));
       else renderer.compile(this.finishScene, this.orthoCam);
 
       if (hasParallel) {

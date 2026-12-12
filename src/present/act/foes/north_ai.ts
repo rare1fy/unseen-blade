@@ -36,11 +36,11 @@ import { fxAfterimage, fxShock, fxBolt } from '../../fx/skillFx';
 import { Action } from '../../actors/rig';
 import { toon } from '../../look/toon';
 import { slashArc } from '../slashArc';
-import { Tele } from '../tele';
+import { Tele, inside } from '../tele';
 import { TUNE } from '../tune';
 import {
   addFoes, FOE_AI, fx_, spawnFoe, startAttack, canStrike, steerFoe, aimWindup,
-  setFoeState, dropTeles, Arrow, Shockwave, LOW_CLEAR, bossBarrierFx, shatterBossBarrier, liveBossAdds,
+  setFoeState, dropTeles, interruptFoe, Arrow, Shockwave, LOW_CLEAR, bossBarrierFx, shatterBossBarrier, liveBossAdds,
   type Foe, type FoeWorld,
 } from '../enemy';
 import { GroundBlow } from './r45_ai';
@@ -233,6 +233,13 @@ class GoPieceBolt extends Arrow {
 }
 
 // ------------------------------------------------------------------ 5. 通用辅助
+// 强制位移与命中使用同一块锁定的预警，绕至背后、登高或闪离均能躲开。
+function catchesHero(f: Foe, w: FoeWorld) {
+  if (!w.heroAlive || !f.shape || Math.abs(f.pos.y - ((w.heroBaseY ?? w.heroPos.y) + w.heroY)) > 0.92) return false;
+  return inside(f.shape, f.telePos.x, f.telePos.z, f.teleYaw, w.heroPos.x, w.heroPos.z, w.heroR)
+    && (!w.sees || w.sees(f));
+}
+
 function endStrike(f: Foe, dur = 0.18) {
   f.tele?.flash();
   for (const e of f.extra) e.t.flash();
@@ -357,7 +364,7 @@ FOE_AI.nr_lasso = {
       const fwd = angVec(f.yaw);
       const b = f.pos.clone().addScaledVector(fwd, 7.2);
       trailSeg(f.pos.clone().setY(1.0), b.clone().setY(0.95), 0xe87040, 0.1, { life: 0.26, bright: 1.8, spark: 0.2 });
-      if (w.heroAlive && flat(f.pos, w.heroPos) < 7.4 && !w.heroDodge) {
+      if (!w.heroDodge && !w.heroParry && catchesHero(f, w)) {
         const pullTo = f.pos.clone().addScaledVector(fwd, 1.8);
         w.clamp(pullTo, 0.45);
         w.pull?.(pullTo);
@@ -408,15 +415,18 @@ FOE_AI.nr_blowdart = {
     approach(f, w, dt, dist, dir, yawTo, 5.2, 8.8);
     if (!canStrike(f, w)) return;
     if (dist < 10.5) {
-      startAttack(f, w, { k: 'rect', len: 8.5, w: 0.9 }, 0.66, 8, yawTo, { atk: 'dartVolley', act: { name: 'attack', imp: 0.55, tail: 0.36 } });
+      const lane = { k: 'rect' as const, len: 10.5, w: 0.4 };
+      const spread = f.elite ? [-0.32, -0.16, 0.16, 0.32] : [-0.16, 0.16];
+      startAttack(f, w, lane, 0.66, 8, yawTo, { atk: 'dartVolley',
+        extra: spread.map(dy => ({ s: lane, dy })), act: { name: 'attack', imp: 0.55, tail: 0.36 } });
     }
   },
   windup: aimWindup,
   strike(f, w) {
-    const n = f.elite ? 5 : 3;
-    for (let i = 0; i < n; i++) {
-      const spread = (i - (n - 1) * 0.5) * 0.16;
-      w.arrows.push(new Arrow(f.pos.clone().setY(1.15), f.yaw + spread, dmgOf(8), 11.5));
+    for (const dy of [0, ...f.extra.map(e => e.dy)]) {
+      const arrow = new Arrow(f.pos.clone().add(V3(0, 1.15, 0)), f.teleYaw + dy, f.dmg, 11.5);
+      if (f.shape?.k === 'rect') arrow.life = f.shape.len / 11.5;
+      w.arrows.push(arrow);
     }
     fxSparks(f.pos.clone().setY(1.2), 0x52f082, 6, 3.0);
     cue('dartThrow', 0.65);
@@ -623,16 +633,13 @@ FOE_AI.nr1_boss = {
       const tip = f.pos.clone().addScaledVector(fwd, 8.4);
       trailSeg(f.pos.clone().setY(1.1), tip.clone().setY(1.0), 0xff5a36, 0.14, { life: 0.32, bright: 2.4, spark: 0.4 });
       cue('swishHeavy', 0.85);
-      const toHero = w.heroPos.clone().sub(f.pos).setY(0);
-      const along = toHero.dot(fwd);
-      const perp = Math.abs(toHero.x * fwd.z - toHero.z * fwd.x);
-      if (w.heroAlive && along > 0.4 && along < 8.6 && perp < 1.15 && !w.heroDodge) {
+      if (catchesHero(f, w)) {
+        if (w.heroDodge) { w.dodged(f.pos.clone()); endStrike(f); return true; }
         if (w.heroParry) {
           // 精准格挡反扯锁链！厉锋反被拽晃、猛掉架势进入破绽！
           f.poise = Math.max(0, f.poise - 34);
           fx_(f).combo = 0;
-          dropTeles(f); f.attacking = false; f.lunge = null;
-          setFoeState(f, 'stagger', 1.25);
+          interruptFoe(f, 1.25);
           fxShock(f.pos.clone().setY(0.15), 0xffe488, 2.6, { life: 0.42 });
           fxSparks(f.a.chest(), 0xfff4c0, 22, 6.5);
           cue('guardBreak', 0.95); shake(0.24 * TUNE.shake);
@@ -1149,7 +1156,7 @@ FOE_AI.nr4_boss = {
     }
     if (f.atk === 'fanShove') {
       // 执扇回风将主角推离棋盘中心 + 甩出 3 枚可弹反黑白飞棋！
-      if (w.heroAlive && flat(f.pos, w.heroPos) < 4.2 && !w.heroDodge) {
+      if (!w.heroDodge && !w.heroParry && catchesHero(f, w)) {
         const pushDir = w.heroPos.clone().sub(f.pos).setY(0).normalize();
         const to = w.heroPos.clone().addScaledVector(pushDir, 3.6);
         w.clamp(to, 0.5);

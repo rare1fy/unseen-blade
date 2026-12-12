@@ -69,7 +69,8 @@ const north: Chapter[] = [
     second: ['nr1_reed_lane', ['nr_jailer', 'nr_lasso', 'nr_lasso'], ['nr_jailer', 'nr_jailer', 'nr_jailer']],
     camp: 'nr1_calm',
     third: ['nr1_rope_crossing', ['nr_jailer', 'nr_lasso', 'nr_jailer'], ['nr_jailer*', 'nr_lasso', 'nr_jailer']],
-    elite: ['nr1_stockade', ['nr_jailer', 'nr_jailer', 'nr_lasso'], ['nr_lasso*', 'nr_jailer', 'nr_jailer']],
+    // 末波从双叉夹击换为双索错拍，侧闪第一道后仍须看住另一侧。
+    elite: ['nr1_stockade', ['nr_jailer', 'nr_jailer', 'nr_lasso'], ['nr_lasso*', 'nr_jailer', 'nr_lasso']],
     boss: ['nr1_boss_yard', ['nr1_boss']],
   },
   {

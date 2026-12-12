@@ -51,6 +51,17 @@ export const ENDING: Record<'a' | 'b' | 'c', Line[]> = {
 };
 export const ENDING_A_NO_DUWU: Line[] = noAct('ending_a_no_duwu', ENDING.a);
 export const ENDING_C_NO_DUWU: Line[] = endingCInteractive('ending_c_no_duwu', ENDING.c);
+/** When the north road is open but Du Wu's fate is still unknown, leave his seat empty. */
+export function southernHomecoming(state: 'present' | 'missing' | 'dead') {
+  const atKiln = (line: Line) => state !== 'missing' || line.who !== 'duwu';
+  const a = state === 'dead' ? ENDING_A_NO_DUWU : ENDING.a;
+  const c = state === 'dead' ? ENDING_C_NO_DUWU : ENDING.c;
+  return {
+    welcome: a.filter(l => l.who !== 'caption' && atKiln(l)),
+    farewell: a.filter(l => l.who === 'caption'),
+    hearth: c.filter(atKiln),
+  };
+}
 export const DUWU_ROAD_1: Line[] = noAct('duwu_road_1', []);
 export const DUWU_ROAD_2: Line[] = withAct('duwu_road_2', 2, {
   verb: '接过胡饼', swipe: 'up', dur: 0.28, sfx: 'reach', postBeat: 0.48,
@@ -248,8 +259,10 @@ export const DEATH_POOL: Record<string, string[]> = {
   fengtiebi: ['刀崩了口子，放着，我重淬。', '手还抖，先歇着，刀我来磨。', '十枚新柳叶镖，收好。', '命硬，这就够了。'],
 };
 /** a random line from someone's death pool, as a one-line scene */
-export function deathLine(who: keyof typeof DEATH_POOL, rnd = Math.random): Line[] {
-  const pool = DEATH_POOL[who]; return [L(who, pool[Math.floor(rnd() * pool.length) % pool.length])];
+export function deathLine(who: keyof typeof DEATH_POOL, rnd = Math.random, duwuAbsent = false): Line[] {
+  if (duwuAbsent && who === 'duwu') who = 'sunao';
+  const pool = duwuAbsent ? DEATH_POOL[who].filter(text => !text.includes('杜五')) : DEATH_POOL[who];
+  return [L(who, pool[Math.floor(rnd() * pool.length) % pool.length])];
 }
 
 // ---------------------------------------------------------------- act-29 开篇（方案 1，agy · gemini-3.8-flash-high 写，11-17）
