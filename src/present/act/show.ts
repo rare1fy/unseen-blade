@@ -221,6 +221,7 @@ import './bossIntros/yinduIntro';
 import './bossIntros/tiezhenIntro';
 import './bossIntros/xieyuanIntro';
 import { TempleStillStage } from './templeStillDebug';
+import { MintStillStage } from './mintStillDebug';
 import type { SetpieceQteInputSnap, SetpieceQteMode } from './setpieceQte';
 import { isLightningOwningGrade, getActiveLightning, AdvancingFireFront, BuoyantSparks, SmokePlumeField } from './elementFx';
 import { BaimenSetpiece } from './baimenSetpiece';
@@ -6077,6 +6078,7 @@ export class ActShow {
       },
       ...(__DEBUG_UI__ ? (() => {
         let stage: TempleStillStage | null = null;
+        let mintStage: MintStillStage | null = null;
         return {
           templeStill: () => (stage ??= new TempleStillStage({
             hideUi: () => {
@@ -6104,6 +6106,33 @@ export class ActShow {
             stageRoot: () => this.stage?.root ?? null,
             hideBreakables: (hidden: boolean) => { if (this.props) this.props.root.visible = !hidden; },
             clearFoeTeles: () => { for (const f of this.foes) { dropTeles(f); f.attacking = false; f.lunge = null; f.cd = 99; f.t = 99; } },
+          })),
+          mintStill: () => (mintStage ??= new MintStillStage({
+            hideUi: () => {
+              this.hud.on = false;
+              this.banner.hide();
+              this.barks?.clear();
+              this.hideWorldPlates();
+              this.L.on = false;
+              this.L.scene.visible = false;
+              this.ring.visible = false;
+              this.blob.visible = false;
+              if (this.fullRing) this.fullRing.visible = false;
+            },
+            setCam: (pos, look, fov) => {
+              this.camOverride = { base: V3(pos[0], pos[1], pos[2]), look: V3(look[0], look[1], look[2]), fov };
+            },
+            hero: () => this.hero ?? null,
+            boss: () => this.foes.find(f => f.kind === 'ly_boss' && f.st !== 'dead') ?? null,
+            foes: () => this.foes,
+            stageRoot: () => this.stage?.root ?? null,
+            collapsibleRects: () => this.arena?.shape?.fixed?.collapsible ?? [],
+            setCopperState: (r, c) => this.pieces?.setCopperState(r, c),
+            flareCopper: (s = 1.0) => this.pieces?.flareCopper(s),
+            mintSky: () => this.mintSetpiece?.mintSky ?? null,
+            hideBreakables: (hidden: boolean) => { if (this.props) this.props.root.visible = !hidden; },
+            clearFoeTeles: () => { for (const f of this.foes) { dropTeles(f); f.attacking = false; f.lunge = null; f.cd = 99; f.t = 99; } },
+            hideBossIntroStage: () => { this.bossIntroSys.updateWatcher(0, null, true); },
           })),
         };
       })() : {}),
