@@ -1689,7 +1689,8 @@ export class TemplePlayController {
           pow += k * 0.95;
         }
       }
-      this.rainBatch.pushSeg(wx, wy, wz, wx + dx, wy + dy, wz + dz, d.w, d.w * 0.65, col, pow);
+      const clearHero = Math.min(1, 0.32 + (d.rx * d.rx + (d.rz - 2) ** 2) * 0.09);
+      this.rainBatch.pushSeg(wx, wy, wz, wx + dx, wy + dy, wz + dz, d.w * 0.78, d.w * 0.38, col, pow * clearHero);
     }
     this.rainBatch.commit();
     void worldCamera;

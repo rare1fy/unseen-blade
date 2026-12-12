@@ -11,6 +11,7 @@ import type { Ctx, SceneDef } from '../scenes/stage';
 import type { Cards } from '../scenes/cards';
 import { checkCells, commit, newOcc, floatingCells, type Occ } from './check';
 import { moodFor, lampFor, weatherAmbient } from './sky';
+import { fieldLook } from '../look/fieldLight';
 import { attachFarHorizon, themeForLocale } from '../scenes/farHorizon';
 import { ridgeHorizonInner } from './hanmo/hj_ridge_set';
 import { millHorizonInner } from './hanmo/hj_mill_set';
@@ -180,6 +181,21 @@ export function assemble(spec: Spec, reg: Registry): { def: SceneDef; report: Re
     mood.skyDiscCol = [1.0, 1.06, 1.16];
   }
   const NO_FAR_HORIZON_ROOMS = new Set(['mint', 'hj_boss_temple', 'baimen', 'wl_flagship', 'cx_hall', 'nr2_boss_kiln', 'nr1_boss_yard', 'pro_bridge']);
+  if (!mood.rigLocked) {
+    const authored = !!roomId && NO_FAR_HORIZON_ROOMS.has(roomId);
+    const look = fieldLook(spec, !!indoor, authored);
+    if (look) {
+      mood.fieldLook = look;
+      if (!authored && !indoor) {
+        mood.hemiGround = look.bounce;
+        if (look.shafts > 0) {
+          mood.moon = look.dusk ? 0xffb473 : look.sun;
+          mood.hemiSky = look.sky;
+          mood.keyI *= 0.82;
+        }
+      }
+    }
+  }
   const def: SceneDef = {
     id: `asm_${spec.locale}_${spec.seed}`, name, group: '普通', kind: indoor ? '室内' : '户外', blurb: '', mood,
     // act-128: attach weather ambient particles in decorate() so baked WeChat packs ALSO get randomized weather particles!

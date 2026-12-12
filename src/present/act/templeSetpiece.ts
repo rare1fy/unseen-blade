@@ -1017,7 +1017,7 @@ class AscentRushFX {
     // Distant small dense rain streaks
     this.rainBatch = new LightningRibbonBatch(260, {
       name: 'ascentRainStreaks',
-      opacity: 0.28,
+      opacity: 0.21,
       renderOrder: 15,
     });
     // Near-lens large soft-blurred flanking rain streaks (high-speed foreground depth cue!)
@@ -1025,7 +1025,7 @@ class AscentRushFX {
       name: 'ascentNearRainStreaks',
       additive: true,
       useGlowTex: true,
-      opacity: 0.22,
+      opacity: 0.145,
       renderOrder: 15,
     });
     // Push emissive ember cores cleanly into HDR (>2.2) so out-of-focus flying sparks bloom into crisp polygonal bokeh gems!
@@ -1072,8 +1072,8 @@ class AscentRushFX {
       this.items.push({ x: at.x, y: at.y, z: at.z, vx: (Math.random() - 0.5) * 1.8, vy, vz: (Math.random() - 0.5) * 1.8, hx: s, hy: s * 0.82, hz: s, age: 0, life: 2.0, kind, col, topCol, seed });
     } else if (kind === 'rain') {
       const nearRain = altDim > 0.5;
-      const len = (nearRain ? (1.15 + Math.random() * 0.85) : (0.58 + Math.random() * 0.72)) * sizeMul;
-      const th = nearRain ? (0.065 + Math.random() * 0.035) : (0.022 + Math.random() * 0.014);
+      const len = (nearRain ? (0.74 + Math.random() * 0.65) : (0.42 + Math.random() * 0.52)) * sizeMul;
+      const th = nearRain ? (0.036 + Math.random() * 0.025) : (0.016 + Math.random() * 0.010);
       const vx = outDir ? outDir.x + (Math.random() - 0.5) * 3.0 : (Math.random() - 0.5) * 1.2;
       const vz = outDir ? outDir.z + (Math.random() - 0.5) * 2.0 : (Math.random() - 0.5) * 1.0;
       this.items.push({

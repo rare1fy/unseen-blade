@@ -13,7 +13,7 @@ import * as THREE from 'three';
 import { PartPalette, PartState, partMaterial } from './partPalette';
 import { OPT, CAPS } from './perfOpts';
 import { occMaterial, OCC_ORDER, type OccKind } from '../look/occlude';
-import { QUALITY } from '../look/quality';
+import { isTapMini, QUALITY } from '../look/quality';
 
 const HIDE = 31;
 /** parts now hidden from the cameras → their own layer mask */
@@ -152,7 +152,9 @@ class RigidBatch {
       }
       G.mesh.visible = on && visible;
       if (this.root.userData.propBatch) {
-        G.mesh.castShadow = G.cast && !(OPT.bakedShadows && QUALITY.tier !== 'high' && QUALITY.tier !== 'ultra');
+        // Breakable props are intentionally absent from the baked map. On mid
+        // they share the characters' 512px dynamic map, one caster per batch.
+        G.mesh.castShadow = G.cast && !(OPT.bakedShadows && (QUALITY.tier === 'low' || (isTapMini() && QUALITY.tier === 'mid')));
       }
       if (!this.uiRoots && !this.root.userData.propBatch) {
         const wantOcc = (this.root.userData.occ as OccKind | undefined) ?? 0;

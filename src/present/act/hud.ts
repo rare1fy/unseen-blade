@@ -20,7 +20,8 @@ import { SKIN, PALETTE, SkinBtn, SkinStick, SkinHp, type SkinId } from './skin';
 import { IronBtn, IronStick, IronHp, type HintKey, HP_LAG, HP_LAG_HOLD, closeLag } from './ironUi';
 import type { SetpieceQteHudState } from './setpieceQte';
 import { textCells, pixTextW, HUD_FONT } from '../ui3d/pixfont';
-import { PIX_H } from '../v2/pix';
+import { layoutCombatPops, PIX_H } from '../v2/pix';
+import { liftLabel, type LabelBox, type LabelFrame } from './combatLabels';
 import { ACTION_WORD, BIND, PAD, actKey, glyphTex, glyphArt, GLYPH_H, keyCapTex, isTouchLayout } from './pad';
 import type { MarkTarget } from './skillInfo';
 import { uiScale, uiTextScale, uiSafeInsets } from './uiScale';
@@ -147,6 +148,9 @@ export class ActHud {
   private offDanger = new Set<number>();
   /** the hero's floor position (show sets it every frame; the off-screen markers read their distance from it) */
   heroAt = new THREE.Vector3();
+  private readonly combatLabels: LabelBox[] = [];
+  rewardBounds: readonly LabelBox[] = [];
+  labelFrame?: LabelFrame;
   get bossOn() { return !!this.boss && this.on; }
   /** copper coins + optional meta currencies (iron / herb shown only in hideout, coins-only in battle HUD) */
   coins = 0; iron = 0; herb = 0; showMeta = false; ultLabel = '不见刀'; private coinIcon: THREE.Group | null = null; /** act-29: the shown count runs up to the real one; the coin hops on each step */ private coinShown = 0; private coinHop = 0;
@@ -826,6 +830,20 @@ export class ActHud {
     this.feedAt.y = Math.max(topBase + 108 * fk, curY + 4 * fk);
     // bars over the foes (the chief: the long bar at the top instead; elites: larger forged-gold framed bar + '精英' tag)
     const live = new Set<number>(), liveElites = new Set<number>();
+    const occupied = this.combatLabels;
+    occupied.length = 0;
+    // Reserve only the visible reward ribbons. Keep the lane clear when the feed is empty.
+    if (this.on) for (const reward of this.rewardBounds) occupied.push(reward);
+    // Use the real per-skin bar anchor, layout scale, and safe insets. Keep the
+    // narrow purse / build panel independent from the longer HP bar above it.
+    const frame = this.labelFrame = { width: this.L.w, height: this.L.h, corner: [
+      { right: bar.x + (this.flask.W / 2 + 26) * fk, bottom: bar.y + 43 * fk },
+      { right: Math.max(leftX + 128 * fk, this.buildStripRect.x + this.buildStripRect.w), bottom: this.feedAt.y },
+    ] };
+    const hpUi = worldToUi(this.heroAt.clone().add(V3(0, 1, 0)));
+    if (this.on && !this.inDuel && hpUi.z < 1) {
+      occupied.push({ x: hpUi.x, y: hpUi.y, halfW: 17 * this.k, halfH: 26 * this.k });
+    }
     const elPk = Math.max(1, Math.round(Math.max(11, 12 * this.k) * dprH / PIX_H));
     for (const f of foes) {
       if (isBoss(f) || f.kind === 'dummy') continue;   // wp/foes: isBoss
@@ -839,6 +857,15 @@ export class ActHud {
       b.g.visible = vis;
       const bw = (f.elite ? 92 : 58) * this.k, bh = (f.elite ? 12 : 8) * this.k;
       const poise = f.st !== 'dead' && f.d.poise > 0 ? { frac: f.brokenT > 0 ? f.brokenT / POISE_BREAK_DUR : f.poise / Math.max(1, poiseCap(f)), broken: f.brokenT > 0, h: Math.max(3, (f.elite ? 4.5 : 3.5) * this.k) } : null;
+      if (vis && p.x > -bw && p.x < this.L.w + bw && p.y > 0 && p.y < this.L.h) {
+        const above = bh / 2 + (f.elite ? 23 : 3) * this.k;
+        const below = bh / 2 + (poise ? poise.h + 7 * this.k : 3 * this.k);
+        const box = { x: p.x, y: p.y + (below - above) / 2, halfW: bw / 2 + (f.elite ? 13 : 3) * this.k, halfH: (above + below) / 2 };
+        const lift = liftLabel(box, occupied, b.g.userData.lift ?? 0, dt, 52 * this.k, safe.top + 4, frame);
+        p.x = box.x;
+        p.y -= lift;
+        b.g.userData.lift = lift;
+      }
       this.drawBar(b, p.x, p.y, bw, bh, f.st === 'dead' ? 0 : f.hp / f.maxHp, dt, poise);
       if (f.elite && vis && f.st !== 'dead') {
         liveElites.add(f.uid); this.eliteTags.add(f.uid);
@@ -846,12 +873,12 @@ export class ActHud {
       }
     }
     for (const [uid, b] of this.bars) if (!live.has(uid)) { b.g.parent?.remove(b.g); this.bars.delete(uid); }
+    layoutCombatPops(occupied, frame, dt, this.on && !this.inDuel);
     for (const uid of [...this.eliteTags]) if (!liveElites.has(uid)) { this.L.text.hide('act.el.' + uid); this.eliteTags.delete(uid); }
     // Off-screen foes: crisp pixel triangle arrow on the screen edge pointing INWARD toward the player (gold-white pulse when attacking)
     let nm = 0; const W = this.L.w, H = this.L.h, pad = 26 * this.k, nowMs = performance.now();
     const padL = Math.max(pad, safe.left + 20), padR = Math.max(pad, safe.right + 20);
     const padT = Math.max(pad, safe.top + 20), padB = Math.max(pad, safe.bottom + 20);
-    const hpUi = worldToUi(this.heroAt.clone().setY(1));
     const hx = hpUi.z < 1 ? Math.max(padL * 1.6, Math.min(W - padR * 1.6, hpUi.x)) : W / 2;
     const hy = hpUi.z < 1 ? Math.max(padT * 1.6, Math.min(H - padB * 1.6, hpUi.y)) : H / 2;
     const hotNow = new Set<number>();

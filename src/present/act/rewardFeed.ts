@@ -41,6 +41,7 @@ function drawIcon(g: CanvasRenderingContext2D, kind: FeedKind, cx: number, cy: n
 
 export class RewardFeed {
   private list: Entry[] = [];
+  readonly bounds: { x: number; y: number; halfW: number; halfH: number }[] = [];
   constructor(private L: UiLayer) {}
   /** a reward taken: `key` merges (the same key while it is still up adds `n` to it and starts its clock again) */
   push(kind: FeedKind, label: (n: number) => string, n = 0, key: string = kind) {
@@ -51,7 +52,7 @@ export class RewardFeed {
     this.list.push({ kind, key, n, label, gold: kind === 'manual' || kind === 'boon', t: 0, y: -1, in: 0, mesh, mat, texKey: '', w: 1, h: 1 });
     while (this.list.length > MAX) this.drop(this.list[0]);
   }
-  clear() { for (const e of [...this.list]) this.drop(e); }
+  clear() { this.bounds.length = 0; for (const e of [...this.list]) this.drop(e); }
   private drop(e: Entry) { e.mesh.parent?.remove(e.mesh); e.mesh.geometry.dispose(); e.mat.map?.dispose(); e.mat.dispose(); this.list.splice(this.list.indexOf(e), 1); }
   private paint(e: Entry, fontPx: number, dpr: number, k: number) {
     const kk = Math.max(0.72, k), uni = HUD_FONT.unified ? 1 : 0;
@@ -97,6 +98,7 @@ export class RewardFeed {
   }
   /** every frame (real time): `at` the top-left of the column (under the build strip), `k` the HUD's scale */
   update(dt: number, at: { x: number; y: number }, k: number, on: boolean) {
+    this.bounds.length = 0;
     const dpr = this.L.dpr || 1, compact = this.L.h < 540;
     const fontPx = Math.round(Math.max(compact ? 14 : 18, (compact ? 17 : 21) * k) * dpr);
     for (const e of [...this.list]) if ((e.t += dt) >= LIFE) this.drop(e);
@@ -111,6 +113,7 @@ export class RewardFeed {
       const a = Math.min(e.in, Math.min(1, (LIFE - e.t) / FADE)), r = (v: number) => Math.round(v * dpr) / dpr;
       e.mesh.scale.set(e.w, e.h, 1); e.mesh.position.set(r(at.x + (1 - e.in) * -8) + e.w / 2, -(r(e.y) + e.h / 2), 0);
       e.mat.opacity = a; e.mesh.visible = on && a > 0.01;
+      if (e.mesh.visible) this.bounds.push({ x: e.mesh.position.x, y: -e.mesh.position.y, halfW: e.w / 2, halfH: e.h / 2 });
       y += e.h + Math.round((compact ? 3 : 5) * k);
     }
   }

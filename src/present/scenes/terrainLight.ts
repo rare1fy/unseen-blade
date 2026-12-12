@@ -30,11 +30,21 @@ export function* bakeTerrainLightSteps(meshes: THREE.Mesh[], sun: number[] = [-6
   const size = 256, step = Math.max(right - left, front - back, 1) / (size - 2), height = Math.max(1, top - bottom);
   left -= step; back -= step;
   const depth = new Uint8Array(size * size);
+  const field = { size, left, back, step, bottom, height, dx, dz, depth };
+  yield* addTerrainCasters(field, meshes);
+  return field;
+}
+
+/** Stage-local permanent geometry only. Packed rooms already contain their walls,
+ * but older packs omit foliage. Add that layer without re-baking the full room. */
+export function* addTerrainCasters(field: TerrainLight, meshes: THREE.Mesh[]): Generator<void> {
+  const { size, left, back, step, bottom, height, dx, dz, depth } = field;
   for (const m of meshes) {
-    const g = m.geometry, p = g.getAttribute('position'), idx = g.index!;
-    for (let i = 0; i < idx.count; i += 3) {
+    const g = m.geometry, p = g.getAttribute('position'), idx = g.index;
+    const count = idx ? idx.count : p.count;
+    for (let i = 0; i < count; i += 3) {
       if ((i & 2047) === 0) yield;
-      const a = idx.getX(i), b = idx.getX(i + 1), c = idx.getX(i + 2);
+      const a = idx ? idx.getX(i) : i, b = idx ? idx.getX(i + 1) : i + 1, c = idx ? idx.getX(i + 2) : i + 2;
       const ay = p.getY(a), by = p.getY(b), cy = p.getY(c);
       const ax = (p.getX(a) - dx * ay - left) / step, az = (p.getZ(a) - dz * ay - back) / step;
       const bx = (p.getX(b) - dx * by - left) / step, bz = (p.getZ(b) - dz * by - back) / step;
@@ -48,18 +58,18 @@ export function* bakeTerrainLightSteps(meshes: THREE.Mesh[], sun: number[] = [-6
         const v = ((bx - ax) * (z + 0.5 - az) - (bz - az) * (x + 0.5 - ax)) / area;
         if (u < 0 || v < 0 || u + v > 1) continue;
         const pixel = z * size + x, y = ay + u * (by - ay) + v * (cy - ay);
-        depth[pixel] = Math.max(depth[pixel], 1 + Math.round(254 * (y - bottom) / height));
+        depth[pixel] = Math.min(255, Math.max(depth[pixel], 1 + Math.round(254 * (y - bottom) / height)));
       }
     }
   }
-  return { size, left, back, step, bottom, height, dx, dz, depth };
 }
 
-export function stageLighting(surfaces: THREE.Mesh[], earth: THREE.Mesh, field: TerrainLight | null, extraShadowOff: THREE.Mesh[] = []) {
+export function stageLighting(surfaces: THREE.Mesh[], earth: THREE.Mesh, field: TerrainLight | null, extraShadowOff: THREE.Mesh[] = [], soften = false) {
   const extra = extraShadowOff.map(mesh => ({ mesh, casts: mesh.castShadow }));
   if (!field) {
     let extraOn: boolean | undefined;
     return {
+      receiver: undefined,
       sync() {
         const on = OPT.bakedShadows && QUALITY.tier !== 'high' && QUALITY.tier !== 'ultra';
         if (extraOn === on) return;
@@ -75,8 +85,23 @@ export function stageLighting(surfaces: THREE.Mesh[], earth: THREE.Mesh, field: 
   const tex = new THREE.DataTexture(rgba, field.size, field.size);
   tex.minFilter = tex.magFilter = THREE.NearestFilter; tex.needsUpdate = true;
   const materials = new Map<THREE.Material, THREE.Material>();
+  // Leave some indirect light in the projected silhouettes. Patch the registered
+  // material only for stage receivers. Locked screens and other scenes keep their
+  // original shared material. No new samplers or dynamic shadow taps.
+  const receivers = new Map<THREE.Material, THREE.Material>();
   const objects = [...surfaces, earth].map(mesh => {
-    const original = mesh.material as THREE.Material;
+    const source = mesh.material as THREE.Material;
+    let original = receivers.get(source) ?? source;
+    if (soften && original === source) {
+      original = source.clone();
+      original.customProgramCacheKey = () => source.customProgramCacheKey() + '|field-shadow';
+      original.onBeforeCompile = (s, r) => {
+        source.onBeforeCompile(s, r);
+        const lights = THREE.ShaderChunk.lights_fragment_begin.replace(/getShadow\( directionalShadowMap[^)]*\)/g, 'mix(1.0, $&, 0.68)');
+        s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_begin>', lights);
+      };
+      receivers.set(source, original);
+    }
     let baked = materials.get(original);
     if (!baked) {
       baked = original.clone(); materials.set(original, baked);
@@ -85,19 +110,36 @@ export function stageLighting(surfaces: THREE.Mesh[], earth: THREE.Mesh, field: 
         s.uniforms.terrainDepth = { value: tex };
         s.uniforms.terrainBounds = { value: new THREE.Vector4(field.left, field.back, field.step * field.size, field.bottom) };
         s.uniforms.terrainSun = { value: new THREE.Vector3(field.dx, field.dz, field.height) };
+        s.uniforms.terrainGrid = { value: field.size };
         s.uniforms.uTerrainCraft = CRAFTU.uCraft;
         s.uniforms.uTerrainPolish = CRAFTU.uPxPolish;
         s.vertexShader = 'varying vec3 vTerrainP;\n' + s.vertexShader.replace('#include <project_vertex>',
           '#include <project_vertex>\n vTerrainP = (modelMatrix * vec4(transformed, 1.)).xyz;');
-        s.fragmentShader = 'varying vec3 vTerrainP; uniform sampler2D terrainDepth; uniform vec4 terrainBounds; uniform vec3 terrainSun; uniform float uTerrainCraft, uTerrainPolish;\n' +
+        s.fragmentShader = 'varying vec3 vTerrainP; uniform sampler2D terrainDepth; uniform vec4 terrainBounds; uniform vec3 terrainSun; uniform float uTerrainCraft, uTerrainPolish, terrainGrid;\n' +
           s.fragmentShader.replace('#include <opaque_fragment>', `vec2 lightUV = (vTerrainP.xz - vTerrainP.y * terrainSun.xy - terrainBounds.xy) / terrainBounds.z;
-          float h = texture2D(terrainDepth, lightUV).r * 255.;
-          if (h > 0.5 && all(greaterThanEqual(lightUV, vec2(0.))) && all(lessThanEqual(lightUV, vec2(1.)))) {
+          if (all(greaterThanEqual(lightUV, vec2(0.))) && all(lessThanEqual(lightUV, vec2(1.)))) {
+            ${soften ? `
+            // Compare each stored height before interpolation. Filtering the
+            // raw heights creates light leaks and dark fringes on tall walls.
+            vec2 texel = lightUV * terrainGrid - 0.5;
+            vec2 uv0 = (floor(texel) + 0.5) / terrainGrid;
+            vec2 dUV = vec2(1. / terrainGrid, 0.);
+            vec4 h = 255. * vec4(texture2D(terrainDepth, uv0).r,
+              texture2D(terrainDepth, uv0 + dUV.xy).r,
+              texture2D(terrainDepth, uv0 + dUV.yx).r,
+              texture2D(terrainDepth, uv0 + dUV.xx).r);
+            vec4 above4 = vec4(terrainBounds.w - vTerrainP.y) + (h - 1.) * terrainSun.z / 254.;
+            vec4 occluded = smoothstep(vec4(0.085), vec4(0.25), above4) * step(vec4(0.5), h);
+            vec2 weight = fract(texel);
+            vec2 rows = mix(occluded.xz, occluded.yw, weight.x);
+            float sh = mix(rows.x, rows.y, weight.y);
+            float psh = sh;` : `
+            float h = texture2D(terrainDepth, lightUV).r * 255.;
             float above = terrainBounds.w + (h - 1.) * terrainSun.z / 254. - vTerrainP.y;
-            float sh = smoothstep(0.12, 0.30, above);
+            float sh = step(0.5, h) * smoothstep(0.12, 0.30, above);
+            float psh = step(0.5, h) * smoothstep(0.14, 0.24, above);`}
             if (uTerrainCraft > 0.5) outgoingLight *= mix(vec3(1.0), vec3(0.56, 0.64, 0.80), 0.74 * sh);
             else if (uTerrainPolish > 0.5) {
-              float psh = smoothstep(0.14, 0.24, above);
               outgoingLight *= mix(vec3(1.0), vec3(0.58, 0.65, 0.80), 0.72 * psh);
             } else outgoingLight *= 1. - 0.38 * sh;
           }
@@ -109,6 +151,7 @@ export function stageLighting(surfaces: THREE.Mesh[], earth: THREE.Mesh, field: 
   });
   let enabled: boolean | undefined;
   return {
+    receiver: { tex, field },
     sync() {
       const on = OPT.bakedShadows && QUALITY.tier !== 'high' && QUALITY.tier !== 'ultra';
       if (enabled === on) return;
@@ -118,6 +161,6 @@ export function stageLighting(surfaces: THREE.Mesh[], earth: THREE.Mesh, field: 
       }
       for (const e of extra) e.mesh.castShadow = !on && e.casts;
     },
-    dispose() { tex.dispose(); for (const m of materials.values()) m.dispose(); },
+    dispose() { tex.dispose(); for (const m of materials.values()) m.dispose(); for (const m of receivers.values()) m.dispose(); },
   };
 }

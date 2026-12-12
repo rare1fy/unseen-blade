@@ -78,7 +78,17 @@ export function cycleQuality() {
   const idx = order.indexOf(QUALITY.choice);
   setQuality(order[(idx + 1) % order.length]);
 }
-export function setQuality(c: Choice, persist = true) { const wasReduced = QUALITY.reducedWorld, wasTier = QUALITY.tier; QUALITY.choice = c; QUALITY.drops = 0; try { if (persist) P?.storage?.set('ub.quality', c); } catch { /* storage blocked */ } apply(); if (wasReduced && wasTier === QUALITY.tier) refreshQuality(); }
+export function setQuality(c: Choice, persist = true) {
+  const wasReduced = QUALITY.reducedWorld, wasTier = QUALITY.tier;
+  QUALITY.choice = c; QUALITY.drops = 0;
+  if (persist) {
+    QUALITY.reducedWorld = false;
+    resetQualityMonitor();
+    try { P?.storage?.set('ub.quality', c); } catch { /* storage blocked */ }
+  }
+  apply();
+  if (wasReduced && wasTier === QUALITY.tier) refreshQuality();
+}
 export const qualityLabel = () => msg`画质：${QUALITY.choice === 'auto' ? msg`自动（${TIER_CN[QUALITY.tier]}）` : TIER_CN[QUALITY.choice]}`;
 
 /** at boot, before the renderer: the saved choice and the device's tier */
@@ -118,17 +128,28 @@ export function initQuality(p: Platform) {
       },
     });
   } catch { /* old base library */ }
-  cool = mini ? 3000 : 6000;
+  QUALITY.drops = 0; QUALITY.reducedWorld = false;
+  cool = 0; resetQualityMonitor(mini ? 3000 : 6000);
   QUALITY.tier = QUALITY.choice === 'auto' ? QUALITY.auto : QUALITY.choice; platformFps(); refreshQuality();
 }
 
 // Sustained frame-time monitor: ignore single-frame GC / scene-transition hitches (> 80 ms) and require
 // two consecutive slow 2.5 s windows (< ~46.5 fps) before stepping down, so high-end phones (e.g. iPhone 16 Pro Max)
 // are never falsely demoted by a transient burst while genuinely struggling devices still drop smoothly.
-let elapsed = 0, frames = 0, cool = 6000, slowStreak = 0;
-export function resetQualityMonitor(cooldownMs = 1800) {
+let elapsed = 0, frames = 0, cool = 6000, slowStreak = 0, stableStreak = 0;
+export function resetQualityMonitor(cooldownMs = 1800, loading = false) {
   elapsed = 0; frames = 0; slowStreak = 0;
+  // The loading blade ticks between the last frame of combat and the next stage's attach().
+  if (!loading) stableStreak = 0;
   cool = Math.max(cool, cooldownMs);
+}
+/** A resolution change reallocates render targets. Do it under the room transition,
+ * after three stable windows, and leave the device's actual tier alone. */
+export function recoverWorldResolution() {
+  if (!QUALITY.phone || QUALITY.choice !== 'auto' || !QUALITY.reducedWorld || stableStreak < 3) return;
+  QUALITY.reducedWorld = false;
+  resetQualityMonitor(5000);
+  refreshQuality();
 }
 export function qualityFrame(ms: number) {
   if (QUALITY.choice !== 'auto' || !QUALITY.phone || ms <= 0 || ms > 80) return;
@@ -138,6 +159,7 @@ export function qualityFrame(ms: number) {
   if (elapsed < winMs) return;
   const mean = elapsed / frames;
   frames = elapsed = 0;
+  stableStreak = QUALITY.reducedWorld && mean <= 17.8 ? stableStreak + 1 : 0;
   const limit = QUALITY.auto === 'low' ? 25 : 21.5;
   if (mean <= limit) { slowStreak = 0; return; }
   if (++slowStreak < 2) return;

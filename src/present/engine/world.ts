@@ -41,6 +41,8 @@ export const GL: { renderer: THREE.WebGLRenderer | null; worldRt: THREE.WebGLRen
  *  Each tier keeps its light count fixed while rendering and restores the real lights afterwards. */
 export const lightFocus = V3();
 const pads: THREE.PointLight[] = [], real: THREE.PointLight[] = [], muted: THREE.PointLight[] = [];
+/** The cel pass reads this same list after the style rig, including lights nested inside set pieces. */
+export const scenePointLights: readonly THREE.PointLight[] = real;
 const lightPos = V3(), influence = new Map<THREE.PointLight, number>();
 let lockedPointSlots = 0;
 export function padLights() {

@@ -1,4 +1,4 @@
-import { bakeTerrainLight, bakeTerrainLightSteps, stageLighting, type TerrainLight } from './terrainLight';
+import { addTerrainCasters, bakeTerrainLight, bakeTerrainLightSteps, stageLighting, type TerrainLight } from './terrainLight';
 import { readStagePack, unpackStage, evictStagePack, type BakedOccGrid } from './packedStage';
 import { isSteamEdition } from '../../platform/edition';
 import { bladeWorking } from './loadingBlade';
@@ -17,12 +17,13 @@ import { buildSky, noiseTex, runeTex } from '../look/env';
 import { buildPixelSkyRig, type SkyRig, type SkyStyle } from '../look/skyDome';
 import { AREA, PLAY } from './props';
 import { GRADE } from '../look/post';
-import { bindStageWaterShoreMaps, createWaterMesh } from '../look/water';
+import { bindStageWaterShoreMaps, createWaterMesh, WATERU } from '../look/water';
 import { Cards, ambientTick, prewarmAmbient, shaft, type Ambient } from './cards';
 import { clearVoxelWeather, updateVoxelWeather } from './weatherFx';
 import { PALPHA } from '../engine/particles';
 import { quietBattleGlow } from './battleGlow';
-import { mobileTargets, isTapMini } from '../look/quality';
+import { mobileTargets, isTapMini, recoverWorldResolution } from '../look/quality';
+import { setFieldMood, type FieldLook } from '../look/fieldLight';
 
 export interface Mood {
   sky: boolean; bg: number; fog: number; fogD: number; hemiSky: number; hemiGround: number; hemiI: number; moon: number; moonI: number; key: number; keyI: number;
@@ -34,6 +35,7 @@ export interface Mood {
   skyStyle?: 'classic' | SkyStyle;
   /** act-266: a user-locked screen (title, opening, cold open, prologue, hideout) — the Dunhuang rig uses main's 12-05 weights for it (look/styleRig.ts DUNHUANG_LOCKED) */
   rigLocked?: boolean;
+  fieldLook?: FieldLook;
   /** optional frame exposure (default 1.6, tuned for the chapter-1 night) */
   exposure?: number;
   /** optional bloom threshold for this scene (bright snow or noon light must not bloom; only real glows should) */
@@ -370,6 +372,7 @@ export function applyMood(md: Mood, to?: Mood, k = 0) {
   const f = scene.fog as THREE.FogExp2 | null;
   if (f?.isFogExp2) { f.color.copy(m(md.fog, to?.fog)); f.density = n(md.fogD, to?.fogD); } else scene.fog = new THREE.FogExp2(m(md.fog, to?.fog).getHex(), n(md.fogD, to?.fogD));
   scene.userData.rigLocked = !!(to && k >= 0.5 ? to.rigLocked : md.rigLocked);
+  setFieldMood(to && k >= 0.5 ? to : md);
   const skyOn = to ? (k < 0.5 ? md.sky : to.sky) : md.sky;
   const usePixelSky = isPixelSkyStyle(to && k >= 0.5 ? to.skyStyle : md.skyStyle);
   g.hemi.color.copy(m(md.hemiSky, to?.hemiSky)); g.hemi.groundColor.copy(m(md.hemiGround, to?.hemiGround)); g.hemi.intensity = n(md.hemiI, to?.hemiI);
@@ -407,7 +410,16 @@ export function applyMood(md: Mood, to?: Mood, k = 0) {
     (u.uMoonCol.value as THREE.Color).setRGB(...v3(md.skyDiscCol ?? DCOL, to ? to.skyDiscCol ?? DCOL : undefined));
   }
   const MOON: [number, number, number] = [-6, 14, -10];
-  g.moon.position.set(...v3(md.moonPos ?? MOON, to ? to.moonPos ?? MOON : undefined));
+  const dir = v3(md.moonPos ?? MOON, to ? to.moonPos ?? MOON : undefined);
+  // Follow the light's translated target, never the target of the previous room.
+  // The locked screens retain their original shadow framing and director overrides.
+  MOON_BASE.set(...(scene.userData.rigLocked ? MOON : dir));
+  g.moon.position.set(...dir);
+  if (!scene.userData.rigLocked) g.moon.position.add(g.moon.target.position);
+  g.moon.shadow.radius = scene.userData.rigLocked ? 1 : 1.6;
+  const sun = WATERU.uWaterSun.value;
+  sun.set(...dir).normalize();
+  if (scene.userData.rigLocked) sun.set(0, 0, 0);
 }
 /** the shared sky dome's material (transitions tint it toward the fog) */
 export const skyMaterial = () => globals().skyMat;
@@ -603,7 +615,17 @@ function* stageSteps(def: SceneDef, options: StageOptions, g: ReturnType<typeof 
   const surfaces = root.children.filter(o => o.userData.stageTerrain) as THREE.Mesh[];
   const floraMeshes = root.children.filter(o => o.userData.stageFlora || o.name === 'flora') as THREE.Mesh[];
   bindStageWaterShoreMaps(root, surfaces);
-  const lighting = stageLighting(surfaces, earth, field ?? (OPT.slicedRoom ? yield* bakeTerrainLightSteps(surfaces, md.moonPos) : bakeTerrainLight(surfaces, md.moonPos)), floraMeshes);
+  // A shared pack may be reused for another time of day. Only reuse its baked
+  // depth when its projection still agrees with the room's actual sun.
+  const sun = md.moonPos;
+  if (field && !md.rigLocked && sun && (Math.abs(field.dx * sun[1] - sun[0]) > 0.001 || Math.abs(field.dz * sun[1] - sun[2]) > 0.001)) field = null;
+  if (!field) {
+    const casters = md.rigLocked || !floraMeshes.length ? surfaces : [...surfaces, ...floraMeshes];
+    field = OPT.slicedRoom ? yield* bakeTerrainLightSteps(casters, sun) : bakeTerrainLight(casters, sun);
+  } else if (!md.rigLocked && floraMeshes.length) {
+    yield* addTerrainCasters(field, floraMeshes);
+  }
+  const lighting = stageLighting(surfaces, earth, field, floraMeshes, !md.rigLocked);
   let occQuery: ReturnType<typeof buildOccQuery> | undefined = bakedOcc ? makeOccQuery(bakedOcc) : undefined;
   const ensureOcc = () => {
     if (occQuery === undefined) occQuery = buildOccQuery([...surfaces, ...floraMeshes]);
@@ -649,12 +671,14 @@ function* stageSteps(def: SceneDef, options: StageOptions, g: ReturnType<typeof 
       if (used) throw new Error('[stage] a prepared place can be shown once');
       used = true;
       if (STAGE_HOOK.hold && current) { STAGE_HOOK.held.push(current); current = null; } else current?.dispose();
+      if (options.combat && !STAGE_HOOK.hold) recoverWorldResolution();
       scene.add(root);
       // the night is dark in colour, not in exposure: lift the whole frame and ease the vignette so characters and props read
       GRADE.exposure = md.exposure ?? 1.6; GRADE.vig = 0.32;
       if (md.bloomT != null) GRADE.bloomThreshold = md.bloomT;
       // mood: sky or void, fog, light colours
       applyMood(md);
+      scene.userData.actorTerrainLight = md.rigLocked ? undefined : lighting.receiver;
       for (const l of lights) scene.add(l);
       if (!STAGE_HOOK.hold) { PALPHA?.clear(); clearVoxelWeather(); }
       let warmed = false;
@@ -684,7 +708,7 @@ function* stageSteps(def: SceneDef, options: StageOptions, g: ReturnType<typeof 
           g.hemi.color.set(md.hemiSky).lerp(new THREE.Color(0x3a8a5a), 0.4 * k);
           for (const p of phase) p(k);
         },
-        dispose() { unsubscribe(); scene.remove(root); freeAll(); for (const l of lights) scene.remove(l); if (current === st) current = null; },
+        dispose() { unsubscribe(); scene.remove(root); freeAll(); for (const l of lights) scene.remove(l); if (current === st) { current = null; scene.userData.actorTerrainLight = undefined; } },
       };
       current = st;
       STAGE_HOOK.built?.(st);

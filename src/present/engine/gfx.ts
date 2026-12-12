@@ -102,7 +102,7 @@ export function createGfx(platform: Platform, canvas: any, o: { preserve?: boole
         }
         if (bladeWorking()) {
           last = platform.now();
-          resetQualityMonitor(1800);
+          resetQualityMonitor(1800, true);
           drawLoadingBlade(renderer, view.w / Math.max(1, view.h));
           return;
         }
@@ -146,6 +146,7 @@ export function createGfx(platform: Platform, canvas: any, o: { preserve?: boole
 let shadowFrame = 0;
 let shadowCompiledOn = false;
 const shadowClearedMaps = new WeakSet<THREE.WebGLRenderTarget>();
+const shadowClearColor = new THREE.Color();
 function shadowTier(r: THREE.WebGLRenderer, sc: THREE.Scene) {
   const wantShadow = !(OPT.bakedShadows && (QUALITY.tier === 'low' || (isTapMini() && QUALITY.tier !== 'high' && QUALITY.tier !== 'ultra')));
   if (!wantShadow) {
@@ -160,12 +161,23 @@ function shadowTier(r: THREE.WebGLRenderer, sc: THREE.Scene) {
         const l = o as THREE.DirectionalLight;
         if (l.isDirectionalLight && l.castShadow && l.shadow.map && !shadowClearedMaps.has(l.shadow.map)) {
           if (prev === undefined) prev = r.getRenderTarget();
-          r.setRenderTarget(l.shadow.map);
-          r.clearDepth();
+          // r162 stores the tested depth in *RGBA* as well as the depth buffer.
+          // Clearing just depth leaves the last actor silhouette frozen in colour.
+          const alpha = r.getClearAlpha();
+          r.getClearColor(shadowClearColor);
+          try {
+            r.setRenderTarget(l.shadow.map);
+            r.setClearColor(0xffffff, 1);
+            r.state.buffers.color.setMask(true);
+            r.state.buffers.depth.setMask(true);
+            r.clear(true, true, false);
+          } finally {
+            r.setClearColor(shadowClearColor, alpha);
+            r.setRenderTarget(prev);
+          }
           shadowClearedMaps.add(l.shadow.map);
         }
       }
-      if (prev !== undefined) r.setRenderTarget(prev);
     } else {
       r.shadowMap.enabled = false;
     }
@@ -178,14 +190,16 @@ function shadowTier(r: THREE.WebGLRenderer, sc: THREE.Scene) {
   }
   r.shadowMap.enabled = true;
   shadowCompiledOn = true;
+  let redraw = false;
   const T = tierNow(), size = QUALITY.tier === 'high' && QUALITY.phone ? 1024 : T.shadowMap;
   for (const o of sc.children) {
     const l = o as THREE.DirectionalLight; if (!l.isDirectionalLight || !l.castShadow) continue;
-    if (l.shadow.map) shadowClearedMaps.delete(l.shadow.map);
+    if (l.shadow.map && shadowClearedMaps.delete(l.shadow.map)) redraw = true;
+    if (!l.shadow.map || l.shadow.mapSize.x !== size) redraw = true;
     if (l.shadow.mapSize.x !== size) { l.shadow.mapSize.set(size, size); l.shadow.map?.dispose(); (l.shadow as unknown as { map: THREE.WebGLRenderTarget | null }).map = null; }
   }
   shadowFrame++;
   const every = QUALITY.phone && QUALITY.tier === 'high' ? Math.max(2, T.shadowEvery) : T.shadowEvery;
   r.shadowMap.autoUpdate = every <= 1;
-  if (!r.shadowMap.autoUpdate) r.shadowMap.needsUpdate = shadowFrame % every === 0;
+  if (!r.shadowMap.autoUpdate) r.shadowMap.needsUpdate = redraw || shadowFrame % every === 0;
 }

@@ -258,6 +258,7 @@ export function createNaturalWaterSurface(
   mat.onBeforeCompile = sh => {
     sh.uniforms.uCraftTime = CRAFTU.uCraftTime;
     sh.uniforms.uWaterSkyCol = WATERU.uWaterSkyCol;
+    sh.uniforms.uWaterSun = WATERU.uWaterSun;
     sh.uniforms.uWaterDayK = WATERU.uWaterDayK;
     sh.uniforms.uTier = uTier;
     sh.uniforms.uWaveAmp = uWaveAmp;
@@ -341,7 +342,7 @@ export function createNaturalWaterSurface(
       varying float vCrossT;
       uniform float uCraftTime, uWaterDayK, uTier, uWaveAmp, uFlowScale, uFlowSpeed, uGlintStr, uFoamStr, uWhitecapStr, uDetailStr;
       uniform float uObsCount, uRippleCount;
-      uniform vec3 uWaterSkyCol;
+      uniform vec3 uWaterSkyCol, uWaterSun;
       uniform vec2 uFlowDir;
       uniform sampler2D uShoreTex;
       uniform vec4 uShoreRect;
@@ -622,15 +623,21 @@ export function createNaturalWaterSurface(
       wCol = mix(wCol, wCol * 0.62 + bankReflCol * 0.32, bankReflMask * (0.38 + 0.28 * grazingLift));
 
       // Localized moonlight / dusk light reflection ribbon (NEVER blanket full-river glare!)
-      vec3 lDir = normalize(mix(vec3(-0.22, 0.58, -0.78), vec3(0.14, 0.66, -0.74), smoothstep(0.45, 0.90, dayK)));
+      vec3 lDir = uWaterSun.y > 0.0 ? uWaterSun : normalize(mix(vec3(-0.22, 0.58, -0.78), vec3(0.14, 0.66, -0.74), smoothstep(0.45, 0.90, dayK)));
       vec3 hDir = normalize(lDir + vDir);
       float ndh = max(dot(wn, hDir), 0.0);
       float glintNoise = nwFlowFbm(warpedWp, flowVel * 1.15, t, 4.6, 0.70, 1.25);
       float glintFine = nwNoise(vec2(dot(warpedWp, fDir) * 6.4 - t * uFlowSpeed * 3.6, dot(warpedWp, fPerp) * 8.2 + glintNoise * 2.2));
       float crestGate = 0.20 + 0.80 * smoothstep(-0.004, 0.034, waveH);
-      // Perspective sky-orb water path (focused natural column on west/mid-west water + subtle broad wave sheen)
-      float orbAxisX = mix(-6.2, -4.8, dayK) + wn.x * 2.2;
-      float lightPath = exp(-pow((wp.x - orbAxisX) / 3.4, 2.0));
+      // Distance to the camera/key plane in world space. The reflection follows
+      // the sky as the camera pans, without a planar-reflection pass.
+      float crossPath = wp.x - mix(-6.2, -4.8, dayK);
+      if (uWaterSun.y > 0.0) {
+        vec2 transverse = vec2(-lDir.z, lDir.x);
+        crossPath = dot(wp - cameraPosition.xz, transverse) * inversesqrt(max(dot(transverse, transverse), 0.04));
+      }
+      float offsetPath = (crossPath - wn.x * 2.2) / 3.4;
+      float lightPath = exp(-offsetPath * offsetPath);
       float pathMod = 0.14 + 0.86 * lightPath;
       float bankSuppress = 1.0 - bankReflMask * 0.82;
       float sheen = pow(max(ndh, 0.0001), 72.0) * 0.08 * (0.35 + 0.65 * lightPath) * shadowLum * bankSuppress;

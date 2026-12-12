@@ -202,8 +202,8 @@ class VoxelWeatherPool {
       this.addItem(
         K_STORM, px, py, pz,
         R(2.4, 3.3), R(-18.5, -15.2), R(0.12, 0.34),
-        R(0.038, 0.046), R(0.50, 0.68),
-        r, g, b, 0.72,
+        R(0.022, 0.034), R(0.46, 0.68),
+        r, g, b, 0.54,
         prewarm ? R(0.18, 0.46) : R(0.35, 0.65),
         Math.random() * 6.28,
       );
@@ -211,8 +211,8 @@ class VoxelWeatherPool {
       this.addItem(
         K_RAIN, px, py, pz,
         0, R(-15.5, -12.4), 0,
-        R(0.034, 0.042), R(0.68, 1.04),
-        r, g, b, 0.64,
+        R(0.018, 0.027), R(0.38, 0.72),
+        r, g, b, 0.42,
         prewarm ? R(0.20, 0.52) : R(0.42, 0.78),
         Math.random() * 6.28,
       );

@@ -48,11 +48,8 @@ export abstract class Actor {
       if (src instanceof THREE.ShaderMaterial && src.userData?.uEmissive) {
         if (!clones.has(src)) {
           const c = src.clone();
-          if (src.uniforms.uLightDir) c.uniforms.uLightDir = src.uniforms.uLightDir;
-          if (src.uniforms.uSceneTint) c.uniforms.uSceneTint = src.uniforms.uSceneTint;
-          if (src.uniforms.uSceneShadow) c.uniforms.uSceneShadow = src.uniforms.uSceneShadow;
-          if (src.uniforms.uColorAtlas) c.uniforms.uColorAtlas = src.uniforms.uColorAtlas;
-          if (src.uniforms.uNormAoAtlas) c.uniforms.uNormAoAtlas = src.uniforms.uNormAoAtlas;
+          // Lighting, atlas and time uniforms remain live across clones. Only the hit pulse belongs to this actor.
+          for (const [key, uniform] of Object.entries(src.uniforms)) if (key !== 'uEmissive') c.uniforms[key] = uniform;
           if (src.uniforms.uColorInvSize) c.uniforms.uColorInvSize = src.uniforms.uColorInvSize;
           c.customProgramCacheKey = src.customProgramCacheKey;
           c.userData.uEmissive = c.uniforms.uEmissive;
@@ -89,7 +86,7 @@ export abstract class Actor {
   abstract weapon(): THREE.Vector3;
 
   play(a: Action) { this.act?.cancel(); this.act = a; return a; }
-  hit(power = 1) { this.flash = 1; this.flashCol.set(1, 1, 1); this.knock.kick(-6 * power); this.squash.kick(5 * power); }
+  hit(power = 1) { this.flash = 1; this.flashCol.setRGB(0.80, 0.72, 0.61); this.knock.kick(-6 * power); this.squash.kick(5 * power); }
   /** 11-20 (act-109): real-time high-frequency shudder on the struck body during hitstop */
   jolt(dir: THREE.Vector3, power = 1) {
     const l = Math.hypot(dir.x, dir.z);
