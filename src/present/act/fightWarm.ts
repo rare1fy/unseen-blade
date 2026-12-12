@@ -4,6 +4,7 @@ import { modelTemplateSteps } from '../bestiary/modelTemplate';
 import { OPT, CAPS } from '../engine/perfOpts';
 import { GL, scene, camera, padLights, restoreLights } from '../engine/world';
 import { syncBatches } from '../engine/rigidBatch';
+import { PartPalette } from '../engine/partPalette';
 import { UI3D } from '../look/pixel';
 import { EDEFS } from './enemy';
 import { guardianLook } from './foes/guardianDetail';
@@ -88,6 +89,16 @@ export function* prepareFight(sightProbes?: THREE.Scene, asyncLoad = false) {
       const skin = new THREE.SkinnedMesh(voxGeo, occMaterial(1, true));
       skin.bind(pinSkel);
       effects.add(skin);
+    }
+    // Combo and reward plates first appear during combat. Pin both palette programs
+    // in the UI pass even when no such widget exists at room entry.
+    if (CAPS.boneTex && OPT.uiBatch) {
+      for (const vertexColors of [false, true]) {
+        const palette = new PartPalette(new THREE.MeshBasicMaterial({ vertexColors }), 1);
+        const skin = new THREE.SkinnedMesh(voxGeo, palette.material);
+        skin.bind(pinSkel);
+        uiVariants.add(skin);
+      }
     }
     const pinMats = [
       { geo: box, mat: toon(0xffffff) },
