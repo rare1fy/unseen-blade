@@ -1,7 +1,10 @@
 // 洛阳余烬 · 西凉兵。3.5 厘米格。暗朱衣、横札、皮靴是军籍，大块兵器轮廓才是俯视下的兵种标记。
 import type { V } from '../../bestiary/kit';
 import type { ModelDef } from '../../bestiary/models';
-import { B, MX, SIDES, SKIN, SKIN_D, HAIR, GOLD, GOLD_D, cbox, cbox2, def, face, fine, hair, plate, skel, sculptHead, armBracer, sculptLimb, sculptPauldron, sculptBootLegs, sculptDrapedCape, sculptHand } from './fine_kit';
+import { B, MX, SIDES, SKIN, SKIN_D, HAIR, GOLD, GOLD_D, cbox, cbox2, def as register, face, fine, hair, plate, skel, sculptHead, armBracer, sculptLimb, sculptPauldron, sculptBootLegs, sculptDrapedCape, sculptHand } from './fine_kit';
+import { dressSouth } from './southDetail';
+
+const def = (d: Parameters<typeof register>[0]) => register(dressSouth(d));
 
 const IRON = 0x555e63, BLACK = 0x343c41, EDGE = 0xdce4ee, STEEL_M = 0x9aa6b4;
 const RED = 0x8a302b, RED_D = 0x55231e, RED_L = 0xb64e3c;

@@ -14,6 +14,7 @@ import { poseShow } from './showPose';
 import { poseIai } from '../ronin/iaiPose';
 import { POSE_AFTER, POSE_HOOKS } from './poseHooks';
 import { poseSignal } from '../act/foes/bossSignal';
+import { posePrincipalIdle } from '../act/foes/principalIdle';
 import { FoeAccessories, FoeGait, ROBED, poseFoeFall, poseFoeHurt, poseFoeIdle } from '../act/foes/foe_motion';
 
 const TIP: Record<string, [number, number]> = { warrior: [17, -3], boss_lich_forest: [29, 0], lego_warrior: [9, -3], lego_lich: [19, 0], fig_warrior: [19, -3], fig_lich: [29, 0] };
@@ -127,6 +128,9 @@ export class BattleActor extends BActor {
       if (a?.name === 'fall' || a?.name === 'collapse') this.deathAction = a;
     }
     POSE_AFTER[this.def.id]?.(b, this.t, a ?? this.deathAction ?? null, this.off, this);
+    if (!a && !this.dead && !this.def.previousLook && this.def.group === '首领') {
+      posePrincipalIdle(this, Math.max(this.runK, this.walkK, (this.gait?.speed ?? 0) / .95));
+    }
     if (!this.foe) return;
     if (a?.name === 'bossSignal') poseSignal(this, a);
     if (a?.name === 'hurt') poseFoeHurt(b, this.off, a, this.hitFrom, this.hurtVariant, ROBED.has(this.def.id));

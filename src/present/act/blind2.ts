@@ -12,6 +12,9 @@ import type { Col } from '../look/voxkit';
 import { blindfold, ringSword, leftHand, sash, face } from './blind';
 import { FINE_WHITE, FINE_HAT, FINE_SNOW, FINE_OBSIDIAN, FINE_CRIMSON } from './heroineFine';
 import { FINE_HAT_CLASSIC, FINE_WHITE_CLASSIC } from './heroineFineClassic';
+import { sculptTravel } from './liuBaiTravel';
+import { sculptReed } from './liuBaiReed';
+import { sculptCinema } from './liuBaiCinema';
 
 // 11-16 用户看完 act-03：「现在的肩膀都好怂起来」——没有脖子，头直接坐在胸口上，肩线和下巴平齐。加两格脖子，躯干短一格。
 const MALE = { legH: 11, legW: 2, legD: 2, legGap: 1, hipH: 2, torsoH: 6, torsoW: 6, chestW: 8, torsoD: 4, headW: 6, headH: 7, headD: 6, neckH: 2, armW: 2, upper: 4, fore: 4, hand: 2 } as const;
@@ -254,4 +257,17 @@ export const SLIM: ModelDef[] = [
 ];
 // act-21 / act-139: the fine white-haired heroine & collector outfits (3.5 cm cells, same joints)
 SLIM.push(FINE_WHITE, FINE_HAT, FINE_HAT_CLASSIC, FINE_WHITE_CLASSIC, FINE_SNOW, FINE_OBSIDIAN, FINE_CRIMSON);
+// 在生成角色时读取原款的当前构建器，沿用启动阶段加载的 fine_hat.vox。
+function hatOutfit(id: string, name: string, sculpt: (v: V) => void): ModelDef {
+  return { ...FINE_HAT, id, name, build() {
+    const v = FINE_HAT.build();
+    sculpt(v);
+    return v;
+  } };
+}
+SLIM.push(
+  hatOutfit('fine_travel', '行旅短披', sculptTravel),
+  hatOutfit('fine_reed', '清冷侠客', sculptReed),
+  hatOutfit('fine_cinema', '风中长氅', sculptCinema),
+);
 for (const d of SLIM) if (!ROSTER.some(r => r.id === d.id)) ROSTER.push(d);

@@ -115,7 +115,8 @@ export default defineConfig(({ command, mode }) => { const WX = command === 'bui
     reportCompressedSize: false,
   } : {
     outDir: CG ? 'dist-cg' : TT_H5 ? 'dist-taptap' : 'dist',
-    emptyOutDir: true,
+    emptyOutDir: mode !== 'cast',
+    ...(mode === 'cast' ? { rollupOptions: { input: path.resolve(ROOT, 'cast.html') } } : {}),
     target: 'es2020',
     assetsInlineLimit: 100_000_000,
     chunkSizeWarningLimit: 8000,

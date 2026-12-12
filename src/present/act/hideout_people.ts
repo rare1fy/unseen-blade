@@ -8,6 +8,7 @@
 // 打（锤落迸火星）；卢昭端着看竹简，隔一阵抬眼；韩越坐在石阶最下一级（座高 0.35 米），拄着插在地上的剑，隔一阵举葫芦喝一口。
 // 美术铁律：横平竖直的大块，2～3 档颜色，不撒随机点，不走斜线台阶（只在角上、下巴、尖上切一格）。
 import * as THREE from 'three';
+import { duwuDetail, sunaoDetail, fengDetail, luzhaoDetail, hanyueDetail, merchantDetail, donkeyDetail } from './peopleDetail';
 import { CELL, rbox } from '../bestiary/kit';
 import { ROSTER, type ModelDef } from '../bestiary/models';
 import { POSE_HOOKS } from '../bestiary/poseHooks';
@@ -180,6 +181,7 @@ function buildDuwu(): V {
   B(v, 'head', -1, 44, 6, 0, 44, 6, C.SKIN); B(v, 'head', -1, 43, 5, 0, 43, 5, C.SKIN_D);
   B(v, 'head', -2, 42, 5, 1, 42, 5, C.MOUTH);
   B(v, 'head', -1, 40, 4, 0, 40, 4, C.STUB);
+  duwuDetail(v);
   fuseStill(v);
   return v;
 }
@@ -252,6 +254,7 @@ function buildSunao(): V {
   B(v, 'head', 1, 43, 5, 3, 43, 5, C.BLIND);
   S(v, 'head', 3, 41, 5, 4, 41, 5, C.WRINKLE);
   B(v, 'head', -2, 39, 5, 1, 39, 5, C.MOUTH);
+  sunaoDetail(v);
   fuseStill(v); fuse(v, 'foreR', 'weapon');
   return v;
 }
@@ -340,6 +343,7 @@ function buildFeng(): V {
   B(v, 'head', -4, 50, 5, -3, 51, 5, C.EYE); B(v, 'head', 2, 50, 5, 3, 51, 5, C.EYE);
   B(v, 'head', -5, 52, 6, -2, 52, 6, C.BROW); B(v, 'head', 1, 52, 6, 4, 52, 6, C.BROW);
   B(v, 'head', 3, 48, 5, 3, 48, 5, 0xc27c50); B(v, 'head', 4, 47, 5, 4, 47, 5, 0xc27c50);
+  fengDetail(v);
   fuseStill(v, true);
   fuse(v, 'shinL', 'footL'); fuse(v, 'shinR', 'footR');
   return v;
@@ -448,6 +452,7 @@ function buildLuzhao(): V {
   B(v, 'head', -3, 47, 5, -2, 47, 5, C.HAIR_L); B(v, 'head', 1, 47, 5, 2, 47, 5, C.HAIR_L);
   B(v, 'head', -3, 45, 5, -3, 46, 5, C.EYE); B(v, 'head', 2, 45, 5, 2, 46, 5, C.EYE);
   B(v, 'head', -1, 42, 5, 0, 42, 5, C.LIP);
+  luzhaoDetail(v);
   fuseStill(v);
   fuse(v, 'hips', 'footL', 'footR');
   return v;
@@ -536,6 +541,7 @@ function buildHuanyue(): V {
   B(v, 'offhand', 7, 17, -1, 7, 17, -1, C.CORD);
   B(v, 'offhand', 7, 14, -2, 8, 16, -1, C.GOURD); B(v, 'offhand', 7, 13, -2, 8, 13, -1, C.GOURD_D);
   B(v, 'offhand', 6, 9, -3, 9, 12, 0, C.GOURD); B(v, 'offhand', 7, 12, -2, 8, 12, 0, 0xe2b254); B(v, 'offhand', 6, 9, -3, 9, 9, 0, C.GOURD_D);
+  hanyueDetail(v);
   fuseStill(v, true); fuse(v, 'shinL', 'footL'); fuse(v, 'shinR', 'footR');
   return v;
 }
@@ -1009,6 +1015,7 @@ function buildDonkey(): V {
   for (const x of [-4, 2]) { B(v, 'head', x, 40, 18, x + 1, 47, 19, G); B(v, 'head', x, 41, 19, x + 1, 45, 19, GL); B(v, 'head', x, 46, 18, x + 1, 47, 19, M_); }
   B(v, 'head', -2, 40, 16, 1, 41, 17, M_);
   B(v, 'tail', -1, 16, -21, 0, 27, -21, G); B(v, 'tail', -2, 10, -22, 1, 15, -21, M_);
+  donkeyDetail(v);
   return v;
 }
 POSE_HOOKS.npc_donkey = (b: Bones, t: number, _a: unknown, _o: unknown, self: unknown) => {
@@ -1104,6 +1111,7 @@ function buildMerchant(): V {
   C2(v, 'head', -8, 53, -8, 7, 54, 7, C.HAT_L, 2);
   C2(v, 'head', -5, 55, -5, 4, 57, 4, C.HAT_D, 2);
   C2(v, 'head', -3, 58, -3, 2, 59, 2, C.HAT, 1);
+  merchantDetail(v);
   fuseStill(v);
   return v;
 }

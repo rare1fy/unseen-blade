@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>不见刀 · 人物图鉴</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:light;--ink:#2d2924;--seal:#a43325;--rule:#3f2e232a;font:15px/1.5 "Microsoft YaHei",sans-serif;color:var(--ink)}
+body{margin:0;height:100vh;height:100dvh;display:flex;flex-direction:column;overflow:hidden;background:radial-gradient(ellipse at 45% 37%,#f8f4e9 0%,#ebe4d5 54%,#d7c9b2 115%)}
+button{font:inherit;color:inherit;cursor:pointer;background:none;border:0;padding:7px 14px;transition:background .15s;white-space:nowrap;border-radius:3px}
+button:hover{background:#5a371114}
+button[aria-pressed=true]{background:var(--ink);color:#fff8ea}
+button:focus-visible{outline:2px solid var(--seal);outline-offset:2px}
+header,footer,.line,.group{display:flex;align-items:center}
+header,footer{margin:0 3.2vw;justify-content:space-between;gap:14px}
+header{border-bottom:1px solid var(--rule);min-height:78px}
+.brand{display:flex;align-items:center;gap:16px}
+h1,b{font:700 28px/1.3 "STKaiti","KaiTi",serif;letter-spacing:.1em;margin:0}
+h1{color:var(--seal)}
+.brand span{border-left:1px solid var(--rule);padding-left:16px;letter-spacing:.24em;font-family:"SimSun",serif}
+small{color:#705f4c;font-size:13px}
+.group{gap:3px}
+#scene{flex:1;position:relative;min-height:0;isolation:isolate}
+canvas{display:block;position:absolute;inset:0;cursor:grab;touch-action:none}
+canvas:active{cursor:grabbing}
+#labels{display:grid;position:absolute;bottom:2.5%;left:0;right:0;text-align:center;align-items:end;pointer-events:none}
+.label{display:flex;align-items:center;gap:8px;justify-content:center}
+.label b{font-size:21px;letter-spacing:.08em}
+.label i{font:500 15px/23px Georgia,serif;display:inline-block;width:23px;color:#fff8ea;background:var(--seal);border-radius:2px}
+.label:first-child:not(:only-child) i{background:#706656}
+#labels.contrast .label{justify-self:center;background:#f4eee0ee;padding:4px 10px;border-radius:3px}
+footer{min-height:76px;flex-wrap:wrap;border-top:1px solid var(--rule);padding:10px 0;row-gap:6px}
+#message{position:absolute;top:45%;text-align:center;width:100%;pointer-events:none}
+#hint{min-height:34px;text-align:center;display:block}
+@media(max-width:1020px){header small{display:none}footer{justify-content:center}header{min-height:60px}button{padding:6px 10px;font-size:14px}#hint{font-size:12px;min-height:27px}}
+@media(max-width:650px){.brand span{display:none}.label b{font-size:17px}.label i{font-size:13px;line-height:20px;width:20px}.label{gap:5px}h1{font-size:23px}.group{gap:1px}button{padding:6px 8px}footer{gap:5px;justify-content:center;padding:5px 0}#hint{min-height:28px;padding:0 6px;font-size:11px}header{min-height:50px}}
+@media(max-height:520px){header{min-height:44px}h1{font-size:22px}.label b{font-size:16px}footer{padding:3px 0;min-height:42px;gap:4px}button{padding:4px 7px;font-size:13px}#hint,.brand span{display:none}}
+#roster{font:inherit;font-weight:bold;max-width:39vw;border:none;background:transparent;color:var(--ink);padding:7px 3px;cursor:pointer}
+#cast{gap:5px}
+#cast button{min-width:34px;padding:6px 9px}
+#prev,#next{font-size:22px}
+.mono{filter:brightness(0)}
+#motion[hidden]{display:none}
+.label b{font-size:clamp(15px,1.6vw,21px)}
+@media(max-width:640px){header{gap:2px;margin:0 2vw}#cast{gap:0}#roster{font-size:13px}#cast button{min-width:28px;padding:4px 6px}.label b{letter-spacing:0;font-size:14px}#hint{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}h1{font-size:19px}.brand{gap:0}}
+@media(max-width:360px){.brand{display:none}header{justify-content:center}}
+</style>
+</head>
+<body>
+<header>
+<div class="brand"><h1>不见刀</h1><span>人物图鉴</span></div>
+<div id="cast" class="group" role="group" aria-label="角色">
+<button id="prev" aria-label="上一组">‹</button>
+<select id="roster" aria-label="角色分组"></select>
+<button id="next" aria-label="下一组">›</button>
+<button id="silhouette" aria-pressed="false">剪影</button>
+</div>
+<small>拖动转身　滚轮缩放　双击复位</small>
+</header>
+<main id="scene"><canvas aria-label="角色三维模型"></canvas><div id="labels" aria-live="polite"></div><div id="message">正在装配人物…</div></main>
+<footer>
+<div id="looks" class="group" role="group" aria-label="款式"></div>
+<div id="angle" class="group" role="group" aria-label="视角"></div>
+<div id="motion" class="group" role="group" aria-label="动作"></div>
+</footer>
+<small id="hint"></small>
+<script type="module" src="./src/castStudy.ts"></script>
+</body>
+</html>
