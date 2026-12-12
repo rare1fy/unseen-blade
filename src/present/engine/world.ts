@@ -35,7 +35,7 @@ export const TAU = Math.PI * 2;
 export const R = (a: number, b: number) => a + Math.random() * (b - a);   // presentation-only randomness (never in rules)
 export const RI = (a: number, b: number) => Math.floor(R(a, b + 1));
 /** the renderer, once gfx.ts has made it (act-34: transitions precompile the new scene's shaders behind the cover) */
-export const GL: { renderer: THREE.WebGLRenderer | null; worldRt: THREE.WebGLRenderTarget | null } = { renderer: null, worldRt: null };
+export const GL: { renderer: THREE.WebGLRenderer | null; worldRt: THREE.WebGLRenderTarget | null; compilePixels?: (compiled: Set<THREE.Material>) => void } = { renderer: null, worldRt: null };
 /** act-34: three.js builds every lit shader for the exact number of point lights in view, so a new place with a different count
  *  (a lantern more, a campfire less) recompiled every lit material in its first frame — 19 programs, 1.9 s on the title's cut. The
  *  scene now always holds the same number: zero-intensity filler lights make up the difference every frame (counted before render).

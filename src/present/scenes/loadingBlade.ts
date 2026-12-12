@@ -163,6 +163,16 @@ interface BladeState {
 }
 let active: BladeState | null = null;
 let warmDestination: (() => Promise<void>) | undefined;
+/** Debug room jumps and restored fights can bypass the first covered entry. */
+export function compileLoadingBlade(r: THREE.WebGLRenderer, compiled: Set<THREE.Material>) {
+  if (built) return;
+  makeLayer();
+  const prev = r.getRenderTarget();
+  try {
+    r.setRenderTarget(null);
+    for (const m of r.compile(layer, camera)) compiled.add(m);
+  } finally { r.setRenderTarget(prev); }
+}
 export function setLoadingWarmup(warm: () => Promise<void>) { warmDestination = warm; }
 export const bladeBusy = () => active !== null;
 export const bladeWorking = () => active?.phase === 'work';

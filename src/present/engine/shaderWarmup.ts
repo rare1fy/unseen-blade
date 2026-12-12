@@ -18,3 +18,24 @@ export async function compileWarmup(renderer: THREE.WebGLRenderer, root: THREE.O
     if (pending.size) await new Promise<void>(resolve => setTimeout(resolve, 10));
   }
 }
+
+/** Pixel density changes can switch between a direct draw and an offscreen
+ * colour pass followed by a screen blit. Three keys them on output space.
+ * Compile both without drawing a frame or changing the live art resolution. */
+export function compilePixelSwitch(r: THREE.WebGLRenderer,
+  p: Pick<import('../look/post').Post, 'pixel'|'lo'|'quad'|'qs'|'cam'|'matPx'|'bs'>,
+  compiled: Set<THREE.Material>) {
+  if (p.pixel <= 0) return;
+  const target = r.getRenderTarget(), material = p.quad.material;
+  try {
+    p.quad.material = p.matPx;
+    r.setRenderTarget(null);
+    for (const m of r.compile(p.qs, p.cam)) compiled.add(m);
+    for (const m of r.compile(p.bs, p.cam)) compiled.add(m);
+    r.setRenderTarget(p.lo);
+    for (const m of r.compile(p.qs, p.cam)) compiled.add(m);
+  } finally {
+    p.quad.material = material;
+    r.setRenderTarget(target);
+  }
+}

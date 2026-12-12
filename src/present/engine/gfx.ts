@@ -4,7 +4,7 @@ import { drawBoot, bootBusy } from '../scenes/bootScreen';
 // camera rig (base + offset + trauma shake) → 3D render → UI render (pxui shares the WebGL context).
 import * as THREE from 'three';
 import { scene, camera, view, runUpdaters, runLateUpdaters, runRealUpdaters, V3, GL, padLights, restoreLights, lightFocus, prewarmSubtree } from './world';
-import { compileWarmup } from './shaderWarmup';
+import { compilePixelSwitch, compileWarmup } from './shaderWarmup';
 import { tick, FX, clock, PAUSE } from './clock';
 import { updateParticles } from './particles';
 import { updatePrims } from './prims';
@@ -50,6 +50,7 @@ export function createGfx(platform: Platform, canvas: any, o: { preserve?: boole
   const timer = frameTimer(renderer);
   const post = new Post(renderer);
   GL.worldRt = post.rt;
+  if (__WX__) GL.compilePixels = compiled => compilePixelSwitch(renderer, post, compiled);
   setLoadingWarmup(async () => {
     // Match the target and light counts of the actual world pass. Restore
     // the screen before awaiting the GPU so the blade can keep rendering.

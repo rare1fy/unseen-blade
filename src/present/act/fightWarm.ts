@@ -9,6 +9,7 @@ import { UI3D } from '../look/pixel';
 import { EDEFS } from './enemy';
 import { guardianLook } from './foes/guardianDetail';
 import { Tele } from './tele';
+import { compileLoadingBlade } from '../scenes/loadingBlade';
 import { blood } from './blood';
 import { toon } from '../look/toon';
 import { voxToon } from '../look/voxkit';
@@ -114,6 +115,21 @@ export function* prepareFight(sightProbes?: THREE.Scene, asyncLoad = false) {
         }
       }
     }
+    if (__WX__) {
+      // The exit plaque uses its painted face for both colour and emissive.
+      const plaque = toon(0xffffff, { map: sprite.map });
+      plaque.emissiveMap = sprite.map;
+      effects.add(new THREE.Mesh(plane, plaque));
+      // Card icons fade in after the last wave. Their two UI lights differ
+      // from the padded world lights, even for identical voxel materials.
+      const src = voxToon(), icon = src.clone();
+      icon.onBeforeCompile = src.onBeforeCompile;
+      icon.customProgramCacheKey = src.customProgramCacheKey.bind(src);
+      icon.transparent = true;
+      uiVariants.add(new THREE.Mesh(voxGeo, icon),
+        new THREE.Mesh(voxGeo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true })),
+        new THREE.Mesh(plane, new THREE.MeshBasicMaterial({ map: sprite.map, alphaTest: .5, transparent: true })));
+    }
     blood.prepare();
   }
   const passes: [THREE.Scene, THREE.Camera, THREE.Scene][] = [[scene, camera, scene], [effects, camera, scene]];
@@ -136,6 +152,11 @@ export function* prepareFight(sightProbes?: THREE.Scene, asyncLoad = false) {
   }
   syncBatches();
   const compiled = new Set<THREE.Material>();
+  if (__WX__) {
+    GL.compilePixels?.(compiled);
+    compileLoadingBlade(renderer, compiled);
+    if (OPT.slicedRoom) yield;
+  }
   for (const [objects, view, lights] of passes) {
     if (OPT.slicedRoom) yield;
     const prev = renderer.getRenderTarget();
