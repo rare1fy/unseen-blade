@@ -1,0 +1,425 @@
+[
+ {
+  "waitFor": "window.__dhready && window.__dh && window.__dh.act",
+  "ms": 90000
+ },
+ {
+  "json": "({ readyAt: Math.round(performance.now()), heapMB: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null, info: __dh.info(), q: __dh.quality() })",
+  "file": "boot.json"
+ },
+ {
+  "wait": 3000
+ },
+ {
+  "json": "(async () => { const a = __dh.act(), g = __dh.gfx(), r = g.renderer; const p = await __dh.perf(150); let foes = null; try { foes = (a.foes || []).filter(f => !f.dead && f.hp > 0).length; } catch (e) {} return { phase: a.phase, region: a.region, room: a.room, locale: a.locale, q: __dh.quality().tier, stats: __dh.stats(), perf: p, mem: Object.assign({}, r.info.memory), programs: r.info.programs.length, heapMB: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null, foes, batch: __dh.batchStats(), rt: [g.post.rt.width, g.post.rt.height, g.post.rt.samples, g.post.rt.texture.type], ui: [g.post.ui.rt.width, g.post.rt.height, g.post.ui.rt.samples], dpr: g.renderer.getPixelRatio() }; })()",
+  "file": "title_auto.json"
+ },
+ {
+  "shot": "title"
+ },
+ {
+  "eval": "(() => { const a = __dh.act(); a.god = true; __dh.bot(false); const r = __dh.region(0, 1, \"fight\"); return JSON.stringify(r); })()"
+ },
+ {
+  "waitFor": "__dh.act().phase === \"fight\"",
+  "ms": 60000
+ },
+ {
+  "wait": 2500
+ },
+ {
+  "eval": "(__dh.quality(\"high\"), 1)"
+ },
+ {
+  "wait": 1800
+ },
+ {
+  "json": "(async () => { const a = __dh.act(), g = __dh.gfx(), r = g.renderer; const p = await __dh.perf(150); let foes = null; try { foes = (a.foes || []).filter(f => !f.dead && f.hp > 0).length; } catch (e) {} return { phase: a.phase, region: a.region, room: a.room, locale: a.locale, q: __dh.quality().tier, stats: __dh.stats(), perf: p, mem: Object.assign({}, r.info.memory), programs: r.info.programs.length, heapMB: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null, foes, batch: __dh.batchStats(), rt: [g.post.rt.width, g.post.rt.height, g.post.rt.samples, g.post.rt.texture.type], ui: [g.post.ui.rt.width, g.post.rt.height, g.post.ui.rt.samples], dpr: g.renderer.getPixelRatio() }; })()",
+  "file": "r1_high.json"
+ },
+ {
+  "shot": "r1_high"
+ },
+ {
+  "eval": "(__dh.quality(\"ultra\"), 1)"
+ },
+ {
+  "wait": 1800
+ },
+ {
+  "json": "(async () => { const a = __dh.act(), g = __dh.gfx(), r = g.renderer; const p = await __dh.perf(150); let foes = null; try { foes = (a.foes || []).filter(f => !f.dead && f.hp > 0).length; } catch (e) {} return { phase: a.phase, region: a.region, room: a.room, locale: a.locale, q: __dh.quality().tier, stats: __dh.stats(), perf: p, mem: Object.assign({}, r.info.memory), programs: r.info.programs.length, heapMB: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null, foes, batch: __dh.batchStats(), rt: [g.post.rt.width, g.post.rt.height, g.post.rt.samples, g.post.rt.texture.type], ui: [g.post.ui.rt.width, g.post.rt.height, g.post.ui.rt.samples], dpr: g.renderer.getPixelRatio() }; })()",
+  "file": "r1_ultra.json"
+ },
+ {
+  "shot": "r1_ultra"
+ },
+ {
+  "eval": "(__dh.quality(\"mid\"), 1)"
+ },
+ {
+  "wait": 1800
+ },
+ {
+  "json": "(async () => { const a = __dh.act(), g = __dh.gfx(), r = g.renderer; const p = await __dh.perf(150); let foes = null; try { foes = (a.foes || []).filter(f => !f.dead && f.hp > 0).length; } catch (e) {} return { phase: a.phase, region: a.region, room: a.room, locale: a.locale, q: __dh.quality().tier, stats: __dh.stats(), perf: p, mem: Object.assign({}, r.info.memory), programs: r.info.programs.length, heapMB: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null, foes, batch: __dh.batchStats(), rt: [g.post.rt.width, g.post.rt.height, g.post.rt.samples, g.post.rt.texture.type], ui: [g.post.ui.rt.width, g.post.rt.height, g.post.ui.rt.samples], dpr: g.renderer.getPixelRatio() }; })()",
+  "file": "r1_mid.json"
+ },
+ {
+  "shot": "r1_mid"
+ },
+ {
+  "eval": "(__dh.quality(\"low\"), 1)"
+ },
+ {
+  "wait": 1800
+ },
+ {
+  "json": "(async () => { const a = __dh.act(), g = __dh.gfx(), r = g.renderer; const p = await __dh.perf(150); let foes = null; try { foes = (a.foes || []).filter(f => !f.dead && f.hp > 0).length; } catch (e) {} return { phase: a.phase, region: a.region, room: a.room, locale: a.locale, q: __dh.quality().tier, stats: __dh.stats(), perf: p, mem: Object.assign({}, r.info.memory), programs: r.info.programs.length, heapMB: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null, foes, batch: __dh.batchStats(), rt: [g.post.rt.width, g.post.rt.height, g.post.rt.samples, g.post.rt.texture.type], ui: [g.post.ui.rt.width, g.post.rt.height, g.post.ui.rt.samples], dpr: g.renderer.getPixelRatio() }; })()",
+  "file": "r1_low.json"
+ },
+ {
+  "shot": "r1_low"
+ },
+ {
+  "eval": "(() => { const a = __dh.act(); a.god = true; __dh.bot(false); const r = __dh.region(1, 2, \"fight\"); return JSON.stringify(r); })()"
+ },
+ {
+  "waitFor": "__dh.act().phase === \"fight\"",
+  "ms": 60000
+ },
+ {
+  "wait": 2500
+ },
+ {
+  "eval": "(__dh.quality(\"high\"), 1)"
+ },
+ {
+  "wait": 1800
+ },
+ {
+  "json": "(async () => { const a = __dh.act(), g = __dh.gfx(), r = g.renderer; const p = await __dh.perf(150); let foes = null; try { foes = (a.foes || []).filter(f => !f.dead && f.hp > 0).length; } catch (e) {} return { phase: a.phase, region: a.region, room: a.room, locale: a.locale, q: __dh.quality().tier, stats: __dh.stats(), perf: p, mem: Object.assign({}, r.info.memory), programs: r.info.programs.length, heapMB: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null, foes, batch: __dh.batchStats(), rt: [g.post.rt.width, g.post.rt.height, g.post.rt.samples, g.post.rt.texture.type], ui: [g.post.ui.rt.width, g.post.rt.height, g.post.ui.rt.samples], dpr: g.renderer.getPixelRatio() }; })()",
+  "file": "r2_high.json"
+ },
+ {
+  "shot": "r2_high"
+ },
+ {
+  "eval": "(__dh.quality(\"mid\"), 1)"
+ },
+ {
+  "wait": 1800
+ },
+ {
+  "json": "(async () => { const a = __dh.act(), g = __dh.gfx(), r = g.renderer; const p = await __dh.perf(150); let foes = null; try { foes = (a.foes || []).filter(f => !f.dead && f.hp > 0).length; } catch (e) {} return { phase: a.phase, region: a.region, room: a.room, locale: a.locale, q: __dh.quality().tier, stats: __dh.stats(), perf: p, mem: Object.assign({}, r.info.memory), programs: r.info.programs.length, heapMB: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null, foes, batch: __dh.batchStats(), rt: [g.post.rt.width, g.post.rt.height, g.post.rt.samples, g.post.rt.texture.type], ui: [g.post.ui.rt.width, g.post.rt.height, g.post.ui.rt.samples], dpr: g.renderer.getPixelRatio() }; })()",
+  "file": "r2_mid.json"
+ },
+ {
+  "shot": "r2_mid"
+ },
+ {
+  "eval": "(__dh.quality(\"low\"), 1)"
+ },
+ {
+  "wait": 1800
+ },
+ {
+  "json": "(async () => { const a = __dh.act(), g = __dh.gfx(), r = g.renderer; const p = await __dh.perf(150); let foes = null; try { foes = (a.foes || []).filter(f => !f.dead && f.hp > 0).length; } catch (e) {} return { phase: a.phase, region: a.region, room: a.room, locale: a.locale, q: __dh.quality().tier, stats: __dh.stats(), perf: p, mem: Object.assign({}, r.info.memory), programs: r.info.programs.length, heapMB: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null, foes, batch: __dh.batchStats(), rt: [g.post.rt.width, g.post.rt.height, g.post.rt.samples, g.post.rt.texture.type], ui: [g.post.ui.rt.width, g.post.rt.height, g.post.ui.rt.samples], dpr: g.renderer.getPixelRatio() }; })()",
+  "file": "r2_low.json"
+ },
+ {
+  "shot": "r2_low"
+ },
+ {
+  "eval": "(() => { const a = __dh.act(); a.god = true; __dh.bot(false); const r = __dh.region(2, 2, \"fight\"); return JSON.stringify(r); })()"
+ },
+ {
+  "waitFor": "__dh.act().phase === \"fight\"",
+  "ms": 60000
+ },
+ {
+  "wait": 2500
+ },
+ {
+  "eval": "(__dh.quality(\"high\"), 1)"
+ },
+ {
+  "wait": 1800
+ },
+ {
+  "json": "(async () => { const a = __dh.act(), g = __dh.gfx(), r = g.renderer; const p = await __dh.perf(150); let foes = null; try { foes = (a.foes || []).filter(f => !f.dead && f.hp > 0).length; } catch (e) {} return { phase: a.phase, region: a.region, room: a.room, locale: a.locale, q: __dh.quality().tier, stats: __dh.stats(), perf: p, mem: Object.assign({}, r.info.memory), programs: r.info.programs.length, heapMB: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null, foes, batch: __dh.batchStats(), rt: [g.post.rt.width, g.post.rt.height, g.post.rt.samples, g.post.rt.texture.type], ui: [g.post.ui.rt.width, g.post.rt.height, g.post.ui.rt.samples], dpr: g.renderer.getPixelRatio() }; })()",
+  "file": "r3_high.json"
+ },
+ {
+  "shot": "r3_high"
+ },
+ {
+  "eval": "(__dh.quality(\"mid\"), 1)"
+ },
+ {
+  "wait": 1800
+ },
+ {
+  "json": "(async () => { const a = __dh.act(), g = __dh.gfx(), r = g.renderer; const p = await __dh.perf(150); let foes = null; try { foes = (a.foes || []).filter(f => !f.dead && f.hp > 0).length; } catch (e) {} return { phase: a.phase, region: a.region, room: a.room, locale: a.locale, q: __dh.quality().tier, stats: __dh.stats(), perf: p, mem: Object.assign({}, r.info.memory), programs: r.info.programs.length, heapMB: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null, foes, batch: __dh.batchStats(), rt: [g.post.rt.width, g.post.rt.height, g.post.rt.samples, g.post.rt.texture.type], ui: [g.post.ui.rt.width, g.post.rt.height, g.post.ui.rt.samples], dpr: g.renderer.getPixelRatio() }; })()",
+  "file": "r3_mid.json"
+ },
+ {
+  "shot": "r3_mid"
+ },
+ {
+  "eval": "(__dh.quality(\"low\"), 1)"
+ },
+ {
+  "wait": 1800
+ },
+ {
+  "json": "(async () => { const a = __dh.act(), g = __dh.gfx(), r = g.renderer; const p = await __dh.perf(150); let foes = null; try { foes = (a.foes || []).filter(f => !f.dead && f.hp > 0).length; } catch (e) {} return { phase: a.phase, region: a.region, room: a.room, locale: a.locale, q: __dh.quality().tier, stats: __dh.stats(), perf: p, mem: Object.assign({}, r.info.memory), programs: r.info.programs.length, heapMB: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null, foes, batch: __dh.batchStats(), rt: [g.post.rt.width, g.post.rt.height, g.post.rt.samples, g.post.rt.texture.type], ui: [g.post.ui.rt.width, g.post.rt.height, g.post.ui.rt.samples], dpr: g.renderer.getPixelRatio() }; })()",
+  "file": "r3_low.json"
+ },
+ {
+  "shot": "r3_low"
+ },
+ {
+  "eval": "(() => { const a = __dh.act(); a.god = true; __dh.bot(false); const r = __dh.region(3, 2, \"fight\"); return JSON.stringify(r); })()"
+ },
+ {
+  "waitFor": "__dh.act().phase === \"fight\"",
+  "ms": 60000
+ },
+ {
+  "wait": 2500
+ },
+ {
+  "eval": "(__dh.quality(\"high\"), 1)"
+ },
+ {
+  "wait": 1800
+ },
+ {
+  "json": "(async () => { const a = __dh.act(), g = __dh.gfx(), r = g.renderer; const p = await __dh.perf(150); let foes = null; try { foes = (a.foes || []).filter(f => !f.dead && f.hp > 0).length; } catch (e) {} return { phase: a.phase, region: a.region, room: a.room, locale: a.locale, q: __dh.quality().tier, stats: __dh.stats(), perf: p, mem: Object.assign({}, r.info.memory), programs: r.info.programs.length, heapMB: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null, foes, batch: __dh.batchStats(), rt: [g.post.rt.width, g.post.rt.height, g.post.rt.samples, g.post.rt.texture.type], ui: [g.post.ui.rt.width, g.post.rt.height, g.post.ui.rt.samples], dpr: g.renderer.getPixelRatio() }; })()",
+  "file": "r4_high.json"
+ },
+ {
+  "shot": "r4_high"
+ },
+ {
+  "eval": "(__dh.quality(\"mid\"), 1)"
+ },
+ {
+  "wait": 1800
+ },
+ {
+  "json": "(async () => { const a = __dh.act(), g = __dh.gfx(), r = g.renderer; const p = await __dh.perf(150); let foes = null; try { foes = (a.foes || []).filter(f => !f.dead && f.hp > 0).length; } catch (e) {} return { phase: a.phase, region: a.region, room: a.room, locale: a.locale, q: __dh.quality().tier, stats: __dh.stats(), perf: p, mem: Object.assign({}, r.info.memory), programs: r.info.programs.length, heapMB: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null, foes, batch: __dh.batchStats(), rt: [g.post.rt.width, g.post.rt.height, g.post.rt.samples, g.post.rt.texture.type], ui: [g.post.ui.rt.width, g.post.rt.height, g.post.ui.rt.samples], dpr: g.renderer.getPixelRatio() }; })()",
+  "file": "r4_mid.json"
+ },
+ {
+  "shot": "r4_mid"
+ },
+ {
+  "eval": "(__dh.quality(\"low\"), 1)"
+ },
+ {
+  "wait": 1800
+ },
+ {
+  "json": "(async () => { const a = __dh.act(), g = __dh.gfx(), r = g.renderer; const p = await __dh.perf(150); let foes = null; try { foes = (a.foes || []).filter(f => !f.dead && f.hp > 0).length; } catch (e) {} return { phase: a.phase, region: a.region, room: a.room, locale: a.locale, q: __dh.quality().tier, stats: __dh.stats(), perf: p, mem: Object.assign({}, r.info.memory), programs: r.info.programs.length, heapMB: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null, foes, batch: __dh.batchStats(), rt: [g.post.rt.width, g.post.rt.height, g.post.rt.samples, g.post.rt.texture.type], ui: [g.post.ui.rt.width, g.post.rt.height, g.post.ui.rt.samples], dpr: g.renderer.getPixelRatio() }; })()",
+  "file": "r4_low.json"
+ },
+ {
+  "shot": "r4_low"
+ },
+ {
+  "eval": "(() => { const a = __dh.act(); a.god = true; __dh.bot(false); const r = __dh.region(4, 2, \"fight\"); return JSON.stringify(r); })()"
+ },
+ {
+  "waitFor": "__dh.act().phase === \"fight\"",
+  "ms": 60000
+ },
+ {
+  "wait": 2500
+ },
+ {
+  "eval": "(__dh.quality(\"high\"), 1)"
+ },
+ {
+  "wait": 1800
+ },
+ {
+  "json": "(async () => { const a = __dh.act(), g = __dh.gfx(), r = g.renderer; const p = await __dh.perf(150); let foes = null; try { foes = (a.foes || []).filter(f => !f.dead && f.hp > 0).length; } catch (e) {} return { phase: a.phase, region: a.region, room: a.room, locale: a.locale, q: __dh.quality().tier, stats: __dh.stats(), perf: p, mem: Object.assign({}, r.info.memory), programs: r.info.programs.length, heapMB: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null, foes, batch: __dh.batchStats(), rt: [g.post.rt.width, g.post.rt.height, g.post.rt.samples, g.post.rt.texture.type], ui: [g.post.ui.rt.width, g.post.rt.height, g.post.ui.rt.samples], dpr: g.renderer.getPixelRatio() }; })()",
+  "file": "r5_high.json"
+ },
+ {
+  "shot": "r5_high"
+ },
+ {
+  "eval": "(__dh.quality(\"mid\"), 1)"
+ },
+ {
+  "wait": 1800
+ },
+ {
+  "json": "(async () => { const a = __dh.act(), g = __dh.gfx(), r = g.renderer; const p = await __dh.perf(150); let foes = null; try { foes = (a.foes || []).filter(f => !f.dead && f.hp > 0).length; } catch (e) {} return { phase: a.phase, region: a.region, room: a.room, locale: a.locale, q: __dh.quality().tier, stats: __dh.stats(), perf: p, mem: Object.assign({}, r.info.memory), programs: r.info.programs.length, heapMB: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null, foes, batch: __dh.batchStats(), rt: [g.post.rt.width, g.post.rt.height, g.post.rt.samples, g.post.rt.texture.type], ui: [g.post.ui.rt.width, g.post.rt.height, g.post.ui.rt.samples], dpr: g.renderer.getPixelRatio() }; })()",
+  "file": "r5_mid.json"
+ },
+ {
+  "shot": "r5_mid"
+ },
+ {
+  "eval": "(__dh.quality(\"low\"), 1)"
+ },
+ {
+  "wait": 1800
+ },
+ {
+  "json": "(async () => { const a = __dh.act(), g = __dh.gfx(), r = g.renderer; const p = await __dh.perf(150); let foes = null; try { foes = (a.foes || []).filter(f => !f.dead && f.hp > 0).length; } catch (e) {} return { phase: a.phase, region: a.region, room: a.room, locale: a.locale, q: __dh.quality().tier, stats: __dh.stats(), perf: p, mem: Object.assign({}, r.info.memory), programs: r.info.programs.length, heapMB: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null, foes, batch: __dh.batchStats(), rt: [g.post.rt.width, g.post.rt.height, g.post.rt.samples, g.post.rt.texture.type], ui: [g.post.ui.rt.width, g.post.rt.height, g.post.ui.rt.samples], dpr: g.renderer.getPixelRatio() }; })()",
+  "file": "r5_low.json"
+ },
+ {
+  "shot": "r5_low"
+ },
+ {
+  "eval": "(() => { const a = __dh.act(); a.god = true; __dh.bot(false); const r = __dh.boss(1); return JSON.stringify(r); })()"
+ },
+ {
+  "waitFor": "__dh.act().phase === \"fight\"",
+  "ms": 60000
+ },
+ {
+  "wait": 2500
+ },
+ {
+  "eval": "(__dh.quality(\"high\"), 1)"
+ },
+ {
+  "wait": 1800
+ },
+ {
+  "json": "(async () => { const a = __dh.act(), g = __dh.gfx(), r = g.renderer; const p = await __dh.perf(150); let foes = null; try { foes = (a.foes || []).filter(f => !f.dead && f.hp > 0).length; } catch (e) {} return { phase: a.phase, region: a.region, room: a.room, locale: a.locale, q: __dh.quality().tier, stats: __dh.stats(), perf: p, mem: Object.assign({}, r.info.memory), programs: r.info.programs.length, heapMB: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null, foes, batch: __dh.batchStats(), rt: [g.post.rt.width, g.post.rt.height, g.post.rt.samples, g.post.rt.texture.type], ui: [g.post.ui.rt.width, g.post.rt.height, g.post.ui.rt.samples], dpr: g.renderer.getPixelRatio() }; })()",
+  "file": "boss2_high.json"
+ },
+ {
+  "shot": "boss2_high"
+ },
+ {
+  "eval": "(__dh.quality(\"mid\"), 1)"
+ },
+ {
+  "wait": 1800
+ },
+ {
+  "json": "(async () => { const a = __dh.act(), g = __dh.gfx(), r = g.renderer; const p = await __dh.perf(150); let foes = null; try { foes = (a.foes || []).filter(f => !f.dead && f.hp > 0).length; } catch (e) {} return { phase: a.phase, region: a.region, room: a.room, locale: a.locale, q: __dh.quality().tier, stats: __dh.stats(), perf: p, mem: Object.assign({}, r.info.memory), programs: r.info.programs.length, heapMB: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null, foes, batch: __dh.batchStats(), rt: [g.post.rt.width, g.post.rt.height, g.post.rt.samples, g.post.rt.texture.type], ui: [g.post.ui.rt.width, g.post.rt.height, g.post.ui.rt.samples], dpr: g.renderer.getPixelRatio() }; })()",
+  "file": "boss2_mid.json"
+ },
+ {
+  "shot": "boss2_mid"
+ },
+ {
+  "eval": "(__dh.quality(\"low\"), 1)"
+ },
+ {
+  "wait": 1800
+ },
+ {
+  "json": "(async () => { const a = __dh.act(), g = __dh.gfx(), r = g.renderer; const p = await __dh.perf(150); let foes = null; try { foes = (a.foes || []).filter(f => !f.dead && f.hp > 0).length; } catch (e) {} return { phase: a.phase, region: a.region, room: a.room, locale: a.locale, q: __dh.quality().tier, stats: __dh.stats(), perf: p, mem: Object.assign({}, r.info.memory), programs: r.info.programs.length, heapMB: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null, foes, batch: __dh.batchStats(), rt: [g.post.rt.width, g.post.rt.height, g.post.rt.samples, g.post.rt.texture.type], ui: [g.post.ui.rt.width, g.post.rt.height, g.post.ui.rt.samples], dpr: g.renderer.getPixelRatio() }; })()",
+  "file": "boss2_low.json"
+ },
+ {
+  "shot": "boss2_low"
+ },
+ {
+  "eval": "(() => { const a = __dh.act(); a.god = true; __dh.bot(false); const r = __dh.act().jumpRegion(1, 2, \"fight\", \"north\"); return JSON.stringify(r); })()"
+ },
+ {
+  "waitFor": "__dh.act().phase === \"fight\"",
+  "ms": 60000
+ },
+ {
+  "wait": 2500
+ },
+ {
+  "eval": "(__dh.quality(\"high\"), 1)"
+ },
+ {
+  "wait": 1800
+ },
+ {
+  "json": "(async () => { const a = __dh.act(), g = __dh.gfx(), r = g.renderer; const p = await __dh.perf(150); let foes = null; try { foes = (a.foes || []).filter(f => !f.dead && f.hp > 0).length; } catch (e) {} return { phase: a.phase, region: a.region, room: a.room, locale: a.locale, q: __dh.quality().tier, stats: __dh.stats(), perf: p, mem: Object.assign({}, r.info.memory), programs: r.info.programs.length, heapMB: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null, foes, batch: __dh.batchStats(), rt: [g.post.rt.width, g.post.rt.height, g.post.rt.samples, g.post.rt.texture.type], ui: [g.post.ui.rt.width, g.post.rt.height, g.post.ui.rt.samples], dpr: g.renderer.getPixelRatio() }; })()",
+  "file": "n2_high.json"
+ },
+ {
+  "shot": "n2_high"
+ },
+ {
+  "eval": "(__dh.quality(\"mid\"), 1)"
+ },
+ {
+  "wait": 1800
+ },
+ {
+  "json": "(async () => { const a = __dh.act(), g = __dh.gfx(), r = g.renderer; const p = await __dh.perf(150); let foes = null; try { foes = (a.foes || []).filter(f => !f.dead && f.hp > 0).length; } catch (e) {} return { phase: a.phase, region: a.region, room: a.room, locale: a.locale, q: __dh.quality().tier, stats: __dh.stats(), perf: p, mem: Object.assign({}, r.info.memory), programs: r.info.programs.length, heapMB: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null, foes, batch: __dh.batchStats(), rt: [g.post.rt.width, g.post.rt.height, g.post.rt.samples, g.post.rt.texture.type], ui: [g.post.ui.rt.width, g.post.rt.height, g.post.ui.rt.samples], dpr: g.renderer.getPixelRatio() }; })()",
+  "file": "n2_mid.json"
+ },
+ {
+  "shot": "n2_mid"
+ },
+ {
+  "eval": "(__dh.quality(\"low\"), 1)"
+ },
+ {
+  "wait": 1800
+ },
+ {
+  "json": "(async () => { const a = __dh.act(), g = __dh.gfx(), r = g.renderer; const p = await __dh.perf(150); let foes = null; try { foes = (a.foes || []).filter(f => !f.dead && f.hp > 0).length; } catch (e) {} return { phase: a.phase, region: a.region, room: a.room, locale: a.locale, q: __dh.quality().tier, stats: __dh.stats(), perf: p, mem: Object.assign({}, r.info.memory), programs: r.info.programs.length, heapMB: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null, foes, batch: __dh.batchStats(), rt: [g.post.rt.width, g.post.rt.height, g.post.rt.samples, g.post.rt.texture.type], ui: [g.post.ui.rt.width, g.post.rt.height, g.post.ui.rt.samples], dpr: g.renderer.getPixelRatio() }; })()",
+  "file": "n2_low.json"
+ },
+ {
+  "shot": "n2_low"
+ },
+ {
+  "eval": "(__dh.quality(\"high\"), __dh.yard(), 1)"
+ },
+ {
+  "waitFor": "__dh.act().phase === \"yard\"",
+  "ms": 60000
+ },
+ {
+  "wait": 3000
+ },
+ {
+  "eval": "(__dh.quality(\"high\"), 1)"
+ },
+ {
+  "wait": 1800
+ },
+ {
+  "json": "(async () => { const a = __dh.act(), g = __dh.gfx(), r = g.renderer; const p = await __dh.perf(150); let foes = null; try { foes = (a.foes || []).filter(f => !f.dead && f.hp > 0).length; } catch (e) {} return { phase: a.phase, region: a.region, room: a.room, locale: a.locale, q: __dh.quality().tier, stats: __dh.stats(), perf: p, mem: Object.assign({}, r.info.memory), programs: r.info.programs.length, heapMB: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null, foes, batch: __dh.batchStats(), rt: [g.post.rt.width, g.post.rt.height, g.post.rt.samples, g.post.rt.texture.type], ui: [g.post.ui.rt.width, g.post.rt.height, g.post.ui.rt.samples], dpr: g.renderer.getPixelRatio() }; })()",
+  "file": "yard_high.json"
+ },
+ {
+  "shot": "yard_high"
+ },
+ {
+  "eval": "(__dh.quality(\"mid\"), 1)"
+ },
+ {
+  "wait": 1800
+ },
+ {
+  "json": "(async () => { const a = __dh.act(), g = __dh.gfx(), r = g.renderer; const p = await __dh.perf(150); let foes = null; try { foes = (a.foes || []).filter(f => !f.dead && f.hp > 0).length; } catch (e) {} return { phase: a.phase, region: a.region, room: a.room, locale: a.locale, q: __dh.quality().tier, stats: __dh.stats(), perf: p, mem: Object.assign({}, r.info.memory), programs: r.info.programs.length, heapMB: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null, foes, batch: __dh.batchStats(), rt: [g.post.rt.width, g.post.rt.height, g.post.rt.samples, g.post.rt.texture.type], ui: [g.post.ui.rt.width, g.post.rt.height, g.post.ui.rt.samples], dpr: g.renderer.getPixelRatio() }; })()",
+  "file": "yard_mid.json"
+ },
+ {
+  "shot": "yard_mid"
+ },
+ {
+  "eval": "(__dh.quality(\"low\"), 1)"
+ },
+ {
+  "wait": 1800
+ },
+ {
+  "json": "(async () => { const a = __dh.act(), g = __dh.gfx(), r = g.renderer; const p = await __dh.perf(150); let foes = null; try { foes = (a.foes || []).filter(f => !f.dead && f.hp > 0).length; } catch (e) {} return { phase: a.phase, region: a.region, room: a.room, locale: a.locale, q: __dh.quality().tier, stats: __dh.stats(), perf: p, mem: Object.assign({}, r.info.memory), programs: r.info.programs.length, heapMB: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null, foes, batch: __dh.batchStats(), rt: [g.post.rt.width, g.post.rt.height, g.post.rt.samples, g.post.rt.texture.type], ui: [g.post.ui.rt.width, g.post.rt.height, g.post.ui.rt.samples], dpr: g.renderer.getPixelRatio() }; })()",
+  "file": "yard_low.json"
+ },
+ {
+  "shot": "yard_low"
+ }
+]
