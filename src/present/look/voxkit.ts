@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { toon } from './toon';
 import { PXU } from './pixel';
 import { CRAFTU } from './craft';
+import { FIELD, FIELD_FRAGMENT } from './fieldLight';
 import type { Bone } from '../actors/rig';
 import { shadowTiles, shadowTileSteps, TILE_M } from '../engine/shadowTiles';
 import { cheapVoxelUniform } from './quality';
@@ -200,6 +201,7 @@ export function voxToon(o: { rim?: number; self?: number; edge?: number; actor?:
  { vec4 hp = vec4(transformed, 1.0);
 #ifdef USE_INSTANCING
    hp = instanceMatrix * hp;
+   vWN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * objectNormal);
 #endif
    vWP = (modelMatrix * hp).xyz; }`);
     // (11-18 微信小游戏: the 1-art-pixel bevel lines need dFdx / dFdy — without them (the devtools' WebGL1) the faces keep their tones)
@@ -319,6 +321,19 @@ export function voxToon(o: { rim?: number; self?: number; edge?: number; actor?:
           }`}
         }
         diffuseColor.rgb *= bev; }`);
+    // This hook also runs on offline-packed stage meshes. Actors and the UI use their own lighting.
+    if (!o.actor) {
+      Object.assign(sh.uniforms, FIELD);
+      sh.fragmentShader = FIELD_FRAGMENT + sh.fragmentShader
+        .replace('#include <color_fragment>', '#include <color_fragment>\n float fieldEdge = 1.0;')
+        .replace('diffuseColor.rgb *= bev;', 'fieldEdge = d; diffuseColor.rgb *= bev;')
+        .replace('#include <opaque_fragment>', `
+          if (uField.x > 0.5 && uCraft > 3.5 && uSelf < 0.04) {
+            outgoingLight = lightSurface(outgoingLight, diffuseColor.rgb, vWP, normalize(vWN),
+              normalize(cameraPosition - vWP), fieldEdge, uCraftTime, uCheapVoxel);
+          }
+          #include <opaque_fragment>`);
+    }
   };
   m.customProgramCacheKey = () => src.customProgramCacheKey() + '|vox' + (o.actor ? '|unit' : '') + '|px' + (CAPS.derivatives ? '' : '|noderiv');
   // (11-18 微信小游戏: the bevel uses dFdx / dFdy — built into WebGL2, an extension WebGL1 has to switch on: the WeChat devtools'

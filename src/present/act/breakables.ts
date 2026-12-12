@@ -342,11 +342,17 @@ export class Breakables {
     for (const v of this.vis.values()) {
       if (!v.g.parent || !v.g.visible) continue;
       const s = v.solid, x = v.g.position.x, z = v.g.position.z;
+      const y = v.baseY + 0.028;
       if ((v.fall >= 0 || v.fall === -2) && v.p.fallDir) {
         const reach = Math.sqrt(Math.max(0, 1 - v.tilt.quaternion.w ** 2)) * 2 * v.tilt.quaternion.w * BTUNE.toppleLen / 2;
         batch.add(x + v.p.fallDir[0] * reach, z + v.p.fallDir[1] * reach,
-          s.r + Math.abs(v.p.fallDir[0] * reach), s.r + Math.abs(v.p.fallDir[1] * reach));
-      } else batch.add(x, z, (s.hx || s.r) * 1.15, (s.hz || s.r) * 1.15);
+          s.r + Math.abs(v.p.fallDir[0] * reach), s.r + Math.abs(v.p.fallDir[1] * reach), y);
+      } else {
+        // The old ellipse barely reached the collision boundary, leaving its
+        // visible part hidden inside mills and carts. Keep a narrow soft foot.
+        const rx = (s.hx || s.r) * 1.28 + 0.13, rz = (s.hz || s.r) * 1.28 + 0.13;
+        batch.add(x, z, rx, rz, y);
+      }
     }
   }
   private clearFuseVis(v: Vis) {

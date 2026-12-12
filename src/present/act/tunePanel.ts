@@ -45,6 +45,7 @@ export interface TuneStoryNav {
   current: () => number;
   jump: (idx: number) => void;
   step: (delta: number) => void;
+  inFight?: () => boolean;
   onChange?: (cb: () => void) => void;
 }
 export interface TuneQuickGroup {
@@ -668,7 +669,7 @@ export function installActTune(
       qBox.append(gHead, row);
     }
     qBox.append(qNote);
-    storyTab.append(qBox);
+    storyTab.prepend(qBox);
   }
 
   // =========================================================================
@@ -763,7 +764,12 @@ export function installActTune(
       const open = pane.style.display !== 'none';
       const hideDbgBar = (PAUSE.on || UI_LOOK.modalDim > 0.12) && !open;
       btn.style.display = hideDbgBar ? 'none' : 'block';
-      if (storyBar) storyBar.style.display = hideDbgBar ? 'none' : 'flex';
+      // Keep the top-right enemy and dialogue area clear during normal play.
+      // Opening 调 or following a selected story node retains the transport controls.
+      if (storyBar) {
+        const playing = !open && story?.inFight?.() && story.current() < 0;
+        storyBar.style.display = hideDbgBar || playing ? 'none' : 'flex';
+      }
       const t = performance.now();
       if (t - t0 >= 500) {
         if (open) fps.textContent = `帧率：${Math.round(n * 1000 / (t - t0))}`;

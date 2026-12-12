@@ -15,6 +15,7 @@ import { gpuMark } from '../engine/gpuTime';
 import { bloomMips, bloom8bit, halfFloatOk } from './bloomMips';
 import { QUALITY, lowTargets, mobileTargets, tierNow } from './quality';
 import { CRAFT, CRAFTU, DH_GRADE, PX_POLISH, syncCraftUniforms } from './craft';
+import { FIELD } from './fieldLight';
 import { syncActorCelLight } from './actorFace';
 import { styleRigBegin, styleRigEnd, activePostProfile, activeRigName, RIG_STATE, LOOK_TUNER, LOOK_SNAPSHOT } from './styleRig';
 import { syncWaterUniforms } from './water';
@@ -27,6 +28,8 @@ const VS = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position
 const BLIT_VS = `void main(){ gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 const FS = (pixel: boolean) => `
 precision highp float;
+uniform vec4 uField;
+uniform vec3 uFieldSky, uFieldSun;
 ${pixel ? '#define PIXEL' : ''}
 uniform sampler2D tColor; uniform sampler2D tDepth; uniform sampler2D tBloom; uniform sampler2D tGroundFog; uniform vec2 uRes; uniform float uNear, uFar, uBloomCap, uGroundFogOn;
 uniform vec3 uFog; uniform float uBands; uniform float uInk, uInkT, uInkStep, uExposure, uSat, uVig, uBloodVig, uFlash, uSplit, uImpact, uSetpieceHdr, uTime, uDesat, uCurve, uCraft, uPxPolish, uDhGrade, uCraftDof, uCraftGrain, uCinemaInk, uMemory, uFastPost, uAoStr, uAoHigh, uHazeStr, uSunGlow, uDayK, uDhContrast, uSmoothBloom; uniform vec3 uFlashCol, uLift, uGain, uInkCol, uAoCol, uHazeCol; uniform vec4 uDhFilterA, uDhFilterB, uPauseFocus, uCineFocus, uMintGrade, uMintAir;
@@ -286,7 +289,19 @@ void main(){
     float distHaze = smoothstep(18.0, 54.0, d0) * uHazeStr * glowGuard * natHazeFade;
     col = mix(col, uHazeCol * (0.85 + 0.35 * uDayK), distHaze);
   }
-  if (uSunGlow > 0.002) {
+  // Keep the near plane solid and the middle distance clear. Dissolve only the far silhouettes.
+  // Use the same horizontal light bearing as the ground, mirrored when the key moves to the right.
+  if (uField.w > 0.0 && uCraft > 3.5 && uPauseFocus.x < 0.001 && uImpact < 0.01) {
+    float away = smoothstep(19.5, 36.0, d0) * (1.0 - smoothstep(uFar*0.65, uFar*0.85, d0));
+    float depthAir = away * uField.w * glowGuard;
+    float side = 0.5 + clamp(uFieldSun.x * 0.75, -0.42, 0.42);
+    float key = max(0.0, 1.0 - length((vUv - vec2(side, 1.08)) * vec2(1.48, 1.24)));
+    vec3 airCol = uFieldSky * (0.37 + 0.33*uDayK);
+    col = mix(col, airCol, depthAir * 0.23);
+    col += mix(airCol, vec3(1.0,0.67,0.31), uField.y) * key * key *
+      (0.045 + 0.19*uField.y) * (0.28 + 0.72 * depthAir) * glowGuard;
+    ink *= 1.0 - 0.43 * depthAir;
+  } else if (uSunGlow > 0.002) {
     float sunCorner = pow(clamp(1.0 - length((vUv - vec2(0.14, 0.88)) * vec2(0.85, 1.05)), 0.0, 1.0), 2.2);
     vec3 beamCol = mix(vec3(0.18, 0.34, 0.50), vec3(0.95, 0.76, 0.44), uDayK);
     col += beamCol * sunCorner * uSunGlow * (0.45 + 0.55 * uDayK);
@@ -682,6 +697,7 @@ export const GRADE = {
 };
 
 const uniforms = () => ({
+  ...FIELD,
   ...uiSceneUniforms(),
   ...HEARDU,
   tColor: { value: null as THREE.Texture | null }, tDepth: { value: null as THREE.Texture | null }, tBloom: { value: null as THREE.Texture | null }, tGroundFog: { value: null as THREE.Texture | null }, uGroundFogOn: { value: 0 }, uBloomCap: { value: 0.7 }, uBands: { value: 6 }, uRes: { value: new THREE.Vector2(4, 4) }, uNear: { value: 0.1 }, uFar: { value: 400 },

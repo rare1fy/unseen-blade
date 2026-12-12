@@ -16,6 +16,7 @@ import { glowMat, type VoxChar } from './voxkit';
 import { OCC_ORDER } from './occlude';
 import type { Bone } from '../actors/rig';
 import { makeCanvas, recycleCanvas } from '../../platform/index';
+import { ACTOR_ENV, CEL_ENV_GLSL, syncCelEnvironment } from './actorLighting';
 
 export type FaceExpr = 'idle' | 'talk' | 'battle' | 'hurt' | 'soft';
 
@@ -71,6 +72,7 @@ const _whiteCol = new THREE.Color(1, 1, 1);
 /** Sync character cel-shading brightness & mood color temperature with the active Three.js scene lights (zero allocations). */
 export function syncActorCelLight(scene: THREE.Scene) {
   ACTOR_CEL_LIGHT.value.copy(_defaultCelLight);
+  let key: THREE.DirectionalLight | null = null, hemi: THREE.HemisphereLight | null = null;
   let r = 0, g = 0, b = 0, wSum = 0;
   let sr = 0, sg = 0, sb = 0, sSum = 0;
   for (let i = 0; i < scene.children.length; i++) {
@@ -79,10 +81,12 @@ export function syncActorCelLight(scene: THREE.Scene) {
     const inten = o.intensity;
     if (inten <= 0.001) continue;
     if ((o as THREE.DirectionalLight).isDirectionalLight) {
+      if (!key || o.castShadow) key = o as THREE.DirectionalLight;
       const k = inten * 0.42;
       r += o.color.r * k; g += o.color.g * k; b += o.color.b * k; wSum += k;
     } else if ((o as THREE.HemisphereLight).isHemisphereLight) {
       const hl = o as THREE.HemisphereLight;
+      hemi = hl;
       const k = inten * 0.55;
       r += hl.color.r * k; g += hl.color.g * k; b += hl.color.b * k; wSum += k;
       sr += hl.groundColor.r * k; sg += hl.groundColor.g * k; sb += hl.groundColor.b * k; sSum += k;
@@ -105,8 +109,9 @@ export function syncActorCelLight(scene: THREE.Scene) {
       ACTOR_CEL_SHADOW.value.copy(_baseCool);
     }
   }
+  const w = _celOverride ? THREE.MathUtils.clamp(_celOverride.weight ?? 1, 0, 1) : 0;
+  syncCelEnvironment(scene, key, hemi, ACTOR_CEL_LIGHT.value, scene.userData.rigLocked ? 0 : 1 - w);
   if (_celOverride) {
-    const w = _celOverride.weight == null ? 1 : Math.max(0, Math.min(1, _celOverride.weight));
     if (w > 0) {
       if (_celOverride.tint) {
         if (w >= 1) ACTOR_CEL_TINT.value.setRGB(_celOverride.tint[0], _celOverride.tint[1], _celOverride.tint[2]);
@@ -1570,6 +1575,7 @@ export function createActorCelMaterial(): THREE.ShaderMaterial {
   const uEmissive = { value: new THREE.Color(0, 0, 0) };
   const mat = new THREE.ShaderMaterial({
     uniforms: {
+      ...ACTOR_ENV,
       uLightDir: ACTOR_CEL_LIGHT,
       uSceneTint: ACTOR_CEL_TINT,
       uSceneShadow: ACTOR_CEL_SHADOW,
@@ -1581,6 +1587,7 @@ export function createActorCelMaterial(): THREE.ShaderMaterial {
       attribute vec3 aSmoothN;
       attribute float aSkin;
       attribute float aAo;
+      varying vec3 vCelWorld;
       varying vec3 vColor;
       varying vec3 vWorldN;
       varying vec3 vViewDir;
@@ -1596,6 +1603,7 @@ export function createActorCelMaterial(): THREE.ShaderMaterial {
         vec3 transformed = position;
         #include <skinning_vertex>
         vec4 wp = modelMatrix * vec4(transformed, 1.0);
+        vCelWorld = wp.xyz;
         vec3 wn = mat3(modelMatrix) * objectNormal;
         vWorldN = dot(wn, wn) > 1e-6 ? normalize(wn) : vec3(0.0, 1.0, 0.0);
         vViewDir = normalize(cameraPosition - wp.xyz);
@@ -1603,6 +1611,7 @@ export function createActorCelMaterial(): THREE.ShaderMaterial {
       }
     `,
     fragmentShader: /* glsl */ `
+      ${CEL_ENV_GLSL}
       uniform vec3 uLightDir;
       uniform vec3 uSceneTint;
       uniform vec3 uSceneShadow;
@@ -1633,6 +1642,7 @@ export function createActorCelMaterial(): THREE.ShaderMaterial {
         base += vColor * (0.04 * vSkin);
         base += rimCol * (rimMask * (0.16 + 0.06 * (1.0 - vSkin)));
         base *= uSceneTint;
+        base = celEnvironment(base, vColor, N, ndl, dot(N, V), aoFactor, vSkin);
         base += uEmissive;
         gl_FragColor = vec4(base, 1.0);
         #include <tonemapping_fragment>
@@ -1655,6 +1665,7 @@ const ACTOR_CEL_ATLAS_VS = /* glsl */ `
   #include <skinning_pars_vertex>
   attribute vec4 aUvPair;
   attribute vec4 aColorRect;
+  varying vec3 vCelWorld;
   varying vec4 vUvPair;
   varying vec4 vColorRect;
   varying vec3 vBoneX;
@@ -1670,6 +1681,7 @@ const ACTOR_CEL_ATLAS_VS = /* glsl */ `
     vec3 transformed = position;
     #include <skinning_vertex>
     vec4 wp = modelMatrix * vec4(transformed, 1.0);
+    vCelWorld = wp.xyz;
     mat3 worldBasis = mat3(modelMatrix);
     #ifdef USE_SKINNING
       vBoneX = worldBasis * (skinMatrix * vec4(1.0, 0.0, 0.0, 0.0)).xyz;
@@ -1686,6 +1698,7 @@ const ACTOR_CEL_ATLAS_VS = /* glsl */ `
 `;
 
 const ACTOR_CEL_ATLAS_FS = /* glsl */ `
+  ${CEL_ENV_GLSL}
   uniform sampler2D uColorAtlas;
   uniform sampler2D uNormAoAtlas;
   uniform vec2 uColorInvSize;
@@ -1736,6 +1749,7 @@ const ACTOR_CEL_ATLAS_FS = /* glsl */ `
     base += vColor * (0.04 * vSkin);
     base += rimCol * (rimMask * (0.16 + 0.06 * (1.0 - vSkin)));
     base *= uSceneTint;
+    base = celEnvironment(base, vColor, N, ndl, dot(N, V), aoFactor, vSkin);
     base += uEmissive;
     gl_FragColor = vec4(base, 1.0);
     #include <tonemapping_fragment>
@@ -1756,6 +1770,7 @@ export function createActorCelAtlasMaterial(
   const uEmissive = { value: new THREE.Color(0, 0, 0) };
   const mat = new THREE.ShaderMaterial({
     uniforms: {
+      ...ACTOR_ENV,
       uColorAtlas: { value: colorAtlas },
       uNormAoAtlas: { value: normAoAtlas },
       uColorInvSize: { value: colorInvSize },
@@ -2855,6 +2870,7 @@ export function* buildSmoothCelRigSteps(
 
         const mat = new THREE.ShaderMaterial({
           uniforms: {
+            ...ACTOR_ENV,
             uMap: { value: tex },
             uLightDir: ACTOR_CEL_LIGHT,
             uSceneTint: ACTOR_CEL_TINT,
@@ -2863,6 +2879,7 @@ export function* buildSmoothCelRigSteps(
           vertexShader: /* glsl */ `
             attribute vec3 aSmoothN;
             attribute float aNose;
+            varying vec3 vCelWorld;
             varying vec2 vUv;
             varying vec3 vWorldN;
             varying vec3 vViewDir;
@@ -2873,6 +2890,7 @@ export function* buildSmoothCelRigSteps(
               vec3 nLocal = dot(aSmoothN, aSmoothN) > 1e-6 ? normalize(aSmoothN) : vec3(0.0, 0.0, 1.0);
               vec3 pos = position + nLocal * (0.0024 * (1.0 - aNose));
               vec4 wp = modelMatrix * vec4(pos, 1.0);
+              vCelWorld = wp.xyz;
               vec3 wn = mat3(modelMatrix) * nLocal;
               vWorldN = dot(wn, wn) > 1e-6 ? normalize(wn) : vec3(0.0, 0.0, 1.0);
               vViewDir = normalize(cameraPosition - wp.xyz);
@@ -2880,6 +2898,7 @@ export function* buildSmoothCelRigSteps(
             }
           `,
           fragmentShader: /* glsl */ `
+            ${CEL_ENV_GLSL}
             uniform sampler2D uMap;
             uniform vec3 uLightDir;
             uniform vec3 uSceneTint;
@@ -2910,6 +2929,7 @@ export function* buildSmoothCelRigSteps(
                 base += uSkinCol * (0.04 + bridgeBoost);
                 base += rimCol * (rimMask * 0.16);
                 base *= uSceneTint;
+                base = celEnvironment(base, uSkinCol, N, ndl, dot(N, V), 1.0, 1.0);
                 gl_FragColor = vec4(base, 1.0);
                 #include <tonemapping_fragment>
                 #include <colorspace_fragment>
@@ -2918,7 +2938,8 @@ export function* buildSmoothCelRigSteps(
               vec4 texel = texture2D(uMap, vUv);
               if (texel.a < 0.04) discard;
               vec3 hueShift = mix(vec3(1.0), vec3(0.90, 0.69, 0.67), shadowK * 0.45);
-              gl_FragColor = vec4(texel.rgb * hueShift * (lit + 0.04) * uSceneTint, texel.a);
+              vec3 painted = texel.rgb * hueShift * (lit + 0.04) * uSceneTint;
+              gl_FragColor = vec4(celEnvironment(painted, texel.rgb, N, ndl, dot(N, normalize(vViewDir)), 1.0, 1.0), texel.a);
               #include <tonemapping_fragment>
               #include <colorspace_fragment>
             }

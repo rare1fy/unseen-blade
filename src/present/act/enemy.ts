@@ -25,6 +25,7 @@ import './foes/hj_poses';
 import './foes/boss_totems'; // act-138: pure 3D voxel Boss tactical totems (雷旗 / 药鼎)
 import { Action } from '../actors/rig';
 import { Tele, inside, HOT, type TeleShape } from './tele';
+import { OCC_ORDER } from '../look/occlude';
 import { TUNE } from './tune';
 import { toon } from '../look/toon';
 import { cue } from '../../audio/cues';
@@ -224,6 +225,7 @@ export function trimShadows(root: THREE.Object3D, n: number) {
   ms.sort((a, b) => (b.geometry.attributes.position?.count ?? 0) - (a.geometry.attributes.position?.count ?? 0));
   const grounded = (m: THREE.Mesh) => /^(foot|shin)/.test(m.name);
   ms.forEach((m, i) => { m.castShadow = i < n || grounded(m); });
+  return ms;
 }
 
 /** act-118 / act-138: elites are formidable armored threats (2.5× HP, 1.18× dmg, thick poise) players weigh carefully like Hades mini-bosses */
@@ -246,7 +248,10 @@ export function spawnFoe(kind: EKind, at: THREE.Vector3, face: THREE.Vector3, el
   const base = EDEFS[kind], el = elite && !!base.elite;
   const d: EDef = el ? { ...base, r: base.r * 1.18, mass: base.mass * 1.45, poise: elitePoise(base, kind) } : base;   // act-161: an elite's coins are tripled once, when it falls (killFoe) — they used to be doubled here as well
   const model = el ? base.elite! : base.alt ? [base.model, ...base.alt][Math.floor(Math.random() * (base.alt.length + 1))] : base.model;
-  const a = new BattleActor(model); a.place(at.clone()); a.faceToward(face); trimShadows(a.root, d.boss ? 6 : base.role === 'brute' ? 5 : 3);
+  const a = new BattleActor(model); a.place(at.clone()); a.faceToward(face);
+  const parts = trimShadows(a.root, d.boss ? 6 : base.role === 'brute' ? 5 : 3);
+  // Set before RigidBatch captures the body's draw order. Keep the foe mask ahead of its own body.
+  for (const part of parts) if (part.renderOrder === OCC_ORDER.body) part.renderOrder = OCC_ORDER.foeBody;
   if (el) a.root.scale.setScalar(1.18);
   const hp = Math.round(d.hp * TUNE.enemyHp * (el ? 2.5 : 1));
   return { kind, d, a, hp, maxHp: hp, pos: a.home, vel: V3(), yaw: a.yaw, st: 'enter', t: 0, dur: base.role === 'totem' ? 0.1 : 0.55, tele: null, teleYaw: 0, telePos: V3(), shape: null, dmg: 0,
@@ -1254,7 +1259,7 @@ export class Thunder extends Arrow {
     if (this.fade >= 0) { this.fade -= dt; this.tele?.update(dt); if (this.fade < 0) this.kill(); return; }
     if (this.t < this.delay) return;
     if (!this.tele) this.tele = new Tele({ k: 'circle', r: this.r, ahead: 0 });
-    const k = (this.t - this.delay) / this.fill; this.tele.set(this.p.x, this.p.z, 0, k);
+    const k = (this.t - this.delay) / this.fill; this.tele.set(this.p.x, this.p.z, 0, k, this.fill + this.delay - this.t);
     if (k > 0.5 && Math.random() < dt * 14) fxSparks(V3(this.p.x + R(-0.4, 0.4), R(1.5, 3.5), this.p.z + R(-0.4, 0.4)), 0xfff4b0, 1, 1.5, { life: 0.25, grav: 0 });
     if (k >= 1) this.bolt(w);
   }

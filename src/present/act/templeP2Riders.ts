@@ -161,7 +161,6 @@ function buildCoverDebrisMesh(spec: TempleP2CoverSpec): THREE.Group {
   for (const m of w.build({ glow: 1.0 })) {
     m.castShadow = false;
     m.receiveShadow = true;
-    m.frustumCulled = false;
     m.userData.noBatch = true;
     g.add(m);
   }
@@ -369,12 +368,12 @@ export class TempleP2RiderSystem {
       const model = sp.elite && def.elite ? def.elite : def.model;
       const actor = new BattleActor(model);
       if (sp.elite) actor.root.scale.setScalar(1.18);
+      // Keep BattleActor's rigid body batch. Its skeleton follows the FK poses;
+      // the separately animated face and non-batchable parts retain their own flags.
       actor.root.traverse(o => {
         if ((o as THREE.Mesh).isMesh) {
           o.castShadow = false;
           o.receiveShadow = true;
-          o.frustumCulled = false;
-          o.userData.noBatch = true;
         }
       });
       // 面朝掩体或院心石雷，藏身更有真实感

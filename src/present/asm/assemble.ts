@@ -11,6 +11,7 @@ import type { Ctx, SceneDef } from '../scenes/stage';
 import type { Cards } from '../scenes/cards';
 import { checkCells, commit, newOcc, floatingCells, type Occ } from './check';
 import { moodFor, lampFor, weatherAmbient } from './sky';
+import { fieldLook } from '../look/fieldLight';
 import { attachFarHorizon, themeForLocale } from '../scenes/farHorizon';
 import { ridgeHorizonInner } from './hanmo/hj_ridge_set';
 import { millHorizonInner } from './hanmo/hj_mill_set';
@@ -144,6 +145,9 @@ export function assemble(spec: Spec, reg: Registry): { def: SceneDef; report: Re
   if (spec.noFarHorizon) mood.rigLocked = true;
   const roomId = spec.arena?.shape?.fixed?.id;
   const indoor = spec.arena?.shape?.fixed?.indoor;
+  // Xiapi stone and Wulin decks use their own surface colours even in winter.
+  // Keep the light and the geometry on exactly the same snow-cover rule.
+  const snowCovered = spec.season === 'winter' && !loc.noSnow && !indoor;
   if (indoor) {
     Object.assign(mood, indoorMoodFor(indoor.look), { sky: false });
   }
@@ -180,6 +184,25 @@ export function assemble(spec: Spec, reg: Registry): { def: SceneDef; report: Re
     mood.skyDiscCol = [1.0, 1.06, 1.16];
   }
   const NO_FAR_HORIZON_ROOMS = new Set(['mint', 'hj_boss_temple', 'baimen', 'wl_flagship', 'cx_hall', 'nr2_boss_kiln', 'nr1_boss_yard', 'pro_bridge']);
+  if (!mood.rigLocked) {
+    const authored = !!roomId && NO_FAR_HORIZON_ROOMS.has(roomId);
+    const look = fieldLook(spec, !!indoor, authored);
+    if (look) {
+      mood.fieldLook = look;
+      if (!authored && !indoor) {
+        // Falling snow already contributes cool bounce in moodFor. On snow-covered
+        // surfaces keep that seasonal fill even after the flurry has ended.
+        if (snowCovered || spec.weather === 'snow') look.bounce = mood.hemiGround;
+        else mood.hemiGround = look.bounce;
+        if (snowCovered) look.wet = 0;
+        if (look.shafts > 0) {
+          mood.moon = look.dusk ? 0xffb473 : look.sun;
+          mood.hemiSky = look.sky;
+          mood.keyI *= 0.82;
+        }
+      }
+    }
+  }
   const def: SceneDef = {
     id: `asm_${spec.locale}_${spec.seed}`, name, group: '普通', kind: indoor ? '室内' : '户外', blurb: '', mood,
     // act-128: attach weather ambient particles in decorate() so baked WeChat packs ALSO get randomized weather particles!
@@ -308,7 +331,7 @@ export function assemble(spec: Spec, reg: Registry): { def: SceneDef; report: Re
       yield;
       if (!indoor) loc.far?.(c, { layout, p: place(0, 0, 0, 3), arena: spec.arena });
       if (!indoor) southForegroundPass(c, spec);
-      if (spec.season === 'winter' && !loc.noSnow && !indoor) snowPass(c, walk);
+      if (snowCovered) snowPass(c, walk);
       yield;
       buildFlora(c);
       yield;

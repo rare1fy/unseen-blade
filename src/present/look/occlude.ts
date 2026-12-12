@@ -1,5 +1,5 @@
 // Occluded-character silhouette outline mask:
-// Characters draw their normal opaque body at renderOrder = 9 (after walls / roofs / trees / props at renderOrder <= 2).
+// Foe bodies precede the hero mask, so a nearby enemy can hide only the overlapping part of the hero.
 // Just before that (renderOrder 7 for foes, 8 for hero / allies / NPCs), a companion GreaterDepth pass writes ONLY the
 // alpha channel of post.rt (RGB untouched via CustomBlending): 0.0 for hero/ally/NPC, 0.50 for foes (unoccluded world = 1.0).
 // post.ts detects the silhouette boundary in screen space (zero extra render targets, zero self-occlusion, WebGL1 + WebGL2 safe).
@@ -7,7 +7,16 @@ import * as THREE from 'three';
 import { OPT, CAPS } from '../engine/perfOpts';
 
 export type OccKind = 0 | 1 | 2;
-export const OCC_ORDER = { foe: 7, hero: 8, body: 9 } as const;
+export const OCC_ORDER = { foe: 7, foeBody: 7.5, hero: 8, body: 9 } as const;
+
+/** Cheap candidate check for the hero's GreaterDepth pass. The GPU resolves the actual overlap.
+ *  Use a broad capsule around the camera ray to avoid flicker at the tips of moving limbs. */
+export function nearHeroRay(eye: THREE.Vector3, hero: THREE.Vector3, foe: THREE.Vector3, radius: number, height: number) {
+  const dx = eye.x - hero.x, dy = eye.y - hero.y - 1, dz = eye.z - hero.z;
+  const fx = foe.x - hero.x, fy = foe.y + height * 0.5 - hero.y - 1, fz = foe.z - hero.z;
+  const t = Math.max(0, Math.min(1, (dx * fx + dy * fy + dz * fz) / Math.max(1e-6, dx * dx + dy * dy + dz * dz)));
+  return (fx - t * dx) ** 2 + (fz - t * dz) ** 2 < (1.1 + radius) ** 2 && Math.abs(fy - t * dy) < height * 0.5 + 1.2;
+}
 
 const OCC_VS = `
 #include <skinning_pars_vertex>

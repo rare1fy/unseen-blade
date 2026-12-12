@@ -7,6 +7,7 @@
 //      - 每帧实时审计所有碎块对人圆柱、静物包围盒、地面与碎块互穿的最大穿插深度（cm），写入 gates.json。
 import * as THREE from 'three';
 import { V3 } from '../engine/world';
+import { batchActor, releaseActorBatch } from '../engine/rigidBatch';
 import { VoxelBoxBatch } from './elementFx';
 import { HC } from '../asm/hanmo/hj_temple_kit';
 import { fxChips, fxSmoke } from '../fx/fx';
@@ -255,7 +256,6 @@ function buildTileSheetMesh(
     rd.position.set(rx, 0.10, 0);
     g.add(rd);
   }
-  g.traverse(o => { if (o instanceof THREE.Mesh) { o.frustumCulled = false; o.userData.noBatch = true; } });
   return g;
 }
 
@@ -275,7 +275,6 @@ function buildSnappedBeamMesh(
   const tipR = new THREE.Mesh(tipGeo, charMat);
   tipR.position.set(0.80, 0.03, -0.01);
   g.add(main, tipL, tipR);
-  g.traverse(o => { if (o instanceof THREE.Mesh) { o.frustumCulled = false; o.userData.noBatch = true; } });
   return g;
 }
 
@@ -293,7 +292,6 @@ function buildColumnDrumMesh(
   const cap = new THREE.Mesh(capGeo, charMat);
   cap.position.y = 0.54;
   g.add(shaft, cap);
-  g.traverse(o => { if (o instanceof THREE.Mesh) { o.frustumCulled = false; o.userData.noBatch = true; } });
   return g;
 }
 
@@ -338,8 +336,6 @@ export class TempleShiftCollapseFx {
     for (let i = 0; i < this.segments.length; i++) {
       const m = new THREE.Mesh(crackUnitGeo, crackMat);
       m.visible = false;
-      m.frustumCulled = false;
-      m.userData.noBatch = true;
       this.crackGroup.add(m);
       this.crackMeshes.push(m);
     }
@@ -514,8 +510,6 @@ export class TempleShiftCollapseFx {
     for (let i = 0; i < this.segments.length; i += 2) {
       const seg = this.segments[i];
       const m = new THREE.Mesh(slabGeo, (i & 2) ? slabMatA : slabMatB);
-      m.frustumCulled = false;
-      m.userData.noBatch = true;
       const g = new THREE.Group();
       g.add(m);
       const x0 = seg.cx + seg.outX * 0.55;
@@ -544,8 +538,6 @@ export class TempleShiftCollapseFx {
     for (let i = 0; i < this.segments.length; i += 2) {
       const seg = this.segments[i];
       const m = new THREE.Mesh(dirtGeo, (i & 2) ? dirtMatA : dirtMatB);
-      m.frustumCulled = false;
-      m.userData.noBatch = true;
       const sc = 0.75 + rng() * 0.55;
       m.scale.set(sc, sc * 0.85, sc);
       const g = new THREE.Group();
@@ -570,6 +562,13 @@ export class TempleShiftCollapseFx {
       });
     }
 
+    // Each rigid box uses a single material. Remove BoxGeometry's six unused
+    // face groups so the standard prop batch can follow every tumbling piece.
+    // Without bone textures the original meshes keep rendering individually.
+    for (const geo of this.sharedGeos) geo.clearGroups();
+    this.crackShoulderBatch.mesh.userData.noBatch = true; // streamed vertices
+    this.group.userData.propBatch = true;
+    batchActor(this.group);
     this.setStaticColliders([]);
   }
 
@@ -1197,6 +1196,7 @@ export class TempleShiftCollapseFx {
   }
 
   dispose() {
+    releaseActorBatch(this.group);
     this.crackShoulderBatch.dispose();
     for (const g of this.sharedGeos) g.dispose();
     for (const m of this.sharedMats) m.dispose();

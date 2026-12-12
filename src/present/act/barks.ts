@@ -8,6 +8,7 @@ import { bodyText, bodyW, BODY_FONT } from '../ui3d/bodyFont';
 import { language, t as localize, wrapWords } from './i18n';
 import { makeCanvas } from '../../platform/index';
 import { uiScale, freeCanvasTex } from './uiScale';
+import { liftLabel, type LabelBox, type LabelFrame } from './combatLabels';
 
 /** the Yellow Turbans' shouts (short, rough, in their own voice; C8.3 adds cowardly banter & mutual undermining) */
 export const BARK_LINES = ['苍天已死，黄天当立！', '瞎子？送死来了！', '围上去，砍了他！', '白毛的，留下刀！', '天公将军护着咱！', '一个瞎子，怕什么！',
@@ -52,6 +53,7 @@ function wrapBark(msg: string, maxW: number, fpx: number): string[] {
 interface Bubble { mesh: THREE.Mesh; tex: THREE.CanvasTexture; w: number; h: number; head: () => THREE.Vector3; t: number; life: number }
 export class Barks {
   private list: Bubble[] = []; private last = -1;
+  private occupied: LabelBox[] = [];
   constructor(private L: UiLayer) {}
   /** a foe or NPC calls out; head() = where its head is now (world) */
   say(head: () => THREE.Vector3, line?: string) {
@@ -111,7 +113,8 @@ export class Barks {
     mesh.renderOrder = 50; this.L.text.scene.add(mesh);
     this.list.push({ mesh, tex, w: c.width / dpr, h: c.height / dpr, head, t: 0, life: 2.5 });
   }
-  update(dt: number, hidden: boolean, bannerBottom = 0) {
+  update(dt: number, hidden: boolean, bannerBottom = 0, frame?: LabelFrame) {
+    this.occupied.length = 0;
     for (let i = this.list.length - 1; i >= 0; i--) {
       const b = this.list[i]; b.t += dt;
       if (b.t >= b.life) { this.drop(b); this.list.splice(i, 1); continue; }
@@ -123,7 +126,12 @@ export class Barks {
       const hudTop = center - b.w / 2 < L.w * 0.32 ? L.h * 0.19 : 0;
       const minY = Math.max(L.h * 0.06, bannerBottom + 8, hudTop) + b.h / 2;
       const centerY = Math.min(L.h - b.h / 2 - 10, Math.max(minY, y));
-      b.mesh.position.set(Math.round(center), -Math.round(centerY), 0);
+      // The HUD and the bubble share logical pixels, including safe insets and skin scale.
+      const box = { x: center, y: centerY, halfW: b.w / 2, halfH: b.h / 2 };
+      if (frame && p.z < 1 && !hidden) {
+        liftLabel(box, this.occupied, 0, dt, b.h * 1.5, Math.max(L.h * 0.06, bannerBottom + 8), frame);
+      }
+      b.mesh.position.set(Math.round(box.x), -Math.round(box.y), 0);
       b.mesh.scale.set(b.w * k, b.h * k, 1);
       b.mesh.visible = !hidden && k > 0.02 && p.z < 1;
     }

@@ -1,5 +1,5 @@
 import { CombatSight } from '../look/voxkit';
-import { setActorOcc, setPropOcc } from '../look/occlude';
+import { nearHeroRay, setActorOcc, setPropOcc } from '../look/occlude';
 import { CINE_LENS } from '../look/cineLens';
 import { cineUiHeld, resetCineUi } from './cineUiHold';
 import { batchActor } from '../engine/rigidBatch';
@@ -252,7 +252,7 @@ import { revealFengHanByDrum, soakFengHanByFlood } from './foes/xp_ai';
 { const STAND: Record<string, string> = { ly_halberd: 'hj_blade', ly_rider: 'hj_brute', ly_shield: 'hj_brute', ly_xbow: 'hj_archer', ly_torch: 'hj_taoist', ly_looter: 'hj_mob', ly_boss: 'hj_boss',
     xp_assassin: 'hj_blade', xp_needle: 'hj_archer', xp_frost: 'hj_taoist', xp_diver: 'hj_mob', xp_chain: 'hj_brute', xp_conscript: 'hj_mob', xp_boss: 'hj_taoist' };
   for (const d of Object.values(EDEFS)) for (const m of [d.model, d.elite, ...(d.alt ?? [])]) if (m && !ROSTER.some(x => x.id === m)) { const base = ROSTER.find(x => x.id === (STAND[m.replace(/_(e|b)$/, '')] ?? 'hj_blade')); if (base) ROSTER.push({ ...base, id: m }); } }
-import { inside, setTeleHighContrast } from './tele';
+import { inside, setTeleGround, setTeleHighContrast } from './tele';
 import { spawnFoe, updateFoe, damageFoe, bossGateFloor, type Foe, type FoeWorld, type EKind, Arrow } from './enemy';
 import { EDEFS, isBoss, isRangedFoe, canTargetFoe, lowAttack, trimShadows, dropTeles, UNSTICK } from './enemy';   // wp/foes: the boss bar / banner / death and the bot's jump read these
 import { BOONS, ARCH_INFO, archCounts, archTier, applyBoon, drawBoons, upgradeBoon, boonCount, upgradableBoons, freshBoons, BOON_CAP, boonCapFor, returnCard, TIER_NAMES, newPerks, tierOf, hasBoon, v, v2, isBladeHit, type Archetype, type Perks, type Boon, type BoonPick } from './boons';
@@ -5244,6 +5244,23 @@ export class ActShow {
   /** 11-18 屋子形态: this room's floor grid (null = the act-19 rectangle), the shapes of the run's last rooms, a forced shape (__dh.shape) */
   grid: FloorGrid | null = null; private shapes: ShapeId[] = []; private forceShape: ShapeId | null = null; private forceSeed: number | null = null;
   /** 11-18 定死的屋子: the drawn rooms used this run; one forced by __dh.room */ private maps: string[] = []; private forceMap: string | null = null;
+  private visitDrawnRoom(id: string, type?: RoomType) {
+    const m = MAP_BY_ID[id]; if (!m) return null;
+    let route: RouteId = 'south';
+    let ri = REGIONS.findIndex(r => r.locales.includes(m.locale) || r.bossLocale === m.locale);
+    if (ri < 0) {
+      route = 'north';
+      ri = NORTH_REGIONS.findIndex(r => r.locales.includes(m.locale) || r.bossLocale === m.locale);
+    }
+    if (ri < 0) return null;
+    const visit = m.kind === 'boss' ? 'boss' : m.kind === 'calm' ? (type === 'rest' || type === 'boon' ? type : 'shop') : type === 'elite' ? 'elite' : 'fight';
+    this.forceMap = id;
+    try {
+      const result = this.jumpRegion(ri, 1, visit, route);
+      if ('why' in result) return result;
+      const sp = this.arena?.shape; return sp ? { id: sp.fixed?.id, box: sp.box, exits: this.spec?.exits } : null;
+    } finally { this.forceMap = null; }
+  }
   /** 11-18 定死的屋子: its moving pieces (doors, hollow walls, barricades, drop-bridges, bells, rewards — act/puzzles.ts); the floor's
    *  pieces fought in turn (zone labels), which of them each wave is in, the next one she has to walk into before its wave comes */
   pieces: RoomPieces | null = null; private stageZ: number[] = []; private stageOf: number[] = []; private waitZone = -1; private rewardsGot = 0;
@@ -5303,6 +5320,7 @@ export class ActShow {
     this.cards.onOpen = () => { this.inp.latch(true); padNav.sync(); };
     this.cards.onClose = () => { this.inp.latch(true); };
     this.tut = new Tutorial(this.L); this.feed = new RewardFeed(this.L); this.duel = new Duel(this.duelHost);   // 11-18 QTE 拼刀 / 连环破势 (act/qte.ts)
+    this.hud.rewardBounds = this.feed.bounds;
     platform.onPointer(ev => {
       const touch = isTouchPointer(ev);
       const rawBtn = (ev as { raw?: { button?: number } }).raw?.button;
@@ -5520,10 +5538,20 @@ export class ActShow {
           },
         ],
       },
-      [],
+      [{
+        title: msg`光影巡览`,
+        items: ['hj_mill', 'hj_alley', 'crossroads', 'ly_kiln', 'xp_ferry', 'hj_boss_temple'].map(id => ({
+          label: MAP_BY_ID[id].name,
+          run: () => {
+            const r = this.visitDrawnRoom(id);
+            return r && 'why' in r ? r.why : undefined;
+          },
+        })),
+      }],
       {
         nodes: STORY_TIMELINE,
         current: () => this.storyNodeIdx,
+        inFight: () => this.phase === 'fight',
         jump: idx => this.jumpStoryNode(idx),
         step: delta => this.stepStoryNode(delta),
         onChange: cb => { this.storyNavSync = cb; },
@@ -6468,23 +6496,7 @@ export class ActShow {
       blocksDemo: (kind = 'all') => blocksDemo(this.blocks, this.props, this.hero?.pos ?? V3(), this.grid, kind),
       blocks: () => this.blocks,
       /** 11-18 定死的屋子: enter this drawn room (asm/roomMaps.ts id) with its actual region's waves, boss or stations */
-      room: (id: string, type?: RoomType) => {
-        const m = MAP_BY_ID[id]; if (!m) return null;
-        let route: RouteId = 'south';
-        let ri = REGIONS.findIndex(r => r.locales.includes(m.locale) || r.bossLocale === m.locale);
-        if (ri < 0) {
-          route = 'north';
-          ri = NORTH_REGIONS.findIndex(r => r.locales.includes(m.locale) || r.bossLocale === m.locale);
-        }
-        if (ri < 0) return null;
-        const visit = m.kind === 'boss' ? 'boss' : m.kind === 'calm' ? (type === 'rest' || type === 'boon' ? type : 'shop') : type === 'elite' ? 'elite' : 'fight';
-        this.forceMap = id;
-        try {
-          const result = this.jumpRegion(ri, 1, visit, route);
-          if ('why' in result) return result;
-          const sp = this.arena?.shape; return sp ? { id: sp.fixed?.id, box: sp.box, exits: this.spec?.exits } : null;
-        } finally { this.forceMap = null; }
-      },
+      room: (id: string, type?: RoomType) => this.visitDrawnRoom(id, type),
       /** 首次进图定场镜头调试：__dh.establish() 重放当前图；__dh.establish(false) 清除看过记录 */
       establish: (arg: boolean = true) => {
         if (arg === false) {
@@ -7619,6 +7631,8 @@ export class ActShow {
     this.layout = P.layout; this.arena = P.arena; if (P.report) this.lastReport = P.report;
     // 11-18 屋子形态: the floor as a grid (the clamp, the foes' way round, the pits); the rectangle rooms have none
     this.grid = P.fixtures ? P.fixtures.grid : P.arena?.shape ? new FloorGrid(P.arena.shape) : null;
+    const terrain = this.grid?.sp;
+    setTeleGround(terrain?.platforms?.length || terrain?.ramps?.length || terrain?.bumps?.length ? this.grid : null);
     { const g = this.grid; blood.skip = g ? (x, z) => g.at(x, z) === PIT : null; }
     if (P.arena?.shape && !this.viewSpec && !res) this.shapes.push(P.arena.shape.id);
     if (P.arena?.shape?.fixed && !this.viewSpec && !res) this.maps.push(P.arena.shape.fixed.id);
@@ -11886,7 +11900,7 @@ export class ActShow {
     if (!this.templeSetpiece?.shiftActive && hasBoon(this.perks, 'behead') && (this.phase === 'fight' || this.phase === 'yard')) for (const f of this.foes) {
       if (!this.beheadable(f)) continue;
       let m = this.markRings[i]; if (!m) { m = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.68, 4, 1).rotateX(-Math.PI / 2).rotateY(Math.PI / 4), new THREE.MeshBasicMaterial({ color: 0xc02a20, transparent: true, opacity: 0.85, depthWrite: false })); scene.add(m); this.markRings.push(m); }
-      m.visible = true; m.position.set(f.pos.x, 0.06, f.pos.z); m.scale.setScalar(f.d.r / 0.45 * (1 + 0.05 * Math.sin(clock.rtime * 9))); i++;
+      m.visible = true; m.position.set(f.pos.x, (this.grid?.groundAt(f.pos.x, f.pos.z) ?? 0) + 0.06, f.pos.z); m.scale.setScalar(f.d.r / 0.45 * (1 + 0.05 * Math.sin(clock.rtime * 9))); i++;
     }
     for (; i < this.markRings.length; i++) this.markRings[i].visible = false;
 
@@ -13285,7 +13299,7 @@ export class ActShow {
       }
       const breathe = 0.5 + 0.5 * Math.sin(clock.rtime * 4.2);
       this.fullRing.visible = true;
-      this.fullRing.position.set(h.pos.x, 0.055, h.pos.z);
+      this.fullRing.position.set(h.pos.x, h.pos.y + 0.055, h.pos.z);
       this.fullRing.scale.setScalar(0.96 + 0.08 * breathe);
       (this.fullRing.material as THREE.MeshBasicMaterial).opacity = 0.14 + 0.14 * breathe;
       this.fullAuraT -= rdt;
@@ -17632,7 +17646,11 @@ export class ActShow {
     }
     sight.finish(this.stage);
     const checkPos = (p: THREE.Vector3) => on && this.mayBeOccluded(p.x, p.y, p.z);
-    if (h) setActorOcc(h.a.root, (h.alive || this.proFalling) && checkPos(h.pos) ? 1 : 0);
+    if (h) {
+      const crowded = on && this.phase === 'fight' && this.foes.some(f => f.st !== 'dead' && !f.mem.hidden && f.a.root.visible &&
+        nearHeroRay(camera.position, h.a.root.position, f.a.root.position, f.d.r, f.a.height * f.a.root.scale.y));
+      setActorOcc(h.a.root, (h.alive || this.proFalling) && (crowded || checkPos(h.pos)) ? 1 : 0);
+    }
     for (const f of this.foes) setActorOcc(f.a.root, f.st !== 'dead' && !f.mem.hidden && checkPos(f.pos) ? 2 : 0);
     if (this.allyGen) setActorOcc(this.allyGen.a.root, this.allyGen.active && checkPos(this.allyGen.a.root.position) ? 1 : 0);
     for (const n of this.npcs) setActorOcc(n.a.root, on && this.mayBeOccluded(n.x, 0, n.z) ? 1 : 0);
@@ -18371,7 +18389,8 @@ export class ActShow {
       this.setpieceUiHidden = false;
       if (!this.pause.on) setPopsVisible(true);
     }
-    (this.barks ??= new Barks(this.L)).update(rdt, setpieceNow || (this.phase as string) === 'talk' || (this.phase as string) === 'cine' || this.dialogue.on || this.cards.on || this.pause.on || this.duel.on, this.banner.bottomY);
+    (this.barks ??= new Barks(this.L)).update(rdt, setpieceNow || (this.phase as string) === 'talk' || (this.phase as string) === 'cine' || this.dialogue.on || this.cards.on || this.pause.on || this.duel.on, this.banner.bottomY,
+      this.hud.on && this.phase === 'fight' ? this.hud.labelFrame : undefined);
     if (this.props && this.phase !== 'pick') {
       this.applyProps(this.props.update(dt, this.targets()), true);   // act-19: fuses, fires, the falling pillars
       const aimOn = (this.phase === 'fight' || this.phase === 'doors') && !this.cards.on && !this.dialogue.on && !this.pause.on && !this.timeline.on && !this.duel.on && h.alive && !setpieceNow;
@@ -19322,7 +19341,7 @@ export class ActShow {
       const br = h.breath, left = br * TUNE.stanceHold, warn = ch >= 1 && left < 0.4 ? 1 - left / 0.4 : 0;
       const k = Math.round((ch < 1 ? ch : Math.max(0.02, br)) * 48) / 48;
       if (k !== this.ringK) { this.ringK = k; this.ring.geometry.dispose(); this.ring.geometry = new THREE.RingGeometry(0.62, 0.74, 48, 1, Math.PI / 2, -Math.PI * 2 * Math.max(0.01, k)).rotateX(-Math.PI / 2); }
-      this.ring.position.set(h.pos.x + (Math.random() - 0.5) * 0.07 * warn, 0.05 + h.y, h.pos.z + (Math.random() - 0.5) * 0.07 * warn);
+      this.ring.position.set(h.pos.x + (Math.random() - 0.5) * 0.07 * warn, h.pos.y + 0.05 + h.y, h.pos.z + (Math.random() - 0.5) * 0.07 * warn);
       const m = this.ring.material as THREE.MeshBasicMaterial; m.opacity = ch >= 1 ? (0.55 + 0.15 * Math.sin(clock.rtime * 14)) * (1 - 0.45 * warn * (0.5 + 0.5 * Math.sin(clock.rtime * 45))) : 0.5; m.color.setHex(ch >= 1 ? 0xffe7a0 : 0xffc848); if (warn > 0) m.color.lerp(new THREE.Color(0x8a6a48), 0.7 * warn);
       this.sparkT -= rdt; if (this.sparkT <= 0) { this.sparkT = 0.13 - 0.08 * ch; fxSparks(h.a.bones.weapon ? h.a.bones.weapon.localToWorld(V3(0, 0, (h.def.tip ?? 13) * CELL)) : h.a.chest(), 0xffd070, ch >= 1 ? 4 : 2, 1.5 + 2 * ch, { life: 0.3 }); }
     } else this.ringK = -1;
@@ -19356,11 +19375,11 @@ export class ActShow {
     // the landing spot under a jump (follows deck elevation on platforms & ramps!)
     const hGroundY = this.grid ? this.grid.groundAt(h.pos.x, h.pos.z) : 0;
     if (hideFieldHero) { h.a.root.visible = false; }
-    this.blob.visible = (h.alive || h.y > 0.03) && h.a.root.visible; this.blob.position.set(h.pos.x, hGroundY + 0.03, h.pos.z); this.blob.scale.setScalar(0.62 * Math.max(0.6, 1 - h.y * 0.22)); (this.blob.material as THREE.MeshBasicMaterial).opacity = 0.78 - Math.min(0.3, h.y * 0.12);
+    this.blob.visible = (h.alive || h.y > 0.03) && h.a.root.visible; this.blob.position.set(h.pos.x, hGroundY + 0.03, h.pos.z); this.blob.scale.setScalar(0.62 * Math.max(0.6, 1 - h.y * 0.22)); (this.blob.material as THREE.MeshBasicMaterial).opacity = 0.62 - Math.min(0.3, h.y * 0.12);
     // the foes' contact shadows (a pool, one per live foe; the dummies stand on their own stone feet)
-    const softOnly = OPT.bakedShadows && QUALITY.tier === 'low';
+    const softOnly = OPT.bakedShadows && (QUALITY.tier === 'low' || (isTapMini() && QUALITY.tier === 'mid'));
     if (softOnly && this.stage && !this.propContacts) this.propContacts = new ContactBatch(this.stage.root);
-    const groupFoes = OPT.foeContacts && QUALITY.tier === 'mid';
+    const groupFoes = !softOnly && OPT.foeContacts && QUALITY.tier === 'mid';
     if (groupFoes && this.stage && !this.foeContacts) this.foeContacts = new ContactBatch(this.stage.root, contactMaterial());
     this.foeContacts?.begin(); this.propContacts?.begin();
     if (softOnly && this.propContacts) { debrisContacts(this.propContacts); this.props?.contacts(this.propContacts); this.pieces?.contacts(this.propContacts); }
@@ -19368,7 +19387,7 @@ export class ActShow {
     for (const f of this.foes) {
       if (f.st === 'dead' || f.kind === 'dummy' || f.mem.hidden) continue;
       const fGroundY = this.grid ? this.grid.groundAt(f.pos.x, f.pos.z) : 0;
-      if (softOnly && this.propContacts) { this.propContacts.add(f.pos.x, f.pos.z, f.d.r * 1.55); continue; }
+      if (softOnly && this.propContacts) { this.propContacts.add(f.pos.x, f.pos.z, f.d.r * 1.55, f.d.r * 1.55, fGroundY + 0.03); continue; }
       if (groupFoes && this.foeContacts) { this.foeContacts.add(f.pos.x, f.pos.z, f.d.r * 1.55, f.d.r * 1.55, fGroundY + 0.03); continue; }
       let m = this.shadows[si]; if (!m) { m = contactShadow(); scene.add(m); this.shadows.push(m); }
       m.visible = true; m.position.set(f.pos.x, fGroundY + 0.03, f.pos.z); m.scale.setScalar(f.d.r * 1.55); si++;

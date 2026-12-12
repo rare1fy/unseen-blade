@@ -4,7 +4,8 @@
 import * as THREE from 'three';
 import FONT_DATA from '../../../ui/font.js';
 import { OPT } from '../engine/perfOpts';
-import { scene } from '../engine/world';
+import { camera, scene } from '../engine/world';
+import { liftLabel, type LabelBox, type LabelFrame } from '../act/combatLabels';
 import { anim, ease, lerp } from '../engine/clock';
 import { canvasOf } from '../hud/paint';
 import { t, language, wrapWords } from '../act/i18n';
@@ -121,6 +122,28 @@ export function pixSprite(text: string, o: SpriteStyle = {}) {
   scene.add(sp); return sp;
 }
 const ACTIVE_POPS = new Set<THREE.Sprite>();
+const popView = new THREE.Vector3();
+/** Shift only the billboard pivot, leaving combat positions, animation and shot anchors intact. */
+export function layoutCombatPops(occupied: LabelBox[], frame: LabelFrame, dt: number, enabled: boolean) {
+  const { width, height } = frame;
+  for (const s of ACTIVE_POPS) {
+    if (!enabled || !s.visible || s.material.opacity < 0.12) {
+      if (!enabled) { s.center.set(0.5, 0.5); s.userData.lift = 0; }
+      continue;
+    }
+    const p = popView.copy(s.position).applyMatrix4(camera.matrixWorldInverse);
+    if (p.z >= -camera.near) continue;
+    const px = -0.5 * height * camera.projectionMatrix.elements[5] / p.z;
+    p.applyMatrix4(camera.projectionMatrix);
+    if (Math.abs(p.x) > 1.1 || Math.abs(p.y) > 1.1) continue;
+    const h = s.scale.y * px, w = s.scale.x * px;
+    const x = (1 + p.x) * width * 0.5;
+    const box = { x, y: (1 - p.y) * height * 0.5, halfW: w / 2, halfH: h / 2 };
+    const lift = liftLabel(box, occupied, s.userData.lift ?? 0, dt, Math.min(height * 0.20, 3.2 * px), 5, frame);
+    s.center.set(0.5 - (box.x - x) / Math.max(1, w), 0.5 - lift / Math.max(1, h));
+    s.userData.lift = lift;
+  }
+}
 export function setPopsVisible(vis: boolean) { for (const s of ACTIVE_POPS) s.visible = vis; }
 export function dropSprite(s: THREE.Sprite) {
   ACTIVE_POPS.delete(s);
@@ -152,11 +175,13 @@ export function drawPixBold(
     shadowDepth?: number;
     eightWay?: boolean;
     slant?: number;
+    letterGap?: number;
   },
 ) {
   const loc = t(text);
   const s = Math.max(1, Math.round(scale));
-  const totalW = pixW(loc) * s;
+  const gap = o.letterGap ?? 0;
+  const totalW = (pixW(loc) + (gap ? Math.max(0, Array.from(loc).length - 1) * gap : 0)) * s;
   const x0 = Math.round(cx - totalW / 2);
   const y0 = Math.round(cy - (SIZE * s) / 2);
   const splitRow = Math.floor(SIZE * 0.48);
@@ -180,7 +205,7 @@ export function drawPixBold(
           }
         }
       }
-      px += gl.adv * s;
+      px += (gl.adv + gap) * s;
     }
   };
 
@@ -403,15 +428,16 @@ export function popPix(
     });
     s = makePixSprite(c as HTMLCanvasElement, hBase, 29);
   } else if (tier === 'highlight') {
-    // Bold pixel-italic 长坂点宋 16 status callout (破势 / 见切 / 血爆 / 霜爆) over pixel-stepped sumi-ink band
+    // Let neighbouring 16px ideographs keep separate ink contours even at minimum pixel density.
     const sc = 3, padX = sc * 9, padY = sc * 4;
-    const w = tw * sc + padX * 2, hh = SIZE * sc + padY * 2;
+    const letterGap = language === 'en' ? 0 : 2;
+    const w = (tw + Math.max(0, Array.from(t(text)).length - 1) * letterGap) * sc + padX * 2, hh = SIZE * sc + padY * 2;
     const { c, g } = canvasOf(w, hh);
     const slashKind: PopSlash = o.slash ?? (o.accent === '#ff3a2c' || o.accent === '#ff2e22' ? 'blood' : o.accent === '#6cb8d4' ? 'frost' : 'gold');
     drawPixInkBand(g, w, hh, sc, slashKind);
     const topCol = slashKind === 'blood' ? '#fff4ee' : slashKind === 'frost' ? '#ffffff' : '#fffce8';
     const botCol = slashKind === 'blood' ? '#ff9684' : slashKind === 'frost' ? '#8ce8ff' : slashKind === 'white' ? '#ffe49c' : '#e8b64c';
-    drawPixBold(g, text, w / 2, hh / 2, sc, { topCol, botCol, outline: '#120608', shadowCol: '#090305', shadowDepth: 1, eightWay: true, slant: 0.22 });
+    drawPixBold(g, text, w / 2, hh / 2, sc, { topCol, botCol, outline: '#120608', shadowCol: '#090305', shadowDepth: 1, eightWay: true, slant: 0.10, letterGap });
     s = makePixSprite(c as HTMLCanvasElement, hBase, 27);
   } else if (tier === 'crit') {
     // Commanding pixel-italic 长坂点宋 16 gold-on-vermilion crit digits + pure pixel-stepped blade gleam

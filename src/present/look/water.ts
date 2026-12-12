@@ -33,6 +33,8 @@ const FALLBACK_SHORE = (() => {
 export const WATERU = {
   uWaterSkyCol: { value: new THREE.Color(0x567a8a) },
   uWaterDayK: { value: 0.45 },
+  // Normalized stage key. Zero leaves locked screens on their authored glints.
+  uWaterSun: { value: new THREE.Vector3() },
   uWaterRain: { value: 0.0 },
   uWaterFast: { value: 0.0 },
 };
@@ -109,6 +111,7 @@ export function attachWater(mat: THREE.MeshStandardMaterial, opts: WaterOpts = {
     sh.uniforms.uPxPolish = CRAFTU.uPxPolish;
     sh.uniforms.uCraftTime = CRAFTU.uCraftTime;
     sh.uniforms.uWaterSkyCol = WATERU.uWaterSkyCol;
+    sh.uniforms.uWaterSun = WATERU.uWaterSun;
     sh.uniforms.uWaterDayK = WATERU.uWaterDayK;
     sh.uniforms.uWaterRain = WATERU.uWaterRain;
     sh.uniforms.uWaterFast = WATERU.uWaterFast;
@@ -142,7 +145,7 @@ export function attachWater(mat: THREE.MeshStandardMaterial, opts: WaterOpts = {
       varying vec3 vWPos;
       varying vec2 vWaterUv;
       uniform float uCraft, uPxPolish, uCraftTime, uWaterDayK, uWaterRain, uWaterFast, uWaterKind;
-      uniform vec3 uWaterSkyCol;
+      uniform vec3 uWaterSkyCol, uWaterSun;
       uniform vec2 uWaterSize, uWaterFlow;
       uniform sampler2D uShoreTex;
       uniform vec4 uShoreRect;
@@ -345,7 +348,7 @@ export function attachWater(mat: THREE.MeshStandardMaterial, opts: WaterOpts = {
         // 6. Sleek linear-space Fresnel sky reflection + crisp jewel-like sun/moon micro-sparkle glints
         vec3 skyRefl = mix(uWaterSkyCol * 0.72, uWaterSkyCol * 1.05, 0.35 + 0.65 * wave);
         vec3 wCol = mix(bodyCol, skyRefl, clamp(fres * (isFlood ? 0.38 : 0.34), 0.0, 0.42));
-        vec3 lDir = normalize(vec3(-0.30, 0.82, 0.48));
+        vec3 lDir = uWaterSun.y > 0.0 ? uWaterSun : normalize(vec3(-0.30, 0.82, 0.48));
         vec3 hDir = normalize(lDir + vDir);
         float ndh = max(dot(wn, hDir), 0.0);
         float sparkle = pow(ndh, 84.0) * (0.45 + 0.55 * smoothstep(0.14, 0.44, micro)) * (0.42 + 0.58 * shadowLum);
