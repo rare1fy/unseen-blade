@@ -808,6 +808,7 @@ export class ActShow {
   private proUltDone = false; private proSecondWind = false;
   /** 11-19 剧情改版: the snowy village and the spot she stood ringed in — dawn is there (the ditch outside 崔府's back gate) */
   private proSpec0: Spec | null = null; private proAt0: { x: number; z: number } | null = null;
+  private pendingFall: number | null = null;
   private giantHand: GiantHandSequence | null = null;
   private giantHandModel: GiantHandRig | null = null;
   private giantHandCam: { base: THREE.Vector3; look: THREE.Vector3; fov: number } | null = null;
@@ -1788,6 +1789,7 @@ export class ActShow {
       const fx = dx / l, fz = dz / l, rx = -fz, rz = fx;
       // Verify knockback/prone & thrown-blade footprint stays well inside walls and clear of solids
       if (mode === 'inward') {
+        if (this.solids.sweep(bx, bz, hx, hz, .56)) return false;
         if (!freePt(hx - fx * 1.65, hz - fz * 1.65, 0.85, 1.45)) return false;
         if (!freePt(hx + fx * 0.95 + rx * 0.95, hz + fz * 0.95 + rz * 0.95, 0.55, 1.2)) return false;
       } else {
@@ -1856,7 +1858,33 @@ export class ActShow {
     this.giantHandCam = null;
     return new Promise<void>(resolve => {
       const h = this.hero!;
+      const staged = boss?.mem.staged;
+      if (boss) {
+        revealFoe(boss); boss.mem.noHide = true; boss.mem.staged = true;
+        boss.st = 'move'; boss.vel.set(0, 0, 0);
+        boss.a.act?.cancel(); boss.a.act = null;
+        boss.a.setRunning(false);
+        boss.a.yaw = boss.yaw = Math.atan2(h.pos.x - boss.pos.x, h.pos.z - boss.pos.z);
+        boss.a.home.copy(boss.pos);
+        boss.a.root.visible = boss.a.body.visible = true;
+      }
+      h.clearInput();
+      this.beginCutsceneClarity();
       const gh = this.giantHand = new GiantHandSequence({
+        endClarity: () => this.endCutsceneClarity(),
+        caller: boss?.a,
+        listener: h.a,
+        onSeal: () => {
+          h.clearInput(); this.inp.latch(false);
+          if (boss) audio.stopMusic(.86);
+        },
+        settle: force => {
+          if (!force && (h.airborne || h.st === 'dash' || h.st === 'squat' || h.vel.lengthSq() > .15)) return false;
+          h.forceFree(); h.clearInput(); resetWalk(h.a);
+          h.a.act?.cancel(); h.a.act = null;
+          const m = motionOf(h.a); m.run = m.air = m.lean = 0;
+          return true;
+        },
         root: this.stage!.root,
         lights: scene,
         blocks: this.blocks,
@@ -1868,12 +1896,30 @@ export class ActShow {
           else { shake(0.2); cue('hitHeavy', 0.6); }
         },
         clamp: (p, r) => this.clamp(p, r),
-        setBossVisible: (vis) => { if (boss) boss.a.root.visible = vis; },
+        setBossVisible: vis => {
+          if (!boss) return;
+          boss.a.root.visible = vis;
+          if (vis) boss.mem.staged = staged;
+          else this.inp.latch(false);
+        },
       }, () => {
         if (this.giantHand === gh) { this.giantHand = null; this.giantHandCam = null; }
         resolve();
       });
     });
+  }
+  // One request across bleed, direct hits, timeout, the second ultimate and
+  // second wind. Only consume it on a free combat frame in this very room.
+  private requestFall(delay = .25) {
+    if (this.prologue === 4 && !this.proFalling && this.pendingFall == null) this.pendingFall = delay;
+  }
+  private advanceFall(dt: number) {
+    if (this.prologue !== 4 || this.phase !== 'fight' || this.proFalling || !this.foes.some(f => isBoss(f))) return;
+    this.proFightT += dt;
+    if (this.proFightT > 70) this.requestFall();
+    if (this.pendingFall == null || this.ultOn || this.duel.on || this.demo.on || this.cards.on) return;
+    this.pendingFall -= dt;
+    if (this.pendingFall <= 0) void this.prologueFall();
   }
   /** the fight she cannot win: the blow, his word, the snow; dawn and the man with the donkey; the kiln */
   private async prologueFall() {
@@ -1881,7 +1927,15 @@ export class ActShow {
     warmLines(PRO_FALL); warmLines(PRO_DAWN); warmLines(PRO_WAKE); warmVoiceFile('jiangjin/hurt_breath.mp3');
     this.cancelQte();
     this.foeWorld.dark?.(0);
-    this.musicHold = 'bgm_fall'; void audio.playMusic('bgm_fall', 0.8);   // (act-37: struck down → the camera rises → the dawn)
+    this.pendingFall = null;
+    const listener = this.hero;
+    // Keep the battle cue through every dodge. Fall music enters only once,
+    // after the last step, disarm, blow and the weight settling on her knee.
+    const settled = () => {
+      if (this.hero !== listener || this.prologue !== 4 || this.musicHold === 'bgm_fall') return;
+      this.musicHold = 'bgm_fall';
+      void audio.playMusic('bgm_fall', 1.45);
+    };
     const boss = this.foes.find(f => isBoss(f) && f.st !== 'dead') ?? null;
     this.hero.a.root.visible = true; this.hero.a.body.visible = true;
     for (const f of this.foes) { dropTeles(f); f.attacking = false; f.lunge = null; }   // nothing left half-swung on the snow
@@ -1889,7 +1943,10 @@ export class ActShow {
     if (giantHandOn()) {
       this.hero.inv = 0;
       await this.playGiantHand(boss);
-    }
+      if (this.hero !== listener || this.prologue !== 4) return;
+    } else audio.stopMusic(.86);
+    listener.forceFree(); listener.clearInput(); resetWalk(listener.a);
+    this.inp.latch(false);
     this.hero.inv = 99;
     if (boss) {
       // act-169: Re-stage hero & Cui Xuan onto clear interior courtyard floor (>= 3.0m from walls) so disarm, sword stab & prone collapse never clip walls!
@@ -1912,8 +1969,9 @@ export class ActShow {
     }
     const kneelPose = () => this.proKneel.frame(this.hero.a);
     if (boss) {
-      await this.cine(fallShots(this.proHost, boss));
+      await this.cine(fallShots(this.proHost, boss, settled));
       if (!this.proKneel.active) { this.proKneel.start(true); setHurtBreath(true); }   // (the shot skipped before the blow landed: she still goes down on her knee)
+      settled(); // skipping directly to the kneeling conversation
       // act-114 / act-157 / act-165: Crisp hard-cut cinema coverage for PRO_FALL
       this.cuiInspect.start(boss, this.hero.pos, (p, r) => this.clamp(p, r));
       this.hero.scriptPose = kneelPose;
@@ -1969,7 +2027,7 @@ export class ActShow {
       this.proKneel.reachWant = 0; this.hero.scriptPose = null;
       this.phase = 'cine'; await this.cine(snowShots(this.proHost, boss));
       setHurtBreath(false);
-    } else this.proKneel.start();
+    } else { this.proKneel.start(); settled(); }
     // dawn outside: the snow has stopped, the frozen dead lie in the ditch (11-19 剧情改版: thrown out of 崔府's back gate — the
     //  snowy village's own yard at dawn stands in for the ditch outside the walls, where 杜五 picks over the dead)
     const sp = this.proSpec0 ?? this.spec, at = this.proAt0 ? { ...this.proAt0 } : { x: this.hero.pos.x, z: this.hero.pos.z }, yaw = this.hero.a.yaw;
@@ -7554,6 +7612,7 @@ export class ActShow {
       : runRoomBuild(this.roomSteps(first));
   }
   private *roomSteps(first: boolean): Generator<void | Promise<void>, void> {
+    this.pendingFall = null;
     this.clearHideoutTrails();
     if (this.dialogue.on) this.dialogue.skipAll();
     this.camOverride = null;
@@ -10936,7 +10995,7 @@ export class ActShow {
       let dmg = f.bleed * perStack;
       if (this.prologue === 4 && isBoss(f)) {
         const floor = Math.ceil(f.maxHp * 0.25);
-        if (f.hp - dmg <= floor) { dmg = Math.max(0, f.hp - floor); if (!this.proFalling) after(0.25, () => void this.prologueFall()); }
+        if (f.hp - dmg <= floor) { dmg = Math.max(0, f.hp - floor); this.requestFall(); }
       }
       if (this.duelGen && !this.duelGen.done && this.duelGen.f === f) {
         const floor = Math.ceil(f.maxHp * 0.72);
@@ -12629,7 +12688,7 @@ export class ActShow {
       }
     }
     if (this.prologue === 4 && isBoss(f)) f.hp = Math.max(f.hp, Math.ceil(f.maxHp * 0.25));
-    if (fallNow) { f.mem.noHide = true; revealFoe(f); this.foeWorld.dark?.(0); after(0.25, () => void this.prologueFall()); }
+    if (fallNow) { f.mem.noHide = true; revealFoe(f); this.foeWorld.dark?.(0); this.requestFall(); }
     if (this.duelGen && this.duelGen.f === f) f.hp = Math.max(f.hp, Math.ceil(f.maxHp * 0.72));
     if (duelDoneNow) after(0.18, () => { void this.finishDuelGeneral(); });
     const bleedCap = 5 + (kid === 'luzhao' ? KEEPSAKES.luzhao.vals[kStar - 1] : 0);
@@ -13476,7 +13535,7 @@ export class ActShow {
         const wasUltDone = this.proUltDone;
         this.proUltDone = true;
         if (wasUltDone) {
-          after(0.45, () => { if (this.prologue === 4 && !this.proFalling) void this.prologueFall(); }, { real: true });
+          this.requestFall(.45);
         }
       }
     } finally {
@@ -15055,8 +15114,7 @@ export class ActShow {
           cue('parry', 0.82); hitstop(0.06);
           return;
         }
-        dmg = Math.max(0, this.hero.hp - 1);
-        void this.prologueFall();
+        this.requestFall();
         return;
       }
       dmg = Math.max(0, this.hero.hp - 1);
@@ -18004,7 +18062,7 @@ export class ActShow {
     }
     this.hud.setActionPrompt(null);
     // act-29 / act-218: prologue Room 4 (崔府) — fallback timer if neither 25% HP climax nor defeat triggered
-    if (this.prologue === 4 && this.phase === 'fight' && !this.proFalling && this.foes.some(f => isBoss(f))) { this.proFightT += dt; if (this.proFightT > 70) void this.prologueFall(); }
+    this.advanceFall(dt);
     if (this.botOn) this.bot();
     else if (this.labOn && this.intent >= 3 && !this.ultOn && !this.duel.on) { const b = this.inp.b.ult; b.pressed = true; b.down = true; }
     const h = this.hero; if (!h) return;
@@ -18518,8 +18576,8 @@ export class ActShow {
       this.giantHand.update(dt);
       if (this.giantHand?.active && this.hero) {
         this.giantHandCam = this.giantHand.camPose(this.hero.pos, rdt);
-        // Clean reveal shot (t < 2.85) & pitch-black ending without HUD clutter; HUD returns during playable Drops 2-4!
-        this.hud.on = !this.giantHand.blackedOut && this.giantHand.t >= 2.85;
+        if (this.giantHand.consumeCut()) shot('act', () => this.camPose(), { cut: true, speed: 14 });
+        this.hud.on = this.giantHand.hudVisible;
         this.banner.hide();
       }
     }

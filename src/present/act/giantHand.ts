@@ -8,7 +8,7 @@ import { VoxWorld } from '../look/voxkit';
 import { toon } from '../look/toon';
 import {
   HEARD, HEARDU, HEARD_BEAT,
-  heardBegin, heardPing, heardSnuff, heardSnuffOutside, heardUpdate, heardEnd,
+  heardBegin, heardPing, heardSnuff, heardSnuffOutside, heardUpdate, heardKeepVisible, heardEnd,
 } from '../look/heardWorld';
 import { brazierFlames } from './prologue';
 import { shake, hitstop } from '../engine/clock';
@@ -19,6 +19,8 @@ import { PLAY } from '../scenes/props';
 import { fxSmoke, fxSparks } from '../fx/fx';
 import { recordCells, cellsGeometry, type VCell } from './voxCut';
 import type { Blocks } from './blocks';
+import type { BattleActor } from '../bestiary/battle';
+import { poseStoneCaller, poseStoneBrace } from './stoneActing';
 
 const PREF = 'ub.giantHand';
 /** Switch (kept on this device): true = new Giant Hand setpiece before prologueFall (default), false = legacy disarm fall only */
@@ -130,6 +132,7 @@ export function createHandMaterial(): HandMaterialBag {
           // Crisp luminous cold-silver / pale-gold convex voxel edge highlights
           vec3 ridgeCol = mix(vec3(0.58, 0.76, 1.02), vec3(1.00, 0.84, 0.42), isGold);
           ridgeCol = mix(ridgeCol, vec3(0.95, 0.99, 1.08), isNail);
+          if (vWP.y > uFadeY1) discard;
           float topFade = 1.0 - smoothstep(uFadeY0, uFadeY1, vWP.y);
           vec3 heardCol = (darkBase + ridgeCol * ridge * (1.05 * uRidgeGain)) * topFade;
           gl_FragColor = vec4(heardCol, 0.91);
@@ -697,11 +700,11 @@ class SquareDropWarn {
     this.group.visible = false;
   }
 
-  set(x: number, z: number, r: number, p: number, hot: boolean, finalDrop: boolean) {
+  set(x: number, z: number, r: number, p: number, hot: boolean) {
     this.group.visible = true;
     this.group.position.set(x, 0, z);
     this.outerMesh.scale.set(r, 1, r);
-    this.outerMat.uniforms.uCol.value.setHex(hot ? 0xfff6dc : finalDrop ? 0xff4632 : 0xf27a44);
+    this.outerMat.uniforms.uCol.value.setHex(hot ? 0xfff6dc : 0xf27a44);
     const stepP = Math.floor(Math.max(0, Math.min(0.999, p)) * 6) / 6;
     const inR = r * (1.0 - 0.56 * stepP);
     this.innerMesh.scale.set(inR, 1, inR);
@@ -770,7 +773,7 @@ class HeardDebrisBurst {
     this.mesh.userData.noBatch = true;
   }
 
-  burst(cx: number, cz: number, n = 18) {
+  burst(cx: number, cz: number, n = 18, scale = 1) {
     const palette = [0x8ea6cc, 0xd8e4f6, 0x3b465e, 0xe8c874, 0x566480];
     const tmp = new THREE.Color();
     for (let i = 0; i < n; i++) {
@@ -784,9 +787,9 @@ class HeardDebrisBurst {
         y: 0.16 + Math.random() * 0.25,
         z: cz + Math.sin(ang) * (0.55 + Math.random() * 0.65),
         vx: Math.cos(ang) * spd,
-        vy: (big ? 4.4 : 3.2) + Math.random() * 3.4,
+        vy: ((big ? 4.4 : 3.2) + Math.random() * 3.4) * Math.sqrt(scale),
         vz: Math.sin(ang) * spd,
-        s: big ? 0.14 + Math.random() * 0.06 : 0.07 + Math.random() * 0.05,
+        s: (big ? 0.14 + Math.random() * 0.06 : 0.07 + Math.random() * 0.05) * scale,
         life: 0,
         maxLife: 0.65 + Math.random() * 0.45,
         r: tmp.r, g: tmp.g, b: tmp.b,
@@ -858,7 +861,12 @@ export interface GiantHandHost {
   heroDodge: () => boolean;
   hurtHeroNonLethal: (dmg: number, from: THREE.Vector3) => void;
   clamp: (p: THREE.Vector3, r: number) => void;
+  caller?: BattleActor;
+  listener?: BattleActor;
   setBossVisible?: (vis: boolean) => void;
+  onSeal?: () => void;
+  endClarity?: () => void;
+  settle?: (force: boolean) => boolean;
 }
 
 interface DropSpec {
@@ -872,16 +880,51 @@ interface DropSpec {
   fixedOffset?: [number, number];
 }
 
-// 5 drops in 9.20 seconds total (< 10 s budget):
+// The same hand gesture passes from the real courtyard to the heard one.
+// The first four stones are attacks. The last cuts off sound ahead of Liu Bai.
+const CALL = 1.02, PLAYABLE_VIEW = 2.82, SEAL = 7.48, LAST = 2.06;
 const DROPS: DropSpec[] = [
-  { t0: 0.85, dur: 2.30, snuffR: 3.5, outerR: 10.2, hitR: 1.80, final: false, reveal: true, fixedOffset: [0.6, -2.8] },
-  { t0: 3.20, dur: 1.50, snuffR: 3.9, outerR: 8.6,  hitR: 1.80, final: false, reveal: false },
-  { t0: 4.70, dur: 1.45, snuffR: 4.2, outerR: 7.0,  hitR: 1.80, final: false, reveal: false },
-  { t0: 6.15, dur: 1.45, snuffR: 4.5, outerR: 5.4,  hitR: 1.80, final: false, reveal: false },
-  { t0: 7.60, dur: 1.60, snuffR: 50,  outerR: 0,    hitR: 2.20, final: true,  reveal: false },
+  { t0: CALL, dur: 2.08, snuffR: 3.5, outerR: 10.2, hitR: 1.80, final: false, reveal: true, fixedOffset: [0.6, -2.8] },
+  { t0: 3.10, dur: 1.46, snuffR: 3.9, outerR: 8.6, hitR: 1.80, final: false, reveal: false },
+  { t0: 4.56, dur: 1.46, snuffR: 4.2, outerR: 7.0, hitR: 1.80, final: false, reveal: false },
+  { t0: 6.02, dur: 1.46, snuffR: 4.5, outerR: 5.4, hitR: 1.80, final: false, reveal: false },
+  { t0: SEAL, dur: LAST, snuffR: 0, outerR: 0, hitR: 0, final: true, reveal: false },
 ];
+const TOTAL_DUR = SEAL + LAST;
+const ease = THREE.MathUtils.smoothstep;
 
-const TOTAL_DUR = 9.20;
+// Keep the closing stone on clear floor in front of her, even with a wall at her back.
+export function sealPosition(hp: THREE.Vector3, toward: THREE.Vector3, clamp: GiantHandHost['clamp']) {
+  const a = Math.atan2(toward.x - hp.x, toward.z - hp.z);
+  let best = hp.clone(), score = -Infinity;
+  for (const turn of [0, .52, -.52, 1.05, -1.05, 1.57, -1.57, 2.1, -2.1, 2.62, -2.62, Math.PI]) {
+    const p = V3(hp.x + Math.sin(a + turn) * 2.72, 0, hp.z + Math.cos(a + turn) * 2.72);
+    clamp(p, 1.24);
+    const d = Math.hypot(p.x - hp.x, p.z - hp.z);
+    if (d >= 2.45 && d <= 3.05) return p;
+    if (d > score) { best = p; score = d; }
+  }
+  return best;
+}
+
+// Pick one azimuth for the whole insert. Clamping the camera position
+// directly against a corner would bring the lens inside the actor.
+export function insideLens(at: THREE.Vector3, yaw: number, distance: number, avoid?: THREE.Vector3) {
+  let chosen = yaw, cost = Infinity;
+  for (let k = 0; k < 32; k++) {
+    const angle = yaw + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * Math.PI / 16;
+    const dx = Math.sin(angle), dz = Math.cos(angle);
+    const x = at.x + dx * distance, z = at.z + dz * distance;
+    const outside = Math.max(0, PLAY.x0 + .8 - x, x - PLAY.x1 + .8, PLAY.z0 + .8 - z, z - PLAY.z1 + .8);
+    const ax = (avoid?.x ?? at.x) - at.x, az = (avoid?.z ?? at.z) - at.z;
+    const d = ax * dx + az * dz;
+    const blocked = d > .15 && d < distance + .4 && Math.abs(ax * dz - az * dx) < .94;
+    const v = outside * 10 + (blocked ? 5 : 0) + Math.abs(angle - yaw);
+    if (v < cost) { cost = v; chosen = angle; }
+    if (cost === 0) break;
+  }
+  return chosen;
+}
 
 interface SavedLight {
   kind: 'key' | 'sky' | 'lamp';
@@ -893,7 +936,7 @@ interface SavedLight {
 
 export class GiantHandSequence {
   active = true;
-  /** True ONLY during Drop 5 (final inevitable stone) — player has full movement & dash during Drops 1–4 */
+  /** Only the close-up and the non-damaging seal own input. */
   locksInput = false;
   /** True once final stone hits and world goes pitch black */
   blackedOut = false;
@@ -905,7 +948,16 @@ export class GiantHandSequence {
   private grid: ChessGrid;
   private warn: SquareDropWarn;
   private burstFx: HeardDebrisBurst;
-  private landed: THREE.Mesh[] = [];
+  private landed: { mesh: THREE.Mesh; at: number }[] = [];
+  private pebble?: THREE.Mesh;
+  private impactAt = -1;
+  private callerAngle = 0;
+  private sealAngle = 0;
+  private planted = false;
+  private settleTime = 0;
+  private cut = true;
+  get hudVisible() { return this.t >= PLAYABLE_VIEW && !this.locksInput; }
+  consumeCut() { const cut = this.cut; this.cut = false; return cut; }
   private savedLights: SavedLight[] = [];
   private bossHid = false;
   dropIdx = -1;
@@ -948,6 +1000,14 @@ export class GiantHandSequence {
     this.rig.root.visible = false;
     this.rig.setFadeRange(10.5, 14.8);
     host.root.add(this.rig.root);
+    if (host.caller) {
+      this.callerAngle = insideLens(host.caller.home, host.caller.yaw + .24, 4, hp);
+      this.locksInput = true;
+      this.pebble = this.rig.spawnLandedStone(0, 0, 0);
+      this.pebble.scale.setScalar(.104);
+      this.pebble.visible = false;
+      host.root.add(this.pebble);
+    }
 
     this.grid = new ChessGrid(this.rcx, this.rcz, hx - 0.3, hz - 0.3);
     host.root.add(this.grid.mesh);
@@ -958,12 +1018,12 @@ export class GiantHandSequence {
     this.burstFx = new HeardDebrisBurst();
     host.root.add(this.burstFx.mesh);
 
-    cue('snowWind', 0.9);
-    audio.tone(54, 1.1, { to: 28, gain: 0.55 });
+    this.grid.mesh.visible = false;
+    cue('snowWind', .44);
   }
 
   private applyDarkLevel(k: number) {
-    const q = Math.floor(Math.max(0, Math.min(1, k)) * 4) / 4;
+    const q = ease(k, 0, 1);
     HEARDU.uHeardSky.value = 1 - q;
     HEARDU.uHeardFar.value = q >= 0.75 ? -1 : (1 - q) * 14;
     for (const s of this.savedLights) {
@@ -977,14 +1037,22 @@ export class GiantHandSequence {
     }
   }
 
-  /** Specialized camera pose (always south-to-north!): low pulled-back reveal for Drop 1, playable overhead for Drops 2–4 */
+  /** North stays up during the playable interval. The two inserts frame the caller and the listener. */
   camPose(heroPos: THREE.Vector3, dt: number): { base: THREE.Vector3; look: THREE.Vector3; fov: number } {
     const t = this.t;
     let wantBase: THREE.Vector3;
     let wantLook: THREE.Vector3;
     let wantFov: number;
 
-    if (t < 2.85) {
+    if (!this.bossHid && this.host.caller) {
+      const a = this.host.caller;
+      const fx = Math.sin(a.yaw), fz = Math.cos(a.yaw), push = ease(t, 0, CALL);
+      const face = a.home;
+      const angle = this.callerAngle, r = 4 - .36 * push;
+      wantBase = V3(face.x + Math.sin(angle) * r, 1.92 - .12 * push, face.z + Math.cos(angle) * r);
+      wantLook = V3(face.x + fx * .3, 1.43 + .10 * push, face.z + fz * .3);
+      wantFov = 35;
+    } else if (t < PLAYABLE_VIEW) {
       // Reveal shot: low, pulled back to the south looking north-upward so the full 13.5m hand & gold sleeve dissolving into blackness fill the frame!
       const tx = this.dropIdx === 0 ? this.dropTarget.x : this.rcx;
       const tz = this.dropIdx === 0 ? this.dropTarget.z : this.rcz - 1.5;
@@ -993,20 +1061,32 @@ export class GiantHandSequence {
       wantBase = V3(cx - 1.8, 4.95, cz);
       wantLook = V3(tx * 0.65 + heroPos.x * 0.35, 5.15, tz - 0.6);
       wantFov = 53;
-    } else if (t < 7.60) {
+      const edge = ease(heroPos.z, PLAY.z1 - 6, PLAY.z1 - 2);
+      if (edge > 0) {
+        wantBase.lerp(V3(heroPos.x, 16.1, heroPos.z + 2.6), edge);
+        wantLook.lerp(V3(heroPos.x, 1.9, heroPos.z - 2.85), edge);
+      }
+    } else if (t < SEAL || !this.planted) {
       // Playable combat camera (Drops 2–4): clear overhead view so she moves/dashes freely while fingers & Go stone descend from top edge!
       wantBase = V3(heroPos.x * 0.65 + this.rcx * 0.35, 9.2, heroPos.z + 13.8);
       wantLook = V3(heroPos.x * 0.75 + this.rcx * 0.25, 1.45, heroPos.z - 1.2);
+      const edge = ease(heroPos.z, PLAY.z1 - 7, PLAY.z1 - 2);
+      if (edge > 0) {
+        wantBase.lerp(V3(heroPos.x, 15.65, heroPos.z + 2.6), edge);
+        wantLook.lerp(V3(heroPos.x, 1.35, heroPos.z - 2), edge);
+      }
       wantFov = 45;
     } else {
-      // Final inevitable drop: slightly lower & tighter south-to-north framing on her as the final stone descends straight overhead
-      const tx = this.dropTarget.x, tz = this.dropTarget.z;
-      wantBase = V3(tx - 0.8, 5.2, tz + 12.2);
-      wantLook = V3(tx, 2.75, tz - 0.6);
-      wantFov = 48;
+      // Both silhouettes in profile: leave daylight between the stone and her arms.
+      const angle = this.sealAngle;
+      const mid = heroPos.clone().lerp(this.dropTarget, .43);
+      const k = ease(t - SEAL, .43, 1.56);
+      wantBase = V3(mid.x + Math.sin(angle) * 8.45, 4.6 - 2.05 * k, mid.z + Math.cos(angle) * 8.45);
+      wantLook = V3(mid.x, 2.38 - 1.26 * k, mid.z);
+      wantFov = 47 - 12 * k;
     }
 
-    if (!this.camInit) {
+    if (!this.camInit || this.cut) {
       this.camNow.base.copy(wantBase);
       this.camNow.look.copy(wantLook);
       this.camNow.fov = wantFov;
@@ -1027,43 +1107,91 @@ export class GiantHandSequence {
 
   update(dt: number) {
     if (!this.active || this.disposed) return;
-    this.t += dt;
-    const t = this.t;
     const hp = this.host.heroPos();
-
-    if (!this.blackedOut) {
-      HEARDU.uHeardHero.value.set(hp.x, hp.z, 1.25);
-    }
-
-    // Phase 0 (0.00–0.85s): sink courtyard into Heard World & reveal chessboard on HEARD_BEAT
-    if (t <= 0.95) {
-      const sinkK = Math.min(1, t / 0.72);
-      this.applyDarkLevel(sinkK);
-      if (t > 0.18 && !this.bossHid) {
-        this.bossHid = true;
-        this.host.setBossVisible?.(false);
-        heardSnuffOutside(this.rcx, this.rcz, 11.4);
+    const prev = this.t;
+    this.t += dt;
+    if (this.t >= SEAL && !this.planted) {
+      if (!this.locksInput) {
+        this.locksInput = true;
+        this.host.onSeal?.();
+        cue('heardBreath', .58);
       }
-      const b = Math.floor(t / HEARD_BEAT);
+      // Keep the player's actual dash/landing. No tracking stone during the last step.
+      this.settleTime += dt;
+      if (this.host.settle?.(this.settleTime >= 1.1) === false && this.settleTime < 1.1) {
+        this.t = SEAL;
+      } else {
+        this.planted = true;
+        this.dropTarget.copy(sealPosition(hp, this.host.caller?.home ?? V3(this.rcx, 0, this.rcz), this.host.clamp));
+        const angle = Math.atan2(this.dropTarget.x - hp.x, this.dropTarget.z - hp.z);
+        this.sealAngle = insideLens(hp.clone().lerp(this.dropTarget, .43), angle - (this.dropTarget.x < hp.x ? -1 : 1) * 1.85, 8.45);
+        heardPing(hp.x, hp.z, { max: 3.32, speed: 8, line: .32, late: 1, ripple: true, isEcho: true });
+        cue('heardStep', .72);
+      }
+    }
+    const t = this.t;
+    if (!this.blackedOut) HEARDU.uHeardHero.value.set(hp.x, hp.z, 1.25);
+
+    // Start on the human hand. Match the snap of his wrist to the first sound
+    // in the yard, then let the same gesture reappear above her, out of scale.
+    if (!this.bossHid && this.host.caller) {
+      const a = this.host.caller;
+      poseStoneCaller(a, Math.min(1, t / CALL));
+      if (this.pebble) {
+        this.pebble.visible = true;
+        const lift = ease(t, .14, .48) - ease(t, .66, .84);
+        this.pebble.position.copy(a.bonePos('handL', 0, -.183, .077));
+        this.pebble.position.x += Math.sin(a.yaw) * .052 * lift;
+        this.pebble.position.z += Math.cos(a.yaw) * .052 * lift;
+        this.pebble.rotation.set(.52 * lift, a.yaw, 0, 'YXZ');
+      }
+      if (prev < .47 && t >= .47) audio.any('ub_sw_stab_', { gain: .20, rate: .72, pan: -.18 });
+      if (prev < .81 && t >= .81) { cue('stoneCarve', .42); audio.tone(89, .42, { to: 45, gain: .33 }); }
+    }
+    if (!this.bossHid && (t >= CALL || !this.host.caller)) {
+      this.bossHid = true;
+      this.locksInput = false;
+      this.cut = true;
+      if (this.pebble) this.pebble.visible = false;
+      this.host.setBossVisible?.(false);
+      this.grid.mesh.visible = true;
+      heardSnuffOutside(this.rcx, this.rcz, 11.4);
+      const source = this.host.caller?.home ?? hp;
+      heardPing(source.x, source.z, { max: 13, speed: 17, line: .46, late: 1, mute: true });
+      audio.tone(54, .94, { to: 28, gain: .50 });
+    }
+    if (prev < CALL + .68) this.applyDarkLevel((t - .76) / .85);
+    if (this.bossHid && !this.blackedOut && this.impactAt < 0) {
+      const b = Math.floor((t - CALL) / HEARD_BEAT);
       if (b !== this.beatLast) {
         this.beatLast = b;
-        const gridR = Math.min(14.0, (b + 1) * 1.15);
-        this.grid.setReveal(gridR, 1);
-        if (b % 2 === 0 && b <= 10) {
-          audio.any('ui_tap', { gain: 0.06, rate: 0.65 + 0.04 * b, jitter: 0.03 });
-        }
+        this.grid.setReveal(Math.min(16, Math.max(0, (b + 1) * 1.65)), .28);
       }
-    } else if (!this.blackedOut) {
-      this.grid.setReveal(16.0, 0);
+    }
+    if (this.planted && this.host.listener) {
+      const a = this.host.listener, u = Math.min(1, (t - SEAL) / LAST);
+      const yaw = Math.atan2(this.dropTarget.x - hp.x, this.dropTarget.z - hp.z);
+      const d = yaw - a.yaw;
+      a.yaw += Math.atan2(Math.sin(d), Math.cos(d)) * Math.min(1, dt * 9);
+      a.root.rotation.y = a.yaw;
+      poseStoneBrace(a, u < .61 ? .58 * u / .61 : .58 + .42 * (u - .61) / .39);
+    }
+    // Afterimages sink back into the board. A player who stood their ground
+    // must never be shown running through a stack of solid stones.
+    for (const { mesh, at } of this.landed) {
+      if (!mesh.visible) continue;
+      const sink = Math.max(ease(t - at, .18, .85), 1 - ease(Math.hypot(hp.x - mesh.position.x, hp.z - mesh.position.z), .82, 1.65));
+      mesh.scale.y = Math.min(mesh.scale.y, 1 - sink * .965);
+      mesh.visible = t - at < .85;
     }
 
-    this.burstFx.update(dt);
+    if (!this.blackedOut) this.burstFx.update(dt);
 
     // Drive active drop (Drops 1..5)
     let curIdx = -1;
     for (let i = 0; i < DROPS.length; i++) {
       const d = DROPS[i];
-      if (t >= d.t0 && t < d.t0 + d.dur) { curIdx = i; break; }
+      if ((!d.final || this.planted) && t >= d.t0 && t < d.t0 + d.dur) { curIdx = i; break; }
     }
 
     if (curIdx >= 0) {
@@ -1071,17 +1199,19 @@ export class GiantHandSequence {
       if (curIdx !== this.dropIdx) {
         this.dropIdx = curIdx;
         this.dropSlammed = false;
-        this.locksInput = spec.final;
         this.rig.root.visible = true;
         this.rig.setHasStone(true);
         this.rig.setOpen(0);
         this.rig.setFadeRange(spec.reveal ? 11.0 : 8.0, spec.reveal ? 15.8 : 11.4);
-        if (spec.fixedOffset) {
+        if (spec.final) {
+          // The closing mark was fixed once, when both boots reached the ground.
+          this.warn.hide();
+        } else if (spec.fixedOffset) {
           this.dropTarget.set(hp.x + spec.fixedOffset[0], 0, hp.z + spec.fixedOffset[1]);
         } else {
           this.dropTarget.set(hp.x, 0, hp.z);
         }
-        this.host.clamp(this.dropTarget, 1.5);
+        if (!spec.final) this.host.clamp(this.dropTarget, 1.5);
         cue('whoosh', spec.final ? 0.9 : 0.55);
       }
 
@@ -1102,7 +1232,7 @@ export class GiantHandSequence {
         const e = 1 - Math.pow(1 - k, 3);
         handY = highY + (hoverY - highY) * e;
         pitch = -0.04 * (1 - e);
-        this.warn.set(tx, tz, spec.hitR, u / 0.61, false, spec.final);
+        if (!spec.final) this.warn.set(tx, tz, spec.hitR, u / 0.61, false);
       } else if (u < 0.52) {
         // 2. Anticipation lift (微微一抬)
         const k = (u - 0.36) / 0.16;
@@ -1110,7 +1240,7 @@ export class GiantHandSequence {
         handY = hoverY + (liftY - hoverY) * e;
         pitch = -0.15 * e;
         roll = -0.05 * e;
-        this.warn.set(tx, tz, spec.hitR, u / 0.61, k > 0.35, spec.final);
+        if (!spec.final) this.warn.set(tx, tz, spec.hitR, u / 0.61, k > 0.35);
       } else if (u < 0.61) {
         // 3. Heavy plunge (落)
         const k = (u - 0.52) / 0.09;
@@ -1118,7 +1248,7 @@ export class GiantHandSequence {
         handY = liftY * (1 - e);
         pitch = -0.15 + 0.22 * e;
         roll = -0.05 * (1 - e);
-        this.warn.set(tx, tz, spec.hitR, 1, true, spec.final);
+        if (!spec.final) this.warn.set(tx, tz, spec.hitR, 1, true);
       } else if (u < 0.75) {
         // 4. Heavy impact hold (砸到底的一顿)
         handY = 0;
@@ -1142,15 +1272,39 @@ export class GiantHandSequence {
       }
 
       if (!this.blackedOut) {
-        this.rig.root.position.set(tx, handY, tz);
-        this.rig.setPitch(pitch, roll);
+        // At the south parapet we look down more steeply. Bring the sleeve
+        // in from upstage, keeping the targeted square and the listener clear.
+        const slope = spec.final ? 0 : ease(hp.z, PLAY.z1 - 7, PLAY.z1 - 2);
+        this.rig.root.position.set(tx, handY, tz - .62 * handY * slope);
+        this.rig.setPitch(pitch - .55 * slope, roll);
         this.rig.setOpen(open);
       }
     } else if (t > 0.85 && !this.blackedOut) {
       this.warn.hide();
     }
 
-    if (HEARD.on) heardUpdate(dt);
+    if (this.impactAt >= 0 && !this.blackedOut) {
+      const age = t - this.impactAt;
+      // The last island collapses inwards. Leave the guard visible for a beat.
+      const radius = 7 * (1 - ease(age, .05, .54));
+      if (age >= .21) this.rig.root.visible = false;
+      heardSnuffOutside(hp.x, hp.z, radius);
+      if (age >= .55) {
+        this.blackedOut = true;
+        this.grid.mesh.visible = this.burstFx.mesh.visible = false;
+        for (const { mesh } of this.landed) mesh.visible = false;
+        heardSnuff(this.rcx, this.rcz, 50);
+        HEARDU.uHeardHero.value.set(0, 0, 0);
+        HEARDU.uHeardSky.value = 0;
+        HEARDU.uHeardFar.value = -1;
+      }
+    }
+    if (HEARD.on) {
+      const fade = this.impactAt < 0 ? 1 : 1 - ease(t - this.impactAt, .12, .55);
+      HEARDU.uHeardAmbience.value = .18 * ease(t, .8, 1.8) * fade;
+      heardUpdate(dt);
+      if (fade > 0) heardKeepVisible(hp.x, hp.z, .67 * fade);
+    }
 
     if (t >= TOTAL_DUR) {
       this.finish();
@@ -1161,25 +1315,24 @@ export class GiantHandSequence {
     this.warn.hide();
 
     if (spec.final) {
-      this.blackedOut = true;
-      this.rig.root.visible = false;
-      this.grid.mesh.visible = false;
-      this.burstFx.mesh.visible = false;
-      for (const m of this.landed) m.visible = false;
-      heardSnuff(this.rcx, this.rcz, 50);
-      HEARDU.uHeardHero.value.set(0, 0, 0);
-      HEARDU.uHeardSky.value = 0;
-      HEARDU.uHeardFar.value = -1;
-      shake(0.55);
-      cue('wallSlam', 1.0);
-      audio.tone(42, 0.58, { to: 18, gain: 0.92 });
+      this.impactAt = this.t;
+      this.rig.setHasStone(false);
+      const seal = this.rig.spawnLandedStone(tx, tz);
+      this.host.root.add(seal);
+      this.landed.push({ mesh: seal, at: this.t });
+      this.burstFx.burst(tx, tz, 26, .42);
+      heardPing(tx, tz, { max: 4.3, speed: 18, line: .62, late: 0, mute: true });
+      shake(.32);
+      cue('wallSlam', .92);
+      audio.tone(52, .55, { to: 19, gain: .64 });
       return;
     }
 
     this.rig.setHasStone(false);
     const stone = this.rig.spawnLandedStone(tx, tz, 0);
     this.host.root.add(stone);
-    this.landed.push(stone);
+    if (Math.hypot(this.host.heroPos().x - tx, this.host.heroPos().z - tz) < 1.5) stone.scale.y = .045;
+    this.landed.push({ mesh: stone, at: this.t });
 
     shake(0.42);
     hitstop(0.042);
@@ -1187,7 +1340,7 @@ export class GiantHandSequence {
     cue('boom', 0.78);
     audio.tone(48, 0.42, { to: 22, gain: 0.72 });
 
-    this.burstFx.burst(tx, tz, 18);
+    this.burstFx.burst(tx, tz, 18, .69);
     this.host.blocks.debris.burst(
       V3(tx, 0.25, tz),
       [0x242a38, 0x3b4458, 0xc8d2e2, 0x8a94a6],
@@ -1226,7 +1379,8 @@ export class GiantHandSequence {
     this.grid.dispose();
     this.warn.dispose();
     this.burstFx.dispose();
-    for (const m of this.landed) m.removeFromParent();
+    this.pebble?.removeFromParent();
+    for (const { mesh } of this.landed) mesh.removeFromParent();
     this.landed.length = 0;
     for (const s of this.savedLights) {
       s.l.intensity = s.i;
@@ -1237,6 +1391,7 @@ export class GiantHandSequence {
     }
     this.savedLights.length = 0;
     this.host.setBossVisible?.(true);
+    this.host.endClarity?.();
     if (HEARD.on) heardEnd();
   }
 }

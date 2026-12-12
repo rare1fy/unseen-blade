@@ -16,6 +16,9 @@ import { PLAY } from '../scenes/props';
 import { toon, glow } from '../look/toon';
 import { onUpdate } from '../engine/world';
 import { motionOf, bladeTip } from './ninjaAct';
+import { poseStoneBrace } from './stoneActing';
+import { grip } from './foes/weapon_pose';
+import { plantStance } from './foes/stageRig';
 import { blood } from './blood';
 import type { Foe, EKind } from './enemy';
 import type { CineShot, V } from './timeline';
@@ -516,33 +519,99 @@ export function layDead(a: BattleActor, how: 0 | 1 | 2, r: () => number) {
   if (b.head) { b.head.rotation.y = (r() - 0.5) * 1.2; b.head.rotation.z = (r() - 0.5) * 0.5; }
 }
 
+// Four short transfers under the robe. Each support foot has a fixed mark
+// in the courtyard while the hips travel over it. The last one closes the stance.
+const CUI_MARKS = [0, 0, .29, .71, 1, 1];
+function cuiClosingSteps(a: BattleActor, u: number, distance: number) {
+  const b = a.bones, hips = b.hips;
+  const k = Math.min(3, Math.floor(u * 4)), swing = u * 4 - k;
+  const s = smK(u), lift = Math.sin(Math.PI * swing) ** 2;
+  const travel = distance / a.root.scale.z;
+  const fixed = (CUI_MARKS[k + 1] - s) * travel;
+  const free = (THREE.MathUtils.lerp(CUI_MARKS[k], CUI_MARKS[k + 2], smK(swing)) - s) * travel;
+  const thigh = -b.shinL.rest!.p.y, shin = -b.footL.rest!.p.y;
+  const len = thigh + shin, z = Math.max(Math.abs(fixed), Math.abs(free));
+  const sink = len - Math.sqrt(Math.max(0, len ** 2 - z ** 2)) + .012 * Math.sin(Math.PI * u);
+  hips.position.copy(hips.rest!.p); hips.position.y -= sink;
+  hips.rotation.set(0, 0, 0);
+  // Give the hem room to fold as the knees flex.
+  if (b.robe1) b.robe1.position.y = b.robe1.rest!.p.y + .8 * sink;
+  for (const side of ['L', 'R'] as const) {
+    const planted = (k % 2 ? 'R' : 'L') === side;
+    const [hip, knee, ankle] = solveFootIK(thigh, shin, len - sink, 0, planted ? 0 : .06 * lift, planted ? fixed : free);
+    b['leg' + side].rotation.set(hip, 0, 0);
+    b['shin' + side].rotation.set(knee, 0, 0);
+    b['foot' + side].rotation.set(ankle, 0, 0);
+  }
+}
+
 /** the blow that ends the first fight (act-169 cinema montage): 3 crisp hard-cut shots —
  *  1) tense clash & skyward disarm launch -> 2) low-angle hard-cut tracking spinning blade stabbing snow + chest blow -> 3) intimate low kneel & blood spurt */
-export function fallShots(h: PrologueHost, boss: Foe): CineShot[] {
+export function fallShots(h: PrologueHost, boss: Foe, onSettled?: () => void): CineShot[] {
   const hp = () => h.hero.pos, b = () => boss.pos;
+  const cui = boss.kind === 'cx_boss', start = b().clone(), axis = hp().clone().sub(start).setY(0);
+  const distance = Math.max(0, axis.length() - 1.35);
+  axis.normalize();
+  const hero = h.hero.a, foe = boss.a;
+  const close = (t: number, dt: number) => {
+    const u = THREE.MathUtils.clamp((t - .04) / .60, 0, 1);
+    if (cui) {
+      const d = distance * smK(u);
+      const speed = distance * 6 * u * (1 - u) / .60;
+      boss.pos.copy(start).addScaledVector(axis, d);
+      foe.home.copy(boss.pos);
+      foe.setRunning(speed > .05, speed, foe.yaw);
+    }
+    hero.update(dt); foe.update(dt);
+    if (cui) {
+      if (u < 1) cuiClosingSteps(foe, u, distance);
+      // Keep her braced as the light comes back. The sound of his boots
+      // draws her chin round before her guard opens.
+      const listen = smK((t - .08) / .18) - smK((t - .30) / .26);
+      poseStoneBrace(hero, 1, 1 - smK((t - .26) / .49));
+      rot(hero.bones.neck, -.12 * listen, .18 * listen, -.11 * listen);
+    }
+    h.kneel.tickSword(dt);
+  };
   const basis = () => {
     const mx = (hp().x + b().x) / 2, mz = (hp().z + b().z) / 2;
     let dx = b().x - hp().x, dz = b().z - hp().z; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
     let nx = -dz, nz = dx; if (nz < 0) { nx = -nx; nz = -nz; }
     return { mx, mz, dx, dz, nx, nz };
   };
+  const steps: NonNullable<CineShot['at']> = cui ? [
+    [.19, () => cue('land', .27)],
+    [.34, () => cue('land', .33)],
+    [.49, () => { cue('land', .4); foe.play(new Action('attack', .58, .5)); }],
+    [.64, () => { cue('land', .53); snowPuff(foe.bonePos('footL')); }],
+  ] : [];
   let down = false;
   return [
     // Shot 1: Medium-tight clash angle — Cui Xuan steps in and hooks her sabre skyward spinning into the air!
-    { dur: 0.82, ease: 'out',
-      from: () => { const { mx, mz, nx, nz } = basis(); return camKey({ pos: [mx + nx * 5.8, 3.0, mz + nz * 5.8] as V, look: [mx, 1.25, mz] as V, fov: 36 }); },
-      to: () => { const { mx, mz, nx, nz } = basis(); return camKey({ pos: [mx + nx * 5.2, 2.85, mz + nz * 5.2] as V, look: [mx, 1.35, mz] as V, fov: 35 }); },
+    { dur: cui ? 1.12 : 0.82, ease: 'out',
+      from: () => { const { mx, mz, nx, nz } = basis(); return camKey({ pos: [mx + nx * 6.1, 3.0, mz + nz * 6.1] as V, look: [mx, 1.25, mz] as V, fov: 36 }); },
+      to: () => { const { mx, mz, nx, nz } = basis(); return camKey({ pos: [mx + nx * 5.65, 2.85, mz + nz * 5.65] as V, look: [mx, 1.35, mz] as V, fov: 35 }); },
       at: [
-        [0, () => { boss.a.root.visible = true; boss.a.body.visible = true; boss.a.yaw = Math.atan2(hp().x - b().x, hp().z - b().z); h.hero.a.yaw = Math.atan2(b().x - hp().x, b().z - hp().z); }],
-        [0.10, () => { boss.a.roar(); cue(boss.kind === 'hj_boss' ? 'roar' : 'draw', 0.85); }],
-        [0.48, () => {
+        [0, () => {
+          foe.root.visible = true; foe.body.visible = true;
+          boss.yaw = foe.yaw = Math.atan2(axis.x, axis.z);
+          hero.yaw = Math.atan2(-axis.x, -axis.z);
+          if (!cui) return;
+          for (const a of [hero, foe]) {
+            a.act?.cancel(); a.act = null; a.warp = null;
+            a.walkK = 0; a.setRunning(false, 0, a.yaw);
+            a.off.set(0, 0, 0); a.knock.v = a.knock.x = 0;
+          }
+          Object.assign(motionOf(hero), { run: 0, charge: 0, air: 0, land: 0, flip: 0, dart: 0,
+            brake: 0, skid: 0, squat: 0, coil: 0, ready: .8 });
+        }],
+        [0.10, () => { if (!cui) foe.roar(); cue(boss.kind === 'hj_boss' ? 'roar' : 'draw', .74); }],
+        ...steps,
+        [cui ? .78 : .48, () => {
           if (boss.kind === 'hj_boss') {
             flashSky(1); fxBolt(V3(b().x, 24, b().z), V3(b().x, 3.4, b().z), 0xd8c8ff, { width: 0.5, life: 0.4, bright: 0.7 }); cue('thunder', 1);
           } else {
-            const d = hp().clone().sub(b()).setY(0); const l = d.length() || 1;
-            boss.pos.addScaledVector(d, Math.max(0, l - 1.35) / l);
-            boss.a.home.copy(boss.pos); boss.a.root.position.copy(boss.pos);
-            boss.a.play(new Action('atk2', 0.44, 0.22));
+            if (!cui) foe.play(new Action('atk2', 0.44, 0.22));
             fxSparks(h.hero.a.chest().add(V3(0, 0.25, 0)), 0xfff6d0, 22, 5.2);
             fxRing(h.hero.a.chest().add(V3(0, 0.15, 0)), 0xffe4a0, 2.0, { life: 0.4 } as never);
             cue('parry', 1); cue('bladeRing', 0.85); shake(0.28);
@@ -551,7 +620,7 @@ export function fallShots(h: PrologueHost, boss: Foe): CineShot[] {
           }
         }],
       ],
-      tick: (_t, dt) => { h.hero.a.update(dt); h.kneel.tickSword(dt); boss.a.update(dt); } },
+      tick: close },
     // Shot 2: HARD CUT to wide dramatic low angle — spinning blade arcs down & stabs snow while Cui Xuan delivers chest blow!
     { dur: 0.78, ease: 'out',
       from: () => { const { mx, mz, dx, dz, nx, nz } = basis(); return camKey({ pos: [mx + nx * 7.8 - dx * 1.4, 3.2, mz + nz * 7.8 - dz * 1.4] as V, look: [mx, 1.15, mz] as V, fov: 40 }); },
@@ -563,13 +632,29 @@ export function fallShots(h: PrologueHost, boss: Foe): CineShot[] {
           down = true; h.kneel.start(true); setHurtBreath(true);
         }],
       ],
-      tick: (_t, dt) => { h.hero.a.update(dt); if (down) h.kneel.frame(h.hero.a); else h.kneel.tickSword(dt); boss.a.update(dt); } },
+      tick: (t, dt) => {
+        hero.update(dt); if (down) h.kneel.frame(hero); else h.kneel.tickSword(dt);
+        foe.update(dt);
+        if (cui) {
+          // His free sleeve follows the disarm. Uncoil the shoulder into the hit,
+          // then leave the arm out for a beat before letting it fall.
+          const load = smK(t / .18) - smK((t - .18) / .18);
+          const drive = smK((t - .18) / .18) - smK((t - .40) / .36);
+          const b = foe.bones;
+          mov(b.hips, 0, -.048 * drive, .115 * drive);
+          rot(b.spine, -.09 * load + .39 * drive, .14 * load - .59 * drive);
+          rot(b.neck, -.26 * drive, .43 * drive);
+          plantStance(foe, .012, .04, drive);
+          grip(b, 'L', .43 - .39 * drive, 1.24 - .11 * drive, .33 + .80 * drive, -.25, -.42, load + drive);
+        }
+      } },
     // Shot 3: HARD CUT to intimate low angle on kneeling Liu Bai — knee hits snow, chest spurts blood, quivering blade beside her!
     { dur: 1.15, ease: 'out',
-      from: () => { const { dx, dz, nx, nz } = basis(); return camKey({ pos: [hp().x + nx * 3.6 + dx * 1.6, 2.35, hp().z + nz * 3.6 + dz * 1.6] as V, look: [hp().x + dx * 0.3, 0.72, hp().z + dz * 0.3] as V, fov: 34 }); },
-      to: () => { const { dx, dz, nx, nz } = basis(); return camKey({ pos: [hp().x + nx * 3.3 + dx * 1.4, 2.25, hp().z + nz * 3.3 + dz * 1.4] as V, look: [hp().x + dx * 0.3, 0.68, hp().z + dz * 0.3] as V, fov: 33 }); },
+      from: () => { const { dx, dz, nx, nz } = basis(); return camKey({ pos: [hp().x + nx * 4.50 - dx * .72, 2.24, hp().z + nz * 4.50 - dz * .72] as V, look: [hp().x + dx * .35, .96, hp().z + dz * .35] as V, fov: 37 }); },
+      to: () => { const { dx, dz, nx, nz } = basis(); return camKey({ pos: [hp().x + nx * 4.16 - dx * .48, 1.98, hp().z + nz * 4.16 - dz * .48] as V, look: [hp().x + dx * .27, .82, hp().z + dz * .27] as V, fov: 36 }); },
       at: [
         [0.24, () => { cue('land', 0.45); snowPuff(hp().clone().setY(0.05)); blood.spray(h.hero.a.chest(), V3(Math.sin(h.hero.a.yaw), -0.3, Math.cos(h.hero.a.yaw)).normalize(), 18, 0.8); }],
+        [.50, () => onSettled?.()],
       ],
       tick: (_t, dt) => { h.hero.a.update(dt); if (down) h.kneel.frame(h.hero.a); else h.kneel.tickSword(dt); boss.a.update(dt); } },
   ];
