@@ -94,9 +94,11 @@ describe('一局五关', () => {
     const last = REGIONS.length - 1, all = REGIONS.reduce((n, _r, i) => n + roomsIn(i) * W[i], 0);
     expect(roomsWorth(last, roomsIn(last) - 1, true, 'south', 'gauntlet')).toBeCloseTo(all, 6);
   });
-  it('难度：主线单章独立起步，千里独行按跨章成长单独平衡，两条曲线均随章递进', () => {
-    expect(regionScale(0, 'chapter')).toEqual({ hp: 0.94, dmg: 0.82, quick: 0.94, calm: 0.14, attackers: 2 });
-    expect(regionScale(0, 'gauntlet')).toEqual({ hp: 1.05, dmg: 1.04, quick: 1.02, calm: 0.00, attackers: 2 });
+  it('单章与追击按各自的成长曲线递进，终章分别限制出手人数和间隔', () => {
+    expect(regionScale(0, 'chapter')).toEqual({ hp: 1.00, dmg: 1.10, quick: 1.00, calm: -0.04, attackers: 2 });
+    expect(regionScale(0, 'gauntlet')).toEqual({ hp: 1.05, dmg: 1.14, quick: 1.00, calm: -0.06, attackers: 2 });
+    expect(regionScale(4, 'chapter')).toEqual({ hp: 1.85, dmg: 1.70, quick: 1.24, calm: -0.28, attackers: 4 });
+    expect(regionScale(4, 'gauntlet')).toEqual({ hp: 3.00, dmg: 2.25, quick: 1.32, calm: -0.36, attackers: 4 });
     for (let i = 1; i < 5; i++) {
       for (const mode of ['chapter', 'gauntlet'] as const) {
         const a = regionScale(i - 1, mode), b = regionScale(i, mode);

@@ -1,5 +1,5 @@
 // Each fight teaches one threat, combines it, then asks for a clean elite fight.
-// No random room rolls here. Story staging, saved games and preloading use the same plan.
+// Reference encounters for previews, migration and solo boss staging. The live route rolls in run.ts.
 import { MAP_BY_ID } from '../asm/roomMaps';
 import type { EKind } from './enemy';
 import type { RouteId } from './regionDef';

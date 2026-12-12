@@ -127,6 +127,39 @@ describe('room recovery and permanent progression', () => {
     expect(loadRunSave()).toBeNull();
   });
 
+  it.each([0, 1])('首领后按选择追击或归窑，沿用已生成的门和剧情模式 (%i)', async choice => {
+    const p = profile(), show = combat();
+    p.wins = 0;
+    p.seen.ch3_boss_after = 1;
+    const plan = chapterRoom('south', 2, 6);
+    const exits = onward(6, ['boss'], 2, { mode: 'chapter', boons: 1, ups: 1 }, 'south');
+    const pick = vi.fn(async () => choice);
+    const bank = vi.fn();
+    Object.assign(show, {
+      room: 6, plan, nextRooms: exits, bosses: 0, bossHitTaken: true, chaseDepth: 0,
+      eliteKills: 1, kills: 25, hero: { hp: 50, maxHp: 100 }, clearedFloorIron: 0, clearedFloorHerb: 0,
+      clearedFirstIron: 0, clearedFirstHerb: 0, banner: { show: vi.fn(), hide: vi.fn() },
+      cards: { open: pick }, hud: { flask: { heal: vi.fn() } }, end: bank,
+      syncHeroMods: vi.fn(), healFeed: vi.fn(), currentWeaponId: () => 'hanshan',
+    });
+    await show['roomClear']();
+    expect(pick).toHaveBeenCalledOnce();
+    expect(show['nextRooms']).toBe(exits);
+    expect(show['hero'].hp).toBe(choice ? 50 : 80);
+    expect(show['currentBoonCap']()).toBe(choice ? 7 : 9);
+    expect(show['runMode']).toBe('chapter');
+    expect(show['scaleMode']).toBe(choice ? 'chapter' : 'gauntlet');
+    expect(show['boonPick']).toHaveBeenCalledTimes(1 - choice);
+    expect(show['openDoors']).toHaveBeenCalledTimes(1 - choice);
+    expect(bank).toHaveBeenCalledTimes(choice);
+    if (!choice) {
+      show['saveRunCheckpoint'](true);
+      expect(prepareRunResume(p, loadRunSave()!)).toMatchObject({
+        mode: 'chapter', nextRooms: exits, cleared: true, chaseDepth: 1, startRegion: 2, hp: 80,
+      });
+    }
+  });
+
   it('the interactive Cui finale grants boss progress once even when interrupted before the final choice', () => {
     const p = profile();
     p.wins = 0;

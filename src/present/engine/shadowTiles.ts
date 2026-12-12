@@ -33,6 +33,7 @@ interface ViewTiles {
   groupOf: Uint32Array;
   groupsOn: boolean[];
   partner: Int32Array;
+  cover?: { frustum: THREE.Frustum; bounds: THREE.Box3; matrix: THREE.Matrix4 };
 }
 const views = new Set<ViewTiles>();
 /** how often the camera's tile pass ran and rebuilt the index (frames, rebuilds, ms in rebuilds, ms in the whole pass), for __dh */
@@ -40,6 +41,25 @@ export const TILE_STATS = { frames: 0, rebuilds: 0, rebuildMs: 0, passMs: 0, fac
 const frustum = new THREE.Frustum(), projection = new THREE.Matrix4(), box = new THREE.Box3();
 const shadows = new THREE.Box3(), offset = new THREE.Vector3();
 const localCamera = new THREE.Vector3(), corner = new THREE.Vector3();
+
+// The kiln and its three valleys share a single large index. A tiny camera motion regularly changes
+// the padded membership of one distant group. Reuse the last list until that padding could be spent.
+// For every old clipping plane, bound the increase in signed distance over the entire terrain box.
+// The maximum of a linear function on a box is at its supporting corner, even for zoom and rotation.
+function covered(view: ViewTiles) {
+  const cache = view.cover;
+  if (!cache || !cache.matrix.equals(view.src.matrixWorld)) return false;
+  const { min, max } = cache.bounds;
+  for (let i = 0; i < 6; ++i) {
+    const a = cache.frustum.planes[i], b = frustum.planes[i];
+    const x = b.normal.x - a.normal.x, y = b.normal.y - a.normal.y, z = b.normal.z - a.normal.z;
+    const gain = b.constant - a.constant + x * (x > 0 ? max.x : min.x)
+      + y * (y > 0 ? max.y : min.y) + z * (z > 0 ? max.z : min.z);
+    // The smallest padding below is 2 m, and each plane normal has length 1.
+    if (gain >= 1.9) return false;
+  }
+  return true;
+}
 
 export function updateStageTiles(camera: THREE.Camera) {
   const tp0 = performance.now(); TILE_STATS.frames++;
@@ -66,6 +86,16 @@ function stageTilesPass(camera: THREE.Camera) {
     // anywhere within CAM_SLACK of it on every axis still sees every face the list kept)
     const moved = !view.camAt || view.camTier !== QUALITY.tier
       || Math.max(Math.abs(localCamera.x - view.camAt.x), Math.abs(localCamera.y - view.camAt.y), Math.abs(localCamera.z - view.camAt.z)) > CAM_SLACK;
+    const hideout = src.userData.hideoutTerrain;
+    if (hideout) {
+      if (!moved && view.clipped && covered(view)) continue;
+      const cache = view.cover ??= { frustum: new THREE.Frustum(), bounds: new THREE.Box3(), matrix: new THREE.Matrix4() };
+      cache.frustum.copy(frustum);
+      cache.matrix.copy(src.matrixWorld);
+      cache.bounds.makeEmpty();
+      for (const tile of tiles) cache.bounds.union(tile.box);
+      cache.bounds.applyMatrix4(src.matrixWorld);
+    }
     if (moved) { (view.camAt ??= new THREE.Vector3()).copy(localCamera); view.camTier = QUALITY.tier; }
     const cx = view.camAt!.x, cy = view.camAt!.y, cz = view.camAt!.z;
     let changed = !view.clipped || moved; if (changed) TILE_STATS.byCam++; TILE_STATS.groups = view.groups.length; TILE_STATS.tiles = tiles.length;
@@ -89,7 +119,7 @@ function stageTilesPass(camera: THREE.Camera) {
       const was = view.groupsOn[i];
       box.copy(view.groups[i]);
       if (!isIdentity) box.applyMatrix4(src.matrixWorld);
-      box.expandByScalar(was ? 7 : 2.5);
+      box.expandByScalar(was && !hideout ? 7 : 2.5);
       const on = frustum.intersectsBox(box);
       if (was !== on) { view.groupsOn[i] = on; if (!changed) TILE_STATS.byGroup++; changed = true; }
     }

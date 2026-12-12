@@ -58,15 +58,12 @@ export function installR45(show: unknown) {
   let lastBark = -1;
   let north: NorthBattle | null = null;
   let chessBoss: Foe | undefined;
-  const skip = () => {
-    const b = S.inp?.b;
-    return !!(b?.attack.pressed || b?.dash.pressed || b?.jump.pressed || b?.special.pressed || S.inp?.interact?.pressed);
-  };
+  let pendingShift: EKind | undefined;
   const cam0 = S.camPose.bind(S);
   S.camPose = () => {
     const pose = cam0();
     if (north?.walls?.breached && S.phase === 'fight' && !S.camOverride && !S.ultCamK && !S.bossIntroSys.active) {
-      north.walls.camera(pose, skip());
+      north.walls.camera(pose, S.skipTransition);
     }
     return pose;
   };
@@ -198,8 +195,8 @@ export function installR45(show: unknown) {
     const sh = S.shadows as THREE.Mesh[]; if (sh?.length) for (const m of sh) if (m.visible) for (const f of all) if (hiddenFoe(f) && Math.abs(m.position.x - f.pos.x) < 1e-3 && Math.abs(m.position.z - f.pos.z) < 1e-3) m.visible = false;
     // 崔玄's dark: the frame sinks and the vignette closes in (eased); lifted when he dies, enters a cutscene, or the room changes
     const boss = all.find(f => isBoss(f) && f.st !== 'dead');
-    // 过血线只触发一次。全程保留玩家输入，战斗按钮也能提前结束逐灯熄灭和破墙镜头。
-    north?.update(dt, boss, skip());
+    // 保留战斗操作。打过血线的那一刀不能同时跳过破墙或熄灯。
+    north?.update(dt, boss, S.skipTransition);
     if (north?.chess && chessBoss && !S.proFalling && h.alive) {
       if (chessBoss.st === 'dead' || chessBoss.hp <= 0) {
         lightsOut?.dispose(); lightsOut = null;
@@ -207,6 +204,13 @@ export function installR45(show: unknown) {
         chessBoss = undefined;
       } else if (north.chess.dark && !lightsOut && S.phase === 'fight') {
         lightsOut = new LightsOutReversal(S.stage.root, scene, 'chess', h.pos, north.chess.reentry);
+      }
+    }
+    if (north) {
+      S.northTransitionActive = north.shiftActive || !!north.chess?.sunrise;
+      if (pendingShift && !north.shiftActive) {
+        S.rememberBeat(pendingShift, 'shift');
+        pendingShift = undefined;
       }
     }
     if (lightsOut) {
@@ -232,6 +236,7 @@ export function installR45(show: unknown) {
     r45Clear(); undark(); darkK = 0; darkNow = 0; fireOn = 0; fires.length = 0; pullTo = null;
     if (lightsOut) { lightsOut.dispose(); lightsOut = null; }
     north?.dispose(); north = null; chessBoss = undefined;
+    pendingShift = undefined; S.northTransitionActive = false;
     const loading = build0(first);
     const apply = () => {
       const loc = S.locale as string;
@@ -241,6 +246,11 @@ export function installR45(show: unknown) {
         north = new NorthBattle({
           root: S.stage.root, roomId: id, bossKind: kind, grid: S.grid, solids: S.solids,
         }, S.stage.def.mood, beat => {
+          if (beat === 'shift') {
+            if (S.restoreBossShift(kind)) return false;
+            pendingShift = kind;
+            return true;
+          }
           if (S.runMode !== 'chapter' || watched(profile().seen, kind, beat)) return false;
           S.rememberBeat(kind, beat);
           return true;

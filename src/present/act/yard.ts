@@ -66,7 +66,17 @@ export function makeSign(label: string, o: { w?: number; h?: number; board?: num
   repaint();
   const t = new THREE.CanvasTexture(c); t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.colorSpace = THREE.SRGBColorSpace;
   const wood = toon(o.board ?? 0x7a5232), face = new THREE.MeshLambertMaterial({ map: t, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.35 });
-  const board = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.07), [wood, wood, wood, wood, face, wood]);
+  // The training yard has six signs in view. Draw each board's five wooden faces together
+  // and keep the painted front (+Z) separate, preserving the original UVs and winding.
+  const panel = new THREE.BoxGeometry(w, h, 0.07);
+  const idx = panel.index!.array;
+  for (let i = 24; i < 30; i++) {
+    const front = idx[i]; idx[i] = idx[i + 6]; idx[i + 6] = front;
+  }
+  panel.clearGroups();
+  panel.addGroup(0, 30, 0);
+  panel.addGroup(30, 6, 1);
+  const board = new THREE.Mesh(panel, [wood, face]);
   board.position.y = post + h / 2; board.rotation.x = -0.32; board.castShadow = true;
   const pole = new THREE.Mesh(new THREE.BoxGeometry(0.1, post + h * 0.6, 0.1), wood); pole.position.set(0, (post + h * 0.6) / 2, -0.06); pole.castShadow = true;
   g.add(pole, board);

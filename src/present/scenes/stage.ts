@@ -615,6 +615,7 @@ function* stageSteps(def: SceneDef, options: StageOptions, g: ReturnType<typeof 
     }
   };
   const surfaces = root.children.filter(o => o.userData.stageTerrain) as THREE.Mesh[];
+  if (def.id.startsWith('hideout_')) for (const m of surfaces) m.userData.hideoutTerrain = true;
   const floraMeshes = root.children.filter(o => o.userData.stageFlora || o.name === 'flora') as THREE.Mesh[];
   bindStageWaterShoreMaps(root, surfaces);
   // A shared pack may be reused for another time of day. Only reuse its baked

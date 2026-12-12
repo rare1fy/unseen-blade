@@ -229,11 +229,11 @@ describe('act-135: 据点渐进解锁、落成工碑与全图南侧延展', () =
     expect(s.visibleNpcs).toEqual(['duwu', 'sunao', 'fengtiebi', 'luzhao', 'huanyue']);
     expect(s.pendingZones).toEqual([]);
 
-    // 杜五第一次在冯铁臂登场之后送汤。
-    const rnd = makeRng(42);
-    const forced = doorsFrom(1, ['fight', 'fight'], rnd, 0);
-    expect(forced).toHaveLength(1);
-    expect(forced[0].type).toBe('rest');
+    // 冯铁臂登场后仍可择路。此前没歇过脚，杜五会在首领前送汤。
+    const rnd = makeRng(42), ctx = { boons: 1, ups: 0, storyRest: true };
+    expect(doorsFrom(1, ['fight', 'fight'], rnd, 0, ctx)).toHaveLength(2);
+    const forced = doorsFrom(4, ['fight', 'fight', 'elite', 'shop', 'fight'], rnd, 0, ctx);
+    expect(forced).toMatchObject([{ type: 'rest' }]);
   });
 
   it('调试全开开关立即呈现全部五位同伴与全部据点设施', () => {

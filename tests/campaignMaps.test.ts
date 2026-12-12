@@ -9,7 +9,7 @@ import '../src/present/act/foes/ly_ai';
 import '../src/present/act/foes/xp_ai';
 import { RoomPieces } from '../src/present/act/puzzles';
 import { regionsFor } from '../src/present/act/regions';
-import { doorsFrom, firstRoom, kindOr, type RoomPlan } from '../src/present/act/run';
+import { kindOr, type RoomPlan } from '../src/present/act/run';
 import { styleOf } from '../src/present/asm/arena';
 import { MAP_BY_ID, mapShape, mapStage } from '../src/present/asm/roomMaps';
 import { FloorGrid } from '../src/present/asm/roomShape';
@@ -32,12 +32,10 @@ const chapters = (['south', 'north'] as const).flatMap(route => regionsFor(route
 })));
 const battles = chapters.flatMap(ch => ch.plans.filter(p => p.type === 'fight' || p.type === 'elite'));
 
-describe('九章主线', () => {
-  it.each(chapters)('$region.name 主线单门直达，剧情休整、奖励、商店和首领顺序固定', ({ route, region, i, plans }) => {
+describe('九章手工场景试映', () => {
+  it.each(chapters)('$region.name 试映可逐间定位剧情休整、奖励、商店和首领', ({ route, region, i, plans }) => {
     const rest = route === 'south' && (i === 1 || i === 4) ? 3 : 2;
     expect(campRoomIndex(route, i)).toBe(rest);
-    const random = vi.fn(() => 0.5);
-    expect(firstRoom(random, route, i)).toEqual(plans[0]);
     plans.forEach((p, j) => {
       const m = MAP_BY_ID[p.map!];
       const type = j === 6 ? 'boss' : j === 5 ? 'shop' : j === 4 ? 'elite' : j === rest ? 'rest' : 'fight';
@@ -52,13 +50,11 @@ describe('九章主线', () => {
         expect(kind).toBe(raw.replace(/\*$/, ''));
         if (elite) expect(EDEFS[kind].elite, raw).toBeTruthy();
       }
-      expect(doorsFrom(j, plans.slice(0, j + 1).map(room => room.type), random, i, undefined, route)).toEqual(plans.slice(j + 1, j + 2));
     });
-    expect(random).not.toHaveBeenCalled();
     expect(plans[6].waves).toEqual([[region.boss]]);
   });
 
-  it('每章四场战斗均不重样，南线招牌机关及北道十二张新地图从主线可达', () => {
+  it('每章四场战斗均不重样，南线招牌机关及北道十二张新地图均可试映', () => {
     const maps = battles.map(p => p.map);
     expect(new Set(maps).size).toBe(36);
     expect(maps).toEqual(expect.arrayContaining([

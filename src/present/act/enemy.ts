@@ -269,7 +269,7 @@ export const dropTeles = (f: Foe) => { f.tele?.dispose(); f.tele = null; for (co
 const ANIM: Record<string, 'attack' | 'cast'> = { cut: 'attack', slam: 'attack', sweep: 'attack', poke: 'attack', lunge: 'attack', shoot: 'attack', bite: 'attack', cast: 'cast', thunder: 'cast' };
 /** 连击也要先亮出招式，再进末段金光。重击留出按住蓄势、松手反制的时间。 */
 export function attackWindup(windup: number, dmg: number, elite: boolean, phase: number) {
-  const scaled = windup / TUNE.aggression * (elite ? 0.90 : 1) * (phase > 1 ? 0.86 : 1);
+  const scaled = windup / TUNE.aggression * (elite ? 0.82 : 1) * (phase > 1 ? 0.78 : 1);
   return Math.max(dmg >= 15 ? 0.54 : 0.40, scaled);
 }
 export function startAttack(f: Foe, w: FoeWorld, shape: TeleShape | null, windup: number, dmg: number, yaw: number, o: { atk?: string; extra?: Array<{ s: TeleShape; dy: number; low?: boolean }>; at?: THREE.Vector3; low?: boolean; anchor?: boolean;
@@ -286,8 +286,8 @@ export function startAttack(f: Foe, w: FoeWorld, shape: TeleShape | null, windup
   f.a.tint(0x8a1a10, 0.7);
   for (const e of o.extra ?? []) { const t = new Tele(e.s, { low: e.low }); t.set(f.telePos.x, f.telePos.z, yaw + e.dy, 0, wu); f.extra.push({ t, dy: e.dy }); }
   setSt(f, 'windup', wu);
-  // 每次起手都要错开，防止同一帧几名近战同时亮预警。连段仍由各兵种接续。
-  const beat = TUNE.maxAttackers <= 1 ? 0.72 : TUNE.maxAttackers === 2 ? 0.34 : 0.24;
+  // 双人以上起手错开一次冲刺的冷却时间（0.58 秒），30 帧时仍有一帧重新输入。自身连段照常接续。
+  const beat = TUNE.maxAttackers <= 1 ? 0.90 : 0.62;
   crossBeatUntil = Math.max(crossBeatUntil, clock.time + beat);
   // the body's own wind-up: the attack action timed so its impact frame lands at the end of the wind-up
   const imp = o.act?.imp ?? (f.role === 'hound' ? 0.42 : 0.5), total = Math.max(wu / imp, wu + (o.act?.tail ?? 0));

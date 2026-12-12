@@ -460,6 +460,7 @@ export class MintSetpiece {
 
   // 3.20s In-Place Phase Shift at 66% HP (ZERO QTE, ZERO teleport!)
   shiftActive = false;
+  private skipHold = 0;
   shifted = false;
   shiftT = 0;
   private delayFirstBatch = false;
@@ -754,6 +755,7 @@ export class MintSetpiece {
     if (this.shifted || this.shiftActive) return;
     this.introActive = false;
     this.shiftActive = true;
+    this.skipHold = 0;
     this.shiftT = 0;
     // Keep both combatants at their real positions. If the first row is
     // occupied, arm it only after control is returned.
@@ -1405,7 +1407,8 @@ export class MintSetpiece {
     if (this.shiftActive) {
       this.shiftT += dt;
       this.host.setHeroInv(1.2);
-      const wantSkip = (skipPressed || qteInput?.skipHeld) && this.shiftT >= 0.45;
+      this.skipHold = qteInput?.skipHeld ? this.skipHold + Math.min(dt, .06) : 0;
+      const wantSkip = (skipPressed || this.skipHold >= .36) && this.shiftT >= .45;
       if (wantSkip) {
         this.finishShiftImmediate();
         return;

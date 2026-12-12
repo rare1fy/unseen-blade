@@ -180,26 +180,25 @@ describe('秘传：零操作耦合纯构筑词条（四流派 × 四张）', () 
 });
 
 describe('哈迪斯2强化节奏与可见门奖励', () => {
-  it('主线首选三种流派，三次奖励可凑齐同流派且保留转向和升阶机会', () => {
-    for (const arch of ['blood', 'poise', 'shadow', 'gale'] as const) for (const x of [0, 0.21, 0.49, 0.88]) {
-      const perks = newPerks();
-      for (let i = 0; i < 3; i++) {
-        const trio = drawBoons('any', 3, () => x, perks, [1, 0, 0], arch, null, null, BOON_CAP, true);
-        expect(new Set(trio.map(c => c.boon.id)).size).toBe(3);
-        expect(trio[0].boon.arch).toBe(arch);
-        expect(trio[0].fromTier).toBeUndefined();
-        if (i === 0) expect(new Set(trio.map(c => c.boon.arch)).size).toBe(3);
-        else {
-          expect(trio[1].boon.arch).not.toBe(arch);
-          expect(trio[2].fromTier).toBe(0);
-        }
-        applyBoon(perks, trio[0].boon.id);
-      }
+  it('已有构筑后，随机三选一可以继续联动、转向或升阶，无固定升阶位', () => {
+    const p = newPerks();
+    applyBoon(p, 'bleed');
+    const seen = new Set<string>();
+    const upgrades = new Set<number>();
+    for (let i = 0; i < 200; i++) {
+      const picks = drawBoons('any', 3, () => i / 200, p);
+      expect(new Set(picks.map(c => c.boon.id)).size).toBe(3);
+      picks.forEach(c => seen.add(c.boon.id));
+      upgrades.add(picks.findIndex(c => c.fromTier != null));
     }
+    expect(seen.has('bloodlust')).toBe(true);
+    expect(seen.has('pin')).toBe(true);
+    expect(upgrades.has(-1)).toBe(true);
+    expect(upgrades.has(0)).toBe(true);
   });
-  it('千里独行第一间给流派秘传，死士房给重赏资源或珍绝秘传', () => {
-    for (const x of [0, 0.3, 0.6, 0.99]) {
-      const fr = firstRoom(() => x, 'south', 0, 'gauntlet').reward;
+  it('单章和独行第一间给流派秘传，死士房给重赏资源或珍绝秘传', () => {
+    for (const mode of ['chapter', 'gauntlet'] as const) for (const x of [0, 0.3, 0.6, 0.99]) {
+      const fr = firstRoom(() => x, 'south', 0, mode).reward;
       expect(fr?.k).toBe('boon');
       expect(fr && fr.k === 'boon' && fr.arch).toBeTruthy();
     }
@@ -217,7 +216,7 @@ describe('哈迪斯2强化节奏与可见门奖励', () => {
     expect(roomOf('elite', 2, () => 0.8, 1, full).reward).toEqual({ k: 'boon' });
     expect(roomOf('elite', 2, () => 0.45, 0, maxed).reward).toEqual({ k: 'coins', n: 40 });
     for (let i = 0; i < 200; i++) expect(roomOf('fight', 2, () => (i + 0.5) / 200, 0, full).reward?.k).not.toBe('boon');
-    expect(regionFirstRoom(1, () => 0.3, 'south', 'chapter').reward?.k).toBe('manual');
+    expect(regionFirstRoom(1, () => 0.3, 'south', 'chapter').reward?.k).toBe('boon');
     expect(regionFirstRoom(1, () => 0.3, 'south', 'gauntlet').reward).toEqual({ k: 'meta', iron: 6, herb: 6 });
     expect(regionFirstRoom(2, () => 0.3, 'south', 'gauntlet').reward).toEqual({ k: 'manual' });
     expect(regionFirstRoom(3, () => 0.3, 'south', 'gauntlet').reward?.k).toBe('coins');

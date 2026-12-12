@@ -50,6 +50,27 @@ afterEach(() => {
 });
 
 describe('WeChat Game Club integration', () => {
+  it('shares native metrics across yard frames and refreshes them on resize and resume', () => {
+    const { mockWx } = installMockWx();
+    const info = vi.spyOn(mockWx, 'getWindowInfo');
+    const menu = vi.spyOn(mockWx, 'getMenuButtonBoundingClientRect');
+    let resize!: () => void, resume!: () => void;
+    mockWx.onWindowResize = (fn: () => void) => { resize = fn; };
+    mockWx.onShow = (fn: () => void) => { resume = fn; };
+    const draw = () => computeGameClubRect({ kind: 'yard' }, 844, 390, 92, 40)!;
+    const first = draw();
+    for (let i = 0; i < 60; ++i) draw();
+    expect(info).toHaveBeenCalledTimes(1);
+    expect(menu).toHaveBeenCalledTimes(1);
+    menu.mockReturnValue({ left: 690, top: 12, width: 87, height: 32 });
+    resize();
+    expect(draw().left).toBeLessThan(first.left);
+    resume();
+    draw();
+    expect(info).toHaveBeenCalledTimes(3);
+    expect(menu).toHaveBeenCalledTimes(3);
+  });
+
   it('gracefully reports unsupported outside WeChat without throwing', () => {
     vi.stubGlobal('wx', undefined);
     expect(gameClubSupported()).toBe(false);

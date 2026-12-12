@@ -68,6 +68,7 @@ export class ForgeWalls {
   }
 
   get breached() { return this.age >= 0; }
+  get revealing() { return this.first && this.age < 2.2; }
   get chargingAt() { return this.projected?.s ?? null; }
 
   /** 先查真正的第一道障碍，柱子挡在前面时不能隔柱亮墙。 */
@@ -230,7 +231,7 @@ export class ForgeWalls {
 
   camera(p: BossIntroCamPose, skip: boolean) {
     if (skip) this.first = false;
-    if (!this.first || this.age >= 2.2) return;
+    if (!this.revealing) return;
     const k = ease(this.age / .54) * (1 - ease((this.age - 1.28) / .92));
     p.base.y -= 2.2 * k; p.base.z += 4.6 * k;
     p.look.z -= 2.8 * k; p.look.y += .86 * k; p.fov += 10 * k;
@@ -269,6 +270,8 @@ export class ChessCourt {
   get dawnProgress() { return this.dawn < 0 ? 0 : ease(this.dawn / 2.35); }
   get reentry() { return this.repeat; }
   get started() { return this.time >= 0; }
+  get revealing() { return this.started && this.snuffed < this.lamps.lampCount; }
+  get sunrise() { return this.dawn >= 0 && this.dawn < 2.35; }
 
   extinguish() {
     if (this.started || this.dawn >= 0) return;
@@ -333,6 +336,8 @@ export class NorthBattle {
       ctx.grid.sp.fixed.boss = [at[0], at[2]];
     }
   }
+
+  get shiftActive() { return !!(this.walls?.revealing || this.chess?.revealing); }
 
   update(dt: number, f: Foe | undefined, skip: boolean) {
     this.own?.updateWatcher(dt, null, false);

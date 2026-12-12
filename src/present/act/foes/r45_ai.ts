@@ -897,7 +897,7 @@ function darkTick(f: Foe, w: FoeWorld, dt: number) {
   } else {
     x.sweepNext = 1;
     soundRing(w.heroPos, 0xffd27a, 1.3, 0.7, 0.9); cue('bladeRing', 1); cue('draw', 0.75);
-    const y = Math.atan2(toH.x, toH.z); f.yaw = y; f.combo = 0; startAttack(f, w, { k: 'cone', r: 3.2, half: 0.85 }, 0.9, 20, y, { atk: 'cut' }); if (f.tele) f.tele.g.visible = false;
+    const y = Math.atan2(toH.x, toH.z); f.yaw = y; f.combo = 0; startAttack(f, w, { k: 'cone', r: 3.2, half: 0.85 }, 0.9, 20, y, { atk: 'cut', minWindup: .75 }); if (f.tele) f.tele.g.visible = false;
     f.cd = R(1.6, 2.2);
   }
   return true;

@@ -1,5 +1,5 @@
-// One profile shared by chapter, retry and roguelike runs. Keep these keys
-// separate: dying in the first wave must not consume the boss or phase two.
+// Permanent history. For a phase change the repeat decision belongs to the
+// current room checkpoint, even if a previous expedition saw the same scene.
 export type BossBeat = 'room' | 'intro' | 'shift' | 'descent' | 'finale';
 export function sceneKey(kind: string, beat: BossBeat) {
   if (kind === 'hj_boss' && beat === 'shift') return 'temple_shift';

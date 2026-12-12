@@ -1,4 +1,4 @@
-// 主线用 campaign.ts 的固定场序。千里独行才抽取分岔、奖励袋与随机敌阵。
+// 出征和独行共用选路。地图锁定后，路牌、后台装配和续档都使用同一份计划。
 // 刷什么兵按「这一关的第几间」加码（regions/rN.ts 的 waves）；第一关的兵用黄巾的 id（hj_*），没合进来之前自动退回旧的山贼一系（kindOr）。
 // 一局里的位置用 (区, 间) 表示：flow.ts 是纯逻辑（关的顺序、打完头目进下一关、最后一关打完是通关），这里只管一间屋怎么排。
 import { EDEFS, type EKind } from './enemy';
@@ -9,16 +9,16 @@ import { BOON_CAP, type Archetype } from './boons';
 import type { RunMode } from './chapters';
 import type { RoomMap } from '../asm/roomMaps';
 import { chapterRoom } from './campaign';
-import { afterBoss, isBossRoom } from './flow';
+import { nextAfterBoss, isBossRoom } from './flow';
 
 const ARCHS: readonly Archetype[] = ['blood', 'poise', 'shadow', 'gale'];
 
 export type RoomType = 'fight' | 'elite' | 'shop' | 'rest' | 'boon' | 'event' | 'boss';
 export type Reward = { k: 'boon'; arch?: Archetype } | { k: 'coins'; n: number } | { k: 'heal' } | { k: 'manual' } | { k: 'maxHp'; n: number } | { k: 'meta'; iron: number; herb: number } | null;
 /** one room of the run: what it is, where, what clearing it gives, the waves ('kind*' = the elite of that kind); region = which 关 (0 起) */
-/** Only random rooms draw from a bag. Fixed chapter rewards are defined in campaign.ts. */
+/** Guaranteed rewards never spend a random draw. */
 export type BagRewardKind = 'boon' | 'coins' | 'maxHp' | 'meta' | 'heal';
-export interface RunCtx { boons: number; ups: number; manuals?: number; mode?: RunMode; bag?: BagRewardKind[]; boonCap?: number; outOfManuals?: boolean }
+export interface RunCtx { boons: number; ups: number; manuals?: number; mode?: RunMode; bag?: BagRewardKind[]; boonCap?: number; outOfManuals?: boolean; storyRest?: boolean; pursuing?: boolean }
 export function freshRewardBag(mode: RunMode = 'chapter'): BagRewardKind[] {
   return mode === 'gauntlet'
     ? ['boon', 'coins', 'coins', 'meta', 'meta', 'meta', 'maxHp', 'maxHp', 'heal', 'heal']
@@ -168,7 +168,7 @@ function rewardFor(type: RoomType, r: Rnd, ri = 0, ctx?: RunCtx): Reward {
   }
   // Hades-2 Bag Random when a run reward bag is supplied: eliminates streaky droughts while preserving exact ratios
   if (ctx?.bag) {
-    if (!ctx.bag.length) ctx.bag.push(...freshRewardBag(ctx.mode ?? 'chapter'));
+    if (!ctx.bag.length) ctx.bag.push(...freshRewardBag(ctx.pursuing ? 'gauntlet' : ctx.mode));
     const ix = Math.floor(r() * ctx.bag.length) % ctx.bag.length;
     let k = ctx.bag.splice(ix, 1)[0];
     if (k === 'boon' && full) k = 'coins';
@@ -178,7 +178,7 @@ function rewardFor(type: RoomType, r: Rnd, ri = 0, ctx?: RunCtx): Reward {
     if (k === 'meta') { const m = metaDoorVal(ri); return { k: 'meta', iron: m, herb: m }; }
     return { k: 'heal' };
   }
-  const x = r(), isGauntlet = ctx?.mode === 'gauntlet';
+  const x = r(), isGauntlet = ctx?.pursuing || ctx?.mode === 'gauntlet';
   if (isGauntlet) {
     if (!full && x < 0.10) return { k: 'boon', arch: pickArch(r) };
     if (x < 0.30) return { k: 'coins', n: 30 + ri * 8 };
@@ -216,8 +216,7 @@ export function roomOf(type: RoomType, depth: number, r: Rnd, ri = 0, ctx?: RunC
   return { type, locale: placeOr(placeFor(type, r, ri, route)), reward: fixedReward ?? rewardFor(type, r, ri, ctx), waves: wavesFor(type, depth, r, ri, route), region: ri };
 }
 /** Opening of the story or a fresh run of 千里独行. */
-export function firstRoom(r: Rnd, route: RouteId = 'south', ri = 0, mode: RunMode = 'chapter'): RoomPlan {
-  if (mode === 'chapter') return chapterRoom(route, ri, 0);
+export function firstRoom(r: Rnd, route: RouteId = 'south', ri = 0, _mode: RunMode = 'chapter'): RoomPlan {
   const p = roomOf('fight', 0, r, ri, undefined, route);
   p.locale = placeOr(regionAt(ri, route).locales[0]);
   p.reward = { k: 'boon', arch: pickArch(r) };
@@ -243,18 +242,21 @@ function distinctFork(pair: RoomPlan[], r: Rnd): RoomPlan[] {
 }
 
 /** In-chapter exits only. Previewing a room must never draw a reward or roll a fork. */
-export function roomExitCount(from: number, ri: number, mode: RunMode, route: RouteId): 0 | 1 | 2 {
+export function roomExitCount(from: number, ri: number, _mode: RunMode, route: RouteId, storyRest = false): 0 | 1 | 2 {
   const next = from + 1, boss = regionRooms(ri, route) - 1;
   if (next > boss) return 0;
-  return mode === 'chapter' || next === boss ? 1 : 2;
+  return next === boss || (storyRest && next === boss - 1) ? 1 : 2;
 }
 
 export function doorsFrom(from: number, visited: RoomType[], r: Rnd, ri = 0, ctx?: RunCtx, route: RouteId = 'south'): RoomPlan[] {
   const next = from + 1, N = regionRooms(ri, route);
-  const count = roomExitCount(from, ri, ctx?.mode ?? 'chapter', route);
+  const storyRest = !!ctx?.storyRest && !visited.includes('rest');
+  const mode = ctx?.mode ?? 'chapter';
+  const count = roomExitCount(from, ri, mode, route, storyRest);
   if (!count) return [];
-  if (ctx?.mode !== 'gauntlet') return [chapterRoom(route, ri, next)];
-  if (count === 1) return [roomOf('boss', next, r, ri, undefined, route)];
+  if (next === N - 1) return [mode === 'chapter'
+    ? chapterRoom(route, ri, next) : roomOf('boss', next, r, ri, undefined, route)];
+  if (count === 1) return [roomOf('rest', next, r, ri, ctx, route)];
   const current = visited[visited.length - 1];
   const afterCalm = current === 'rest' || current === 'shop' || current === 'boon' || current === 'event';
   // act-147: Four Generals ('event') encounters removed from runs (user: 玩法走过场、先拿掉)
@@ -267,24 +269,36 @@ export function doorsFrom(from: number, visited: RoomType[], r: Rnd, ri = 0, ctx
   ];
   const draw = (not?: RoomType): RoomType => { const ws = w.filter(([t]) => t !== not), tot = ws.reduce((s, [, n]) => s + n, 0); let x = r() * tot; for (const [t, n] of ws) { x -= n; if (x <= 0 && n > 0) return t; } return ws.find(([, n]) => n > 0)?.[0] ?? 'fight'; };
   let a: RoomType, b: RoomType;
-  if (afterCalm) {
+  if (afterCalm || (storyRest && next === N - 3)) {
     a = r() < 2 / 3 ? 'fight' : 'elite';
     b = a === 'fight' ? 'elite' : 'fight';
   } else {
     a = draw(); b = draw(a);
-    if (next === N - 2 && !visited.includes('shop') && !visited.includes('rest') && a !== 'shop' && a !== 'rest') b = r() < 0.5 ? 'rest' : 'shop';
-    if (next >= N - 3 && !visited.includes('shop') && a !== 'shop' && b !== 'shop') b = 'shop';
+    // Leave one battle available even when the shop guarantee replaces the other road.
+    const shopDue = next >= N - 3 || (storyRest && next === N - 4);
+    if (shopDue && !visited.includes('shop') && a !== 'shop' && b !== 'shop') {
+      if (a === 'fight' || a === 'elite') b = 'shop';
+      else a = 'shop';
+    }
+    if (![a,b].some(t => t === 'fight' || t === 'elite')) {
+      const battle = r() < 2 / 3 ? 'fight' : 'elite';
+      if (a === 'shop') b = battle; else a = battle;
+    }
   }
   // A guaranteed manual replaces a door, so it must not silently spend a draw from the reward bag.
   const types = [a, b];
-  const manual = ri === 0 && next === 2 && !ctx.outOfManuals && (ctx.manuals ?? 0) < 3
-    ? types.find(t => t === 'fight' || t === 'elite') : undefined;
-  return distinctFork(types.map(t => roomOf(t, next, r, ri, ctx, route, t === manual ? { k: 'manual' } : undefined)), r);
+  const fresh = mode === 'chapter' && !ctx?.pursuing;
+  const third = next === 2 && (fresh || ri === 0) && (ctx?.manuals ?? 0) < 3;
+  const fifth = fresh && next === 4;
+  const slot = types.find(t => t === 'fight' || t === 'elite');
+  const manual = (third || (fifth && (ctx?.manuals ?? 0) < 2)) && !ctx?.outOfManuals;
+  const guaranteed: Reward = manual ? { k: 'manual' } : fifth ? { k: 'boon', arch: pickArch(r) } : null;
+  return distinctFork(types.map(t => roomOf(t, next, r, ri, ctx, route, t === slot ? guaranteed : undefined)), r);
 }
 
 /** Generate the same exits for a live room, a background candidate and a resumed checkpoint. */
 export function onward(room: number, visited: RoomType[], region: number, ctx: RunCtx, route: RouteId, r: Rnd = Math.random): RoomPlan[] {
   if (!isBossRoom(region, room, route)) return doorsFrom(room, visited, r, region, ctx, route);
-  const next = afterBoss(region, route, ctx.mode);
+  const next = nextAfterBoss(region, route);
   return next === 'won' ? [] : [regionFirstRoom(next, r, route, 'gauntlet')];
 }

@@ -37,6 +37,25 @@ it('连跳章节、首关重试不会叠乘上次的系数', () => {
   } finally { act.unscaleFoes(); }
 });
 
+it('同一故事路线独立出征与乘胜追击采用不同标尺，连续进房不累乘，归窑后首间恢复缓冲', () => {
+  const base = { hp: 1, dmg: 1, aggression: 0.95, attackers: 2, calm: 0.72 };
+  const act = Object.assign(Object.create(ActShow.prototype), { runMode: 'chapter', room: 3, region: 4, baseFoe: base });
+  try {
+    act.chaseDepth = 0;
+    act.scaleFoes(4);
+    expect(TUNE).toMatchObject({ enemyHp: 1.85, enemyDmg: 1.70, maxAttackers: 4 });
+    act.chaseDepth = 1;
+    act.scaleFoes(4);
+    act.scaleFoes(4);
+    expect(TUNE).toMatchObject({ enemyHp: 3, enemyDmg: 2.25, maxAttackers: 4 });
+    act.unscaleFoes();
+    act.chaseDepth = act.room = 0;
+    act.scaleFoes(0);
+    expect(TUNE).toMatchObject({ enemyHp: 1, enemyDmg: 1.10, maxAttackers: 1, atkCalm: 1.55 });
+    expect(TUNE.aggression).toBeCloseTo(0.95 * 0.88);
+  } finally { act.unscaleFoes(); }
+});
+
 // Use the real hit path, including the region hook that wraps hitFoe. Omit the renderer and cutscenes.
 function setup(kind: 'nr4_boss' | 'hj_boss' | 'cx_boss') {
   const from = new Vector3(0, 0, 5);

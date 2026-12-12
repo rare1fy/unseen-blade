@@ -16,7 +16,6 @@ const { roomDefinition, PRO_ROOM_IN, PRO_BOSS_IN } = await import('../src/presen
 const { titleDefinition } = await import('../src/present/act/title');
 import { ROOM_MAPS } from '../src/present/asm/roomMaps';
 import { REGIONS, NORTH_REGIONS } from '../src/present/act/regions';
-import { chapterRoom } from '../src/present/act/campaign';
 import { shadowBake, type ShadowLayout } from '../src/present/engine/shadowTiles';
 import { ASM_QA } from '../src/present/asm/assemble';
 import { VoxWorld } from '../src/present/look/voxkit';
@@ -488,16 +487,11 @@ const written = new Set<string>();
 if (!onlySet || [...onlySet].some(k => k.startsWith('map-'))) {
   for (const [route, list] of [['south', REGIONS], ['north', NORTH_REGIONS]] as const) {
     for (const [region, rg] of list.entries()) {
-      const storyMaps = new Set(Array.from({ length: rg.rooms + 1 }, (_, i) => chapterRoom(route, region, i).map));
       for (const m of ROOM_MAPS.filter(map => map.kind === 'boss' ? rg.bossLocale === map.locale : rg.locales.includes(map.locale))) {
         if (onlySet && ![...onlySet].some(key => key.startsWith(`map-${m.id}-`))) continue;
         const plan = { type: m.kind === 'calm' ? 'rest' : m.kind, locale: m.locale, reward: null, waves: [] } as const;
-        // One layout per map under the mobile budget. Story maps lead straight ahead and end at the boss.
-        // Gauntlet-only rooms keep their fork. Other layouts still build live on demand.
-        const inStory = storyMaps.has(m.id);
-        const count = m.kind === 'boss'
-          ? (inStory || region === list.length - 1 ? 0 : 1)
-          : (inStory ? 1 : 2);
+        // Most visits now have two exits. Non-final bosses need the pursuit gate.
+        const count = m.kind === 'boss' ? (region === list.length - 1 ? 0 : 1) : 2;
         const r = roomDefinition({ ...args, recent: [], nextRooms: Array(count).fill(plan), locale: m.locale,
           map: m.id, seed: m.seed, region, route, plan: { ...plan, waves: [] }, regionSpec: rg.spec });
         if (!r.def.pack) throw Error('Missing stage key for ' + m.id);

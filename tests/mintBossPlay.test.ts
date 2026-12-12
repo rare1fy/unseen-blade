@@ -14,6 +14,7 @@ import {
   MINT_HEAD_SUNK_POS,
 } from '../src/present/act/mintSetpiece';
 import mintSrc from '../src/present/act/mintSetpiece.ts?raw';
+import { Input } from '../src/present/act/input';
 import lyAiSrc from '../src/present/act/foes/ly_ai.ts?raw';
 
 function makeMintHarness() {
@@ -242,6 +243,21 @@ describe('Task 5 #1: Luoyang Mint (Yan Hu / ly_boss) progressive collapse & twin
       expect(boss.pos.equals(bossBefore)).toBe(true);
       expect(spc.state().slabStates[0]).toBe('telegraph');
       expect(spc.shiftActive).toBe(false);
+    } finally { h.dispose(); }
+  });
+
+  it('keeps the stomp after an isolated tap, then accepts a continuous skip hold', () => {
+    const h = makeMintHarness();
+    try {
+      const { spc } = h, input = new Input();
+      spc.startShift();
+      const hold = { b: input.b, move: input.move, skipHeld: true };
+      for (let i = 0; i < 40; i++) spc.update(1/60, false);
+      spc.update(1/60, false, hold);
+      spc.update(1/60, false);
+      expect(spc.shiftActive).toBe(true);
+      for (let i = 0; i < 24; i++) spc.update(1/60, false, hold);
+      expect(spc.state()).toMatchObject({ shifted: true, shiftActive: false, chainStates: ['hot', 'hot'] });
     } finally { h.dispose(); }
   });
 

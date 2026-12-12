@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { roomDefinition } from '../src/present/act/show';
 import { MAP_BY_ID, ROOM_MAPS } from '../src/present/asm/roomMaps';
 import { regionsFor } from '../src/present/act/regions';
-import { chapterRoom } from '../src/present/act/campaign';
 import { boardSub, MAP_CLUE, mapClueLine } from '../src/present/act/runBoard';
 import { setLanguage, t } from '../src/present/act/i18n';
 import {
@@ -77,17 +76,19 @@ describe('固定地图、门牌和奖励的同一份计划', () => {
     }
   });
 
-  it('主线逐间按剧本预加载同一张地图，出门和领奖都不抽随机路线', () => {
-    const noRoll = (): never => { throw Error('主线不应抽取分岔'); };
+  it('主线逐间锁定分岔地图与预加载出口，预览不消耗奖励', () => {
+    const roll = rng(4189);
     for (const route of routes) for (const [ri, def] of regionsFor(route).entries()) {
       const ctx: RunCtx = { boons: 0, ups: 0, mode: 'chapter', bag: freshRewardBag() };
       const visited: RoomType[] = [];
-      let plan = firstRoom(noRoll, route, ri, 'chapter');
+      let plan = lockRoomMaps([firstRoom(roll, route, ri)], route, 0, [], ROOM_MAPS, roll)[0];
+      const used: string[] = [];
       for (let room = 0; room <= def.rooms; room++) {
-        expect(plan).toEqual(chapterRoom(route, ri, room));
+        used.push(plan.map!);
         const count = roomExitCount(room, ri, 'chapter', route);
         visited.push(plan.type);
-        const nextRooms = doorsFrom(room, visited, noRoll, ri, ctx, route);
+        const nextRooms = lockRoomMaps(doorsFrom(room, visited, roll, ri, ctx, route), route, room + 1, used, ROOM_MAPS, roll);
+        const remain = [...ctx.bag!];
         expect(nextRooms).toHaveLength(count);
         const pin = { isYard: false, room, region: ri, route, regionSpec: def.spec, recent: [], locale: plan.locale,
           plan, viewSpec: null, forceSpec: null, noArena: false };
@@ -96,7 +97,7 @@ describe('固定地图、门牌和奖励的同一份计划', () => {
         expect(pre.arena?.shape?.fixed?.id).toBe(plan.map);
         expect(live.arena?.shape?.fixed?.id).toBe(plan.map);
         expect(pre.spec.exits).toEqual(live.spec.exits);
-        expect(ctx.bag).toEqual(freshRewardBag());
+        expect(ctx.bag).toEqual(remain);
         if (room < def.rooms) plan = nextRooms[0];
       }
     }

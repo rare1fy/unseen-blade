@@ -106,8 +106,8 @@ const NEXT: Record<Cut, Cut | null> = { k1: 'k2', k2: 'k3', k3: 'k4', k4: 'k5', 
 /** the whoosh of each cut and how long before its blow it starts (s) */
 const SWISH_CUE: Record<Cut, Cue> = { k1: 'swingLight', k2: 'swingLight', k3: 'swingSpin', k4: 'swingStab', k5: 'swingHeavy' };
 const SWISH_LEAD: Record<Cut, number> = { k1: 0.05, k2: 0.05, k3: 0.08, k4: 0.04, k5: 0.07 };
-/** 寒山、惊雷、霜鳞完整命中一套即可接一次藏锋。无锋两套短连斩回一格，闪避另有免费一闪。 */
-const QI_CUT: Record<Cut, number> = { k1: 0.15, k2: 0.15, k3: 0.15, k4: 0.1, k5: 0.35 };
+/** 按接触次数回气，连刺两次分别计入。寒山一整套回 0.9 格，其他佩刀再乘各自的招式倍率。 */
+const QI_CUT: Record<Cut, number> = { k1: 0.15, k2: 0.15, k3: 0.15, k4: 0.1, k5: 0.25 };
 export const QI_LINK = 0.3, QI_DCUT = 0.15, QI_PLUNGE = 0.2, QI_COST = 1;
 const PLUNGE_HANG = 0.1, PLUNGE_V = 22, FLIP_T = 0.42;
 /** the dart throw's length and the moment the dart leaves the hand (s) — act-109: snappier release 0.12 → 0.06 */

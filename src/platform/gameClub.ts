@@ -95,9 +95,43 @@ export function gameClubSupported(): boolean {
   return !!(w && typeof w.createGameClubButton === 'function');
 }
 
+// HUD、场内牌匾和游戏圈会在同一帧多次询问安全区。同步跨端查询只留给布局变化。
+interface MiniLayout {
+  safe?: SafeAreaRect;
+  menu?: GameClubRect;
+  w?: number;
+  h?: number;
+  expires: number;
+}
+const layouts = new WeakMap<object, MiniLayout>();
+function miniLayout(host: any): MiniLayout {
+  let layout = layouts.get(host);
+  if (!layout) {
+    const entry: MiniLayout = { expires: 0 };
+    const invalidate = () => { entry.expires = 0; };
+    try { host.onWindowResize?.(invalidate); } catch { /* older host */ }
+    try { host.onShow?.(invalidate); } catch { /* older host */ }
+    layouts.set(host, entry);
+    layout = entry;
+  }
+  // Older hosts can omit the resize event or update their capsule after startup.
+  const now = performance.now();
+  if (now >= layout.expires) {
+    layout.expires = now + 1000;
+    layout.safe = layout.menu = undefined;
+  }
+  return layout;
+}
+
 /** 读取小游戏逻辑窗口尺寸与刘海屏安全区（微信 / 抖音 / TapTap 通用，优先 getWindowInfo，回退 getSystemInfoSync） */
 export function wxWindowSafeArea(fallbackW: number, fallbackH: number): SafeAreaRect {
   const w = getMiniHost('getWindowInfo') ?? getMiniHost('getSystemInfoSync');
+  const layout = w && miniLayout(w);
+  if (layout) {
+    if (layout.w === fallbackW && layout.h === fallbackH && layout.safe) return layout.safe;
+    layout.w = fallbackW; layout.h = fallbackH;
+    layout.safe = layout.menu = undefined;
+  }
   let info: any = null;
   try {
     if (w && typeof w.getWindowInfo === 'function') info = w.getWindowInfo();
@@ -107,7 +141,7 @@ export function wxWindowSafeArea(fallbackW: number, fallbackH: number): SafeArea
   const wh = Number(info?.windowHeight) || fallbackH;
   const sa = info?.safeArea;
   if (sa && typeof sa.left === 'number' && typeof sa.right === 'number' && sa.right > sa.left) {
-    return {
+    return layout.safe = {
       left: Math.max(0, sa.left),
       right: Math.min(ww, sa.right),
       top: Math.max(0, sa.top ?? 0),
@@ -123,10 +157,12 @@ export function wxWindowSafeArea(fallbackW: number, fallbackH: number): SafeArea
 export function wxMenuButtonRect(): GameClubRect | null {
   const w = getMiniHost('getMenuButtonBoundingClientRect');
   if (!w || typeof w.getMenuButtonBoundingClientRect !== 'function') return null;
+  const layout = miniLayout(w);
+  if (layout.menu) return layout.menu;
   try {
     const r = w.getMenuButtonBoundingClientRect();
     if (r && typeof r.left === 'number' && typeof r.top === 'number' && r.width > 0 && r.height > 0) {
-      return { left: r.left, top: r.top, width: r.width, height: r.height };
+      return layout.menu = { left: r.left, top: r.top, width: r.width, height: r.height };
     }
   } catch { /* ignore */ }
   return null;

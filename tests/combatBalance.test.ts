@@ -6,6 +6,7 @@ import { regionScale } from '../src/present/act/flow';
 import { foeBaseline, TUNE, ultimateBudget } from '../src/present/act/tune';
 import { attackWindup, canStrike, canTargetFoe, damageFoe, dropTeles, EDEFS, FOE_AI, isRangedFoe, spawnFoe, startAttack, updateFoe, type Foe, type FoeWorld } from '../src/present/act/enemy';
 import { chapterRoom } from '../src/present/act/campaign';
+import { wavesFor } from '../src/present/act/run';
 import { clock } from '../src/present/engine/clock';
 import '../src/present/act/foes/north_ai';
 import { WEAPON_ORDER } from '../src/present/act/weapons';
@@ -30,8 +31,8 @@ function spar(hz = 60) {
   return { hero, input, world, swing, dart, step };
 }
 
-describe('主线战斗与千里独行', () => {
-  it.each([30, 60, 120])('%i 帧下寒山完整连斩稳定，首关刀手四次接触倒下', hz => {
+describe('单章与乘胜追击的战斗数值', () => {
+  it.each([30, 60, 120])('%i 帧下寒山无强化、不计浮动，前五次接触留血，重劈收掉首关刀手', hz => {
     const { hero, input, step, swing } = spar(hz);
     try {
       for (let i = 0; i < hz * 4 && swing.mock.calls.length < 6; i++) {
@@ -39,37 +40,34 @@ describe('主线战斗与千里独行', () => {
         step(1);
       }
       const blows = swing.mock.calls.map(([o]) => o.dmg);
-      expect(blows).toEqual([8, 8, 8, 6, 6, 23]);
+      expect(blows).toEqual([6, 6, 6, 5, 5, 19]);
       const hp = Math.round(EDEFS.hj_blade.hp * regionScale(0).hp);
-      expect(blows.slice(0, 3).reduce((a, b) => a + b, 0)).toBeLessThan(hp);
-      expect(blows.slice(0, 4).reduce((a, b) => a + b, 0)).toBeGreaterThanOrEqual(hp);
+      expect(blows.slice(0, 5).reduce((a, b) => a + b, 0)).toBeLessThan(hp);
+      expect(blows.reduce((a, b) => a + b, 0)).toBeGreaterThanOrEqual(hp);
     } finally { hero.a.dispose(); }
   });
 
   it('四种佩刀 30 秒连续点按，验证无强化、无暴击、无顿帧下的招式输出', () => {
-    const dps = WEAPON_ORDER.map(id => {
+    const totals = WEAPON_ORDER.map(id => {
       const { hero, input, step, swing } = spar();
       try {
         hero.applyWeapon(id, 0);
         for (let i = 0; i < 180; i++) { input.hold('attack', 0.07); step(10); }
-        return swing.mock.calls.reduce((total, [o]) => total + o.dmg, 0) / 30;
+        return swing.mock.calls.reduce((total, [o]) => total + o.dmg, 0);
       } finally { hero.a.dispose(); }
     });
-    expect(Math.min(...dps), JSON.stringify(dps)).toBeGreaterThan(20);
-    expect(Math.max(...dps), JSON.stringify(dps)).toBeLessThan(Math.min(...dps) * 1.30);
+    expect(totals).toEqual([535, 644, 644, 416]);
   });
 
-  it.each(WEAPON_ORDER)('%s 从空槽打满连段可接藏锋，无锋需两套短连', id => {
+  it.each(WEAPON_ORDER)('%s 从空槽打满连段，按各自招式回气', id => {
     const { hero, input, step, swing } = spar();
     try {
       hero.applyWeapon(id, 0); hero.qi = 0;
-      const needed = id === 'blunt' ? 2 : 1;
       for (let i = 0; i < 30; i++) {
         input.hold('attack', 0.07); step(10);
-        if (swing.mock.calls.filter(([o]) => o.finalCut).length >= needed) break;
+        if (swing.mock.calls.some(([o]) => o.finalCut)) break;
       }
-      expect(hero.qi).toBeGreaterThanOrEqual(1 - 1e-6);
-      expect(hero.qi).toBeLessThan(1.1);
+      expect(hero.qi).toBeCloseTo({ hanshan: 0.90, thunder: 0.782, frost: 1.02, blunt: 0.3975 }[id], 4);
     } finally { hero.a.dispose(); }
   });
 
@@ -139,14 +137,15 @@ describe('主线战斗与千里独行', () => {
     } finally { hero.a.dispose(); }
   });
 
-  it('三枚杀意能清掉常规杂兵并保留首领阶段，千里独行后期有独立伤害上限', () => {
+  it('绝技按杂兵、精英、首领的血量占比结算，追击后期仍受招式威力上限约束', () => {
     const grunt = Math.round(EDEFS.hj_blade.hp * regionScale(0).hp);
     const boss = Math.round(EDEFS.cx_boss.hp * regionScale(4).hp);
     const gauntletBoss = Math.round(EDEFS.cx_boss.hp * regionScale(4, 'gauntlet').hp);
-    expect(ultimateBudget(0, grunt, false, false, 0.96)).toBeGreaterThanOrEqual(grunt);
-    expect(ultimateBudget(0, 80, false, true)).toBe(40);
-    expect(ultimateBudget(4, boss, true, false)).toBe(217);
-    expect(ultimateBudget(4, gauntletBoss, true, false)).toBe(264);
+    expect(ultimateBudget(0, grunt, false, false)).toBe(24);
+    expect(ultimateBudget(0, 80, false, true)).toBe(32);
+    expect(ultimateBudget(0, 560, true, false)).toBe(73);
+    expect(ultimateBudget(4, boss, true, false)).toBe(250);
+    expect(ultimateBudget(4, gauntletBoss, true, false)).toBe(250);
   });
 
   it('序章与旧局可变倍率不影响新局，快招和重招留足反应时间，近远程共用人数上限', () => {
@@ -180,7 +179,7 @@ describe('主线战斗与千里独行', () => {
     try {
       TUNE.enemyDmg = regionScale(3, 'gauntlet').dmg;
       ai.think(f, world, 1/60, 2, V3(0, 0, 1), 0);
-      expect(f.dmg).toBe(27); // 19 × 1.40
+      expect(f.dmg).toBe(37); // 19 × 1.96
       ai.windup!(f, world, 1/60, 0.1, 0.5);
       expect(f.teleYaw).toBe(0.5);
       f.t = f.dur;
@@ -362,14 +361,13 @@ describe('北道实战回归', () => {
     [[0.726261, -1], [1.154423, -1], [1.062328, 1]],
   ];
 
-  function eliteLoss(region: number, opening: Opening, evade: boolean) {
-    const kinds = chapterRoom('north', region, 4).waves[1];
-    const { foes, world, hero, hits, starts, input, tick, dispose } = arena(region, kinds);
+  function eliteLoss(region: number, opening: Opening, evade: boolean, hz = 60, kinds = chapterRoom('north', region, 4).waves[1]) {
+    const { foes, world, hero, hits, starts, input, tick, dispose } = arena(region, kinds, hz);
     let peak = 0, ranged = 0;
     try {
       expect(foes).toHaveLength(opening.length);
       opening.forEach(([cd, strafe], i) => { foes[i].cd = cd; foes[i].strafe = strafe; });
-      for (let i = 0; i < 360 && hero.alive; i++) {
+      for (let i = 0; i < hz * 6 && hero.alive; i++) {
         if (evade && hero.dashCd <= 0 && foes.some(f => f.st === 'windup' && f.dur - f.t < 0.14)) {
           const dir = hero.pos.x > 0 ? -1 : 1;
           world.stickWorld = () => V3(dir, 0, 0);
@@ -385,7 +383,7 @@ describe('北道实战回归', () => {
       if (evade) expect(hero.dashN).toBeGreaterThanOrEqual(3);
       expect(peak).toBeLessThanOrEqual(TUNE.maxAttackers);
       expect(ranged).toBeLessThanOrEqual(TUNE.maxAttackers >= 3 ? 2 : 1);
-      for (let i = 1; i < starts.length; i++) expect(starts[i] - starts[i-1]).toBeGreaterThanOrEqual(TUNE.maxAttackers === 2 ? 0.339 : 0.239);
+      for (let i = 1; i < starts.length; i++) expect(starts[i] - starts[i - 1]).toBeGreaterThanOrEqual(TUNE.dashCd + 1 / 30);
       return TUNE.heroHp - hero.hp;
     } finally { dispose(); }
   }
@@ -399,9 +397,16 @@ describe('北道实战回归', () => {
     expect(dodging).toBeLessThan(idle / 2);
   });
 
-  it('北道棋庭白棋先手、黑棋连续重压时，六秒内按预警横闪仍能保留过半生命', () => {
-    // 记录新模型触发的密集顺序，此时站桩会连吃 15、21、24、21、24 点伤害。
+  it.each([30, 60, 120])('%i 帧，北道棋庭白棋先手、黑棋连续重压时，六秒内按预警横闪仍能保留过半生命', hz => {
     const whiteFirst: Opening = [[0.726261, -1], [0.644144, 1], [0.769165, -1]];
-    expect(eliteLoss(3, whiteFirst, true)).toBeLessThan(TUNE.heroHp / 2);
+    expect(eliteLoss(3, whiteFirst, true, hz)).toBeLessThan(TUNE.heroHp / 2);
+  });
+
+  it.each([30, 60, 120])('%i 帧，实际随机精英门四人末波，快慢招交错时按预警横闪能保留过半生命', hz => {
+    for (const region of [2, 3]) {
+      const wave = wavesFor('elite', 4, () => .7, region, 'north')[1];
+      const opening: Opening = [[.82, -1], [.532, 1], [.73, -1], [1.1, 1]];
+      expect(eliteLoss(region, opening, true, hz, wave)).toBeLessThan(TUNE.heroHp / 2);
+    }
   });
 });

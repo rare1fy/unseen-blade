@@ -158,32 +158,41 @@ describe('mid-run checkpoint save (runSave)', () => {
     expect(loadRunSave()).toMatchObject({ northBuffs: [], huatuoPoisonSave: false });
   });
 
-  it('旧主线与未解锁的追击续档保留本间及构筑，后续出口按线性主线重建', () => {
+  it('旧追击续档保留本间、双门、起点、连战保底及构筑', () => {
     const p = fresh();
     for (const mode of ['chapter', 'gauntlet'] as const) {
       const saved = sampleSave({ mode, startRegion: 0, chaseDepth: 1, clearedFirstIron: 8, clearedFloorIron: 36 });
       saveRunState(saved);
       const loaded = loadRunSave()!;
       expect(prepareRunResume(p, loaded)).toEqual({
-        ...loaded, mode: 'chapter', startRegion: 1, chaseDepth: 0, nextRooms: [],
+        ...loaded, mode: 'chapter', startRegion: 0, chaseDepth: 1,
       });
       expect(loaded.nextRooms).toHaveLength(2);
     }
   });
 
-  it('已击破首领且已领强化的旧追击续档直接进入下章，避免在空门前卡死', () => {
+  it('已击破首领且已领强化的追击续档恢复同一座门，缺门可重建，不重复领奖', () => {
     const p = fresh();
-    p.southCleared = [0, 1];
     const saved = sampleSave({
       mode: 'gauntlet', room: 6, cleared: true, startRegion: 0, chaseDepth: 2,
       plan: { type: 'boss', locale: 'ly_furnace', waves: [], reward: null, region: 1 },
     });
     const next = prepareRunResume(p, saved);
     expect(next).toMatchObject({
-      mode: 'chapter', startRegion: 2, region: 2, room: 0, cleared: false,
-      plan: { type: 'fight', region: 2 }, nextRooms: [], visited: ['fight'], maps: [], shapes: [],
-      hp: saved.hp, perks: saved.perks, coins: saved.coins, roomSeed: null, mapId: null, spentStations: [],
+      mode: 'chapter', startRegion: 0, region: 1, room: 6, cleared: true, chaseDepth: 2,
+      nextRooms: [], hp: saved.hp, perks: saved.perks, coins: saved.coins,
     });
+    const exits = onward(next.room, next.visited, next.region, { mode: next.mode, boons: 1, ups: 1 }, 'south');
+    expect(exits).toMatchObject([{ type: 'fight', region: 2 }]);
+    expect(prepareRunResume(p, { ...next, nextRooms: exits }).nextRooms).toEqual(exits);
+  });
+
+  it('从线性版续档只重抽缺失的分岔，保留当前房间、已领状态与剧情歇脚单门', () => {
+    const p = fresh(), s = sampleSave({ route: 'south', mode: 'chapter', startRegion: 1, cleared: true });
+    const old = { ...s, nextRooms: s.nextRooms.slice(0, 1) };
+    expect(prepareRunResume(p, old)).toMatchObject({ plan: old.plan, cleared: true, nextRooms: [], chaseDepth: 0 });
+    const camp = { ...old, room: 4, visited: ['fight' as const], nextRooms: [{ ...old.nextRooms[0], type: 'rest' as const }] };
+    expect(prepareRunResume(p, camp).nextRooms).toEqual(camp.nextRooms);
   });
 
   it('已全通路线的真正连战保留随机分岔，中途开始的旧追击转回主线', () => {
@@ -217,7 +226,7 @@ describe('mid-run checkpoint save (runSave)', () => {
     }
   });
 
-  it('旧版千里独行没有起点和连战次数，按已跨过的章节恢复，未全通的另一条线仍按单章处理', () => {
+  it('旧版千里独行没有起点和连战次数，按已跨过的章节恢复，未全通的另一条线恢复为主线追击', () => {
     const p = fresh();
     p.northWins = p.wins = 1;
     const legacy = sampleSave({ route: 'north', mode: 'gauntlet', region: 1 });
@@ -227,7 +236,7 @@ describe('mid-run checkpoint save (runSave)', () => {
     saveRunState({ ...legacy, plan, room: 6, cleared: true, nextRooms: [] });
     expect(prepareRunResume(p, loadRunSave()!)).toMatchObject({ mode: 'gauntlet', startRegion: 0, chaseDepth: 2 });
     saveRunState({ ...legacy, route: 'south' });
-    expect(prepareRunResume(p, loadRunSave()!)).toMatchObject({ mode: 'chapter', startRegion: 1, chaseDepth: 0 });
+    expect(prepareRunResume(p, loadRunSave()!)).toMatchObject({ mode: 'chapter', startRegion: 0, chaseDepth: 1 });
   });
 
   it.each(['south', 'north'] as const)('%s 千里独行多种子逐间存读，跨章继承构筑，失败保底，终章结算一次', route => {

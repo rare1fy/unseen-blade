@@ -1,4 +1,4 @@
-// 主线每章独立结算。全线通关后可从首章开启千里独行，带着构筑连续闯关。
+// 出征每章可收手，也可选择追击。独行自动连战。
 import { regionsFor } from './regions';
 import type { RouteId } from './regionDef';
 import type { RunMode } from './chapters';
@@ -11,13 +11,13 @@ export const isBossRoom = (ri: number, room: number, route: RouteId = 'south') =
 export function nextAfterBoss(ri: number, route: RouteId = 'south'): number | 'won' {
   return ri + 1 < regionsFor(route).length ? ri + 1 : 'won';
 }
-/** Only a gauntlet crosses chapter boundaries within a run. */
+/** Default outcome before a player elects to pursue. */
 export function afterBoss(ri: number, route: RouteId = 'south', mode: RunMode = 'chapter'): number | 'won' {
   if (mode === 'chapter') return 'won';
   return nextAfterBoss(ri, route);
 }
 
-/** 千里独行每跨一章，通关结算的残铁与药引加成提高 25 个百分点。 */
+/** 连战每跨一章，通关结算的残铁与药引加成提高 25 个百分点。 */
 export const pursuitStreakMul = (chaseDepth = 0) => 1 + Math.max(0, Math.floor(chaseDepth)) * 0.25;
 /** B1 追击途中战败保底比例：已通章节基础收益保底带走 75%（首斩重赏另行 100% 保留） */
 export const PURSUIT_FLOOR_RATIO = 0.75;
@@ -53,24 +53,23 @@ export function roomsWorth(
   return n + curRooms * worthOf(region, route, 'gauntlet');
 }
 
-/** 各章兵种自带血量梯度。主线每章从零构筑，靠配队和攻防节奏加难；
- * 千里独行有跨章积累，多出的血量用来消化叠加的秘传和套装收益。 */
+/** 从古窑独立起步用单章数值。乘胜追击或独行时携带已有构筑，按目的地所属章节取连战数值。 */
 export interface RegionScale { hp: number; dmg: number; quick: number; calm: number; attackers: number }
 const CHAPTER_SCALE: RegionScale[] = [
-  { hp: 0.94, dmg: 0.82, quick: 0.94, calm:  0.14, attackers: 2 },
-  { hp: 0.98, dmg: 0.91, quick: 0.98, calm:  0.06, attackers: 2 },
-  { hp: 1.03, dmg: 1.00, quick: 1.02, calm:  0.00, attackers: 2 },
-  { hp: 1.08, dmg: 1.09, quick: 1.06, calm: -0.06, attackers: 3 },
-  { hp: 1.13, dmg: 1.18, quick: 1.10, calm: -0.12, attackers: 3 },
+  { hp: 1.00, dmg: 1.10, quick: 1.00, calm: -0.04, attackers: 2 },
+  { hp: 1.18, dmg: 1.24, quick: 1.06, calm: -0.10, attackers: 3 },
+  { hp: 1.38, dmg: 1.38, quick: 1.12, calm: -0.16, attackers: 3 },
+  { hp: 1.60, dmg: 1.54, quick: 1.18, calm: -0.22, attackers: 4 },
+  { hp: 1.85, dmg: 1.70, quick: 1.24, calm: -0.28, attackers: 4 },
 ];
 const CH_SHOP_MUL  = [1.0, 1.05, 1.10, 1.15, 1.20];
 
 const GAUNTLET_SCALE: RegionScale[] = [
-  { hp: 1.05, dmg: 1.04, quick: 1.02, calm:  0.00, attackers: 2 },
-  { hp: 1.26, dmg: 1.16, quick: 1.07, calm: -0.06, attackers: 2 },
-  { hp: 1.52, dmg: 1.28, quick: 1.12, calm: -0.12, attackers: 3 },
-  { hp: 1.82, dmg: 1.40, quick: 1.17, calm: -0.18, attackers: 3 },
-  { hp: 2.15, dmg: 1.52, quick: 1.22, calm: -0.24, attackers: 4 },
+  { hp: 1.05, dmg: 1.14, quick: 1.00, calm: -0.06, attackers: 2 },
+  { hp: 1.48, dmg: 1.40, quick: 1.08, calm: -0.14, attackers: 3 },
+  { hp: 1.95, dmg: 1.68, quick: 1.16, calm: -0.22, attackers: 3 },
+  { hp: 2.45, dmg: 1.96, quick: 1.24, calm: -0.30, attackers: 4 },
+  { hp: 3.00, dmg: 2.25, quick: 1.32, calm: -0.36, attackers: 4 },
 ];
 const G_SHOP_MUL   = [1.0, 1.15, 1.30, 1.45, 1.60];
 

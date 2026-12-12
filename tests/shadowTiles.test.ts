@@ -34,7 +34,7 @@ function terrain(ordered: boolean) {
   mesh.userData.stageTerrain = true;
   new THREE.Scene().add(new THREE.Group().add(mesh));
   const shadows = finishBuild(restoreShadowTiles(mesh, layout));
-  return { geometry, indices, dispose() {
+  return { mesh, geometry, indices, dispose() {
     for (const t of shadows) t.geometry.dispose();
     geometry.dispose();
     mesh.material.dispose();
@@ -42,6 +42,31 @@ function terrain(ordered: boolean) {
 }
 
 describe('camera tile index rebuilds', () => {
+  it('reuses the hideout index within its padded frustum and refreshes before a new face can appear', () => {
+    const { mesh, geometry, indices, dispose } = terrain(true);
+    const camera = new THREE.OrthographicCamera(-4, 4, 3, -3, 1, 80);
+    const draw = (x: number) => {
+      camera.position.set(x, 0, 40);
+      camera.updateMatrixWorld(true);
+      updateStageTiles(camera);
+      return Array.from(geometry.index!.array.subarray(0, geometry.drawRange.count));
+    };
+    try {
+      mesh.userData.hideoutTerrain = true;
+      expect(draw(83.5)).toEqual([]);
+      const version = geometry.index!.version;
+      for (let i = 1; i <= 12; i++) draw(83.5 + i * 0.1);
+      expect(geometry.index!.version).toBe(version);
+      expect(draw(86.1)).toEqual(indices.slice(12, 18));
+      expect(draw(76)).toEqual([]);
+      camera.zoom = 0.25;
+      camera.updateProjectionMatrix();
+      expect(draw(76)).toEqual(indices.slice(12, 18));
+      mesh.position.x = -70;
+      expect(draw(76)).toEqual([]);
+    } finally { dispose(); }
+  });
+
   it.each([false, true])('keeps original order, partner corners and upload ranges (explicit order = %s)', ordered => {
     const tier = QUALITY.tier, cameraTiles = OPT.cameraTiles, shadowTiles = OPT.shadowTiles;
     const { geometry, indices, dispose } = terrain(ordered);

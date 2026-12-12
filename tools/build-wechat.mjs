@@ -50,9 +50,9 @@ function readBins(dir) {
 }
 function usableScenes(bins) {
   const keys = new Set(bins.map(b => b.name));
-  // Reject a legacy two-exit-only pack or a partial bake before clearing the project.
+  // Reject linear campaign packs with single-door opening rooms.
   return keys.has('title-snow.bin') && keys.has('yard.bin') &&
-    bins.some(b => /^map-.+-1\.bin$/.test(b.name)) &&
+    bins.some(b => /^map-crossroads-.+-2\.bin$/.test(b.name)) &&
     bins.some(b => /^map-nr[1-4]_/.test(b.name));
 }
 function loadBins() {
@@ -192,13 +192,12 @@ const makeBoot = stageFiles => `'use strict';\n${A.includes('--no-diag') ? 'var 
 const engineGameJs = `'use strict';\nvar __e = GameGlobal.__ubEnv || {};\nvar document = __e.document || GameGlobal.document;\nvar WebGL2RenderingContext = __e.WebGL2RenderingContext || GameGlobal.WebGL2RenderingContext;\nvar self = __e.self || GameGlobal.self || GameGlobal;\nvar navigator = __e.navigator || GameGlobal.navigator;\nvar performance = __e.performance || GameGlobal.performance;\nvar localStorage = __e.localStorage || GameGlobal.localStorage;\nvar atob = __e.atob || GameGlobal.atob;\nvar fetch = __e.fetch || GameGlobal.fetch;\n${bundle}`;
 
 // Work with actual compressed asset sizes before writing OUT. Keep the title, hideout and
-// every encodable boss arena. One-exit story rooms take priority over gauntlet-only forks.
-// Every chapter uses its camp twice. Within a tier keep small rooms first to fit more maps.
+// every encodable boss arena. Prioritize both opening pools and frequently visited camps.
 const MB = 1024 * 1024, MAX_SC_PKG = 3.6 * MB;
 function priority(key) {
   if (key === 'title-snow' || key === 'yard' || BOSS_IDS.has(key.split('-')[1])) return 0;
-  if (/^map-(crossroads|nr1_cartway|yard_[1-5]|nr[1-4]_calm)-/.test(key)) return 1;
-  return key.endsWith('-1') ? 2 : 3;
+  if (/^map-(crossroads|threshing|hj_ridge|nr1_cartway|nr1_post_road|nr1_reed_lane|yard_[1-5]|nr[1-4]_calm)-/.test(key)) return 1;
+  return key.endsWith('-2') ? 2 : 3;
 }
 const scenes = new Map(), dropped = [], packedBosses = new Set();
 const candidates = rawBins.map(({ name, data }) => {

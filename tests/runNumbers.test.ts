@@ -74,12 +74,12 @@ describe('B1–B6 肉鸽合流、数值重塑与 44 张秘传', () => {
     expect(loaded.clearedFirstIron).toBe(0);
   });
 
-  it('B2 + B4: 杂兵三四刀可斩而首领保持厚血；重锋具备 3 秒冷却配置', () => {
-    expect(Math.round(EDEFS.hj_blade.hp * regionScale(0, 'chapter').hp)).toBeLessThanOrEqual(34);
-    expect(Math.round(EDEFS.hj_boss.hp * regionScale(0, 'chapter').hp)).toBeGreaterThanOrEqual(520);
+  it('B2 + B4: 单章与追击恢复各自的兵将血量，重锋具备 3 秒冷却配置', () => {
+    expect(Math.round(EDEFS.hj_blade.hp * regionScale(0, 'chapter').hp)).toBe(30);
+    expect(Math.round(EDEFS.hj_boss.hp * regionScale(0, 'chapter').hp)).toBe(560);
     expect(Math.round(EDEFS.nr_chess_b.hp * regionScale(3, 'chapter').hp)).toBeLessThanOrEqual(160);
-    expect(Math.round(EDEFS.nr4_boss.hp * regionScale(3, 'chapter').hp)).toBe(1728);
-    expect(Math.round(EDEFS.nr4_boss.hp * regionScale(3, 'gauntlet').hp)).toBe(2912);
+    expect(Math.round(EDEFS.nr4_boss.hp * regionScale(3, 'chapter').hp)).toBe(2560);
+    expect(Math.round(EDEFS.nr4_boss.hp * regionScale(3, 'gauntlet').hp)).toBe(3920);
 
     const p = newPerks();
     applyBoon(p, 'heavyEdge', 2);

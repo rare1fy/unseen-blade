@@ -49,7 +49,7 @@ import { shake } from '../engine/clock';
 import { cue, bindSetpieceAudioClock, syncSetpieceAudioEpoch } from '../../audio/cues';
 import { audio } from '../../audio/audio';
 import { TUNE } from './tune';
-import { profile, save as saveProfile } from './profile';
+import { profile } from './profile';
 import { resetWalk } from './heroWalk';
 import {
   WorldFootLockController,
@@ -68,13 +68,6 @@ export const TEMPLE_SHIFT_SEEN_KEY = 'temple_shift';
 
 export function hasSeenTempleShift(): boolean {
   return (profile().seen?.[TEMPLE_SHIFT_SEEN_KEY] ?? 0) > 0;
-}
-
-function markTempleShiftSeen(): void {
-  const p = profile();
-  if (!p.seen) p.seen = {};
-  p.seen[TEMPLE_SHIFT_SEEN_KEY] = (p.seen[TEMPLE_SHIFT_SEEN_KEY] ?? 0) + 1;
-  saveProfile();
 }
 
 export type TempleBranchChoice = 'left' | 'right';
@@ -3699,7 +3692,6 @@ export class TempleT2Runner {
     this.active = false;
     this.shifted = true;
     this.frozenShiftT = null;
-    if (!hasSeenTempleShift()) markTempleShiftSeen();
     this.pendingCameraCut = skipped;
     this.host.onShiftEnd?.();
     this.host.setHeroInv(0);

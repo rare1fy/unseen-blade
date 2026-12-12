@@ -200,32 +200,50 @@ describe('单章 7 间构筑加速节奏（run.ts + flow.ts）', () => {
     for (let i = 0; i < NORTH_REGIONS.length; i++) expect(roomsIn(i, 'north')).toBe(7);
   });
 
-  it('九章走固定路线，每章给一本刀谱、三次秘传，歇脚不打断卢昭出场', () => {
-    const gBag = freshRewardBag('gauntlet');
-    expect(gBag.filter(k => k === 'boon').length / gBag.length).toBeLessThan(0.2);
-
+  it('九章首战从流派起步，三五间能选刀谱，首领后有追击出口，终章不越界', () => {
     for (const route of ['south', 'north'] as const) {
-      const len = route === 'south' ? REGIONS.length : NORTH_REGIONS.length;
-      for (let ri = 0; ri < len; ri++) {
-        const f = firstRoom(rng(17 + ri), route, ri);
+      const list = route === 'south' ? REGIONS : NORTH_REGIONS;
+      for (const [ri, region] of list.entries()) for (let seed = 1; seed <= 64; seed++) {
+        const random = rng(3793 * seed + ri);
+        const f = firstRoom(random, route, ri);
         expect(f.type).toBe('fight');
-        expect(f.reward?.k).toBe('manual');
+        expect(f.reward).toMatchObject({ k: 'boon', arch: expect.any(String) });
+        const ctx = { mode: 'chapter' as const, boons: 1, ups: 1, manuals: 0, bag: freshRewardBag() };
         const visited: RoomType[] = [f.type];
-        const road = [f];
         for (let room = 0; room < 6; room++) {
-          const [next, ...extra] = doorsFrom(room, visited, () => { throw Error('主线不能随机选路'); }, ri,
-            { boons: 0, ups: 0, mode: 'chapter' }, route);
-          expect(extra).toHaveLength(0);
-          visited.push(next.type);
-          road.push(next);
+          const pair = onward(room, visited, ri, ctx, route, random);
+          expect(pair).toHaveLength(room === 5 ? 1 : 2);
+          if (room === 5) expect(pair[0].waves.flat()).toContain(region.boss);
+          else {
+            expect(pair[0].type).not.toBe(pair[1].type);
+            expect(pair.some(p => p.type === 'fight' || p.type === 'elite')).toBe(true);
+          }
+          if (room === 1 || room === 3) expect(pair.some(p => p.reward?.k === 'manual')).toBe(true);
+          const chosen = pair[Math.floor(random() * pair.length)];
+          if (chosen.reward?.k === 'manual') ctx.manuals++;
+          if (['rest', 'shop', 'boon'].includes(visited[room])) expect(['fight', 'elite', 'boss']).toContain(chosen.type);
+          visited.push(chosen.type);
         }
-        expect(visited.slice(4)).toEqual(['elite', 'shop', 'boss']);
-        expect(visited.indexOf('rest')).toBe(route === 'south' && [1, 4].includes(ri) ? 3 : 2);
-        expect(road.filter(p => p.reward?.k === 'boon')).toHaveLength(3);
-        expect(road[6].waves).toEqual([[(route === 'north' ? NORTH_REGIONS : REGIONS)[ri].boss]]);
-        expect(road.every(p => p.map && p.locale)).toBe(true);
-        expect(onward(6, visited, ri, { mode: 'chapter', boons: 3, ups: 2 }, route, rng(1))).toEqual([]);
+        const next = onward(6, visited, ri, ctx, route, random);
+        if (ri === list.length - 1) expect(next).toEqual([]);
+        else expect(next).toMatchObject([{ type: 'fight', region: ri + 1 }]);
       }
+    }
+  });
+
+  it('剧情歇脚能兜底，前一间不会接行商，刀谱满时改给流派且不消耗奖励袋', () => {
+    for (const route of ['south', 'north'] as const) for (let seed = 1; seed <= 100; seed++) {
+      const random = rng(seed * 3911);
+      const ctx = { boons: 1, ups: 1, manuals: 2, storyRest: true, bag: freshRewardBag() };
+      const seen: RoomType[] = ['fight', 'fight', 'shop', 'fight'];
+      const fifth = doorsFrom(3, seen, random, 0, ctx, route);
+      expect(fifth.map(p => p.type).sort()).toEqual(['elite', 'fight']);
+      expect(fifth[0].reward).toMatchObject({ k: 'boon', arch: expect.any(String) });
+      expect(ctx.bag.length).toBe(fifth[0].type === 'fight' ? 8 : 7);
+      expect(doorsFrom(4, [...seen, fifth[0].type], random, 0, ctx, route)).toMatchObject([{ type: 'rest' }]);
+      expect(doorsFrom(4, [...seen, 'rest'], random, 0, ctx, route).map(p => p.type).sort()).toEqual(['elite', 'fight']);
+      const chasing = { ...ctx, pursuing: true };
+      expect(doorsFrom(5, [...seen, 'fight', 'rest'], random, 0, chasing, route)[0].waves).toEqual([[(route === 'north' ? NORTH_REGIONS : REGIONS)[0].boss]]);
     }
   });
 

@@ -157,7 +157,7 @@ describe('剧情关底的起手节奏', () => {
     TUNE.maxAttackers = 2;
     tick();
     expect(boss.st).toBe('windup');
-    tick(.33);
+    tick(.61);
     expect(canStrike(guard, world)).toBe(false);
     tick(.02);
     expect(canStrike(guard, world)).toBe(true);

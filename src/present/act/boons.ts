@@ -3,7 +3,7 @@ import { msg } from './i18n';
 //   · 所有改变按键动作、派生招式、攻击形态/弹道的内容全部归入刀谱或武器自带；
 //   · 秘传彻底不绑具体按键（slot 全为 null），4 把武器 100% 通用兼容；
 //   · 跨流派合璧牌（arch + arch2）同时计入两流派成势/极势，双持前置时刷新权重 ×3.2；
-//   · 千里独行每推进一章，持有上限 BOON_CAP(7) 自动 +2（boonCapFor）。
+//   · 每追击一章，持有上限 BOON_CAP(7) 自动 +2（boonCapFor）。
 export type School = 'sr';
 export const SCHOOL_NAMES: Record<School, string> = { sr: '秘传' };
 export const TIER_NAMES = ['凡品', '珍品', '绝品'] as const;
@@ -388,7 +388,7 @@ const DEFS: BoonDef[] = [
 
 export const BOONS: SkillBoon[] = DEFS.map(d => ({ ...d, desc: [d.eff, d.note] }));
 export const BOON_CAP = 7;
-/** 千里独行跨章继承构筑，秘传持有上限依次为 7、9、11…… */
+/** 跨章继承构筑，秘传持有上限依次为 7、9、11…… */
 export const boonCapFor = (chaseDepth = 0) => BOON_CAP + Math.max(0, Math.floor(chaseDepth)) * 2;
 
 const VALID_BOON_IDS = new Set<string>(BOONS.map(b => b.id));
@@ -442,14 +442,11 @@ export function upgradeBoon(p: Perks, id: string): boolean {
   p.owned[id]++;
   return true;
 }
-// A player entering a new chapter has no enablers from earlier chapters.
-// Never spend a short story draft on effects the current kit cannot trigger.
-const NEEDS: Partial<Record<BoonId, BoonId[]>> = {
-  bloodlust: ['bleed', 'arteryCut'], bloodMist: ['bleed', 'arteryCut'], clotBurst: ['bleed', 'arteryCut'],
-  crimsonStep: ['bleed', 'arteryCut'], bloodWard: ['bleed', 'drink'], windShield: ['wardQi'],
-  shadowEcho: ['pin', 'shadowMark'], darkSnare: ['pin', 'shadowMark'], shadowBreak: ['pin'],
-  galeBleed: ['swiftWind'], thunderMark: ['shadowMark'], crimsonShade: ['bleed', 'shadowMark'],
-};
+// 空手进流派门时先去掉还无法触发的秘传。已有构筑后，恢复完整的联动与升阶抽取。
+const NEEDS_SETUP = new Set<BoonId>([
+  'bloodlust', 'bloodMist', 'clotBurst', 'crimsonStep', 'bloodWard', 'windShield',
+  'shadowEcho', 'darkSnare', 'shadowBreak', 'galeBleed', 'thunderMark', 'crimsonShade',
+]);
 const OPENERS: BoonId[] = ['bleed', 'sunder', 'pin', 'swiftWind', 'wardQi', 'shadowMark', 'counterEdge', 'heavyEdge'];
 
 export function drawBoons(
@@ -462,16 +459,13 @@ export function drawBoons(
   doorArch?: Archetype | null,
   weaponId?: string | null,
   cap = BOON_CAP,
-  chapter = false,
 ): BoonPick[] {
   void pool;
   type Cand = { boon: SkillBoon; isUp: boolean };
   const heldCount = boonCount(p);
-  // The first gauntlet door promises a school but carries no earlier build.
-  // Keep all three choices usable, then let later doors offer combinations as before.
   const openingSchool = !!doorArch && !heldCount && n <= 3;
   const fresh: Cand[] = freshBoons(p, weaponId, cap)
-    .filter(b => !(chapter || openingSchool) || !NEEDS[b.id] || NEEDS[b.id]!.some(id => hasBoon(p, id)))
+    .filter(b => !openingSchool || !NEEDS_SETUP.has(b.id))
     .map(boon => ({ boon, isUp: false }));
   const ups: Cand[] = upgradableBoons(p).filter(b => boonFits(b.id, weaponId)).map(boon => ({ boon, isUp: true }));
   const poolCands: Cand[] = [...fresh, ...ups];
@@ -490,24 +484,6 @@ export function drawBoons(
     if (openingSchool && i === 0) {
       const starters = choices.filter(c => OPENERS.includes(c.boon.id));
       if (starters.length) choices = starters;
-    } else if (chapter && !doorArch) {
-      if (!heldCount) {
-        // Give three different starters. A keepsake still guarantees its school.
-        const starters = choices.filter(c => OPENERS.includes(c.boon.id) && !out.some(x => x.boon.arch === c.boon.arch));
-        const biased = i === 0 && archBias ? starters.filter(c => c.boon.arch === archBias) : [];
-        if (starters.length) choices = biased.length ? biased : starters;
-      } else if (i === 0) {
-        // Keep a path to the two and three piece bonuses within three drops.
-        const lead = Math.max(...Object.values(ownedCounts));
-        const follow = choices.filter(c => !c.isUp && ownedCounts[c.boon.arch] === lead);
-        if (follow.length) choices = follow;
-      } else if (i === 1) {
-        const pivot = choices.filter(c => !c.isUp && c.boon.arch !== out[0].boon.arch);
-        if (pivot.length) choices = pivot;
-      } else {
-        const upgrades = choices.filter(c => c.isUp);
-        if (upgrades.length) choices = upgrades;
-      }
     }
     let ix = 0;
     const ws = choices.map(c => {

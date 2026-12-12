@@ -697,9 +697,9 @@ describe('combat wave 2: poise break & staggered cadence (act-113)', () => {
     expect(PRO_WAKE.some(l => !!l.choices?.length)).toBe(true);
     expect(PRO_WAKE.some(l => !!l.action)).toBe(true);
 
-    // 5. Offer the new move right after the opening fight.
+    // 5. The opening fight offers a school, the third room offers a manual.
     const { firstRoom } = await import('../src/present/act/run');
-    expect(firstRoom(() => 0).reward?.k).toBe('manual');
+    expect(firstRoom(() => 0).reward?.k).toBe('boon');
 
     // 6. Terse voiced blacksmith (冯铁臂): no longer mute, concise lines, registered in voice.ts
     expect(dlgSrc).not.toContain("fengtiebi: { name: '冯铁臂', side: 'R', mute: true }");

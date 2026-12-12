@@ -468,6 +468,9 @@ FOE_AI.nr_baipi = {
   recover: () => 0.76,
 };
 
+// 北三、北四的重击会与快刀或白棋穿插。精英也要留出看清先手、闪避后再应对重击的时间。
+const HEAVY_TELL = 0.90;
+
 FOE_AI.nr_halberd = {
   think(f, w, dt, dist, dir, yawTo) {
     if (!w.heroAlive) return;
@@ -476,7 +479,7 @@ FOE_AI.nr_halberd = {
     const x = fx_(f); x.combo = 0;
     if (dist < 3.8) {
       x.combo = 1;
-      startAttack(f, w, { k: 'cone', r: 3.7, half: 1.25 }, 0.62, 15, yawTo, { atk: 'sweep', act: { name: 'attack', imp: 0.54, tail: 0.32, data: { atk: 'sweep' } } });
+      startAttack(f, w, { k: 'cone', r: 3.7, half: 1.25 }, 0.62, 15, yawTo, { atk: 'sweep', minWindup: HEAVY_TELL, act: { name: 'attack', imp: 0.54, tail: 0.32, data: { atk: 'sweep' } } });
     }
   },
   windup: aimWindup,
@@ -484,7 +487,7 @@ FOE_AI.nr_halberd = {
     const x = fx_(f);
     if (f.atk === 'sweep' && x.combo === 1) {
       x.combo = 0;
-      startAttack(f, w, { k: 'rect', len: 4.6, w: 1.5 }, 0.50, 17, yawTo, { atk: 'cleave', act: { name: 'attack', imp: 0.56, tail: 0.36, data: { atk: 'slam' } } });
+      startAttack(f, w, { k: 'rect', len: 4.6, w: 1.5 }, 0.50, 17, yawTo, { atk: 'cleave', minWindup: HEAVY_TELL, act: { name: 'attack', imp: 0.56, tail: 0.36, data: { atk: 'slam' } } });
       return true;
     }
     return false;
@@ -518,7 +521,7 @@ FOE_AI.nr_chess_b = {
     approach(f, w, dt, dist, dir, yawTo, 1.6, 3.0);
     if (!canStrike(f, w)) return;
     if (dist < 3.6) {
-      startAttack(f, w, { k: 'circle', r: 3.1, ahead: 1.1 }, 0.74, 19, yawTo, { atk: 'blackSlam', low: true, act: { name: 'attack', imp: 0.58, tail: 0.40, data: { atk: 'slam' } } });
+      startAttack(f, w, { k: 'circle', r: 3.1, ahead: 1.1 }, 0.74, 19, yawTo, { atk: 'blackSlam', minWindup: HEAVY_TELL, low: true, act: { name: 'attack', imp: 0.58, tail: 0.40, data: { atk: 'slam' } } });
     }
   },
   windup: aimWindup,
