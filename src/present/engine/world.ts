@@ -76,7 +76,20 @@ export function padLights() {
 }
 export function restoreLights() { for (const l of muted) l.visible = true; muted.length = 0; }
 /** compile every material the scene now holds, so the first frames after a scene swap do not stall on shader compiles */
-export function precompile() { padLights(); try { syncBatches(); GL.renderer?.compile(scene, camera); } catch (e) { console.warn('[precompile]', e); } finally { restoreLights(); } }
+export function precompile() {
+  const r = GL.renderer;
+  if (!r) return;
+  const target = r.getRenderTarget();
+  padLights();
+  try {
+    syncBatches();
+    // The world always renders offscreen. The default framebuffer would compile
+    // another sRGB variant for every material, then miss the actual first draw.
+    if (OPT.warmWorld) r.setRenderTarget(GL.worldRt);
+    r.compile(scene, camera);
+  } catch (e) { console.warn('[precompile]', e); }
+  finally { r.setRenderTarget(target); restoreLights(); }
+}
 /** Precompile all materials in a subtree (including currently-hidden visible=false branches) against the live
  *  scene's lights, fog and world RT. Uses KHR_parallel_shader_compile when available so it never
  *  stalls the main thread; falls back to sync compile only when `sync` is explicitly requested (e.g. behind loading blade). */

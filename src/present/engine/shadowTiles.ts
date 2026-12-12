@@ -275,11 +275,29 @@ export function* shadowTileSteps(src: THREE.Mesh, T = TILE_M): Generator<void, T
   const groupOf = new Uint32Array(nq), groups: THREE.Box3[] = [], groupIds = new Map<number, number>();
   const leftEdges = new Map<string, number>(), partner = new Int32Array(nq);
   const colors = g.attributes.color?.array;
+  // Avoid converting six floats to decimal strings twice per face on live builds.
+  // The hash only selects a bucket. Check both original endpoints, colour, group,
+  // tile and direction exactly before pairing. Insert newest first like Map.set.
+  const fast = OPT.edgeLookup;
+  const heads = new Uint32Array(fast ? 2 ** Math.ceil(Math.log2(nq)) : 0);
+  const next = new Uint32Array(fast ? nq : 0);
+  const bucket = (a: number) => (Math.imul(P[a] * 1024, 73856093) ^ Math.imul(P[a+1] * 1024, 19349663)
+    ^ Math.imul(P[a+2] * 1024, 83492791)) & (heads.length - 1);
+  const colour = (v: number) => colors ? Math.round(colors[v]*15)*256 + Math.round(colors[v+1]*15)*16 + Math.round(colors[v+2]*15) : 0;
+  const direction = (v: number) => dirIndex(N[v], N[v+1], N[v+2]);
   function edgeKey(q: number, a: number, b: number) {
     const v=q*12, A=v+a*3, B=v+b*3;
-    // Opposite corners of a shared edge may have different AO. Colour buckets keep distant wall patterns legible.
-    const col = colors ? (Math.round(colors[v]*15)*256 + Math.round(colors[v+1]*15)*16 + Math.round(colors[v+2]*15)) : 0;
-    return [groupOf[q], members[q], dirIndex(N[v],N[v+1],N[v+2]), col, P[A],P[A+1],P[A+2],P[B],P[B+1],P[B+2]].join('/');
+    return [groupOf[q], members[q], direction(v), colour(v), P[A],P[A+1],P[A+2],P[B],P[B+1],P[B+2]].join('/');
+  }
+  function partnerFor(q: number) {
+    const a = q * 12;
+    for (let e = heads[bucket(a+3)]; e; e = next[e-1]) {
+      const j = e-1, b = j * 12;
+      if (P[a+3] === P[b] && P[a+4] === P[b+1] && P[a+5] === P[b+2]
+        && P[a+6] === P[b+9] && P[a+7] === P[b+10] && P[a+8] === P[b+11]
+        && groupOf[q] === groupOf[j] && members[q] === members[j]
+        && direction(a) === direction(b) && colour(a) === colour(b)) return j;
+    }
   }
   for (let q=0; q<nq; q++) {
     if ((q & 511) === 0) yield;
@@ -288,12 +306,16 @@ export function* shadowTileSteps(src: THREE.Mesh, T = TILE_M): Generator<void, T
     if (i===undefined) { i=groups.length; groups.push(new THREE.Box3()); groupIds.set(id,i); }
     groupOf[q]=i;
     for(let k=v;k<v+12;k+=3) groups[i].expandByPoint(corner.set(P[k],P[k+1],P[k+2]));
-    leftEdges.set(edgeKey(q,0,3),q);
+    if (fast) {
+      const h = bucket(v);
+      next[q] = heads[h];
+      heads[h] = q + 1;
+    } else leftEdges.set(edgeKey(q,0,3),q);
   }
   for (let q=0; q<nq; q++) {
     if ((q & 511) === 0) yield;
     if (partner[q]) continue;
-    const other=leftEdges.get(edgeKey(q,1,2));
+    const other = fast ? partnerFor(q) : leftEdges.get(edgeKey(q,1,2));
     if (other===undefined || partner[other] || other===q) continue;
     partner[q]=other+1; partner[other]=-1;
   }

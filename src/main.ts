@@ -133,6 +133,7 @@ Promise.all([
     //  the plain black screen with the turning blade on every platform; it fades only after the title is built, its shaders compiled
     //  and a few of its frames drawn behind the black)
     bootShow();
+    if (OPT.warmWorld) gfx.post.prewarmFirstFrame();
     try { await start(); if (!__WX__) { precompileAll(); await waitFrames(6); } } finally { bootDone(); }
     void withLoadingBlade;
     dh.ready();

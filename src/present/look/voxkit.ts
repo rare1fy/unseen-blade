@@ -722,6 +722,21 @@ export class VoxChar {
  * characters (edges that stick out), measured in cells so a merged slab is bevelled only along its border.
  */
 type WorldMeshOptions = { glow?: number; rim?: number; self?: number; edge?: number; chunk?: number; tile?: number; ground?: boolean; cullNorth?: boolean };
+// A horizontal floor can have a million exposed faces, but usually forms only a few
+// rectangles. Append those faces in traversal order, then rasterise one slice at a time.
+// Sparse slices, props and chunk transitions retain the keyed greedy merge.
+class FaceSlice {
+  readonly keys: number[] = [];
+  readonly colors: number[] = [];
+  uMin = Infinity; uMax = -Infinity; wMin = Infinity; wMax = -Infinity;
+  add(u: number, w: number, color: number) {
+    this.keys.push((u + VOX_BASE) * VOX_STRIDE + w + VOX_BASE);
+    this.colors.push(color);
+    this.uMin = Math.min(this.uMin, u); this.uMax = Math.max(this.uMax, u);
+    this.wMin = Math.min(this.wMin, w); this.wMax = Math.max(this.wMax, w);
+  }
+}
+
 export class VoxWorld {
   readonly cells: Map<number, { c: number; g: number }> | WorldGrid;
   constructor(readonly s: number, terrain = false) { this.cells = terrain ? new WorldGrid() : new Map(); }
@@ -753,9 +768,16 @@ export class VoxWorld {
     const out = { solid: [[], [], [], [], [], [], [], []] as number[][], glow: [[], [], [], [], [], [], [], []] as number[][] };
     const col = new THREE.Color();
     // slices for merging: (dir, plane) → (u,v) → colour+AO key (separate maps keep solid and glow meshes disjoint)
-    const slices = new Map<number, Map<number, number>>();
-    const glowSlices = new Map<number, Map<number, number>>();
+    const compact = OPT.terrainSlices && !CH && this.cells instanceof WorldGrid;
+    type Slices = Map<number, FaceSlice | Map<number, number>>;
+    const slices: Slices = new Map(), glowSlices: Slices = new Map();
     const uvKey = (u: number, v: number) => (u + VOX_BASE) * VOX_STRIDE + (v + VOX_BASE);
+    const append = (map: Slices, sk: number, u: number, w: number, color: number) => {
+      let sl = map.get(sk);
+      if (!sl) map.set(sk, sl = compact ? new FaceSlice() : new Map());
+      if (sl instanceof FaceSlice) sl.add(u, w, color);
+      else sl.set(uvKey(u, w), color);
+    };
     const quad = (tgt: number[][], corners: number[][], n: number[], c: THREE.Color, ao: number[], size: [number, number], open: number[], pos: boolean, cell: [number, number] = [0, 0]) => {
       const [P, N, C, U, I, E, S, K] = tgt, base = P.length / 3;
       const kx = CH ? (Math.floor(cell[0] / CH) + 0.5) * CH * s : 0, kz = CH ? (Math.floor(cell[1] / CH) + 0.5) * CH * s : 0;
@@ -768,7 +790,7 @@ export class VoxWorld {
     const DD = DIRS.map(([a, b, c]) => a * SX + b * SY + c), TD = TAN.map(([p, q]) => [p[0] * SX + p[1] * SY + p[2], q[0] * SX + q[1] * SY + q[2]]);
     const SG: Array<[number, number]> = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
     const aos = [0, 0, 0, 0];
-    const visible = this.cells instanceof WorldGrid && bits ? this.cells.entries(bits) : this.cells;
+    const visible = this.cells instanceof WorldGrid && bits ? this.cells.entries(bits, { ground: compact && GROUND, cullNorth: compact && CULL_NORTH }) : this.cells;
     let visited = 0;
     for (const [k, v] of visible) {
       if ((++visited & 2047) === 0) yield;
@@ -777,15 +799,26 @@ export class VoxWorld {
       for (let d = 0; d < 6; d++) {
         if (d === 3 && y <= 0 && GROUND) continue;   // 11-18 微信帧率: in a whole place, the underside of what lies on (or under) the ground is never seen, nor needed for a shadow
         if (d === 5 && CULL_NORTH) continue;         // top-down combat rooms: north-facing (-z) backs are never seen by the south camera nor drawn by the shadow pass
+        const oi = ci + DD[d];
+        if (B && ((B[oi >>> 5] >>> (oi & 31)) & 1)) continue;
         const [dx, dy, dz] = DIRS[d], [t1, t2] = TAN[d], ox = x + dx, oy = y + dy, oz = z + dz;
         if (B) {
-          const oi = ci + DD[d]; if ((B[oi >>> 5] >>> (oi & 31)) & 1) continue;
-          const T1 = TD[d][0], T2 = TD[d][1];
-          for (let q = 0; q < 4; q++) {
-            const s1 = SG[q][0], s2 = SG[q][1], i1 = oi + T1 * s1, i2 = oi + T2 * s2, i3 = i1 + T2 * s2;
-            const a1 = (B[i1 >>> 5] >>> (i1 & 31)) & 1, a2 = (B[i2 >>> 5] >>> (i2 & 31)) & 1, a3 = (B[i3 >>> 5] >>> (i3 & 31)) & 1;
-            aos[q] = v.g > 0 ? 3 : a1 && a2 ? 0 : 3 - (a1 + a2 + a3);
+          // Two corners share each side. Flat open areas need no AO arithmetic.
+          const u = TD[d][0], w = TD[d][1];
+          const lo = oi - u, hi = oi + u, back = oi - w, front = oi + w;
+          const l = (B[lo >>> 5] >>> (lo & 31)) & 1, r = (B[hi >>> 5] >>> (hi & 31)) & 1;
+          const b = (B[back >>> 5] >>> (back & 31)) & 1, f = (B[front >>> 5] >>> (front & 31)) & 1;
+          const lb = (B[(lo - w) >>> 5] >>> ((lo - w) & 31)) & 1, rb = (B[(hi - w) >>> 5] >>> ((hi - w) & 31)) & 1;
+          const lf = (B[(lo + w) >>> 5] >>> ((lo + w) & 31)) & 1, rf = (B[(hi + w) >>> 5] >>> ((hi + w) & 31)) & 1;
+          if (!(l | r | b | f | lb | rb | lf | rf)) {
+            const a = dx ? x : dy ? y : z;
+            append(v.g > 0 ? glowSlices : slices, d * VOX_STRIDE + a + VOX_BASE, dx ? y : dy ? z : x, dx ? z : dy ? x : y, v.c * 256 + 255);
+            continue;
           }
+          aos[0] = l && b ? 0 : 3 - l - b - lb;
+          aos[1] = r && b ? 0 : 3 - r - b - rb;
+          aos[2] = r && f ? 0 : 3 - r - f - rf;
+          aos[3] = l && f ? 0 : 3 - l - f - lf;
         } else {
           if (occ(ox, oy, oz)) continue;
           for (let q = 0; q < 4; q++) {
@@ -799,13 +832,11 @@ export class VoxWorld {
         const canW = aos[0] === aos[3] && aos[1] === aos[2];
         const canU = aos[0] === aos[1] && aos[3] === aos[2];
         if (v.g > 0) {
-          const sk = d * VOX_STRIDE + a + VOX_BASE; let sl = glowSlices.get(sk); if (!sl) glowSlices.set(sk, (sl = new Map()));
-          sl.set(uvKey(u, w), v.c * 256 + 255); continue;
+          append(glowSlices, d * VOX_STRIDE + a + VOX_BASE, u, w, v.c * 256 + 255); continue;
         }
         if (canW || canU) {
-          const sk = d * VOX_STRIDE + a + VOX_BASE; let sl = slices.get(sk); if (!sl) slices.set(sk, (sl = new Map()));
           const aoMask = aos[0] | (aos[1] << 2) | (aos[2] << 4) | (aos[3] << 6);
-          sl.set(uvKey(u, w), v.c * 256 + aoMask); continue;
+          append(slices, d * VOX_STRIDE + a + VOX_BASE, u, w, v.c * 256 + aoMask); continue;
         }
         const cx = x + 0.5 + dx * 0.5, cy = y + 0.5 + dy * 0.5, cz = z + 0.5 + dz * 0.5;
         const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([s1, s2]) => [cx + (t1[0] * s1 + t2[0] * s2) * 0.5, cy + (t1[1] * s1 + t2[1] * s2) * 0.5, cz + (t1[2] * s1 + t2[2] * s2) * 0.5]);
@@ -814,16 +845,52 @@ export class VoxWorld {
       }
     }
     // greedy rectangles / constant-AO strips per slice (exact bilinear AO preservation, solid and glow merged independently)
+    let raster = new Float64Array(0);
     for (const [sliceMap, target] of [[slices, out.solid], [glowSlices, out.glow]] as const)
-    for (const [sk, sl] of sliceMap) {
+    for (const [sk, slice] of sliceMap) {
       const d = Math.floor(sk / VOX_STRIDE), a = (sk % VOX_STRIDE) - VOX_BASE, [dx, dy, dz] = DIRS[d], pos = dx + dy + dz > 0, plane = pos ? a + 1 : a;
+      let sl: Map<number, number>;
+      if (slice instanceof FaceSlice) {
+        const { uMin, uMax, wMin, wMax, keys, colors } = slice;
+        const width = wMax - wMin + 2, count = (uMax - uMin + 2) * width;
+        // A blank right column and bottom row bound both growth tests. NaN is never
+        // a real colour+AO key. Preserve the old key order by visiting u, then w.
+        if (keys.length >= 64 && count <= keys.length * 6 && count <= 2097152 && wMax < VOX_BASE - 1) {
+          if (raster.length < count) raster = new Float64Array(count);
+          raster.fill(NaN, 0, count);
+          for (let i = 0; i < keys.length; i++) {
+            if ((++visited & 8191) === 0) yield;
+            const key = keys[i], u = Math.floor(key / VOX_STRIDE) - VOX_BASE, w = (key % VOX_STRIDE) - VOX_BASE;
+            raster[(u - uMin) * width + w - wMin] = colors[i];
+          }
+          for (let u0 = uMin; u0 <= uMax; u0++) for (let w0 = wMin; w0 <= wMax; w0++) {
+            if ((++visited & 1023) === 0) yield;
+            const start = (u0 - uMin) * width + w0 - wMin, ck = raster[start];
+            if (Number.isNaN(ck)) continue;
+            const a0 = ck & 3, a1 = (ck >> 2) & 3, a2 = (ck >> 4) & 3, a3 = (ck >> 6) & 3;
+            let w1 = w0, u1 = u0;
+            if (a0 === a3 && a1 === a2) while (raster[start + w1 - w0 + 1] === ck) w1++;
+            const span = w1 - w0 + 1;
+            if (a0 === a1 && a3 === a2) grow: for (let k = start + width; ; k += width) {
+              for (let j = 0; j < span; j++) if (raster[k + j] !== ck) break grow;
+              u1++;
+            }
+            for (let k = start + width; k <= start + (u1 - u0) * width; k += width) raster.fill(NaN, k, k + span);
+            emitRect(u0, w0, u1, w1, ck);
+            w0 = w1;
+          }
+          continue;
+        }
+        sl = new Map();
+        for (let i = 0; i < keys.length; i++) sl.set(keys[i], colors[i]);
+      } else sl = slice;
       const keys = [...sl.keys()].sort((p, q) => p - q), done = new Set<number>();
       const cellAt = (u: number, w: number) => (dx ? [a, u, w] : dy ? [w, a, u] : [u, w, a]) as [number, number, number];
       for (const k0 of keys) {
         if ((++visited & 1023) === 0) yield;
         if (done.has(k0)) continue;
         const ck = sl.get(k0)!, u0 = Math.floor(k0 / VOX_STRIDE) - VOX_BASE, w0 = (k0 % VOX_STRIDE) - VOX_BASE;
-        const aoMask = ck & 255, colHex = Math.floor(ck / 256);
+        const aoMask = ck & 255;
         const a0 = aoMask & 3, a1 = (aoMask >> 2) & 3, a2 = (aoMask >> 4) & 3, a3 = (aoMask >> 6) & 3;
         const canW = a0 === a3 && a1 === a2, canU = a0 === a1 && a3 === a2;
         const c0 = cellAt(u0, w0), ch0 = chk(c0[0], c0[2]), same = (u: number, w: number) => { if (!CH) return true; const c = cellAt(u, w); return chk(c[0], c[2]) === ch0; };
@@ -832,14 +899,24 @@ export class VoxWorld {
         let u1 = u0;
         if (canU) grow: for (;;) { for (let ww = w0; ww <= w1; ww++) { const kk = uvKey(u1 + 1, ww); if (sl.get(kk) !== ck || done.has(kk) || !same(u1 + 1, ww)) break grow; } u1++; }
         for (let uu = u0; uu <= u1; uu++) for (let ww = w0; ww <= w1; ww++) done.add(uvKey(uu, ww));
-        // an edge of the rectangle is bevelled where the surface does not continue in-plane beyond it
-        const t1 = TAN[d][0], t2 = TAN[d][1];
-        const edgeOpen = (cells: Array<[number, number, number]>, t: number[], sgn: number) => cells.every(([cx, cy, cz]) => !occ(cx + t[0] * sgn, cy + t[1] * sgn, cz + t[2] * sgn)) ? 1 : 0;
-        const colU = (uu: number) => { const r: Array<[number, number, number]> = []; for (let ww = w0; ww <= w1; ww++) r.push(cellAt(uu, ww)); return r; };
-        const rowW = (ww: number) => { const r: Array<[number, number, number]> = []; for (let uu = u0; uu <= u1; uu++) r.push(cellAt(uu, ww)); return r; };
-        const open = [edgeOpen(colU(u0), t1, -1), edgeOpen(colU(u1), t1, 1), edgeOpen(rowW(w0), t2, -1), edgeOpen(rowW(w1), t2, 1)];
+        emitRect(u0, w0, u1, w1, ck);
+      }
+      function emitRect(u0: number, w0: number, u1: number, w1: number, ck: number) {
+        // Bevel an edge only if no neighbour continues the surface in-plane.
+        const filled = (u: number, w: number) => dx ? occ(a, u, w) : dy ? occ(w, a, u) : occ(u, w, a);
+        const open = [1, 1, 1, 1];
+        for (let w = w0; w <= w1 && (open[0] || open[1]); w++) {
+          if (filled(u0 - 1, w)) open[0] = 0;
+          if (filled(u1 + 1, w)) open[1] = 0;
+        }
+        for (let u = u0; u <= u1 && (open[2] || open[3]); u++) {
+          if (filled(u, w0 - 1)) open[2] = 0;
+          if (filled(u, w1 + 1)) open[3] = 0;
+        }
         const corners = [[u0, w0], [u1 + 1, w0], [u1 + 1, w1 + 1], [u0, w1 + 1]].map(([uu, ww]) => (dx ? [plane, uu, ww] : dy ? [ww, plane, uu] : [uu, ww, plane]));
-        col.set(colHex); quad(target, corners, [dx, dy, dz], col, [a0, a1, a2, a3], [u1 - u0 + 1, w1 - w0 + 1], open, pos, [c0[0], c0[2]]);
+        col.set(Math.floor(ck / 256));
+        quad(target, corners, [dx, dy, dz], col, [ck & 3, (ck >> 2) & 3, (ck >> 4) & 3, (ck >> 6) & 3],
+          [u1 - u0 + 1, w1 - w0 + 1], open, pos, [dx ? a : dy ? w0 : u0, dx ? w0 : dy ? u0 : a]);
       }
     }
     const meshes: THREE.Mesh[] = [];

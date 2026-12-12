@@ -10,7 +10,7 @@
 // 每一记斩的出刀段画刀光（fx/fx.ts trailSeg），冲刺起步、跑步、落地踢起土块。
 // 布尾（影忍的围巾、刀客的蒙眼布、披发、战袍）都是关节链，tails() 统一处理：先抵消上面各节的俯仰让它下垂，再按风和动作往后飘。
 import * as THREE from 'three';
-import { type Action, type Bone, curve, snap, rot } from '../actors/rig';
+import { preparePoseQuery, type Action, type Bone, curve, snap, rot } from '../actors/rig';
 import { POSE_HOOKS } from '../bestiary/poseHooks';
 import { CELL } from '../bestiary/kit';
 import type { BActor } from '../bestiary/bactor';
@@ -949,7 +949,7 @@ export function tails(b: Record<string, Bone>, t: number, lift: number, flut: nu
   const freq = 3.4 + 4.4 * Math.max(flut * 0.5, speedNorm);
 
   const rootObj = self?.root ?? b.root;
-  if (rootObj) rootObj.updateMatrixWorld(true);
+  if (rootObj) preparePoseQuery(rootObj);
 
   for (const [names, ph, kind] of CHAINS) {
     if (!b[names[0]]) continue;
@@ -1047,7 +1047,7 @@ export function tails(b: Record<string, Bone>, t: number, lift: number, flut: nu
         if (kind === 'sleeve' && uprightK > 0.2 && _pLoc.x > 0.14) { _pLoc.x = 0.14; _pLoc.normalize(); }
       }
       bone.quaternion.setFromUnitVectors(_pDown, _pLoc);
-      bone.updateMatrixWorld(true);
+      preparePoseQuery(bone);
     }
   }
 
@@ -1077,7 +1077,7 @@ export function tails(b: Record<string, Bone>, t: number, lift: number, flut: nu
   // World-space gravity + swing-inertia pendulum for the sword's crimson tassel (swTassel):
   // ALWAYS hangs naturally with gravity and trails behind slashes instead of pointing rigidly skyward!
   if (b.swTassel && b.weapon && b.root) {
-    b.root.updateMatrixWorld(true);
+    preparePoseQuery(b.root);
     b.weapon.getWorldQuaternion(_pQ);
     b.swTassel.getWorldPosition(_pPos);
     _pVel.set(0, 0, 0);

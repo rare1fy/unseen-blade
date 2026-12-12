@@ -89,7 +89,11 @@ class RigidBatch {
       let o = 0; for (const m of list) { const a = m.geometry.attributes[k] as THREE.BufferAttribute; arr.set(a.array as THREE.TypedArray, o); o += a.array.length; }
       g.setAttribute(k, new THREE.BufferAttribute(arr, a0.itemSize, a0.normalized));
     }
-    const idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni), si = new Uint16Array(nv * 4), sw = new Float32Array(nv * 4);
+    const idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
+    // Rigid weights are exactly 0 or 1. Raw byte attributes (normalized=false) give
+    // the same vec4 in GL1/GL2, including the three zero influences. Part ids start at 0.
+    const si = OPT.compactSkin && list.length <= 256 ? new Uint8Array(nv * 4) : new Uint16Array(nv * 4);
+    const sw = OPT.compactSkin ? new Uint8Array(nv * 4) : new Float32Array(nv * 4);
     let vo = 0, io = 0;
     list.forEach((m, i) => {
       const I = m.geometry.index!.array, n = m.geometry.attributes.position.count;

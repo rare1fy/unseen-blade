@@ -1,5 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
+import { toon } from '../src/present/look/toon';
+import { GL, precompile, scene, camera } from '../src/present/engine/world';
 import { compilePixelSwitch, compileWarmup } from '../src/present/engine/shaderWarmup';
 
 afterEach(() => { vi.useRealTimers(); });
@@ -77,4 +79,40 @@ it('剧情像素密度切换预热直出与中间画面，编译失败也还原�
   calls.length = 0;
   compilePixelSwitch(r, p, compiled);
   expect(calls).toHaveLength(0);
+});
+
+it('启动预热使用世界实际输出目标，保留原目标并在编译失败时还原', () => {
+  const prev = { ...GL }, screen = new THREE.WebGLRenderTarget(), world = new THREE.WebGLRenderTarget();
+  let current: THREE.WebGLRenderTarget | null = screen;
+  const seen: unknown[] = [];
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    GL.worldRt = world;
+    GL.renderer = {
+      getRenderTarget: () => current,
+      setRenderTarget: (v: THREE.WebGLRenderTarget | null) => { current = v; },
+      compile(root: THREE.Scene, view: THREE.Camera) {
+        seen.push([current === world, root === scene, view === camera]);
+        throw new Error('test');
+      },
+    } as unknown as THREE.WebGLRenderer;
+    precompile();
+    expect(seen).toEqual([[true, true, true]]);
+    expect(current).toBe(screen);
+    expect(warn).toHaveBeenCalledOnce();
+  } finally { Object.assign(GL, prev); warn.mockRestore(); }
+});
+
+it('单循环保留所有点光与方向光阴影，WebGL1 或点光阴影沿用原版', () => {
+  const material = toon(0xffffff);
+  const shader = (isWebGL2: boolean, numPointLightShadows: number) => {
+    const s = { ...THREE.ShaderLib.toon, uniforms: {}, isWebGL2, numPointLights: 18, numPointLightShadows };
+    material.onBeforeCompile(s as Parameters<typeof material.onBeforeCompile>[0], {} as THREE.WebGLRenderer);
+    return s.fragmentShader;
+  };
+  const loop = shader(true, 0);
+  expect(loop).toContain('for (int i = 0; i < NUM_POINT_LIGHTS; ++i)');
+  expect(loop).toContain('getPointLightInfo(pointLight, geometryPosition, directLight)');
+  expect(loop).toContain('getShadow( directionalShadowMap');
+  for (const src of [shader(false, 0), shader(true, 1)]) expect(src).toContain('#include <lights_fragment_begin>');
 });

@@ -3,7 +3,7 @@
 // 出招的姿势按 enemy.ts startAttack 给的 Action（名字 attack / cast，data.atk = 哪一招，k = 0..1，at = 打击帧的位置）：
 //   起手（k < at）往后蓄、慢；打击帧前后两三帧打出去；之后慢收。和黄巾兵一样，预警长满的那一帧就是打击帧。
 import { Vector3 } from 'three';
-import { rot, mov, curve, snap, resetPose, type Action, type Bone } from '../../actors/rig';
+import { preparePoseQuery, rot, mov, curve, snap, resetPose, type Action, type Bone } from '../../actors/rig';
 import { POSE_HOOKS, type PoseFn } from '../../bestiary/poseHooks';
 import type * as THREE from 'three';
 import { attackBeats, attackBody } from './foe_motion';
@@ -105,7 +105,7 @@ function thrust(b: Bones, a: Action, style: 'spear' | 'sword' | 'shield') {
   } else {
     // the blade level from the start of the load, drawn back beside the shield's edge, then driven past it
     const pitch = shield ? -0.10 * (1 - extend) : -0.07 * (1 - extend);
-    b.root.updateMatrixWorld(true);
+    preparePoseQuery(b.root);
     b.root.worldToLocal(b.armR.getWorldPosition(shoulder));
     const reach = b.foreR.position.length() + b.handR.position.length();
     grip(b, 'R', shield ? -0.40 : -0.32, 1.15 - 0.07 * drive,
@@ -205,7 +205,7 @@ const xbowPose: PoseFn = (b, t, a, off) => {
     const recoil = shot * (1 - curve(a!.t, [[a!.dur * at + 0.025, 0], [a!.dur * at + 0.14, 1]]));
     rot(b.spine, -0.08 * kick, -1.25 * w, 0); rot(b.neck, -0.12 * recoil, 0.98 * w, 0);
     stance(b, w);
-    b.root.updateMatrixWorld(true);
+    preparePoseQuery(b.root);
     b.root.worldToLocal(b.armR.getWorldPosition(shoulder));
     grip(b, 'R', shoulder.x - 0.09, 1.295, shoulder.z + 0.35 - 0.085 * recoil, -0.06 * recoil, 0, w);
     support(b, 0.32, 0, 0, w);

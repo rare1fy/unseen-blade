@@ -4,7 +4,7 @@
 //   - 实机实时贴武器尖端 3D 体素刀/枪/戟光（slashArc.generalStep），与主角同款 1 draw call 世界轴对齐发光体素块；
 //   - 每位名将拥有 3～4 套辨识度极高的专属招式与连段动作（多段连刺 / 360° 旋扫 / 跃空裂地 / 反手连斩 / 剑指焚江）。
 import * as THREE from 'three';
-import { rot, mov, curve, type Action, type Bone } from '../../actors/rig';
+import { preparePoseQuery, rot, mov, curve, type Action, type Bone } from '../../actors/rig';
 import { POSE_HOOKS, type PoseFn } from '../../bestiary/poseHooks';
 import { attackBeats, attackBody } from './foe_motion';
 import { stance, engagement } from './weapon_pose';
@@ -165,7 +165,7 @@ function emitWeaponTrail(
     return;
   }
   const s = actor.cy ?? 0.035;
-  actor.root.updateMatrixWorld(true);
+  preparePoseQuery(actor.root);
   _root.set(0, 0, rootZCells * s);
   _tip.set(0, 0, tipZCells * s);
   _wRoot.copy(_root);

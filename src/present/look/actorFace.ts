@@ -2253,6 +2253,7 @@ export function* buildSmoothCelRigSteps(
   const tmpCol = new THREE.Color();
   const meshes: THREE.Mesh[] = [];
   const useAtlas = OPT.atlasActors;
+  const compact = OPT.actorScratch, atlasOnly = compact && useAtlas;
   const matSolidLegacy = useAtlas ? null : baseActorCelMat();
   const matGlow = glowMat(o.glow ?? 1.35);
   let headNormCopy: Float32Array | null = null;
@@ -2287,7 +2288,7 @@ export function* buildSmoothCelRigSteps(
 
     interface Quad {
       cx: number; cy: number; cz: number; d: number;
-      vIdx: [number, number, number, number];
+      vIdx: [number, number, number, number] | null;
       verts: Array<[number, number, number]>;
       n: [number, number, number];
       col: [number, number, number];
@@ -2310,13 +2311,15 @@ export function* buildSmoothCelRigSteps(
         const fv = FACE_VERTS[d];
         const [tu, tv] = TAN_UV[d];
         const verts: Array<[number, number, number]> = [];
-        const vIdx: [number, number, number, number] = [0, 0, 0, 0];
+        // Atlas rectangles use only the first corner. The other corners still
+        // contribute to smooth normals and AO, but need no retained coordinates.
+        const vIdx: Quad['vIdx'] = atlasOnly ? null : [0, 0, 0, 0];
         const aos: [number, number, number, number] = [1, 1, 1, 1];
         for (let i = 0; i < 4; i++) {
           const vx = c.x + fv[i][0], vy = c.y + fv[i][1], vz = c.z + fv[i][2];
-          verts.push([vx, vy, vz]);
+          if (!atlasOnly || !i) verts.push([vx, vy, vz]);
           const vi = (vx - ox) * sX + (vy - oy) * nz + (vz - oz);
-          vIdx[i] = vi;
+          if (vIdx) vIdx[i] = vi;
           const vi3 = vi * 3;
           if (normMark[vi] !== tag) {
             normMark[vi] = tag;
@@ -2332,7 +2335,7 @@ export function* buildSmoothCelRigSteps(
           const cr = s1 && s2 ? 1 : (occ(nx0 + tu[0] * su + tv[0] * sv, ny0 + tu[1] * su + tv[1] * sv, nz0 + tu[2] * su + tv[2] * sv) ? 1 : 0);
           aos[i] = AO_VALS[s1 + s2 + cr];
         }
-        quads.push({ cx: c.x, cy: c.y, cz: c.z, d, vIdx, verts, n: [dx, dy, dz], col, cHex: c.c, skin, aos, glow: isGlow });
+        quads.push({ cx: c.x, cy: c.y, cz: c.z, d, vIdx, verts, n: DIRS[d], col, cHex: c.c, skin, aos, glow: isGlow });
       }
     }
     if (!quads.length) continue;
@@ -2343,8 +2346,23 @@ export function* buildSmoothCelRigSteps(
       normBuf[vi3] /= len; normBuf[vi3 + 1] /= len; normBuf[vi3 + 2] /= len;
     }
     if (part === 'head' && faceSpec) {
-      headNormCopy = new Float32Array(normBuf);
-      headMarkCopy = new Int32Array(normMark);
+      // Later parts reuse the normal grid. The face only samples its front plane,
+      // including the far row and column of corners, never the full character volume.
+      if (compact) {
+        const { x0, x1, y0, y1, zFace } = faceSpec;
+        const count = (x1 - x0 + 1) * (y1 - y0 + 1);
+        headNormCopy = new Float32Array(count * 3);
+        headMarkCopy = new Int32Array(count);
+        let out = 0;
+        for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++, out++) {
+          const vi = (x - ox) * sX + (y - oy) * nz + (zFace - oz);
+          headMarkCopy[out] = normMark[vi];
+          for (let k = 0; k < 3; k++) headNormCopy[out * 3 + k] = normBuf[vi * 3 + k];
+        }
+      } else {
+        headNormCopy = new Float32Array(normBuf);
+        headMarkCopy = new Int32Array(normMark);
+      }
       headTag = tag;
     }
 
@@ -2609,7 +2627,7 @@ export function* buildSmoothCelRigSteps(
       const [dx, dy, dz] = q.n;
       let flatN = true;
       for (let i = 0; i < 4; i++) {
-        const vi3 = q.vIdx[i] * 3;
+        const vi3 = q.vIdx![i] * 3;
         if (Math.abs(normBuf[vi3] - dx) > 1e-4 || Math.abs(normBuf[vi3 + 1] - dy) > 1e-4 || Math.abs(normBuf[vi3 + 2] - dz) > 1e-4) {
           flatN = false;
           break;
@@ -2695,7 +2713,7 @@ export function* buildSmoothCelRigSteps(
       const base = P.length / 3;
       for (let i = 0; i < 4; i++) {
         const [vx, vy, vz] = q.verts[i];
-        const vi3 = q.vIdx[i] * 3;
+        const vi3 = q.vIdx![i] * 3;
         P.push((vx - bp.x) * s, (vy - bp.y) * s, (vz - bp.z) * s);
         N.push(q.n[0], q.n[1], q.n[2]);
         const snx = normBuf[vi3], sny = normBuf[vi3 + 1], snz = normBuf[vi3 + 2];
@@ -2900,7 +2918,8 @@ export function* buildSmoothCelRigSteps(
         const base = FP.length / 3;
         for (const [cxO, cyO] of corners) {
           const vx = x + cxO, vy = y + cyO, vz = faceSpec.zFace;
-          const vi = (vx - ox) * sX + (vy - oy) * nz + (vz - oz);
+          const vi = compact ? (vx - faceSpec.x0) * (spanY + 1) + (vy - faceSpec.y0)
+            : (vx - ox) * sX + (vy - oy) * nz + (vz - oz);
           const hasSn = headMarkCopy[vi] === headTag;
           const vi3 = vi * 3;
           FP.push((vx - headAbs.p.x) * s, (vy - headAbs.p.y) * s, (vz - headAbs.p.z) * s);

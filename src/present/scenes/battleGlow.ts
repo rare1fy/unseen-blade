@@ -1,8 +1,10 @@
 import type { VoxWorld } from '../look/voxkit';
-import { voxX, voxZ } from '../look/worldGrid';
+import { OPT } from '../engine/perfOpts';
+import { WorldGrid, voxX, voxZ } from '../look/worldGrid';
 // 仅战斗实例调用：青色环境光退让给 HUD，近景及右侧操作带不保留发光装饰。
 export function quietBattleGlow(w: VoxWorld) {
-  for (const [key, cell] of w.cells) {
+  const cells = OPT.terrainSlices && w.cells instanceof WorldGrid ? w.cells.entries(undefined, { glowOnly: true }) : w.cells;
+  for (const [key, cell] of cells) {
     if (!cell.g) continue;
     const r=(cell.c>>>16)&255,g=(cell.c>>>8)&255,b=cell.c&255;
     if (g<r*1.2 || b<r*1.2) continue;

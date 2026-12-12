@@ -1,5 +1,5 @@
 import { Box3, Euler, Mesh, Quaternion, Vector3 } from 'three';
-import { curve, mov, rot, type Action, type Bone } from '../../actors/rig';
+import { preparePoseQuery, curve, mov, rot, type Action, type Bone } from '../../actors/rig';
 import type { BattleActor } from '../../bestiary/battle';
 import { attackBeats, attackBody, limitAnatomicalWrist } from './foe_motion';
 import { MOTION_TUNE } from '../motionTune';
@@ -40,7 +40,7 @@ export function clearTorso(b: Bones, side: Side, rootPoint: Vector3, weight = 1)
   if (weight <= 0.01 || !b.chest || !b.root) return;
   const box = getChestKeepOut(b.chest);
   if (!box) return;
-  b.root.updateMatrixWorld(true);
+  preparePoseQuery(b.root);
   b.chest.worldToLocal(b.root.localToWorld(_chestLocal.copy(rootPoint)));
   const padX = 0.028, padZ = 0.016, padBack = 0.018;
   const minX = box.min.x - padX, maxX = box.max.x + padX;
@@ -70,7 +70,7 @@ function modelRotation(b: Bones, bone: Bone, out: Quaternion) {
 
 /** Solve a two-link limb in its parent's frame, keeping both segment lengths and preventing shoulder-crunch collapse. */
 function reach(b: Bones, upper: Bone, lower: Bone, end: Bone, goal: Vector3, weight: number, isArm = false, tight = false) {
-  b.root.updateMatrixWorld(true);
+  preparePoseQuery(b.root);
   upper.parent!.worldToLocal(b.root.localToWorld(target.copy(goal)));
   delta.copy(target).sub(upper.position);
   const a = lower.position.length(), c = end.position.length();
@@ -112,7 +112,7 @@ export function grip(b: Bones, side: Side, x: number, y: number, z: number,
   // when a hand reaches forward or across the chest midline, slide the shoulder forward (+Z) so arms clear thick pecs naturally!
   const sh = b['sh' + side];
   if (sh?.rest && b.chest && weight > 0.05 && sh.position.distanceToSquared(sh.rest.p) < 1e-6) {
-    b.root.updateMatrixWorld(true);
+    preparePoseQuery(b.root);
     b.chest.worldToLocal(b.root.localToWorld(_chestLocal.copy(point)));
     const fwdNeed = Math.max(0, Math.min(1, (_chestLocal.z - 0.14) / 0.42));
     const crossNeed = side === 'R'
@@ -133,7 +133,7 @@ export function grip(b: Bones, side: Side, x: number, y: number, z: number,
 /** Place the other fist at a particular point on the already posed shaft / stock. */
 export function support(b: Bones, along: number, pitch: number, yaw: number, weight: number, across = 0, roll = 0) {
   // Refresh the right arm & weapon world transforms from this frame so the support hand never lags a frame behind
-  b.root.updateMatrixWorld(true);
+  preparePoseQuery(b.root);
   b.root.worldToLocal(b.weapon.localToWorld(point.set(across, 0, along)));
   grip(b, 'L', point.x, point.y, point.z, pitch, yaw, weight, roll, true);
 }

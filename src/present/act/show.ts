@@ -6859,7 +6859,12 @@ export class ActShow {
     this.music();
     // (before the title's first frame: the page is still dark and loading then — a frozen first picture with the snow hanging in the
     //  air would read as a hang)
-    if (!__WX__ && !isSteamEdition()) this.prefetchNewGame();
+    if (!__WX__ && !isSteamEdition()) {
+      // Submit the title shaders before the CPU builds the snowy village. warm()
+      // will actually draw both into a linear target once the village is ready.
+      if (OPT.warmWorld && !titleReady) precompile();
+      this.prefetchNewGame();
+    }
     if (isSteamEdition()) {
       void Promise.resolve(titleReady).then(() => {
         setTimeout(() => {

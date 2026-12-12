@@ -1,5 +1,7 @@
 import * as THREE from 'three';
+import { deflateSync } from 'three/examples/jsm/libs/fflate.module.js';
 import { describe, expect, it } from 'vitest';
+import { OPT } from '../src/present/engine/perfOpts';
 import { CELL } from '../src/present/bestiary/kit';
 import { VoxWorld } from '../src/present/look/voxkit';
 import { finishBuild } from '../src/present/engine/buildSteps';
@@ -224,6 +226,28 @@ describe('scenery v2 packed stage', () => {
     expect(decoded.geometry.attributes.position.count).toBe(src.geometry.attributes.position.count);
     expect(decoded.geometry.index!.count).toBe(src.geometry.index!.count);
 
+    // Mini-game GPU attributes must expand to the same floats, even for faces spanning >255 cells.
+    const reference = new THREE.Group();
+    const compact = OPT.compactStagePacks;
+    try {
+      OPT.compactStagePacks = false;
+      finishBuild(unpackStage(packed, makeStubCtx(), reference, new THREE.Group()));
+      const baseline = (reference.children.find(m => m.userData.stageTerrain) as THREE.Mesh).geometry;
+      const attrs = decoded.geometry.attributes;
+      expect(attrs.normal.array).toBeInstanceOf(Int8Array);
+      expect(attrs.aOpen.array).toBeInstanceOf(Uint8Array);
+      expect(attrs.aSize.array).toBeInstanceOf(Uint16Array);
+      expect(Math.max(...attrs.aSize.array)).toBeGreaterThan(255);
+      for (const [name, attr] of Object.entries(attrs)) {
+        expect(attr.normalized).toBe(false);
+        expect(Float32Array.from(attr.array)).toEqual(baseline.attributes[name].array);
+      }
+      expect(decoded.geometry.index!.array).toEqual(baseline.index!.array);
+    } finally {
+      OPT.compactStagePacks = compact;
+      reference.traverse(o => (o as THREE.Mesh).geometry?.dispose());
+    }
+
     // Compare total triangle surface area and color sum (order-independent exactness check)
     const stats = (m: THREE.Mesh) => {
       const p = m.geometry.attributes.position, c = m.geometry.attributes.color, idx = m.geometry.index!;
@@ -246,6 +270,22 @@ describe('scenery v2 packed stage', () => {
 
     for (const m of built) m.geometry.dispose();
     root.traverse(o => (o as THREE.Mesh).geometry?.dispose());
+  });
+
+  it('rejects short or oversized deflate streams even when a fixed output buffer is used', () => {
+    const side = 32;
+    for (const rawSize of [side * side - 1, side * side + 1]) {
+      const depth = deflateSync(new Uint8Array(rawSize));
+      const light = { start: 0, size: side, length: depth.length };
+      const meta = rawDeflateStored(new TextEncoder().encode(JSON.stringify({ version: 2, ops: [], meshes: [], light })));
+      const file = new Uint8Array(8 + meta.length + depth.length);
+      const header = new DataView(file.buffer);
+      header.setUint32(0, 0x314b4255, true);
+      header.setUint32(4, meta.length, true);
+      file.set(meta, 8);
+      file.set(depth, 8 + meta.length);
+      expect(() => finishBuild(unpackStage(file, makeStubCtx(), new THREE.Group(), new THREE.Group()))).toThrow('Invalid scenery buffer');
+    }
   });
 
   it('rejects unsupported pack versions cleanly', () => {

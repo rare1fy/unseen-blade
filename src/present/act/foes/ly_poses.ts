@@ -1,6 +1,6 @@
 // 洛阳动作叠在通用待机、跑、挨打、倒地之后。a.at 由 ly_ai 给，打击那一帧不用随精英或关卡速度另算。
 import { Euler, Quaternion, Vector3 } from 'three';
-import { curve, mov, rot, snap, type Action, type Bone } from '../../actors/rig';
+import { preparePoseQuery, curve, mov, rot, snap, type Action, type Bone } from '../../actors/rig';
 import { POSE_AFTER, type PoseFn } from '../../bestiary/poseHooks';
 import type { BattleActor } from '../../bestiary/battle';
 import { attackBeats, attackBody } from './foe_motion';
@@ -78,7 +78,7 @@ function hold(b: Bones, x: number, y: number, z: number, pitch: number, yaw: num
   handAt(b, 'R', handPoint.set(x, y, z), q);
   if (!support) return;
   // Refresh world transforms from this frame so the support hand tracks the shaft with zero 1-frame drift
-  b.root.updateMatrixWorld(true);
+  preparePoseQuery(b.root);
   // 用右手实际落点，保证副手跟着杆。算出左肩够得到的那段，再选离惯用握点最近的位置。
   b.weapon.getWorldPosition(handPoint); b.root.worldToLocal(handPoint);
   axis.set(0, 0, 1).applyQuaternion(q);

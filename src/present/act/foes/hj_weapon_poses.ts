@@ -1,5 +1,5 @@
 import { Vector3 } from 'three';
-import { curve, mov, rot, type Action, type Bone } from '../../actors/rig';
+import { preparePoseQuery, curve, mov, rot, type Action, type Bone } from '../../actors/rig';
 import { attackBeats, attackBody } from './foe_motion';
 import { drawString, engagement, followThrough, grip, stance, support } from './weapon_pose';
 
@@ -19,12 +19,12 @@ export function shootBow(b: Bones, a: Action) {
   // The stave's long axis is +Z, the string sits behind it on local +Y.
   grip(b, 'L', -0.16 + 0.57 * (1 - w), 1.34 - 0.035 * kick, 0.39 + 0.32 * draw - 0.055 * kick,
     -Math.PI / 2 + 0.09 * kick, 0, w);
-  b.root.updateMatrixWorld(true);
+  preparePoseQuery(b.root);
   slack.copy(b.stringA.position).lerp(b.stringB.position, 0.5);
   b.root.worldToLocal(b.offhand.localToWorld(nock.copy(slack)));
   grip(b, 'R', nock.x + (-0.39 - nock.x) * draw, nock.y + (1.46 - nock.y) * draw,
     nock.z + (0.13 - nock.z) * draw - 0.105 * loose, -0.18, 0, w);
-  b.root.updateMatrixWorld(true);
+  preparePoseQuery(b.root);
   b.offhand.worldToLocal(b.weapon.getWorldPosition(nock));
   drawString(b, slack.lerp(nock, w * (1 - loose)), 'z');
 }
@@ -51,7 +51,7 @@ export function swingHammer(b: Bones, a: Action) {
   const yaw = (sweep ? -1.83 + 1.87 * hit + 1.40 * follow * w ** 2 : 0.70 - 1.16 * arc - 0.65 * Math.sin(Math.PI * hit)) + (sweep ? sh : 0);
   if (sweep) {
     // Carry the space between the fists around the outside of the turning breastplate.
-    b.root.updateMatrixWorld(true);
+    preparePoseQuery(b.root);
     b.root.worldToLocal(b.chest.localToWorld(haft.set(0, -0.035, 0.52)));
     haft.x += 0.105 * Math.sin(yaw); haft.z += 0.105 * Math.cos(yaw);
   } else {

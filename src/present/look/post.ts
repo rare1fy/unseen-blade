@@ -811,6 +811,27 @@ export class Post {
   }
   /** switch the pixel look (0 = standard, else CSS px per art pixel) */
   setPixel(n: number) { if (n === this.pixel) return; this.pixel = n; this.setSize(this.size.w, this.size.h, this.size.dpr); }
+  /** Queue the initial full-screen shader while the CPU builds the first room.
+   * Only request the output space of the first pass. Pixel switches have their own warmup. */
+  prewarmFirstFrame() {
+    const r = this.renderer;
+    if (!r.extensions.has('KHR_parallel_shader_compile')) return;
+    const target = r.getRenderTarget(), material = this.quad.material;
+    try {
+      this.quad.material = this.pixel > 0 ? this.matPx : this.matStd;
+      const smooth = !mobileTargets() && this.hdr && LOOK_TUNER.bloomMode === 'smooth';
+      const blit = this.pixel > 0 && (!this.directPix || CRAFT.mode === 'hd2d' || smooth);
+      r.setRenderTarget(blit ? this.lo : null);
+      r.compile(this.qs, this.cam);
+      if (blit) { r.setRenderTarget(null); r.compile(this.bs, this.cam); }
+    } catch (error) {
+      // An early submission is optional. Allow the normal render to retry.
+      console.warn('[post] first-frame warmup failed', error);
+    } finally {
+      this.quad.material = material;
+      r.setRenderTarget(target);
+    }
+  }
   /** Precompile CineLens shaders AND Post's offscreen-RT (`srgb-linear`) final pass ahead of cutscenes. */
   prewarmCine(renderer = this.renderer): Promise<void> | void {
     if (!this.cinePass) this.cinePass = new CineLensPass();
