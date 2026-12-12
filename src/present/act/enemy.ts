@@ -254,6 +254,7 @@ export const dropTeles = (f: Foe) => { f.tele?.dispose(); f.tele = null; for (co
 const ANIM: Record<string, 'attack' | 'cast'> = { cut: 'attack', slam: 'attack', sweep: 'attack', poke: 'attack', lunge: 'attack', shoot: 'attack', bite: 'attack', cast: 'cast', thunder: 'cast' };
 export function startAttack(f: Foe, w: FoeWorld, shape: TeleShape | null, windup: number, dmg: number, yaw: number, o: { atk?: string; extra?: Array<{ s: TeleShape; dy: number; low?: boolean }>; at?: THREE.Vector3; low?: boolean; anchor?: boolean;
   /** 11-18: the model's own action for this attack (its name, where its impact frame sits 0..1, its data) instead of the generic one */
+  minWindup?: number;
   act?: { name: string; imp?: number; tail?: number; data?: Record<string, unknown> } } = {}) {
   f.atk = o.atk ?? ''; dropTeles(f); f.lowAtk = !!o.low; f.anchor = !!o.anchor;
   f.shape = shape; f.dmg = Math.round(dmg * TUNE.enemyDmg * (f.elite ? 1.18 : 1)); f.teleYaw = yaw; f.telePos.copy(o.at ?? f.pos); f.hitHero = false; f.attacking = true;
@@ -262,7 +263,8 @@ export function startAttack(f: Foe, w: FoeWorld, shape: TeleShape | null, windup
   // act-23: the first beat: a dull red pulse through the attacker as the wind-up starts
   f.a.tint(0x8a1a10, 0.7);
   for (const e of o.extra ?? []) { const t = new Tele(e.s, { low: e.low }); t.set(f.telePos.x, f.telePos.z, yaw + e.dy, 0); f.extra.push({ t, dy: e.dy }); }
-  const wu = windup / TUNE.aggression * (f.elite ? 0.82 : 1) * (f.phase > 1 ? 0.78 : 1); setSt(f, 'windup', wu);
+  const wu = Math.max(o.minWindup ?? 0, windup / TUNE.aggression * (f.elite ? 0.82 : 1) * (f.phase > 1 ? 0.78 : 1));
+  setSt(f, 'windup', wu);
   // act-113 / act-188: wider staggered cross-beat between melee and ranged so arrows and slashes alternate cleanly (extra generous when maxAttackers <= 1 in opening rooms)
   crossBeatUntil = Math.max(crossBeatUntil, clock.time + (TUNE.maxAttackers <= 1 ? 0.90 : 0.55));
   // the body's own wind-up: the attack action timed so its impact frame lands at the end of the wind-up
@@ -689,16 +691,27 @@ function startThunder(f: Foe, w: FoeWorld) {
   fxRing(f.pos.clone().setY(0.08), 0xfff0a0, 1.6, { life: 0.5 } as never);
   void w;
 }
-/** the bolts: phase 1 = three circles on and round the hero; phase 2 = a line of five walking from the boss to the hero */
+/** 石雷先教侧移，破第一道雷阵后向外逐雷，最后一道雷阵后由远及近收雷。起手后不再追踪。 */
 function callThunder(f: Foe, w: FoeWorld) {
   const dmg = Math.round(14 * TUNE.enemyDmg), h = w.heroPos.clone().setY(0);
+  const d = h.clone().sub(f.pos).setY(0), distance = d.length();
+  if (distance < 0.001) d.set(Math.sin(f.yaw), 0, Math.cos(f.yaw));
+  else d.normalize();
   if (f.phase === 1) {
-    const a0 = Math.random() * Math.PI * 2;
     w.arrows.push(new Thunder(h, dmg, 0, 0.9, f));
-    for (let i = 0; i < 2; i++) { const a = a0 + i * Math.PI, p = h.clone().add(V3(Math.sin(a) * 1.9, 0, Math.cos(a) * 1.9)); w.clamp(p, 0.3); w.arrows.push(new Thunder(p, dmg, 0.18 * (i + 1), 0.9, f)); }
+    for (const offset of [1.9, -1.9]) {
+      const p = h.clone().addScaledVector(d, offset);
+      w.clamp(p, 0.3);
+      w.arrows.push(new Thunder(p, dmg, offset > 0 ? 0.18 : 0.36, 0.9, f));
+    }
   } else {
-    const d = h.clone().sub(f.pos).setY(0), L = Math.max(2, d.length()); d.normalize();
-    for (let i = 0; i < 5; i++) { const p = f.pos.clone().setY(0).addScaledVector(d, 1.6 + i * Math.max(1.3, (L + 1.0 - 1.6) / 4)); w.clamp(p, 0.3); w.arrows.push(new Thunder(p, dmg, 0.12 * i, 0.8, f)); }
+    const step = Math.max(1.3, (distance - 0.6) / 4);
+    for (let i = 0; i < 5; i++) {
+      const rank = f.phase === 2 ? i : 4 - i;
+      const p = f.pos.clone().setY(0).addScaledVector(d, 1.6 + rank * step);
+      w.clamp(p, 0.3);
+      w.arrows.push(new Thunder(p, dmg, 0.12 * i, 0.8, f));
+    }
   }
   cue('thunder', 0.8); fxSparks(attackPoint(f), 0xfff4c0, 14, 5);
 }
@@ -1053,7 +1066,11 @@ export function damageFoe(f: Foe, dmg: number, from: THREE.Vector3, o: { knock?:
   // the boss's roar / impervious barrier: the blow glances off
   if (f.inv > 0) { f.a.tint(0xffffff, 1); fxSparks(f.a.chest(), 0xfff6d0, 10, 4); return false; }
   const gateFloor = bossGateFloor(f);
-  if (gateFloor > 0 && f.hp > gateFloor && f.hp - dmg < gateFloor) dmg = f.hp - gateFloor;
+  // A flurry can resolve several hits before the next AI tick consumes this phase.
+  if (gateFloor > 0) {
+    if (f.hp <= gateFloor) { f.lastDmg = 0; return false; }
+    dmg = Math.min(dmg, f.hp - gateFloor);
+  }
   f.hp -= dmg; f.lastDmg = dmg;
   const away = f.pos.clone().sub(from).setY(0); if (away.lengthSq() < 1e-4) away.set(0, 0, -1); away.normalize();
   const isCrowd = !!f.d?.half || f.role === 'mob' || f.role === 'ly_looter' || f.role === 'xp_conscript';

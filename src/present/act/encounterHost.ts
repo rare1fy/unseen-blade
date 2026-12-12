@@ -110,7 +110,26 @@ export function prepareEncounterWave0(host: EncounterHost, resCleared: boolean) 
   const fx = host.arena?.shape?.fixed;
   host.encState = createEncounterRuntime(fx);
   if (!host.encState || !host.plan?.waves?.[0]) return;
-  const w0 = supplementWaveRanged(host.plan.waves[0], host.encState.plan.def.needRanged, classifyWaveKind);
+  const w0 = supplementWaveRanged(host.plan.waves[0], host.encState.plan.def.needRanged, classifyWaveKind).slice();
+  // Retain the room's headcount and elite slots. The featured foe must be in the opening group.
+  const featured = fx?.id === 'xp_sluice' ? 'xp_diver' : fx?.id === 'cx_archive' ? 'cx_shade' : null;
+  if (featured && w0.length) {
+    let i = w0.findIndex(k => kindOr(k).kind === featured);
+    if (i < 0) {
+      i = w0.findIndex(k => { const c = classifyWaveKind(k); return !c.elite && !c.boss && !c.ranged; });
+      if (i >= 0) w0[i] = featured;
+    }
+    if (i > 0) w0.unshift(...w0.splice(i, 1));
+  }
+  if (fx?.id === 'nr4_chess_court') {
+    const reverse = host.pieces?.ground?.state().reverse;
+    w0.forEach((raw, i) => {
+      const k = kindOr(raw);
+      if (k.kind === 'nr_chess_w' || k.kind === 'nr_chess_b') {
+        w0[i] = ((i % 2 === 0) !== !!reverse ? 'nr_chess_w' : 'nr_chess_b') + (k.elite ? '*' : '');
+      }
+    });
+  }
   let waves = host.plan.waves.map((w, idx) => (idx === 0 ? w0 : w));
   const ambushWallCount = host.encState.plan.def.ambush?.walls.length ?? 0;
   if (ambushWallCount > 0) {
@@ -212,6 +231,10 @@ export function wakeEncounterWave0(host: EncounterHost) {
       f.st = 'move';
       f.inv = 0;
       f.cd = R(0.35, 0.9);
+      if (host.arena?.shape?.fixed?.id === 'nr4_chess_court') {
+        const first = host.pieces?.ground?.state().reverse ? 'nr_chess_b' : 'nr_chess_w';
+        f.cd = f.kind === first ? .32 : 1.65;
+      }
     }
   }
   // 首次进麦坡断壕时，镜头滑回她身上这一刻走一次从绳桩到吊桥头的因果光脉（本机记一次，无新增文字）
@@ -309,6 +332,8 @@ export function encounterEntry(
   // 28n: 统一走真实来路解析（优先按 side 选已开的门洞，否则选该侧或他侧有实地支撑的真实墙体/开口，绝不凭空翻假墙）
   if (host.resolveRealEntry) {
     const rw = host.resolveRealEntry(p, hp, i, {
+      // A preferred wall must still lead into the current courtyard.
+      sz: fx.stages > 1 || fx.brokenBridge ? host.pieces?.zoneAt(p.x, p.z) : undefined,
       preferSide: side ?? null,
       preferRush: !!enc.plan.def.rush,
     });

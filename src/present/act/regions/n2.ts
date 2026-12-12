@@ -32,8 +32,8 @@ export function wavesN2(type: RoomType, depth: number, r: Rnd): string[][] {
 }
 
 const BOSS_WAVES_N2 = [
-  ['nr_potter', 'nr_blowdart', 'nr_potter'],
-  ['nr2_boss', 'nr_blowdart'],
+  ['nr_potter', 'nr_blowdart'],
+  ['nr2_boss'],
 ];
 
 export const NORTH_2: RegionDef = {

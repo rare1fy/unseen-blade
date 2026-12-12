@@ -250,7 +250,11 @@ describe('floodCanal (hj_mill reversible flood sluice)', () => {
       const rp = new RoomPieces(new THREE.Group(), sp, new FloorGrid(sp), 'wattle', m.seed);
       expect(rp.wheels.length, `${id} wheel count`).toBeGreaterThan(0);
       for (const w of rp.wheels) expect(w.mode, `${id} wheel mode`).toBe('drain');
-      expect(rp.floodWheelTargets()).toEqual([]);
+      if (id === 'xp_sluice') {
+        expect(rp.floodWheelTargets()).toHaveLength(2);
+        rp.solve(rp.list().findIndex(p => p.kind === 'wheel'));
+        expect(rp.floodWheelTargets()).toHaveLength(1);
+      } else expect(rp.floodWheelTargets()).toEqual([]);
       rp.dispose();
     }
 

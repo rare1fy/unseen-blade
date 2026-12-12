@@ -14,19 +14,20 @@
 //        - 发光翡翠毒丹球（VenomOrb extends Arrow）：慢追踪可一刀斩回！斩回命中殷毒或毒鼎直接爆高伤破韧！
 //        - 碧毒迷雾隐身潜行（hiddenFoe + 地面声波扩散圈）：听声提前劈出直接破隐 1.5× 易伤！
 //        - 65% 血量「无敌 · 击碎毒炉断毒源」：召 2 尊 3D 毒药鼎连绿线供能，可斩球炸鼎或突进碎鼎
-//        - 30% 血量「无敌 · 跳高台避漫谷毒潮」：5.5s 贴地漫谷碧绿毒潮（跳起或站上 Z 轴高台免疫！）
+//        - 30% 起毒潮接回弹毒丹：高台或跳跃避潮，近身破势打断追招
 //     3. nr3_boss（铁镇 · 正面绝对虎盾 & 冲锋撞墙自晕 & 百辟十字对斩）：
 //        - 正面 ±65° 虎头重盾完全弹开轻攻击与飞镖（FoeAI.guard）→ 奖励绕背（1.35×）、重击破盾或诱撞墙！
 //        - 虎贲铁骑冲锋（tigerCharge）：诱导他一头撞上墙体/石柱直接自我震晕 2.4s + 1.5× 易伤！
 //        - 寒山百辟刀气十字斩 + 可弹反飞刃 + 虎盾震地波
-//        - 62% 血量「无敌 · 斩百辟刀卫破虎阵」 + 30% 血量「无敌 · 躲百辟十方刀雨」
+//        - 62% 方阵掩护冲锋，30% 增加反向追斩，诱撞墙可取消追斩
 //     4. nr4_boss（谢渊 · 黑白围棋大棋盘双色规则 & 执扇推人弹棋 & 灭灯暗棋三阶段）：
 //        - 严格对齐脚下黑白大理石棋盘的「纵横天元棋线剑阵」（只留棋格中心气眼！）
 //        - 「白子落局（阳·天雷柱→闪避气眼）」与「黑子落局（阴·贴地低波+冲击波→起跳凌空）」双色连环手！
 //        - 执扇回风推离（w.pull）+ 3 枚可弹反玄金飞棋（GoPieceBolt，弹回命中直接破韧打断！）
-//        - 66% 血量「无敌 · 破黑白棋卫合击」 + 33% 血量「无敌 · 暗棋劫争6秒（w.dark(1) 灭灯听声！）」
+//        - 66% 黑白棋卫掩护，33% 灭灯听声。先封纵线，再回击起手时的旧落点
 import * as THREE from 'three';
 import { V3, R, scene } from '../../engine/world';
+import { PLAY } from '../../scenes/props';
 import { shake, clock } from '../../engine/clock';
 import { cue } from '../../../audio/cues';
 import { fxSparks, fxSmoke, fxRing, fxGlow, fxEmbers, fxFlare, fxChips, trailSeg } from '../../fx/fx';
@@ -242,9 +243,11 @@ function approach(f: Foe, w: FoeWorld, dt: number, dist: number, dir: THREE.Vect
   else steerFoe(f, side(dir, f.strafe), f.d.speed * 0.72, dt, yawTo, true);
 }
 
-function summonAdd(w: FoeWorld, kind: string, at: THREE.Vector3, smokeCol = 0x5a524c) {
+function summonAdd(w: FoeWorld, kind: Foe['kind'], at: THREE.Vector3, smokeCol: number, index: number) {
+  // 走正常的外围入场路线。找不到可走入口时允许缺员，不往玩家脚下补刷。
+  if (w.spawnReinforce) return w.spawnReinforce(kind, index);
   w.clamp(at, 0.65);
-  const m = spawnFoe(kind as never, at, w.heroPos.clone());
+  const m = spawnFoe(kind, at, w.heroPos.clone());
   m.cd = R(0.65, 1.25);
   w.foes.push(m);
   fxSmoke(at.clone().setY(0.35), smokeCol, 9, { r: 0.6, spd: 1.2, up: 0.7, s: 0.42, life: 0.75 });
@@ -534,7 +537,7 @@ FOE_AI.nr1_boss = {
     if (x.init == null) { x.init = 1; x.fireCd = 5.5; x.chainCd = 2.2; }
     x.fireCd = Math.max(0, (x.fireCd ?? 0) - dt);
     x.chainCd = Math.max(0, (x.chainCd ?? 0) - dt);
-    // 60% 血量 Hades-2 无敌转场：捉夫铁阵
+    // 60% 捉夫铁阵：诱使滚木砸中押差可提早破阵。
     if (f.mem.barrier > 0) {
       bossBarrierFx(f, dt, 0xe85a32);
       f.vel.multiplyScalar(Math.exp(-dt * 8)); f.a.setRunning(false);
@@ -558,9 +561,9 @@ FOE_AI.nr1_boss = {
       f.mem.barrier = 1; f.mem.barPulseT = 1.4; f.mem.barMaxT = 24; f.mem.barrierLabel = '无敌 · 破捉夫铁阵';
       setFoeState(f, 'roar', 99); f.a.roar(); cue('warHorn', 0.85); shake(0.35 * TUNE.shake);
       w.say?.(f, '吹号！捉夫队结阵，围死这瞎子！');
-      summonAdd(w, 'nr_jailer', f.pos.clone().add(V3(-3.6, 0, 1.4)));
-      summonAdd(w, 'nr_lasso',  f.pos.clone().add(V3(3.6, 0, 1.4)));
-      summonAdd(w, 'nr_jailer', f.pos.clone().add(V3(0, 0, 3.8)));
+      summonAdd(w, 'nr_jailer', f.pos.clone().add(V3(-3.6, 0, 1.4)), 0x5a524c, 0);
+      summonAdd(w, 'nr_lasso',  f.pos.clone().add(V3(3.6, 0, 1.4)), 0x5a524c, 1);
+      summonAdd(w, 'nr_jailer', f.pos.clone().add(V3(0, 0, 3.8)), 0x5a524c, 2);
       return true;
     }
     return false;
@@ -579,11 +582,13 @@ FOE_AI.nr1_boss = {
       return;
     }
     // 2. 滚木火油阵（点燃真实火焰地板，可友伤小兵）
-    if (dist > 3.2 && x.fireCd <= 0) {
+    if (dist > 3.2 && dist < 12.5 && x.fireCd <= 0) {
       x.fireCd = p2 ? 6.5 : 8.5;
       startAttack(f, w, { k: 'cone', r: 3.0, half: 0.9 }, 0.62, dmgOf(12), yawTo, { atk: 'fireOrder', act: { name: 'cast', imp: 0.55, tail: 0.35 } });
       return;
     }
+    // 避免在射程之外反复落空。火道封两翼后，留给中央的退路正对下一钩。
+    if (dist > 5.2) return;
     // 3. 近身低扫铁戟 + 扩散冲击波（奖励跳跃空斩！）
     if (dist < 3.8) {
       if (Math.random() < 0.55) {
@@ -597,10 +602,14 @@ FOE_AI.nr1_boss = {
       startAttack(f, w, { k: 'circle', r: 3.3, ahead: 2.0 }, 0.72, dmgOf(19), yawTo, { atk: 'leapSlam', low: true, act: { name: 'attack', imp: 0.58, tail: 0.40, data: { atk: 'slam' } } });
     }
   },
-  windup(f, _w, dt, _p, yawTo) { turnFoe(f, yawTo, dt, 4.6); },
+  windup(f, _w, dt, _p, yawTo) {
+    // 锁链沿红线甩出，不在最后一帧跟随横移。
+    turnFoe(f, f.atk === 'chainYank' ? f.teleYaw : yawTo, dt, 4.6);
+  },
   strike(f, w) {
     const fwd = angVec(f.yaw);
     if (f.atk === 'chainYank') {
+      fwd.copy(angVec(f.teleYaw));
       const tip = f.pos.clone().addScaledVector(fwd, 8.4);
       trailSeg(f.pos.clone().setY(1.1), tip.clone().setY(1.0), 0xff5a36, 0.14, { life: 0.32, bright: 2.4, spark: 0.4 });
       cue('swishHeavy', 0.85);
@@ -612,6 +621,7 @@ FOE_AI.nr1_boss = {
           // 精准格挡反扯锁链！厉锋反被拽晃、猛掉架势进入破绽！
           f.poise = Math.max(0, f.poise - 34);
           fx_(f).combo = 0;
+          dropTeles(f); f.attacking = false; f.lunge = null;
           setFoeState(f, 'stagger', 1.25);
           fxShock(f.pos.clone().setY(0.15), 0xffe488, 2.6, { life: 0.42 });
           fxSparks(f.a.chest(), 0xfff4c0, 22, 6.5);
@@ -648,7 +658,17 @@ FOE_AI.nr1_boss = {
   },
   follow(f, w, yawTo) {
     const x = fx_(f);
+    if (f.atk === 'fireOrder' && f.phase >= 2) {
+      const d = flat(f.pos, w.heroPos);
+      if (d < 3.4 || d > 8.6) return false;
+      x.combo = 1;
+      x.chainCd = 4.4;
+      startAttack(f, w, { k: 'rect', len: 8.6, w: 1.35 }, 1.0, 14, yawTo,
+        { atk: 'chainYank', act: { name: 'attack', imp: 0.56, data: { atk: 'thrust' } } });
+      return true;
+    }
     if ((f.atk === 'chainYank' || f.atk === 'sweep') && x.combo === 1) {
+      if (flat(f.pos, w.heroPos) > 5.0) return false;
       x.combo = 0;
       startAttack(f, w, { k: 'circle', r: 3.0, ahead: 1.5 }, 0.52, dmgOf(19), yawTo, { atk: 'leapSlam', low: true, act: { name: 'attack', imp: 0.56, tail: 0.38, data: { atk: 'slam' } } });
       return true;
@@ -709,7 +729,7 @@ FOE_AI.nr2_boss = {
       return true;
     }
 
-    // Hades-2 双阶段无敌门：65% 碎毒鼎断毒源 / 30% 登高台避漫谷毒潮
+    // 双鼎才是屏障的来源。打碎两鼎即可继续进攻，试药夫可以留着。
     if (f.mem.barrier > 0) {
       bossBarrierFx(f, dt, 0x4ef686);
       f.vel.multiplyScalar(Math.exp(-dt * 8)); f.a.setRunning(false);
@@ -722,33 +742,15 @@ FOE_AI.nr2_boss = {
         x.linkT = 0.28;
         for (const c of cauls) trailSeg(c.a.chest(), f.a.chest(), 0x4ef686, 0.06, { life: 0.25, bright: 2.2, spark: 0.1 });
       }
-      if (f.mem.barrier === 1) {
-        f.mem.barrierLabel = '无敌 · 击碎毒炉断毒源';
-        if (f.mem.barPulseT <= 0 && w.heroAlive) {
-          f.mem.barPulseT = 2.2;
-          const yaw = Math.atan2(w.heroPos.x - f.pos.x, w.heroPos.z - f.pos.z);
-          // 不断甩出可斩回的毒丹球——高手一刀斩向毒鼎即可秒碎！
-          w.arrows.push(new VenomOrb(f.pos.clone().setY(1.15), yaw, dmgOf(14), 12));
-          cue('magic', 0.65);
-        }
-        if (liveBossAdds(f, w) === 0 || f.mem.barMaxT <= 0) {
-          shatterBossBarrier(f, w, 0x4ef686, '毒炉竟毁？！看来得下死手了！');
-          f.phase = 2; f.poise = f.d.poise;
-          w.onBossPhase2?.(f);
-        }
-      } else {
-        f.mem.fleeT = Math.max(0, (f.mem.fleeT ?? 0) - dt);
-        f.mem.barrierLabel = '无敌 · 跳高台避漫谷毒潮';
-        if (f.mem.barPulseT <= 0 && w.heroAlive) {
-          f.mem.barPulseT = 1.45;
-          w.arrows.push(new LowPoisonTide(f.pos.clone(), dmgOf(16), 1.0, 14.5, 1.55));
-          const yaw = Math.atan2(w.heroPos.x - f.pos.x, w.heroPos.z - f.pos.z);
-          for (const dy of [-0.28, 0, 0.28]) w.arrows.push(new Arrow(f.pos.clone().setY(1.2), yaw + dy, dmgOf(9), 11.5));
-          cue('boom', 0.55); shake(0.18 * TUNE.shake);
-        }
-        if (f.mem.fleeT <= 0) {
-          shatterBossBarrier(f, w, 0x4ef686, '毒潮竟伤不到你分毫？！');
-        }
+      if (!cauls.length || f.mem.barMaxT <= 0) {
+        shatterBossBarrier(f, w, 0x4ef686, '毒炉竟毁？！看来得下死手了！');
+        f.phase = 2; f.poise = f.d.poise;
+        w.onBossPhase2?.(f);
+      } else if (f.mem.barPulseT <= 0 && w.heroAlive) {
+        f.mem.barPulseT = 2.2;
+        const yaw = Math.atan2(w.heroPos.x - f.pos.x, w.heroPos.z - f.pos.z);
+        w.arrows.push(new VenomOrb(f.pos.clone().setY(1.15), yaw, dmgOf(14), 12));
+        cue('magic', 0.65);
       }
       return true;
     }
@@ -759,20 +761,16 @@ FOE_AI.nr2_boss = {
       setFoeState(f, 'roar', 99); f.a.play(new Action('cast', 1.2, 0.5)); cue('roar', 0.85);
       w.say?.(f, '百草丹炉起！尝尝替那傻小子配的新毒！');
       spawnYinDuCauldrons(f, w);
-      summonAdd(w, 'nr_potter', f.pos.clone().add(V3(0, 0, 3.2)), 0x2ec862);
+      summonAdd(w, 'nr_potter', f.pos.clone().add(V3(0, 0, 3.2)), 0x2ec862, 0);
       return true;
     }
-    if (f.st === 'dead' && x.darkOn) { x.darkOn = 0; w.dark?.(0); return false; }
-
     if (!f.mem.gate2 && f.hp <= f.maxHp * 0.30) {
-      f.mem.gate2 = true; f.phase = 2; dropTeles(f); f.attacking = false; f.inv = 99;
-      f.mem.barrier = 2; f.mem.fleeT = 5.5; f.mem.barPulseT = 0.55; f.mem.barrierLabel = '无敌 · 跳高台避漫谷毒潮';
-      setFoeState(f, 'roar', 99); f.a.roar();
-      w.dark?.(1); x.darkOn = 1;
-      cue('roar', 0.92); shake(0.38 * TUNE.shake);
+      f.mem.gate2 = true;
+      f.phase = 3;
+      x.tideCd = 0;
       w.say?.(f, '翻倒丹炉！漫谷毒潮，看你往哪躲！');
-      return true;
     }
+    if (f.phase >= 3) x.tideCd = Math.max(0, (x.tideCd ?? 0) - dt);
     return false;
   },
   taken(f) { return (fx_(f).exposed ?? 0) > 0 ? 1.5 : 1; },
@@ -788,6 +786,15 @@ FOE_AI.nr2_boss = {
     const x = fx_(f), p2 = f.phase > 1;
     approach(f, w, dt, dist, dir, yawTo, 3.8, 7.0, p2 ? 1.12 : 1.0);
     if (!canStrike(f, w)) return;
+    // 毒潮与毒丹错拍。第一段可跳上高台，第二段可斩回，破势会中断后续动作。
+    if (f.phase >= 3 && x.tideCd <= 0 && dist < 14) {
+      x.tideCd = 6.2;
+      x.orbCd = 3.5;
+      startAttack(f, w, { k: 'circle', r: 2.0, ahead: 0 }, 1.08, 16, yawTo,
+        { atk: 'venomTide', low: true, act: { name: 'cast', imp: 0.58 } });
+      cue('magic', 0.75);
+      return;
+    }
     // 1. 碧毒迷雾隐身潜行（盲听声波圈玩法！）
     if (x.mistCd <= 0 && dist < 8.5) {
       x.mistCd = p2 ? 8.5 : 11.0;
@@ -812,6 +819,12 @@ FOE_AI.nr2_boss = {
   },
   windup(f, _w, dt, _p, yawTo) { turnFoe(f, yawTo, dt, 5.2); },
   strike(f, w) {
+    if (f.atk === 'venomTide') {
+      w.arrows.push(new LowPoisonTide(f.pos.clone(), f.dmg, 0.35, 14.5, 1.65));
+      cue('boom', 0.62); shake(0.18 * TUNE.shake);
+      endStrike(f);
+      return true;
+    }
     if (f.atk === 'venomOrb') {
       const n = f.phase > 1 ? 2 : 1;
       for (let i = 0; i < n; i++) {
@@ -838,6 +851,12 @@ FOE_AI.nr2_boss = {
       cue('boom', 0.5);
     }
     return false;
+  },
+  follow(f, w, yawTo) {
+    if (f.atk !== 'venomTide' || flat(f.pos, w.heroPos) > 11) return false;
+    startAttack(f, w, { k: 'line', len: 11 }, 0.95, 14, yawTo,
+      { atk: 'venomOrb', act: { name: 'cast', imp: 0.55 } });
+    return true;
   },
   recover: f => (f.phase > 1 ? 0.58 : 0.70),
 };
@@ -867,69 +886,18 @@ FOE_AI.nr3_boss = {
       return true;
     }
 
-    // Hades-2 双阶段无敌门：62% 虎贲百辟刀卫方阵 / 30% 5.5s 十方百辟刀雨
-    if (f.mem.barrier > 0) {
-      bossBarrierFx(f, dt, 0xf2c248);
-      f.vel.multiplyScalar(Math.exp(-dt * 8)); f.a.setRunning(false);
-      f.mem.barPulseT = (f.mem.barPulseT ?? 1.2) - dt;
-      f.mem.barMaxT = (f.mem.barMaxT ?? 24) - dt;
-      const guards = w.foes.filter(o => o.kind === 'nr_baipi' && o.st !== 'dead');
-      x.linkT = (x.linkT ?? 0) - dt;
-      if (guards.length && x.linkT <= 0) {
-        x.linkT = 0.3;
-        for (const g of guards) trailSeg(g.a.chest(), f.a.chest(), 0xf4cc68, 0.06, { life: 0.25, bright: 2.0, spark: 0 });
-      }
-      if (f.mem.barrier === 1) {
-        f.mem.barrierLabel = '无敌 · 斩百辟刀卫破虎阵';
-        if (f.mem.barPulseT <= 0 && w.heroAlive) {
-          f.mem.barPulseT = 2.5;
-          const yaw = Math.atan2(w.heroPos.x - f.pos.x, w.heroPos.z - f.pos.z);
-          w.arrows.push(new GroundBlow(f.pos.clone(), { k: 'rect', len: 10.5, w: 1.5 }, yaw, dmgOf(16), 0.1, 0.85, {
-            low: true, owner: f,
-            onLand() { cue('bladeRing', 0.78); },
-          }));
-        }
-        if (liveBossAdds(f, w) === 0 || f.mem.barMaxT <= 0) {
-          shatterBossBarrier(f, w, 0xf2c248, '刀卫全倒了？那就接我虎贲斩马刀！');
-          f.phase = 2; f.poise = f.d.poise;
-        }
-      } else {
-        f.mem.fleeT = Math.max(0, (f.mem.fleeT ?? 0) - dt);
-        f.mem.barrierLabel = '无敌 · 躲百辟十方刀雨';
-        if (f.mem.barPulseT <= 0 && w.heroAlive) {
-          f.mem.barPulseT = 1.45;
-          const yaw = Math.atan2(w.heroPos.x - f.pos.x, w.heroPos.z - f.pos.z);
-          w.arrows.push(new Shockwave(f.pos.clone(), dmgOf(15), 1.0, 12.5, 1.45));
-          for (const dy of [-0.45, 0, 0.45]) {
-            w.arrows.push(new GroundBlow(f.pos.clone(), { k: 'rect', len: 12.0, w: 1.45 }, yaw + dy, dmgOf(16), 0.1, 0.85, {
-              owner: f,
-              onLand() { cue('bladeRing', 0.7); },
-            }));
-          }
-          shake(0.22 * TUNE.shake);
-        }
-        if (f.mem.fleeT <= 0) {
-          shatterBossBarrier(f, w, 0xf2c248, '竟硬生生扛过了十方百辟？！');
-        }
-      }
-      return true;
-    }
-
+    // 援军夹击时仍可直接伤害铁镇。保留撞墙、破势的完整硬直。
     if (!f.mem.gate1 && f.hp <= f.maxHp * 0.62) {
-      f.mem.gate1 = true; dropTeles(f); f.attacking = false; f.lunge = null; f.inv = 99;
-      f.mem.barrier = 1; f.mem.barPulseT = 1.3; f.mem.barMaxT = 24; f.mem.barrierLabel = '无敌 · 斩百辟刀卫破虎阵';
-      setFoeState(f, 'roar', 99); f.a.roar(); cue('warHorn', 0.9); shake(0.35 * TUNE.shake);
+      f.mem.gate1 = true; f.phase = 2; x.chargeCd = 0;
+      cue('warHorn', 0.9);
       w.say?.(f, '虎贲百辟卫，结方阵！');
-      summonAdd(w, 'nr_baipi', f.pos.clone().add(V3(-3.4, 0, 1.2)), 0xd8a83c);
-      summonAdd(w, 'nr_baipi', f.pos.clone().add(V3(3.4, 0, 1.2)), 0xd8a83c);
-      return true;
+      summonAdd(w, 'nr_baipi', f.pos.clone().add(V3(-3.4, 0, 1.2)), 0xd8a83c, 0);
+      summonAdd(w, 'nr_baipi', f.pos.clone().add(V3(3.4, 0, 1.2)), 0xd8a83c, 1);
     }
     if (!f.mem.gate2 && f.hp <= f.maxHp * 0.30) {
-      f.mem.gate2 = true; f.phase = 2; dropTeles(f); f.attacking = false; f.lunge = null; f.inv = 99;
-      f.mem.barrier = 2; f.mem.fleeT = 5.5; f.mem.barPulseT = 0.55; f.mem.barrierLabel = '无敌 · 躲百辟十方刀雨';
-      setFoeState(f, 'roar', 99); f.a.roar(); cue('roar', 0.95); shake(0.42 * TUNE.shake);
+      f.mem.gate2 = true; f.phase = 3; x.chargeCd = 0;
+      cue('warHorn', 0.95);
       w.say?.(f, '寒山百辟，十方斩阵！');
-      return true;
     }
     return false;
   },
@@ -964,10 +932,10 @@ FOE_AI.nr3_boss = {
     approach(f, w, dt, dist, dir, yawTo, 1.9, 3.8, p2 ? 1.12 : 1.0);
     if (!canStrike(f, w)) return;
     // 1. 虎贲铁骑冲锋（长距离真实高速突进，撞墙自我晕眩！）
-    if (x.chargeCd <= 0 && dist >= 3.2 && dist < 9.5) {
-      x.chargeCd = p2 ? 5.6 : 7.2;
+    if (x.chargeCd <= 0 && (dist >= 3.2 || f.phase >= 3) && dist < 9.5) {
+      x.chargeCd = f.phase >= 3 ? 4.8 : p2 ? 5.6 : 7.2;
       fxAfterimage(f.pos.clone(), 2.2, 0xe8b842, { life: 0.4, glow: 0.65 });
-      startAttack(f, w, { k: 'rect', len: 9.2, w: 2.0 }, 0.72, dmgOf(21), yawTo, { atk: 'tigerCharge', act: { name: 'attack', imp: 0.56, tail: 0.45, data: { atk: 'thrust' } } });
+      startAttack(f, w, { k: 'rect', len: 9.45, w: 2.0 }, p2 ? 0.94 : 0.78, 21, yawTo, { atk: 'tigerCharge', act: { name: 'attack', imp: 0.56, tail: 0.45, data: { atk: 'thrust' } } });
       return;
     }
     if (dist < 3.6) {
@@ -980,15 +948,34 @@ FOE_AI.nr3_boss = {
       startAttack(f, w, { k: 'rect', len: 8.8, w: 1.75 }, 0.66, dmgOf(19), yawTo, { atk: 'crossWave', low: true, act: { name: 'attack', imp: 0.56, tail: 0.38, data: { atk: 'cleave' } } });
     }
   },
-  windup(f, _w, dt, p, yawTo) { if (f.atk === 'tigerCharge' && p > 0.55) return true; turnFoe(f, yawTo, dt, 4.4); },
+  windup(f, _w, dt, p, yawTo) {
+    if (f.atk === 'tigerCharge' || f.atk === 'tigerReturn') {
+      // 预警、位移和受击共用锁定朝向。冲锋前段可追，后段留足侧闪时间。
+      if (f.atk === 'tigerCharge' && p < 0.32) f.teleYaw = yawTo;
+      f.yaw = f.teleYaw;
+      return true;
+    }
+    turnFoe(f, yawTo, dt, 4.4);
+  },
   strike(f, w) {
     const fwd = angVec(f.yaw);
     if (f.atk === 'tigerCharge') {
       // 真实高速物理冲刺：给 lunge 向量，冲刺过程由 enemy.ts 推动，若撞墙立即触发 wallSlam 自晕！
-      f.lunge = fwd.clone().multiplyScalar(17.5);
+      f.lunge = angVec(f.teleYaw).multiplyScalar(17.5);
       setFoeState(f, 'strike', 0.54);
       cue('foeHeavy', 0.95); shake(0.14 * TUNE.shake);
       return true;
+    }
+    if (f.atk === 'tigerReturn') {
+      slashArc.line({ a: f.pos.clone(), b: f.pos.clone().addScaledVector(fwd, 10), width: 1.65, y: 0.4, palette: 'zhaoyun', fade: 0.32 });
+      cue('bladeRing', 0.9);
+      // 低斩由引擎按预警矩形结算。两翼延迟封路，留出正线供起跳后反攻。
+      for (const dy of [-0.48, 0.48]) {
+        w.arrows.push(new GroundBlow(f.pos.clone(), { k: 'rect', len: 10.5, w: 1.45 },
+          f.teleYaw + dy, dmgOf(15), 0, 0.86,
+          { owner: f, onLand() { cue('bladeRing', 0.65); } }));
+      }
+      return false;
     }
     if (f.atk === 'crossWave') {
       slashArc.line({ a: f.pos.clone(), b: f.pos.clone().addScaledVector(fwd, 8.6), width: 1.35, y: 1.1, palette: 'zhaoyun', fade: 0.32 });
@@ -1008,26 +995,38 @@ FOE_AI.nr3_boss = {
     }
     return false;
   },
-  recover: f => (f.phase > 1 ? 0.58 : 0.72),
+  follow(f, w) {
+    // 奔袭后回身斩原路，诱撞墙或打断第一段即可截断整套追斩。
+    if (f.phase < 3 || f.atk !== 'tigerCharge' || f.mem.wallSlam || f.brokenT > 0) return false;
+    startAttack(f, w, { k: 'rect', len: 10, w: 2.4 }, 1.05, 18, f.teleYaw + Math.PI,
+      { atk: 'tigerReturn', low: true, act: { name: 'attack', imp: 0.58, data: { atk: 'cleave' } } });
+    return true;
+  },
+  recover: f => f.atk === 'tigerReturn' ? 1.25 : (f.phase > 1 ? 0.58 : 0.72),
 };
 
 // ================================================================== BOSS 4 · 监军太尉 · 谢渊（终局三阶段黑白大棋盘）
 // 机制核心：棋盘网格对齐剑阵（气眼生存） + 白子阳雷(闪避) / 黑子阴波(起跳)双色连环 + 执扇推人弹飞棋 + 66% 黑白护法 + 33% 灭灯暗棋劫争
-function xieGridCut(f: Foe, w: FoeWorld, vertical: boolean) {
-  // 对齐函谷玄台大棋盘正东西/正南北纵横网格线，只留出中间棋格作为安全「气眼」！
-  const lanes = [-4.6, 0, 4.6];
-  lanes.forEach((coord, i) => {
-    const at = vertical ? V3(coord, 0, -9.5) : V3(-9.5, 0, coord);
+/** 每次沿玩家最近的棋线布阵。两翼留气眼，避免玄台外围出现整圈永远安全的区域。 */
+function xieGridCut(f: Foe, w: FoeWorld, vertical: boolean, target: THREE.Vector3) {
+  const pitch = 4.6;
+  const center = Math.round((vertical ? target.x : target.z) / (pitch / 2)) * (pitch / 2);
+  const min = vertical ? PLAY.x0 : PLAY.z0, max = vertical ? PLAY.x1 : PLAY.z1;
+  const len = vertical ? PLAY.z1 - PLAY.z0 : PLAY.x1 - PLAY.x0;
+  for (const offset of [0, -pitch, pitch]) {
+    const coord = center + offset;
+    if (coord < min || coord > max) continue;
+    const at = vertical ? V3(coord, 0, PLAY.z0) : V3(PLAY.x0, 0, coord);
     const yaw = vertical ? 0 : Math.PI * 0.5;
-    w.arrows.push(new GroundBlow(at, { k: 'rect', len: 19, w: 1.4 }, yaw, dmgOf(18), i * 0.16, 0.95, {
+    w.arrows.push(new GroundBlow(at, { k: 'rect', len, w: 1.65 }, yaw, dmgOf(18), offset ? 0.16 : 0, 0.95, {
       owner: f,
       onLand() {
-        const mid = vertical ? V3(coord, 0.55, 0) : V3(0, 0.55, coord);
+        const mid = vertical ? V3(coord, 0.55, target.z) : V3(target.x, 0.55, coord);
         fxGlow(mid, 0xe8f2ff, 2.4, 0.35);
         cue('bladeRing', 0.72);
       },
     }));
-  });
+  }
 }
 
 function xieDualStones(f: Foe, w: FoeWorld, count: number) {
@@ -1065,60 +1064,19 @@ FOE_AI.nr4_boss = {
     // 确保谢渊死亡时玄台灯火恢复明亮
     if (f.st === 'dead' && x.darkOn) { x.darkOn = 0; w.dark?.(0); return false; }
 
-    // Hades-2 双重终局阶段门：66% 黑白棋卫合击 / 33% 灭灯暗棋劫争6秒
-    if (f.mem.barrier > 0) {
-      bossBarrierFx(f, dt, f.mem.barrier === 1 ? 0xd8e8ff : 0xffcf60);
-      f.vel.multiplyScalar(Math.exp(-dt * 8)); f.a.setRunning(false);
-      f.mem.barPulseT = (f.mem.barPulseT ?? 1.0) - dt;
-      f.mem.barMaxT = (f.mem.barMaxT ?? 26) - dt;
-      if (f.mem.barrier === 1) {
-        f.mem.barrierLabel = '无敌 · 破黑白棋卫合击';
-        if (f.mem.barPulseT <= 0 && w.heroAlive) {
-          f.mem.barPulseT = 2.6;
-          xieGridCut(f, w, ((f.mem.barStep = (f.mem.barStep ?? 0) + 1) % 2) === 0);
-          f.a.play(new Action('cast', 0.6, 0.45));
-        }
-        if (liveBossAdds(f, w) === 0 || f.mem.barMaxT <= 0) {
-          shatterBossBarrier(f, w, 0xd8e8ff, '黑白双子皆折……好一手破局！');
-          f.phase = 2; f.poise = f.d.poise;
-        }
-      } else {
-        f.mem.fleeT = Math.max(0, (f.mem.fleeT ?? 0) - dt);
-        f.mem.barrierLabel = '无敌 · 暗棋劫争生存';
-        if (f.mem.barPulseT <= 0 && w.heroAlive) {
-          f.mem.barPulseT = 1.8;
-          const step = (f.mem.barStep ?? 0) % 3; f.mem.barStep = step + 1;
-          if (step === 0) xieGridCut(f, w, true);
-          else if (step === 1) xieDualStones(f, w, 4);
-          else { xieGridCut(f, w, false); w.arrows.push(new Shockwave(f.pos.clone(), dmgOf(15), 1.0, 14.0, 1.5)); }
-          f.a.play(new Action('cast', 0.6, 0.45));
-        }
-        if (f.mem.fleeT <= 0) {
-          if (x.darkOn) { x.darkOn = 0; w.dark?.(0); }
-          shatterBossBarrier(f, w, 0xffcf60, '黑夜里也能走出活眼……来吧，终局收官！');
-          f.phase = 3; f.poise = f.d.poise;
-        }
-      }
-      return true;
-    }
-
+    // 护卫和封线同时施压，既能拆掉两子，也能顶着夹击抢攻谢渊。
     if (!f.mem.gate1 && f.hp <= f.maxHp * 0.66) {
-      f.mem.gate1 = true; dropTeles(f); f.attacking = false; f.inv = 99;
-      f.mem.barrier = 1; f.mem.barPulseT = 1.2; f.mem.barMaxT = 26; f.mem.barStep = 0; f.mem.barrierLabel = '无敌 · 破黑白棋卫合击';
-      setFoeState(f, 'roar', 99); f.a.play(new Action('cast', 1.1, 0.5)); cue('roar', 0.85); shake(0.32 * TUNE.shake);
+      f.mem.gate1 = true; f.phase = 2; x.gridCd = 0;
+      cue('roar', 0.85); shake(0.32 * TUNE.shake);
       w.say?.(f, '黑白二子，合围收官！');
-      summonAdd(w, 'nr_chess_w', f.pos.clone().add(V3(-3.8, 0, 1.4)), 0xd8e8ff);
-      summonAdd(w, 'nr_chess_b', f.pos.clone().add(V3(3.8, 0, 1.4)), 0x2a2438);
-      return true;
+      summonAdd(w, 'nr_chess_w', f.pos.clone().add(V3(-3.8, 0, 1.4)), 0xd8e8ff, 0);
+      summonAdd(w, 'nr_chess_b', f.pos.clone().add(V3(3.8, 0, 1.4)), 0x2a2438, 1);
     }
     if (!f.mem.gate2 && f.hp <= f.maxHp * 0.33) {
-      f.mem.gate2 = true; f.phase = 3; dropTeles(f); f.attacking = false; f.inv = 99;
-      f.mem.barrier = 2; f.mem.fleeT = 6.0; f.mem.barPulseT = 0.55; f.mem.barStep = 0; f.mem.barrierLabel = '无敌 · 暗棋劫争生存';
-      setFoeState(f, 'roar', 99); f.a.play(new Action('cast', 1.1, 0.5));
+      f.mem.gate2 = true; f.phase = 3; x.gridCd = 0;
       w.dark?.(1); x.darkOn = 1;
       cue('snowWind', 1.0); cue('thunder', 0.75); shake(0.42 * TUNE.shake);
       w.say?.(f, '灭灯！乱世无光，你且在黑夜走完这盘死棋！');
-      return true;
     }
     return false;
   },
@@ -1131,7 +1089,8 @@ FOE_AI.nr4_boss = {
     // 1. 天元纵横棋线剑阵（对齐黑白大棋盘网格！）
     if (x.gridCd <= 0) {
       x.gridCd = p3 ? 5.2 : 6.8;
-      startAttack(f, w, { k: 'cone', r: 2.8, half: 0.9 }, 0.58, dmgOf(14), yawTo, { atk: 'gridCall', act: { name: 'cast', imp: 0.55, tail: 0.34 } });
+      // 真正的危险来自落地棋线，起手不额外画一个无伤害的近身扇区。
+      startAttack(f, w, null, 0.64, 0, yawTo, { atk: 'gridCall', act: { name: 'cast', imp: 0.55, tail: 0.34 } });
       return;
     }
     // 2. 近身执扇回风推离 + 三连可弹反玄金飞棋！
@@ -1153,9 +1112,22 @@ FOE_AI.nr4_boss = {
     const fwd = angVec(f.yaw);
     if (f.atk === 'gridCall') {
       const vertical = (fx_(f).gridFlip = ((fx_(f).gridFlip ?? 0) + 1) % 2) === 0;
-      xieGridCut(f, w, vertical);
-      if (f.phase >= 3) xieGridCut(f, w, !vertical);
+      const target = w.heroPos.clone();
+      xieGridCut(f, w, vertical, target);
+      // 记住第一手的落点。横纵两手之间可打断施法，第二手不再追踪玩家。
+      const x = fx_(f);
+      x.readX = target.x; x.readZ = target.z;
       cue('bladeChorus', 0.72);
+      endStrike(f);
+      return true;
+    }
+    if (f.atk === 'gridReturn') {
+      const x = fx_(f);
+      const at = V3(x.readX, 0, x.readZ);
+      xieGridCut(f, w, x.gridFlip !== 0, at);
+      // 黑子在旧落点震出可跳低波，留给斜移后跳斩追身的反击窗口。
+      w.arrows.push(new Shockwave(at, dmgOf(13), 0.5, 8.5, 1.15));
+      cue('bladeChorus', 0.86);
       endStrike(f);
       return true;
     }
@@ -1193,6 +1165,13 @@ FOE_AI.nr4_boss = {
   },
   follow(f, w, yawTo) {
     const x = fx_(f);
+    if (f.atk === 'gridCall' && f.phase >= 3 && f.brokenT <= 0) {
+      startAttack(f, w, { k: 'circle', r: 1.4, ahead: 0 }, 1.12, 13, yawTo, {
+        atk: 'gridReturn', at: V3(x.readX, 0, x.readZ), anchor: true, low: true,
+        act: { name: 'cast', imp: 0.6, tail: 0.46 },
+      });
+      return true;
+    }
     if (f.atk === 'fanShove' && x.combo === 1) {
       x.combo = 0;
       startAttack(f, w, { k: 'circle', r: 3.6, ahead: 0.2 }, 0.48, dmgOf(19), yawTo, { atk: 'dualStones', low: true, act: { name: 'cast', imp: 0.54, tail: 0.34 } });
@@ -1200,5 +1179,5 @@ FOE_AI.nr4_boss = {
     }
     return false;
   },
-  recover: f => (f.phase >= 3 ? 0.48 : f.phase >= 2 ? 0.56 : 0.64),
+  recover: f => f.atk === 'gridReturn' ? 1.25 : (f.phase >= 3 ? 0.48 : f.phase >= 2 ? 0.56 : 0.64),
 };

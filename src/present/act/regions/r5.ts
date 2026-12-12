@@ -40,7 +40,8 @@ export const REGION_5: RegionDef = {
     return [w1, w2];
   },
   // his household first (the guard, swordsmen and zither player), then 崔玄 alone (he calls the rest himself)
-  bossWaves: [['cx_guard', 'cx_sword', 'cx_sword', 'cx_zhu', 'cx_club'], ['cx_boss']],
+  // 终局开门见人，两人的对决不再被一波院兵打断。
+  bossWaves: [['cx_boss']],
   boss: 'cx_boss',
   // the snowy night (act-36's light: deep indigo, cold moon, the bronze lamps the only warmth)
   spec: { season: 'winter', time: 'night', weather: 'snow' },

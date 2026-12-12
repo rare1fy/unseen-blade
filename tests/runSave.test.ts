@@ -70,6 +70,17 @@ describe('mid-run checkpoint save (runSave)', () => {
     mem.clear();
   });
 
+  it('restores both locked gate maps and remaining rewards without refilling an empty bag', () => {
+    const s = sampleSave({ cleared: true, rewardBag: ['coins', 'boon', 'heal'] });
+    s.nextRooms[0].mapId = 'yard_2';
+    s.nextRooms[1].mapId = 'ly_kiln';
+    saveRunState(s);
+    expect(loadRunSave()?.nextRooms).toEqual(s.nextRooms);
+    expect(loadRunSave()?.rewardBag).toEqual(['coins', 'boon', 'heal']);
+    saveRunState({ ...s, rewardBag: [] });
+    expect(loadRunSave()?.rewardBag).toEqual([]);
+  });
+
   it('round-trips a complete mid-run snapshot cleanly', () => {
     expect(hasRunSave()).toBe(false);
     const s = sampleSave({ cleared: true });

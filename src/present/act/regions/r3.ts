@@ -39,8 +39,8 @@ export function waves3(type: RoomType, depth: number, r: Rnd): string[][] {
   const w2 = [pick(NEAR, r), pick(NEAR, r), pick(FAR, r), pick(FAR, r), 'xp_conscript'];
   return [w1, w2];
 }
-/** 白门楼: the jailers and the needles first, then 封鸩 with an assassin & conscript */
-const BOSS_WAVES_3 = [['xp_chain', 'xp_needle', 'xp_frost', 'xp_diver', 'xp_conscript'], ['xp_boss', 'xp_assassin', 'xp_conscript']];
+/** 白门楼：直接读封寒的针扇与雾遁，隐身死士留给转阶段。 */
+const BOSS_WAVES_3 = [['xp_boss']];
 
 export const REGION_3: RegionDef = {
   id: 'r3_xiapi', name: '下邳寒沼', tag: '泗水灌城，冬雾浸骨',

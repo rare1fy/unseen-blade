@@ -359,10 +359,10 @@ class FlyingAxe extends Arrow {
   }
   update(dt: number, w: FoeWorld) {
     if (this.dead) return;
-    this.t += dt; const T = 0.55, back = this.t > T + 0.15;
+    this.t += dt; const T = Math.max(0.55, this.len / 17), back = this.t > T + 0.15;
     const k = !back ? Math.min(1, this.t / T) : Math.max(0, 1 - (this.t - T - 0.15) / T);
     const home = this.owner.st !== 'dead' ? this.owner.pos.clone().add(V3(0, 1.1, 0)) : this.start;
-    const p0 = this.p.clone(); this.p.lerpVectors(back ? home : this.start, this.out, back ? k : 1 - (1 - k) * (1 - k)); if (back) this.p.lerpVectors(home, this.out, k);
+    const p0 = this.p.clone(); this.p.lerpVectors(back ? home : this.start, this.out, back ? k : 1 - (1 - k) * (1 - k));
     this.g.position.copy(this.p); this.body.rotation.y += dt * 22;
     trailSeg(p0, this.p.clone(), 0xd8dce4, 0.18, { life: 0.18, bright: 1.6, spark: 0.2 });
     const dd = Math.hypot(this.p.x - w.heroPos.x, this.p.z - w.heroPos.z);
@@ -381,21 +381,32 @@ function throwArmour(f: Foe) {
   for (let i = 0; i < 18; i++) { const a = Math.random() * Math.PI * 2, s = 2.2 + Math.random() * 3; addBlock(c.clone().add(V3(Math.cos(a) * 0.3, Math.random() * 0.5, Math.sin(a) * 0.3)), { size: 0.1 + Math.random() * 0.1, v: V3(Math.cos(a) * s, 2.5 + Math.random() * 3, Math.sin(a) * s), col: i % 3 ? 0x5a5250 : 0xd86a2a, glow: i % 3 === 0, grav: 14, floor: 0.03, spin: 7, life: 3.5, shrink: 0.3 }); }
   for (const n of ['armorChest', 'armorShL', 'armorShR', 'armorSkirt']) { const b = f.a.bones[n]; if (b) b.visible = false; }
 }
-const YAN = { sweepR: 3.6, sweepHalf: 1.22, chopLen: 5.0, chopW: 1.4, ramW: 1.8 };
+const YAN = { sweepR: 3.6, sweepHalf: 1.22, chopLen: 5.0, chopW: 1.4, ramW: 1.8, ironR: 4.8, ironHalf: 0.92 };
+function startChop(f: Foe, w: FoeWorld, yaw: number, follow = false) {
+  AI.startAttack(f, w, { k: 'rect', len: YAN.chopLen, w: YAN.chopW }, follow ? 1.1 : 1.0, 20, yaw, { atk: 'chop', act: { name: 'axeChop', imp: 0.55 } });
+  f.cd = f.phase > 1 ? 0.25 : 0.5;
+}
 const yanhu: RoleAI = {
   think(f, w, k) {
     if (f.mem.barrier > 0) return 'busy';
     const d = k.dist, p2 = f.phase > 1;
     if (f.mem.axeOut) { return { want: k.dir.clone().addScaledVector(k.side, 0.4), sp: 0.9 }; }   // empty-handed, walking at her (the moment)
-    if (!k.can) return d > 2.6 ? { want: k.dir.clone().addScaledVector(k.side, 0.25) } : { want: side(k, 0.6), aim: true };
+    const approach = { want: k.dir.clone().addScaledVector(k.side, 0.2), sp: d > 8 ? 1.45 : p2 ? 1.2 : 1 };
+    if (w.sees && !w.sees(f)) return approach;
+    if (!k.can) return d > 2.6 ? approach : { want: side(k, 0.6), aim: true };
     // the second phase's two: the thrown axe from range, the kicked trough when she is in front at middle range
-    if (p2 && d > 4.5 && d < 10 && (f.mem.throwCd ?? 0) <= 0 && (!w.sees || w.sees(f))) { f.mem.throwCd = R(6, 8); AI.startAttack(f, w, { k: 'rect', len: 9, w: 1.0 }, 0.8, 14, k.yawTo, { atk: 'axeThrow', act: { name: 'axeThrow', imp: 0.7 } }); return 'busy'; }
-    if (p2 && d > 2.0 && d < 5.5 && (f.mem.ironCd ?? 0) <= 0) { f.mem.ironCd = R(7, 9); AI.startAttack(f, w, { k: 'cone', r: 4.0, half: 0.75 }, 1.2, 12, k.yawTo, { atk: 'iron', act: { name: 'kick', imp: 0.7 } }); return 'busy'; }
+    if (p2 && d > 4.5 && d < 13.5 && (f.mem.throwCd ?? 0) <= 0) {
+      f.mem.throwCd = R(6, 8);
+      const len = Math.min(14, Math.max(9, d + 1));
+      AI.startAttack(f, w, { k: 'rect', len, w: 1.8 }, 0.9, 14, k.yawTo, { atk: 'axeThrow', act: { name: 'axeThrow', imp: 0.7 } });
+      return 'busy';
+    }
+    if (p2 && d > 2.0 && d < YAN.ironR && (f.mem.ironCd ?? 0) <= 0) { f.mem.ironCd = R(7, 9); AI.startAttack(f, w, { k: 'cone', r: YAN.ironR, half: YAN.ironHalf }, 1.2, 12, k.yawTo, { atk: 'iron', act: { name: 'kick', imp: 0.7 } }); return 'busy'; }
     // the charge: from 5 m out along a clear lane past her (player can still dodge behind a wall/pillar during windup to bait crash!)
-    if (d > 4.8 && d < 11 && (f.mem.ramCd ?? 0) <= 0 && (!w.canCharge || w.canCharge(f))) { f.mem.ramCd = R(5, 7); AI.startAttack(f, w, { k: 'rect', len: Math.min(12, d + 3), w: YAN.ramW }, 1.0, 18, k.yawTo, { atk: 'ram', act: { name: 'ram', imp: 0.9 } }); return 'busy'; }
+    if (d > 4.8 && d < 14 && (f.mem.ramCd ?? 0) <= 0 && (!w.canCharge || w.canCharge(f))) { f.mem.ramCd = R(5, 7); AI.startAttack(f, w, { k: 'rect', len: Math.min(15.5, d + 3), w: YAN.ramW }, 1.0, 18, k.yawTo, { atk: 'ram', act: { name: 'ram', imp: 0.9 } }); return 'busy'; }
     if (d < 3.4) { AI.startAttack(f, w, { k: 'cone', r: YAN.sweepR, half: YAN.sweepHalf }, 0.9, 16, k.yawTo, { atk: 'sweep', act: { name: 'axeSweep', imp: 0.62, data: { dist: 0.4 } } }); f.cd = p2 ? 0.2 : 0.5; return 'busy'; }
-    if (d < 5.6 && Math.random() < k.dt * 1.8) { AI.startAttack(f, w, { k: 'rect', len: YAN.chopLen, w: YAN.chopW }, 1.0, 20, k.yawTo, { atk: 'chop', act: { name: 'axeChop', imp: 0.55 } }); f.cd = p2 ? 0.25 : 0.5; return 'busy'; }
-    return { want: k.dir.clone().addScaledVector(k.side, 0.2), sp: p2 ? 1.2 : 1 };
+    if (d <= YAN.chopLen) { startChop(f, w, k.yawTo); return 'busy'; }
+    return approach;
   },
   tick(f, w, dt) {
     for (const key of ['throwCd', 'ironCd', 'ramCd']) f.mem[key] = (f.mem[key] ?? 0) - dt;
@@ -493,17 +504,18 @@ const yanhu: RoleAI = {
   low: () => false,
   strike(f, w) {
     const s = f.shape!;
-    if (f.atk === 'ram') {
-      f.lunge = fwd(f.teleYaw).multiplyScalar((s as { len: number }).len / 0.55); f.yaw = f.teleYaw; f.mem.rammed = false;
-      AI.setSt(f, 'strike', 0.55);
+    if (f.atk === 'ram' && s.k === 'rect') {
+      const duration = Math.max(0.55, s.len / 22);
+      f.lunge = fwd(f.teleYaw).multiplyScalar(s.len / duration); f.yaw = f.teleYaw; f.mem.rammed = false;
+      AI.setSt(f, 'strike', duration);
       // The wind-up clip only lasts through the first stride; keep the axe braced for the whole run.
       f.a.play(new Action('ramRun', f.dur + 0.28));
       cue('foeCry', 1, 2); cue('dash', 0.8); return true;
     }
-    if (f.atk === 'axeThrow') { f.mem.axeOut = true; showAxe(f, false); w.arrows.push(new FlyingAxe(f, f.teleYaw, 9, f.dmg)); cue('whoosh', 1); AI.setSt(f, 'strike', 0.3); return true; }
+    if (f.atk === 'axeThrow' && s.k === 'rect') { f.mem.axeOut = true; showAxe(f, false); w.arrows.push(new FlyingAxe(f, f.teleYaw, s.len, f.dmg)); cue('whoosh', 1); AI.setSt(f, 'strike', 0.3); return true; }
     if (f.atk === 'iron') {
       areaHit(f, w); cue('foeHeavy', 1); cue('fire', 0.9);
-      w.arrows.push(new MoltenPool(f.pos.clone(), f.teleYaw, 4.8, 0.92, Math.round(8 * TUNE.enemyDmg), 7.0, f));
+      w.arrows.push(new MoltenPool(f.pos.clone(), f.teleYaw, YAN.ironR, YAN.ironHalf, Math.round(8 * TUNE.enemyDmg), 7.0, f));
       fxSmoke(f.pos.clone().add(fwd(f.teleYaw).multiplyScalar(1.8)).setY(0.4), 0x4a3a30, 10, { r: 1.2, spd: 1.6, up: 0.8, s: 0.5, life: 0.9 });
       AI.setSt(f, 'strike', 0.3); return true;
     }
@@ -525,8 +537,13 @@ const yanhu: RoleAI = {
     }
     if (f.t < f.dur) return;
     f.lunge = null;
+    // 正面退步仍在斧下就追一记慢劈；横穿至侧后会诱他挥空，留下还手机会。
+    if (f.atk === 'sweep' && w.heroAlive && !f.mem.barrier && angleTo(f, w.heroPos) < 1.05 && (!w.sees || w.sees(f))) {
+      const dx = w.heroPos.x - f.pos.x, dz = w.heroPos.z - f.pos.z;
+      if (Math.hypot(dx, dz) <= YAN.chopLen) { startChop(f, w, Math.atan2(dx, dz), true); return; }
+    }
     if (f.atk === 'chop') { recover(f, f.mem.chopStuck ?? 0.9); f.a.play(new Action('axeStuck', f.mem.chopStuck ?? 0.9, 0.5)); return; }
-    recover(f, f.atk === 'sweep' ? (f.phase > 1 ? 0.5 : 0.8) : f.atk === 'ram' ? 0.6 : 0.5);
+    recover(f, f.atk === 'sweep' ? 0.85 : f.atk === 'ram' ? 0.6 : 0.5);
   },
   // head-on charge into a wall / cover / pillar: dazed 2.2 s — the best opening of the fight
   bumped(f, _w, dx, dz) {
@@ -542,7 +559,7 @@ const yanhu: RoleAI = {
   // act-138 Phase 1 灼热重甲: frontal light/dart attacks deal only 45% dmg & zero poise — flank behind, lure ram into wall, or parry chop!
   guard(f, dmg, from, kind) {
     f.mem.armoredHit = 0;
-    if (f.phase !== 1 || f.st === 'stagger' || f.brokenT > 0 || (f.mem.stuckT ?? 0) > 0) return undefined;
+    if (f.phase !== 1 || f.st === 'stagger' || f.brokenT > 0 || (f.mem.stuckT ?? 0) > 0 || (f.st === 'recover' && f.atk === 'chop')) return undefined;
     if (kind === 'parry' || kind === 'clash' || kind === 'plunge' || kind === 'rel' || kind === 'ult' || kind === 'ultTick' || kind === 'school' || kind === 'k5') return undefined;
     if (angleTo(f, from) > 1.15) return undefined;
     f.mem.armoredHit = 1;

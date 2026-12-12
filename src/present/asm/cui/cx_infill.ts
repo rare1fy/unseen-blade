@@ -75,6 +75,23 @@ export function manorRoof(
       B(a, ya, c, a, ya, e, CX.tileD); B(b, ya, c, b, ya, e, CX.tileD);
       B(a, ya + 1, c, b, ya + 1, c, CX.tileD); B(a, ya + 1, e, b, ya + 1, e, CX.tileD);
       B(a, ya + 1, c, a, ya + 1, e, CX.tileD); B(b, ya + 1, c, b, ya + 1, e, CX.tileD);
+      // Exposed straight eaves. Keep all bracket arms under the existing snow edge.
+      const length = alongZ ? e - c : b - a;
+      const n = Math.min(7, Math.max(1, Math.floor(length / 24)));
+      for (let j = 0; j < n; j++) {
+        const u = Math.round((j + .5) * length / n);
+        if (alongZ) {
+          for (const x of [a + 3, b - 3]) {
+            B(x - 1, ya - 4, c + u - 2, x + 1, ya - 3, c + u + 2, CX.redD);
+            B(x - 2, ya - 2, c + u - 5, x + 2, ya - 1, c + u + 5, CX.wood);
+            B(x - 2, ya - 1, c + u - 1, x + 2, ya, c + u + 1, CX.bronzeL);
+          }
+        } else {
+          B(a + u - 2, ya - 4, e - 6, a + u + 2, ya - 3, e - 3, CX.redD);
+          B(a + u - 5, ya - 2, e - 6, a + u + 5, ya - 1, e - 1, CX.wood);
+          B(a + u - 1, ya - 1, e - 7, a + u + 1, ya, e, CX.bronzeL);
+        }
+      }
     }
     if (alongZ) {
       for (let z = c + 2; z <= e - 2; z += 5) B(a, ya + th - 1, z, b, ya + th - 1, z, CX.tileL);
@@ -158,7 +175,11 @@ export function stoneLantern(c: Ctx, q: Rect, B: Bx, x: number, y: number, z: nu
 export function manorWindow(B: Bx, wx: number, y0: number, y1: number, zf: number) {
   B(wx - 6, y0, zf - 2, wx + 6, y1, zf, null);
   B(wx - 6, y0, zf - 3, wx + 6, y1, zf - 3, 0xe2b068, 1);
-  for (let u = wx - 5; u <= wx + 5; u += 3) B(u, y0, zf - 1, u, y1, zf - 1, CX.woodD);
+  const cy = Math.round((y0 + y1) * .5);
+  for (const dx of [-5, -2, 2, 5]) B(wx + dx, y0, zf - 1, wx + dx, y1, zf - 1, CX.woodD);
+  for (const dy of [-2, 2]) B(wx - 6, cy + dy, zf - 1, wx + 6, cy + dy, zf - 1, CX.woodD);
+  B(wx - 1, cy - 1, zf - 1, wx + 1, cy + 1, zf - 1, CX.bronzeD);
+  B(wx, cy, zf, wx, cy, zf, CX.gold);
   B(wx - 7, y0 - 1, zf, wx + 7, y0 - 1, zf + 1, CX.woodD);
   B(wx - 7, y1 + 1, zf, wx + 7, y1 + 1, zf + 1, CX.woodD);
 }
@@ -168,7 +189,10 @@ function manorWindowZ(B: Bx, xf: number, outDir: 1 | -1, y0: number, y1: number,
   const in1 = xf - outDir, in2 = xf - outDir * 2, in3 = xf - outDir * 3;
   B(Math.min(xf, in2), y0, wz - 6, Math.max(xf, in2), y1, wz + 6, null);
   B(in3, y0, wz - 6, in3, y1, wz + 6, 0xe2b068, 1);
-  for (let u = wz - 5; u <= wz + 5; u += 3) B(in1, y0, u, in1, y1, u, CX.woodD);
+  for (const dz of [-5, -2, 2, 5]) B(in1, y0, wz + dz, in1, y1, wz + dz, CX.woodD);
+  const cy = Math.round((y0 + y1) * .5);
+  for (const dy of [-2, 2]) B(in1, cy + dy, wz - 6, in1, cy + dy, wz + 6, CX.woodD);
+  B(in1, cy - 1, wz - 1, in1, cy + 1, wz + 1, CX.bronzeD);
   B(Math.min(xf, xf + outDir), y0 - 1, wz - 7, Math.max(xf, xf + outDir), y0 - 1, wz + 7, CX.woodD);
   B(Math.min(xf, xf + outDir), y1 + 1, wz - 7, Math.max(xf, xf + outDir), y1 + 1, wz + 7, CX.woodD);
 }
@@ -179,6 +203,8 @@ export function eaveLantern(B: Bx, x: number, y: number, z: number) {
   B(x - 2, y, z - 2, x + 2, y + 4, z + 2, CX.red);
   B(x - 1, y + 1, z - 2, x + 1, y + 3, z + 2, 0xffcc5e, 1);
   B(x - 2, y + 1, z - 1, x + 2, y + 3, z + 1, 0xffcc5e, 1);
+  B(x - 1, y - 1, z - 1, x + 1, y, z + 1, CX.bronzeL);
+  B(x, y - 4, z, x, y - 2, z, CX.red);
 }
 
 /** Substantial Han-Wei two-tier dressed granite plinth (厚重汉魏青石须弥台基) */
@@ -190,6 +216,60 @@ function hanPlinth(B: Bx, x0: number, z0: number, x1: number, z1: number, topY =
 }
 
 /** Exclusive Cui Manor `#` infill: 5 rooms, Han-Wei snow-night noble manor & indoor blade-vault architecture! */
+/** A snow-capped document store with open bays. Its footprint is the exact solid on the plan. */
+function archiveHouse(B: Bx, wc: number, dc: number, wing: boolean) {
+  const x0 = 5, x1 = wc - 6, z0 = 5, z1 = dc - 6;
+  const H = wing ? 45 : 34, front = z1 - 8;
+  hanPlinth(B, 0, 0, wc - 1, dc - 1, 4);
+  B(2, 5, 2, wc - 3, 5, dc - 3, CX.snow);
+  B(x0, 6, z0, x1, H - 3, front - 2, CX.plasterD);
+  B(x0, 6, front - 1, x1, H - 2, front, CX.woodD);
+  // Axis along the front or the flank, depth pointing out of the alcove.
+  const shelves = (side: boolean, span: number) => {
+    const box = (u: number, y: number, d: number, end: number, top: number, out: number, c: number) => {
+      if (side) B(x1 - 4 + d, y, z0 + u, x1 - 4 + out, top, z0 + end, c);
+      else B(x0 + u, y, front + d, x0 + end, top, front + out, c);
+    };
+    box(0, 7, 0, span, H - 3, 4, CX.woodD);
+    for (const y of [8, 16, 24]) {
+      box(0, y, 4, span, y + 1, 6, CX.wood);
+      for (let j = 4; j <= span - 7; j += 8) {
+        const tint = [0xc8a876, 0xd5be90, 0xa79478, 0xe6d0a2][(j / 8 + y / 8) % 4 | 0];
+        box(j, y + 2, 5, j + 5, y + 5, 6, tint);
+        box(j + 2, y + 2, 6, j + 2, y + 5, 6, CX.redD);
+      }
+    }
+    if (H > 40) {
+      box(1, 30, 5, span - 1, 38, 5, 0xe49c54);
+      for (let i = 3; i < span; i += 5) box(i, 30, 6, i, 38, 6, CX.woodD);
+      box(0, 34, 6, span, 34, 6, CX.woodD);
+    }
+    const bays = Math.max(1, Math.round(span / 24));
+    for (let i = 0; i <= bays; i++) {
+      const u = 1 + Math.round((span - 2) * i / bays);
+      box(u - 1, 6, 4, u + 1, H - 2, 7, CX.red);
+      box(u - 2, 6, 3, u + 2, 9, 8, CX.stoneD);
+      box(u - 2, H - 6, 4, u + 2, H - 5, 8, CX.bronzeL);
+      box(u - 4, H - 4, 3, u + 4, H - 2, 8, CX.redD);
+    }
+  };
+  shelves(false, x1 - x0);
+  if (wing) shelves(true, front - z0 - 2);
+  B(x0, H - 1, z0, x1 + 1, H, z1 - 1, CX.red);
+  const peak = manorRoof(B, 0, wc - 1, 0, dc - 1, H + 1, wing ? 4 : 3, 3);
+  for (const x of [x0 + 5, x1 - 5]) {
+    B(x, H - 1, z1 + 2, x, H, z1 + 2, CX.woodD);
+    eaveLantern(B, x, H - 10, z1 + 2);
+  }
+  if (!wing) {
+    const cx = Math.floor(wc / 2), cz = Math.floor(dc / 2);
+    // Copper finial on the short pavilion; the long archive has a straight snowy ridge.
+    B(cx - 4, peak + 2, cz - 3, cx + 4, peak + 4, cz + 3, CX.bronzeD);
+    B(cx - 2, peak + 5, cz - 2, cx + 2, peak + 8, cz + 2, CX.bronzeL);
+    B(cx, peak + 9, cz, cx, peak + 12, cz, CX.gold);
+  }
+}
+
 export function cuiInfill(kind: 'court' | 'gallery' | 'vault', innerPool?: (c: Ctx, r: Rect) => void): NonNullable<Locale['infill']> {
   return (c, { rect: q, shape, p, back, front }) => {
     const w = c.w, B = frame(w, q.x0, q.z0);
@@ -209,6 +289,11 @@ export function cuiInfill(kind: 'court' | 'gallery' | 'vault', innerPool?: (c: C
     }
 
     clearShapeWalls(w, q, wc, dc, touchesS);
+    if (roomId === 'cx_archive' && !nearS && !touchesN && !touchesE && wc >= 54 && dc >= 54
+        && (!touchesW || (wc >= 100 && q.z0 > 0))) {
+      archiveHouse(B, wc, dc, touchesW);
+      return;
+    }
 
     // ===================== A) INDOOR BLADE VAULT (cx_hall Boss — ZERO OUTDOOR SNOW, ALL RACKS FACE INWARD!) =====================
     if (kind === 'vault') {

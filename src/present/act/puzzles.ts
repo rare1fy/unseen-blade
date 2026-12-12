@@ -21,12 +21,13 @@ import { shake, after } from '../engine/clock';
 import { cue } from '../../audio/cues';
 import { M } from '../scenes/props';
 import { FloorGrid, FLOOR, OUT, type ShapePlan } from '../asm/roomShape';
-import { wallPiece, WALL, wallHOf, type WallStyle } from '../asm/arena';
+import { gateHouse, gateLeaf, wallPiece, WALL, wallHOf, type WallStyle } from '../asm/arena';
 import { barricade } from './gates';
 import { LiquidCopper } from '../asm/luoyang/molten';
 import { LampSystem, type LampChangeListener } from './lamps';
 import { buildAmbushWall, disposeAmbushWall, startAmbushWallAnim, stepAmbushWallAnim, stepAmbushWallChunks, type AmbushWallOutcome, type AmbushWallVisual } from './ambushWall';
 import type { Rect } from '../asm/types';
+import { BattleGround } from './battleGround';
 
 /** a blow of the hero's, in the shapes act/breakables.ts takes */
 export type Strike = { k: 'arc'; x: number; z: number; yaw: number; range: number; half: number } | { k: 'circle'; x: number; z: number; r: number }
@@ -169,6 +170,18 @@ const WHEEL_WIN = 6.0;
 export type PieceEvent = { k: 'reward'; i: number; x: number; z: number; tier: RewardTier } | { k: 'opened'; kind: PieceKind; rect: Rect } | { k: 'bridge'; rect: Rect } | { k: 'lamp'; i: number; lit: boolean } | { k: 'ambush'; ambushIdx: number; outcome: AmbushWallOutcome; rect: Rect; alleyDir: [number, number] };
 
 export class RoomPieces {
+  ground?: BattleGround;
+
+  /** Only live models block a fighter. Empty secret rooms have no exterior posts. */
+  *obstacles() {
+    const peg = this.ground?.target();
+    if (peg) yield { x: peg[0], z: peg[2], r: this.ground?.id === 'wl_fireship' ? 0.18 : 0.46 };
+    for (const b of this.bells) yield { x: b.x, z: b.z, r: 0.42 };
+    for (const w of this.wheels) yield { x: w.x, z: w.z, r: 0.42 };
+    for (const d of this.drops) for (const p of d.posts) {
+      if (!p.pier) yield { x: p.pos[0], z: p.pos[1], r: 0.30 };
+    }
+  }
   root = new THREE.Group();
   pieces: Piece[] = []; drops: Drop[] = []; bells: Bell[] = []; rewards: Reward[] = [];
   plates: Plate[] = []; wheels: Wheel[] = [];
@@ -430,7 +443,7 @@ export class RoomPieces {
     const wheelMarks = fx.marks.filter(m => m.kind === 'wheel');
     const floodByWheel = new Map<number, Rect[]>();
     for (const s of fx.sunk) if (s.kind === 'flood') {
-      if (sunkZones(s).some(z => deadSecretZones.has(z))) {
+      if (fx.id !== 'xp_sluice' && sunkZones(s).some(z => deadSecretZones.has(z))) {
         // Keep calm water surface visually intact over the pit, with no puzzle wheel or drainable causeway
         const w = s.x1 - s.x0, d = s.z1 - s.z0;
         const calmW = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshLambertMaterial({ color: 0x385668, emissive: 0x0b202c, transparent: true, opacity: 0.9, depthWrite: false }));
@@ -458,6 +471,7 @@ export class RoomPieces {
         this.wheels.push(this.wheel(wm.x, wm.z, 'flood'));
       }
     }
+    this.ground = BattleGround.build(this.root, sp, grid);
     // Visual oil-trail hint between a barricade and its nearest nearby oil jar (makes bomb→barricade causal link unmistakable!)
     const oils = fx.props.filter(q => q.kind === 'oil');
     for (const q of this.pieces) if (q.kind === 'barricade' && oils.length) {
@@ -527,26 +541,17 @@ export class RoomPieces {
     p.g.position.set((r.x0 + r.x1) / 2, 0, (r.z0 + r.z1) / 2); p.g.rotation.y = p.run === 'z' ? 0 : Math.PI / 2;
     const edge = (big ? 1 : -1) * (d / 2 - WALL.thick / 2);   // the local z of the bigger side's wall line (local +z = sides[1]'s side)
     if (p.kind === 'door' || p.kind === 'gate') {
-      // two posts on stone plinths, a lintel and a little tiled eave; two plank leaves (a puzzle's gate or 崔府朱门: vivid red lacquer + bronze knockers)
-      const isCui = style === 'plaster';
-      const red = p.kind === 'gate' || isCui;
-      const post = isCui ? 0xc23026 : red ? COL.red : COL.woodD;
-      const leaf = isCui ? 0xb82c22 : red ? COL.red : COL.wood;
-      const leafD = isCui ? 0x861c16 : red ? COL.redD : COL.woodD;
+      // Keep frame and leaves as three independent voxel meshes for the existing cutaway and hinges.
       const fr = new VoxWorld(CELL), PH = Math.max(38, M(wallHOf(style)) - 1);
-      for (const s of [-1, 1]) { const a = s * (half + 1); fr.box(a - 2, 0, -3, a + 1, 3, 2, COL.stoneD); fr.box(a - 1, 4, -2, a, PH, 1, post); }
-      fr.box(-half - 5, PH + 1, -2, half + 4, PH + 3, 1, isCui ? 0x9e221c : COL.woodD); fr.box(-half - 7, PH + 4, -5, half + 6, PH + 5, 4, COL.tileD); fr.box(-half - 5, PH + 6, -3, half + 4, PH + 7, 2, isCui ? 0xe0e7f0 : COL.tile);
+      const red = p.kind === 'gate';
+      gateHouse(fr.box.bind(fr), style, half, PH, 'court', red);
       p.g.add(mesh(fr));
       p.leaves = [-1, 1].map(s => {
-        const lv = new VoxWorld(CELL), n = half - 1;
-        // built from the hinge (x = 0) toward the middle (x = −s·n)
-        for (let x = 0; x < n; x++) { const a = -s * x - (s > 0 ? 1 : 0); lv.box(a, 1, -1, a, PH - 3, 0, x % 4 === 3 ? leafD : leaf); }
-        const lo = Math.min(0, -s * n), hi = Math.max(-1, -s * n);
-        for (const y of [8, 22, PH - 10]) lv.box(lo, y, -2, hi, y + 1, -2, leafD);
-        if (red) {
-          const latch = -s * (n - 3);
-          lv.box(latch - 1, 16, -3, latch + 1, 21, 1, isCui ? COL.gold : COL.bronze);
-        }
+        const lv = new VoxWorld(CELL);
+        gateLeaf((a, y, b, c, t, d, col) => {
+          if (s < 0) lv.box(a, y, b, c, t, d, col);
+          else lv.box(-1 - c, y, b, -1 - a, t, d, col);
+        }, style, half - 1, PH - 3, red, true);
         const piv = new THREE.Group(); piv.position.set(s * (half - 0.5) * CELL, 0, 0); piv.add(mesh(lv)); p.g.add(piv); return piv;
       });
     } else if (p.kind === 'hollow' && p.ambushIdx != null) {
@@ -767,10 +772,12 @@ export class RoomPieces {
   floodWheelTargets(): Array<[number, number, number]> {
     const out: Array<[number, number, number]> = [];
     for (const w of this.wheels) {
-      if (w.mode !== 'flood') continue;
+      if (w.mode !== 'flood' && !(this.sp.fixed?.id === 'xp_sluice' && w.drain < 0)) continue;
       if (w.floodVisual && !w.floodVisual().wheelReady) continue;
       out.push([w.x, w.baseY + 1.15, w.z]);
     }
+    const target = this.ground?.target();
+    if (target) out.push(target);
     return out;
   }
   private hitWheel(w: Wheel, vol: number) {
@@ -888,6 +895,11 @@ export class RoomPieces {
       const t = Math.max(0, Math.min(1, ((px - a.x) * abx + (pz - a.z) * abz) / L2));
       return { d: Math.hypot(px - (a.x + abx * t), pz - (a.z + abz * t)), y: a.y + (b.y - a.y) * t };
     };
+    const target = this.ground?.target();
+    if (target) {
+      const h = segDist2D(target[0], target[2]);
+      if (h.d <= 0.74 && Math.abs(h.y - target[1]) < 1.15 && this.ground?.trigger()) return true;
+    }
     for (const d of this.drops) if (!d.down && d.t < 0) {
       for (const p of d.posts) {
         const h = segDist2D(p.pos[0], p.pos[1]);
@@ -932,6 +944,8 @@ export class RoomPieces {
   }
   /** a blow of the hero's: rope posts, hollow walls, bells, wheels, hanging lamps — plus causal light hints when striking a locked barricade/gate/drawbridge */
   strike(s: Strike, heroAirY = 0) {
+    const peg = this.ground?.target();
+    if (peg && reaches(s, peg[0], peg[2], 0.65)) this.ground?.trigger();
     if (this.lamps && heroAirY >= 0.55) this.lamps.hitByMelee(s, heroAirY);
     const [sx, sz] = strikeAt(s);
     for (const w of this.wheels) if ((w.mode === 'flood' || w.drain < 0) && reaches(s, w.x, w.z, 0.55)) {
@@ -1108,6 +1122,8 @@ export class RoomPieces {
     for (const p of this.pieces) if (p.kind === 'gate' && !this.plateGates.includes(p)) this.openPiece(p);
   }
   private drain(w: Wheel) {
+    if (w.drain >= 0) return;
+    this.ground?.openSluice(w.z);
     w.drain = 0; w.bubbles = 0; cue('doorOpen', 0.7); cue('splash', 0.65);
     for (const { rect } of w.paths) this.spawnTrail(w.x, w.z, (rect.x0 + rect.x1) / 2, (rect.z0 + rect.z1) / 2, CUE_COL);
   }
@@ -1513,6 +1529,7 @@ export class RoomPieces {
     return ev;
   }
   dispose() {
+    this.ground?.dispose();
     this.lamps?.dispose();
     this.lamps = null;
     const shared = new Set<THREE.BufferGeometry>([CUE_GEO, PULSE_GEO, PIP_GEO, BEAM_GEO, BEAM_HALO_GEO, GEM_GEO]);

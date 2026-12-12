@@ -1,4 +1,4 @@
-import { SEE_HOLES } from '../look/voxkit';
+import { CombatSight } from '../look/voxkit';
 import { setActorOcc, setPropOcc } from '../look/occlude';
 import { CINE_LENS } from '../look/cineLens';
 import { cineUiHeld, resetCineUi } from './cineUiHold';
@@ -76,7 +76,8 @@ import { fallShots, snowShots, dawnShots, snapDawn, loadShots, brazier, getUpPos
 import { AllyGeneral, GENERAL_REGIONS, type AllyHost } from './foes/generals_ai';
 import { coldOpenShots, coldCardShots, compoundColdOpenShots, compoundColdOpenModelDefs, BlindPOV } from './coldopen';
 import { Barks } from './barks';
-import { resolveBossRoomWaves, ROUT_BARKS } from './bossPool';
+import { isPoolBoss, resolveBossRoomWaves, ROUT_BARKS } from './bossPool';
+import { stepGuardianArena } from './guardianArena';
 import { installR45 } from './regions/r45_hook';
 import { revealFoe } from './foes/r45_ai';
 import { stepRevealCam, createIndoorDoorQueue, type EncounterRuntime, type PostTether, type IndoorDoorQueueState } from './encounters';
@@ -174,7 +175,7 @@ const WALL_SOLID: Solid = { id: 0, kind: 'wall', shape: 'box', x: 0, z: 0, hx: 0
 const PIT_SPEED = 1.2;
 import { pickSpec } from '../asm/pick';
 import { exitInfo, withExits, type ExitId, type ExitInfo } from '../asm/exits';
-import { MAP_BY_ID, mapShape, mapStage, pickMap } from '../asm/roomMaps';
+import { MAP_BY_ID, ROOM_MAPS, mapShape, mapStage, pickMap } from '../asm/roomMaps';
 import { RoomPieces, WHEEL_HITS } from './puzzles';
 import type { Layout, Spec, Report } from '../asm/types';
 import { wipeTransit, WIPE } from '../scenes/transWipe';
@@ -238,7 +239,7 @@ import './foes/xp_ai';
     xp_assassin: 'hj_blade', xp_needle: 'hj_archer', xp_frost: 'hj_taoist', xp_diver: 'hj_mob', xp_chain: 'hj_brute', xp_conscript: 'hj_mob', xp_boss: 'hj_taoist' };
   for (const d of Object.values(EDEFS)) for (const m of [d.model, d.elite, ...(d.alt ?? [])]) if (m && !ROSTER.some(x => x.id === m)) { const base = ROSTER.find(x => x.id === (STAND[m.replace(/_(e|b)$/, '')] ?? 'hj_blade')); if (base) ROSTER.push({ ...base, id: m }); } }
 import { inside, setTeleHighContrast } from './tele';
-import { spawnFoe, updateFoe, damageFoe, type Foe, type FoeWorld, type EKind, Arrow } from './enemy';
+import { spawnFoe, updateFoe, damageFoe, bossGateFloor, type Foe, type FoeWorld, type EKind, Arrow } from './enemy';
 import { EDEFS, isBoss, isRangedFoe, lowAttack, trimShadows, dropTeles, UNSTICK } from './enemy';   // wp/foes: the boss bar / banner / death and the bot's jump read these
 import { BOONS, ARCH_INFO, archCounts, archTier, applyBoon, drawBoons, upgradeBoon, boonCount, upgradableBoons, freshBoons, BOON_CAP, boonCapFor, returnCard, TIER_NAMES, newPerks, tierOf, hasBoon, v, v2, isBladeHit, type Archetype, type Perks, type Boon, type BoonPick } from './boons';
 import { TUNE } from './tune';
@@ -251,7 +252,7 @@ import { Yard, makeSign, SPAWN_AT } from './yard';
 import type { ModelDef } from '../bestiary/models';
 import { dustBlocks, spawnClone, smokeBurst, cut as cloneCut } from '../kyoto/ninja_fx';
 import { Dart, BladeWave } from './missiles';
-import { RUN_ROOMS, firstRoom, regionFirstRoom, roomOf, roomInfo, doorsFrom, settleReward, kindOr, isBossKind, freshRewardBag, type BagRewardKind, type RoomPlan, type RoomType, type RunCtx } from './run';
+import { RUN_ROOMS, firstRoom, regionFirstRoom, roomOf, roomInfo, doorsFrom, forcedDoor, lockRoomMaps, settleReward, kindOr, isBossKind, freshRewardBag, type BagRewardKind, type RoomPlan, type RoomType, type RunCtx } from './run';
 import { REGIONS, NORTH_REGIONS, regionsFor } from './regions';
 import { NORTH_BOSS_ORDER } from './regions/northFoes';
 import type { RouteId } from './regionDef';
@@ -261,7 +262,7 @@ import { HIDEOUT_TRAILS, HideoutTrailAtmosphere, TrailMistVeil, buildTrailStateM
 import { GROUND_FOG } from '../look/groundFog';
 import { Stations, type Station, type ShopSpecial } from './stations';
 import { Coins } from './coins';
-import { runBoard } from './runBoard';
+import { MAP_CLUE, mapClueLine, runBoard } from './runBoard';
 import { HitArcs } from './hitArc';
 import { playOpening, OPENING_SPEC } from './opening';
 import { wantOpening } from './openingFlag';
@@ -353,6 +354,7 @@ function npcExclaim() {
 }
 /** act-34: what a room is built from (buildRoom reads these from the show; the prefetch passes a new game's first room) */
 interface RoomIn { isYard: boolean; room: number; recent: Spec[]; locale: string; plan: RoomPlan | null; nextRooms: RoomPlan[]; viewSpec: Partial<Spec> | null; forceSpec: Partial<Spec> | null; noArena: boolean;
+  previewExits?: number;
   /** 11-18 屋子形态: force this room's shape (__dh.shape / captures) and its seed; the last rooms' shapes (not again so soon) */
   shape?: ShapeId | null; shapes?: ShapeId[]; seed?: number | null;
   /** 11-18 定死的屋子: force this drawn room (asm/roomMaps.ts id); the drawn rooms used this run (not again while others are left) */
@@ -448,7 +450,7 @@ function* prepRoomSteps(o: RoomIn, background = false): Generator<void | Promise
   } finally { if (!transferred) discard(); }
 }
 type AheadRoom = {
-  plan: RoomPlan; region: number; room: number; next: RoomPlan[];
+  plan: RoomPlan; region: number; room: number; exits: number;
   steps: ReturnType<typeof prepRoomSteps>; size?: ReturnType<typeof stageNow>;
   ready?: Room; wait?: Promise<void>;
 };
@@ -470,18 +472,19 @@ function advanceAhead(job: Pick<AheadRoom, 'steps' | 'size' | 'ready' | 'wait'>,
     setStage(live.big, live.k); Object.assign(PLAY, floor);
   }
 }
-function onward(room: number, visited: RoomType[], region: number, ctx?: RunCtx, route: RouteId = 'south', mode: RunMode = 'chapter') {
+function storyRest(region: number, route: RouteId) {
   const p = profile();
-  const mustRest = route === 'north'
+  return route === 'north'
     ? ((region === 0 && !p.seen['north_clue_1'])
       || (region === 1 && !p.seen['north_clue_2'])
       || (region === 2 && !p.seen['north_gen_3'])
       || (region === 3 && !p.seen['north_gen_4']))
     : ((region === 0 && !isDuwuAbsent(p) && !p.seen['duwu_road_1']) || (region === 1 && !isDuwuAbsent(p) && !p.seen['duwu_road_2']));
-  if (!isBossRoom(region, room, route)) return doorsFrom(room, visited, Math.random, region, ctx, mustRest, route);
+}
+function onward(room: number, visited: RoomType[], region: number, ctx: RunCtx, route: RouteId) {
+  if (!isBossRoom(region, room, route)) return doorsFrom(room, visited, Math.random, region, ctx, storyRest(region, route), route);
   // B1: Every non-final boss room builds a forward exit gate so 「乘胜追击」 opens straight into the next chapter
   const next = nextAfterBoss(region, route);
-  void mode;
   return next === 'won' ? [] : [regionFirstRoom(next, Math.random, route, 'gauntlet')];
 }
 export function roomDefinition(o: RoomIn) {
@@ -491,9 +494,10 @@ export function roomDefinition(o: RoomIn) {
     return { time: mood.time as HideoutTime, weather: mood.weather as HideoutWeather };
   })();
   const seed = o.seed ?? (Date.now() % 100000) + o.room * 977;
+  const exits = o.previewExits ?? o.nextRooms.length;
   const base = pickSpec(seed, Object.values(REGISTRY.locales), REGISTRY.layouts, o.recent, { season: o.regionSpec?.season ?? 'autumn', locale: o.locale });
   const spec: Spec = isYard ? { ...base, season: ya.weather === 'snow' ? 'winter' : 'autumn', time: ya.time, weather: ya.weather, exits: ['back'] }
-    : { ...base, time: o.room === 0 ? 'dusk' : base.time, weather: o.plan?.type === 'boss' ? 'clear' : base.weather, exits: o.nextRooms.length > 1 ? ['left', 'right'] : o.nextRooms.length ? ['back'] : [] };
+    : { ...base, time: o.room === 0 ? 'dusk' : base.time, weather: o.plan?.type === 'boss' ? 'clear' : base.weather, exits: exits > 1 ? ['left', 'right'] : exits ? ['back'] : [] };
   if (o.viewSpec) Object.assign(spec, { exits: [] }, o.viewSpec);
   if (o.forceSpec) Object.assign(spec, o.forceSpec);   // act-29: the prologue's snowy night
   // act-19: the 黄巾 rooms stand on the 2x stage; the yard keeps the old one (wp/regB: and every place in asm/arena.ts ARENA_LOOK). 11-18 屋子形态 (用户：「场景再大些，形态多样一些」): a fight
@@ -501,8 +505,9 @@ export function roomDefinition(o: RoomIn) {
   const ptype = o.plan?.type ?? 'fight', calm = ptype === 'shop' || ptype === 'rest' || ptype === 'boon', isEvent = ptype === 'event';
   const roomKind = calm ? 'calm' : ptype === 'boss' ? 'boss' : 'fight';
   const region = o.region == null ? null : (o.route ? regionsFor(o.route)[o.region] : REGIONS[o.region]);
+  const locked = o.map ?? (o.forceSpec ? undefined : o.plan?.mapId);
   const dm = !isYard && !isEvent && !o.noArena && !o.viewSpec && !o.shape
-    ? (o.map ? MAP_BY_ID[o.map] ?? null : (region && !o.forceSpec ? pickMap(region, roomKind, o.maps ?? [], seed) : null))
+    ? ((locked && MAP_BY_ID[locked]) || (region && !o.forceSpec ? pickMap(region, roomKind, o.maps ?? [], seed) : null))
     : null;
   if (dm) {
     const mb = pickSpec(dm.seed, Object.values(REGISTRY.locales), REGISTRY.layouts, [], { season: o.regionSpec?.season ?? 'autumn', locale: dm.locale });
@@ -2341,7 +2346,9 @@ export class ActShow {
     }
   }
   /** 11-18 / feat/chapter-crossroads: the foes' strength for region ri from the run's starting TUNE (gentle ramp on Ch1 opening rooms 0–1) */
+  private foeScaleActive = false;
   private scaleFoes(ri: number) {
+    this.foeScaleActive = true;
     const k = regionScale(ri, this.runMode), b = this.baseFoe;
     TUNE.enemyHp = b.hp * k.hp; TUNE.enemyDmg = b.dmg * k.dmg; TUNE.aggression = b.aggression * k.quick; TUNE.atkCalm = Math.max(0.28, b.calm + k.calm); TUNE.maxAttackers = Math.max(b.attackers, k.attackers);
     if (!this.prologue && ri === 0 && this.runMode === 'chapter') {
@@ -2356,7 +2363,13 @@ export class ActShow {
     }
   }
   /** back home: the TUNE values the run started with (the tune panel's own numbers again) */
-  private unscaleFoes() { const b = this.baseFoe; if (!this.region) return; TUNE.enemyHp = b.hp; TUNE.enemyDmg = b.dmg; TUNE.atkCalm = b.calm; TUNE.maxAttackers = b.attackers; this.region = 0; }
+  private unscaleFoes() {
+    if (!this.foeScaleActive) return;
+    const b = this.baseFoe;
+    TUNE.enemyHp = b.hp; TUNE.enemyDmg = b.dmg; TUNE.aggression = b.aggression;
+    TUNE.atkCalm = b.calm; TUNE.maxAttackers = b.attackers;
+    this.region = 0; this.foeScaleActive = false;
+  }
   /** the hideout's people stand at their places (HIDEOUT anchors when the hideout scene is up; the yard's spots meanwhile) */
   private addSingleNpc(id: keyof typeof HIDEOUT_PEOPLE) {
     if (!this.stage || this.npcs.some(n => n.id === id)) return null;
@@ -5107,6 +5120,7 @@ export class ActShow {
       locale: this.locale,
       plan: this.plan,
       nextRooms: this.nextRooms,
+      rewardBag: [...this.rewardBag],
       cleared,
       shopSpecial: this.currentShopSpecial,
       spentStations: this.stations ? this.stations.list.filter(s => s.done).map(s => s.id) : [],
@@ -5178,6 +5192,7 @@ export class ActShow {
     if (this.hero) this.hero.scriptPose = null;
     this.route = saved.route === 'north' ? 'north' : 'south';
     this.runMode = saved.mode === 'gauntlet' ? 'gauntlet' : 'chapter';
+    this.rewardBag = saved.rewardBag?.slice() ?? freshRewardBag(this.runMode);
     this.startRegion = saved.startRegion ?? saved.region;
     this.chaseDepth = saved.chaseDepth ?? 0;
     this.clearedFloorIron = saved.clearedFloorIron ?? 0;
@@ -6337,6 +6352,7 @@ export class ActShow {
       // 11-18 屋子形态 (captures / tests): a fight room of this place in this shape (the next rooms pick their own again); null = pick
       /** 11-18 定死的屋子: the room's puzzle pieces and their state; solve one */
       puzzle: () => this.pieces?.list() ?? [], solve: (i: number) => this.pieces?.solve(i),
+      terrain: () => this.pieces?.ground?.state() ?? null,
       /** 遭遇编排调试状态（岗位占领、越线、波次、吊桥） */
       encounter: () => this.encounterDebug(),
       /** 水车麦渠放水状态 */
@@ -7246,6 +7262,9 @@ export class ActShow {
     return { route, region: list[ri].id, room: this.room, locale: this.locale, waves: this.plan.waves };
   }
   startRun(build = true, route: RouteId = 'south', startRegion = 0, mode: RunMode = 'chapter') {
+    // Chapter selection, retry and the desktop room picker can bypass the hideout.
+    // Never capture the previous chapter's multiplier as the next run's base stats.
+    this.unscaleFoes();
     this.clearHideoutTrails();
     this.route = route;
     this.runMode = mode;
@@ -7271,6 +7290,10 @@ export class ActShow {
     this.intent = 0; this.intentVal = 0; this.lastIntentAt = -9; this.poiseHealAt = -9; this.bloodHealAt = -9; this.roomDrinkHeal = 0; this.shadowEchoAt = -9; this.hud.intent = 0;
     this.perks = newPerks(); this.room = 0; this.kills = 0; this.recent = []; this.demo.stop(); this.syncMarks();
     this.plan = (build && fromYard ? this.ahead[0]?.plan : null) ?? firstRoom(Math.random, route, ri); this.visited = []; this.coins = 0; this.locale = this.plan.locale;
+    if (build && !this.plan.mapId) {
+      lockRoomMaps([this.plan], route, 0, [], ROOM_MAPS, Math.random);
+      this.locale = this.plan.locale;
+    }
     // feat/chapter-crossroads: single-chapter expedition starts directly at `ri` (or 0 in gauntlet); TUNE base values saved before scaling
     this.region = ri; this.bosses = 0; this.regionIn = true; this.baseFoe = { hp: TUNE.enemyHp, dmg: TUNE.enemyDmg, aggression: 0.95, calm: TUNE.atkCalm, attackers: TUNE.maxAttackers };
     // act-20 / act-118: the hideout's upgrades & 碑铭潜能 (meta.ts) for this run
@@ -7358,15 +7381,19 @@ export class ActShow {
     if (!OPT.roomAhead || this.prologue || this.viewSpec || this.forceShape || this.forceMap || this.forceSpec || this.noArena) return;
     const rt: RouteId = yard ? 'south' : this.route;
     // On mini-games (`__WX__`), pre-build at most 1 candidate room instead of 2 simultaneous XL voxel stages!
-    const plans = yard ? [firstRoom(Math.random, 'south')] : (__WX__ ? this.nextRooms.slice(0, 1) : this.nextRooms);
+    const plans = yard ? lockRoomMaps([firstRoom(Math.random, 'south')], 'south', 0, [], ROOM_MAPS, Math.random)
+      : (__WX__ ? this.nextRooms.slice(0, 1) : this.nextRooms);
     for (const plan of plans) {
       const region = yard ? 0 : plan.region ?? this.region;
       const first = yard || region !== this.region, room = first ? 0 : this.room + 1;
-      const next = onward(room, [...(first ? [] : this.visited), plan.type], region, this.runCtx(), rt, this.runMode);
+      // The speculative stage only needs the number of gates. Roll its rewards on entry,
+      // after the player has chosen a road and actually taken this room's reward.
+      const exits = isBossRoom(region, room, rt) ? (nextAfterBoss(region, rt) === 'won' ? 0 : 1)
+        : forcedDoor(room, [...(first ? [] : this.visited), plan.type], region, storyRest(region, rt), rt) ? 1 : 2;
       const steps = prepRoomSteps({ isYard: false, locale: plan.locale, plan, room, region, route: rt, regionSpec: regionsFor(rt)[region]?.spec,
         recent: yard ? [] : this.recent.slice(), shapes: yard ? [] : this.shapes.slice(), maps: yard ? [] : this.maps.slice(),
-        seed: Date.now() % 100000 + room * 977, nextRooms: next, noArena: false, forceSpec: null, viewSpec: null }, true);
-      this.ahead.push({ plan, region, room, next, steps });
+        seed: Date.now() % 100000 + room * 977, nextRooms: [], previewExits: exits, noArena: false, forceSpec: null, viewSpec: null }, true);
+      this.ahead.push({ plan, region, room, exits, steps });
     }
   }
   private workAhead() {
@@ -7467,17 +7494,21 @@ export class ActShow {
     }
     this.bossDefeated = false; this.poolBossRoom = false; this.wardCd = 0; this.roomDrinkHeal = 0;
     if (!isYard && this.plan && !this.viewSpec && !res) this.visited.push(this.plan.type);
+    this.nextRooms = (res && res.nextRooms.length ? res.nextRooms : null)
+      ?? (!isYard && this.plan && !this.viewSpec && !this.prologue ? onward(this.room, this.visited, this.region, this.runCtx(), this.route) : []);
     const job = !res && OPT.roomAhead && !this.viewSpec && !this.forceSpec && !this.forceShape && !this.forceMap && !this.noArena
-      && (!__WX__ || bladeWorking()) ? this.ahead.find(j => j.plan === this.plan && j.region === this.region && j.room === this.room) : undefined;
+      && (!__WX__ || bladeWorking()) ? this.ahead.find(j => j.plan === this.plan && j.region === this.region && j.room === this.room && j.exits === this.nextRooms.length) : undefined;
     this.dropAhead(job);
-    if (!res && !isYard && !this.prologue && !this.skipRoomIntro && this.route === 'south' && this.plan?.type === 'boss' && isBossRoom(this.region, this.room, this.route)) {
+    // 读档沿用原抽取结果，避免重访被当作剧情首杀，或把已死的首领再放进场。
+    if (res && this.plan?.type === 'boss') {
+      this.poolBossRoom = this.plan.waves.some(w => w.some(isPoolBoss));
+    } else if (!isYard && !this.prologue && !this.skipRoomIntro && this.route === 'south' && this.plan?.type === 'boss' && isBossRoom(this.region, this.room, this.route)) {
       const resolved = resolveBossRoomWaves(this.plan.waves, this.region, profile().seen, this.usedPoolBosses);
       if (resolved.replaced) {
         this.plan = { ...this.plan, waves: resolved.waves };
         this.poolBossRoom = true;
       }
     }
-    this.nextRooms = (res && res.nextRooms.length ? res.nextRooms : null) ?? job?.next ?? (!isYard && this.plan && !this.viewSpec ? onward(this.room, this.visited, this.region, this.runCtx(), this.route, this.runMode) : []);
     if (this.prologue === 1 && !this.viewSpec) this.nextRooms = [PRO_BRIDGE_A, PRO_BRIDGE_B];
     else if (this.prologue === 2 && !this.viewSpec) this.nextRooms = [PRO_OUTER_A, PRO_OUTER_B];
     else if (this.prologue === 3 && !this.viewSpec) this.nextRooms = [PRO_BOSS];
@@ -7515,7 +7546,7 @@ export class ActShow {
     const spec = P.spec; this.recent.push(spec); this.spec = spec; this.pools = LOCALES[spec.locale]?.pools?.(spec.seed) ?? [];
     if (P.arena?.shape?.fixed) {
       this.locale = spec.locale;
-      if (this.plan) this.plan = { ...this.plan, locale: spec.locale };
+      if (this.plan) this.plan = { ...this.plan, locale: spec.locale, mapId: P.arena.shape.fixed.id };
     }
     audio.setRoom(ROOM_VERB[this.locale] ?? (isYard ? ROOM_VERB.yard : [0.6, 0.12]));
     this.layout = P.layout; this.arena = P.arena; if (P.report) this.lastReport = P.report;
@@ -7524,6 +7555,9 @@ export class ActShow {
     { const g = this.grid; blood.skip = g ? (x, z) => g.at(x, z) === PIT : null; }
     if (P.arena?.shape && !this.viewSpec && !res) this.shapes.push(P.arena.shape.id);
     if (P.arena?.shape?.fixed && !this.viewSpec && !res) this.maps.push(P.arena.shape.fixed.id);
+    if (!this.prologue && !this.viewSpec && !isYard) {
+      lockRoomMaps(this.nextRooms, this.route, isBossRoom(this.region, this.room, this.route) ? 0 : this.room + 1, this.maps, ROOM_MAPS, Math.random);
+    }
     if (isYard) { this.shapes = []; this.maps = []; }
     const big = P.big;
     this.stage = P.prep.attach();
@@ -7642,8 +7676,8 @@ export class ActShow {
           });
         }
         // (the bell frames and the rope posts stand in the way like any post, on their own deck elevation)
-        for (const m of fsh.fixed.marks) if (m.kind === 'bell' || m.kind === 'rope' || m.kind === 'wheel') {
-          this.solids.add({ kind: 'prop', shape: 'circle', x: m.x, z: m.z, r: m.kind === 'rope' ? 0.3 : 0.42, maxY: 1.9, baseY: this.grid.groundAt(m.x, m.z) });
+        for (const m of pieces.obstacles()) {
+          this.solids.add({ kind: 'prop', shape: 'circle', x: m.x, z: m.z, r: m.r, maxY: 1.9, baseY: this.grid.groundAt(m.x, m.z) });
         }
         if (fsh.fixed.indoor) {
           for (const [px, pz] of indoorPillarPositions(fsh)) {
@@ -7793,7 +7827,7 @@ export class ActShow {
             this.cam.set(this.hero.pos.x, 0, Math.max(PLAY.z0 + 2.0, Math.min(PLAY.z1 - 3.2, this.hero.pos.z - 0.8)));
           }
         },
-      }, !isYard && !this.skipRoomIntro && !this.viewSpec && !res);
+      }, !isYard && !this.skipRoomIntro && !this.viewSpec && !res && !this.poolBossRoom);
       this.mintSetpiece.setQteMode(this.mintQteMode);
     }
     // 黄巾破庙首领场（残殿遮天 + 进场亮相镜头 + 二阶段天雷劈殿与燃烧麦田展开 + 大铜钟）
@@ -7936,7 +7970,7 @@ export class ActShow {
             this.cam.set(this.hero.pos.x, 0, Math.max(PLAY.z0 + 2.0, Math.min(PLAY.z1 - 3.2, this.hero.pos.z - 0.8)));
           }
         },
-      }, !isYard && !this.skipRoomIntro && !this.viewSpec && !res);
+      }, !isYard && !this.skipRoomIntro && !this.viewSpec && !res && !this.poolBossRoom);
       this.templeSetpiece.setQteMode(this.templeQteMode);
     }
     // 下邳白门楼首领场（高城墙外淹城远景 + 北中三层白门楼 + 进场亮相镜头 + 二阶段破闸涨水横移追逐桥段与浮冰块）
@@ -8108,7 +8142,7 @@ export class ActShow {
             this.cam.set(this.hero.pos.x, 0, Math.max(PLAY.z0 + 2.0, Math.min(PLAY.z1 - 3.2, this.hero.pos.z - 0.9)));
           }
         },
-      }, !isYard && !this.skipRoomIntro && !this.viewSpec && !res);
+      }, !isYard && !this.skipRoomIntro && !this.viewSpec && !res && !this.poolBossRoom);
       this.baimenSetpiece.setQteMode(this.baimenQteMode);
     }
     // 乌林楼船首领场（双船连环铁索阵 + 像素火 Blaze 燃烧远景 + 进场亮相镜头 + 二阶段火烧沉船、倒桅、断舷、落跳板）
@@ -8159,11 +8193,11 @@ export class ActShow {
         },
         bossPos: () => this.foes.find(f => isBoss(f) && f.st !== 'dead')?.pos ?? null,
         setHeroInv: s => { if (this.hero) this.hero.inv = s; },
-      }, !isYard && !this.skipRoomIntro && !this.viewSpec && !res);
+      }, !isYard && !this.skipRoomIntro && !this.viewSpec && !res && !this.poolBossRoom);
     }
     // 崔府藏刀阁终局首领场（三面二十六柄文家巨刀墙 + 亮相抬头扫过刀墙定格背立崔玄 + 二阶段万刀震落成阵、北墙屋顶塌开露雪夜许都与冷暖对撞）
     if (this.arena?.shape?.fixed?.id === 'cx_hall' && this.stage && this.grid) {
-      const playCxIntro = !isYard && !this.skipRoomIntro && !this.viewSpec && !res && this.prologue !== 4;
+      const playCxIntro = !isYard && !this.skipRoomIntro && !this.viewSpec && !res && !this.poolBossRoom && this.prologue !== 4;
       this.cxHallSetpiece = new CxHallSetpiece({
         root: this.stage.root,
         sp: this.arena.shape,
@@ -8525,6 +8559,12 @@ export class ActShow {
       return;
     }
     // 遭遇编排：挂上当前屋后按 needRanged 补齐第一波远程（放在 prepareFightModels 前，确保预加载新兵种模型）
+    const ground = this.pieces?.ground;
+    if (ground) {
+      const first = ground.id === 'nr4_chess_court' && !res?.cleared && !this.viewSpec && seeOnce('nr4_tianyuan');
+      if (first) saveProfile();
+      ground.enter(this.pools, ground.id === 'nr4_chess_court' && !first);
+    }
     this.prepareEncounterWave0(res);
     if (this.stage && this.arena?.shape && this.grid && this.pieces) {
       disposeAmbushHost(this.ambush);
@@ -10588,6 +10628,7 @@ export class ActShow {
         const floor = Math.ceil(f.maxHp * 0.72);
         dmg = Math.min(dmg, Math.max(0, f.hp - floor));
       }
+      if (isBoss(f)) dmg = Math.min(dmg, Math.max(0, f.hp - bossGateFloor(f)));
       if (__DEBUG_UI__) this.tally('bleed', dmg, f);
       return dmg;
     },
@@ -12004,8 +12045,16 @@ export class ActShow {
   }
   private hitFoe(f: Foe, dmg: number, from: THREE.Vector3, o: { knock: number; heavy: boolean; kind: string; stagger?: number; counter?: boolean; poiseMul?: number; silentPop?: boolean; popAdd?: number }): number {
     if (f.st === 'dead' || f.mem.staged) return 0;
+    // 同帧连击已经触及转阶段血线。终结段仍应显示之前各段实际扣掉的总量。
+    const gate = bossGateFloor(f);
+    if (gate > 0 && f.hp <= gate) {
+      f.lastDmg = 0;
+      if (o.popAdd) this.ultPopMerged(f, o.popAdd, from);
+      return 0;
+    }
     // act-152 Hades-2 Impervious Boss Barrier: bounce blows cleanly with clang + voxel sparks + 「无敌」 pop (zero dmg/poise)
     if (f.inv > 0) {
+      if (o.popAdd) this.ultPopMerged(f, o.popAdd, from);
       f.a.tint(0xfff6c8, 0.9);
       fxSparks(f.a.chest(), 0xfff2a8, 12, 4.5);
       cue('parry', 0.48);
@@ -12190,7 +12239,9 @@ export class ActShow {
         }
       }
     }
+    const hpBefore = f.hp;
     let died = damageFoe(f, d, from, { knock, stagger, poiseDmg: isAmbushBreak ? 0 : poiseDmg, heavy: o.heavy });
+    if (isBoss(f)) d = hpBefore - f.hp;
     if (isAmbushBreak && !died) {
       const stagDur = o.stagger ?? AMBUSH_STUN_SEC;
       dropTeles(f);
@@ -12278,7 +12329,7 @@ export class ActShow {
     const heavyFinisher = o.kind === 'k5' || o.kind === 'rel' || o.kind === 'rel2' || o.kind === 'parry' || o.kind === 'plunge' || o.kind === 'acutS' || o.kind === 'chase' || o.kind === 'rift' || o.kind === 'burst';
     const bloodTier = archTier(this.perks, 'blood');
     const canBleedBurst = hasBoon(this.perks, 'bleed') || forceShatterBleed || (f.bleed >= 5 && (hasBoon(this.perks, 'arteryCut') || hasBoon(this.perks, 'crimsonShade')));
-    if (!died && f.inv <= 0 && f.kind !== 'dummy' && canBleedBurst && (f.bleed >= 5 || (f.bleed >= 3 && (justBroke || heavyFinisher)) || (bloodTier >= 2 && f.bleed >= 4) || (forceShatterBleed && f.bleed >= 1))) {
+    if (!died && f.inv <= 0 && f.hp > gate && f.kind !== 'dummy' && canBleedBurst && (f.bleed >= 5 || (f.bleed >= 3 && (justBroke || heavyFinisher)) || (bloodTier >= 2 && f.bleed >= 4) || (forceShatterBleed && f.bleed >= 1))) {
       const burstPct = v2(this.perks, 'bleed') || 180;
       const duoBloodMul = (1 + (hasBoon(this.perks, 'crimsonShade') ? v(this.perks, 'crimsonShade') / 100 : 0) + (forceShatterBleed ? v(this.perks, 'shatterBleed') / 100 : 0));
       let bDmg = Math.max(6, Math.round(TUNE.atkDmg * (burstPct / 100) * (Math.max(2, f.bleed) / 5) * (bloodTier >= 2 ? 1.50 : 1) * duoBloodMul * (f.brokenT > 0 ? POISE_BREAK_MUL : 1)));
@@ -12287,10 +12338,12 @@ export class ActShow {
       f.bleed = 1; f.bleedT = bleedHoldReset;
       if (bDmg > 0) {
         bDmg = Math.max(1, Math.round(bDmg * guardK * (f.kind === 'hj_boss' && this.foes.some(o2 => o2.kind === 'totem_flag' && o2.st !== 'dead') ? 0.6 : 1)));
+        const beforeBurst = f.hp;
         died = damageFoe(f, bDmg, from, { knock: 0.6, stagger: 0.45, poiseDmg: armored ? 0 : 10 });
-        if (__DEBUG_UI__) this.tally('bleedBurst', bDmg, f);
         if (this.prologue === 4 && isBoss(f)) f.hp = Math.max(f.hp, Math.ceil(f.maxHp * 0.25));
         if (this.duelGen && this.duelGen.f === f) f.hp = Math.max(f.hp, Math.ceil(f.maxHp * 0.72));
+        if (isBoss(f)) bDmg = Math.max(0, beforeBurst - f.hp);
+        if (__DEBUG_UI__) this.tally('bleedBurst', bDmg, f);
         blood.spray(p, dir, 36, 1.45);
         fxChips(p, [0xc82428, 0xff5a4a, 0xffd060], 10, { dir, speed: 5.0, up: 3.2, size: 0.09, glow: 0.85 });
         popPix('血爆', f.a.head().add(V3(0, 0.66, 0)), { tier: 'highlight', slash: 'blood', color: '#ff8a78', accent: '#ff3a2c', life: 1.08 });
@@ -12339,6 +12392,7 @@ export class ActShow {
           const backBoost = hasBoon(this.perks, 'backStab') ? v2(this.perks, 'backStab') / 100 : 0;
           const duoShadMul = 1 + backBoost + (hasBoon(this.perks, 'crimsonShade') ? v(this.perks, 'crimsonShade') / 100 : 0) + (forceBreakDetonate ? v2(this.perks, 'thunderMark') / 100 : 0);
           for (const tf of targets) {
+            if (tf.st === 'dead' || tf.inv > 0 || tf.hp <= bossGateFloor(tf)) continue;
             tf.mem.smark = 0;
             const tfArmored = tf.kind === 'ly_boss' && tf.phase === 1 && tf.st !== 'stagger' && tf.brokenT <= 0;
             const tfGuardK = tfArmored ? 0.5 : 1;
@@ -12347,7 +12401,9 @@ export class ActShow {
             if (this.duelGen && this.duelGen.f === tf) smDmg = Math.min(smDmg, Math.max(0, tf.hp - Math.ceil(tf.maxHp * 0.72)));
             if (smDmg > 0) {
               const smPoise = tfArmored ? 0 : 12 + (hasBoon(this.perks, 'thunderMark') ? v(this.perks, 'thunderMark') : 0);
+              const beforeBurst = tf.hp;
               const tDied = damageFoe(tf, smDmg, from, { knock: 0.4, stagger: 0.35, poiseDmg: smPoise });
+              if (isBoss(tf)) smDmg = beforeBurst - tf.hp;
               if (tf === f && tDied) died = true;
               if (__DEBUG_UI__) this.tally('shadowBurst', smDmg, tf);
               fxRing(tf.pos.clone().setY(0.12), 0xa494ff, 1.85, { life: 0.36, width: 0.12 } as never);
@@ -14909,7 +14965,11 @@ export class ActShow {
       // Press on! Carry full build into next chapter, switch to pursuit scaling, +2 boon cap, heal 30%
       this.chaseDepth = nextChase;
       this.runMode = 'gauntlet';
-      this.nextRooms = [regionFirstRoom(nextRi, Math.random, this.route, 'gauntlet')];
+      // Reuse the exact gate plan prepared on boss-room entry (including its map and reward).
+      if (this.nextRooms[0]?.region !== nextRi) {
+        this.dropAhead();
+        this.nextRooms = lockRoomMaps([regionFirstRoom(nextRi, Math.random, this.route, 'gauntlet')], this.route, 0, this.maps, ROOM_MAPS, Math.random);
+      }
       this.log.push(`pursuit ${this.route}:${nextRi} depth=${this.chaseDepth} cap=${nextCap}`);
       this.banner.show('乘胜追击', msg`秘传上限升至 ${nextCap} · 连战赏金 +${nextStreakPct}%`, 2.0, '#ffd884');
       { const was = this.hero.hp; this.hero.hp = Math.min(this.hero.maxHp, this.hero.hp + Math.round(this.hero.maxHp * 0.30)); this.healFeed(was); this.hud.flask.heal({ hp: this.hero.hp, maxHp: this.hero.maxHp }); this.syncHeroMods(); }
@@ -14931,7 +14991,12 @@ export class ActShow {
       }
     }
     const rw = this.plan?.reward ?? null;
-    if (rw?.k === 'coins') { this.coinsFx.drop(this.hero.pos.clone().add(V3(0, 0, -1.5)), 10, Math.max(1, Math.round(rw.n / 10))); }
+    if (rw?.k === 'coins') {
+      // Bank the exact amount before the cleared-room checkpoint, even if she exits immediately.
+      this.coins += rw.n;
+      this.feed.push('coins', n => msg`铜钱 +${n}`, rw.n); cue('coin', 0.3);
+      this.coinsFx.drop(this.hero.pos.clone().add(V3(0, 0, -1.5)), 10, 0);
+    }
     else if (rw?.k === 'maxHp') {
       this.hero.maxHp += rw.n; const was = this.hero.hp; this.hero.hp = Math.min(this.hero.maxHp, this.hero.hp + rw.n);
       this.feed.push('heal', () => msg`气血上限 +${rw.n}`, 0); this.healFeed(was);
@@ -15048,7 +15113,14 @@ export class ActShow {
     this.hud.on = true; this.phase = was === 'pick' ? 'pick' : was;
   }
   /** act-161 / Hades-2 bag / B1 dynamic boon cap: what the route planner knows of her hand and reward bag */
-  private runCtx(): RunCtx { return { boons: boonCount(this.perks), ups: upgradableBoons(this.perks).length, manuals: Object.keys(this.perks.moves).length, mode: this.runMode, bag: this.rewardBag, boonCap: this.currentBoonCap() }; }
+  private runCtx(): RunCtx {
+    return {
+      boons: boonCount(this.perks), ups: upgradableBoons(this.perks).length,
+      manuals: Object.keys(this.perks.moves).length,
+      outOfManuals: !drawManuals(this.perks.moves, 1, () => 0, this.hero?.weaponId).length,
+      mode: this.runMode, bag: this.rewardBag, boonCap: this.currentBoonCap(),
+    };
+  }
   private scrollGives(region = this.region): 'manual' | 'boon' | 'up' {
     if (region >= 3 && Object.keys(this.perks.moves).length < 3 && drawManuals(this.perks.moves, 1, Math.random, this.hero?.weaponId).length) return 'manual';
     return freshBoons(this.perks, this.hero?.weaponId, this.currentBoonCap()).length ? 'boon' : 'up';
@@ -15056,7 +15128,8 @@ export class ActShow {
   private isScrollUp(p: RoomPlan) { return p.type === 'boon' && this.scrollGives(p.region ?? this.region) === 'up'; }
   private boardFor(p: RoomPlan) {
     const sg = p.type === 'boon' ? this.scrollGives(p.region ?? this.region) : undefined;
-    return runBoard(p, LOCALES[p.locale]?.name ?? '', sg);
+    const map = p.mapId && MAP_BY_ID[p.mapId];
+    return runBoard(p, map ? map.name : LOCALES[p.locale]?.name ?? '', sg, this.route);
   }
   private settleDoors() {
     const ctx = this.runCtx();
@@ -15900,18 +15973,21 @@ export class ActShow {
   /** 28a: 接住三阶段「天公降雷」：天雷反劈石雷铜头戟，直接打掉 12% maxHP + 单膝跪地 2 秒硬直（零闪白、零停顿帧、零弹窗）。 */
   private handleTempleSkyCallCatch(boss: Foe, dmg: number, kneelDur: number) {
     if (boss.st === 'dead') return;
-    boss.hp = Math.max(0, boss.hp - dmg);
+    dmg = Math.min(boss.hp, dmg);
+    boss.hp -= dmg;
     boss.lastDmg = dmg;
+    if (__DEBUG_UI__) this.tally('skyCatch', dmg, boss);
     boss.a.tint(0xe8f4ff, 0.95);
     popPix(`-${dmg}`, boss.a.head().add(V3(0, 0.65, 0)), { tier: 'highlight', color: '#ffffff', accent: '#7eb2ff', h: 0.86, life: 0.95 });
-    if (boss.hp <= 0) {
-      this.killFoe(boss, this.hero.pos.clone());
-      return;
-    }
     dropTeles(boss);
     boss.attacking = false;
     boss.lunge = null;
     boss.combo = 0;
+    if (boss.hp <= 0) {
+      boss.st = 'dead';
+      this.killFoe(boss, this.hero.pos.clone());
+      return;
+    }
     boss.poise = 0;
     boss.brokenT = Math.max(boss.brokenT, kneelDur);
     boss.st = 'stagger';
@@ -17268,8 +17344,8 @@ export class ActShow {
       if (fn) fn();
     }
   }
-  /** 11-20 (用户：「被遮挡的人做轮廓线吧」): keep walls intact (SEE_HOLES disabled) and mark live actors so post.ts draws crisp
-   *  silhouette outlines (warm ivory-gold for hero/allies/NPCs, vermilion for foes) only when an occluder stands toward the camera */
+  /** Keep the original silhouette pass on all actors, including those behind a gate or breakable. */
+  private readonly combatSight = new CombatSight();
   private mayBeOccluded(x: number, y: number, z: number): boolean {
     const cx = camera.position.x, cy = camera.position.y, cz = camera.position.z;
     if (this.stage?.isOccluded?.(x, y, z, cx, cy, cz)) return true;
@@ -17288,9 +17364,20 @@ export class ActShow {
     return false;
   }
   private seeThrough() {
-    const H = SEE_HOLES.value, h = this.hero;
-    for (const v of H) v.w = 0;
+    const h = this.hero, sight = this.combatSight;
     const on = this.phase !== 'opening' && this.phase !== 'title' && !this.isSetpieceActive() && !CINE_LENS.isActive();
+    sight.begin();
+    if (on && this.phase === 'fight' && this.stage && h?.alive && !this.prologue && !this.viewSpec
+      && (this.plan?.type === 'fight' || this.plan?.type === 'elite')
+      && !this.pause.on && !this.cards.on && !this.timeline.on && !this.dialogue.on && !this.duel.on && !this.ultOn && !this.previewOn) {
+      const gates = this.pieces?.pieces ?? [];
+      sight.add(this.stage, gates, camera.position, h.pos, 1.52);
+      // Prioritize attacks the player can answer, then immediate neighbours, with no cuts for distant crowds.
+      const nearby = this.foes.filter(f => f.st !== 'dead' && !f.mem.hidden && f.pos.distanceToSquared(h.pos) < (f.st === 'windup' ? 100 : 36));
+      nearby.sort((a, b) => Number(b.st === 'windup') - Number(a.st === 'windup') || a.pos.distanceToSquared(h.pos) - b.pos.distanceToSquared(h.pos));
+      for (const f of nearby) sight.add(this.stage, gates, camera.position, f.pos, f.st === 'windup' ? 1.25 : 0.94);
+    }
+    sight.finish(this.stage);
     const checkPos = (p: THREE.Vector3) => on && this.mayBeOccluded(p.x, p.y, p.z);
     if (h) setActorOcc(h.a.root, (h.alive || this.proFalling) && checkPos(h.pos) ? 1 : 0);
     for (const f of this.foes) setActorOcc(f.a.root, f.st !== 'dead' && !f.mem.hidden && checkPos(f.pos) ? 2 : 0);
@@ -17373,7 +17460,7 @@ export class ActShow {
     if (this.ahead.length && (this.phase === 'doors' || this.phase === 'leaving' || this.phase === 'pick' ||
       (this.phase === 'yard' && !this.foes.some(f => f.kind !== 'dummy' && f.st !== 'dead')))) this.workAhead();
     if (this.proAhead) this.workPro();
-    if (bladeBusy()) return;
+    if (bladeBusy()) { this.combatSight.begin(); this.combatSight.finish(); return; }
     // Self-healing soft-lock invariant: if phase was somehow left in 'pick' with every modal closed and no active NPC/shop flow, immediately restore control.
     if (this.phase === 'pick' && !this.cards.on && !this.demo.on && !this.adModal?.on && !this.dialogue.on && !this.pause.on && !this.npcBusy && !this.shopOpening) {
       this.phase = this.room < 0 ? 'yard' : 'doors';
@@ -17842,6 +17929,9 @@ export class ActShow {
           updateFoe(f, fw, dt);
           fw.heroPos.copy(hp); fw.heroY = hy; fw.heroDodge = hd; fw.hurtHero = hurt;
         } else updateFoe(f, fw, dt);
+        if (this.poolBossRoom && isBoss(f) && !this.bossDefeated && this.phase === 'fight') {
+          stepGuardianArena(f, fw, this.region, dt);
+        }
         if (f.mem.justBrokeBarrier) {
           f.mem.justBrokeBarrier = 0;
           popPix('破阵', f.a.head().add(V3(0, 0.65, 0)), { tier: 'highlight', color: '#fff8cc', accent: '#ffd258', h: 0.96, life: 1.15 });
@@ -18363,6 +18453,15 @@ export class ActShow {
         if (e.k === 'ambush' && e.outcome === 'broken') onAmbushPieceBroken(this.ambush, e.ambushIdx, this.ambushCtx());
       }
       if (this.ambush) stepAmbushHost(this.ambush, this.ambushCtx(), dt);
+      this.pieces.ground?.step(dt, {
+        hero: this.hero.pos, air: this.hero.airborne, fight: this.phase === 'fight' && !calm,
+        foes: this.foes, pools: this.pools,
+        nav: () => { this.refreshGridBlocks(); this.wayMemo = new WeakMap(); },
+        fall: f => this.sweepGruntIntoPit(f, 1.2), rescue: bank => this.sweepHeroByFlood(bank),
+        hit: (f, from, dmg) => this.hitFoe(f, dmg, from, { knock: 1.4, heavy: true, kind: 'school', stagger: 1.05 }),
+        burn: from => this.hurtHero(9, from), reveal: revealFoe,
+        ring: (p, color, r) => fxRing(p.clone().setY(.11), color, r, { life: .64 }),
+      });
       if (this.darkness) this.darkness.updateFoes(this.foes);
       if (this.floodCanal) {
         const floodDt = this.floodCanal.rt.entryReveal && bladeBusy() ? 0 : dt;
@@ -18815,7 +18914,10 @@ export class ActShow {
           } else if (this.prologue === 3 && plan.type === 'boss') {
             title = '崔府正庭'; sub = '直面崔玄 · 雪夜决战'; ico = 'boss'; acc = '#e84838';
           } else if (plan.type === 'boss') {
-            title = '关底首领'; sub = '通往下一章'; ico = 'boss'; acc = '#e84838';
+            title = '关底首领'; sub = nextAfterBoss(plan.region ?? this.region, this.route) === 'won' ? '终战' : '通往下一章'; ico = 'boss'; acc = '#e84838';
+          } else if (rw?.k === 'manual') {
+            title = localize(plan.type === 'elite' ? '死士 · 刀谱' : '武器刀谱');
+            sub = '习得佩刀新招'; ico = 'blade'; acc = plan.type === 'elite' ? '#e85840' : '#ffe488';
           } else if (plan.type === 'elite') {
             title = arch ? msg`死士 · ${arch.name}珍绝` : '死士 · 珍绝秘传';
             sub = ap ? msg`高阶${ap}秘传` : '高阶流派秘传';
@@ -18845,8 +18947,9 @@ export class ActShow {
             title = msg`残铁+${rw.iron} 药引+${rw.herb}`; sub = '归窑锻刀与参悟材料'; ico = 'meta'; acc = '#c8a8ff';
           } else if (rw?.k === 'heal') {
             title = '回气疗伤'; sub = '回复两成气血'; ico = 'heal'; acc = '#68e498';
-          } else if (rw?.k === 'manual') {
-            title = '武器刀谱'; sub = '习得佩刀新招'; ico = 'blade'; acc = '#ffe488';
+          }
+          if (plan.mapId && MAP_CLUE[plan.mapId] && MAP_BY_ID[plan.mapId]) {
+            sub = mapClueLine(plan.mapId, MAP_BY_ID[plan.mapId].name);
           }
           const pt = worldToUi(V3(d.g.position.x, d.g.position.y + 4.35, d.g.position.z));
           if (pt.z < 1) {

@@ -15,6 +15,7 @@ import {
   buildBaipiRack, buildWarDrum, buildIronAnvil, buildArmoredChest,
   buildGoStonePillar, buildGoLantern,
 } from './north_kit';
+import { buildApron, buildNorthWing } from './north_facades';
 
 export interface NorthInfillArg {
   rect: Rect;
@@ -144,6 +145,7 @@ function buildNearCam(
   U: BoxFn, wc: number, dc: number,
   theme: 'n1' | 'n2' | 'n3' | 'n4',
   touchesW: boolean, touchesE: boolean,
+  apron: boolean,
 ) {
   // All coordinates are on U = up(B, 5), so U y in [0..10] => world y in [5..15]!
   const mx = Math.floor(wc * 0.5);
@@ -151,6 +153,7 @@ function buildNearCam(
   const backZ0 = Math.max(2, dc - 9);
   const backZ1 = dc - 2;
   const frontZ = Math.min(backZ0 - 2, Math.max(4, Math.floor(dc * 0.34)));
+  if (apron) buildApron(U, theme, wc, dc, touchesE);
 
   if (theme === 'n1') {
     // Low rammed-earth parapet along outer south edge (world y = 5..14) + low hitching rail / wagon shafts inward
@@ -163,7 +166,7 @@ function buildNearCam(
     if (touchesW) U(1, 0, 1, 6, 8, backZ1, NR.earthW);
     if (touchesE) U(wc - 7, 0, 1, wc - 2, 8, backZ1, NR.earthW);
     // Inward (north) apron: low timber hitching rail, hay bales & parked wagon shafts (world y <= 13!)
-    if (wc >= 24 && frontZ >= 4) {
+    if (!apron && wc >= 24 && frontZ >= 4) {
       for (const dx of [-8, 8]) {
         if (mx + dx > 2 && mx + dx < wc - 3) {
           U(mx + dx, 0, frontZ - 1, mx + dx + 1, 8, frontZ, NR.postWoodD);
@@ -190,6 +193,7 @@ function buildNearCam(
     if (touchesW) U(1, 0, 1, 6, 7, backZ1, NR.mireStoneD);
     if (touchesE) U(wc - 7, 0, 1, wc - 2, 7, backZ1, NR.mireStoneD);
     // Clustered glazed herb vats facing north into the arena (buildPoisonVat height 7 + glow 1 => U y = 8 => world y = 13!)
+    if (apron) return;
     const vatStep = 12;
     const vx0 = touchesW ? 11 : 6;
     const vx1 = touchesE ? wc - 12 : wc - 7;
@@ -206,7 +210,7 @@ function buildNearCam(
   if (theme === 'n3') {
     // Low iron-bound supply depot & pointed log stockade wall (world y <= 15!)
     for (let x = 2; x <= wc - 4; x += 4) {
-      const h = (x / 4) % 2 === 0 ? 9 : 7;
+      const h = ((x - 2) / 4) % 2 === 0 ? 9 : 7;
       U(x, 0, backZ0 + 1, x + 2, h, backZ1 - 1, NR.postWoodD);
       U(x, h + 1, backZ0 + 1, x + 2, h + 1, backZ1 - 1, NR.ironL);
     }
@@ -215,7 +219,7 @@ function buildNearCam(
     if (touchesW) U(1, 0, 1, 6, 8, backZ1, NR.ironStoneD);
     if (touchesE) U(wc - 7, 0, 1, wc - 2, 8, backZ1, NR.ironStoneD);
     // Inward armored supply crates (world y <= 13)
-    if (wc >= 24 && frontZ >= 5) {
+    if (!apron && wc >= 24 && frontZ >= 5) {
       const cx0 = touchesW ? 10 : 5;
       const cx1 = touchesE ? wc - 18 : wc - 13;
       for (let x = cx0; x <= cx1; x += 14) {
@@ -248,7 +252,7 @@ function buildNearCam(
     U(wc - 7, 8, 1, wc - 2, 8, backZ1, NR.snow);
   }
   // Low carved black/white Go stone lanterns + central fortress iron brazier facing inward (U y <= 9 => world y <= 14 pre-snow!)
-  if (wc >= 20 && frontZ >= 4) {
+  if (!apron && wc >= 20 && frontZ >= 4) {
     const spots = wc >= 48 ? [Math.floor(wc * 0.24), Math.floor(wc * 0.76)] : [mx];
     spots.forEach((lx, idx) => {
       if (lx >= 5 && lx <= wc - 6) {
@@ -542,8 +546,8 @@ function buildN3North(
       U(mx - 10, 22, dc - 3, mx + 10, 24, dc - 2, NR.goldD);
       // Full-proportioned upper open gold-trimmed war-drum gallery on U2 = up(U, H1 + 1)
       const G = up(U, H1 + 1);
-      const gw = Math.max(14, Math.min(24, Math.floor(wc * 0.44)));
-      const gd = Math.max(8, Math.min(12, Math.floor(dc * 0.42)));
+      const gw = Math.min(24, mx - 5);
+      const gd = Math.min(12, mz - 5);
       const galH = 30;
       for (const px of [mx - gw, mx + gw - 2]) {
         for (const pz of [mz - gd, mz + gd - 2]) {
@@ -562,7 +566,7 @@ function buildN3North(
       tieredRoof(G, mx - gw - 4, mx + gw + 4, mz - gd - 4, mz + gd + 4, galH + 1, {
         body: NR.iron, dark: NR.ironD, light: NR.ironL, ridge: NR.goldD,
       }, { tiers: 3, th: 4, finials: true });
-      const sx = touchesW ? Math.max(4, wc - 12) : 5;
+      const sx = touchesW ? Math.max(4, wc - 13) : 5;
       buildBannerPole(G, sx, mz, NR.ironD, NR.gold, 38);
       const bx = touchesW ? 6 : Math.max(6, wc - 7);
       if (Math.abs(bx - mx) > gw + 2) {
@@ -673,7 +677,7 @@ function buildN4North(
         body: NR.obsL, dark: NR.obsD, light: NR.marbleD, snow: NR.snow, ridge: NR.goldD,
       }, { tiers: 2, th: 4, finials: false });
       const bw = Math.min(24, Math.floor(wc * 0.36));
-      const bd = Math.min(11, Math.floor(dc * 0.38));
+      const bd = Math.min(11, mz - 4);
       if (bw >= 10 && bd >= 6) {
         const y2 = r1 - 1;
         U(mx - bw, y2, mz - bd, mx + bw, y2 + 20, mz + bd, NR.obsD);
@@ -820,13 +824,20 @@ export function northInfill(theme: 'n1' | 'n2' | 'n3' | 'n4') {
 
     // 3) South camera-edge blocks stay strictly low (world y <= 15 = 1.12m) & face inward!
     if (nearCam) {
-      buildNearCam(U, wc, dc, theme, touchesW, touchesE);
+      buildNearCam(U, wc, dc, theme, touchesW, touchesE, wc >= 56 && dc >= 28 && !f.front);
       return;
     }
 
     // 4) North / East / West / Interior blocks: iconic multi-layered inward-facing regional architecture
     // Keep infill lights strictly bounded (<= 2 lights per room: only primary NW/NE north-edge blocks)
     const allowLight = touchesN && (touchesW || touchesE) && wc >= 46;
+
+    // 北面立主楼，长侧墙转向场内。仅替换整座临街院落，保留小地块和内墙原来的构件。
+    const flank = !touchesN && (touchesW || touchesE) && dc >= 56 && wc >= 28;
+    if (flank || (touchesN && wc >= 56 && dc >= 28)) {
+      buildNorthWing(U, theme, wc, dc, flank, touchesE);
+      return;
+    }
 
     if (theme === 'n1') {
       buildN1North(c, q, U, wc, dc, touchesW, touchesE, touchesN, allowLight, rnd);

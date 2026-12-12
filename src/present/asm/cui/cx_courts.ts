@@ -153,6 +153,8 @@ const FLAG = 0x979a9c, FLAG_E = 0x898c8f, FLAG_J = 0x72757a, SNOW_T = 0xb4bdc8;
 function courtFloor(c: Ctx, f: { layout: Layout; p?: Place; arena?: ArenaPlan }) {
   const h0 = M(PLAY.x0 + 1.65), h1 = M(PLAY.x1 - 1.65);
   const sp = f.arena?.shape, ez = sp ? edgeZones(sp, f.arena?.gates ?? [], f.p?.seed ?? 5) : null;
+  const axis = sp ? M(sp.enter[0]) : 0;
+  const threshold = sp ? M(sp.enter[1]) : 0;
   paintFloor(c, (X, Z, x, z) => {
     const path = f.layout.path.some(r => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1);
     const row = Math.floor(Z / 18), sx = X + (row & 1) * 15;
@@ -164,6 +166,19 @@ function courtFloor(c: Ctx, f: { layout: Layout; p?: Place; arena?: ArenaPlan })
       // 墙根雪带：1～2 格宽，墙角 3 格；雪带外沿再一格是踩薄了的雪（比石板亮、比雪暗）
       if (ez.band(x, z, 1, 2, 7) || ez.corner(x, z, 3)) return CX.snow;
       if (ez.band(x, z, 2, 3, 7, 3)) return joint ? FLAG_E : SNOW_T;
+      // The two inlaid edges of the formal walk frame the entrance and die into the paving.
+      // Keep its centre and all the space around a mechanism clear of bright marks.
+      const dx = Math.abs(X - axis), dz = threshold - Z;
+      if (sp?.fixed && dx <= 24 && dz >= -36 && dz <= 96) {
+        if (dx === 24 || dx === 18 || dz === 96) return 0x5d6167;
+        if (dx > 18) {
+          const beat = ((dz + 36) % 33);
+          if (beat >= 13 && beat <= 19) return dx === 21 && beat === 16 ? CX.bronzeL : 0x634442;
+          return dx === 21 ? 0xa99272 : 0x76757a;
+        }
+        if (dz % 15 === 0 || dx === 17) return FLAG_J;
+        return (Math.floor(dz / 15) & 1) ? 0xa2a4a7 : 0x9fa1a5;
+      }
       return joint ? FLAG_J : FLAG;
     }
     const swept = X >= h0 && X <= h1 && z >= PLAY.z0 && z <= PLAY.z1 + 1.4;

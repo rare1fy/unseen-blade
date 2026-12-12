@@ -32,7 +32,6 @@ export function wavesN4(type: RoomType, depth: number, r: Rnd): string[][] {
 }
 
 const BOSS_WAVES_N4 = [
-  ['nr_chess_w', 'nr_chess_b', 'nr_chess_w'],
   ['nr4_boss'],
 ];
 

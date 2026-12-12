@@ -9,7 +9,7 @@ import { migrateOwnedBoons, type Archetype, type Perks } from './boons';
 import { migrateMoves } from './manuals';
 import type { GeneralBlessingId } from './generalEvents';
 import type { RunMods } from './meta';
-import type { RoomPlan, RoomType } from './run';
+import type { BagRewardKind, RoomPlan, RoomType } from './run';
 import type { ShopSpecial } from './stations';
 import { regionsFor } from './regions';
 import type { RouteId } from './regionDef';
@@ -40,6 +40,7 @@ export interface RunSave {
   locale: string;
   plan: RoomPlan;
   nextRooms: RoomPlan[];
+  rewardBag?: BagRewardKind[];
   /** true when this room is already cleared (doors open, combat reward already granted) */
   cleared: boolean;
   /** calm-room shop special ware id (keeps the same 4th item across resume) */
@@ -119,6 +120,7 @@ export function loadRunSave(): RunSave | null {
       locale: typeof d.locale === 'string' && d.locale ? d.locale : d.plan.locale,
       plan: d.plan,
       nextRooms: Array.isArray(d.nextRooms) ? d.nextRooms.filter(isValidPlan) : [],
+      rewardBag: Array.isArray(d.rewardBag) ? d.rewardBag.filter(k => ['boon', 'coins', 'meta', 'maxHp', 'heal'].includes(k)) : undefined,
       cleared: !!d.cleared,
       shopSpecial: d.shopSpecial ?? null,
       spentStations: Array.isArray(d.spentStations) ? d.spentStations.filter((x): x is string => typeof x === 'string') : [],

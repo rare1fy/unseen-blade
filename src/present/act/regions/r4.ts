@@ -40,8 +40,8 @@ export const REGION_4: RegionDef = {
     const w2 = [pick(MID, r) + '*', 'wl_shield', 'wl_xbow', pick(['wl_oil', 'wl_diver', 'wl_chain'], r), 'wl_spear'];
     return [w1, w2];
   },
-  // the deck's guard first, then 周黯 with his crew (he calls his shield-bearers in himself)
-  bossWaves: [['wl_shield', 'wl_xbow', 'wl_chain', 'wl_oil', 'wl_spear'], ['wl_boss', 'wl_spear', 'wl_spear']],
+  // 周默与盾、枪亲卫同场，绕过护卫可直接擒首。
+  bossWaves: [['wl_boss', 'wl_shield', 'wl_spear']],
   boss: 'wl_boss',
   // a winter night on the Yangtze: the burning fleet is the light (Wulin locales set noSnow: true, noLeaves: true so decks stay dark wet timber with zero pink petals or snow).
   spec: { season: 'winter', time: 'night', weather: 'clear' },

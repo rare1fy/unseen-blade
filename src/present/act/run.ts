@@ -8,6 +8,7 @@ import { regionsFor } from './regions';
 import type { RegionDef, RouteId } from './regionDef';
 import { BOON_CAP, type Archetype } from './boons';
 import type { RunMode } from './chapters';
+import type { RoomMap } from '../asm/roomMaps';
 
 const ARCHS: readonly Archetype[] = ['blood', 'poise', 'shadow', 'gale'];
 
@@ -16,13 +17,13 @@ export type Reward = { k: 'boon'; arch?: Archetype } | { k: 'coins'; n: number }
 /** one room of the run: what it is, where, what clearing it gives, the waves ('kind*' = the elite of that kind); region = which 关 (0 起) */
 /** act-161 / Hades-2 bag / feat/chapter-crossroads: single-chapter 7-room runs accelerate boon density (50%) so 3-piece resonance & 2 manuals complete before every Boss */
 export type BagRewardKind = 'boon' | 'coins' | 'maxHp' | 'meta' | 'heal';
-export interface RunCtx { boons: number; ups: number; manuals?: number; mode?: RunMode; bag?: BagRewardKind[]; boonCap?: number }
+export interface RunCtx { boons: number; ups: number; manuals?: number; mode?: RunMode; bag?: BagRewardKind[]; boonCap?: number; outOfManuals?: boolean }
 export function freshRewardBag(mode: RunMode = 'chapter'): BagRewardKind[] {
   return mode === 'gauntlet'
     ? ['boon', 'coins', 'coins', 'meta', 'meta', 'meta', 'maxHp', 'maxHp', 'heal', 'heal']
     : ['boon', 'boon', 'boon', 'boon', 'coins', 'maxHp', 'meta', 'heal'];
 }
-export interface RoomPlan { type: RoomType; locale: string; reward: Reward; waves: string[][]; region?: number }
+export interface RoomPlan { type: RoomType; locale: string; reward: Reward; waves: string[][]; region?: number; mapId?: string }
 
 /** the rooms of each chapter, its boss room included (feat/chapter-crossroads 2B: 6 pre-boss + 1 boss = 7 rooms per chapter) */
 export const RUN_ROOMS = 7;
@@ -72,11 +73,78 @@ const regionAt = (ri: number, route: RouteId = 'south'): RegionDef => {
 /** the rooms of region `ri`, its boss room included */
 export const regionRooms = (ri: number, route: RouteId = 'south') => regionAt(ri, route).rooms + 1;
 
+// 入口备选、标志性场景、关底前的预演。后半章沿用每间原有的兵种、总人数和精英数量，
+// 只调援军时机。第四间开始提压，第五间换拍，第六间留一小组或一场较集中的收尾。
+interface ChapterBeats {
+  entry: string[];
+  feature: string;
+  approach: string[];
+  late: [number[], number[], number[]];
+}
+const CHAPTER_BEATS: Record<string, ChapterBeats> = {
+  r1_huangjin: { entry: ['crossroads', 'threshing'], feature: 'hj_ridge', approach: ['courtyards', 'hj_granary'], late: [[4, 3, 6], [5, 4, 4], [4, 5, 4]] },
+  r2_luoyang: { entry: ['bronze_street', 'fallen_hall'], feature: 'ly_kiln', approach: ['ly_bridge', 'ly_altar'], late: [[4, 4, 5], [5, 5, 3], [4, 3, 3, 3]] },
+  r3_xiapi: { entry: ['xp_ferry', 'islands'], feature: 'xp_sluice', approach: ['xp_rampart', 'xp_barbican'], late: [[4, 5, 4], [5, 3, 5], [5, 5, 3]] },
+  r4_wulin: { entry: ['wl_chains', 'wl_barracks'], feature: 'wl_fireship', approach: ['wl_drumcamp', 'wl_ring'], late: [[4, 4, 5], [4, 3, 6], [5, 4, 4]] },
+  r5_cui: { entry: ['cx_garden', 'cx_alley'], feature: 'cx_archive', approach: ['cx_vault_wing', 'cx_study'], late: [[5, 4, 4], [4, 3, 3, 3], [4, 4, 5]] },
+  n1_post: { entry: ['nr1_cartway', 'nr1_post_road'], feature: 'nr1_reed_lane', approach: ['nr1_stockade', 'nr1_rope_crossing'], late: [[4, 3, 4], [5, 3, 3], [4, 4, 3]] },
+  n2_valley: { entry: ['nr2_herb_banks', 'nr2_poison_mire'], feature: 'nr2_drain', approach: ['nr2_alchemy_terrace', 'nr2_mortar'], late: [[4, 4, 3], [4, 3, 4], [5, 3, 3]] },
+  n3_camp: { entry: ['nr3_pincer', 'nr3_iron_gate'], feature: 'nr3_cinder', approach: ['nr3_arsenal', 'nr3_gantry'], late: [[5, 3, 3], [4, 4, 3], [4, 3, 4]] },
+  n4_pass: { entry: ['nr4_stars', 'nr4_hangu_wall'], feature: 'nr4_chess_court', approach: ['nr4_eyes', 'nr4_corner'], late: [[4, 3, 4], [4, 4, 3], [4, 3, 2, 2]] },
+};
+
+/** Lock the geography once, before the boards, save and either prefetch path see a fork.
+ * History contains only visited rooms. A discarded candidate never consumes a map. */
+export function lockRoomMaps(plans: RoomPlan[], route: RouteId, depth: number, used: readonly string[], maps: readonly RoomMap[], r: Rnd) {
+  const offered = new Set<string>();
+  for (const plan of plans) {
+    if (plan.type === 'event') continue;
+    const region = regionAt(plan.region ?? 0, route), beats = CHAPTER_BEATS[region.id];
+    const kind = plan.type === 'boss' ? 'boss' : plan.type === 'fight' || plan.type === 'elite' ? 'fight' : 'calm';
+    const locales = kind === 'boss' ? [region.bossLocale] : region.locales;
+    const all = maps.filter(m => m.kind === kind && !m.prologueOnly && locales.includes(m.locale));
+    if (!all.length) continue;
+    let map = all.find(m => m.id === plan.mapId);
+    if (!map) {
+      const history = used.filter(id => all.some(m => m.id === id));
+      const fresh = all.filter(m => !history.includes(m.id));
+      // With only one unplayed map left both difficulty choices can use it. Avoid an
+      // early repeat even on the five-map north chapters. On a sixth fight revisit the opener.
+      let pool = fresh.length ? fresh : all.filter(m => m.id !== history[history.length - 1]);
+      if (!pool.length) pool = all;
+      const distinct = pool.filter(m => !offered.has(m.id));
+      if (distinct.length) pool = distinct;
+      if (kind === 'fight' && beats) {
+        const preferred = !fresh.length ? history.slice(0, 1)
+          : depth === 0 ? [...beats.entry, beats.feature]
+          : depth <= 2 && !history.includes(beats.feature) ? [beats.feature]
+          : depth >= region.rooms - 1 ? beats.approach
+          : pool.filter(m => !beats.approach.includes(m.id)).map(m => m.id);
+        const candidates = pool.filter(m => preferred.includes(m.id));
+        if (candidates.length) pool = candidates;
+      }
+      map = pick(pool, r);
+    }
+    plan.mapId = map.id;
+    plan.locale = map.locale;
+    offered.add(map.id);
+  }
+  return plans;
+}
+
 /** the waves of a room of region one, stronger the deeper in the run (depth = room index 0..5) */
 export function wavesFor(type: RoomType, depth: number, r: Rnd, ri = 0, route: RouteId = 'south'): string[][] {
   const R = regionAt(ri, route);
   if (type === 'boss') return R.bossWaves.map(w => [...w]);
-  return R.waves(type, depth, r);
+  const waves = R.waves(type, depth, r);
+  if (type !== 'fight' || depth < 3) return waves;
+  const sizes = CHAPTER_BEATS[R.id]?.late[depth - 3];
+  const roster = waves.flat();
+  if (!sizes || sizes.reduce((sum, n) => sum + n, 0) !== roster.length) return waves;
+  // Keep the elite(s) in the last wave, even when a large final push is split into pairs.
+  const elite = roster.filter(k => k.endsWith('*'));
+  const regular = roster.filter(k => !k.endsWith('*'));
+  return sizes.map((n, i) => i === sizes.length - 1 ? [...elite, ...regular] : regular.splice(0, n));
 }
 /** act-152 哈迪斯2强化节奏: 刀谱整局严控 2~3 本；秘传门直接标明流派（血刃/破势/影镖/凌空），过门前一目了然！ */
 function pickArch(r: Rnd, exclude?: Archetype): Archetype {
@@ -128,6 +196,9 @@ function rewardFor(type: RoomType, r: Rnd, ri = 0, ctx?: RunCtx): Reward {
 export function settleReward(p: RoomPlan, ctx: RunCtx): Reward {
   const rw = p.reward as Reward | { k: 'up' }, ri = p.region ?? 0, full = ctx.boons >= (ctx.boonCap ?? BOON_CAP);
   if (p.type !== 'fight' && p.type !== 'elite') return p.reward;
+  if (rw?.k === 'manual' && ctx.outOfManuals) {
+    return full && !ctx.ups ? { k: 'coins', n: 40 } : { k: 'boon' };
+  }
   if (rw?.k === 'up') {
     return full ? (ctx.ups > 0 ? { k: 'boon' } : { k: 'coins', n: 40 + ri * 8 }) : { k: 'boon' };
   }
@@ -169,19 +240,21 @@ function distinctFork(pair: RoomPlan[], r: Rnd): RoomPlan[] {
   return pair;
 }
 
+/** Preloading only needs the exit count. Never draw an unchosen road's rewards. */
+export function forcedDoor(from: number, visited: RoomType[], ri: number, mustRest: boolean, route: RouteId) {
+  const next = from + 1, N = regionRooms(ri, route);
+  if (next === N - 1) return 'boss';
+  if (mustRest && next === N - 2 && !visited.includes('rest')) return 'rest';
+  return null;
+}
+
 export function doorsFrom(from: number, visited: RoomType[], r: Rnd, ri = 0, ctx?: RunCtx, mustRest = false, route: RouteId = 'south'): RoomPlan[] {
   const next = from + 1, N = regionRooms(ri, route);
   if (next >= N) return [];
-  if (next === N - 1) return [roomOf('boss', next, r, ri, undefined, route)];
-  // Guarantee a single pre-boss campfire/trail rest room when South Du Wu roadside or North trail-clue story beats are pending
-  if (mustRest && next === N - 2 && !visited.includes('rest')) {
-    return [roomOf('rest', next, r, ri, ctx, route)];
-  }
+  const forced = forcedDoor(from, visited, ri, mustRest, route);
+  if (forced) return [roomOf(forced, next, r, ri, ctx, route)];
   const current = visited[visited.length - 1];
-  if (current === 'rest' || current === 'shop' || current === 'boon' || current === 'event') {
-    const fightFirst = r() < 2 / 3;
-    return distinctFork([roomOf(fightFirst ? 'fight' : 'elite', next, r, ri, ctx, route), roomOf(fightFirst ? 'elite' : 'fight', next, r, ri, ctx, route)], r);
-  }
+  const afterCalm = current === 'rest' || current === 'shop' || current === 'boon' || current === 'event';
   // act-147: Four Generals ('event') encounters removed from runs (user: 玩法走过场、先拿掉)
   const w: Array<[RoomType, number]> = [
     ['fight', 3.2],
@@ -191,22 +264,26 @@ export function doorsFrom(from: number, visited: RoomType[], r: Rnd, ri = 0, ctx
     ['boon', ri >= 1 && next >= 2 && !visited.includes('boon') ? 0.45 : 0],
   ];
   const draw = (not?: RoomType): RoomType => { const ws = w.filter(([t]) => t !== not), tot = ws.reduce((s, [, n]) => s + n, 0); let x = r() * tot; for (const [t, n] of ws) { x -= n; if (x <= 0 && n > 0) return t; } return ws.find(([, n]) => n > 0)?.[0] ?? 'fight'; };
-  const a = draw(); let b = draw(a);
-  if (next === N - 2 && !visited.includes('shop') && !visited.includes('rest') && a !== 'shop' && a !== 'rest') b = r() < 0.5 ? 'rest' : 'shop';
-  // act-161: every region shows a merchant's door at least once — at one of its last two forks if none has come up
-  if (next >= N - 3 && !visited.includes('shop') && a !== 'shop' && b !== 'shop') b = 'shop';
-  const pair = distinctFork([roomOf(a, next, r, ri, ctx, route), roomOf(b, next, r, ri, ctx, route)], r);
-  const isChapter = (ctx?.mode ?? 'chapter') === 'chapter';
-  // feat/chapter-crossroads: guarantee 2 Dojo manuals per 7-room chapter (Room 3 & Room 5) so every chapter reaches full build identity before its Boss!
-  if ((isChapter || ri === 0) && next === 2 && (ctx?.manuals ?? 0) < 3) {
-    const slot = pair.find(p => p.type === 'fight' || p.type === 'elite') ?? pair[0];
-    if (slot && (slot.type === 'fight' || slot.type === 'elite')) slot.reward = { k: 'manual' };
-  } else if (isChapter && next === 4) {
-    const slot = pair.find(p => p.type === 'fight' || p.type === 'elite');
-    if (slot) {
-      if ((ctx?.manuals ?? 0) < 2) slot.reward = { k: 'manual' };
-      else if (slot.reward?.k !== 'boon') slot.reward = { k: 'boon', arch: pickArch(r) };
-    }
+  let a: RoomType, b: RoomType;
+  if (afterCalm) {
+    a = r() < 2 / 3 ? 'fight' : 'elite';
+    b = a === 'fight' ? 'elite' : 'fight';
+  } else {
+    a = draw(); b = draw(a);
+    if (next === N - 2 && !visited.includes('shop') && !visited.includes('rest') && a !== 'shop' && a !== 'rest') b = r() < 0.5 ? 'rest' : 'shop';
+    if (next >= N - 3 && !visited.includes('shop') && a !== 'shop' && b !== 'shop') b = 'shop';
   }
-  return pair;
+  const isChapter = (ctx?.mode ?? 'chapter') === 'chapter';
+  const offerManual = !ctx?.outOfManuals && (
+    ((isChapter || ri === 0) && next === 2 && (ctx?.manuals ?? 0) < 3)
+    || (isChapter && next === 4 && (ctx?.manuals ?? 0) < 2));
+  // Preserve a merchant when two calm doors would crowd out the manual offer.
+  if (offerManual && ![a, b].some(t => t === 'fight' || t === 'elite')) {
+    if (a === 'shop') b = 'fight'; else a = 'fight';
+  }
+  const pair = [roomOf(a, next, r, ri, ctx, route), roomOf(b, next, r, ri, ctx, route)];
+  const slot = pair.find(p => p.type === 'fight' || p.type === 'elite');
+  if (slot && offerManual) slot.reward = { k: 'manual' };
+  else if (slot && isChapter && next === 4 && slot.reward?.k !== 'boon') slot.reward = { k: 'boon', arch: pickArch(r) };
+  return distinctFork(pair, r);
 }

@@ -42,9 +42,9 @@ export function wulinMood(weather: WeatherId = 'clear', kind: 'dock' | 'camp' | 
   }
   if (weather === 'mist') {
     m.bg = 0x0c1420; m.fog = 0x1e2c3e; m.fogD = 0.026;
-    m.hemiSky = 0x6e84a8; m.hemiGround = 0x2a3648; m.hemiI = 1.6;
-    m.moon = 0xa2bce0; m.moonI = 2.0; m.key = 0x8ca6cc; m.keyI = 1.4;
-    m.mist = 0x485c74; m.mistA = 0.14;
+    m.hemiSky = 0x8097b6; m.hemiGround = 0x454450; m.hemiI = 1.72;
+    m.moon = 0xb0c5e2; m.moonI = 2.17; m.key = 0xd4b89a; m.keyI = 1.65;
+    m.mist = 0x485c74; m.mistA = 0.105;
     m.skyMid = 0x182234; m.skyHor = 0x44404a; m.skyDiscCol = [0.55, 0.44, 0.42];
   } else if (weather === 'rain') {
     m.bg = 0x070c16; m.fog = 0x141d2c; m.fogD = 0.024;

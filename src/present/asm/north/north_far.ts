@@ -21,6 +21,7 @@ import {
 } from './north_kit';
 import { buildNr2KilnVista } from './nr2_kiln_vista';
 import { buildNr1YardVista } from './nr1_yard_vista';
+import { snowQue } from './north_facades';
 
 // ------------------------------------------------------------------ 定制像素地面贴花（横平竖直，零斜线）
 addCardKind('nr1dust', { kind: 'decal', w: 16, h: 16 }, g => {
@@ -454,6 +455,14 @@ export function nr4Far(boss: boolean) {
     // 2) 北向雄关大门：门洞高架玄台城阙 + 落地鎏金龙灯柱（彻底消除浮空龙灯与堵门！）
     const midX = M((PLAY.x0 + PLAY.x1) * 0.5);
     const passCenters = gateCells.length ? gateCells : [midX];
+    // 函谷关墙北岸没有实心地块。两座棋阙落在远墙顶，保留两处水道出口的视线。
+    if (f.arena?.shape?.fixed?.id === 'nr4_hangu_wall') {
+      const crest = up(makeFrame(c.w, 0, zBack - 9 * CELL), 40);
+      for (const s of [-1, 1]) {
+        const x = midX + s * 152;
+        if (clearOfGates(x, 60)) snowQue(crest, x, 29, s > 0);
+      }
+    }
     for (let gi = 0; gi < passCenters.length; gi++) {
       const gx = passCenters[gi];
       // 双侧落地玄石门阙（站在 ±31 门洞外侧）

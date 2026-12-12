@@ -270,6 +270,7 @@ function drawnPlan(layout: Layout, exits: ExitId[], seed: number, locale: string
     ...(shape.stones ?? []).map(s => ({ x0: s.x0 - 0.9, x1: s.x1 + 0.9, z0: s.z0 - 0.9, z1: s.z1 + 0.9 })),
     ...(shape.ramps ?? []).map(rp => ({ x0: rp.x0 - 1.2, x1: rp.x1 + 1.2, z0: rp.z0 - 1.2, z1: rp.z1 + 1.2 })),
     ...fx.marks.map(m => ({ x0: m.x - 1.65, x1: m.x + 1.65, z0: m.z - 1.65, z1: m.z + 1.65 })),
+    ...(fx.posts ?? []).map(p => ({ x0: p.x - 1.1, x1: p.x + 1.1, z0: p.z - 1.1, z1: p.z + 1.1 })),
     ...gates.map(g => g.along === 'x'
       ? { x0: g.x - 2.6, x1: g.x + 2.6, z0: g.z, z1: g.z + 4.4 }
       : { x0: g.out[0] < 0 ? g.x : g.x - 4.4, x1: g.out[0] < 0 ? g.x + 4.4 : g.x, z0: g.z - 2.6, z1: g.z + 2.6 }),
@@ -384,58 +385,163 @@ export function buildArena(c: Ctx, plan: ArenaPlan, seed: number) {
   void r;   // act-20: the cover pieces are breakable now — built by act/breakables.ts from coverVox()
 }
 
-/** act-189: closed chest-high south entry gate (twin open-top stone-plinth gate piers + shut double doors with cross lock-bar).
- *  Open-top design keeps the hero & camera sightline 100% clear while physically sealing the entry road behind the player. */
-export function southGateFrame(box: B, st: WallStyle, cx: number, z0: number, z1: number, w = 2.6) {
-  const half = Math.round(M(w) / 2), cA = M(cx);
-  const ext = ARENA_STYLES[st]?.post;
-  const post = ext?.[0] ?? (st === 'brick' ? PAL.red : st === 'plaster' ? 0x2a2a30 : PAL.wood);
-  const postD = ext?.[1] ?? (st === 'brick' ? PAL.redD : st === 'plaster' ? 0x1a1a20 : PAL.woodD);
-  const postL = ext?.[2] ?? (st === 'brick' ? PAL.redL : st === 'plaster' ? 0x3e3e46 : PAL.woodL);
-  const warmGate = st === 'earth' || st === 'wattle';
-  const stC = warmGate ? PAL.earth.base : PAL.stone, stD = warmGate ? PAL.earth.baseD : PAL.stoneD, stL = warmGate ? PAL.earth.baseL : PAL.stoneL;
-  const m0 = Math.floor((z0 + z1) / 2) - 2, m1 = m0 + 4;
-  const pierH = st === 'wattle' || st === 'rail' || st === 'sandbag' ? 35 : 38;
-  const doorH = 31;
-  // Stone/timber threshold across the entry doorway
-  box(cA - half - 2, -1, z0 - 1, cA + half + 2, -1, z1 + 1, stC);
-  box(cA - half - 2, -1, z0 - 1, cA + half + 2, -1, z0 - 1, stL);
-  // Twin open-top flanking gate piers (双阙门柱)
-  for (const s of [-1, 1]) {
-    const a = cA + s * (half + 2), a0 = a - 2, a1 = a + 2;
-    box(a0 - 1, 0, m0 - 1, a1 + 1, 2, m1 + 1, stD);
-    box(a0 - 1, 3, m0 - 1, a1 + 1, 4, m1 + 1, stC);
-    box(a0, 4, m0, a1, 4, m1, stL);
-    box(a0, 5, m0, a1, pierH, m1, post);
-    box(a0, 5, m0, a0, pierH, m0, postD);
-    box(a1, 5, m1, a1, pierH, m1, postL);
-    box(a0, 6, m0, a1, 7, m1, PAL.ironD);
-    // Stepped stone/tile pier cap (no overhead roof beam blocking camera)
-    const capC = st === 'plaster' || st === 'palace' ? PAL.tile : warmGate ? PAL.earth.cap : stC;
-    const capL = st === 'plaster' || st === 'palace' ? PAL.tileL : warmGate ? PAL.earth.capL : stL;
-    box(a0 - 1, pierH + 1, m0 - 1, a1 + 1, pierH + 2, m1 + 1, capC);
-    box(a0, pierH + 3, m0, a1, pierH + 3, m1, capL);
+// 门楼统一沿局部 X 跨门，Y=0 落地。外门以一格为心，过院门以两格之间的铰线为心。
+// 净空沿用原门洞。大出挑只在柱顶，南入口双阙之间始终开顶，近镜头不设横梁。
+type GateKind = 'south' | 'exit' | 'court';
+function gateTimber(st: WallStyle, red: boolean) {
+  if (st === 'plaster') return [0xc23026, 0x8e1e18, 0xdc4436];
+  if (red || st === 'brick') return [PAL.red, PAL.redD, PAL.redL];
+  return ARENA_STYLES[st]?.post ?? (st === 'rail' || st === 'stockade'
+    ? [PAL.stockade.log, PAL.rail.post, PAL.stockade.logL] : [PAL.wood, PAL.woodD, PAL.woodL]);
+}
+
+export function gateHouse(bx: RunBox, st: WallStyle, half: number, h: number, kind: GateKind, red = false) {
+  const court = kind === 'court', south = kind === 'south', shift = court ? -1 : 0;
+  const village = st === 'earth' || st === 'wattle', camp = st === 'stockade' || st === 'rail';
+  const snow = st === 'plaster', [wood, dark, lit] = gateTimber(st, red);
+  const stone = village ? PAL.earth.base : PAL.stone, base = village ? PAL.earth.baseD : PAL.stoneD;
+  const stoneL = village ? PAL.earth.baseL : PAL.stoneL, metal = snow ? 0xd6a452 : camp ? PAL.stockade.rope : PAL.iron;
+  const wing = half + (court ? 7 : 10), eave = court ? 5 : 6;
+  const span = (a: number, bottom: number, depth: number, top: number, col: number) =>
+    bx(-a, bottom, -depth, a + shift, top, depth + shift, col);
+  for (const sign of [-1, 1]) {
+    const x = sign * (half + 2) + (sign > 0 ? shift : 0);
+    const pier = (width: number, bottom: number, depth: number, top: number, col: number) =>
+      bx(x - width, bottom, -depth, x + width, top, depth + shift, col);
+    // 须弥座分三层收进，柱身比基础退一格，铁箍和承斗横木都从两侧看得见。
+    pier(2, 0, 3, 2, base);
+    pier(2, 3, 3, 4, stone);
+    pier(2, 5, 3, 5, stoneL);
+    const shaft = court ? 1 : 2, depth = court ? 2 : 3;
+    pier(shaft, 6, depth, h - 6, wood);
+    pier(shaft, 7, depth, 8, dark);
+    pier(shaft, h - 6, depth, h - 5, metal);
+    pier(2, h - 4, 3, h - 3, dark);
+    // 过院门伸向外墙一格，让出开门后两侧的净空。
+    const bracket = court ? x + sign : x;
+    bx(bracket - 4, h - 2, -3, bracket + 4, h - 1, 3 + shift, wood);
+    pier(2, h - 1, court ? 3 : eave - 1, h, lit);
+    if (south) {
+      // 门阙各自收顶。营门用束木桩，村门与宅门用小披檐，均不高过旧柱帽。
+      pier(4, h + 1, 4, h + 1, camp ? PAL.ironD : village ? PAL.earth.capD : PAL.tileD);
+      pier(camp ? 2 : 3, h + 2, 3, h + 2, camp ? wood : village ? PAL.earth.cap : PAL.tile);
+      pier(2, h + 3, 1, h + 3, snow ? 0xe0e7f0 : camp ? lit : village ? PAL.earth.capL : PAL.tileL);
+    }
   }
-  // Closed double doors / heavy timber gate (紧闭双扉门) with horizontal bands & inner cross lock-bar (门闩)
-  const dm0 = Math.floor((z0 + z1) / 2) - 1, dm1 = dm0 + 2;
-  const doorC = st === 'brick' || st === 'palace' ? PAL.redD : st === 'rail' ? PAL.rail.board : st === 'plaster' ? 0x343236 : PAL.wood;
-  const doorD = st === 'brick' || st === 'palace' ? 0x3c1814 : st === 'rail' ? PAL.rail.boardD : st === 'plaster' ? 0x222024 : PAL.woodD;
-  const doorL = st === 'brick' || st === 'palace' ? PAL.red : st === 'rail' ? PAL.rail.railL : st === 'plaster' ? 0x4c4850 : PAL.woodL;
-  // Low stone/wood sill
-  box(cA - half, 0, dm0, cA + half, 1, dm1, stD);
-  // Left & right closed door leaves
-  box(cA - half, 2, dm0, cA - 1, doorH, dm1, doorC);
-  box(cA + 1, 2, dm0, cA + half, doorH, dm1, doorC);
-  box(cA, 2, dm0, cA, doorH, dm1, doorD); // center door seam
-  // Vertical plank grooves
-  for (let x = cA - half + 4; x < cA + half - 2; x += 5) if (Math.abs(x - cA) > 1) box(x, 2, dm0, x, doorH, dm0, doorD);
-  // Top timber rail & iron strap bands
-  box(cA - half, doorH, dm0, cA + half, doorH, dm1, doorL);
-  for (const y of [6, 16, 26]) box(cA - half, y, dm0 - 1, cA + half, y + 1, dm1 + 1, PAL.ironD);
-  // Heavy wooden lock-bar across the inner (north) face + twin bronze ring studs
-  box(cA - half + 2, 14, dm0 - 1, cA + half - 2, 16, dm0 - 1, PAL.woodL);
-  box(cA - 4, 15, dm0 - 1, cA - 3, 16, dm0 - 1, PAL.bronzeL);
-  box(cA + 3, 15, dm0 - 1, cA + 4, 16, dm0 - 1, PAL.bronzeL);
+  if (south) return;
+  if (!court) {
+    span(half + 4, h - 2, 2, h - 1, dark);
+    span(half + 5, h, 2, h, wood);
+  }
+  if (camp || (village && !court)) {
+    // 辕门高低双牙、粗绳缚顶。村口保留黄巾旗的悬挂面和双梁透空轮廓。
+    if (court) span(half + 4, h + 1, 2, h + 1, wood);
+    span(wing, h + 2, 3, h + 3, dark);
+    span(wing - 1, h + 4, 3, h + 4, lit);
+    for (const sign of [-1, 1]) {
+      const x = sign * (half + 2) + (sign > 0 ? shift : 0);
+      bx(x - 2, h, -2, x + 2, h + 6, 2 + shift, wood);
+      bx(x - 2, h + 2, -4, x + 2, h + 3, 4 + shift, metal);
+      bx(x - 1, h + 7, -1, x + 1, h + 7, 1 + shift, camp ? PAL.iron : lit);
+      if (camp) {
+        const horn = x + sign * 4;
+        bx(horn - 1, h + 4, -2, horn + 1, h + 5, 2 + shift, wood);
+        bx(horn - 1, h + 6, -1, horn + 1, h + 6, 1 + shift, lit);
+      }
+    }
+    if (camp) {
+      span(5, court ? h + 1 : h - 2, 3, h + 4, PAL.rail.post);
+      span(4, court ? h + 2 : h - 1, 3, h + 3, PAL.redD);
+      span(1, court ? h + 2 : h, 3, h + 2, PAL.stockade.rope);
+    }
+    return;
+  }
+  span(half + 4, h + 1, 3, h + 1, dark);
+  if (village) {
+    // 村内过院门是低矮直脊。两排厚木封山露在夯土色短檐之外。
+    span(wing - 1, h + 2, eave, h + 2, PAL.woodD);
+    span(wing - 2, h + 3, eave - 1, h + 3, PAL.earth.capD);
+    span(wing - 2, h + 4, 2, h + 4, PAL.earth.cap);
+    span(wing - 2, h + 5, 1, h + 5, PAL.earth.capL);
+    for (const x of [-wing + 2, wing - 2 + shift]) {
+      bx(x - 1, h + 2, -eave, x + 1, h + 3, eave + shift, dark);
+      bx(x - 1, h + 4, -3, x + 1, h + 4, 3 + shift, wood);
+    }
+    return;
+  }
+  // 寺门和府门用深出檐、收山和一条高脊。两端鸱尾与檐角独立起翘。
+  const tile = snow ? PAL.plaster.cap : PAL.tile;
+  const peak = snow ? 0xe0e7f0 : PAL.tileL;
+  const ridge = h + (court ? 5 : 7);
+  span(wing, h + 2, eave, h + 2, snow ? PAL.plaster.capD : PAL.tileD);
+  span(wing - 2, h + 3, eave - 1, ridge - 2, tile);
+  span(wing - 4, ridge - 1, 3, ridge - 1, snow ? 0xbac7d4 : tile);
+  span(wing - 5, ridge, 1, ridge, peak);
+  for (const sign of [-1, 1]) {
+    const x = sign < 0 ? -wing : wing + shift;
+    const tip = x - sign, end = x - sign * 5;
+    bx(tip - 1, h + 3, -eave, tip + 1, h + 3, eave + shift, tile);
+    bx(end - 1, ridge, -1, end + 1, ridge + 1, 1 + shift, snow ? PAL.plaster.cap : tile);
+    bx(end + sign, ridge + 2, -1, end + sign, ridge + 2, 1 + shift, peak);
+  }
+  if (!court && (snow || st === 'palace')) {
+    span(5, h - 2, 3, h + 1, 0xaf803c);
+    span(4, h - 1, 3, h, PAL.plaster.capD);
+  }
+}
+
+/** A single leaf in its hinge's frame. Keep the mouldings on the leaf so they swing with it. */
+export function gateLeaf(bx: RunBox, st: WallStyle, width: number, top: number, red: boolean, hinged: boolean) {
+  const snow = st === 'plaster', camp = st === 'stockade' || st === 'rail';
+  const [wood, dark, lit] = gateTimber(st, red);
+  const far = width - 1, face = hinged ? 0 : 1, strap = red || snow ? dark : PAL.ironD;
+  if (width < 2) { if (width === 1) bx(0, 1, -1, 0, top, face, wood); return; }
+  bx(0, 1, -1, far, top, face, snow ? 0xb82c22 : wood);
+  for (let a = 5; a < far - 1; a += 7) bx(a, 2, -1, a, top - 1, face, dark);
+  for (const x of [0, far - 1]) bx(x, 1, -1, x + 1, top, face, dark);
+  for (const y of [5, top - 5]) {
+    bx(0, y, -2, far, y + 1, face + 1, strap);
+    for (let a = 1; a < far; a += 8) bx(a, y, -2, a + 1, y + 1, face + 1, snow ? 0xd6a452 : PAL.ironL);
+  }
+  bx(0, top - 1, -1, far, top, face, lit);
+  if (width < 8) return;
+  const x = far - 4, y = Math.min(17, Math.floor(top / 2));
+  if (camp && !red) {
+    // 营门的横撑与绳扎随半扇转动，不能跨缝。
+    bx(0, y, -2, far, y + 2, face + 1, PAL.rail.post);
+    bx(x, y, -2, x + 1, y + 2, face + 1, PAL.stockade.rope);
+    return;
+  }
+  // 铺首衔环。左右门各有一枚，洞口两侧都能认出。
+  const brass = snow ? 0xe8c060 : red ? 0xb08a48 : 0x9c8052;
+  bx(x - 2, y - 1, -1, x + 2, y + 3, face, strap);
+  bx(x - 1, y + 1, -2, x + 1, y + 2, face + 1, brass);
+  for (const a of [x - 1, x + 1]) bx(a, y - 2, -2, a, y, face + 1, brass);
+  bx(x - 1, y - 3, -2, x + 1, y - 3, face + 1, brass);
+}
+
+function shutGate(bx: RunBox, st: WallStyle, half: number, top: number, south: boolean) {
+  bx(-half, 0, -1, half, 0, 1, PAL.stoneD);
+  bx(0, 1, -1, 0, top, 1, PAL.woodD);
+  for (const s of [-1, 1]) {
+    const hinge = s * half;
+    gateLeaf((a, y, b, c, t, d, col) => {
+      const x0 = hinge - s * a, x1 = hinge - s * c;
+      bx(Math.min(x0, x1), y, b, Math.max(x0, x1), t, d, col);
+    }, st, half, top, st === 'palace', false);
+  }
+  if (south) {
+    bx(-half + 2, 8, -3, half - 2, 10, -2, PAL.woodL);
+    for (const a of [-half + 5, half - 5]) bx(a - 1, 7, -3, a + 1, 11, -2, PAL.ironD);
+  }
+}
+
+export function southGateFrame(box: B, st: WallStyle, cx: number, z0: number, z1: number, w = 2.6) {
+  const half = Math.round(M(w) / 2), x = M(cx), z = Math.floor((z0 + z1) / 2);
+  const bx: RunBox = (a, y, b, c, t, d, col) => box(x + a, y, z + b, x + c, t, z + d, col);
+  box(x - half - 2, -1, z0 - 1, x + half + 2, -1, z1 + 1, st === 'earth' || st === 'wattle' ? PAL.earth.base : PAL.stone);
+  gateHouse(bx, st, half, st === 'wattle' || st === 'rail' || st === 'sandbag' ? 35 : 38, 'south');
+  shutGate(bx, st, half, 31, true);
 }
 
 /** one straight stretch of wall between a0..a1 (cells along the run), b0..b1 across it (shapeBuild.ts builds a shape's walls with it) */
@@ -460,32 +566,28 @@ export function wallPiece(box: B, st: WallStyle, along: 'x' | 'z', a0: number, a
       bx(p0, 3, c0, p1, h, c1, P.body);
       bx(p0, 3, c0, p1, 4, c1, P.foot);
       for (let y = 8; y < h - 1; y += 5) bx(p0, y, c0, p1, y, c1, P.seam);
-      // rhythmic full-width rammed-earth pilasters (墙垛) capped with warm buff stone blocks (matching 02-environments.png & 04-combat-ui.png)
-      if (p1 - p0 >= 28) {
-        for (let a = p0 + 4; a + 4 <= p1 - 4; a += 44) {
-          bx(a, 0, b0, a + 4, 3, b1, P.baseD);
-          bx(a, 3, b0, a + 4, 3, b1, P.baseL);
-          bx(a, 4, b0, a + 4, h, b1, P.body);
-          for (let y = 8; y < h - 1; y += 5) bx(a, y, b0, a + 4, y, b1, P.seam);
-          if (h === H) {
-            bx(a - 1, h + 1, b0 - 1, a + 5, h + 2, b1 + 1, P.cap);
-            bx(a - 1, h + 3, b0 - 1, a + 5, h + 3, b1 + 1, P.capL);
-          } else bx(a, h, b0, a + 4, h, b1, P.top);
+      // 夯土墙分出木构开间。向内收薄墙心，楣木、墙垛和抱柱础仍在原墙带内。
+      if (h >= 20) {
+        bx(p0, h - 3, b0, p1, h - 2, b1, PAL.woodD);
+        bx(p0, h - 1, b0, p1, h, b1, PAL.wood);
+        for (let a = p0 + 6; a + 5 <= p1; a += 44) {
+          bx(a - 3, 0, b0, a + 3, 4, b1, P.baseD);
+          bx(a - 3, 4, b0, a + 3, 4, b1, P.baseL);
+          bx(a - 2, 5, b0, a + 2, h - 8, b1, PAL.wood);
+          bx(a - 3, h - 7, b0, a + 3, h - 6, b1, PAL.woodD);
+          bx(a - 5, h - 5, b0, a + 5, h - 4, b1, PAL.woodL);
         }
       }
       if (h === H) {
-        // warm buff sandstone coping blocks (墙顶压石) with recessed mortar joints every 12 cells — faithful to 04-combat-ui.png
         bx(p0, h + 1, b0 - 1, p1, h + 1, b1 + 1, P.capD);
-        bx(p0, h + 2, b0 - 1, p1, h + 2, b1 + 1, P.cap);
-        bx(p0, h + 3, b0, p1, h + 3, b1, P.capL);
-        for (let a = p0 + 6; a < p1 - 2; a += 12) {
-          bx(a, h + 1, b0 - 1, a, h + 3, b1 + 1, P.capD);
+        bx(p0, h + 2, b0, p1, h + 2, b1, P.cap);
+        bx(p0, h + 3, c0, p1, h + 3, c1, P.capL);
+        // 隔开间一块挑出的压顶石，打断漫长等高的轮廓。
+        for (let a = p0 + 6; a + 5 <= p1; a += 44) {
+          bx(a - 4, h + 2, b0 - 1, a + 4, h + 2, b1 + 1, P.cap);
+          bx(a - 3, h + 3, b0, a + 3, h + 3, b1, P.capL);
         }
-      } else {
-        // broken wall top: stepped exposed earth & loose warm stone cap
-        bx(p0, h, c0, p1, h, c1, P.top);
-        bx(p0 + 2, h - 1, c0, p1 - 2, h - 1, c1, P.seam);
-      }
+      } else bx(p0, h, c0, p1, h, c1, P.top);
     }
   } else if (st === 'brick') {
     const P = PAL.brick;
@@ -544,109 +646,76 @@ export function wallPiece(box: B, st: WallStyle, along: 'x' | 'z', a0: number, a
       bx(p1 - 2, 0, m0 - 1, p1, hh + 2, m1, P.post);
     }
   } else if (st === 'stockade') {
-    // wp/regB 乌林辕门: a camp stockade — close-set pointed logs (the points a stepped tier, never a slope), two lashing bands of rope
+    // 乌林营墙以一组粗桩夹三根细桩，绳缚双道横楞。组距取局部整数，负坐标和转角同样交替。
     const P = PAL.stockade;
     for (const [p0, p1, h] of segs) {
-      for (let a = p0; a <= p1; a += 3) { const a1 = Math.min(p1, a + 1), t = h + ((a / 3) % 2 ? 2 : 0); bx(a, 0, b0 + 1, a1, t, b1 - 1, ((a / 3) % 3) ? P.log : P.logD); bx(a, t + 1, b0 + 2, a1, t + 2, b1 - 2, P.logL); }
-      for (const y of [5, h - 4]) bx(p0, y, b0, p1, y, b1, P.rope);
+      for (let a = p0, i = 0; a <= p1; a += 5, i++) {
+        const main = i % 4 === 0, end = Math.min(p1, a + (main ? 4 : 3));
+        const t = main ? h + 2 : h - (i % 2 ? 3 : 1), inset = main ? 1 : 2;
+        bx(a, 0, b0 + inset, end, t, b1 - inset, main ? P.logD : P.log);
+        bx(a, t + 1, b0 + 2, end, t + 2, b1 - 2, main ? PAL.iron : P.logL);
+      }
+      for (const y of [5, h - 9]) {
+        bx(p0, y, b0, p1, y + 2, b1, PAL.rail.post);
+        for (let a = p0; a <= p1; a += 20) bx(a, y, b0, Math.min(a + 4, p1), y + 2, b1, P.rope);
+      }
     }
   } else {
-    // wp/regB + T4 返工 崔府: 白粉高墙 + 朱漆廊柱与朱栏腰带 + 黑瓦覆雪压顶（一眼「深宅红白」）
+    // 崔府院墙的白墙面退入朱柱之间，每开间一扇暗色直棂漏窗。墙芯连续，漏窗不能误读成通道。
     const P = PAL.plaster, RED = 0xc23026, REDD = 0x8e1e18, SNOW = 0xe0e7f0;
+    const c0 = b0 + 1, c1 = b1 - 1;
     for (const [p0, p1, h] of segs) {
-      bx(p0, 0, b0, p1, 3, b1, P.foot); for (let a = p0 + 3; a <= p1; a += 6) bx(a, 1, b0, a, 2, b1, P.footD);
-      bx(p0, 4, b0, p1, h, b1, P.body); bx(p0, 4, b0, p1, 4, b1, P.bodyD);
-      // 朱漆腰栏与檐枋（内外立面均可见，战斗屋一眼红白）
-      bx(p0, 5, b0, p1, 6, b1, REDD);
-      bx(p0, 7, b0, p1, 8, b1, RED);
-      if (h >= 24) {
-        bx(p0, h - 2, b0, p1, h, b1, RED);
-        bx(p0, h - 3, b0, p1, h - 3, b1, REDD);
-      }
-      // 韵律朱漆立柱（每隔 22 格一根 3 格宽朱柱）
-      for (let a = p0 + 4; a <= p1 - 4; a += 22) {
-        const a1 = Math.min(p1, a + 2);
-        bx(a, 4, b0, a1, h, b1, RED);
+      bx(p0, 0, b0, p1, 3, b1, P.foot);
+      bx(p0, 4, b0, p1, 5, b1, P.footD);
+      bx(p0, 6, c0, p1, h, c1, P.body);
+      if (h >= 20) {
+        bx(p0, 6, b0, p1, 7, b1, REDD);
+        bx(p0, h - 3, b0, p1, h, b1, RED);
+        bx(p0, h - 4, b0, p1, h - 4, b1, REDD);
+        for (let a = p0 + 5; a + 5 <= p1; a += 56) {
+          bx(a - 2, 4, b0, a + 2, 8, b1, P.foot);
+          bx(a - 1, 9, b0, a + 1, h - 9, b1, RED);
+          bx(a - 2, h - 8, b0, a + 2, h - 7, b1, REDD);
+          bx(a - 4, h - 6, b0, a + 4, h - 5, b1, RED);
+          if (a + 37 > p1 || h < 30) continue;
+          const mid = a + 28, y = Math.round(h * 0.55);
+          bx(mid - 7, y - 4, c0, mid + 7, y + 4, c1, P.cap);
+          for (let p = mid - 6; p <= mid + 6; p += 4) bx(p, y - 4, c0, p, y + 4, c1, P.bodyD);
+          bx(mid - 8, y - 5, c0, mid + 8, y - 5, c1, P.foot);
+          bx(mid - 8, y + 5, c0, mid + 8, y + 5, c1, REDD);
+        }
       }
       if (h === H) {
         bx(p0, h + 1, b0 - 2, p1, h + 1, b1 + 2, P.capD);
-        bx(p0, h + 2, b0 - 1, p1, h + 3, b1 + 1, P.cap);
-        bx(p0, h + 4, b0 + 1, p1, h + 4, b1 - 1, SNOW);
-        for (let a = p0 + 1; a <= p1; a += 3) bx(a, h + 1, b0 - 2, a, h + 1, b0 - 2, P.capL);
+        bx(p0, h + 2, b0 - 1, p1, h + 2, b1 + 1, P.cap);
+        bx(p0, h + 3, b0, p1, h + 3, b1, 0xbac7d4);
+        bx(p0, h + 4, b0 + 2, p1, h + 4, b1 - 2, SNOW);
       } else bx(p0, h, b0, p1, h, b1, SNOW);
     }
   }
 }
 
-/** the gate: stone plinths, square posts, a lintel and a small two-tier eave; a closed one gets two board doors */
+/** Exterior threshold, opening and banner are aligned to the same cell band as the walls. */
 export function gateFrame(box: B, st: WallStyle, g: Gate, T: number, Gp: number, banners = true, wallHOverride?: number) {
-  const along = g.along, half = Math.round(M(g.w) / 2), cA = along === 'x' ? M(g.x) : M(g.z);
-  // across the wall: the wall's own band
-  const b0 = along === 'x' ? M(PLAY.z0) - Gp - T : (g.out[0] < 0 ? M(PLAY.x0) - Gp - T : M(PLAY.x1) + Gp), b1 = b0 + T - 1;
-  const bx = (p0: number, y0: number, q0: number, p1: number, y1: number, q1: number, col: number) => along === 'x' ? box(p0, y0, q0, p1, y1, q1, col) : box(q0, y0, p0, q1, y1, p1, col);
-  const ext = ARENA_STYLES[st]?.post, post = ext?.[0] ?? (st === 'brick' ? PAL.red : st === 'plaster' ? 0xc23026 : PAL.wood), postD = ext?.[1] ?? (st === 'brick' ? PAL.redD : st === 'plaster' ? 0x8e1e18 : PAL.woodD), postL = ext?.[2] ?? (st === 'brick' ? PAL.redL : st === 'plaster' ? 0xdc4436 : PAL.woodL);
-  const PH = Math.max(35, M(wallHOverride ?? wallHOf(st)) + 7), m0 = Math.floor((b0 + b1) / 2) - 2, m1 = m0 + 4;   // thick Han timber gatehouse
-  const warmGate = st === 'earth' || st === 'wattle';
-  const stC = warmGate ? PAL.earth.base : PAL.stone, stD = warmGate ? PAL.earth.baseD : PAL.stoneD, stL = warmGate ? PAL.earth.baseL : PAL.stoneL;
-  // flush stone threshold across the gate floor
-  bx(cA - half - 2, -1, b0 - 1, cA + half + 2, -1, b1 + 1, stC);
-  bx(cA - half - 2, -1, b1 + 1, cA + half + 2, -1, b1 + 1, stL);
-  for (const s of [-1, 1]) {
-    const a = cA + s * (half + 2), a0 = Math.min(a - 2, a + 2), a1 = Math.max(a - 2, a + 2);
-    // stepped stone pier base (抱鼓石础) + sturdy timber column
-    bx(a0 - 1, 0, m0 - 1, a1 + 1, 2, m1 + 1, stD);
-    bx(a0 - 1, 3, m0 - 1, a1 + 1, 4, m1 + 1, stC);
-    bx(a0, 4, m0, a1, 4, m1, stL);
-    const postTop = warmGate ? PH + 6 : PH;
-    bx(a0, 5, m0, a1, postTop, m1, post);
-    bx(a0, 5, m0, a0, postTop, m0, postD);
-    bx(a1, 5, m1, a1, postTop, m1, postL);
-    bx(a0, 6, m0, a1, 7, m1, PAL.ironD);
-    if (warmGate) {
-      // stepped timber post cap projecting cleanly above the twin crossbeams (matching 02-environments.png & 04-combat-ui.png!)
-      bx(a0 - 1, postTop + 1, m0 - 1, a1 + 1, postTop + 2, m1 + 1, postD);
-      bx(a0, postTop + 2, m0, a1, postTop + 2, m1, postL);
-    }
-    // heavy wooden bracket (雀替) supporting the lintel
-    const bi0 = s < 0 ? a1 + 1 : a0 - 3, bi1 = s < 0 ? a1 + 3 : a0 - 1;
-    bx(bi0, PH - 4, m0 + 1, bi1, PH - 2, m1 - 1, postD);
+  const along = g.along, half = Math.round(M(g.w) / 2), a = along === 'x' ? M(g.x) : M(g.z);
+  const b0 = along === 'x' ? M(PLAY.z0) - Gp - T : (g.out[0] < 0 ? M(PLAY.x0) - Gp - T : M(PLAY.x1) + Gp);
+  const b = b0 + Math.floor((T - 1) / 2);
+  const bx: RunBox = (x, y, z, x1, y1, z1, col) => along === 'x'
+    ? box(a + x, y, b + z, a + x1, y1, b + z1, col)
+    : box(b + z, y, a + x, b + z1, y1, a + x1, col);
+  const h = Math.max(35, M(wallHOverride ?? wallHOf(st)) + 7);
+  const warm = st === 'earth' || st === 'wattle';
+  bx(-half - 2, -1, b0 - b - 1, half + 2, -1, b0 + T - b, warm ? PAL.earth.base : PAL.stone);
+  bx(-half - 2, -1, b0 + T - b, half + 2, -1, b0 + T - b, warm ? PAL.earth.baseL : PAL.stoneL);
+  gateHouse(bx, st, half, h, 'exit');
+  if (warm && g.open && banners) {
+    bx(-4, h - 11, 2, 4, h - 3, 2, 0xd4ac30);
+    bx(-4, h - 4, 2, 4, h - 3, 2, 0xa4821e);
+    bx(-4, h - 14, 2, -1, h - 12, 2, 0xd4ac30);
+    bx(2, h - 13, 2, 4, h - 12, 2, 0xa4821e);
+    bx(0, h - 10, 2, 0, h - 5, 2, 0xa4821e);
   }
-  const L0 = cA - half - 7, L1 = cA + half + 7;
-  // double heavy Han lintel beams + projecting beam ends
-  bx(L0, PH + 1, m0 - 1, L1, PH + 3, m1 + 1, postD);
-  bx(L0 + 1, PH + 2, m0 - 1, L1 - 1, PH + 2, m1 + 1, post);
-  bx(L0 + 2, PH - 2, m0, L1 - 2, PH - 1, m1, post);
-  if (!warmGate) {
-    // 3-tier overhanging tile roof for brick/plaster gates (village earth/wattle gates stay authentic twin-beam timber archways!)
-    bx(L0 - 3, PH + 4, m0 - 4, L1 + 3, PH + 5, m1 + 4, PAL.tileD);
-    bx(L0 - 1, PH + 6, m0 - 2, L1 + 1, PH + 7, m1 + 2, PAL.tile);
-    bx(L0 + 2, PH + 8, m0, L1 - 2, PH + 9, m1, PAL.tileL);
-    for (let a = L0 - 2; a <= L1 + 2; a += 4) {
-      bx(a, PH + 4, m1 + 4, a, PH + 4, m1 + 4, PAL.tileL);
-      bx(a, PH + 6, m0 - 2, a, PH + 6, m1 + 2, PAL.tileD);
-    }
-  } else {
-    // twin vertical strut blocks tying lower & upper beams (authentic Han timber gateway from 04-combat-ui.png)
-    for (const s of [-1, 1]) bx(cA + s * 6 - 1, PH - 1, m0, cA + s * 6 + 1, PH + 1, m1, postD);
-  }
-  // torn Yellow Turban banner draped from the high crossbeam (matching 04-combat-ui.png gatehouse, high above walking headroom)
-  if (warmGate && g.open && banners) {
-    const qf = m1;
-    bx(cA - 4, PH - 11, qf, cA + 4, PH - 3, qf, 0xd4ac30);
-    bx(cA - 4, PH - 4, qf, cA + 4, PH - 3, qf, 0xa4821e);
-    bx(cA - 4, PH - 14, qf, cA - 1, PH - 12, qf, 0xd4ac30);
-    bx(cA + 2, PH - 13, qf, cA + 4, PH - 12, qf, 0xa4821e);
-    bx(cA, PH - 10, qf, cA, PH - 5, qf, 0xa4821e);
-  }
-  if (!g.open) {   // heavy double plank doors with iron cross-straps and bronze knockers (plaster = 崔府朱漆铜钉大门)
-    const d0 = cA - half, d1 = cA + half;
-    const isCui = st === 'plaster';
-    bx(d0, 0, m0 + 1, d1, PH - 3, m1 - 1, isCui ? 0x8e1e18 : PAL.woodD);
-    for (let a = d0 + 2; a < d1; a += 4) bx(a, 1, m0 + 1, a + 2, PH - 4, m1 - 1, isCui ? 0xc23026 : PAL.wood);
-    for (const y of [7, 17, 26]) bx(d0, y, m0, d1, y + 1, m1, isCui ? 0x8e1e18 : PAL.ironD);
-    bx(cA, 1, m0, cA, PH - 4, m1, isCui ? 0x6e1410 : PAL.woodD);
-    for (const s of [-1, 1]) bx(cA + s * 4, 13, m1, cA + s * 4 + s, 15, m1, isCui ? 0xe0b24a : PAL.bronzeL);
-  }
+  if (!g.open) shutGate(bx, st, half, h - 3, false);
 }
 
 /** one piece of cover, centred on its cell, its long side along x (rot 0) or z (rot 1) */

@@ -53,14 +53,140 @@ function occupancy(cells: Map<number, unknown>) {
  * down-right. Smaller faces (character cells) keep their flat colour so nothing turns into speckle.
  */
 const matCache = new Map<string, THREE.MeshToonMaterial>();
-/** 11-18 (the walls stand taller than a person now): scenery between the camera and her (or a foe near her) opens in a pixel
- *  dither round the line of sight, so a wall in front never hides who is fighting behind it. Up to four targets: xyz = the point
- *  to keep in sight (the chest), w = the hole's radius at that depth (0 = unused). The floor and anything lower than 0.45 m are
- *  never cut, nor anything behind the target. act/show.ts sets them every frame (seeThrough) */
-export const SEE_HOLES = { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] };
-export function voxToon(o: { rim?: number; self?: number; edge?: number; actor?: boolean; hole?: boolean } = {}) {
-  const hole = !!o.hole;
-  const k = `${o.rim ?? 0.6}|${o.self ?? 0.05}|${o.edge ?? 0.2}|${!!o.actor}${hole ? '|hole' : ''}`;
+/** Four local sight corridors: feet.xyz + half width. The silhouette pass stays enabled.
+ * Do not put discard in the normal scenery shader: mobile hidden-surface removal needs it opaque. */
+export const SEE_HOLES = { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, 0, 0, 0)) };
+const sightAxes = { value: SEE_HOLES.value.map(() => new THREE.Vector4()) };
+const sightGLSL = `
+uniform vec4 uHole[4];
+uniform vec4 uSightAxis[4];
+void voxHole() {
+  // Walkable terraces, steps and the bottom six courses of masonry stay solid.
+  if (vWP.y < 0.42 || (vWN.y > 0.5 && vWP.y < 1.16)) return;
+  // Snap to pairs of 7 cm blocks in the wall, not to screen pixels.
+  vec3 cell = (floor((vWP - 0.003 * vWN) / 0.14) + 0.5) * 0.14;
+  for (int i = 0; i < 4; i++) {
+    vec4 h = uHole[i];
+    if (h.w <= 0.0) break;
+    vec4 axis = uSightAxis[i];
+    vec3 local = cell - h.xyz;
+    float along = dot(local.xz, axis.xy);
+    if (along < 0.07 || along * axis.w >= 1.0) continue;
+    float side = abs(dot(local.xz, vec2(-axis.y, axis.x)));
+    float scale = 1.0 - along * axis.w;
+    float rise = local.y - along * axis.z;
+    if (side < h.w * scale + 0.14 && rise > -0.52 && rise < 2.8 * scale + 0.28) discard;
+  }
+}
+`;
+
+// Wrap the live material (including baked terrain light), once per source, never a shared actor material.
+const cutVariants = new WeakMap<THREE.Material, THREE.Material>();
+function cutVariant(source: THREE.Material) {
+  const cached = cutVariants.get(source);
+  if (cached) return cached;
+  const cut = source.clone();
+  cut.onBeforeCompile = (sh, renderer) => {
+    source.onBeforeCompile(sh, renderer);
+    sh.uniforms.uHole = SEE_HOLES;
+    sh.uniforms.uSightAxis = sightAxes;
+    sh.fragmentShader = sh.fragmentShader
+      .replace('void main() {', sightGLSL + '\nvoid main() {')
+      .replace('#include <color_fragment>', '#include <color_fragment>\nvoxHole();');
+  };
+  cut.customProgramCacheKey = () => source.customProgramCacheKey() + '|sight-cut';
+  const free = () => {
+    source.removeEventListener('dispose', free);
+    cutVariants.delete(source);
+    cut.dispose();
+  };
+  source.addEventListener('dispose', free);
+  cutVariants.set(source, cut);
+  return cut;
+}
+
+interface SightStage { root: THREE.Group; occHeightAt?(x: number, z: number): number }
+interface SightGate {
+  kind: string; open: boolean; passable?: boolean; g: THREE.Group;
+  rect: { x0: number; x1: number; z0: number; z1: number };
+}
+
+/** Local to one playfield. Stage terrain is tagged identically by stage.ts and packedStage.ts.
+ * Ordinary walls use the existing small height grid. Open gate lintels are separate dynamic meshes. */
+export class CombatSight {
+  private opened = new Map<THREE.Mesh, THREE.Material>();
+  private needed = new Set<THREE.Mesh>();
+  private gates = new Set<THREE.Group>();
+  private count = 0;
+  private terrain = false;
+  private include = (node: THREE.Object3D) => {
+    const m = node as THREE.Mesh;
+    if (m.isMesh && !Array.isArray(m.material) && (m.material as THREE.MeshToonMaterial).isMeshToonMaterial && m.geometry.hasAttribute('aVox') && m.name !== 'shadowTile') this.needed.add(m);
+  };
+
+  begin() {
+    this.needed.clear();
+    this.gates.clear();
+    this.count = 0;
+    this.terrain = false;
+    for (const h of SEE_HOLES.value) h.w = 0;
+  }
+
+  add(stage: SightStage, gates: readonly SightGate[], camera: THREE.Vector3, feet: THREE.Vector3, halfWidth: number) {
+    if (this.count >= SEE_HOLES.value.length) return;
+    const dx = camera.x - feet.x, dz = camera.z - feet.z;
+    const distance = Math.hypot(dx, dz);
+    if (distance < 0.4) return;
+    const ux = dx / distance, uz = dz / distance, slope = (camera.y - feet.y) / distance;
+    let blocked = false;
+    // The camera can turn around the hero. Sample toward its actual position, never just world +Z.
+    for (let t = 0.28; t < Math.min(11, distance); t += 0.35) {
+      const y = feet.y + slope * t, x = feet.x + t * ux, z = feet.z + t * uz;
+      if (y > 13) break;
+      if ((stage.occHeightAt?.(x, z) ?? 0) > Math.max(1.25, y - 0.32)) {
+        this.terrain = true;
+        blocked = true;
+      }
+      if (y > 4.8) continue;
+      for (const p of gates) {
+        if (!(p.open || p.passable) || (p.kind !== 'door' && p.kind !== 'gate')) continue;
+        const b = p.rect;
+        if (x < b.x0 - 0.7 || x > b.x1 + 0.7 || z < b.z0 - 0.7 || z > b.z1 + 0.7) continue;
+        if (!this.gates.has(p.g)) {
+          this.gates.add(p.g);
+          p.g.traverse(this.include);
+        }
+        blocked = true;
+      }
+    }
+    if (!blocked) return;
+    SEE_HOLES.value[this.count].set(feet.x, feet.y, feet.z, halfWidth);
+    sightAxes.value[this.count++].set(ux, uz, slope, 1 / distance);
+  }
+
+  finish(stage?: SightStage | null) {
+    if (this.terrain && stage) {
+      for (const child of stage.root.children) if (child.userData.stageTerrain) this.include(child);
+    }
+    for (const [mesh, original] of this.opened) {
+      // A quality change can replace the baked shader while the sightline is still blocked.
+      if (mesh.material !== cutVariants.get(original)) this.opened.delete(mesh);
+      else if (!this.needed.has(mesh)) {
+        mesh.material = original;
+        this.opened.delete(mesh);
+      }
+    }
+    for (const mesh of this.needed) {
+      if (this.opened.has(mesh)) continue;
+      const source = mesh.material as THREE.Material;
+      this.opened.set(mesh, source);
+      mesh.material = cutVariant(source);
+    }
+  }
+}
+export function voxToon(o: { rim?: number; self?: number; edge?: number; actor?: boolean; hole?: boolean } = {}): THREE.MeshToonMaterial {
+  if (o.hole) return cutVariant(voxToon({ ...o, hole: false })) as THREE.MeshToonMaterial;
+  const k = `${o.rim ?? 0.6}|${o.self ?? 0.05}|${o.edge ?? 0.2}|${!!o.actor}`;
   if (matCache.has(k)) return matCache.get(k)!;
   // a private copy: the cached toon material is shared, and this one gets an extra shader stage
   const src = toon(0xffffff, { vertexColors: true, rim: o.rim ?? 0.6, self: o.self ?? 0.05 }), m = src.clone(), edge = o.edge ?? 0.2;
@@ -69,35 +195,15 @@ export function voxToon(o: { rim?: number; self?: number; edge?: number; actor?:
     // three's toon material clone drops the extensions bag. The lighting and HUD variants reuse this shader.
     if (CAPS.derivatives) sh.extensionDerivatives = true;
     sh.uniforms.uCheapVoxel = cheapVoxelUniform; sh.uniforms.uPx = PXU.uPx; sh.uniforms.uPxEdge = PXU.uPxEdge; sh.uniforms.uCraftGrain = CRAFTU.uCraftGrain; sh.uniforms.uCraftTime = CRAFTU.uCraftTime; sh.uniforms.uVoxEdge = { value: edge };
-    if (hole) sh.uniforms.uHole = SEE_HOLES;
-    sh.vertexShader = (hole ? '#define VOX_HOLE\n' : '') + 'attribute vec2 aVox; attribute vec2 aSize; attribute vec4 aOpen; varying vec2 vVox; varying vec2 vSize; varying vec4 vOpen; varying vec3 vWN; varying vec3 vWP;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    sh.vertexShader = 'attribute vec2 aVox; attribute vec2 aSize; attribute vec4 aOpen; varying vec2 vVox; varying vec2 vSize; varying vec4 vOpen; varying vec3 vWN; varying vec3 vWP;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
  vVox = aVox; vSize = aSize; vOpen = aOpen; vWN = normalize(mat3(modelMatrix) * objectNormal);
  { vec4 hp = vec4(transformed, 1.0);
 #ifdef USE_INSTANCING
    hp = instanceMatrix * hp;
 #endif
    vWP = (modelMatrix * hp).xyz; }`);
-    // the see-through: the hole's core is open, its rim a 4x4 ordered dither in the art pixels; the radius is scaled with depth,
-    // so the hole is the same size on screen
-    const holeFn = hole ? `uniform vec4 uHole[4];
-float voxB2(vec2 a) { a = floor(a); return fract(dot(a, vec2(0.5, a.y * 0.75))); }
-float voxB4(vec2 a) { return voxB2(0.5 * a) * 0.25 + voxB2(a); }
-void voxHole() {
-  if (vWP.y < 0.45) return;
-  float th = voxB4(gl_FragCoord.xy);
-  for (int i = 0; i < 4; i++) {
-    vec4 h = uHole[i]; if (h.w <= 0.0) continue;
-    vec3 d = h.xyz - cameraPosition; float L = length(d); d /= L;
-    vec3 p = vWP - cameraPosition; float t = dot(p, d);
-    if (t <= 0.0 || t > L - 0.55) continue;
-    float r = length(p - d * t) * L / t;
-    float k = 1.0 - smoothstep(h.w * 0.72, h.w, r);
-    if (k > th) discard;
-  }
-}
-` : '';
     // (11-18 微信小游戏: the 1-art-pixel bevel lines need dFdx / dFdy — without them (the devtools' WebGL1) the faces keep their tones)
-    sh.fragmentShader = (CAPS.derivatives ? '#define VOX_DERIV\n' : '') + 'varying vec2 vVox; varying vec2 vSize; varying vec4 vOpen; varying vec3 vWN; varying vec3 vWP; uniform float uPx, uPxEdge, uCheapVoxel, uCraftGrain, uCraftTime, uVoxEdge;\n' + holeFn + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>${hole ? '\n      voxHole();' : ''}
+    sh.fragmentShader = (CAPS.derivatives ? '#define VOX_DERIV\n' : '') + 'varying vec2 vVox; varying vec2 vSize; varying vec4 vOpen; varying vec3 vWN; varying vec3 vWP; uniform float uPx, uPxEdge, uCheapVoxel, uCraftGrain, uCraftTime, uVoxEdge;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       { float d = 1.0; if (vOpen.x > 0.5) d = min(d, vVox.x); if (vOpen.y > 0.5) d = min(d, vSize.x - vVox.x); if (vOpen.z > 0.5) d = min(d, vVox.y); if (vOpen.w > 0.5) d = min(d, vSize.y - vVox.y);
         float bev = 1.0 + uVoxEdge * (1.0 - smoothstep(0.03, 0.1, d));
         if (uCraft > 0.5) {
@@ -214,7 +320,7 @@ void voxHole() {
         }
         diffuseColor.rgb *= bev; }`);
   };
-  m.customProgramCacheKey = () => src.customProgramCacheKey() + '|vox' + (o.actor ? '|unit' : '') + '|px' + (CAPS.derivatives ? '' : '|noderiv') + (hole ? '|hole' : '');
+  m.customProgramCacheKey = () => src.customProgramCacheKey() + '|vox' + (o.actor ? '|unit' : '') + '|px' + (CAPS.derivatives ? '' : '|noderiv');
   // (11-18 微信小游戏: the bevel uses dFdx / dFdy — built into WebGL2, an extension WebGL1 has to switch on: the WeChat devtools'
   // simulator is WebGL1, and without this every block material failed to compile there)
   (m as unknown as { extensions: Record<string, boolean> }).extensions = { derivatives: true };

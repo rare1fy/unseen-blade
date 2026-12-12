@@ -4,6 +4,7 @@
 // 3) 格窗暖光嵌于外立面 z 处并与木棂齐平（不被 XP.dark 埋住）；旗杆、缢绳、火盆严格避开屋檐、垛口与墙体，零穿模；
 // 4) 中景水巷民居升级为精细 farHouse 规格（木柱、窗带、水渍线、黑瓦三阶顶），中段敌台配备木构箭棚、箭孔、覆霜木箱与火盆。
 import type { Ctx } from '../../scenes/stage';
+import { loc } from '../../scenes/k_village';
 import { M, PLAY, SZ, hash } from '../../scenes/props';
 import { CELL } from '../../bestiary/kit';
 import { addCardKind } from '../../scenes/cards';
@@ -12,7 +13,7 @@ import { plot, tone } from '../../scenes/flora';
 import type { Layout, Locale, Place, Rect } from '../types';
 import type { FixedPlan } from '../roomShape';
 import {
-  XP, frame, up, capCol, plasterWall, icicles, crate, brazier, fireLight, sackRow, noose, deadWillow, bollard,
+  XP, frame, up, capCol, plasterWall, icicles, grille, boardsX, crate, brazier, fireLight, sackRow, noose, deadWillow, bollard,
 } from './xp_kit';
 import { farHouse } from './xp_common';
 
@@ -193,6 +194,84 @@ function southWetQuay(
   }
 }
 
+/** 临水吊架。以岸沿为 z=0，绞盘朝镜头。闸口垂铁栅，货栈的两架吊盘则一升一降。 */
+function floodHoist(
+  B: ReturnType<typeof frame>, half: number, depth: number, cap: number, sluice: boolean, wheelSide: -1 | 1,
+) {
+  const edge = half - 2, rear = 2 - depth;
+  boardsX(B, -edge, edge, rear, -1, 6);
+  // 贴岸矮堤和仓垛。不要围合吊架，两侧留空能看见吊物与底板间的距离。
+  const U = up(B, 7);
+  sackRow(U, -edge, edge, rear, rear + 7, 3, cap);
+  for (const s of [-1, 1]) {
+    if (half >= 52) {
+      bollard(U, s * (half - 8), -9);
+      crate(U, s * (half - 10), -26, 6);
+      B(s * (half - 10) - 6, 20, -32, s * (half - 10) + 6, 20, -20, cap);
+    }
+    if (depth >= 72) {
+      for (const x of [s * 12, s * 28]) crate(U, x, rear + 17, 7);
+      crate(U, s * 20, rear + 17, 6, 15);
+      B(s * 20 - 6, 35, rear + 11, s * 20 + 6, 35, rear + 23, cap);
+    }
+  }
+  // 石座双排柱、横枋、抱箍和绞筒。绳索贴着卷筒前沿落下。
+  for (const x of [-25, 25]) {
+    for (const z of [-27, -12]) {
+      B(x - 5, 7, z - 5, x + 5, 10, z + 5, XP.brickW);
+      B(x - 4, 11, z - 4, x + 4, 12, z + 4, XP.stoneL);
+      B(x - 3, 13, z - 2, x + 3, 42, z + 2, XP.wood);
+      for (const y of [14, 33, 38]) B(x - 3, y, z - 3, x + 3, y + 1, z + 3, XP.iron);
+    }
+    B(x - 3, 33, -31, x + 3, 38, -9, XP.woodD);
+    B(x - 4, 41, -32, x + 4, 43, -6, XP.woodL);
+    B(x - 4, 44, -32, x + 4, 44, -6, cap);
+  }
+  B(-31, 38, -29, 31, 42, -25, XP.wood);
+  B(-31, 43, -29, 31, 43, -25, cap);
+  B(-35, 35, -19, 35, 37, -15, XP.iron);
+  B(-22, 32, -20, 22, 40, -14, XP.woodD);
+  for (const x of [-14, 14]) {
+    B(x - 4, 31, -21, x + 4, 41, -13, XP.ropeD);
+    for (let dx = -3; dx <= 3; dx += 2) B(x + dx, 32, -22, x + dx, 40, -12, XP.rope);
+  }
+  // 辐条和转柄采取侧向剖面，西岸朝 -x，东岸朝 +x（局部坐标）。
+  const a = wheelSide * 33;
+  for (const s of [-1, 1]) {
+    const y = 36 + s * 9, z = -17 + s * 9;
+    B(a - 1, y - 1, -23, a + 1, y + 1, -11, XP.woodL);
+    B(a - 1, 30, z - 1, a + 1, 42, z + 1, XP.woodL);
+    for (const dz of [-7, 7]) B(a - 1, y - s * 2 - 1, -18 + dz, a + 1, y - s * 2 + 1, -16 + dz, XP.wood);
+  }
+  B(a - 1, 35, -25, a + 1, 37, -9, XP.wood);
+  B(a - 1, 28, -18, a + 1, 44, -16, XP.wood);
+  B(a - 2, 34, -19, a + 2, 38, -15, XP.ironL);
+  B(a, 26, -18, wheelSide * 38, 28, -16, XP.woodL);
+  if (sluice) {
+    B(-20, 6, -27, 20, 6, 0, XP.water);
+    B(-18, 6, -7, 6, 6, -3, XP.ice);
+    B(-5, 6, -4, 15, 6, -2, XP.iceL);
+    grille(B, -21, 21, -14, 7, 18);
+    for (let y = 19; y <= 26; y += 4) {
+      B(-22, y, -20, 22, y + 3, -13, XP.plank);
+      B(-22, y, -13, 22, y, -13, XP.plankD);
+    }
+    for (const x of [-14, 14]) {
+      B(x - 1, 16, -13, x + 1, 26, -11, XP.ironL);
+      B(x, 27, -13, x + 1, 34, -12, XP.rope);
+    }
+    xuzhouRoof(B, -31, 31, -34, -4, 45, cap, 2, 3);
+    icicles(B, -30, 30, -4, 44);
+  } else {
+    const y = wheelSide === 1 ? 10 : 17;
+    B(-16, y, -23, 16, y + 2, -9, XP.woodD);
+    for (const x of [-14, 14]) B(x - 1, y, -13, x, 34, -12, XP.rope);
+    for (const x of [-6, 6]) crate(B, x, -16, 5, y + 3);
+    for (const x of [-9, 9]) B(x - 2, y + 2, -11, x + 2, y + 13, -11, XP.red);
+    B(-11, y + 14, -21, 11, y + 14, -11, cap);
+  }
+}
+
 /** Exclusive Xiapi `#` infill: flooded canal halls, fortified rampart bastions, White Gate wings & low inward-facing south quays. */
 export function xiapiInfill(kind: 'lane' | 'wall' | 'gate'): NonNullable<Locale['infill']> {
   return (c, { rect: q, shape, p, back, front }) => {
@@ -224,6 +303,24 @@ export function xiapiInfill(kind: 'lane' | 'wall' | 'gate'): NonNullable<Locale[
         return;
       }
       southWetQuay(B, wc, dc, cap, kind, !front ? 14 : 0);
+      return;
+    }
+
+    const sluice = ((roomId === 'xp_sluice' || roomId === 'xp_zigzag') && touchesN && touchesE)
+      || (roomId === 'xp_sluice' && touchesW && !touchesN && dc >= 96)
+      || (roomId === 'xp_bellwall' && touchesW && !touchesN);
+    const cargo = (roomId === 'xp_ferry' && touchesW && touchesN)
+      || (roomId === 'xp_dockyard' && !touchesN && (touchesE || touchesW) && wc >= 80 && dc >= 80);
+    const turned = !touchesN && roomId !== 'xp_bellwall';
+    const width = turned ? dc : wc, depth = turned ? wc : dc;
+    if ((sluice || cargo) && width >= 80 && depth >= 48) {
+      submergedSkirt(B, 0, wc - 1, 0, dc - 1);
+      B(0, 0, 0, wc - 1, 5, dc - 1, XP.brickW);
+      B(0, 6, 0, wc - 1, 6, dc - 1, XP.stoneD);
+      const half = Math.floor(width / 2);
+      const x = M(q.x0) + (turned ? (touchesW ? wc - 1 : 0) : half);
+      const z = M(q.z0) + (turned ? half : dc - 1);
+      floodHoist(loc(w, x, z, turned ? (touchesW ? 1 : 3) : 0), half, depth, cap, sluice, touchesW ? -1 : 1);
       return;
     }
 

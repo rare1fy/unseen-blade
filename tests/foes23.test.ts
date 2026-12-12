@@ -1,7 +1,7 @@
 // 第二关 / 第三关敌人的规则（11-18）：不开画面能测的那部分——盾兵正面挡刀、背后进刀、劈山破防、被破势接住后盾震开；水鬼潜在水下刀砍不着；
 // 封鸩在雾里砍不着、挨刀计数；狱卒的圆环中间是空的（站在他脚边安全）。
 import ts from 'typescript';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Object3D, Vector3 } from 'three';
 
 vi.mock('../src/present/fx/fx', () => ({ trailSeg: vi.fn(), fxRing: vi.fn(), fxSparks: vi.fn(), fxSmoke: vi.fn(), fxGlow: vi.fn(), fxEmbers: vi.fn(), fxFlare: vi.fn(), fxImpact: vi.fn(), fxChips: vi.fn() }));
@@ -29,7 +29,7 @@ vi.mock('../src/present/bestiary/battle', () => ({
 }));
 vi.mock('../src/present/ronin/models', () => ({}));
 vi.mock('../src/audio/cues', () => ({ cue: vi.fn() }));
-import { EDEFS, interruptFoe, liveBossAdds, type Foe, type FoeWorld } from '../src/present/act/enemy';
+import { EDEFS, bossGateFloor, defaultStrike, dropTeles, interruptFoe, liveBossAdds, type Foe, type FoeWorld } from '../src/present/act/enemy';
 import { inside } from '../src/present/act/tele';
 import '../src/present/act/foes/ly_ai';
 import '../src/present/act/foes/xp_ai';
@@ -160,5 +160,119 @@ describe('头目', () => {
     ROLE_AI.ly_rider.bumped!(r, mkW(true), 0, -0.06);
     expect(r.st).toBe('stagger');
     expect(r.mem.thrown).toBe(true);
+  });
+});
+
+describe('南线前三章首领 · 出招、追击与反制', () => {
+  const active: FoeWorld[] = [];
+  afterEach(() => {
+    for (const w of active.splice(0)) {
+      w.foes.forEach(dropTeles);
+      w.arrows.forEach(a => a.kill());
+    }
+  });
+  function duel(kind: 'hj_boss' | 'ly_boss' | 'xp_boss', phase: number, distance: number) {
+    const f = foe(kind, { phase, cd: 0, poise: 100, brokenT: 0, maxHp: 1000, hp: 1000, mem: { gate1: phase > 1 } });
+    const w: FoeWorld = {
+      heroPos: V(0, distance), heroR: 0.38, heroAlive: true, heroY: 0, heroDodge: false,
+      foes: [f], arrows: [], clamp: () => {}, hurtHero: vi.fn(), dodged: vi.fn(),
+      killFoe: () => {}, bleedDamage: () => 0, bleedSpill: () => {}, arrowHit: () => {},
+    };
+    active.push(w);
+    const ai = ROLE_AI[f.role];
+    const think = () => ai.think(f, w, { dt: 1 / 60, dist: distance, dir: V(0, 1), side: V(1, 0), yawTo: 0, can: true, face: () => {} });
+    const finish = () => { f.t = f.dur; ai.striking!(f, w, 1 / 60); };
+    return { f, w, ai, think, finish };
+  }
+  it('石雷开场三记留出两侧，二段逐雷、三段回雷沿同一条线，锁点后不追人', () => {
+    const trail = (phase: number) => {
+      const { f, w } = duel('hj_boss', phase, 8);
+      f.atk = 'thunder'; defaultStrike(f, w); w.heroPos.x = 3;
+      expect(w.arrows.every(a => a.p.x === 0)).toBe(true);
+      return w.arrows.map(a => a.p.z);
+    };
+    expect(trail(1)).toEqual([8, 9.9, 6.1]);
+    const out = trail(2);
+    expect(out).toHaveLength(5);
+    expect(out[0]).toBeLessThan(out[4]);
+    expect(trail(3)).toEqual(out.reverse());
+  });
+  it('阎虎横扫后只追正面一次，第二击可以破势截停', () => {
+    const { f, w, ai, think, finish } = duel('ly_boss', 1, 2);
+    think(); expect(f.atk).toBe('sweep');
+    ai.strike!(f, w); w.heroPos.z = 4; finish();
+    expect(f.st).toBe('windup'); expect(f.atk).toBe('chop');
+    expect(f.shape).toMatchObject({ k: 'rect', len: 5 });
+    interruptFoe(f);
+    expect(f.st).toBe('stagger'); expect(f.dur).toBe(1.5); expect(f.attacking).toBe(false);
+    expect(f.tele).toBeNull();
+  });
+  it('阎虎侧后不追，重劈落地后正面卸甲可打', () => {
+    const a = duel('ly_boss', 1, 2);
+    a.think(); a.ai.strike!(a.f, a.w); a.w.heroPos.set(2, 0, -1); a.finish();
+    expect(a.f.st).toBe('recover'); expect(a.f.dur).toBeGreaterThanOrEqual(0.8);
+    const b = duel('ly_boss', 1, 4);
+    b.think(); expect(b.f.atk).toBe('chop');
+    expect(b.ai.guard!(b.f, 100, b.w.heroPos, 'k1')).toBe(45);
+    b.ai.strike!(b.f, b.w); b.finish();
+    expect(b.f.st).toBe('recover');
+    expect(b.ai.guard!(b.f, 100, b.w.heroPos, 'k1')).toBeUndefined();
+  });
+  it('阎虎远冲不穿障碍，延长距离不加快冲速，诱他正撞墙可晕两秒', () => {
+    const { f, w, ai, think } = duel('ly_boss', 1, 13);
+    w.canCharge = () => false; expect(think()).not.toBe('busy');
+    w.canCharge = () => true; think();
+    expect(f.atk).toBe('ram'); ai.strike!(f, w);
+    expect(f.lunge!.length()).toBeLessThanOrEqual(22);
+    expect(f.lunge!.length() * f.dur).toBeCloseTo(15.5);
+    ai.bumped!(f, w, 0, -0.08);
+    expect(f.st).toBe('stagger'); expect(f.dur).toBe(2.2); expect(f.poise).toBe(50);
+  });
+  it('阎虎飞斧的落点与预警一致，回收前保持空手', () => {
+    const { f, w, ai, think } = duel('ly_boss', 2, 12);
+    think(); expect(f.atk).toBe('axeThrow');
+    expect(f.shape).toMatchObject({ k: 'rect', len: 13 });
+    ai.strike!(f, w);
+    const axe = w.arrows[0]; axe.update(0.8, w);
+    expect(axe.p.z).toBeCloseTo(13); expect(f.mem.axeOut).toBe(true);
+    axe.update(1.0, w); expect(f.mem.axeOut).toBe(false);
+  });
+  it('封寒二段先用冰印拦退路，再放五针，出手前六成时间已锁向', () => {
+    const { f, w, ai, think, finish } = duel('xp_boss', 2, 8);
+    think(); expect(f.atk).toBe('sow');
+    ai.strike!(f, w);
+    expect(w.arrows.map(a => a.p.z)).toEqual([8, 10.2, 5.8]);
+    finish(); expect(f.atk).toBe('fan'); expect(f.st).toBe('windup');
+    expect(f.extra).toHaveLength(4);
+    ai.windup!(f, w, 1 / 60, 0.2, 0.12); ai.windup!(f, w, 1 / 60, 0.5, 1.12);
+    expect(f.teleYaw).toBe(0.12);
+    ai.strike!(f, w); expect(w.arrows.filter(a => !a.friendly)).toHaveLength(5);
+    finish(); expect(f.st).toBe('recover');
+  });
+  it('封寒在落霜后被贴身会放弃追针，回针反打清空预警和化雾计数', () => {
+    const { f, w, ai, think, finish } = duel('xp_boss', 2, 8);
+    think(); ai.strike!(f, w); w.heroPos.z = 2; finish();
+    expect(f.st).toBe('recover'); expect(f.dur).toBeGreaterThanOrEqual(0.8);
+    const b = duel('xp_boss', 2, 12);
+    b.f.mem.sowCd = 3; b.f.mem.hits = 2; b.think(); expect(b.f.extra).toHaveLength(6);
+    b.ai.guard!(b.f, 12, b.w.heroPos, 'arrow');
+    expect(b.f.attacking).toBe(false); expect(b.f.tele).toBeNull(); expect(b.f.extra).toHaveLength(0);
+    expect(b.f.st).toBe('stagger'); expect(b.f.dur).toBe(1.15); expect(b.f.mem.hits).toBe(0);
+  });
+  it('封寒在射程外且落霜未冷却时主动拉近距离', () => {
+    const { f, think } = duel('xp_boss', 2, 17);
+    f.mem.sowCd = 3;
+    const step = think();
+    expect(step !== 'busy' && step.want.z > 0.75).toBe(true);
+  });
+  it.each(['ly_boss', 'xp_boss'] as const)('%s 两道转阶段精确命中血线时触发并打断当前动作', kind => {
+    for (const phase of [1, 2]) {
+      const { f, w, ai, think } = duel(kind, phase, 8);
+      think(); expect(f.st).toBe('windup');
+      f.hp = bossGateFloor(f);
+      ai.tick!(f, w, 1 / 60);
+      expect(f.mem.barrier).toBe(phase); expect(f.st).toBe('roar');
+      expect(f.attacking).toBe(false); expect(f.tele).toBeNull();
+    }
   });
 });

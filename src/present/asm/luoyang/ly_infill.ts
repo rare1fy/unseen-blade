@@ -6,7 +6,7 @@
 //  4) 南侧靠镜头前景块（nearS）严格压低至 y ≤ 15（≤ 1.05m），永不遮挡战斗镜头，同时保护所有出口 gateFrame；
 //  5) 硬性约束：rect 内每格在 y = 5 保持 100% 实心台基覆盖（满足 roomMaps.test.ts ≥ 60% 校验），零浮空体素，点光源 ≤ 4/间。
 import type { Ctx } from '../../scenes/stage';
-import type { Bx } from '../../scenes/k_village';
+import { loc, type Bx } from '../../scenes/k_village';
 import type { Locale, Place, Rect } from '../types';
 import type { FixedPlan } from '../roomShape';
 import { M } from '../../scenes/props';
@@ -747,6 +747,72 @@ function palaceDivider(B: Bx, wc: number, dc: number, p: Place, back: boolean, p
 }
 
 /** Luoyang infill: monumental imperial halls (road), lower burnt ward tenements (ward), foundry halls (mint), low south foregrounds. */
+/** 堂前悬钟。倚重柱和出跳的斗拱承屋面，钟乳、合瓦形钟身和垂口在透空处读成一个轮廓。 */
+function bellPavilion(B: Bx, chime: boolean) {
+  for (const x of [-33, 33]) for (const z of [-37, -10]) {
+    B(x - 5, 7, z - 5, x + 5, 9, z + 5, LY.stone);
+    B(x - 4, 10, z - 4, x + 4, 11, z + 4, LY.stoneL);
+    B(x - 3, 12, z - 2, x + 3, 42, z + 2, LY.redD);
+    B(x - 2, 12, z - 3, x + 2, 42, z + 3, LY.red);
+    for (const y of [13, 37]) B(x - 3, y, z - 3, x + 3, y + 1, z + 3, LY.bronzeD);
+    B(x - 4, 41, z - 4, x + 4, 43, z + 4, LY.redL);
+    B(x - 7, 44, z - 2, x + 7, 46, z + 2, LY.redD);
+    B(x - 2, 44, z - 7, x + 2, 46, z + 7, LY.red);
+    for (const dx of [-6, 6]) B(x + dx - 2, 47, z - 3, x + dx + 2, 49, z + 3, LY.coinD);
+  }
+  for (const x of [-33, 33]) B(x - 2, 41, -41, x + 2, 45, -7, LY.charL);
+  B(-39, 40, -22, 39, 44, -16, LY.redD);
+  B(-39, 43, -16, 39, 44, -16, LY.coin);
+  // 大钟居中；钟台改为三枚高低相错的编钟，钟下留空，可看见后墙。
+  for (const [x, r, lip] of chime ? [[-19, 8, 15], [0, 7, 18], [17, 6, 21]] : [[0, 13, 12]]) {
+    B(x - 2, 34, -21, x + 2, 40, -17, LY.iron);
+    B(x - 4, 32, -23, x + 4, 35, -15, LY.bronzeL);
+    B(x - r + 3, lip + 3, -26, x + r - 3, 32, -12, LY.bronze);
+    B(x - r + 1, lip + 2, -24, x + r - 1, 30, -14, LY.bronzeD);
+    B(x - r, lip, -25, x + r, lip + 3, -13, LY.bronzeL);
+    B(x - r + 2, lip, -27, x + r - 2, lip + 3, -11, LY.bronze);
+    for (const y of [lip + 3, 29]) B(x - r + 2, y, -26, x + r - 2, y, -11, LY.coin);
+    for (const dx of [-r + 4, 0, r - 4]) B(x + dx, 26, -12, x + dx, 27, -11, LY.coinL);
+  }
+  for (const z of [-39, -11]) {
+    B(-43, 48, z - 2, 43, 50, z + 2, LY.redD);
+    B(-43, 49, z + 3, 43, 49, z + 3, LY.redL);
+  }
+  imperialRoof(B, -46, 46, -48, -2, 51, { tiers: 3, th: 4, cutMin: !chime });
+}
+
+/** 回巷炼铜作坊。炉壁收进两次，暗红炉膛内退，铜液从出铜口落入分流槽。 */
+function castingBay(B: Bx) {
+  for (const [r, y, h] of [[17, 7, 19], [14, 26, 15], [10, 41, 14], [7, 55, 10]]) {
+    B(-r, y, -30 - r + 4, r, y + h - 1, -30 + r - 4, LY.brickD);
+    B(4 - r, y, -30 - r, r - 4, y + h - 1, -30 + r, LY.brick);
+    B(-r - 1, y + h - 3, -30 - r + 3, r + 1, y + h - 2, -30 + r - 3, LY.iron);
+    B(3 - r, y + h - 3, -31 - r, r - 3, y + h - 2, -29 + r, LY.ironL);
+  }
+  B(-4, 62, -34, 4, 65, -26, null);
+  B(-4, 61, -34, 4, 61, -26, LY.ember, 1);
+  B(-9, 13, -18, 9, 22, -12, LY.charD);
+  B(-7, 13, -17, 7, 20, -12, null);
+  B(-6, 13, -18, 6, 19, -18, LY.molten, 1);
+  B(-4, 13, -18, 4, 16, -18, LY.flameL, 1);
+  B(-5, 9, -15, 5, 12, -8, LY.slag);
+  B(-3, 13, -17, 3, 13, -8, LY.moltenL, 1);
+  B(-3, 8, -7, 3, 13, -7, LY.molten, 1);
+  B(-30, 7, -8, 30, 8, -2, LY.brick);
+  B(-27, 8, -6, 27, 8, -4, LY.molten, 1);
+  // 两组风箱、陶管与金属箍；屋后加料平台的支柱贴住炉身。
+  for (const s of [-1, 1]) {
+    const x = s * 27;
+    B(x - 6, 7, -41, x + 6, 16, -24, LY.wood);
+    for (const z of [-39, -28]) B(x - 6, 7, z, x + 6, 17, z + 1, LY.iron);
+    B(s * 16, 10, -34, s * 21, 14, -30, LY.clayL);
+    B(x - 2, 17, -37, x + 2, 39, -34, LY.charL);
+    B(x - 5, 40, -42, x + 5, 42, -31, LY.woodD);
+    B(s * 8, 40, -39, x, 42, -35, LY.wood);
+    qianfan(B, x, -16, 7, { bronze: true });
+  }
+}
+
 export function burntInfill(place: 'road' | 'ward' | 'mint'): NonNullable<Locale['infill']> {
   return (c, { rect, shape, p, back, front }) => {
     const wc = M(rect.x1) - M(rect.x0), dc = M(rect.z1) - M(rect.z0);
@@ -788,6 +854,39 @@ export function burntInfill(place: 'road' | 'ward' | 'mint'): NonNullable<Locale
         neWinch: isBossMint && touchesE && touchesN,
         over,
       });
+      return;
+    }
+
+    // 只用原有的外沿实地。钟台正对南面的街道，熔廊第二座炉的流槽朝东对准场中的铜池。
+    const id = shape?.fixed?.id;
+    const bell = touchesN && ((touchesE && (id === 'ly_altar' || id === 'ly_gatehouse' || id === 'bronze_street'))
+      || (touchesW && id === 'palace_road'));
+    const kiln = id === 'ly_kiln' && ((touchesN && touchesE) || (touchesW && !touchesN && dc >= 96));
+    const turned = kiln && !touchesN;
+    const width = turned ? dc : wc, depth = turned ? wc : dc;
+    if ((bell || kiln) && width >= 104 && depth >= 52) {
+      B(0, -1, 0, wc - 1, 5, dc - 1, kiln ? LY.brickD : LY.stoneD);
+      B(0, 6, 0, wc - 1, 6, dc - 1, kiln ? LY.slag : LY.stone);
+      const mid = Math.floor(width / 2);
+      const frontX = M(rect.x0) + (turned ? wc - 1 : mid);
+      const frontZ = M(rect.z0) + (turned ? dc - 1 - mid : dc - 1);
+      const F = loc(c.w, frontX, frontZ, turned ? 1 : 0);
+      // 背墙只封最深一排，旧宫墙断口、塌瓦与炉渣保留巷口通视。
+      palaceWall(up(F, 7), -mid, width - mid - 1, 2 - depth, 5 - depth, kiln ? 19 : 32,
+        { seed: p.seed, drops: [[-mid, -15, 12], [18, width - mid - 1, 18]] });
+      for (const s of [-1, 1]) {
+        const x = s * (mid - 10);
+        heap(up(F, 7), x, -18, 8, 11, 3, kiln ? LY.slag : LY.tileD, kiln ? LY.charL : LY.tile);
+        charPost(up(F, 7), x, -37, s > 0 ? 25 : 38, { broken: true });
+      }
+      if (kiln) {
+        castingBay(F);
+        const x = (frontX - (turned ? 10 : 0)) * CELL, z = (frontZ - (turned ? 0 : 10)) * CELL;
+        tryInfillLight(c, () => c.light([x, 1.3, z], LY.moltenL, 2.6, 6.5));
+        if (typeof (c as Partial<Ctx>).add === 'function') {
+          smoke(c, [(frontX - (turned ? 30 : 0)) * CELL, 65 * CELL, (frontZ - (turned ? 0 : 30)) * CELL], { rate: 1.5, col: 0x413932 });
+        }
+      } else bellPavilion(F, id === 'ly_altar');
       return;
     }
 

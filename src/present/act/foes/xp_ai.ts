@@ -316,7 +316,18 @@ const conscript: RoleAI = {
 };
 
 // ================================================================== 头目 · 截指鬼医 · 封鸩
-const FENG = { mistWarn: 0.6, mistWarn2: 0.4, burstR0: 1.5, burstR1: 4.5 };
+const FENG = { mistWarn: 0.6, mistWarn2: 0.4, burstR0: 1.5, burstR1: 4.5, fanReach: 14 };
+/** 落霜后追一把疏针，落点没散时仍有横向空隙。远距略收束，实际针数与预警共用 extra。 */
+function startFan(f: Foe, w: FoeWorld, dist: number, yaw: number, follow = false) {
+  const pairs = follow ? 2 : f.phase > 1 ? 3 : 2;
+  const spread = dist > 10 ? 0.135 : follow ? 0.24 : f.phase > 1 ? 0.16 : 0.2;
+  const len = Math.min(FENG.fanReach + 2, dist + 3);
+  const extra = Array.from({ length: 2 * pairs }, (_, i) => ({
+    s: { k: 'line' as const, len }, dy: (i < pairs ? -1 : 1) * spread * (1 + i % pairs),
+  }));
+  AI.startAttack(f, w, { k: 'line', len }, follow ? 1.0 : dist > 10 ? 0.9 : 0.7, 5, yaw, { atk: 'fan', extra, act: { name: 'needleFan', imp: 0.8 } });
+  f.cd = 0.4;
+}
 /** into the mist: gone (unhittable) for a beat, a white mist rising first where he will come out */
 function vanish(f: Foe, w: FoeWorld) {
   const p2 = f.phase > 1, at = spotNear(w.heroPos, 6.5, 9.5, w), warn = p2 ? FENG.mistWarn2 : FENG.mistWarn;
@@ -357,17 +368,16 @@ const fengzhen: RoleAI = {
     // close in on him for 2 s, or three cuts: into the mist
     if (d < 2.4) f.mem.closeT = (f.mem.closeT ?? 0) + k.dt; else f.mem.closeT = Math.max(0, (f.mem.closeT ?? 0) - k.dt);
     if ((f.mem.hits ?? 0) >= 3 || f.mem.closeT > 2 || f.mem.vanishNext) { f.mem.vanishNext = false; vanish(f, w); return 'busy'; }
+    if ((w.sees && !w.sees(f)) || (d > FENG.fanReach && (!k.can || f.mem.sowCd > 0))) {
+      return { want: k.dir.clone().addScaledVector(k.side, 0.2), sp: 1.5, aim: true };
+    }
     if (!k.can) return d < 4 ? { want: away(k, 1).addScaledVector(k.side, 0.5), sp: 1.0, aim: true } : { want: k.side.clone().multiplyScalar(0.6), aim: true };
     // up close: the quick cut (and then always away into the mist)
     if (d < 2.1) { AI.startAttack(f, w, { k: 'cone', r: 1.9, half: 0.8 }, 0.45, 16, k.yawTo, { atk: 'snip', act: { name: 'snip', imp: 0.6 } }); return 'busy'; }
     // the burst (second phase): when she is within it
     if (p2 && d < FENG.burstR1 && (f.mem.burstCd ?? 0) <= 0) { f.mem.burstCd = R(7, 9); AI.startAttack(f, w, { k: 'ring', r0: FENG.burstR0, r1: FENG.burstR1 }, 1.4, 18, k.yawTo, { atk: 'burst', act: { name: 'burst', imp: 0.85 } }); return 'busy'; }
     if (d > 3.2 && (f.mem.sowCd ?? 0) <= 0) { f.mem.sowCd = p2 ? R(4, 5) : R(5, 6.5); AI.startAttack(f, w, { k: 'circle', r: 0.7, ahead: 0 }, 0.9, 8, k.yawTo, { atk: 'sow', act: { name: 'sow', imp: 0.7 } }); return 'busy'; }
-    if (d > 2.6 && d < 12) {
-      const n = p2 ? 7 : 5, spread = p2 ? 0.16 : 0.2, len = Math.min(13, d + 3);
-      const extra = Array.from({ length: n - 1 }, (_, i) => ({ s: { k: 'line' as const, len }, dy: (i < (n - 1) / 2 ? -1 : 1) * spread * (1 + Math.floor((i % ((n - 1) / 2))) ) }));
-      AI.startAttack(f, w, { k: 'line', len }, 0.7, 5, k.yawTo, { atk: 'fan', extra, act: { name: 'needleFan', imp: 0.8 } }); f.cd = 0.4; return 'busy';
-    }
+    if (d > 2.6 && d <= FENG.fanReach) { startFan(f, w, d, k.yawTo); return 'busy'; }
     return { want: d < 6 ? away(k, 1).addScaledVector(k.side, 0.4) : k.side.clone().multiplyScalar(0.7), sp: 1.0, aim: true };
   },
   tick(f, w, dt) {
@@ -464,16 +474,28 @@ const fengzhen: RoleAI = {
       }
     }
   },
-  windup(f, _w, _dt, p, yawTo) { if (f.atk === 'burst') { f.telePos.copy(f.pos); return true; } if (p < (f.atk === 'snip' ? 0.3 : 0.7)) { f.teleYaw = yawTo; f.yaw = yawTo; } return true; },
+  windup(f, _w, _dt, p, yawTo) {
+    if (f.atk === 'burst') { f.telePos.copy(f.pos); return true; }
+    const lock = f.atk === 'snip' ? 0.3 : f.atk === 'fan' ? 0.4 : 0.7;
+    if (p < lock) { f.teleYaw = yawTo; f.yaw = yawTo; }
+    return true;
+  },
   strike(f, w) {
     if (f.atk === 'fan') {
       for (const dy of [0, ...f.extra.map(e => e.dy)]) w.arrows.push(new Needle(f.pos.clone().add(V3(0, 1.3, 0)), f.teleYaw + dy, f.dmg));
       cue('arrow', 0.7); AI.setSt(f, 'strike', 0.2); return true;
     }
     if (f.atk === 'sow') {
-      f.tele?.dispose(); f.tele = null; const h = w.heroPos.clone().setY(0), a0 = Math.random() * Math.PI * 2;
+      f.tele?.dispose(); f.tele = null;
+      const h = w.heroPos.clone().setY(0), axis = h.clone().sub(f.pos).setY(0).normalize();
+      if (axis.lengthSq() === 0) axis.set(Math.sin(f.teleYaw), 0, Math.cos(f.teleYaw));
       w.arrows.push(new FrostMark(h, f.dmg, 0, 0.9));
-      for (let i = 0; i < 2; i++) { const a = a0 + i * Math.PI, p = h.clone().add(V3(Math.sin(a) * 2.2, 0, Math.cos(a) * 2.2)); w.clamp(p, 0.3); w.arrows.push(new FrostMark(p, f.dmg, 0.15 * (i + 1), 0.9)); }
+      for (const offset of [2.2, -2.2]) {
+        const p = h.clone().addScaledVector(axis, offset);
+        w.clamp(p, 0.3);
+        // 别把贴墙时挤回来的冰印叠在脚下。
+        if (p.distanceTo(h) >= 1.2) w.arrows.push(new FrostMark(p, f.dmg, offset > 0 ? 0.15 : 0.3, 0.9));
+      }
       cue('magic', 0.6); AI.setSt(f, 'strike', 0.3); return true;
     }
     if (f.atk === 'burst') {
@@ -485,11 +507,23 @@ const fengzhen: RoleAI = {
     // the snip: then always away
     areaHit(f, w); cue('foeSwing', 0.9); AI.setSt(f, 'strike', 0.15); f.mem.vanishNext = true; return true;
   },
-  striking(f) { if (f.t >= f.dur) recover(f, f.atk === 'burst' ? 0.7 : f.atk === 'snip' ? 0.2 : 0.4); },
+  striking(f, w) {
+    if (f.t < f.dur) return;
+    if (f.atk === 'sow' && f.phase > 1 && w.heroAlive && !f.mem.barrier) {
+      const dx = w.heroPos.x - f.pos.x, dz = w.heroPos.z - f.pos.z, d = Math.hypot(dx, dz);
+      if (d > FENG.burstR1 && d <= FENG.fanReach && (!w.sees || w.sees(f))) {
+        startFan(f, w, d, Math.atan2(dx, dz), true);
+        return;
+      }
+      if (d <= FENG.burstR1) { recover(f, 0.85); return; }
+    }
+    recover(f, f.atk === 'burst' ? 0.7 : f.atk === 'snip' ? 0.2 : 0.4);
+  },
   // the cuts that land count toward the mist; in the mist nothing finds him; act-138: deflected needles ('arrow') break his mist & stagger!
   guard(f, _dmg, _from, kind) {
-    if (f.mem.mist) return -1;
+    if (f.mem.mist || f.mem.barrier > 0) return -1;
     if (kind === 'arrow') {
+      dropTeles(f); f.attacking = false; f.lunge = null;
       f.mem.hits = 0; f.mem.closeT = 0; f.mem.vanishNext = false; f.mem.needleBreak = 1;
       AI.setSt(f, 'stagger', 1.15); cue('guardBreak', 0.9);
       return undefined;

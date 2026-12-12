@@ -495,6 +495,8 @@ FOE_AI.wl_boss = {
         for (const g of guards) trailSeg(g.a.chest(), f.a.chest(), 0xffd878, 0.055, { life: 0.24, bright: 2.0, spark: 0 });
       }
     }
+    // No delayed attacks from the last stance during a break, or behind the next phase gate.
+    if (f.st === 'stagger' || f.brokenT > 0 || f.mem.barrier) { x.comboBoom = 0; x.wind = 0; }
     // Phase 2 combo follow-up: chainLines (jump) -> sweeping boom (dash) 1.15s later
     if ((x.comboBoom ?? 0) > 0) {
       x.comboBoom -= dt;
@@ -530,14 +532,14 @@ FOE_AI.wl_boss = {
         }
         if (liveBossAdds(f, w) === 0 || f.mem.barMaxT <= 0) {
           shatterBossBarrier(f, w, 0xffd878, '亲卫全没了……别过来！');
+          x.crossfire = .8;
         }
       }
       return true;
     }
     // he raises the flag and the ballista crew answers: the ballista's spanning time (he stands still at the windlass, easy to stagger)
     if ((x.wind ?? 0) > 0) { x.wind -= dt; f.vel.multiplyScalar(Math.exp(-dt * 8)); f.a.setRunning(false); if (x.wind <= 0) f.a.play(new Action('cast', 0.3, 0.9)); return f.st === 'move'; }
-    // the guards: two at the start
-    if (!x.calls) { x.calls = 1; callIn(w, ['wl_shield', 'wl_shield'], f); }
+    // Opening escorts belong to the room wave. Only the last phase calls reinforcements.
     // Gate 1 at 65% HP: 6.0s Impervious Full Warship Broadside + Fire Phase 2!
     if (!f.mem.gate1 && f.hp <= f.maxHp * 0.65) {
       f.mem.gate1 = true; dropTeles(f); f.attacking = false; f.phase = 2; f.inv = 99; f.poise = f.d.poise;
@@ -557,6 +559,19 @@ FOE_AI.wl_boss = {
       return true;
     }
     if (f.phase > 1) { x.fire -= dt; if (x.fire <= 0) { x.fire = 8; w.burnStage?.(0); } }
+    // After the escorts fall he commands a moving crossfire instead of cycling three
+    // independent clocks. A long cast leaves him exposed if she moves past the locked lane.
+    if (f.mem.gate2) {
+      if (f.st !== 'move' || !w.heroAlive) return false;
+      x.crossfire = (x.crossfire ?? .8) - dt;
+      if (x.crossfire <= 0) {
+        x.crossfire = 2.25;
+        x.wind = 2.4; f.a.play(new Action('cast', 1.35, .48));
+        deckCrossfire(f, w, (x.tack = -(x.tack || 1)));
+        return true;
+      }
+      return false;
+    }
     // the machinery runs on its own clocks (not the attacker cap: these are the ship's, not his)
     const sp = f.phase > 1 ? 1.3 : 1;
     x.bal -= dt * sp; x.pole -= dt * sp; x.lines -= dt * sp;
@@ -573,7 +588,12 @@ FOE_AI.wl_boss = {
     // keeps away: backs off when she closes in, holds 6–9 m, edging along the back of the deck
     if (dist < 5) want.copy(dir).multiplyScalar(-1).addScaledVector(side(dir, f.strafe), 0.6); else if (dist > 9) want.copy(dir).multiplyScalar(0.5); else want.copy(side(dir, f.strafe)).multiplyScalar(0.45);
     if (can && dist < 3.2) { startAttack(f, w, { k: 'line', len: 6 }, 0.5, 7, yawTo, { atk: 'shoot', extra: [{ s: { k: 'line', len: 6 }, dy: 0.28 }, { s: { k: 'line', len: 6 }, dy: -0.28 }] }); f.cd = R(1.2, 1.8); return; }
-    if (can && f.phase > 1 && dist > 4 && dist < 10 && Math.random() < dt * 0.5) { startAttack(f, w, { k: 'circle', r: 1.5, ahead: 0 }, 0.9, 9, yawTo, { atk: 'lob', at: w.heroPos.clone(), anchor: true }); f.cd = R(1.5, 2.2); return; }
+    if (can && dist >= 7.5) {
+      // Pin the old position. The broadside aims again after the player has moved.
+      startAttack(f, w, { k: 'circle', r: 1.85, ahead: 0 }, 1.02, 12, yawTo, { atk: 'lob', at: w.heroPos.clone(), anchor: true });
+      f.cd = 2.1; return;
+    }
+    if (can && f.phase > 1 && dist > 4 && Math.random() < dt * 0.5) { startAttack(f, w, { k: 'circle', r: 1.5, ahead: 0 }, 0.9, 9, yawTo, { atk: 'lob', at: w.heroPos.clone(), anchor: true }); f.cd = R(1.5, 2.2); return; }
     steerFoe(f, want, f.d.speed * (dist < 5 ? 1.15 : 0.8), dt, yawTo, true);
   },
   windup(f, w, dt, p, yawTo) { if (f.atk === 'lob') return FOE_AI.wl_oil!.windup!(f, w, dt, p, yawTo); if (p < 0.6) { f.teleYaw = yawTo; f.yaw = yawTo; } return true; },
@@ -586,6 +606,20 @@ FOE_AI.wl_boss = {
   },
   recover: f => (f.phase > 1 ? 0.45 : 0.7),
 };
+/** 夹江：先横索，再让纵向火道追一次。火道定住后留足半秒横移，可诱入盾卫。 */
+function deckCrossfire(f: Foe, w: FoeWorld, side: number) {
+  cue('foeHeavy', .78);
+  const line = V3(-side * 23, 0, w.heroPos.z);
+  w.arrows.push(new GroundBlow(line, { k: 'rect', len: 46, w: 1.7 }, side * Math.PI / 2, dmgOf(13), 0, .92,
+    { low: true, owner: f, onLand: () => cue('wallSlam', .72) }));
+  const lane = V3(w.heroPos.x, 0, side * 23);
+  w.arrows.push(new GroundBlow(lane, { k: 'rect', len: 46, w: 2.1 }, side > 0 ? Math.PI : 0, dmgOf(19), .68, 1.24,
+    { foes: true, owner: f, track: () => ({ at: V3(w.heroPos.x, 0, side * 23) }), trackUntil: .48,
+      onLand: () => {
+        cue('boom', .75);
+        trailSeg(lane.clone().setY(.7), V3(lane.x, .7, -side * 23), 0xffb452, .24, { life: .25, bright: 2.4, spark: .45 });
+      } }));
+}
 /** the ballista: a long lane right across the deck from behind him at her (wide 1.1), tracking her for six tenths; it hits everyone on
  *  it (his own guards too). Phase two: two of them, crossing */
 function ballista(f: Foe, w: FoeWorld, two: boolean) {
@@ -647,7 +681,7 @@ FOE_AI.cx_boss = {
           const step = (f.mem.barStep ?? 0) % 3; f.mem.barStep = step + 1;
           if (step === 0) ring(f, w);
           else if (step === 1) { dragon(f, w); w.arrows.push(new Shockwave(f.pos.clone(), dmgOf(14), 1.0, 12.0, 1.5)); }
-          else { ring(f, w); dragon(f, w); }
+          else { const eye = ring(f, w); dragon(f, w, eye); }
           f.a.play(new Action('cast', 0.6, 0.45));
         }
         if (f.mem.fleeT <= 0) {
@@ -670,7 +704,7 @@ FOE_AI.cx_boss = {
       return true;
     }
     // the phases: at two thirds 6s Go-stone flee -> blade; at a third lights-out zither+shade barrier (prologue skips barriers)
-    if (f.phase === 1 && f.hp <= f.maxHp * (2 / 3)) {
+    if (f.phase === 1 && f.hp <= f.maxHp * .66) {
       if (f.mem.noHide) { phaseTo(f, w, 2); return true; }
       dropTeles(f); f.attacking = false; f.phase = 2; f.inv = 99; f.poise = f.d.poise;
       f.mem.barrier = 1; f.mem.fleeT = 6.0; f.mem.barPulseT = 0.5; f.mem.barStep = 0; f.mem.barrierLabel = '无敌 · 走气眼躲棋阵';
@@ -679,7 +713,7 @@ FOE_AI.cx_boss = {
       w.onBossPhase2?.(f);
       return true;
     }
-    if (f.phase === 2 && f.hp <= f.maxHp / 3 && !f.mem.noHide) {
+    if (f.phase === 2 && f.hp <= f.maxHp * .33 && !f.mem.noHide) {
       dropTeles(f); f.attacking = false; f.phase = 3; f.inv = 99; f.poise = f.d.poise;
       f.mem.barrier = 2; f.mem.barPulseT = 1.6; f.mem.barMaxT = 26; f.mem.barrierLabel = '无敌 · 诛击筑与影卫';
       setFoeState(f, 'roar', 99); f.a.play(new Action('cast', 1.0, 0.5));
@@ -723,7 +757,13 @@ FOE_AI.cx_boss = {
     // phase two: the blade (prologue uses readable 2-hit rhythm & fair damage instead of Region-5 final-boss burst)
     if (dist > 3) want.copy(dir).addScaledVector(side(dir, f.strafe), 0.2);
     if (can && dist < 3.4) { bladeRing(w); cue('draw', 0.72); f.combo = pro ? 1 : 2; startAttack(f, w, { k: 'cone', r: 3.0, half: 0.9 }, pro ? 0.96 : (0.42 + 0.35), pro ? 7 : 11, yawTo + 0.35, { atk: 'cut' }); f.cd = pro ? R(1.3, 1.8) : R(0.6, 1.0); return; }
-    if (can && dist >= 3.4 && dist < 7 && Math.random() < dt * (pro ? 0.75 : 1.3)) { bladeRing(w); cue('draw', 0.85); cue('snowWind', 0.55); startAttack(f, w, { k: 'rect', len: 6, w: 1.2 }, pro ? 1.15 : (0.55 + 0.35), pro ? 10 : 18, yawTo, { atk: 'lunge' }); f.cd = pro ? R(1.7, 2.3) : R(1.0, 1.4); return; }
+    if (can && dist >= 3.4 && (pro ? dist < 7 && Math.random() < dt * .75 : dist <= 12)) {
+      bladeRing(w); cue('draw', .85); cue('snowWind', .55);
+      f.combo = 0;
+      startAttack(f, w, { k: 'rect', len: pro ? 6 : Math.min(12, dist + .75), w: 1.2 }, pro ? 1.15 : .94,
+        pro ? 10 : 18, yawTo, { atk: 'lunge', minWindup: pro ? 0 : .8 });
+      f.cd = pro ? R(1.7, 2.3) : 1.38; return;
+    }
     steerFoe(f, want, f.d.speed * (pro ? 0.86 : 1), dt, yawTo);
   },
   windup(f, _w, dt, p, yawTo) { if (p < 0.4) { f.teleYaw = f.atk === 'cut' ? f.teleYaw : yawTo; turnFoe(f, yawTo, dt, 10); } return true; },
@@ -734,7 +774,22 @@ FOE_AI.cx_boss = {
     if (meleeLands(f, w)) w.pull?.(w.heroPos.clone().add(w.heroPos.clone().sub(f.pos).setY(0).normalize().multiplyScalar(2.4)));
     return true;
   },
-  follow(f, w, yawTo) { if (f.combo > 0 && f.atk === 'cut') { const pro = !!f.mem.prologueBoss; const s = f.combo % 2 ? -0.35 : 0.35; f.combo--; cue('bladeRing', 0.65); startAttack(f, w, { k: 'cone', r: 3.0, half: 0.9 }, pro ? 0.48 : 0.3, pro ? 7 : 11, yawTo + s, { atk: 'cut' }); return true; } return false; },
+  follow(f, w, yawTo) {
+    if (f.atk === 'lunge' && f.phase === 2 && !f.mem.prologueBoss && flat(f.pos, w.heroPos) < 3.5 && w.heroAlive) {
+      // Passing the warning lane early baits a turn. Keep moving to the flank after the second chime.
+      bladeRing(w); f.combo = 0;
+      startAttack(f, w, { k: 'cone', r: 3.45, half: 1.18 }, .76, 14, yawTo, { atk: 'cut', minWindup: .6 });
+      f.cd = 1.15;
+      return true;
+    }
+    if (f.combo > 0 && f.atk === 'cut') {
+      const pro = !!f.mem.prologueBoss, s = f.combo % 2 ? -.35 : .35;
+      f.combo--; cue('bladeRing', .65);
+      startAttack(f, w, { k: 'cone', r: 3, half: .9 }, pro ? .48 : .34, pro ? 7 : 11, yawTo + s, { atk: 'cut' });
+      return true;
+    }
+    return false;
+  },
   // act-138 Phase 3 灭灯暗室: blind swings deal only 40% dmg until exposed by 破势 / 闪反 / 追影!
   taken: f => (f.phase === 3 && f.st !== 'stagger' && f.brokenT <= 0 && (X(f).exposed ?? 0) <= 0 ? 0.4 : 1),
   recover: f => (f.atk === 'lunge' ? 0.7 : f.phase > 1 ? 0.5 : 0.8),
@@ -753,10 +808,16 @@ function phaseTo(f: Foe, w: FoeWorld, n: 2 | 3) {
  *  side; 破势 on the gold catches him (he is out and reeling 2 s). Three cuts, then a shade called */
 function darkTick(f: Foe, w: FoeWorld, dt: number) {
   const x = X(f);
+  if (f.st === 'stagger' || f.brokenT > 0) {
+    if (x.hid) hide(f, false);
+    x.hid = 0; x.out = 0; x.exposed = Math.max(.85, x.exposed ?? 0);
+    return false;
+  }
   if (!x.hid) { x.out = (x.out ?? 0) + dt; if (x.out > 1.6 && f.st === 'move') { x.hid = 1; hide(f, true); smoke(f); cue('dash', 0.65); cue('snowWind', 0.48); } return false; }
   if (f.st === 'windup') {
     // the gold first (her ears), the red only in the last 0.3 s
-    const left = f.dur - f.t, show = left < 0.3; if (f.tele) f.tele.g.visible = show;
+    f.vel.set(0, 0, 0);
+    const left = f.dur - f.t, show = left < (f.atk === 'lunge' ? .72 : .4); if (f.tele) f.tele.g.visible = show;
     f.tele?.set(f.telePos.x, f.telePos.z, f.teleYaw, f.t / f.dur, left);
     if (f.t >= f.dur) { hide(f, false); x.hid = 0; x.out = 0; if (f.tele) f.tele.g.visible = true; cue('foeHeavy', 0.95); defaultStrike(f, w); x.cuts = (x.cuts ?? 0) + 1; if (x.cuts >= 3) { x.cuts = 0; callIn(w, ['cx_shade'], f); } }
     return true;
@@ -765,7 +826,16 @@ function darkTick(f: Foe, w: FoeWorld, dt: number) {
   const sideP = w.heroPos.clone().add(V3(toH.z, 0, -toH.x).normalize().multiplyScalar(2.2 * f.strafe));
   const go = sideP.sub(f.pos).setY(0); if (go.length() > 0.3) f.vel.lerp(go.normalize().multiplyScalar(f.d.speed * 1.2), Math.min(1, dt * 5));
   x.step = (x.step ?? 0) - dt; if (x.step <= 0) { x.step = 0.3; soundRing(f.pos, 0xc8c8d8, 0.6, 0.6, 0.5); cue('land', 0.36); }
-  if (f.cd <= 0 && w.heroAlive && d < 3.2) {
+  if (f.cd <= 0 && w.heroAlive && d < 12) f.vel.set(0, 0, 0);
+  if (f.cd <= 0 && w.heroAlive && d >= 3.2 && d < 12) {
+    // A long approach is audible from its origin. The direction is locked from the very first chime.
+    const yaw = Math.atan2(toH.x, toH.z);
+    soundRing(f.pos, 0xffd27a, 1.6, 1.08, .9); bladeRing(w); cue('draw', .8);
+    f.yaw = yaw; f.combo = 0;
+    startAttack(f, w, { k: 'rect', len: Math.min(12, d + .8), w: 1.35 }, 1.06, 18, yaw, { atk: 'lunge', minWindup: 1.02 });
+    if (f.tele) f.tele.g.visible = false;
+    f.cd = 2.25;
+  } else if (f.cd <= 0 && w.heroAlive && d < 3.2) {
     soundRing(w.heroPos, 0xffd27a, 1.3, 0.7, 0.9); cue('bladeRing', 1); cue('draw', 0.75);
     const y = Math.atan2(toH.x, toH.z); f.yaw = y; f.combo = 0; startAttack(f, w, { k: 'cone', r: 3.2, half: 0.85 }, 0.9, 20, y, { atk: 'cut' }); if (f.tele) f.tele.g.visible = false;
     f.cd = R(1.6, 2.2);
@@ -773,26 +843,46 @@ function darkTick(f: Foe, w: FoeWorld, dt: number) {
   return true;
 }
 /** 一条龙: five black stones falling one after another from him toward her (circles r 1.2, 0.15 s apart, each filling 0.8 s) */
-function dragon(f: Foe, w: FoeWorld) {
+function dragon(f: Foe, w: FoeWorld, eye?: THREE.Vector3) {
   const pro = !!f.mem.prologueBoss;
   const d = w.heroPos.clone().sub(f.pos).setY(0), L = Math.max(4, d.length() + 2); d.normalize();
   const count = pro ? 4 : 5;
-  for (let i = 0; i < count; i++) { const p = f.pos.clone().addScaledVector(d, 1.6 + i * (L - 1.6) / (count - 1)); w.clamp(p, 0.3); w.arrows.push(stone(p, pro ? 1.05 : 1.2, (pro ? 0.22 : 0.15) * i, pro ? 1.15 : 0.8, f, true, pro ? 7 : 12)); }
+  for (let i = 0; i < count; i++) {
+    const p = f.pos.clone().addScaledVector(d, 1.6 + i * (L - 1.6) / (count - 1));
+    w.clamp(p, .3);
+    if (eye && flat(p, eye) < 1.2 + w.heroR + .48) continue;
+    w.arrows.push(stone(p, pro ? 1.05 : 1.2, (pro ? .22 : .15) * i, pro ? 1.15 : .8, f, true, pro ? 7 : 12));
+  }
   cue('stoneCarve', 0.85); cue('snowWind', 0.55);
 }
 /** 围 (act-138 真棋局气眼): 8 dense high-damage black stones encircle the hero with ONE bright white-stone safe gap (气眼) — must step into the eye! */
 function ring(f: Foe, w: FoeWorld) {
   const pro = !!f.mem.prologueBoss;
-  const n = 8, gap = Math.floor(Math.random() * n), a0 = Math.random() * Math.PI * 2;
+  const n = 8, first = Math.floor(Math.random() * n), a0 = Math.random() * Math.PI * 2;
   const fill = pro ? 1.65 : 1.25, bd = pro ? 9 : 18;
-  for (let i = 0; i < n; i++) {
-    const a = a0 + i * Math.PI * 2 / n, p = w.heroPos.clone().add(V3(Math.sin(a) * 2.55, 0, Math.cos(a) * 2.55));
-    w.clamp(p, 0.3);
+  const points = Array.from({ length: n }, (_, i) => {
+    const a = a0 + i * Math.PI * 2 / n;
+    const p = w.heroPos.clone().addScaledVector(ang(a), pro ? 2.55 : 3.2);
+    w.clamp(p, pro ? .3 : .62);
+    return p;
+  });
+  // At a wall several projected stones may coincide. Select a real exit after projection.
+  let gap = first;
+  if (!pro) for (let j = 0; j < n; j++) {
+    const i = (first + j) % n;
+    if (flat(points[i], w.heroPos) < 2.8) continue;
+    gap = i;
+    if (points.every((p, k) => k === i || flat(p, points[i]) >= 1.55 + w.heroR + .48)) break;
+  }
+  const eye = points[gap];
+  for (const [i, p] of points.entries()) {
     if (i === gap || (pro && i === (gap + 1) % n)) { whiteStone(p); continue; }
+    if (!pro && flat(p, eye) < 1.55 + w.heroR + .48) continue;
     w.arrows.push(stone(p, pro ? 1.35 : 1.55, 0, fill, f, true, bd));
   }
   w.arrows.push(stone(w.heroPos.clone(), pro ? 1.1 : 1.25, 0, fill, f, true, bd));
   cue('stoneCarve', 0.9); cue('snowWind', 0.65); cue('bladeRing', 0.45);
+  return eye;
 }
 const stoneGeo = new THREE.CylinderGeometry(0.34, 0.34, 0.12, 12), blackMat = toon(0x1a1a20), whiteMat = toon(0xeeeee6);
 /** the stones lying on the snow, each for a moment (stepped in soundRingsStep's frame via stonesStep) */

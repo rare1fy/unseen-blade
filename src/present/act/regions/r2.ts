@@ -40,8 +40,8 @@ export function waves2(type: RoomType, depth: number, r: Rnd): string[][] {
   const w2 = [pick(FRONT, r), pick(BACK, r), 'ly_rider', pick(['ly_torch', 'ly_xbow'], r), 'ly_looter'];
   return [w1, w2];
 }
-/** 铸钱场: his guard first (a wall of shields, the crossbows & torch behind), then 阎虎 with two looters */
-const BOSS_WAVES_2 = [['ly_shield', 'ly_halberd', 'ly_xbow', 'ly_torch', 'ly_looter'], ['ly_boss', 'ly_looter', 'ly_looter']];
+/** 铸钱场：先绕盾拆火把，再在同一片空地单挑重甲阎虎。 */
+const BOSS_WAVES_2 = [['ly_shield', 'ly_torch'], ['ly_boss']];
 
 export const REGION_2: RegionDef = {
   id: 'r2_luoyang', name: '洛阳余烬', tag: '焦柱生烟，烈火铸钱',

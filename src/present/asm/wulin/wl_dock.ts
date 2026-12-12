@@ -163,6 +163,8 @@ function deckRects(f: { layout: Layout; arena?: ArenaPlan }): Rect[] {
 }
 function floor(c: Ctx, f: { layout: Layout; p: Place; arena?: ArenaPlan }) {
   const w = c.w, rects = deckRects(f), main = rects[0], sh = f.arena?.shape;
+  const axis = sh ? M(sh.enter[0]) : 0;
+  const entry = sh ? M(sh.enter[1]) : 0;
   const ez = sh ? edgeZones(sh, f.arena?.gates ?? [], f.p.seed) : null;
   const inR = (r: Rect, x: number, z: number) => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1;
   // On shaped rooms, don't overhang deck planks outward beyond perimeter `~` water pits so canals flow seamlessly into the Yangtze!
@@ -179,7 +181,15 @@ function floor(c: Ctx, f: { layout: Layout; p: Place; arena?: ArenaPlan }) {
     const apron = z < main.z0 + 3.1 || (ez ? ez.doorway(x, z) : false);
     const wet = (ez && (ez.pit(x, z) === 1 || ez.band(x, z, 1, 1, 8) || ez.corner(x, z, 3))) || x < main.x0 + 2.4 || x > main.x1 - 2.4;
     const body = wet ? WL.oldD : apron ? WL.oldL : WL.old;
-    const col = deckBoard(X, Z, 44, body, wet ? WL.oldJ : 0x38404c);
+    let col = deckBoard(X, Z, 44, body, wet ? WL.oldJ : 0x38404c);
+    // Longitudinal stringers with iron splices. The dark plank bands lead towards the crossings.
+    const dx = Math.abs(X - axis);
+    if (sh?.fixed && !apron && dx >= 24 && dx <= 29 && Z < entry + 52) {
+      const seam = ((Z - entry) % 62 + 62) % 62;
+      col = dx === 24 || dx === 29 ? WL.tar : seam < 10
+        ? (seam === 4 && dx === 26 ? WL.rope : WL.ironD)
+        : dx === 25 ? WL.woodL : WL.woodD;
+    }
     const edge = !rects.some(q => inR(q, x + CELL, z) && inR(q, x - CELL, z) && inR(q, x, z + CELL) && inR(q, x, z - CELL));
     w.set(X, -1, Z, edge ? WL.tar : col);
   }

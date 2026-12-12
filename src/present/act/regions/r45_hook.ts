@@ -98,16 +98,16 @@ export function installR45(show: unknown) {
   const hit0 = S.hitFoe.bind(S);
   S.hitFoe = (f: Foe, dmg: number, from: THREE.Vector3, o: { knock: number; heavy: boolean; kind: string; stagger?: number; counter?: boolean }) => {
     if (f.role === 'ext' && f.st !== 'dead') {
-      if (o.kind === 'dart' && hiddenFoe(f)) return;
+      if (o.kind === 'dart' && hiddenFoe(f)) return 0;
       const ai = FOE_AI[f.kind];
-      if (!UNBLOCKABLE.has(o.kind) && ai?.guard?.(f, from, { heavy: o.heavy, dart: o.kind === 'dart' })) return;
+      if (!UNBLOCKABLE.has(o.kind) && ai?.guard?.(f, from, { heavy: o.heavy, dart: o.kind === 'dart' })) return 0;
       // act-138 Boss 5 (崔玄) Phase 3: parry / dodge-counter / chase exposes him in the darkness for 3.5s
       if (f.kind === 'cx_boss' && f.phase === 3 && (o.kind === 'parry' || o.kind === 'chase' || o.kind === 'clash' || o.counter)) {
         const fx = FOE_X.get(f); if (fx) fx.exposed = 3.5;
       }
       dmg *= ai?.taken?.(f) ?? 1;
     }
-    hit0(f, dmg, from, o);
+    return hit0(f, dmg, from, o);
   };
   // ---- the hidden ones are not among the foes the hero's aim and darts look at, nor under the HUD's bars (a boss keeps its top bar)
   // (merge 11-18: show.ts sets heroWorld.foes every frame too — regions two / three hide their 死士 / 水鬼 that way — so the property keeps

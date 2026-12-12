@@ -61,6 +61,13 @@ function shipRoof(B: Bx, x0: number, x1: number, z0: number, z1: number, y0: num
     if (a + 3 >= b || c + 3 >= e) break;
     B(a, ya, c, b, ya + th - 1, e, 0x383a40);
     if (i === 0) {
+      // Projecting rafters, two stepped bearing blocks and a brass edge on the dark fascia.
+      for (let px = a + 6; px <= b - 6; px += 19) {
+        B(px - 2, ya - 4, e - 6, px + 2, ya - 3, e - 2, WL.redD);
+        B(px - 4, ya - 2, e - 7, px + 4, ya - 1, e - 1, WL.woodL);
+        B(px - 1, ya - 2, e - 5, px + 1, ya, e, WL.woodD);
+      }
+      for (const end of [a, b - 3]) B(end, ya + 1, e, end + 3, ya + 2, e, WL.rope);
       B(a, ya, c, b, ya, c, 0x222428); B(a, ya, e, b, ya, e, 0x222428);
       B(a, ya, c, a, ya, e, 0x222428); B(b, ya, c, b, ya, e, 0x222428);
     }
@@ -163,6 +170,78 @@ function shieldRowZ(B: Bx, z0: number, z1: number, y: number, x: number, dir: -1
 }
 
 /** Cao Wei camp palisade & timber watchtower helper for dry-land wl_camp blocks */
+/** A working river pier. All uprights stand on the raised quay inside its solid footprint. */
+function mooringHouse(B: Bx, width: number, depth: number) {
+  const x = width - 36, z = Math.floor(depth * .5);
+  B(0, 0, 0, width - 1, 4, depth - 1, WL.tar);
+  B(0, 5, 0, width - 1, 5, depth - 1, WL.old);
+  // Dark cutwater below a lashed timber sill.
+  for (const p of [6, depth - 7]) {
+    B(width - 7, 0, p - 3, width - 2, 14, p + 3, WL.woodD);
+    B(width - 8, 10, p - 4, width - 1, 11, p + 4, WL.ropeD);
+    B(width - 7, 14, p - 3, width - 2, 14, p + 3, WL.woodL);
+  }
+  for (const s of [-1, 1]) {
+    const px = x + s * 23;
+    B(px - 4, 6, z - 5, px + 4, 11, z + 5, WL.ironD);
+    B(px - 2, 12, z - 3, px + 2, 57, z + 3, WL.wood);
+    for (const y of [13, 37, 49]) B(px - 3, y, z - 4, px + 3, y + 2, z + 4, WL.redD);
+    B(px - 3, 50, z - 4, px + 3, 50, z + 4, WL.rope);
+    for (let j = 0; j < 5; j++) {
+      const u = px - s * (2 + j * 3);
+      B(u - 2, 34 + j * 3, z - 2, u + 2, 37 + j * 3, z + 2, WL.woodL);
+    }
+    B(px - 5, 47, z - 6, px + 5, 49, z + 6, WL.woodD);
+  }
+  B(x - 32, 50, z - 5, x + 32, 53, z + 5, WL.red);
+  B(x - 34, 54, z - 7, x + 34, 55, z + 7, WL.tar);
+  B(x - 32, 56, z - 4, x + 32, 57, z + 4, WL.woodD);
+  for (const dx of [-8, 8]) {
+    B(x + dx - 1, 48, z + 5, x + dx + 1, 56, z + 7, WL.ironD);
+    B(x + dx, 27, z + 5, x + dx, 49, z + 5, WL.rope);
+  }
+  // A suspended cargo sling, its orange ties echoed on the gangway.
+  B(x - 11, 19, z - 3, x + 11, 30, z + 8, WL.woodL);
+  for (const dx of [-8, 8]) B(x + dx - 1, 18, z - 4, x + dx + 1, 31, z + 9, WL.red);
+  B(x - 12, 17, z - 5, x + 12, 18, z + 10, WL.woodD);
+  B(x - 12, 27, z + 9, x + 12, 27, z + 9, WL.rope);
+  const ax = x - 39;
+  B(ax - 2, 6, z - 2, ax + 2, 74, z + 2, WL.tar);
+  B(ax - 23, 69, z, ax, 70, z, WL.woodL);
+  for (let u = 0; u < 4; u++) {
+    const y = u % 2 ? 42 : 38;
+    B(ax - 21 + u * 4, y, z, ax - 18 + u * 4, 68, z + 1, WL.redL);
+    B(ax - 21 + u * 4, y + 4, z + 1, ax - 18 + u * 4, y + 5, z + 1, WL.canvas);
+  }
+  chainCoil(B, x + 8, z + 23, 6, 6);
+  for (const u of [x - 27, x + 27]) {
+    B(u, 38, z + 7, u, 54, z + 7, WL.tar);
+    B(u - 2, 36, z + 5, u + 2, 42, z + 9, WL.redD);
+    B(u - 2, 37, z + 5, u + 2, 41, z + 9, WL.lamp, 1);
+  }
+}
+
+/** Narrow siege tower with open trusses, firelit shutters and a signal platform. */
+function towerBracing(B: Bx, tx: number, tz: number, lit: boolean) {
+  for (const y of [1, 22]) for (const s of [-1, 1]) {
+    for (let j = 0; j < 6; j++) {
+      const a = tx + s * (11 - 2 * j);
+      B(a - 1, y + j * 3, tz + 12, a + 1, y + 3 + j * 3, tz + 14, WL.woodL);
+    }
+    const x = tx + 13 * s;
+    B(x - 2, y + 14, tz + 10, x + 2, y + 16, tz + 16, WL.wood);
+  }
+  for (let i = -6; i <= 6; i += 4) B(tx + i, 51, tz + 14, tx + i, 60, tz + 14, WL.tar);
+  B(tx - 11, 61, tz + 13, tx + 11, 63, tz + 14, WL.redD);
+  for (const s of [-1, 1]) {
+    const a = tx + 14 * s;
+    B(a - 4, 64, tz + 10, a + 4, 65, tz + 16, WL.red);
+    B(a - 6, 66, tz + 8, a + 6, 68, tz + 19, WL.woodL);
+    B(a - 2, 53, tz + 16, a + 2, 65, tz + 16, WL.redD);
+    B(a - 2, 53, tz + 14, a + 2, 59, tz + 18, lit ? WL.lamp : WL.red, lit ? 1 : 0);
+  }
+}
+
 function campTower(B: Bx, tx: number, tz: number, baseY: number, lit: boolean) {
   const U = up(B, baseY);
   for (const a of [-14, 12]) for (const b of [-14, 12]) U(tx + a, 0, tz + b, tx + a + 2, 68, tz + b + 2, WL.tar);
@@ -172,6 +251,7 @@ function campTower(B: Bx, tx: number, tz: number, baseY: number, lit: boolean) {
   }
   U(tx - 12, 45, tz - 12, tx + 12, 66, tz + 12, WL.wood);
   U(tx - 7, 51, tz + 12, tx + 7, 60, tz + 13, lit ? 0xe6a64c : 0x1a1414, lit ? 1 : 0);
+  towerBracing(U, tx, tz, lit);
   shipRoof(U, tx - 21, tx + 21, tz - 21, tz + 21, 69, 2, 4);
 }
 
@@ -241,6 +321,20 @@ export function wulinInfill(kind: 'dock' | 'camp' | 'tower'): NonNullable<Locale
     else deck(B, x0 - 2, x1 + 2, z0 - 2, z1 + 2, -1, { along: 'x' });
 
     const isNW = touchesN && touchesW, isNE = touchesN && touchesE;
+    if (roomId === 'wl_fireship' && touchesW && !touchesN && !nearS && wc >= 96 && dc >= 70) {
+      mooringHouse(B, wc, dc);
+      c.light(wp(q.x0, q.z0, 0, wc - 12, 35, Math.floor(dc / 2) + 14), 0xffac59, 2.55, 6);
+      return;
+    }
+    if (roomId === 'wl_drumcamp' && touchesW && !touchesN && !nearS && wc >= 96 && dc >= 70) {
+      B(x0, 0, 0, wc - 1, 5, dc - 1, WL.woodD);
+      B(x0, 6, 0, wc - 1, 6, dc - 1, WL.plank);
+      campTower(B, wc - 26, 28, 7, true);
+      warDrum(B, wc - 25, 7, dc - 14);
+      flagpole(up(B, 7), wc - 58, dc - 21, 68, { len: 29, wd: 15 });
+      c.light(wp(q.x0, q.z0, 0, wc - 16, 41, 52), 0xffb55e, 2.4, 7);
+      return;
+    }
 
     // ===================== ROOM-SPECIFIC BESPOKE STRUCTURES =====================
 

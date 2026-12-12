@@ -7,6 +7,7 @@ import { toon } from '../look/toon';
 import { icon, text as pixText, textW as pixTextW, PIX_H } from '../v2/overlay';
 import { bodyText, bodyW, onBodyFontChange } from '../ui3d/bodyFont';
 import { roomInfo, type RoomPlan } from './run';
+import type { RouteId } from './regionDef';
 import { ARCH_INFO } from './boons';
 import { SCROLL_GLYPH } from './manuals';
 
@@ -35,8 +36,41 @@ const BOARD_THEME: Record<string, { band: string; title: string; acc: string }> 
   fight: { band: '#a87d50', title: INK, acc: ACC },
 };
 
-function boardSub(p: RoomPlan, place: string, scrollKind?: 'manual' | 'boon' | 'up'): string {
+// A short, concrete clue on the approach. Keep the reward in the first line on small screens.
+export const MAP_CLUE: Readonly<Record<string, string>> = {
+  crossroads: '两街来敌', courtyards: '逐院破门', threshing: '东侧伏弓',
+  hj_alley: '墙后伏兵', hj_mill: '开闸放水', hj_granary: '灭灯听声',
+  hj_market: '市口来援', hj_ridge: '隔壕抢桥', hj_broken_bridge: '飞跃断桥',
+  palace_road: '门后高台', fallen_hall: '残柱绕行', bronze_street: '左巷火油',
+  ly_bridge: '铁水夺桥', ly_kiln: '炉口喷焰', ly_altar: '侧翼突围',
+  ly_gatehouse: '窄巷合围', ly_canal: '北岸夺闸',
+  xp_rampart: '西岸来援', islands: '跳石近道', xp_ferry: '薄冰渡口',
+  xp_sluice: '双闸引浪', xp_barbican: '狭门突围', xp_zigzag: '火油封路',
+  xp_dockyard: '两路夹击', xp_bellwall: '高台哨兵',
+  wl_chains: '东舷远射', wl_jetty: '栈口火油', wl_barracks: '帐后来援',
+  wl_ring: '环船迂回', wl_fireship: '断链截援', wl_drydock: '两翼弩手',
+  wl_sluice: '桥头夺闸', wl_drumcamp: '听鼓辨援',
+  cx_study: '过门设伏', cx_garden: '回廊暗器', cx_alley: '深巷近战',
+  cx_bamboo: '听壁借火', cx_lotus: '冰池窄路', cx_archive: '循铃听声',
+  cx_pavilion: '右岸来援', cx_vault_wing: '前厅夹击',
+  nr1_post_road: '东侧套索', nr1_stockade: '栅后伏兵', nr1_cartway: '车间避索',
+  nr1_reed_lane: '西墙设伏', nr1_rope_crossing: '断索放桥',
+  nr2_poison_mire: '隔沼吹箭', nr2_alchemy_terrace: '登台避毒', nr2_herb_banks: '毒雾封堤',
+  nr2_drain: '开闸排毒', nr2_mortar: '墙后伏兵',
+  nr3_iron_gate: '重戟堵路', nr3_arsenal: '熔沟来援', nr3_pincer: '两翼合围',
+  nr3_cinder: '火油封路', nr3_gantry: '断绳登栈',
+  nr4_hangu_wall: '峭壁双路', nr4_chess_court: '争夺天元', nr4_stars: '星位腾挪',
+  nr4_corner: '北角伏兵', nr4_eyes: '窄桥换位',
+};
+
+export function mapClueLine(id: string, name: string) {
+  const clue = MAP_CLUE[id];
+  return clue ? localize(name) + ' · ' + localize(clue) : localize(name);
+}
+
+export function boardSub(p: RoomPlan, place: string, scrollKind?: 'manual' | 'boon' | 'up'): string {
   const r = p.reward;
+  if (r?.k === 'manual') return '刀谱';
   if (p.type === 'elite') return r?.k === 'meta' ? '残铁药引' : r?.k === 'coins' ? msg`铜钱 ${r.n}` : r?.k === 'boon' && r.arch ? msg`${ARCH_INFO[r.arch].name}·珍绝` : '珍绝秘传';
   if (p.type === 'boss') return '终战';
   if (p.type === 'event') return '信物·加护';
@@ -44,10 +78,10 @@ function boardSub(p: RoomPlan, place: string, scrollKind?: 'manual' | 'boon' | '
   if (p.type === 'shop') return '四摊百货';
   if (p.type === 'rest') return '调息三选';
   if (r?.k === 'boon') return r.arch ? msg`${ARCH_INFO[r.arch].name}秘传` : '秘传';
-  return r?.k === 'coins' ? msg`铜钱 ${r.n}` : r?.k === 'maxHp' ? msg`气血+${r.n}` : r?.k === 'meta' ? '残铁药引' : r?.k === 'heal' ? '回血' : r?.k === 'manual' ? '刀谱' : place;
+  return r?.k === 'coins' ? msg`铜钱 ${r.n}` : r?.k === 'maxHp' ? msg`气血+${r.n}` : r?.k === 'meta' ? '残铁药引' : r?.k === 'heal' ? '回血' : place;
 }
 
-function face(p: RoomPlan, place: string, scrollKind?: 'manual' | 'boon' | 'up') {
+function face(p: RoomPlan, place: string, scrollKind: 'manual' | 'boon' | 'up' | undefined, route: RouteId) {
   const W = 160, H = 104, S = 3, c = document.createElement('canvas'); c.width = W * S; c.height = H * S; const g = c.getContext('2d')!;
   g.imageSmoothingEnabled = false;
   const theme = BOARD_THEME[p.type] ?? BOARD_THEME.fight;
@@ -58,7 +92,7 @@ function face(p: RoomPlan, place: string, scrollKind?: 'manual' | 'boon' | 'up')
     g.fillStyle = theme.band; g.fillRect(4, 4, W - 8, 30);
     g.fillStyle = WOOD_D; g.fillRect(0, 34, W, 2); g.fillRect(0, 68, W, 2); g.fillRect(0, 0, W, 4); g.fillRect(0, H - 4, W, 4); g.fillRect(0, 0, 4, H); g.fillRect(W - 4, 0, 4, H);
     icon(g, GLYPH[p.type], 10, 8, 5, { main: p.type === 'fight' ? INK : theme.title, acc: theme.acc, dark: INK });
-    const rawTitle = roomInfo(p.type, p.region ?? 0).name;
+    const rawTitle = p.type === 'rest' ? '歇脚' : roomInfo(p.type, p.region ?? 0, route).name;
     const title = language === 'en' ? localize(rawTitle) : rawTitle;
     const r = p.reward;
     const archCol = r?.k === 'boon' && r.arch ? ARCH_INFO[r.arch].col : null;
@@ -77,7 +111,7 @@ function face(p: RoomPlan, place: string, scrollKind?: 'manual' | 'boon' | 'up')
       pixText(g, title, 106 * S - pixTextW(title, sc) / 2, 19 * S - (PIX_H * sc) / 2, sc, theme.title, 'left', null);
     }
     // Middle band: concise place name so the route also hints at the locale
-    const locTxt = (language === 'en' ? localize(place) : place).slice(0, 8);
+    const locTxt = language === 'en' ? localize(place) : place.slice(0, 8);
     if (locTxt) {
       if (language === 'en') {
         const mPx = Math.min(13 * S, 13 * S * (100 * S) / Math.max(1, bodyW(locTxt, 13 * S)));
@@ -103,8 +137,8 @@ function face(p: RoomPlan, place: string, scrollKind?: 'manual' | 'boon' | 'up')
   return { t, paint };
 }
 /** a 高札 for one road (with automatic GreaterDepth see-through rescue so foreground roofs/walls/actors NEVER hide the label) */
-export function runBoard(p: RoomPlan, place: string, scrollKind?: 'manual' | 'boon' | 'up') {
-  const g = new THREE.Group(), post = toon(0x4a3422), roof = toon(0x2e2a28), { t: tex, paint } = face(p, place, scrollKind);
+export function runBoard(p: RoomPlan, place: string, scrollKind?: 'manual' | 'boon' | 'up', route: RouteId = 'south') {
+  const g = new THREE.Group(), post = toon(0x4a3422), roof = toon(0x2e2a28), { t: tex, paint } = face(p, place, scrollKind, route);
   const faceMat = toon(0xffffff, { map: tex }); faceMat.emissive.set(0xffffff); faceMat.emissiveMap = tex; faceMat.emissiveIntensity = 0.34;
   const back = toon(0x7a5636);
   for (const s of [-1, 1]) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.55, 0.14), post); m.position.set(s * 0.82, 1.275, 0); m.castShadow = true; g.add(m); }

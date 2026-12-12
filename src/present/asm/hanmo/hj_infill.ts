@@ -7,6 +7,7 @@
 import type { Ctx } from '../../scenes/stage';
 import { M } from '../../scenes/props';
 import { CELL } from '../../bestiary/kit';
+import { loc } from '../../scenes/k_village';
 import { oak } from '../../scenes/flora';
 import { LEAF_BY } from '../season';
 import type { Locale, Place, Rect, SeasonId } from '../types';
@@ -109,26 +110,33 @@ function clearShapeWalls(w: Ctx['w'], q: Rect, wc: number, dc: number, _adj?: Si
 /** Warm neutral charcoal-clay Han tile roof (zero cool slate-blue cast, 100% supported tiers, never floating) */
 export function hallTileRoof(B: ReturnType<typeof frame>, x0: number, x1: number, z0: number, z1: number, y: number, tiers: 2 | 3 = 3, th = 4) {
   const D = z1 - z0 + 1, ins = tiers >= 3 ? [0, 0.2, 0.34] : [0, 0.28];
-  let top = y;
+  // 四面收山，边垄与出挑檐角连成一体。沿用原来每层的承重点和脊高，供上层望楼落脚。
+  const hip = Math.min(6, Math.floor((x1 - x0) / 12));
+  let top = y, left = x0, right = x1;
   for (let i = 0; i < tiers; i++) {
     const k = Math.round(D * ins[i]), a = z0 + k, b = z1 - k, ya = y + i * th, yb = ya + th - 1;
-    B(x0, ya, a, x1, yb, b, PL.tile);
-    B(x0, yb, a, x1, yb, b, PL.tileL);
-    B(x0, ya, a, x1, ya, a, PL.tileD);
-    B(x0, ya, b, x1, ya, b, PL.tileD);
-    B(x0, ya, a, x0, yb - 1, b, PL.tileD);
-    B(x1, ya, a, x1, yb - 1, b, PL.tileD);
-    for (let x = x0 + 1; x < x1; x += 3) {
-      B(x, yb, a, x, yb, b, PL.tileD);
+    left = x0 + i * hip; right = x1 - i * hip;
+    B(left, ya, a, right, yb, b, PL.tile);
+    for (const z of [a, b]) {
+      B(left, ya, z, right, ya, z, PL.tileD);
+      for (const x of [left, right - 3]) {
+        const end = z === a ? a + 4 : b - 4;
+        B(x, yb, z, x + 3, yb + 1, end, PL.tileR);
+        B(x, yb + 2, z, x + 3, yb + 2, z, PL.tileL);
+      }
+    }
+    for (const x of [left, right - 1]) B(x, ya, a, x + 1, yb, b, PL.tileD);
+    for (let x = left + 4; x <= right - 4; x += 4) {
+      B(x, yb, a, x, yb, b, PL.tileL);
       B(x, ya + 1, a, x, ya + 1, a, PL.tileL);
       B(x, ya + 1, b, x, ya + 1, b, PL.tileL);
     }
     top = yb;
   }
   const zc = Math.round((z0 + z1) / 2);
-  B(x0, top + 1, zc - 2, x1, top + 3, zc + 2, PL.tileR);
-  B(x0, top + 3, zc - 1, x1, top + 3, zc + 1, PL.tileD);
-  for (const e of [x0 - 1, x1 - 2]) B(e, top + 1, zc - 2, e + 3, top + 5, zc + 2, PL.tileR);
+  B(left, top + 1, zc - 2, right, top + 3, zc + 2, PL.tileR);
+  B(left, top + 3, zc - 1, right, top + 3, zc + 1, PL.tileL);
+  for (const e of [left, right - 3]) B(e, top + 1, zc - 2, e + 3, top + 5, zc + 2, PL.tileR);
   return top + 5;
 }
 
@@ -145,14 +153,58 @@ function sheafRow(B: ReturnType<typeof frame>, x0: number, x1: number, zc: numbe
   }
 }
 
+/** 市楼外翼下层的鼓棚，向南开三间。鼓面朝街，柱脚内收，台阶不越过原屋基。 */
+function marketStage(B: ReturnType<typeof frame>, cx: number, z: number) {
+  const F: ReturnType<typeof frame> = (x0, y0, z0, x1, y1, z1, col, glow) =>
+    B(cx + x0, y0, z + z0, cx + x1, y1, z + z1, col, glow);
+  F(-34, 1, -17, 34, 4, -2, PL.stoneD);
+  F(-34, 5, -17, 34, 5, -2, HV.woodL);
+  F(-12, 1, -1, 12, 2, 0, PL.stone);
+  F(-34, 6, -17, 34, 32, -17, HV.dark);
+  for (let x = -32; x <= 32; x += 4) F(x, 7, -16, x, 29, -16, HV.woodD);
+  for (const x of [-32, -15, 15, 32]) {
+    F(x - 2, 6, -5, x + 2, 8, -1, PL.stoneL);
+    F(x - 1, 9, -4, x + 1, 28, -2, HV.red);
+    F(x - 2, 26, -5, x + 2, 28, -1, HV.woodL);
+    F(x - 1, 29, -17, x + 1, 30, 0, HV.post);
+  }
+  F(-34, 28, -4, 34, 31, 0, HV.redD);
+  F(-34, 31, -17, 34, 34, 0, HV.woodD);
+  F(-34, 32, 0, 34, 32, 0, HV.ochre);
+  // 两侧黄帷留出中间的鼓架，鼓皮退入朱漆鼓圈一格。
+  for (const s of [-1, 1]) {
+    F(s * 30, 14, -4, s * 17, 27, -3, HV.yellowD);
+    F(s * 27, 11, -2, s * 22, 27, -2, HV.yellow);
+    F(s * 27, 11, -2, s * 22, 12, -2, HV.hemp);
+    F(s * 11, 6, -12, s * 9, 20, -7, HV.woodL);
+    F(s * 11, 16, -11, s * 7, 18, -8, HV.iron);
+  }
+  F(-12, 6, -14, 12, 7, -5, HV.woodD);
+  F(-8, 12, -14, 8, 22, -5, HV.redD);
+  F(-5, 9, -14, 5, 25, -5, HV.red);
+  F(-6, 13, -5, 6, 21, -5, HV.hemp);
+  F(-4, 11, -5, 4, 23, -5, HV.hemp);
+  for (const s of [-1, 1]) {
+    F(s * 7, 12, -4, s * 8, 22, -4, HV.red);
+    F(-5, 17 + s * 7, -4, 5, 17 + s * 8, -4, HV.red);
+  }
+  for (const x of [-7, 7]) for (const y of [14, 20]) F(x, y, -5, x, y, -4, HV.ochre);
+}
+
+type PorchKind = 'cargo' | 'tavern' | 'stage';
+
 /** recessed open timber cargo lean-to / tavern veranda tucked cleanly INSIDE a # building footprint (zero floor collision intrusion!) */
 function frontPorch(
   B: ReturnType<typeof frame>,
   x0: number, x1: number, z0: number, z1: number,
-  kind: 'cargo' | 'tavern',
+  kind: PorchKind,
   lit: boolean,
   overS = 2,
 ) {
+  if (kind === 'stage') {
+    marketStage(B, Math.round((x0 + x1) / 2), z1);
+    return;
+  }
   const H = 28;
   // stone floor apron under the recessed porch
   B(x0, -1, z0, x1, -1, z1, PL.stoneD);
@@ -223,6 +275,53 @@ function frontPorch(
   }
 }
 
+/** 临街山墙向屋里退 13 格，露出两间相连的晒坊。框原点为街沿，全部构件落在原屋基内。 */
+function dryingBay(B: ReturnType<typeof frame>, H: number, grain: boolean, lit: boolean) {
+  const beam = Math.min(32, H - 4);
+  B(-17, 5, -12, 17, beam, 0, null);
+  B(-17, 5, -12, 17, 5, 0, HV.woodL);
+  for (let z = -11; z <= 0; z += 4) B(-17, 5, z, 17, 5, z, HV.wood);
+  B(-17, 6, -12, 17, beam, -12, HV.woodD);
+  for (const x of [-9, 9]) {
+    B(x - 6, 14, -12, x + 6, 25, -12, lit ? HV.glow : HV.dark, lit ? 1 : 0);
+    for (let dx = -4; dx <= 4; dx += 4) B(x + dx, 14, -11, x + dx, 25, -11, HV.post);
+    B(x - 7, 18, -11, x + 7, 19, -11, HV.post);
+  }
+  for (const x of [-16, 0, 16]) {
+    B(x - 1, 6, -4, x + 1, 8, -1, PL.stoneD);
+    B(x - 1, 9, -3, x, beam, -2, HV.post);
+    B(x - 2, beam - 4, -4, x + 2, beam - 3, -1, HV.wood);
+    B(x - 1, beam - 2, -12, x + 1, beam - 1, 0, HV.woodD);
+  }
+  // 两踏苇席披檐，沿街能看到草绳压住苇席的收边。
+  B(-18, beam - 2, -2, 18, beam, 0, HV.woodD);
+  B(-18, beam, -6, 18, beam + 1, 0, HV.th);
+  B(-18, beam + 2, -12, 18, beam + 3, -5, HV.thL);
+  for (let x = -16; x <= 16; x += 8) {
+    B(x, beam, 0, x, beam + 1, -5, HV.bind);
+    B(x, beam + 2, -5, x, beam + 3, -12, HV.bind);
+  }
+  if (grain) {
+    sheafRow(B, -14, -3, -6, 6);
+    B(3, 6, -10, 13, 12, -2, HV.wood);
+    B(3, 10, -2, 13, 10, -2, HV.iron);
+    B(4, 13, -9, 12, 14, -3, HV.strawL);
+    B(6, 15, -8, 10, 16, -4, HV.straw);
+  } else {
+    B(-14, 6, -10, 13, 10, -3, HV.wood);
+    B(-14, 11, -10, 13, 11, -2, HV.woodL);
+    for (const [x, col] of [[-9, HV.indigo], [0, HV.hemp], [7, HV.ochre]]) {
+      B(x - 3, 12, -9, x + 3, 14, -4, col);
+      B(x, 12, -9, x, 14, -4, HV.rope);
+    }
+  }
+  // 扎绳挂在横枋下，长短不同的布匹让内外两排木柱之间保留透空。
+  for (const [x, len, col] of [[-12, 8, HV.yellow], [-6, 5, HV.yellowD], [9, grain ? 5 : 12, grain ? HV.hemp : HV.indigo]]) {
+    B(x - 2, beam - 2 - len, -1, x + 2, beam - 3, -1, col);
+    B(x - 2, beam - 3 - len, -1, x + 1, beam - 3 - len, -1, HV.hempD);
+  }
+}
+
 interface HallOpts {
   /** extensions BEYOND the # rect in cells (negative for W/N, positive for E/S) so grand halls bleed naturally off-camera! */
   extW?: number; extE?: number; extN?: number; extS?: number;
@@ -233,7 +332,7 @@ interface HallOpts {
   roofKind?: 'tile' | 'thatch';
   tiers: 2 | 3;
   th?: number;
-  porch?: { kind: 'cargo' | 'tavern'; x0: number; x1: number; depth: number };
+  porch?: { kind: PorchKind; x0: number; x1: number; depth: number };
   lit?: boolean;
   burnt?: 0 | 1;
   yellowBanner?: 'left' | 'right' | 'none';
@@ -356,6 +455,15 @@ function hanHall(c: Ctx, q: Rect, wc: number, dc: number, o: HallOpts) {
   // 7) recessed porch awning & props (cargo lean-to or tavern veranda)
   if (porch) {
     frontPorch(B, porch.x0, porch.x1, dc - porch.depth, dc - 1, porch.kind, lit, Math.min(2, overS));
+  }
+  // 选面向街心的山墙，门廊、前后转角和出口全部让开。纵深够长的排屋再加一间染坊。
+  const west = !!o.extW && !adj?.e && !ex?.e;
+  const east = !!o.extE && !adj?.w && !ex?.w;
+  const bayDepth = dc - (porch?.depth ?? 0);
+  if (!o.burnt && !o.extS && (west || east) && wc >= 28 && H >= 34 && bayDepth >= 40) {
+    const streetX = M(q.x0) + (west ? wc - 1 : 0);
+    const centers = bayDepth >= 94 ? [25, bayDepth - 26] : [Math.floor(bayDepth / 2)];
+    centers.forEach((z, i) => dryingBay(loc(w, streetX, M(q.z0) + z, west ? 1 : 3), H, i === 0 ? west : !west, lit));
   }
 
   // 8) burnt half-collapsed treatment (for SE burned cottage)
@@ -831,7 +939,7 @@ export function villageInfill(c: Ctx, f: InfillArg) {
     hanHall(c, q, wc, dc, {
       extW: 48, adj, ex, overN: 0, overS: adj.s || ex.s ? 0 : 3,
       H: 34, roofKind: 'thatch', tiers: 2, th: 5,
-      porch: !adj.s && !ex.s ? { kind: 'tavern', x0: 8, x1: wc - 8, depth: 15 } : undefined,
+      porch: !adj.s && dc >= 40 ? { kind: 'stage', x0: wc - 90, x1: wc - 22, depth: 18 } : undefined,
       lit: false, burnt: 0, yellowBanner: 'none',
     });
     return;
