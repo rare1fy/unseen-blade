@@ -230,6 +230,8 @@ export class ActHud {
     const b = this.btns.attack;
     return { x: b.x, y: b.y, size: b.size };
   }
+  private walkStick = { x: 0, y: 0, size: 0 };
+  private safe!: ReturnType<typeof uiSafeInsets>;
   stickHome = { x: 150, y: 600 }; stickSize = 150; k = 1; on = true; private W = 1280; private H = 720;
   /** 11-19 获得提示: the top-left of the reward column, under the portrait's purse */
   feedAt = { x: 18, y: 112 };
@@ -316,7 +318,7 @@ export class ActHud {
   layout(W: number, H: number) {
     this.W = W; this.H = H;
     setGrid(H, this.L.dpr || 1);
-    const safe = uiSafeInsets(W, H);
+    const safe = this.safe = uiSafeInsets(W, H);
     const k = uiScale(W, H, 0.62, 2.8); this.k = k;
     const fk = Math.max(0.66, 0.88 * k);
     const topOff = safe.top * 0.65;
@@ -606,6 +608,21 @@ export class ActHud {
     } else {
       b.pBack.visible = b.pLag.visible = b.pFill.visible = false;
     }
+  }
+  /** The walk accepts a drag anywhere. Keep the ring on screen without shifting the input origin. */
+  showWalkStick(inp: Input) {
+    if (inp.lastDevice !== 'touch') return null;
+    const s = inp.stick, p = this.walkStick, safe = this.safe;
+    const cx = s.id === null ? this.stickHome.x : s.ox, cy = s.id === null ? this.stickHome.y : s.oy;
+    p.size = this.stickSize;
+    const r = p.size * 0.58; // leave room for the raised rim in perspective
+    p.x = Math.max(safe.left + r, Math.min(cx, this.W - safe.right - r));
+    const top = p.x + r > this.W - safe.topRight ? Math.max(safe.top, safe.capsuleBottom) : safe.top;
+    p.y = Math.max(top + r, Math.min(cy, this.H - safe.bottom - r));
+    this.stick.root.visible = true;
+    this.stick.update(s, this.stickHome, p.size);
+    if (cx !== p.x || cy !== p.y) this.L.at(p.x, p.y, 0, this.stick.root.position);
+    return p;
   }
   update(dt: number, inp: Input, foes: Foe[]) {
     const dev = inp.lastDevice, wantTouch = isTouchLayout(dev);

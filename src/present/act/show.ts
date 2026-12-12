@@ -1501,6 +1501,8 @@ export class ActShow {
     this.timeline.card({ text: '七年后 · 许都冬', at: 0.6, hold: 2.4 });   // (bottom right: she is in the lower middle of this frame)
     this.heardArrive = () => {
       this.heardWalk = false; this.heardArrive = null; dropPov(); GRADE.memory = 0;
+      // The last push belongs to the walk, even if the finger stays down until the ambush.
+      if (this.inp.stick.id !== null) this.inp.releaseAll(this.inp.stick.id);
       // (the ambushers and the shots are laid out round where she actually stopped)
       const w0 = this.heardPose(), from: CamKey = { pos: w0.base.toArray() as V, look: w0.look.toArray() as V, fov: w0.fov };
       p0.x = h.pos.x; stopZ = h.pos.z; this.proAt0 = { x: p0.x, z: stopZ };
@@ -1550,6 +1552,14 @@ export class ActShow {
       ], () => { ho.finish(); landed(); }).then(afterIntro);
     };
     onReady?.();
+  }
+  private updatePlayHud(rdt: number, visibleFoes: Foe[]) {
+    this.hud.update(rdt, this.inp, visibleFoes);
+    if (this.heardWalk && this.heard && !this.botOn && !this.storySkip) {
+      // Match the active finger and the prompt even when a desktop button layout was selected.
+      const stick = this.hud.showWalkStick(this.inp);
+      this.tut.walkHint(this.heard, stick);
+    }
   }
   /** 12-05 the black walk's camera: low behind her (18° down, her whole back in the lower part of the frame), black ahead; it
    *  eases back, levels a little (to 14°) and widens as the heard world grows, until the walls either side are well inside the
@@ -2412,6 +2422,7 @@ export class ActShow {
     }
   }
   private hideWorldPlates() {
+    if (this.heardWalk) this.tut.hideWalkHint();
     this.worldPlates?.hidePrefix('');
     this.L.text.hide('act.station.hint');
   }
@@ -19555,8 +19566,6 @@ export class ActShow {
     // the counter is waiting: gold sparks off the point, the cut button's rim lit
     this.dodgeCd -= rdt; this.hud.btns.attack.hot = h.counterT > 0;
     this.tut.post(h, this.hud.btns as never, n => this.hud.btnKick(n, 0.6));
-    // 12-05 the black walk: if she has stood a while and hardly walked, the quiet prompt plate (WASD / 拖动摇杆 + 移动)
-    if (this.heardWalk && this.heard && !this.botOn) { const ho = this.heard, a = ho.walked < 1.2 ? Math.min(1, (ho.t - 4.6) / 0.5) : Math.max(0, Math.min(1, (ho.still - 3.5) / 0.5)); this.tut.hint('move', a); }   // (the place card has gone by 4.6 s)
     if (h.counterT > 0) { this.sparkT -= rdt; if (this.sparkT <= 0) { this.sparkT = 0.06; fxSparks(h.a.bones.weapon ? h.a.bones.weapon.localToWorld(V3(0, 0, (h.def.tip ?? 13) * CELL)) : h.a.chest(), 0xffd060, 3, 2.5, { life: 0.3 }); } }
     // the landing spot under a jump (follows deck elevation on platforms & ramps!)
     const hGroundY = this.grid ? this.grid.groundAt(h.pos.x, h.pos.z) : 0;
@@ -19650,7 +19659,8 @@ export class ActShow {
     if (this.duel.on) this.banner.hide();
     const hideFoeBars = this.isSetpieceActive();
     const visibleFoes = hideFoeBars ? [] : (this.foes.some(f => f.mem.hidden && !isBoss(f)) ? this.foes.filter(f => !f.mem.hidden || isBoss(f)) : this.foes);
-    this.hud.update(rdt, this.inp, visibleFoes); this.cards.update(rdt); this.banner.update(rdt); this.feed.update(rdt, this.hud.feedAt, this.hud.k, this.hud.on && !this.cards.on && !hideFoeBars);
+    this.updatePlayHud(rdt, visibleFoes);
+    this.cards.update(rdt); this.banner.update(rdt); this.feed.update(rdt, this.hud.feedAt, this.hud.k, this.hud.on && !this.cards.on && !hideFoeBars);
     this.templeSetpiece?.renderQteOverlay(this.hud.btnAnchors());
     this.mintSetpiece?.renderQteOverlay(this.hud.btnAnchors());
     this.baimenSetpiece?.renderQteOverlay(this.hud.btnAnchors());

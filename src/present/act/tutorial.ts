@@ -16,12 +16,13 @@ import { language, t as localize } from './i18n';
 import { TUNE } from './tune';
 import { Hero } from './hero';
 import { isBoss, isRangedFoe, type Foe } from './enemy';
-import { uiScale } from './uiScale';
+import { uiScale, uiSafeInsets } from './uiScale';
+import type { HeardOpening } from './heardOpening';
 
 export type LessonId = 'move' | 'attack' | 'dash' | 'dart' | 'jump' | 'stance' | 'parry';
 const BTN: Record<LessonId, BtnName | null> = { move: null, attack: 'attack', dash: 'dash', dart: 'special', jump: 'jump', stance: 'attack', parry: 'attack' };
 const COPY: Record<LessonId, { title: string; touch: string; hold?: 'hold' | 'release' }> = {
-  move: { title: '移动', touch: '拖动摇杆' },
+  move: { title: '移动', touch: '上推摇杆' },
   attack: { title: '出刀', touch: '点攻击' },
   dash: { title: '闪身', touch: '点闪避' },
   dart: { title: '甩镖断招', touch: '点飞镖' },
@@ -325,13 +326,26 @@ export class Tutorial {
     const a = Math.min(1, this.k * 1.5); this.face.opacity = a; this.sides.opacity = a;
     void h;
   }
-  /** 12-05 the black walk (heardOpening.ts): the plate alone, no lesson and no slowing — 「WASD 移动」 when she has stood a while.
-   *  Call after post() each frame it should show (post hides the plate when no lesson runs) */
-  hint(id: LessonId, a: number) {
-    if (this.cur || !this.enabled || a <= 0.02) return;
-    this.paint(id);
-    const L = this.L, kHud = uiScale(L.w, L.h, 0.65, 2.8), u = L.px(1);
-    L.at(Math.round(L.w * 0.5), Math.round(L.h - 44 * kHud), 4, this.plate.position);   // (under her feet: she stands in the lower third)
+  hideWalkHint() { if (!this.cur) this.plate.visible = false; }
+  /** No time stop. Called after post() clears the plate and HUD layout has placed the live stick. */
+  walkHint(walk: Pick<HeardOpening, 't' | 'still' | 'walked'>, stick: { x: number; y: number; size: number } | null) {
+    if (this.cur || !this.enabled || (PAD.device === 'touch' && !stick)) return;
+    // Wait for the place card to leave. On phones, the first step immediately clears the hint.
+    const afterCard = walk.t - 4.6, afterRest = walk.still - 3.5;
+    const elapsed = stick ? Math.min(afterCard, afterRest) : walk.walked < 1.2 ? afterCard : afterRest;
+    const a = Math.min(1, elapsed / 0.5);
+    if (a <= 0.02) return;
+    this.paint('move');
+    const L = this.L, kHud = uiScale(L.w, L.h, 0.65, 2.8), u = L.px(1, stick ? 4 : 0);
+    let x = L.w * 0.5, y = L.h - 44 * kHud;
+    if (stick) {
+      const safe = uiSafeInsets(L.w, L.h), pad = 12 * kHud;
+      const gap = stick.size * 0.58 + this.ph / 2 + pad;
+      x = Math.max(safe.left + this.pw / 2 + pad, Math.min(stick.x, L.w - safe.right - this.pw / 2 - pad));
+      const top = x + this.pw / 2 > L.w - safe.topRight ? Math.max(safe.top, safe.capsuleBottom) : safe.top;
+      y = stick.y - gap < top + this.ph / 2 + pad ? stick.y + gap : stick.y - gap;
+    }
+    L.at(Math.round(x), Math.round(y), 4, this.plate.position);
     this.plate.scale.set(this.pw * u, this.ph * u, Math.max(4, this.ph * 0.12) * u);
     this.face.opacity = a; this.sides.opacity = a; this.plate.visible = true;
   }
