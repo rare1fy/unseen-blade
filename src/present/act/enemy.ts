@@ -161,7 +161,7 @@ export interface FoeWorld {
   /** ground deck height (m) at (x, z) for landing airborne foes on elevated platforms */
   groundAt?(x: number, z: number): number;
   /** the hero is dashing (or just dashed): a near miss counts as a perfect dodge */ heroDodge: boolean;
-  hurtHero(dmg: number, from: THREE.Vector3, attacker?: Foe): void;
+  hurtHero(dmg: number, from: THREE.Vector3, attacker?: Foe, element?: 'poison'): void;
   killFoe(f: Foe, from: THREE.Vector3): void;
   bleedDamage(f: Foe): number; bleedSpill(f: Foe): void;
   foes: Foe[];
@@ -1164,6 +1164,7 @@ const inkGeo = new THREE.BoxGeometry(0.06, 0.24, 0.035);
 const arrowGeo = (() => { const g = new THREE.BoxGeometry(0.05, 0.05, 0.78); return g; })();
 const arrowMat = toon(0x8a6a44), fletchMat = toon(0xe8e0d0);
 export class Arrow {
+  element?: 'poison';
   g = new THREE.Group(); v: THREE.Vector3; life = 1.6; dead = false;
   /** batted away by a cut: flies at the foes, tumbling end over end, with a gold trail */
   friendly = false; protected body = new THREE.Group(); protected spinAxis = new THREE.Vector3(1, 0, 0); protected grazed = false;
@@ -1187,7 +1188,10 @@ export class Arrow {
     } else if (w.heroAlive && !this.grazed && w.heroDodge && Math.hypot(this.p.x - w.heroPos.x, this.p.z - w.heroPos.z) < w.heroR + 0.65) {
       // an arrow skimming past a dashing hero: a perfect dodge (it flies on)
       this.grazed = true; w.dodged(this.p.clone());
-    } else if (w.heroAlive && !this.grazed && Math.abs(this.p.y - ((w.heroBaseY ?? w.heroPos.y ?? 0) + w.heroY + 0.95)) < 1.15 && Math.hypot(this.p.x - w.heroPos.x, this.p.z - w.heroPos.z) < w.heroR + 0.2) { w.hurtHero(this.dmg, this.p.clone().addScaledVector(this.v, -0.1)); this.kill(); return; }
+    } else if (w.heroAlive && !this.grazed && Math.abs(this.p.y - ((w.heroBaseY ?? w.heroPos.y ?? 0) + w.heroY + 0.95)) < 1.15 && Math.hypot(this.p.x - w.heroPos.x, this.p.z - w.heroPos.z) < w.heroR + 0.2) {
+      w.hurtHero(this.dmg, this.p.clone().addScaledVector(this.v, -0.1), undefined, this.element);
+      this.kill(); return;
+    }
     const q = this.p.clone(); (w.clampAir ?? w.clamp)(q, 0); if (q.distanceTo(this.p) > 0.3 || this.life <= 0) { fxSparks(this.p, 0xc0a080, 5, 2); this.kill(); }
   }
   /** cut out of the air: sent off flat along dir, fast, and now it hurts the foes */

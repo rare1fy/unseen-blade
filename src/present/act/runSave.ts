@@ -10,7 +10,7 @@ import { migrateOwnedBoons, type Archetype, type Perks } from './boons';
 import { migrateMoves } from './manuals';
 import type { GeneralBlessingId } from './generalEvents';
 import type { RunMods } from './meta';
-import type { BagRewardKind, RoomPlan, RoomType } from './run';
+import { isBossKind, kindOr, roomExitCount, wavesFor, type BagRewardKind, type RoomPlan, type RoomType } from './run';
 import { chapterRoom } from './campaign';
 import type { ShopSpecial } from './stations';
 import { regionsFor } from './regions';
@@ -53,6 +53,8 @@ export interface RunSave {
   huatuoPoisonSave?: boolean;
   /** true when this room is already cleared (doors open, combat reward already granted) */
   cleared: boolean;
+  /** A fight can restart during the reward menu. The profile has already received this room's permanent gains. */
+  roomProgressPaid?: boolean;
   /** calm-room shop special ware id (keeps the same 4th item across resume) */
   shopSpecial?: ShopSpecial | null;
   /** station ids already spent in this calm room (prevents double-claiming scroll/rest/shop items) */
@@ -122,16 +124,17 @@ export function loadRunSave(): RunSave | null {
     if (!isValidPlan(d.plan)) return null;
     const bossRoom = regionsFor(route)[d.region].rooms;
     const boss = d.plan.type === 'boss';
+    const cleared = d.cleared === true;
     // Before chapter mode, south had seven pre-boss rooms and north had five.
     // Keep the old encounter, aligning its exit with the current seven-room chapter.
     const room = d.mode == null ? (boss ? bossRoom : Math.min(d.room, bossRoom - 1)) : d.room;
     if (room > bossRoom || (room === bossRoom) !== boss) return null;
-    if (boss && d.cleared && d.region === regionsFor(route).length - 1) return null;
+    if (boss && cleared && d.region === regionsFor(route).length - 1) return null;
     const mode = d.mode === 'gauntlet' ? 'gauntlet' : 'chapter';
     const startRegion = typeof d.startRegion === 'number' && Number.isInteger(d.startRegion) && d.startRegion >= 0
       ? Math.min(d.region, d.startRegion) : mode === 'gauntlet' && d.startRegion == null ? 0 : d.region;
     // On a cleared boss checkpoint the next chapter's slot increase has already been awarded.
-    const chaseDepth = mode === 'gauntlet' ? d.region - startRegion + (boss && d.cleared ? 1 : 0) : 0;
+    const chaseDepth = mode === 'gauntlet' ? d.region - startRegion + (boss && cleared ? 1 : 0) : 0;
     if (typeof d.maxHp !== 'number' || !Number.isFinite(d.maxHp) || d.maxHp <= 0) return null;
     if (typeof d.hp !== 'number' || !Number.isFinite(d.hp) || d.hp <= 0) return null;
     if (!d.perks || typeof d.perks !== 'object' || typeof d.perks.moves !== 'object' || typeof d.perks.owned !== 'object') return null;
@@ -155,7 +158,8 @@ export function loadRunSave(): RunSave | null {
       rewardBag: Array.isArray(d.rewardBag) ? d.rewardBag.filter(k => REWARD_KINDS.has(k)) : undefined,
       northBuffs,
       huatuoPoisonSave: northBuffs.includes('huatuo') && d.huatuoPoisonSave === true,
-      cleared: !!d.cleared,
+      cleared,
+      roomProgressPaid: !cleared && d.roomProgressPaid === true,
       shopSpecial: d.shopSpecial ?? null,
       spentStations: Array.isArray(d.spentStations) ? d.spentStations.filter((x): x is string => typeof x === 'string') : [],
       treasureRoll: Number.isSafeInteger(d.treasureRoll) ? d.treasureRoll : undefined,
@@ -195,6 +199,29 @@ export function loadRunSave(): RunSave | null {
   }
 }
 
+// An interrupted or retired encounter can have no spawnable wave, or no boss
+// for the death gate. Repair just the roster and keep the saved location and loot.
+function playablePlan(plan: RoomPlan, route: RouteId, mode: RunMode, region: number, room: number): RoomPlan {
+  if (plan.type !== 'fight' && plan.type !== 'elite' && plan.type !== 'boss') return plan;
+  const valid = plan.waves.length && plan.waves.every(w => w.length && w.every(k => k.trim() && k !== 'dummy'));
+  if (valid && (plan.type !== 'boss' || plan.waves.some(w => w.some(k => isBossKind(kindOr(k).kind))))) return plan;
+  const authored = mode === 'chapter' ? chapterRoom(route, region, room) : null;
+  const waves = authored?.type === plan.type ? authored.waves : wavesFor(plan.type, room, () => 0.5, region, route);
+  return { ...plan, waves };
+}
+
+/** The room builder regenerates a missing fork. Never use a partial fork to bypass the boss or skip chapters. */
+function playableExits(saved: RunSave, route: RouteId): RoomPlan[] {
+  const { room, region, nextRooms } = saved;
+  const crossing = saved.plan.type === 'boss';
+  const target = crossing ? region + 1 : region, depth = crossing ? 0 : room + 1;
+  const next = regionsFor(route)[target];
+  if (!next || nextRooms.length !== (crossing ? 1 : roomExitCount(room, region, 'gauntlet', route))) return [];
+  if (nextRooms.some(p => (p.region != null && p.region !== target) || (p.type === 'boss') !== (depth === next.rooms)
+    || (crossing && p.type !== 'fight'))) return [];
+  return nextRooms.map(p => playablePlan({ ...p, region: target }, route, 'gauntlet', target, depth));
+}
+
 /**
  * Old saves could switch from any chapter to a continuous run after a boss.
  * Keep the player's build and earned rewards. In story mode the next door is
@@ -202,9 +229,11 @@ export function loadRunSave(): RunSave | null {
  */
 export function prepareRunResume(p: Profile, saved: RunSave): RunSave {
   const route = saved.route ?? 'south';
-  if (saved.mode === 'gauntlet' && canStartRun(p, route, saved.startRegion ?? 0, 'gauntlet')) return saved;
+  const gauntlet = saved.mode === 'gauntlet' && canStartRun(p, route, saved.startRegion ?? 0, 'gauntlet');
+  const plan = saved.cleared ? saved.plan : playablePlan(saved.plan, route, gauntlet ? 'gauntlet' : 'chapter', saved.region, saved.room);
+  if (gauntlet) return { ...saved, plan, nextRooms: playableExits(saved, route) };
   const chapter: RunSave = {
-    ...saved, route, mode: 'chapter', startRegion: saved.region, chaseDepth: 0, nextRooms: [],
+    ...saved, route, plan, mode: 'chapter', startRegion: saved.region, chaseDepth: 0, nextRooms: [],
   };
   // A pre-update checkpoint may already be standing at a defeated boss's
   // exit. Opening an empty set of chapter doors there would strand the player.
@@ -213,7 +242,7 @@ export function prepareRunResume(p: Profile, saved: RunSave): RunSave {
     const plan = chapterRoom(route, region, 0);
     return {
       ...chapter, region, startRegion: region, room: 0, plan, locale: plan.locale,
-      cleared: false, mapId: null, roomSeed: null, visited: [plan.type], maps: [], shapes: [],
+      cleared: false, roomProgressPaid: false, mapId: null, roomSeed: null, visited: [plan.type], maps: [], shapes: [],
       spentStations: [], shopSpecial: null, claimedChests: [], treasureRoll: undefined,
     };
   }

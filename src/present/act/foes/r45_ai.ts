@@ -4,6 +4,7 @@
 // 远处的机关（床弩、拍竿、连环索、火油、棋子）是挂在 w.arrows 里的「地面预警」（同落雷：friendly = true，刀不会去砍它们）。
 // 主角是瞎子：水鬼在水下、死士在烟里时看不见（hiddenFoe），只看得见水纹 / 脚步声纹；文家刀出鞘前先亮一圈金色声纹（她听得见）。
 import { signal } from './bossSignal';
+import { leadStep, observeStride } from './stride';
 import * as THREE from 'three';
 import { V3, R, scene } from '../../engine/world';
 import { shake } from '../../engine/clock';
@@ -487,6 +488,7 @@ export function deafAt(w: { foes: Foe[] }, x: number, z: number) { for (const f 
 FOE_AI.wl_boss = {
   tick(f, w, dt) {
     const x = X(f);
+    if (f.mem.gate2) observeStride(f, w);
     if (x.init == null) { x.init = 1; x.bal = 3.5; x.pole = 6; x.lines = 9; x.calls = 0; x.fire = 0; x.wind = 0; x.shielded = 0; x.linkFx = 0; x.comboBoom = 0; f.cd = 1.5; }
     // act-138 铁楯护主: while any wl_shield escort is alive, Zhou Mo takes 50% reduced damage & golden shield tethers visibly link them!
     const guards = w.foes.filter(o => o.kind === 'wl_shield' && o.st !== 'dead');
@@ -565,11 +567,12 @@ FOE_AI.wl_boss = {
     // After the escorts fall he commands a moving crossfire instead of cycling three
     // independent clocks. A long cast leaves him exposed if she moves past the locked lane.
     if (f.mem.gate2) {
-      if (f.st !== 'move' || !w.heroAlive) return false;
+      // 装填和掷油并行。不打断正在出的招，也不抢走破势、转阶段的硬直。
+      if (f.st === 'stagger' || f.brokenT > 0 || !w.heroAlive) return false;
       x.crossfire = (x.crossfire ?? .8) - dt;
-      if (x.crossfire <= 0) {
+      if (x.crossfire <= 0 && f.st === 'move') {
         x.crossfire = 2.25;
-        x.wind = 2.4; f.a.play(new Action('cast', 1.35, .48));
+        x.wind = 2.75; f.a.play(new Action('cast', 1.35, .48));
         deckCrossfire(f, w, (x.tack = -(x.tack || 1)));
         return true;
       }
@@ -592,14 +595,21 @@ FOE_AI.wl_boss = {
     if (dist < 5) want.copy(dir).multiplyScalar(-1).addScaledVector(side(dir, f.strafe), 0.6); else if (dist > 9) want.copy(dir).multiplyScalar(0.5); else want.copy(side(dir, f.strafe)).multiplyScalar(0.45);
     if (can && dist < 3.2) { startAttack(f, w, { k: 'line', len: 6 }, 0.5, 7, yawTo, { atk: 'shoot', extra: [{ s: { k: 'line', len: 6 }, dy: 0.28 }, { s: { k: 'line', len: 6 }, dy: -0.28 }] }); f.cd = R(1.2, 1.8); return; }
     if (can && dist >= 7.5) {
-      // Pin the old position. The broadside aims again after the player has moved.
-      startAttack(f, w, { k: 'circle', r: 1.85, ahead: 0 }, 1.02, 12, yawTo, { atk: 'lob', at: w.heroPos.clone(), anchor: true });
+      // 末段掷油封去路，落点从亮圈起固定，转身反而能直接奔向绞盘。
+      const at = f.mem.gate2 ? leadStep(f, w, .95) : w.heroPos.clone();
+      startAttack(f, w, { k: 'circle', r: 1.5, ahead: 0 }, 1.02, 12, yawTo, { atk: 'lob', at, anchor: true });
       f.cd = 2.1; return;
     }
     if (can && f.phase > 1 && dist > 4 && Math.random() < dt * 0.5) { startAttack(f, w, { k: 'circle', r: 1.5, ahead: 0 }, 0.9, 9, yawTo, { atk: 'lob', at: w.heroPos.clone(), anchor: true }); f.cd = R(1.5, 2.2); return; }
     steerFoe(f, want, f.d.speed * (dist < 5 ? 1.15 : 0.8), dt, yawTo, true);
   },
-  windup(f, w, dt, p, yawTo) { if (f.atk === 'lob') return FOE_AI.wl_oil!.windup!(f, w, dt, p, yawTo); if (p < 0.6) { f.teleYaw = yawTo; f.yaw = yawTo; } return true; },
+  windup(f, w, dt, p, yawTo) {
+    if (f.atk === 'lob') {
+      if (!f.mem.gate2) return FOE_AI.wl_oil!.windup!(f, w, dt, p, yawTo);
+      turnFoe(f, Math.atan2(f.telePos.x - f.pos.x, f.telePos.z - f.pos.z), dt);
+    } else if (p < .6) { f.teleYaw = yawTo; f.yaw = yawTo; }
+    return true;
+  },
   strike(f, w) {
     if (f.atk === 'lob') return FOE_AI.wl_oil!.strike!(f, w);
     // the sleeve-bow: three bolts and a hop back
@@ -609,12 +619,22 @@ FOE_AI.wl_boss = {
   },
   recover: f => (f.phase > 1 ? 0.45 : 0.7),
 };
-/** 夹江：先横索，再让纵向火道追一次。火道定住后留足半秒横移，可诱入盾卫。 */
+/** 夹江：先横索，贴身时改为绕绞盘一圈的低索。再发纵向火道，锁定后留足半秒横移。 */
 function deckCrossfire(f: Foe, w: FoeWorld, side: number) {
   cue('foeHeavy', .78);
-  const line = V3(-side * 23, 0, w.heroPos.z);
-  w.arrows.push(new GroundBlow(line, { k: 'rect', len: 46, w: 1.7 }, side * Math.PI / 2, dmgOf(13), 0, .92,
-    { low: true, owner: f, onLand: () => cue('wallSlam', .72) }));
+  if (flat(f.pos, w.heroPos) < 3.5) {
+    const hub = f.pos.clone();
+    f.vel.set(0, 0, 0);
+    w.arrows.push(new GroundBlow(hub, { k: 'ring', r0: 1.6, r1: 3.95 }, 0, dmgOf(13), 0, .92,
+      { low: true, owner: f, onLand: () => {
+        fxRing(hub.clone().setY(.16), 0xffbc68, 3.95, { r0: 1.6, life: .24 } as never);
+        cue('wallSlam', .72);
+      } }));
+  } else {
+    const line = V3(-side * 23, 0, leadStep(f, w, .85).z);
+    w.arrows.push(new GroundBlow(line, { k: 'rect', len: 46, w: 1.7 }, side * Math.PI / 2, dmgOf(13), 0, .92,
+      { low: true, owner: f, onLand: () => cue('wallSlam', .72) }));
+  }
   const lane = V3(w.heroPos.x, 0, side * 23);
   w.arrows.push(new GroundBlow(lane, { k: 'rect', len: 46, w: 2.1 }, side > 0 ? Math.PI : 0, dmgOf(19), .68, 1.24,
     { foes: true, owner: f, track: () => ({ at: V3(w.heroPos.x, 0, side * 23) }), trackUntil: .48,
@@ -736,7 +756,7 @@ FOE_AI.cx_boss = {
     }
     if ((x.exposed ?? 0) > 0) x.exposed = Math.max(0, x.exposed - dt);
     // phase three: in the dark — hidden, only footsteps; three cuts, then a shade called
-    if (f.phase === 3) return darkTick(f, w, dt);
+    if (f.phase === 3) { observeStride(f, w); return darkTick(f, w, dt); }
     // the stones: one move every 6 s (phase one: every 4.5); prologue keeps a much calmer beginner cadence (7.5–10.5 s)
     x.stone -= dt;
     if (x.stone <= 0 && f.st === 'move' && w.heroAlive) {
@@ -771,6 +791,12 @@ FOE_AI.cx_boss = {
   },
   windup(f, _w, dt, p, yawTo) { if (p < 0.4) { f.teleYaw = f.atk === 'cut' ? f.teleYaw : yawTo; turnFoe(f, yawTo, dt, 10); } return true; },
   strike(f, w) {
+    if (f.atk === 'shadowStone') {
+      lay(f.telePos, true, 1.2);
+      fxShock(f.telePos.clone().setY(.1), 0xd8e4ff, 2.15, { life: .35 });
+      cue('stoneCarve', .9);
+      return false;
+    }
     if (f.atk !== 'fan') return false;
     // the fan: a cold gust that drives her back out of his reach
     f.tele?.flash(); setFoeState(f, 'strike', 0.2); cue('snowWind', 0.85); cue('swingHeavy', 0.82);
@@ -778,6 +804,21 @@ FOE_AI.cx_boss = {
     return true;
   },
   follow(f, w, yawTo) {
+    if (f.phase === 3 && !f.mem.prologueBoss) {
+      // 闪到身边即拿到破绽；拉远则还需跳过封路的黑子。只追这一手，破势可打断。
+      if (f.atk === 'lunge' && !f.hitHero && flat(f.pos, w.heroPos) > 3.6 && f.brokenT <= 0) {
+        const at = leadStep(f, w, .82);
+        soundRing(at, 0xffd27a, 1.6, .9, .8); cue('stoneCarve', .72);
+        startAttack(f, w, { k: 'circle', r: 2.15, ahead: 0 }, .94, 15, yawTo,
+          { atk: 'shadowStone', low: true, at, anchor: true, minWindup: .86, act: { name: 'cast' } });
+        return true;
+      }
+      // 收刀现形的整段都按原伤害结算。打断产生的更长暴露不被覆盖。
+      const x = X(f);
+      x.exposed = Math.max(x.exposed ?? 0, 1.15);
+      fxRing(f.pos.clone().setY(.08), 0xffd27a, 1.25, { life: .6 } as never);
+      return false;
+    }
     if (f.atk === 'lunge' && f.phase === 2 && !f.mem.prologueBoss && flat(f.pos, w.heroPos) < 3.5 && w.heroAlive) {
       // Passing the warning lane early baits a turn. Keep moving to the flank after the second chime.
       bladeRing(w); f.combo = 0;
@@ -795,7 +836,7 @@ FOE_AI.cx_boss = {
   },
   // act-138 Phase 3 灭灯暗室: blind swings deal only 40% dmg until exposed by 破势 / 闪反 / 追影!
   taken: f => (f.phase === 3 && f.st !== 'stagger' && f.brokenT <= 0 && (X(f).exposed ?? 0) <= 0 ? 0.4 : 1),
-  recover: f => (f.atk === 'lunge' ? 0.7 : f.phase > 1 ? 0.5 : 0.8),
+  recover: f => f.phase === 3 ? 1.05 : (f.atk === 'lunge' ? 0.7 : f.phase > 1 ? 0.5 : 0.8),
 };
 /** he holds the fan / the drawn 文家刀 */
 function drawn(f: Foe, on: boolean) { const b = f.a.bones; if (b.fan) b.fan.visible = !on; if (b.blade) b.blade.visible = on; }
@@ -807,8 +848,7 @@ function phaseTo(f: Foe, w: FoeWorld, n: 2 | 3) {
   if (n === 2) { drawn(f, true); f.a.play(new Action('cast', 1.2, 0.6)); fxFlare(f.a.weapon(), 0xffffff, 1.2, 0.35); bladeRing(w); }
   else { f.a.play(new Action('cast', 1.0, 0.5)); w.dark?.(1); X(f).dark = 1; X(f).cuts = 0; X(f).hid = 1; hide(f, true); f.cd = 1.6; }
 }
-/** the dark: hidden, footsteps circling her; the cut — the gold ring 0.6 s before, the red only in the last 0.3 s, a heavy cone at her
- *  side; 破势 on the gold catches him (he is out and reeling 2 s). Three cuts, then a shade called */
+/** 灭灯后先听金色声纹，再看锁定范围。贴身交替出正斩和可跳的扫堂；远身踏步追近。 */
 function darkTick(f: Foe, w: FoeWorld, dt: number) {
   const x = X(f);
   if (f.st === 'stagger' || f.brokenT > 0) {
@@ -816,11 +856,16 @@ function darkTick(f: Foe, w: FoeWorld, dt: number) {
     x.hid = 0; x.out = 0; x.exposed = Math.max(.85, x.exposed ?? 0);
     return false;
   }
-  if (!x.hid) { x.out = (x.out ?? 0) + dt; if (x.out > 1.6 && f.st === 'move') { x.hid = 1; hide(f, true); smoke(f); cue('dash', 0.65); cue('snowWind', 0.48); } return false; }
+  if (!x.hid) {
+    x.out = (x.out ?? 0) + dt;
+    if (x.out > 1.6 && (x.exposed ?? 0) <= 0 && f.st === 'move') {
+      x.hid = 1; hide(f, true); smoke(f); cue('dash', .65); cue('snowWind', .48);
+    }
+    return false;
+  }
   if (f.st === 'windup') {
-    // the gold first (her ears), the red only in the last 0.3 s
     f.vel.set(0, 0, 0);
-    const left = f.dur - f.t, show = left < (f.atk === 'lunge' ? .72 : .4); if (f.tele) f.tele.g.visible = show;
+    const left = f.dur - f.t, show = left < (f.atk === 'lunge' ? .72 : f.lowAtk ? .68 : .48); if (f.tele) f.tele.g.visible = show;
     f.tele?.set(f.telePos.x, f.telePos.z, f.teleYaw, f.t / f.dur, left);
     if (f.t >= f.dur) { hide(f, false); x.hid = 0; x.out = 0; if (f.tele) f.tele.g.visible = true; cue('foeHeavy', 0.95); defaultStrike(f, w); x.cuts = (x.cuts ?? 0) + 1; if (x.cuts >= 3) { x.cuts = 0; callIn(w, ['cx_shade'], f); } }
     return true;
@@ -829,16 +874,27 @@ function darkTick(f: Foe, w: FoeWorld, dt: number) {
   const sideP = w.heroPos.clone().add(V3(toH.z, 0, -toH.x).normalize().multiplyScalar(2.2 * f.strafe));
   const go = sideP.sub(f.pos).setY(0); if (go.length() > 0.3) f.vel.lerp(go.normalize().multiplyScalar(f.d.speed * 1.2), Math.min(1, dt * 5));
   x.step = (x.step ?? 0) - dt; if (x.step <= 0) { x.step = 0.3; soundRing(f.pos, 0xc8c8d8, 0.6, 0.6, 0.5); cue('land', 0.36); }
-  if (f.cd <= 0 && w.heroAlive && d < 12) f.vel.set(0, 0, 0);
-  if (f.cd <= 0 && w.heroAlive && d >= 3.2 && d < 12) {
-    // A long approach is audible from its origin. The direction is locked from the very first chime.
-    const yaw = Math.atan2(toH.x, toH.z);
+  if (!canStrike(f, w)) return true;
+  f.vel.set(0, 0, 0);
+  if (d >= 3.2) {
+    // 远处也只走最多十二米。第一声就定向，跑过头后不转弯。
+    const dest = d >= 6 ? leadStep(f, w, .95) : w.heroPos;
+    const yaw = Math.atan2(dest.x - f.pos.x, dest.z - f.pos.z);
     soundRing(f.pos, 0xffd27a, 1.6, 1.08, .9); bladeRing(w); cue('draw', .8);
     f.yaw = yaw; f.combo = 0;
-    startAttack(f, w, { k: 'rect', len: Math.min(12, d + .8), w: 1.35 }, 1.06, 18, yaw, { atk: 'lunge', minWindup: 1.02 });
+    startAttack(f, w, { k: 'rect', len: Math.min(12, flat(f.pos, dest) + .8), w: 1.35 }, 1.06, 18, yaw, { atk: 'lunge', minWindup: 1.02 });
     if (f.tele) f.tele.g.visible = false;
     f.cd = 2.25;
-  } else if (f.cd <= 0 && w.heroAlive && d < 3.2) {
+  } else if (x.sweepNext) {
+    x.sweepNext = 0;
+    soundRing(f.pos, 0xffd27a, 2.9, .88, .9); cue('bladeRing', .9);
+    f.yaw = Math.atan2(toH.x, toH.z); f.combo = 0;
+    startAttack(f, w, { k: 'circle', r: 3.3, ahead: 0 }, .94, 16, f.yaw,
+      { atk: 'sweep', low: true, minWindup: .86 });
+    if (f.tele) f.tele.g.visible = false;
+    f.cd = 1.9;
+  } else {
+    x.sweepNext = 1;
     soundRing(w.heroPos, 0xffd27a, 1.3, 0.7, 0.9); cue('bladeRing', 1); cue('draw', 0.75);
     const y = Math.atan2(toH.x, toH.z); f.yaw = y; f.combo = 0; startAttack(f, w, { k: 'cone', r: 3.2, half: 0.85 }, 0.9, 20, y, { atk: 'cut' }); if (f.tele) f.tele.g.visible = false;
     f.cd = R(1.6, 2.2);

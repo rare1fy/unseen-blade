@@ -58,7 +58,7 @@ export const MAP_CLUE: Readonly<Record<string, string>> = {
   nr2_poison_mire: '隔沼吹箭', nr2_alchemy_terrace: '登台避毒', nr2_herb_banks: '毒雾封堤',
   nr2_drain: '开闸排毒', nr2_mortar: '墙后伏兵',
   nr3_iron_gate: '重戟堵路', nr3_arsenal: '熔沟来援', nr3_pincer: '两翼合围',
-  nr3_cinder: '火油封路', nr3_gantry: '断绳登栈',
+  nr3_cinder: '火油封路', nr3_gantry: '落锤截阵',
   nr4_hangu_wall: '峭壁双路', nr4_chess_court: '争夺天元', nr4_stars: '星位腾挪',
   nr4_corner: '北角伏兵', nr4_eyes: '窄桥换位',
 };

@@ -268,7 +268,8 @@ import { dustBlocks, spawnClone, smokeBurst, cut as cloneCut } from '../kyoto/ni
 import { Dart, BladeWave } from './missiles';
 import { RUN_ROOMS, firstRoom, regionFirstRoom, roomOf, roomInfo, onward, roomExitCount, lockRoomMaps, settleReward, kindOr, isBossKind, freshRewardBag, type BagRewardKind, type RoomPlan, type RoomType, type RunCtx } from './run';
 import { REGIONS, NORTH_REGIONS, regionsFor } from './regions';
-import { NORTH_BOSS_ORDER } from './regions/northFoes';
+import { NORTH_BOSS_ORDER, PoisonPatch, burstPotter } from './regions/northFoes';
+import { blackOpens } from './battleGround';
 import type { RouteId } from './regionDef';
 import { isBossRoom, afterBoss, pursuitStreakMul, roomsIn, roomsWorth, regionScale, regionBanner, shopPriceMul } from './flow';
 import { campRoomIndex, chapterRoom } from './campaign';
@@ -5108,6 +5109,7 @@ export class ActShow {
       plan: this.plan,
       nextRooms: this.nextRooms,
       cleared,
+      roomProgressPaid: !cleared && !!this.runEntrySave?.roomProgressPaid,
       shopSpecial: this.currentShopSpecial,
       spentStations: this.stations ? this.stations.list.filter(s => s.done).map(s => s.id) : [],
       mapId: this.arena?.shape?.fixed?.id ?? null,
@@ -5148,15 +5150,15 @@ export class ActShow {
   }
   private flushRunSave() {
     if (this.prologue || this.botOn || this.labOn || this.viewSpec || this.room < 0 || !this.plan || !this.hero) return;
-    if (this.phase === 'dead' || this.phase === 'end' || this.phase === 'leaving') return;
+    if (this.phase === 'dead' || this.phase === 'end' || this.phase === 'leaving' || this.phase === 'title') return;
+    // Only the room builder can create an entry. Menus without one may have debited a purchase
+    // before its card is chosen, or already banked a completed run on the way to the ending.
     if (this.phase === 'doors') {
       this.saveRunCheckpoint(true);
     } else if (this.runEntrySave) {
       this.runEntrySave.usedRevive = this.runEntrySave.usedRevive || this.usedRevive;
       this.runEntrySave.defy = Math.min(this.runEntrySave.defy, this.defy);
       saveRunState(this.runEntrySave);
-    } else {
-      this.saveRunCheckpoint(false, true);
     }
   }
   private syncSynergies() {
@@ -8673,9 +8675,8 @@ export class ActShow {
     // 遭遇编排：挂上当前屋后按 needRanged 补齐第一波远程（放在 prepareFightModels 前，确保预加载新兵种模型）
     const ground = this.pieces?.ground;
     if (ground) {
-      const first = ground.id === 'nr4_chess_court' && !res?.cleared && !this.viewSpec && seeOnce('nr4_tianyuan');
-      if (first) saveProfile();
-      ground.enter(this.pools, ground.id === 'nr4_chess_court' && !first);
+      ground.enter(this.pools, ground.id === 'nr4_chess_court'
+        && blackOpens(profile().seen.nr4_tianyuan ?? 0, !!res?.roomProgressPaid));
     }
     this.prepareEncounterWave0(res);
     if (this.stage && this.arena?.shape && this.grid && this.pieces) {
@@ -10731,7 +10732,7 @@ export class ActShow {
     shake(0.16 * TUNE.shake);
     const h = this.hero;
     if (h?.alive && this.phase === 'fight' && this.prologue !== 1 && h.inv <= 0) {
-      const loss = Math.min(8, Math.max(0, h.hp - 1));
+      const loss = Math.min(pitKind === 'poison' && this.northBuffs.has('huatuo') ? 3 : 8, Math.max(0, h.hp - 1));
       if (loss > 0) {
         h.hp -= loss;
         this.hud.flask.hit(loss, { hp: h.hp, maxHp: h.maxHp });
@@ -10847,7 +10848,7 @@ export class ActShow {
     heroPos: V3(), heroR: 0.38, heroAlive: true, heroY: 0, heroBaseY: 0, heroDodge: false, foes: this.foes, arrows: this.arrows, clamp: this.clamp,
     groundAt: (x, z) => this.grid ? this.grid.groundAt(x, z) : 0,
     clampAir: this.clampAir, clampFoe: this.foeClamp, way: this.foeWay, sees: this.foeSees, canCharge: this.foeCanCharge,
-    hurtHero: (dmg, from, attacker) => this.hurtHero(dmg, from, attacker), // wp/boons: exact melee attacker; arrows omit it
+    hurtHero: (dmg, from, attacker, element) => this.hurtHero(dmg, from, attacker, element),
     killFoe: (f, from) => this.killFoe(f, from), // wp/boons: lethal burn ticks use the death hook too
     bleedDamage: f => {
       const perStack = v(this.perks, 'bleed') || (hasBoon(this.perks, 'arteryCut') || hasBoon(this.perks, 'galeBleed') || hasBoon(this.perks, 'shatterBleed') || hasBoon(this.perks, 'crimsonShade') ? 1.2 : 0);
@@ -12117,7 +12118,7 @@ export class ActShow {
       const from = V3(d.fromX, 0.5, d.fromZ);
       if (d.target.hero) {
         this.lastHurtHazard = true;
-        this.hurtHero(d.cause === 'boom' ? Math.max(1, Math.round(d.dmg * 0.5)) : d.dmg, from, undefined, true);
+        this.hurtHero(d.cause === 'boom' ? Math.max(1, Math.round(d.dmg * 0.5)) : d.dmg, from, undefined, 'hazard');
       } else {
         const f = d.target.id as Foe; if (f.st === 'dead') continue;
         const foeBoomMul = d.cause === 'boom' ? 2.2 : 1;
@@ -14648,6 +14649,12 @@ export class ActShow {
     // (a foe gone down a pit is already out of sight: no body to topple, no pool of blood)
     const fell = this.falling.some(x => x.f === f);
     const boss = isBoss(f), elite = !!f.elite;
+    // Fallen enemies stop running AI. Break a carried pot here, while another
+    // foe is still fighting. No residual damage at the reward or after a fall.
+    if (f.kind === 'nr_potter' && this.phase === 'fight' && !fell && !this.bossDefeated
+      && this.foes.some(other => other !== f && other.st !== 'dead' && other.kind !== 'dummy')) {
+      burstPotter(f, this.foeWorld);
+    }
     const bossClear = boss && this.phase === 'fight' && !this.prologue && !this.foes.some(x => x !== f && x.st !== 'dead' && isBoss(x));
     const holdKneel = bossClear && !fell && this.isFirstStoryBossKill();
     if (f.elite) {
@@ -14841,7 +14848,8 @@ export class ActShow {
       }
     }
   }
-  private hurtHero(dmg: number, from: THREE.Vector3, attacker?: Foe, fromHazard = false) { // wp/boons: melee source is explicit
+  private hurtHero(dmg: number, from: THREE.Vector3, attacker?: Foe, source?: 'poison' | 'hazard') {
+    const fromHazard = source === 'hazard';
     // 11-18 QTE: held in a 拼刀 / a 连环 beat, nothing else reaches her (the duel lands its own blows on her through here once it lets go)
     if (this.duel.shields) return;
     // 11-18 拼刀: an elite's / a boss's heavy blow falling on her 破势 window — blades lock instead of the parry
@@ -14854,7 +14862,9 @@ export class ActShow {
     if (!this.hero.alive || this.hero.iframe || dmg <= 0) return;
     // C5 北道名将护持：徐晃河东皮护腕受击 -20%；华佗青囊辟毒散对毒雾/环境毒伤 -60% 并提供 1 次毒伤护心免死
     if (dmg > 0 && this.northBuffs.has('xuhuang')) dmg = Math.max(1, Math.round(dmg * 0.8));
-    const isPoisonHit = !fromHazard && (!attacker || attacker.kind === 'nr2_boss' || attacker.kind === 'nr_potter' || attacker.kind === 'nr_blowdart');
+    // A projectile can outlive its caster. Only venom carries the antidote flag.
+    const isPoisonHit = source === 'poison' || (!source && (attacker?.kind === 'nr2_boss'
+      || attacker?.kind === 'nr_potter' || attacker?.kind === 'nr_blowdart'));
     if (dmg > 0 && this.northBuffs.has('huatuo') && isPoisonHit) {
       dmg = Math.max(1, Math.round(dmg * 0.4));
     }
@@ -14932,6 +14942,7 @@ export class ActShow {
     if (this.defy > 0 && this.phase !== 'yard' && this.hero.hp <= dmg) {
       // act-20 / act-152 闭息: leaves 25% HP + blasts surrounding foes back so you never die immediately on wake-up
       this.defy--; this.hero.hp = Math.max(1, Math.round(this.hero.maxHp * 0.25)); this.hero.inv = 1.5;
+      if (this.runEntrySave) this.flushRunSave();
       this.hud.flask.heal({ hp: this.hero.hp, maxHp: this.hero.maxHp });
       this.syncHeroMods(); this.resetCombo();
       if (this.plan?.type === 'boss') this.bossHitTaken = true;
@@ -15064,6 +15075,34 @@ export class ActShow {
     this.banner.show('千里独行', msg`秘传上限升至 ${nextCap} · 连战赏金 +${nextStreakPct}%`, 2.0, '#ffd884');
   }
 
+  /** Keep profile gains on the entry checkpoint. Retrying can still repeat the local card choice. */
+  private bankRoomProgress() {
+    if (this.prologue || this.runEntrySave?.roomProgressPaid) return false;
+    const p = profile(), leveled = advanceKeepsake(p, 1);
+    if (this.pieces?.ground?.id === 'nr4_chess_court') p.seen.nr4_tianyuan = (p.seen.nr4_tianyuan ?? 0) + 1;
+    if (leveled) {
+      const ks = KEEPSAKES[leveled.id];
+      this.feed.push('boon', () => msg`信物升星 · ${ks.name} ${starLabel(leveled.star)}`, 0, 'ksup:' + leveled.id);
+    }
+    recordStageProgress(p, this.region, this.room + 1, this.route);
+    if (hideoutProgress(p, this.dbgAllWeapons).gardenBuilt) {
+      const ripened = advanceGardenRooms(p, 1);
+      const isBoss = this.plan?.type === 'boss' && isBossRoom(this.region, this.room, this.route);
+      const drop = rollSeedDrop(isBoss ? 'boss' : 'room');
+      if (drop) addSeed(p, drop, 1);
+      for (const r of ripened) this.feed.push('boon', () => msg`药圃成熟 · ${r.name}`, 0, 'gd:ripe:' + r.id);
+      if (drop) this.feed.push('boon', () => msg`获药种 · ${SEEDS[drop].name}`, 0, 'gd:seed:' + drop);
+    }
+    const rw = this.plan?.reward;
+    if (rw?.k === 'meta') { p.iron += rw.iron; p.herb += rw.herb; }
+    saveProfile();
+    if (this.runEntrySave) {
+      this.runEntrySave.roomProgressPaid = true;
+      saveRunState(this.runEntrySave);
+    }
+    return true;
+  }
+
   private async roomClear() {
     if (this.phase !== 'fight') return;
     this.finishRoomFightLog();
@@ -15075,15 +15114,7 @@ export class ActShow {
     // (11-18: a bolt / talisman / mark still on its way when the last foe fell would hang mid-flash through the talks and cards that follow)
     for (const a of this.arrows) a.kill(); this.arrows.length = 0;
     this.banner.show('清场', '', 1.0, '#ffe6a0');
-    // act-125: combat room cleared → advance equipped keepsake star progress (★ → ★★ → ★★★)
-    if (!this.prologue) {
-      const p = profile(), leveled = advanceKeepsake(p, 1);
-      if (equippedKeepsake(p, this.dbgAllWeapons)) saveProfile();
-      if (leveled) {
-        const ks = KEEPSAKES[leveled.id];
-        this.feed.push('boon', () => msg`信物升星 · ${ks.name} ${starLabel(leveled.star)}`, 0, 'ksup:' + leveled.id);
-      }
-    }
+    const paidNow = this.bankRoomProgress();
     await new Promise(r => after(0.9, () => r(null)));
     // act-114 友军名将（赵云 / 陆逊）清场告别：抱拳致意、战后对白、赠气血杀意，再从容离场
     if (this.allyGen && this.allyGen.active) {
@@ -15108,23 +15139,6 @@ export class ActShow {
       this.openDoors();
       if (this.prologue === 2) this.banner.show('镇石锁门', '跳起下劈砸沉镇石 · 推开前门', 2.4, '#ffe6a8');
       return;
-    }
-    // act-132 / act-135 / act-188: record stage progress watermark & advance garden growth once 竹溪药圃 is built
-    {
-      const p = profile();
-      recordStageProgress(p, this.region, this.room + 1, this.route);
-      saveProfile();
-      if (hideoutProgress(p, this.dbgAllWeapons).gardenBuilt) {
-        const ripened = advanceGardenRooms(p, 1);
-        const isBoss = this.plan?.type === 'boss' && isBossRoom(this.region, this.room, this.route);
-        const drop = rollSeedDrop(isBoss ? 'boss' : 'room');
-        if (drop) addSeed(p, drop, 1);
-        if (ripened.length || drop) {
-          saveProfile();
-          for (const r of ripened) this.feed.push('boon', () => msg`药圃成熟 · ${r.name}`, 0, 'gd:ripe:' + r.id);
-          if (drop) this.feed.push('boon', () => msg`获药种 · ${SEEDS[drop].name}`, 0, 'gd:seed:' + drop);
-        }
-      }
     }
     // The campaign settles here. Only an already-unlocked gauntlet has a forward exit.
     if (this.plan?.type === 'boss' && isBossRoom(this.region, this.room, this.route)) {
@@ -15227,11 +15241,13 @@ export class ActShow {
       this.hud.flask.heal({ hp: this.hero.hp, maxHp: this.hero.maxHp });
       await new Promise(r => after(0.65, () => r(null)));
     } else if (rw?.k === 'meta') {
-      const p = profile(); p.iron += rw.iron; p.herb += rw.herb; saveProfile();
-      this.hud.iron = p.iron; this.hud.herb = p.herb; cue('relic', 0.7);
-      this.feed.push('coins', () => msg`残铁 +${rw.iron}`, 0);
-      this.feed.push('heal', () => msg`药引 +${rw.herb}`, 0);
-      await new Promise(r => after(0.65, () => r(null)));
+      if (paidNow) {
+        const p = profile();
+        this.hud.iron = p.iron; this.hud.herb = p.herb; cue('relic', 0.7);
+        this.feed.push('coins', () => msg`残铁 +${rw.iron}`, 0);
+        this.feed.push('heal', () => msg`药引 +${rw.herb}`, 0);
+        await new Promise(r => after(0.65, () => r(null)));
+      }
     } else if (rw?.k === 'heal') {
       const was = this.hero.hp; this.hero.hp = Math.min(this.hero.maxHp, this.hero.hp + Math.round(this.hero.maxHp * 0.20));
       this.healFeed(was); this.hud.flask.heal({ hp: this.hero.hp, maxHp: this.hero.maxHp });
@@ -16415,7 +16431,7 @@ export class ActShow {
     this.cxFinaleSwipeShown = false;
     this.cxFinaleLastEnding = null;
 
-    recordStageProgress(profile(), this.region, this.room + 1, this.route);
+    this.bankRoomProgress();
     this.recordBossClear();
 
     // Surviving Phase-3 escorts (shades, zhu players) walk out northward into the snow mist before vast opens!
@@ -18782,7 +18798,14 @@ export class ActShow {
         nav: () => { this.refreshGridBlocks(); this.wayMemo = new WeakMap(); },
         fall: f => this.sweepGruntIntoPit(f, 1.2), rescue: bank => this.sweepHeroByFlood(bank),
         hit: (f, from, dmg) => this.hitFoe(f, dmg, from, { knock: 1.4, heavy: true, kind: 'school', stagger: 1.05 }),
-        burn: from => this.hurtHero(9, from), reveal: revealFoe,
+        burn: from => this.hurtHero(9, from, undefined, 'hazard'), reveal: revealFoe,
+        wash: r => {
+          for (const a of this.arrows) if (!a.dead && a instanceof PoisonPatch
+            && a.p.x >= r.x0 && a.p.x < r.x1 && a.p.z >= r.z0 && a.p.z < r.z1) {
+            a.kill();
+            fxRing(a.p.clone().setY(.09), 0x83e5cf, 1.8, { life: .42 });
+          }
+        },
         ring: (p, color, r) => fxRing(p.clone().setY(.11), color, r, { life: .64 }),
       });
       if (this.darkness) this.darkness.updateFoes(this.foes);

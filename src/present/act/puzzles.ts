@@ -785,7 +785,7 @@ export class RoomPieces {
   floodWheelTargets(): Array<[number, number, number]> {
     const out: Array<[number, number, number]> = [];
     for (const w of this.wheels) {
-      if (w.mode !== 'flood' && !(this.sp.fixed?.id === 'xp_sluice' && w.drain < 0)) continue;
+      if (w.mode !== 'flood' && !(this.ground && w.drain < 0)) continue;
       if (w.floodVisual && !w.floodVisual().wheelReady) continue;
       out.push([w.x, w.baseY + 1.15, w.z]);
     }
