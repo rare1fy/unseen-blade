@@ -1,3 +1,4 @@
+import { inflateSync } from 'three/examples/jsm/libs/fflate.module.js';
 import { OPT } from '../present/engine/perfOpts';
 import { onMiniMemoryWarning } from '../platform/index';
 import { isSteamEdition, mobileMemorySaverEnabled } from '../platform/edition';
@@ -355,6 +356,13 @@ class AudioEngine {
     p = (async () => { try {
       let ab: ArrayBuffer; if (!url.startsWith('data:')) ab = await (await fetch(url)).arrayBuffer();
       else { const b64 = url.slice(url.indexOf(',') + 1), bin = atob(b64), arr = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i); ab = arr.buffer; }
+      // Only one short line at a time, after the LRU lookup. The native
+      // decoder must receive the exact MP3 bytes, without buffer padding.
+      if (__WX__ && url.endsWith('.bin')) {
+        const mp3 = inflateSync(new Uint8Array(ab));
+        ab = mp3.byteOffset === 0 && mp3.byteLength === mp3.buffer.byteLength
+          ? mp3.buffer as ArrayBuffer : mp3.slice().buffer;
+      }
       return await ctx.decodeAudioData(ab);
     } catch { this.vo.delete(url); return null; } })();
     this.vo.set(url, p);

@@ -6,7 +6,7 @@
 //   src/assets/portraits/*.png   → assets/portraits/<name>   (main package)
 //   src/assets/audio/*.mp3       → audioN/audio/<name>       (subpackages audio1…, at most 3.8 MB each, in the order they are heard —
 //                                  the effects alone first; a mini-game starts loading them at boot: src/audio/audio.ts prepare)
-//   src/assets/voice/<who>/*.mp3 → audioN/voice/<who>/<name>
+//   src/assets/voice/<who>/*.mp3 → audioN/voice/<who>/<name>.bin (raw DEFLATE of the original MP3)
 // The game already loads a non-data: URL with fetch() (audio) / an image element (portraits); wechat/glue.js gives those a
 // mini-game implementation (fetch = load the subpackage, then read the file).
 import type { Plugin } from 'vite';
@@ -46,7 +46,8 @@ export function wxAssets(root: string): Plugin {
     }
     const sz = statSync(f).size, r = rank(f); if (fill > 0 && (fill + sz > BIN || (r !== last && last < OWN + 1))) { bin++; fill = 0; } fill += sz; last = r;
     const rel = norm(path.relative(path.join(root, 'src/assets'), f));   // audio/x.mp3 or voice/who/x.mp3
-    where.set(f, `audio${bin}/${rel}`);
+    const out = rel.startsWith('voice/') ? rel.replace(/\.mp3$/i, '.bin') : rel;
+    where.set(f, `audio${bin}/${out}`);
   }
   const used = new Map<string, string>();   // package path → source file
   const EN_SRC = norm(path.join(root, 'src/present/act/en.json'));

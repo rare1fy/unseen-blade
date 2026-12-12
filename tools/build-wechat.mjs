@@ -12,6 +12,8 @@
 //                  high-performance+ (11-19 用户：「我们把高性能+做了吧」: rendering back in WeChat's process, WebGL2 on every iOS — WeChat
 //                  ≥ 8.0.45, older clients fall back to plain high-performance; --no-ios-hp-plus turns it off)
 import { build } from 'vite';
+import { deflateRawSync } from 'node:zlib';
+import { inflateSync } from 'three/examples/jsm/libs/fflate.module.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -150,7 +152,7 @@ sys.stdout.buffer.write(out.getvalue())
 // Fail before touching OUT if the font toolchain is missing or conversion produced a non-TTF.
 // Python emits the exact file bytes so package selection includes the real subset size.
 const converted = new Map();
-let assetBytes = 0;
+let assetBytes = 0, voiceCount = 0, voiceSaved = 0;
 for (const [to, from] of Object.entries(assets)) {
   if (/\.ttf$/i.test(to) && /\.woff2$/i.test(from)) {
     let ttf;
@@ -162,12 +164,20 @@ for (const [to, from] of Object.entries(assets)) {
     }
     if (ttf.length < 12 || ttf.readUInt32BE(0) !== 0x00010000) throw Error('字体不是有效的 TrueType 文件：' + to);
     converted.set(to, ttf);
+  } else if (/^audio\d+\/voice\/.+\.bin$/.test(to)) {
+    // Validate with the same decoder as the mini-game, before touching OUT.
+    const mp3 = fs.readFileSync(from), packed = deflateRawSync(mp3, { level: 9 });
+    if (!mp3.equals(inflateSync(packed))) throw Error('对白还原失败：' + to);
+    converted.set(to, packed);
+    voiceCount++;
+    voiceSaved += mp3.length - packed.length;
   } else if (/\.json$/i.test(to)) {
     converted.set(to, Buffer.from(JSON.stringify(JSON.parse(fs.readFileSync(from, 'utf8')))));
   }
   assetBytes += converted.get(to)?.length ?? fs.statSync(from).size;
 }
 
+console.log('  已逐条还原校验 ' + voiceCount + ' 条对白，节省 ' + kb(voiceSaved));
 const rd = f => fs.readFileSync(path.join(ROOT, 'wechat', f), 'utf8');
 // (--no-diag: no native error dialog — wechat/glue.js shows the first error in one while the mini-game is still being brought up)
 // Split the main bundle into the `engine` code subpackage so the root main package stays tiny (< 0.3 MB, well under WeChat's 4 MB cap).
