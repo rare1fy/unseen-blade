@@ -40,12 +40,21 @@ export const FIELD = {
   uFieldSky: { value: new THREE.Color() },
   uFieldSun: { value: new THREE.Vector3() },
 };
-export function setFieldMood(mood: Mood) {
-  const p = !mood.rigLocked && mood.fieldLook;
+const skyTarget = new THREE.Color();
+export function setFieldMood(mood: Mood, to?: Mood, k = 0, direction?: [number, number, number]) {
+  const a = !mood.rigLocked && mood.fieldLook;
+  const b = to && !to.rigLocked && to.fieldLook;
+  const p = to && k >= 0.5 ? b : a;
   if (!p) { FIELD.uField.value.set(0, 0, 0, 0); return; }
-  FIELD.uField.value.set(1, p.shafts, p.wet, p.air);
-  FIELD.uFieldSky.value.set(p.sky);
-  FIELD.uFieldSun.value.set(...(mood.moonPos ?? [-6, 14, -10] as const)).normalize();
+  if (a && b && a !== b) {
+    const mix = THREE.MathUtils.lerp;
+    FIELD.uField.value.set(1, mix(a.shafts, b.shafts, k), mix(a.wet, b.wet, k), mix(a.air, b.air, k));
+    FIELD.uFieldSky.value.set(a.sky).lerp(skyTarget.set(b.sky), k);
+  } else {
+    FIELD.uField.value.set(1, p.shafts, p.wet, p.air);
+    FIELD.uFieldSky.value.set(p.sky);
+  }
+  FIELD.uFieldSun.value.set(...(direction ?? mood.moonPos ?? [-6, 14, -10] as const)).normalize();
 }
 
 /** World-anchored washes on the large greedy quads. No texture, screen-space noise or extra draw calls.

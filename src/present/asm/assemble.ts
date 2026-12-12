@@ -145,6 +145,9 @@ export function assemble(spec: Spec, reg: Registry): { def: SceneDef; report: Re
   if (spec.noFarHorizon) mood.rigLocked = true;
   const roomId = spec.arena?.shape?.fixed?.id;
   const indoor = spec.arena?.shape?.fixed?.indoor;
+  // Xiapi stone and Wulin decks use their own surface colours even in winter.
+  // Keep the light and the geometry on exactly the same snow-cover rule.
+  const snowCovered = spec.season === 'winter' && !loc.noSnow && !indoor;
   if (indoor) {
     Object.assign(mood, indoorMoodFor(indoor.look), { sky: false });
   }
@@ -187,7 +190,11 @@ export function assemble(spec: Spec, reg: Registry): { def: SceneDef; report: Re
     if (look) {
       mood.fieldLook = look;
       if (!authored && !indoor) {
-        mood.hemiGround = look.bounce;
+        // Falling snow already contributes cool bounce in moodFor. On snow-covered
+        // surfaces keep that seasonal fill even after the flurry has ended.
+        if (snowCovered || spec.weather === 'snow') look.bounce = mood.hemiGround;
+        else mood.hemiGround = look.bounce;
+        if (snowCovered) look.wet = 0;
         if (look.shafts > 0) {
           mood.moon = look.dusk ? 0xffb473 : look.sun;
           mood.hemiSky = look.sky;
@@ -324,7 +331,7 @@ export function assemble(spec: Spec, reg: Registry): { def: SceneDef; report: Re
       yield;
       if (!indoor) loc.far?.(c, { layout, p: place(0, 0, 0, 3), arena: spec.arena });
       if (!indoor) southForegroundPass(c, spec);
-      if (spec.season === 'winter' && !loc.noSnow && !indoor) snowPass(c, walk);
+      if (snowCovered) snowPass(c, walk);
       yield;
       buildFlora(c);
       yield;

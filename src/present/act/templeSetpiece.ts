@@ -15,6 +15,7 @@ import { VoxWorld } from '../look/voxkit';
 import { HC } from '../asm/hanmo/hj_temple_kit';
 import { TEMPLE_VALLEY_Y, updateTempleVistaAtmos } from '../asm/hanmo/temple_vista';
 import { LivingFireSea } from './fireSeaSim';
+import { RIM_CELL, RIM_TIMBERS, TIMBER_TOP, TIMBER_FIRE_Y, TimberFire, rimOffset, timberIgnition } from './templeRim';
 import { FloorGrid, FLOOR, type ShapePlan } from '../asm/roomShape';
 import { PLAY } from '../scenes/props';
 import { applyMood, type Mood } from '../scenes/stage';
@@ -1310,11 +1311,11 @@ function buildPillarCraterAndRim(): THREE.Group {
   }
 
   // 2) 地洞边缘：翻起来的夯土垄、崩断的青灰地砖块与裸露暗石断口（正交大块体素，横平竖直，零碎点）
-  const w = new VoxWorld(0.28, true);
+  const w = new VoxWorld(RIM_CELL, true);
   const B = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, col: number) => {
     w.box(Math.min(x0, x1), Math.min(y0, y1), Math.min(z0, z1), Math.max(x0, x1), Math.max(y0, y1), Math.max(z0, z1), col);
   };
-  const C2 = (m: number) => Math.round(m / 0.28);
+  const C2 = (m: number) => Math.round(m / RIM_CELL);
   const EARTH_A = 0x4c3a2b;
   const EARTH_B = 0x3b2d21;
   const EARTH_C = 0x5c4734;
@@ -1388,12 +1389,9 @@ function buildPillarCraterAndRim(): THREE.Group {
   // 28j: 院外西南/东南废墟地面散落的焦黑断梁与椽木（承托第③段下方三分之一可见的零星木火，绝不让火浮在光秃泥土上）
   const addFallenTimber = (cx: number, cz: number, lenX: number, lenZ: number) => {
     B(C2(cx - lenX), C2(0.0), C2(cz - lenZ), C2(cx + lenX), C2(0.42), C2(cz + lenZ), HC.char);
-    B(C2(cx - lenX * 0.7), C2(0.42), C2(cz - lenZ * 0.6), C2(cx + lenX * 0.7), C2(0.56), C2(cz + lenZ * 0.6), HC.woodD);
+    B(C2(cx - lenX * 0.7), C2(0.42), C2(cz - lenZ * 0.6), C2(cx + lenX * 0.7), TIMBER_TOP, C2(cz + lenZ * 0.6), HC.woodD);
   };
-  addFallenTimber(-11.6, 7.6, 1.25, 0.42);
-  addFallenTimber( 11.6, 7.6, 1.25, 0.42);
-  addFallenTimber( -9.0, 9.6, 0.95, 0.36);
-  addFallenTimber(  9.0, 9.6, 0.95, 0.36);
+  for (const b of RIM_TIMBERS) addFallenTimber(b.x, b.z, b.lenX, b.lenZ);
 
   const rim = finishVox(w, 1.0);
   rim.traverse(o => { if (o instanceof THREE.Mesh) { o.castShadow = false; o.receiveShadow = true; } });
@@ -1403,23 +1401,30 @@ function buildPillarCraterAndRim(): THREE.Group {
 }
 
 /** 28d/28j: 雨中只烧在倒塌木头上的独立簇状木火（大殿塌顶、木梁、东西回廊柱子与椽子，一簇一簇而非一整片，地面绝不发光！） */
-const WOOD_FIRE_CLUSTERS: ReadonlyArray<{ x: number; y: number; z: number; scale: number; phase: number }> = [
-  { x:  -6.1, y: 2.05, z: -13.9, scale: 1.08, phase: 0.4 }, // 倒塌西半殿顶木梁
-  { x:  -4.4, y: 1.65, z: -13.4, scale: 0.88, phase: 1.9 }, // 西半殿顶椽子
-  { x:   5.5, y: 2.05, z: -13.8, scale: 1.05, phase: 3.1 }, // 倒塌东半殿顶木梁
-  { x: -10.7, y: 1.55, z: -14.0, scale: 0.86, phase: 4.5 }, // 塌落西侧翼木椽
-  { x: -14.8, y: 1.48, z:  -8.4, scale: 0.92, phase: 2.3 }, // 倒塌西回廊北段木柱椽子
-  { x: -14.7, y: 1.42, z:  -3.2, scale: 0.92, phase: 5.2 }, // 倒塌西回廊南段木柱椽子
-  { x:  14.8, y: 1.48, z:  -8.4, scale: 0.92, phase: 0.9 }, // 倒塌东回廊北段木柱椽子
-  { x:  14.7, y: 1.42, z:  -3.2, scale: 0.92, phase: 2.7 }, // 倒塌东回廊南段木柱椽子
-  { x:  -5.2, y: 0.78, z: -10.5, scale: 0.78, phase: 3.8 }, // 北沿倒落焦木梁
-  { x: -13.6, y: 0.85, z:   2.4, scale: 0.82, phase: 1.3 }, // 西侧裂口边燃烧断椽
-  { x:  13.6, y: 0.85, z:   2.4, scale: 0.82, phase: 4.1 }, // 东侧裂口边燃烧断椽
-  { x: -11.6, y: 0.58, z:   7.6, scale: 0.74, phase: 2.1 }, // 西南废墟地面倒落焦木火
-  { x:  11.6, y: 0.58, z:   7.6, scale: 0.74, phase: 4.8 }, // 东南废墟地面倒落焦木火
-  { x:  -9.0, y: 0.54, z:   9.6, scale: 0.64, phase: 0.7 }, // 西南外沿断梁余火
-  { x:   9.0, y: 0.54, z:   9.6, scale: 0.64, phase: 3.4 }, // 东南外沿断梁余火
-];
+interface BurntBeam {
+  x: number; top: number; z: number;
+  scale: number; phase: number; start: number;
+}
+function finishRafters(w: VoxWorld, fires: TimberFire[], beams: BurntBeam[]) {
+  // 焦木露在檐口，受力断开后跟各自的瓦段一起翻滚。格坐标与火根共用。
+  for (const { x, top, z } of beams) {
+    w.box(x - 4, top - 1, z - 1, x + 4, top, z + 1, HC.char);
+    w.box(x - 2, top, z, x + 3, top, z + 1, HC.charL);
+  }
+  const g = finishVox(w);
+  for (const b of beams) {
+    const local = V3((b.x + 0.5) * w.s, (b.top + 1) * w.s - 0.06, (b.z + 0.5) * w.s);
+    fires.push(new TimberFire(g, local, b.scale, b.phase, b.start));
+  }
+  return g;
+}
+const FIRE_TONGUES = [
+  [ 0.00,  0.00, 0.22, 1.00],
+  [-0.32,  0.14, 0.16, 0.72],
+  [ 0.30, -0.12, 0.17, 0.78],
+  [ 0.12,  0.26, 0.14, 0.58],
+  [-0.18, -0.22, 0.15, 0.64],
+] as const;
 
 /** 28i/28k: 大殿两半、东西侧翼与四段回廊的「完好起位 → 残局终位」唯一权威真值表（全部朝外侧分段断裂落地、minY>=0、互不穿插、避开静物与角色，且转阶段结束与降落残局位置/角度差严格 0）。 */
 interface RuinPosePair {
@@ -1645,7 +1650,7 @@ function stampHallWing(w: VoxWorld, ox: number, oy: number, oz: number, side: -1
 }
 
 /** 28k: 大殿半边双檐顶按承重檩梁分成 3 截独立可断裂体素子件（下檐+梁头 / 夹层木构 / 上檐正脊），u=0 严丝合缝，塌落时沿梁断裂各自翻滚分离！ */
-function buildMainRoofHalf(side: -1 | 1): THREE.Group {
+function buildMainRoofHalf(side: -1 | 1, fires: TimberFire[]): THREE.Group {
   const root = new THREE.Group();
   root.position.set(side * 3.5, 4.2, -14.5);
   root.name = side < 0 ? 'templeRoofL' : 'templeRoofR';
@@ -1673,7 +1678,13 @@ function buildMainRoofHalf(side: -1 | 1): THREE.Group {
   // 焦黑梁头断裂处
   if (side < 0) bL(1, 2, -12, 24, 4, 8, HC.char);
   else bL(-24, 2, -12, -9, 5, 6, HC.char);
-  const lowerEave = finishVox(wLow);
+  const lowerEave = finishRafters(wLow, fires, side < 0 ? [
+    { x: -13, top: 6, z: 16, scale: 1.08, phase: 0.4, start: 1.17 },
+    { x:   7, top: 9, z: 12, scale: 0.76, phase: 1.9, start: 1.46 },
+  ] : [
+    { x:   4, top: 6, z: 16, scale: 1.05, phase: 3.1, start: 1.15 },
+    { x: -17, top: 9, z: 12, scale: 0.66, phase: 3.8, start: 1.65 },
+  ]);
   lowerEave.name = side < 0 ? 'roofL_lowerEave' : 'roofR_lowerEave';
 
   // 子件 2：中层夹壁木构与断裂檩条（oy = 11..19）
@@ -1743,10 +1754,12 @@ function buildMainRoofHalf(side: -1 | 1): THREE.Group {
   return root;
 }
 
-function buildHallWing(side: -1 | 1): THREE.Group {
+function buildHallWing(side: -1 | 1, fires: TimberFire[]): THREE.Group {
   const w = new VoxWorld(HALL_VOX, true);
   stampHallWing(w, 0, 0, 0, side);
-  const g = finishVox(w);
+  const g = finishRafters(w, fires, side < 0 ? [
+    { x: 14, top: 31, z: 13, scale: 0.86, phase: 4.5, start: 1.83 },
+  ] : []);
   g.position.set(side * 10.2, 0.70, -14.5);
   g.name = side < 0 ? 'templeWingW' : 'templeWingE';
   return g;
@@ -1771,7 +1784,7 @@ function buildStandingColumn(heightVox: number, broken = false): (w: VoxWorld) =
 }
 
 /** 28k: 每段回廊屋顶沿檩条断成 3 截独立体素段落（北/中/南三截，含折断椽头与筒瓦垄），塌落时依次错开往外侧翻落，绝不整块往内插进石灯/人物！ */
-function buildCloisterRoofHalf(side: -1 | 1, zCenter: number): THREE.Group {
+function buildCloisterRoofHalf(side: -1 | 1, zCenter: number, fires: TimberFire[]): THREE.Group {
   const root = new THREE.Group();
   root.position.set(side * 14.3, 2.95, zCenter);
   const spans: ReadonlyArray<readonly [number, number, number, number, number]> = [
@@ -1795,7 +1808,17 @@ function buildCloisterRoofHalf(side: -1 | 1, zCenter: number): THREE.Group {
     for (let z = z0 + 1; z <= z1 - 1; z += 3) bx(-10, 5, z, 10, 5, z, HC.tileL);
     const hi0 = side < 0 ? -10 : -1, hi1 = side < 0 ? 1 : 10;
     bx(hi0, 6, z0, hi1, 8, z1, HC.tileD);
-    const seg = finishVox(w);
+    const south = zCenter > -5;
+    const beams: BurntBeam[] = [];
+    if (i === 1 || (i === 2 && south)) {
+      beams.push({
+        x: -side * 6, top: 6, z: i === 1 ? (side < 0 ? -2 : 2) : 13,
+        scale: i === 2 ? 0.72 : south ? 0.84 : 0.95,
+        phase: i * 1.7 + side * 0.8 + (south ? 2 : 0),
+        start: (south ? 3.16 : 2.73) + (i - 1) * 0.29 + side * 0.08,
+      });
+    }
+    const seg = finishRafters(w, fires, beams);
     seg.name = `cloisterSeg_${side < 0 ? 'W' : 'E'}_${i}`;
     root.add(seg);
     const zMid = ((z0 + z1) * 0.5) * HALL_VOX;
@@ -3267,6 +3290,8 @@ export class TempleSetpiece {
   private shiftCollapseFx: TempleShiftCollapseFx;
   private p2Riders = new TempleP2RiderSystem();
   private woodFireBatch: VoxelBoxBatch;
+  private readonly woodFires: TimberFire[] = [];
+  private activeWoodFires = 0;
   private woodFireLightW: THREE.PointLight;
   private woodFireLightE: THREE.PointLight;
   private pitSmoke: SmokePlumeField;
@@ -3465,8 +3490,10 @@ export class TempleSetpiece {
         skyStyle: baseStyle ? { ...baseStyle, voxClouds: 0 } : undefined,
       };
       applyMood(this.baseMood);
+      // 雷雨在石台升空前已经落下，穿云后保留同一层薄水膜。
+      const rainLook = m0.fieldLook && { ...m0.fieldLook, wet: 0.42, sky: 0x516c88 };
       this.stormDarkMood = {
-        ...m0,
+        ...m0, fieldLook: rainLook,
         // 28b: 一阶段 66% 锁血一压暗至定调帧 A/B 的墨黑暴雨夜（院内暖灯与远火留作唯一暖色）
         bg: 0x010205, fog: 0x020409, fogD: 0.0044,
         hemiSky: 0x18263c, hemiGround: 0x0e141e, hemiI: 0.24,
@@ -3476,17 +3503,17 @@ export class TempleSetpiece {
         skyStyle: { ...(baseStyle ?? {}), discKind: 'none', discSize: 0, horGlow: 0x181414, groundCol: 0x080a10, cloudCol: 0x0c1018, cloudTop: 0x1a2230, cloudLit: 0x382820, cloudCover: 0.52, voxClouds: 0 },
       };
       this.cloudInteriorMood = {
-        ...m0,
+        ...m0, fieldLook: rainLook,
         bg: 0x26303d, fog: 0x344152, fogD: 0.0085,
         hemiSky: 0x8a9db6, hemiGround: 0x3b4758, hemiI: 0.94,
         key: 0xd4e0ee, keyI: 0.84,
-        moon: 0xb0c4de, moonI: 0.34,
+        moon: 0xb0c4de, moonI: 0.34, moonPos: [-14, 10.75, -17],
         skyTop: 0x1d2633, skyMid: 0x2d3949, skyHor: 0x414f62,
         skyStyle: { ...(baseStyle ?? {}), discKind: 'none', discSize: 0, horGlow: 0x414f62, groundCol: 0x1f2834, cloudCol: 0x323e4e, cloudTop: 0x4b5a6e, cloudLit: 0x6f829a, cloudCover: 0.84, voxClouds: 0 },
       };
       // 28f: Phase 2 cloud-top storm night — cool stormy sky & slightly cooled/darkened ochre courtyard bricks (same flagstones as P1, matching P1 66% brightness!)
       this.phase2CoolMood = {
-        ...m0,
+        ...m0, fieldLook: rainLook,
         bg: 0x060b16, fog: 0x0c1526, fogD: 0.0018,
         hemiSky: 0x4e6280, hemiGround: 0x705134, hemiI: 0.44,
         key: 0xd6b282, keyI: 0.26,
@@ -3494,7 +3521,7 @@ export class TempleSetpiece {
         skyTop: 0x050a14, skyMid: 0x0c1628, skyHor: 0x182840,
         skyStyle: { ...(baseStyle ?? {}), discKind: 'none', discSize: 0, stars: 0.0, horGlow: 0x1e3048, groundCol: 0x0c1422, cloudCol: 0x142034, cloudTop: 0x3a4d68, cloudLit: 0x584434, cloudCover: 0.28, voxClouds: 0 },
       };
-      this.moodWork = { ...this.baseMood };
+      this.moodWork = { ...this.baseMood, moonPos: [-16, 7.2, -14] };
     }
 
     // Grab external parallax vista groups built by temple_vista.ts & farHorizon.ts (actual names: farHorizon_hj, farHorizonGlow_hj, farVoxelSmoke!)
@@ -3598,6 +3625,9 @@ export class TempleSetpiece {
     this.hanYueWall = buildHanYueStandingWall();
     this.hanYueWall.traverse(o => { if (o instanceof THREE.Mesh) o.castShadow = false; });
     this.pillarCrater = buildPillarCraterAndRim();
+    for (const b of RIM_TIMBERS) {
+      this.woodFires.push(new TimberFire(this.pillarCrater, V3(b.x, TIMBER_FIRE_Y, b.z), b.scale, b.phase));
+    }
     this.shiftCollapseFx = new TempleShiftCollapseFx();
     this.woodFireBatch = new VoxelBoxBatch(220, {
       name: 'templeRuinsWoodFires',
@@ -4380,12 +4410,14 @@ export class TempleSetpiece {
       this.clearClingingDebris();
     }
     this.fractureRim.visible = s.fractureRimOn;
+    this.pillarCrater.visible = s.shiftT >= 2.2;
+    this.pillarCrater.position.y = rimOffset(s.shiftT);
 
     // 28i/28j: 大殿劈倒后在倒塌木头上燃起簇状木火，平滑渐亮照亮废墟地面与拱出的岩柱底侧
     const showWoodFire = !!s.woodFireOn && !hideGroundLayers;
     this.woodFireBatch.mesh.visible = showWoodFire;
     if (showWoodFire) {
-      this.rebuildWoodFireClusters(this.blazeT);
+      this.rebuildWoodFireClusters(this.blazeT, s.shiftT);
       // 28m: 地面木火点光随离地高度快速衰减，只照亮废墟木火本身，绝不把抬升后的院子石灯/地砖染红
       const wfAtten = 1.0 / (1.0 + Math.pow(Math.max(0, s.riseDist - 1.0) / 3.0, 2.0));
       const fireFill = 2.0 * wfAtten;
@@ -4444,8 +4476,6 @@ export class TempleSetpiece {
 
     // 3) 1:1 true-altitude vertical sink for world below (burning hall, walls, wheatfields, villages & river at -riseDist!)
     this.applyRiseOffset(s.riseDist, 0, s.cloudMode, s.cloudY, s.midYOverride ?? -s.riseDist);
-    // 28d: 石台离地后立刻显露深黑地洞与翻土断砖圈，封堵底座白缝
-    if (s.riseDist > 0.15) this.pillarCrater.visible = true;
     // 28c: 升空前期保持地面残殿与麦田火海真实下沉可见，穿过云层后 (riseDist >= 82 或进入云顶二阶段) 才由云海自然遮没
     this.midDynamicGroup.visible = !hideGroundLayers;
     this.nearDynamicGroup.visible = !hideGroundLayers;
@@ -4704,39 +4734,18 @@ export class TempleSetpiece {
     if (!this.baseMood || !this.stormDarkMood || !this.cloudInteriorMood || !this.phase2CoolMood || !this.moodWork) return;
     if (Math.abs(t - this.lastMoodT) < 0.04) return;
     this.lastMoodT = t;
-    const cA = new THREE.Color(), cB = new THREE.Color();
-    const lerpHex = (a: number, b: number, k: number) => cA.setHex(a).lerp(cB.setHex(b), k).getHex();
-    const lerpNum = (a: number, b: number, k: number) => a + (b - a) * k;
-    const blendMood = (mA: Mood, mB: Mood, k: number) => {
-      const w = this.moodWork!;
-      w.bg = lerpHex(mA.bg, mB.bg, k);
-      w.fog = lerpHex(mA.fog, mB.fog, k);
-      w.fogD = lerpNum(mA.fogD, mB.fogD, k);
-      w.hemiSky = lerpHex(mA.hemiSky, mB.hemiSky, k);
-      w.hemiGround = lerpHex(mA.hemiGround, mB.hemiGround, k);
-      w.hemiI = lerpNum(mA.hemiI, mB.hemiI, k);
-      w.key = lerpHex(mA.key, mB.key, k);
-      w.keyI = lerpNum(mA.keyI, mB.keyI, k);
-      w.moon = lerpHex(mA.moon, mB.moon, k);
-      w.moonI = lerpNum(mA.moonI, mB.moonI, k);
-      w.skyTop = lerpHex(mA.skyTop ?? 0x090c14, mB.skyTop ?? 0x090c14, k);
-      w.skyMid = lerpHex(mA.skyMid ?? 0x101622, mB.skyMid ?? 0x101622, k);
-      w.skyHor = lerpHex(mA.skyHor ?? 0x221a14, mB.skyHor ?? 0x221a14, k);
-      w.skyStyle = k < 0.5 ? mA.skyStyle : mB.skyStyle;
-      applyMood(w);
-    };
     if (t < 2.2) {
-      blendMood(this.baseMood, this.baseMood, 0);
+      applyMood(this.baseMood);
     } else if (t < 14.6) {
-      blendMood(this.baseMood, this.stormDarkMood, smooth((t - 2.2) / 12.4));
+      applyMood(this.baseMood, this.stormDarkMood, smooth((t - 2.2) / 12.4));
     } else if (t < 15.2) {
-      blendMood(this.stormDarkMood, this.cloudInteriorMood, smooth((t - 14.6) / 0.6));
+      applyMood(this.stormDarkMood, this.cloudInteriorMood, smooth((t - 14.6) / 0.6));
     } else if (t < 16.7) {
-      blendMood(this.cloudInteriorMood, this.cloudInteriorMood, 0);
+      applyMood(this.cloudInteriorMood);
     } else if (t < 17.3) {
-      blendMood(this.cloudInteriorMood, this.phase2CoolMood, smooth((t - 16.7) / 0.6));
+      applyMood(this.cloudInteriorMood, this.phase2CoolMood, smooth((t - 16.7) / 0.6));
     } else {
-      blendMood(this.phase2CoolMood, this.phase2CoolMood, 0);
+      applyMood(this.phase2CoolMood);
     }
   }
 
@@ -4775,6 +4784,10 @@ export class TempleSetpiece {
     w.keyI = lerpNum(mA.keyI, mB.keyI, k) + 0.95 * fa;
     w.moon = lerpHex(lerpHex(mA.moon, mB.moon, k), 0xdbeaff, fa * 0.65);
     w.moonI = lerpNum(mA.moonI, mB.moonI, k) + 0.85 * fa;
+    if (w.moonPos && mA.moonPos && mB.moonPos) {
+      for (let i = 0; i < 3; i++) w.moonPos[i] = lerpNum(mA.moonPos[i], mB.moonPos[i], k);
+    }
+    w.fieldLook = mA.fieldLook;
     w.skyTop = lerpHex(lerpHex(mA.skyTop ?? 0x090c14, mB.skyTop ?? 0x090c14, k), 0x26354d, fa * 0.50);
     w.skyMid = lerpHex(lerpHex(mA.skyMid ?? 0x101622, mB.skyMid ?? 0x101622, k), 0x354966, fa * 0.52);
     w.skyHor = lerpHex(lerpHex(mA.skyHor ?? 0x221a14, mB.skyHor ?? 0x221a14, k), 0x4b5f7a, fa * 0.48);
@@ -4795,15 +4808,15 @@ export class TempleSetpiece {
   private prewarmDynamicPieces() {
     if (this.dynamicPiecesPrewarmed || this.roofL) return;
     this.dynamicPiecesPrewarmed = true;
-    this.roofL = buildMainRoofHalf(-1);
-    this.roofR = buildMainRoofHalf(1);
-    this.wingW = buildHallWing(-1);
-    this.wingE = buildHallWing(1);
+    this.roofL = buildMainRoofHalf(-1, this.woodFires);
+    this.roofR = buildMainRoofHalf(1, this.woodFires);
+    this.wingW = buildHallWing(-1, this.woodFires);
+    this.wingE = buildHallWing(1, this.woodFires);
     this.cloisterRoofs = [
-      buildCloisterRoofHalf(-1, -7.9),
-      buildCloisterRoofHalf(-1, -3.7),
-      buildCloisterRoofHalf(1, -7.9),
-      buildCloisterRoofHalf(1, -3.7),
+      buildCloisterRoofHalf(-1, -7.9, this.woodFires),
+      buildCloisterRoofHalf(-1, -3.7, this.woodFires),
+      buildCloisterRoofHalf(1, -7.9, this.woodFires),
+      buildCloisterRoofHalf(1, -3.7, this.woodFires),
     ];
     for (const obj of [this.roofL, this.roofR, this.wingW, this.wingE, ...this.cloisterRoofs]) {
       obj.visible = false;
@@ -4887,6 +4900,7 @@ export class TempleSetpiece {
   }
 
   private cleanupFallenDynamics() {
+    this.woodFires.length = RIM_TIMBERS.length;
     this.disposeObj(this.roofL); this.roofL = null;
     this.disposeObj(this.roofR); this.roofR = null;
     this.disposeObj(this.wingW); this.wingW = null;
@@ -5541,6 +5555,7 @@ export class TempleSetpiece {
     }
     this.hanYueWall.visible = true;
     this.pillarCrater.visible = true;
+    this.pillarCrater.position.y = 0;
     this.shiftCollapseFx.group.visible = false;
     this.rubbleGroup.visible = spawnGroundDebris;
     this.rubbleSettled = spawnGroundDebris;
@@ -5566,35 +5581,33 @@ export class TempleSetpiece {
     return any;
   }
 
-  private rebuildWoodFireClusters(t: number) {
+  private rebuildWoodFireClusters(t: number, shiftT = Infinity) {
     this.woodFireBatch.reset();
     const step = Math.floor(t * 12);
-    for (let i = 0; i < WOOD_FIRE_CLUSTERS.length; i++) {
-      const c = WOOD_FIRE_CLUSTERS[i];
-      const sc = c.scale;
-      // 每一簇雨中木火由 5 根错落跃动的正交体素火舌组成（仅长在倒塌木梁/殿顶/回廊椽子上，一簇一簇不连片！）
-      const tongues: ReadonlyArray<readonly [number, number, number, number]> = [
-        [ 0.00,  0.00, 0.22, 1.00],
-        [-0.32,  0.14, 0.16, 0.72],
-        [ 0.30, -0.12, 0.17, 0.78],
-        [ 0.12,  0.26, 0.14, 0.58],
-        [-0.18, -0.22, 0.15, 0.64],
-      ];
-      for (let k = 0; k < tongues.length; k++) {
-        const [ox, oz, hw, hK] = tongues[k];
+    const offset = this.pillarCrater.position.y;
+    const ignition = timberIgnition(this.pillarCrater.visible, offset);
+    this.activeWoodFires = 0;
+    for (const c of this.woodFires) {
+      const sc = c.scale * (c.owner === this.pillarCrater ? ignition : smooth((shiftT - c.start) / 0.32));
+      c.active = sc > 0 && c.locate(this.nearDynamicGroup);
+      if (!c.active) continue;
+      this.activeWoodFires++;
+      const { x, y, z } = c.pos;
+      for (let k = 0; k < FIRE_TONGUES.length; k++) {
+        const [ox, oz, hw, hK] = FIRE_TONGUES[k];
         const ph = step * 0.78 + c.phase + k * 1.45;
         const flick = 0.72 + 0.36 * (0.5 + 0.5 * Math.sin(ph));
         const h = (0.52 + 0.42 * hK) * sc * flick;
-        const bx = c.x + ox * sc;
-        const bz = c.z + oz * sc;
+        const bx = x + ox * sc;
+        const bz = z + oz * sc;
         // 底部焦红炭火层
-        this.woodFireBatch.pushBounds(bx - hw * sc, c.y, bz - hw * sc, bx + hw * sc, c.y + h * 0.34, bz + hw * sc, 0xb83610, 0xd84c14, 0x7c2008);
+        this.woodFireBatch.pushBounds(bx - hw * sc, y, bz - hw * sc, bx + hw * sc, y + h * 0.34, bz + hw * sc, 0xb83610, 0xd84c14, 0x7c2008);
         // 中段明橙火舌（顺雨风微偏）
         const lean = 0.08 * sc * (0.5 + 0.5 * Math.cos(ph * 0.9));
-        this.woodFireBatch.pushBounds(bx - hw * 0.72 * sc + lean, c.y + h * 0.30, bz - hw * 0.72 * sc, bx + hw * 0.72 * sc + lean, c.y + h * 0.78, bz + hw * 0.72 * sc, 0xf0781c, 0xffa634, 0xc84612);
+        this.woodFireBatch.pushBounds(bx - hw * 0.72 * sc + lean, y + h * 0.30, bz - hw * 0.72 * sc, bx + hw * 0.72 * sc + lean, y + h * 0.78, bz + hw * 0.72 * sc, 0xf0781c, 0xffa634, 0xc84612);
         // 尖端亮黄火花芯
         if (k < 3) {
-          this.woodFireBatch.pushBounds(bx - hw * 0.40 * sc + lean * 1.4, c.y + h * 0.74, bz - hw * 0.40 * sc, bx + hw * 0.40 * sc + lean * 1.4, c.y + h, bz + hw * 0.40 * sc, 0xffd258, 0xfff0a0, 0xf08824);
+          this.woodFireBatch.pushBounds(bx - hw * 0.40 * sc + lean * 1.4, y + h * 0.74, bz - hw * 0.40 * sc, bx + hw * 0.40 * sc + lean * 1.4, y + h, bz + hw * 0.40 * sc, 0xffd258, 0xfff0a0, 0xf08824);
         }
       }
     }
@@ -5614,7 +5627,6 @@ export class TempleSetpiece {
     this.ensureGroundRuinsSettled(false);
     this.rubbleGroup.visible = true;
     this.rubbleSettled = true;
-    this.pillarCrater.visible = true;
     this.shiftCollapseFx.group.visible = false;
     this.descentActive = true;
     this.descentT = 0;
@@ -5661,6 +5673,7 @@ export class TempleSetpiece {
     this.fireSea.setGroundGlow(0);
     this.setVistaGlowVisible(false);
     this.pillarCrater.visible = true;
+    this.pillarCrater.position.y = 0;
     this.shiftCollapseFx.group.visible = false;
     this.nearDynamicGroup.visible = true;
     this.midDynamicGroup.visible = true;
@@ -7350,9 +7363,11 @@ export class TempleSetpiece {
     let maxX = -Infinity;
     let count = 0;
     const v = new THREE.Vector3();
-    for (let i = 0; i < WOOD_FIRE_CLUSTERS.length; i++) {
-      const wf = WOOD_FIRE_CLUSTERS[i];
-      v.set(wf.x, wf.y + yOff, wf.z).project(worldCamera);
+    for (const wf of this.woodFires) {
+      if (!wf.active) continue;
+      v.copy(wf.pos);
+      v.y += yOff;
+      v.project(worldCamera);
       if (v.z >= -1.0 && v.z <= 1.0 && v.y >= -1.05 && v.y <= 1.05 && v.x >= -1.15 && v.x <= 1.15) {
         const cx = Math.max(-1.0, Math.min(1.0, v.x));
         if (cx < minX) minX = cx;
@@ -7576,7 +7591,7 @@ export class TempleSetpiece {
         hanYueWall: snapObj(this.hanYueWall),
         rubbleVisible: this.rubbleGroup.visible,
         hallFireVisible: (this.woodFireBatch.mesh.visible || this.hallFireGlows.some(h => h.mesh.visible)) && this.nearDynamicGroup.visible,
-        woodFireClusters: this.woodFireBatch.mesh.visible && this.nearDynamicGroup.visible ? WOOD_FIRE_CLUSTERS.length : 0,
+        woodFireClusters: this.woodFireBatch.mesh.visible && this.nearDynamicGroup.visible ? this.activeWoodFires : 0,
         pitCraterVisible: this.pillarCrater.visible && this.nearDynamicGroup.visible,
         pitSmokeVisible: this.pitSmoke.mesh.visible && this.nearDynamicGroup.visible,
         smokeInPlayAreaGameplayCam: smokeDiag.total,

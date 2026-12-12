@@ -372,7 +372,6 @@ export function applyMood(md: Mood, to?: Mood, k = 0) {
   const f = scene.fog as THREE.FogExp2 | null;
   if (f?.isFogExp2) { f.color.copy(m(md.fog, to?.fog)); f.density = n(md.fogD, to?.fogD); } else scene.fog = new THREE.FogExp2(m(md.fog, to?.fog).getHex(), n(md.fogD, to?.fogD));
   scene.userData.rigLocked = !!(to && k >= 0.5 ? to.rigLocked : md.rigLocked);
-  setFieldMood(to && k >= 0.5 ? to : md);
   const skyOn = to ? (k < 0.5 ? md.sky : to.sky) : md.sky;
   const usePixelSky = isPixelSkyStyle(to && k >= 0.5 ? to.skyStyle : md.skyStyle);
   g.hemi.color.copy(m(md.hemiSky, to?.hemiSky)); g.hemi.groundColor.copy(m(md.hemiGround, to?.hemiGround)); g.hemi.intensity = n(md.hemiI, to?.hemiI);
@@ -411,6 +410,7 @@ export function applyMood(md: Mood, to?: Mood, k = 0) {
   }
   const MOON: [number, number, number] = [-6, 14, -10];
   const dir = v3(md.moonPos ?? MOON, to ? to.moonPos ?? MOON : undefined);
+  setFieldMood(md, to, k, dir);
   // Follow the light's translated target, never the target of the previous room.
   // The locked screens retain their original shadow framing and director overrides.
   MOON_BASE.set(...(scene.userData.rigLocked ? MOON : dir));
