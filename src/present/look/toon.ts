@@ -75,7 +75,8 @@ const cache = new Map<string, THREE.MeshToonMaterial>();
 
 // r162 unrolls the full multi-style lighting function up to 24 times per
 // fragment shader. A single loop keeps the same accumulation order.
-// Keep the original chunk for WebGL1 and shadow samplers (constant indices).
+// The two-slot mobile tier compiles faster unrolled. WebGL1 and shadow
+// samplers also keep the original chunk with constant indices.
 const pointLoop = THREE.ShaderChunk.lights_fragment_begin.replace(
   /#pragma unroll_loop_start\s+for \( int i = 0; i < NUM_POINT_LIGHTS;[\s\S]*?#pragma unroll_loop_end/,
   `for (int i = 0; i < NUM_POINT_LIGHTS; ++i) {
@@ -97,7 +98,7 @@ export function toon(color: THREE.ColorRepresentation, o: ToonOpts = {}): THREE.
   if (o.flat) { let want = true; Object.defineProperty(m, 'flatShading', { get: () => want && CAPS.derivatives, set: v => { want = !!v; }, configurable: true }); }
   const rimK = o.rim ?? 1, selfK = o.self ?? 0;
   m.onBeforeCompile = sh => {
-    if (OPT.lightLoop && sh.isWebGL2 && sh.numPointLights > 1 && sh.numPointLightShadows === 0) {
+    if (OPT.lightLoop && sh.isWebGL2 && sh.numPointLights > 2 && sh.numPointLightShadows === 0) {
       sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_begin>', pointLoop);
     }
     sh.uniforms.uRimColor = rimUniforms.uRimColor; sh.uniforms.uRimStrength = rimUniforms.uRimStrength; sh.uniforms.uRimPow = rimUniforms.uRimPow; sh.uniforms.uRimK = { value: rimK }; sh.uniforms.uSelf = { value: selfK };

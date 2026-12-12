@@ -103,10 +103,10 @@ it('启动预热使用世界实际输出目标，保留原目标并在编译失�
   } finally { Object.assign(GL, prev); warn.mockRestore(); }
 });
 
-it('单循环保留所有点光与方向光阴影，WebGL1 或点光阴影沿用原版', () => {
+it('单循环保留所有点光与方向光阴影，两盏以内、WebGL1 或点光阴影沿用原版', () => {
   const material = toon(0xffffff);
-  const shader = (isWebGL2: boolean, numPointLightShadows: number) => {
-    const s = { ...THREE.ShaderLib.toon, uniforms: {}, isWebGL2, numPointLights: 18, numPointLightShadows };
+  const shader = (isWebGL2: boolean, numPointLightShadows: number, numPointLights = 18) => {
+    const s = { ...THREE.ShaderLib.toon, uniforms: {}, isWebGL2, numPointLights, numPointLightShadows };
     material.onBeforeCompile(s as Parameters<typeof material.onBeforeCompile>[0], {} as THREE.WebGLRenderer);
     return s.fragmentShader;
   };
@@ -114,5 +114,6 @@ it('单循环保留所有点光与方向光阴影，WebGL1 或点光阴影沿用
   expect(loop).toContain('for (int i = 0; i < NUM_POINT_LIGHTS; ++i)');
   expect(loop).toContain('getPointLightInfo(pointLight, geometryPosition, directLight)');
   expect(loop).toContain('getShadow( directionalShadowMap');
-  for (const src of [shader(false, 0), shader(true, 1)]) expect(src).toContain('#include <lights_fragment_begin>');
+  expect(shader(true, 0, 6)).toContain('getPointLightInfo(pointLight, geometryPosition, directLight)');
+  for (const src of [shader(false, 0), shader(true, 1), shader(true, 0, 2), shader(true, 0, 1)]) expect(src).toContain('#include <lights_fragment_begin>');
 });
