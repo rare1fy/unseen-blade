@@ -5761,8 +5761,12 @@ export class ActShow {
       },
       /** Dual-route preview: jump directly to North Route (ri = 0..3, room, type) */
       northRoute: (ri = 0, room = 0, type: RoomType = 'fight') => {
+        const started = !previewProfile;
+        if (started) beginStoryPreview(profile());
         const p = profile(); p.seen['north_unlocked'] = 1; saveProfile();
-        return this.jumpRegion(ri, room, type, 'north');
+        const result = this.jumpRegion(ri, room, type, 'north', true);
+        if (started && 'why' in result) endStoryPreview();
+        return result;
       },
       /** Dual-route preview: toggle & view Hideout West-North Second Entrance */
       northGate: (unlocked = true) => {
@@ -15987,8 +15991,10 @@ export class ActShow {
   }
   /** act-137 / act-255 debug preview for Ch1–Ch4 boss first-kill kneeling confrontation & interactive Detroit execution slash */
   private async debugBossAfter(ri: number, executeNow = false) {
+    if (!previewProfile) beginStoryPreview(profile());
     if (this.phase === 'title') stopTitle();
     if (this.cards.on) void this.cards.close?.();
+    this.route = 'south'; this.runMode = 'chapter'; this.skipRoomIntro = true;
     this.prologue = 0; this.forceSpec = null; this.viewSpec = null; this.noArena = false;
     this.region = ri; this.room = REGIONS[ri].rooms; this.locale = REGIONS[ri].bossLocale;
     this.plan = { type: 'boss', locale: REGIONS[ri].bossLocale, reward: null, waves: [] };
@@ -16000,6 +16006,7 @@ export class ActShow {
       exec.onLine(idx, l);
     }, undefined, exec.hooks);
     exec.cleanup();
+    if (!this.pendingStoryJump) await wipeTransit(() => this.enterYard());
   }
   private stageCh5ThroatScene() {
     if (this.endCui) { this.endCui.dispose(); this.endCui = null; }
@@ -16107,8 +16114,10 @@ export class ActShow {
   }
   /** act-114 调试入口：直接切第五关藏刀阁预览刀锋抵喉抉择，或直接播放结局 A / B / C */
   private async debugEnding(choice?: 'a' | 'b' | 'c') {
+    if (!previewProfile) beginStoryPreview(profile());
     if (this.phase === 'title') stopTitle();
     if (this.cards.on) void this.cards.close?.();
+    this.route = 'south'; this.runMode = 'chapter'; this.skipRoomIntro = true;
     this.prologue = 0; this.forceSpec = null; this.viewSpec = null; this.noArena = false;
     this.region = 4; this.room = REGIONS[4].rooms; this.locale = 'cx_vault';
     this.plan = { type: 'boss', locale: 'cx_vault', reward: null, waves: [] };
@@ -16836,6 +16845,7 @@ export class ActShow {
   /** Shared debug/tune-panel helper: toggle & teleport right before Hideout West-North Second Entrance */
   private previewNorthGate(unlocked = true): string | void {
     if (this.phase === 'cine' || this.phase === 'talk') return '过场中，先点下方「跳过剧情」';
+    if (!previewProfile) beginStoryPreview(profile());
     const p = profile();
     if (unlocked) { p.seen['north_unlocked'] = 1; p.seen['duwu_missing'] = 1; }
     else { delete p.seen['north_unlocked']; delete p.seen['duwu_missing']; delete p.seen['duwu_dead']; }
@@ -17092,13 +17102,14 @@ export class ActShow {
   private async playNorthBossAfterNode(ri: 0 | 1 | 2 | 3) {
     const lines = NORTH_AFTER[ri];
     if (!lines?.length) return;
+    if (!previewProfile) beginStoryPreview(profile());
     if (this.phase === 'title') { stopTitle(); this.hud.on = true; }
     if (this.cards.on) void this.cards.close?.();
     const reg = NORTH_REGIONS[ri];
     this.musicHold = 'bgm_afterkill';
     void audio.playMusic('bgm_afterkill', 0.9);
     this.prologue = 0; this.forceSpec = null; this.viewSpec = null; this.noArena = false;
-    this.visited = []; this.skipRoomIntro = true;
+    this.visited = []; this.skipRoomIntro = true; this.runMode = 'chapter';
     this.route = 'north'; this.region = ri; this.room = reg.rooms; this.locale = reg.bossLocale;
     this.plan = { type: 'boss', locale: reg.bossLocale, reward: null, waves: [] };
     await this.buildRoom(false);
@@ -17106,14 +17117,9 @@ export class ActShow {
     await frames(2);
     await this.talk(lines, (idx, l) => exec.onLine(idx, l), undefined, exec.hooks);
     exec.cleanup();
-    if (!this.storySkip && !this.pendingStoryJump && this.nextRooms.length) {
-      if (this.pieces) for (const q of this.pieces.pieces) if (q.kind === 'door') this.pieces.openPiece(q);
-      this.musicHold = 'bgm_calm';
-      void audio.playMusic('bgm_calm', 1.6);
-      this.openDoors();
-    } else {
-      this.musicHold = null;
-    }
+    this.musicHold = null;
+    // The story route ends at the boss. A rehearsal has no next door or haul to claim.
+    if (!this.pendingStoryJump) await wipeTransit(() => this.enterYard());
   }
   /** act-255: De-narrated North Route Ending & Dual-Route True Ending (「孤刃照雪」 — silent dusk hearth push-in + interactive 「摘下蒙眼布」 swipe!) */
   private async playNorthEnding(mode: 'auto' | 'north' | 'true' = 'auto') {
@@ -17274,6 +17280,13 @@ export class ActShow {
     if (this.phase === 'leaving' && !opts?.preview) return;
     const h = this.hero;
     if (!h) return;
+    if (previewProfile && !opts?.preview) {
+      // An exit seen in rehearsal can be locked in the real save. Leave the preview
+      // through prepareYardProfile before starting any new run or changing its checkpoint.
+      this.phase = 'leaving';
+      await wipeTransit(() => this.enterYard());
+      return;
+    }
     const route: RouteId = opts?.route ?? 'south';
     const startRegion = opts?.region ?? 0;
     const mode: RunMode = opts?.mode ?? 'chapter';
