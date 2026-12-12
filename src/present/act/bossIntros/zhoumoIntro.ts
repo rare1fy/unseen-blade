@@ -3,6 +3,8 @@
 // - 第一波清完后，江浪涌来令楼船微微一歪，周默顺着倾斜的木舷梯步步小心地走下甲板；
 // - 刚踏上主甲板，四名执楯亲卫立刻跨步上前举盾合围挡在他身前，周默缩在盾阵后面探头张望——「他躲在别人后面」；
 // - 首次 4.55s / 重进 1.70s，纯前向 FK + 零倒走 + 零硬切平滑跟拍；二阶段沉船时由 hiddenForShift 整体退场绝不悬空。
+import { reachForProp } from './propContact';
+import { plantStance } from '../foes/stageRig';
 import * as THREE from 'three';
 import { V3 } from '../../engine/world';
 import { PADD } from '../../engine/particles';
@@ -173,6 +175,7 @@ function poseZhouMoHoldBox(a: BattleActor, t: number, sway = 0) {
   rot(b.foreR, -0.95, 0, 0);
   rot(b.legL, -0.08, 0.08, 0.06); rot(b.shinL, 0.16);
   rot(b.legR, -0.06, -0.08, -0.06); rot(b.shinR, 0.14);
+  plantStance(a, .075, -.05);
 }
 
 function poseZhouMoDescendStairs(a: BattleActor, stepPhase: number, sway: number) {
@@ -220,6 +223,7 @@ function poseZhouMoBehindShields(a: BattleActor, u: number, t: number) {
   rot(b.foreR, lerp(-0.98, -0.28, smooth(cmd)), 0, 0);
   rot(b.legL, -0.28 * k, 0.12, 0.10); rot(b.shinL, 0.50 * k);
   rot(b.legR, -0.22 * k, -0.12, -0.10); rot(b.shinR, 0.42 * k);
+  plantStance(a, .06, -.09, k);
 }
 
 /** 亲卫执楯手：列阵待命 → 迈步合围 → 沉肩立盾结成铁壁 */
@@ -247,6 +251,7 @@ function poseGuardShieldWall(a: BattleActor, walking: boolean, phase: number, br
     rot(b.foreR, -0.88, 0, 0);
     rot(b.legL, -0.34 * k, 0.12, 0.12); rot(b.shinL, 0.62 * k);
     rot(b.legR, 0.18 * k, -0.12, -0.12); rot(b.shinR, 0.32 * k);
+    plantStance(a, .085, .12, k);
   }
 }
 
@@ -271,15 +276,16 @@ class ZhouMoBossIntro implements BossIntroChoreo {
   private bannerFired = false;
   private rollAngle = 0;
 
-  private syncBoxToActor(a: BattleActor, show: boolean) {
+  private syncBoxToActor(a: BattleActor, show: boolean, release = 0) {
     if (!this.boxMesh) return;
     this.boxMesh.visible = show;
     if (!show) return;
-    const p = a.root.position;
-    const sinY = Math.sin(a.yaw);
-    const cosY = Math.cos(a.yaw);
-    this.boxMesh.position.set(p.x + sinY * 0.42, p.y + 0.94, p.z + cosY * 0.42);
+    const chest = a.bones.chest;
+    const anchor = chest.localToWorld(V3(.085 * release, -.13, .36));
+    this.boxMesh.position.copy(this.boxMesh.parent!.worldToLocal(anchor));
     this.boxMesh.rotation.set(0.08, a.yaw, this.rollAngle * 0.45);
+    reachForProp(a, 'L', this.boxMesh.localToWorld(V3(.30, -.045, -.02)));
+    reachForProp(a, 'R', this.boxMesh.localToWorld(V3(-.30, -.045, -.02)), 1 - release);
   }
 
   mount(mctx: BossIntroMountCtx) {
@@ -304,10 +310,10 @@ class ZhouMoBossIntro implements BossIntroChoreo {
 
     // 4 名楼船执楯亲卫：进屋起即列守舷梯两侧，首领下梯时合围举盾挡在他身前！
     const guardSpecs: Array<{ idle: [number, number]; ring: [number, number]; idleYaw: number; ringYaw: number }> = [
-      { idle: [-10.9, -11.4], ring: [-9.55, -8.35], idleYaw: 0.25, ringYaw: -0.35 },
-      { idle: [-11.3, -9.6],  ring: [-8.48, -7.55], idleYaw: 0.18, ringYaw: -0.10 },
-      { idle: [-4.4, -9.6],   ring: [-7.20, -7.55], idleYaw: -0.18, ringYaw: 0.10 },
-      { idle: [-4.8, -11.4],  ring: [-6.12, -8.35], idleYaw: -0.25, ringYaw: 0.35 },
+      { idle: [-10.9, -11.4], ring: [-10.4, -8.93], idleYaw: 0.25, ringYaw: -0.35 },
+      { idle: [-11.3, -9.6],  ring: [-9.12, -7.67], idleYaw: 0.18, ringYaw: -0.10 },
+      { idle: [-4.4, -9.6],   ring: [-6.56, -7.67], idleYaw: -0.18, ringYaw: 0.10 },
+      { idle: [-4.8, -11.4],  ring: [-5.28, -8.93], idleYaw: -0.25, ringYaw: 0.35 },
     ];
     this.guards = guardSpecs.map((spec, idx) => {
       const a = new BattleActor('wl_shield');
@@ -492,7 +498,7 @@ class ZhouMoBossIntro implements BossIntroChoreo {
       ba.home.copy(bp);
       ba.off.set(0, 0, 0);
       ba.update(dt);
-      poseZhouMoDescendStairs(ba, u * Math.PI * 5.0, this.rollAngle * 2.0);
+      poseZhouMoDescendStairs(ba, ease * Math.PI * 8.0, this.rollAngle * 2.0);
       ba.root.position.copy(bp);
       ba.root.rotation.y = ba.yaw;
     } else {
@@ -528,7 +534,7 @@ class ZhouMoBossIntro implements BossIntroChoreo {
     }
 
     // 同步手中铁匣（收尾退场前渐隐交给正式战斗）
-    this.syncBoxToActor(ba, t < dur - 0.06);
+    this.syncBoxToActor(ba, t < dur - 0.06, smooth((t - tStairsEnd) / .32));
 
     // 驱动 4 名执楯亲卫：周默下到楼梯中段起，亲卫大步跨出并在他身前合围立盾！
     const guardStart = rep ? 0.55 : 2.15;
@@ -548,13 +554,20 @@ class ZhouMoBossIntro implements BossIntroChoreo {
         g.pos.set(nx, 0, nz);
         g.actor.yaw = approachAngle(g.actor.yaw, gu > 0.78 ? g.ringYaw : wantYaw, dt * 8.0);
         g.actor.update(dt);
-        poseGuardShieldWall(g.actor, gu < 0.88, gu * Math.PI * 3.5 + i * 0.6, gu > 0.88 ? (gu - 0.88) / 0.12 : 0);
+        const travel = Math.hypot(nx - g.idlePos[0], nz - g.idlePos[1]);
+        const brace = smooth((gu - .73) / .27);
+        poseGuardShieldWall(g.actor, brace < .02, travel * Math.PI / .60 + (i % 2) * Math.PI, .52 + .48 * brace);
+        rot(g.actor.bones.handL, .80 + .65 * brace, 0, 0);
       } else {
         const bu = clamp((t - guardEnd) / Math.max(0.05, dur - guardEnd), 0, 1);
         g.pos.set(g.ringPos[0], 0, g.ringPos[1]);
         g.actor.yaw = approachAngle(g.actor.yaw, g.ringYaw, dt * 7.0);
         g.actor.update(dt);
         poseGuardShieldWall(g.actor, false, 0, 1.0);
+        const catchWeight = Math.sin(Math.min(1, bu * 4) * Math.PI);
+        rot(g.actor.bones.handL, 1.45 - .12 * catchWeight, 0, 0);
+        mov(g.actor.bones.hips, 0, -.04 * catchWeight, 0);
+        plantStance(g.actor, .085, .12);
         // 镜头拉回战斗前，装饰亲卫有序撤离，由正式第一波/亲卫机制接棒
         if (bu > 0.94) g.actor.root.visible = false;
       }
@@ -582,7 +595,7 @@ class ZhouMoBossIntro implements BossIntroChoreo {
     const k1Fov = 43;
 
     // 关键帧 2（亲卫四面重盾锁死在他身前，周默缩在盾阵后面探头）
-    const k2Base = V3(-4.15, 2.75, -2.65);
+    const k2Base = V3(-7.35, 3.25, -2.45);
     const k2Look = V3(ZHOUMO_DECK_POS[0], 1.15, -8.45);
     const k2Fov = 42;
 

@@ -9,6 +9,7 @@
 //       2) 中央战鼓「以声破噪」：劈中或飞镖打响战鼓，放覆场金色声波当场震散封寒隐雾与死士隐身并封遁 5.5s；
 //       3) 周期高潮余浪（每 ~16s + 30% 血立刻触发一波）：1.8s 水道蓝白预警后白沫余浪横扫，主角跳/闪可躲，封寒吃浪直接破寒壳扣血硬直 2.5s！
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { V3 } from '../engine/world';
 import { VoxWorld } from '../look/voxkit';
 import { MAP_CELL } from '../asm/roomMaps';
@@ -101,7 +102,7 @@ interface FloodTile {
   cx: number;
   cz: number;
   rect: Rect;
-  mesh: THREE.Mesh;
+  index: number;
   band: 0 | 1 | 2;
   sunk: boolean;
 }
@@ -181,27 +182,32 @@ function buildWarDrum(): THREE.Group {
   };
   bx(-9, 0, -9, 9, 1, 9, 0x5c6874);
   bx(-8, 2, -8, 8, 2, 8, 0x8696a2);
-  bx(-8, 3, -2, -6, 15, 2, XP.woodD);
-  bx( 6, 3, -2,  8, 15, 2, XP.woodD);
-  bx(-7, 3, -6, -6, 6, 6, XP.wood);
-  bx( 6, 3, -6,  7, 6, 6, XP.wood);
-  bx(-6, 4, -1,  6, 6, 1, XP.woodD);
-  bx(-5, 7, -6, 5, 16, 6, 0x762020);
-  bx(-6, 8, -5, 6, 15, 5, 0x8a2828);
-  bx(-5, 16, -5, 5, 17, 5, 0x5e1818);
-  bx(-4, 17, -4, 4, 17, 4, 0xd4e6f0);
-  for (const sz of [-7, 7]) {
-    bx(-4, 8, sz, 4, 15, sz, 0xc2b090);
-    bx(-3, 9, sz, 3, 14, sz, 0xd4c3a2);
-    bx(-2, 10, sz, 2, 13, sz, 0x902a24);
-    bx(-1, 11, sz, 1, 12, sz, 0xd4c3a2);
+  // Vermilion lacquer barrel, bronze studs and a tilted hide sunburst facing the battle camera.
+  for (const side of [-1, 1]) {
+    const x = side * 9;
+    bx(x - 1, 3, -6, x + 1, 5, 6, XP.wood);
+    bx(x - 1, 5, -1, x + 1, 15, 1, XP.woodD);
+    bx(x - 1, 13, -2, x + 1, 14, 2, 0xe4a748);
+    bx(x, 16, 0, x, 17, 0, 0xffcc70);
   }
-  for (const rz of [-6, 6]) {
-    bx(-5, 7, rz, 5, 7, rz, 0x262c32);
-    bx(-5, 16, rz, 5, 16, rz, 0x262c32);
+  for (let y = -8; y <= 8; y++) {
+    const span = Math.floor(Math.sqrt(72 - y*y));
+    const hide = Math.max(0, Math.floor(Math.sqrt(48 - y*y)) || 0);
+    const offset = Math.round(y * -0.38);
+    bx(-span, 13+y, offset-5, span, 13+y, offset+5, Math.abs(y) > 6 ? 0xc44122 : 0x992219);
+    for (const side of [-1, 1]) {
+      const z = offset + 6 * side;
+      bx(-span, 13+y, z, span, 13+y, z, 0x5f231e);
+      if (hide) {
+        bx(-hide, 13+y, z, hide, 13+y, z, 0xf7d991);
+        if (!(y % 2)) for (const x of [-span, span]) bx(x, 13+y, z, x, 13+y, z, 0xffab32);
+      }
+      if (Math.abs(y) <= 3) {
+        const edge = Math.min(3, 4-Math.abs(y));
+        bx(-edge, 13+y, z, edge, 13+y, z, 0xbd331c);
+      }
+    }
   }
-  bx(-9, 15, 3, -2, 16, 4, XP.plank);
-  bx(-10, 15, 3, -9, 16, 4, 0xc8b288);
 
   const g = finishVox(w, 1.0, true);
   g.position.copy(BAIMEN_DRUM_POS);
@@ -282,6 +288,40 @@ function floodBandOf(cx: number, cz: number): 0 | 1 | 2 {
   return 1;                            // Band 1: North transverse & W/E flanking moats
 }
 
+/** Recessed grout under staggered blue stone. All breakaway masonry uses one draw. */
+function wetPaving(count: number) {
+  const parts: THREE.BoxGeometry[] = [];
+  const add = (x: number, y: number, z: number, w: number, h: number, d: number, color: number) => {
+    const geo = new THREE.BoxGeometry(w, h, d).translate(x, y, z);
+    const rgb = new THREE.Color(color);
+    const colors = new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count * 3), 3);
+    for (let i = 0; i < colors.count; i++) colors.setXYZ(i, rgb.r, rgb.g, rgb.b);
+    geo.setAttribute('color', colors);
+    parts.push(geo);
+  };
+  const cell = MAP_CELL, row = cell / 3;
+  add(0, -0.020, 0, cell, 0.30, cell, 0x4e626c);
+  for (let j = 0; j < 3; j++) {
+    const join = cell * (j === 1 ? -0.18 : 0.18);
+    for (const side of [-1, 1]) {
+      const end = side * cell * 0.5;
+      add((end + join) * 0.5, 0.15, (j - 1) * row, Math.abs(end - join) - 0.023, 0.04, row - 0.022,
+        j === 1 ? 0x637680 : (j + side > 0 ? 0x70818b : 0x687d88));
+    }
+  }
+  const geo = mergeGeometries(parts)!;
+  for (const part of parts) part.dispose();
+  const floor = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({
+    vertexColors: true, roughness: 0.57, metalness: 0.1,
+  }), count);
+  floor.name = 'baimenFloorStatic';
+  floor.receiveShadow = true;
+  floor.frustumCulled = false;
+  floor.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  floor.userData.noBatch = true;
+  return floor;
+}
+
 export class BaimenSetpiece {
   private group = new THREE.Group();
   private drumGroup: THREE.Group;
@@ -293,6 +333,11 @@ export class BaimenSetpiece {
   // Sculpted live voxel Flood Wave Wall (2 draw calls: deep water body + glowing white-cyan foam crest!)
   private waveBodyBatch: VoxelBoxBatch;
   private waveFoamBatch: VoxelBoxBatch;
+  private readonly current = new VoxelBoxBatch(680, { name: 'baimenChannelCurrent', shade: true });
+  private readonly echo = new VoxelBoxBatch(360, { name: 'baimenDrumEcho', emissive: true });
+  private readonly exterior?: THREE.Object3D;
+  private readonly drift?: THREE.Object3D;
+  private readonly beacons?: THREE.Mesh;
   private iceShardBatch: DriftingBrickBatch;
   private iceChunks: FlyingIceChunk[] = [];
 
@@ -302,9 +347,8 @@ export class BaimenSetpiece {
 
   // Progressive floodable tiles over `baimen`'s `,` channels (flush in Phase 1, swept away by Band 0 -> 1 -> 2!)
   private tiles: FloodTile[] = [];
-  private tileGeo: THREE.BoxGeometry;
-  private tileMatA: THREE.MeshStandardMaterial;
-  private tileMatB: THREE.MeshStandardMaterial;
+  private readonly paving: THREE.InstancedMesh;
+  private readonly slabMatrix = new THREE.Matrix4();
   private floodWaterMat: THREE.MeshStandardMaterial;
 
   // 5 Buoyant cracking/respawning Ice Floes on the real walltop channels
@@ -324,8 +368,10 @@ export class BaimenSetpiece {
   shiftT = 0;
   escapeT = 0;
   private escapeBandDone = [false, false, false];
-  private escapeHeroHitCd = 0;
+  private crossedCrest = false;
   private escapeHeroHits = 0;
+  private pendingSurge = false;
+  private crestZ = -22;
   private damShattered = false;
   private pendingCameraCut = false;
 
@@ -347,6 +393,10 @@ export class BaimenSetpiece {
 
   constructor(private host: BaimenHost, playIntro: boolean) {
     this.group.name = 'baimenSetpiece';
+    this.exterior = host.root.getObjectByName('baimenExteriorFlood');
+    this.drift = this.exterior?.getObjectByName('baimenVistaFloat');
+    this.beacons = host.root.getObjectByName('baimenFarWatchLights') as THREE.Mesh | undefined;
+    this.current.mesh.visible = this.echo.mesh.visible = false;
 
     this.drumGroup = buildWarDrum();
     this.iceDamGroup = buildFrozenIceDam();
@@ -368,13 +418,11 @@ export class BaimenSetpiece {
 
     // Deep ink-blue winter floodwater sheet exposed inside flooded `,` channels once tiles wash away
     this.floodWaterMat = new THREE.MeshStandardMaterial({
-      color: 0x0a1e30,
-      emissive: 0x12324c,
+      color: 0x123449,
+      emissive: 0x21566b,
       emissiveIntensity: 0.34,
       roughness: 0.14,
       metalness: 0.40,
-      transparent: true,
-      opacity: 0.94,
     });
     this.floodWaterSheet = new THREE.Mesh(new THREE.PlaneGeometry(43, 35).rotateX(-Math.PI / 2), this.floodWaterMat);
     this.floodWaterSheet.position.set(0, -0.26, -0.5);
@@ -408,12 +456,6 @@ export class BaimenSetpiece {
     this.surgeWarnGroup.renderOrder = 6;
 
     // Flush Phase-1 wet blue-grey stone cover tiles over all `,` collapsible channels
-    this.tileGeo = new THREE.BoxGeometry(MAP_CELL + 0.02, 0.34, MAP_CELL + 0.02);
-    this.tileMatA = new THREE.MeshStandardMaterial({ color: 0x677784, roughness: 0.72, metalness: 0.10 });
-    this.tileMatB = new THREE.MeshStandardMaterial({ color: 0x5c6b78, roughness: 0.76, metalness: 0.10 });
-
-    const floorGroup = new THREE.Group();
-    floorGroup.name = 'baimenFloorStatic';
     const coll = host.sp.fixed?.collapsible ?? [];
     for (const r of coll) {
       const nx = Math.max(1, Math.round((r.x1 - r.x0) / MAP_CELL));
@@ -423,15 +465,16 @@ export class BaimenSetpiece {
         for (let i = 0; i < nx; i++) {
           const x0 = r.x0 + i * dx, x1 = x0 + dx, z0 = r.z0 + j * dz, z1 = z0 + dz;
           const cx = (x0 + x1) * 0.5, cz = (z0 + z1) * 0.5;
-          const mesh = new THREE.Mesh(this.tileGeo, ((i + j) & 1) ? this.tileMatA : this.tileMatB);
-          mesh.position.set(cx, -0.166, cz);
-          mesh.receiveShadow = true;
-          mesh.castShadow = false;
-          mesh.userData.noBatch = true;
-          floorGroup.add(mesh);
-          this.tiles.push({ cx, cz, rect: { x0, x1, z0, z1 }, mesh, band: floodBandOf(cx, cz), sunk: false });
+          this.tiles.push({ cx, cz, rect: { x0, x1, z0, z1 }, index: this.tiles.length, band: floodBandOf(cx, cz), sunk: false });
         }
       }
+    }
+
+    this.paving = wetPaving(this.tiles.length);
+    const tint = new THREE.Color();
+    for (const tile of this.tiles) {
+      this.paving.setMatrixAt(tile.index, this.slabMatrix.makeTranslation(tile.cx, -0.154, tile.cz));
+      this.paving.setColorAt(tile.index, tint.setScalar(0.90 + Math.cos(3.7 * tile.cx + tile.cz) * 0.09));
     }
 
     // Build 5 buoyant walltop Ice Floes (initially hidden under Phase-1 floor, rise as bands flood!)
@@ -462,16 +505,16 @@ export class BaimenSetpiece {
 
     this.group.add(
       this.drumGroup, this.drumRingMesh, this.iceDamGroup, this.towerGlowLight,
-      this.floodWaterSheet, floorGroup,
+      this.floodWaterSheet, this.paving,
       this.waveBodyBatch.mesh, this.waveFoamBatch.mesh, this.iceShardBatch.mesh,
-      this.surgeWarnGroup,
+      this.surgeWarnGroup, this.current.mesh, this.echo.mesh,
     );
 
     host.root.add(this.group);
 
     this.drumSolid = host.solids.add({
       kind: 'cover', shape: 'box',
-      x: BAIMEN_DRUM_POS.x, z: BAIMEN_DRUM_POS.z, hx: 0.92, hz: 0.92, maxY: 1.55, baseY: 0, slam: true,
+      x: BAIMEN_DRUM_POS.x, z: BAIMEN_DRUM_POS.z, hx: 0.92, hz: 0.92, maxY: 1.98, baseY: 0, slam: true,
     });
     this.damSolid = host.solids.add({
       kind: 'cover', shape: 'box',
@@ -525,7 +568,7 @@ export class BaimenSetpiece {
   }
 
   /** Trigger the 65% HP Si River breach: 2.50s omen camera -> 7.50s REAL PLAYABLE walltop flood escape! */
-  startShift() {
+  startShift(repeat = false) {
     if (this.shifted || this.shiftActive) return;
     this.introActive = false;
     this.shiftActive = true;
@@ -534,18 +577,19 @@ export class BaimenSetpiece {
     this.escapeT = 0;
     this.escapeBandDone = [false, false, false];
     this.escapeHeroHits = 0;
-    this.escapeHeroHitCd = 0;
+    this.crossedCrest = false;
     this.damShattered = false;
 
     this.host.hideBossBanner?.();
     this.host.onShiftStart?.();
+    if (repeat) {
+      this.shatterIceDam(true);
+      this.crestZ = -22;
+      this.skipShift();
+      return;
+    }
     this.host.setHeroInv(OMEN_DUR + 0.6);
 
-    // Ensure hero isn't trapped right inside the NE spillway mouth when the ice-dam explodes!
-    const hp = this.host.heroPos();
-    if (hp.x > 6.5 && hp.z < -6.5) {
-      this.host.placeHeroSafe(0.5, -8.8);
-    }
     cue('warHorn', 0.95);
     cue('snowWind', 0.85);
     shake(0.32 * TUNE.shake);
@@ -564,14 +608,13 @@ export class BaimenSetpiece {
     this.escapeActive = true;
     this.escapeT = 0;
     this.floodWaterSheet.visible = true;
-    this.setExteriorFloodY(-1.8);
-    // Position Feng Han safely on the Central Drum Dais ahead so he fires ambush needles during the chase!
-    this.host.setBossPos?.(-3.2, 0, 2.2, Math.PI);
+    this.setExteriorFloodY(-0.15);
+    // Keep both combatants where the player left them. The crest starts outside the parapet.
     this.host.onShiftEnd?.();
     this.host.setHeroInv(0.9);
   }
 
-  private shatterIceDam() {
+  private shatterIceDam(quiet = false) {
     if (this.damShattered) return;
     this.damShattered = true;
     this.iceDamGroup.visible = false;
@@ -581,6 +624,7 @@ export class BaimenSetpiece {
 
     // Explode 44 cyan ice chunks & splintered sluice timbers radially!
     this.iceChunks.length = 0;
+    if (quiet) return;
     for (let i = 0; i < 44; i++) {
       const a = (i / 44) * Math.PI * 2 + (Math.random() - 0.5) * 0.3;
       const spd = 4.0 + Math.random() * 6.5;
@@ -612,8 +656,14 @@ export class BaimenSetpiece {
 
   private setExteriorFloodY(y: number) {
     this.exteriorWaterY = y;
-    const ext = this.host.root.getObjectByName('baimenExteriorFlood');
-    if (ext) ext.position.y = y - (-6.2);
+    // The vista builds the water surface at local Y=0. Its group starts at -6.2.
+    if (this.exterior) this.exterior.position.y = y;
+    const force = smooth((y + 6.2) / 6.2);
+    if (this.drift) this.drift.userData.driftSpeed = -3.8 * force;
+    if (this.beacons) {
+      const { totalCount, indicesPerBox } = this.beacons.userData;
+      this.beacons.geometry.setDrawRange(0, (totalCount - Math.floor(4 * force)) * indicesPerBox);
+    }
   }
 
   /** Commit all collapsible tiles in a flood band (`0 | 1 | 2`) into real ink-blue `water` pits & rise its Ice Floes! */
@@ -624,7 +674,8 @@ export class BaimenSetpiece {
     for (const tile of this.tiles) {
       if (tile.band === band && !tile.sunk) {
         tile.sunk = true;
-        tile.mesh.visible = false;
+        this.paving.setMatrixAt(tile.index, this.slabMatrix.makeTranslation(tile.cx, -2, tile.cz));
+        this.paving.instanceMatrix.needsUpdate = true;
         this.host.grid.setPit(tile.rect, 'water');
       }
     }
@@ -652,17 +703,25 @@ export class BaimenSetpiece {
     this.commitFloodBand(2);
     this.escapeActive = false;
     this.waveBodyBatch.mesh.visible = false;
+    this.paving.visible = false;
     this.waveFoamBatch.mesh.visible = false;
     this.towerGlowLight.intensity = 12.5;
-    this.setExteriorFloodY(-2.4);
+    this.setExteriorFloodY(-0.48);
     this.surgeCd = SURGE_INTERVAL * 0.72;
-    this.host.ensureFoesDry();
+    // A live floe is still a valid foothold. Only request a rescue if Feng Han fell.
+    const boss = this.host.bossPos();
+    if (boss && this.host.grid.pitAt(boss.x, boss.z)) this.host.ensureFoesDry();
     this.host.onEscapeComplete?.(this.escapeHeroHits === 0);
+    if (this.pendingSurge) {
+      this.pendingSurge = false;
+      this.triggerAftershockSurge();
+    }
   }
 
   /** Trigger an immediate Phase-2/3 Aftershock Flood Surge across the North/Mid channels (also fired at 30% HP!). */
   triggerAftershockSurge(): boolean {
-    if (!this.shifted || this.escapeActive || this.surgeState !== 'idle') return false;
+    if (this.shifted && this.escapeActive) { this.pendingSurge = true; return true; }
+    if (!this.shifted || this.surgeState !== 'idle') return false;
     this.surgeState = 'warn';
     this.surgeT = 0;
     this.surgeHitHero = false;
@@ -732,44 +791,131 @@ export class BaimenSetpiece {
     return true;
   }
 
-  /** Render the moving sculpted voxel Flood Wave Wall along segment (x0, z0) -> (x1, z1) sweeping toward (dirX, dirZ). */
-  private renderWaveWall(x0: number, z0: number, x1: number, z1: number, dirX: number, dirZ: number, height: number) {
-    this.waveBodyBatch.reset();
-    this.waveFoamBatch.reset();
-    const dx = x1 - x0, dz = z1 - z0;
-    const len = Math.max(4, Math.hypot(dx, dz));
-    const tx = Math.abs(dx / len), tz = Math.abs(dz / len);
-    const dl = Math.max(0.01, Math.hypot(dirX, dirZ));
-    const nx = dirX / dl, nz = dirZ / dl;
-    const cols = Math.min(64, Math.max(24, Math.ceil(len / 0.48)));
-    const step = len / cols;
-    const latHalf = Math.max(0.32, step * 0.64); // overlap adjacent columns seamlessly (zero domino gaps!)
-    const bodyHx = tx * latHalf + Math.abs(nx) * 0.34;
-    const bodyHz = tz * latHalf + Math.abs(nz) * 0.34;
-    const crestHx = tx * (latHalf * 0.96) + Math.abs(nx) * 0.24;
-    const crestHz = tz * (latHalf * 0.96) + Math.abs(nz) * 0.24;
+  // The render mesh, flood line and impact test all follow the same oblique advancing crest.
+  // At the drum the river splits. Rejoin the two arms on the lee side, leaving a V of white water.
+  private swell(x: number) {
+    const dx = x - BAIMEN_DRUM_POS.x;
+    const split = Math.max(0, 1 - Math.abs(dx) / 2.6) * Math.max(0, 1 - Math.abs(this.crestZ - 0.2) / 4);
+    return x * 0.074 + 0.40 * Math.sin(x * 0.61) + 0.17 * Math.cos(x * 1.58) - split * 1.35;
+  }
 
+  private renderWaveWall(x0: number, z0: number, x1: number, z1: number, dirX: number, dirZ: number, height: number) {
+    const body = this.waveBodyBatch, foam = this.waveFoamBatch;
+    body.reset();
+    foam.reset();
+    const sideways = dirX < -0.8;
+    const len = sideways ? z1 - z0 : x1 - x0;
+    const cols = Math.min(80, Math.max(14, Math.ceil(len / 0.49)));
+    const half = len / cols * 0.54;
+    const hero = this.host.heroPos(), boss = this.host.bossPos();
+    const time = this.timeAcc;
+    const advance = Math.sign(sideways ? dirX : dirZ);
     for (let i = 0; i <= cols; i++) {
       const u = i / cols;
-      const bx = x0 + dx * u;
-      const bz = z0 + dz * u;
-      const ripple = 0.78 + 0.24 * Math.sin(u * Math.PI * 5.2 + this.timeAcc * 6.5) + 0.10 * Math.cos(u * 14 - this.timeAcc * 8.0);
-      const colH = height * ripple;
-
-      for (let d = 0; d < 3; d++) {
-        const back = d * 0.48;
-        const bh = colH * (1 - d * 0.18);
-        const col = d === 0 ? 0x164466 : d === 1 ? 0x10334f : 0x0a2036;
-        this.waveBodyBatch.push(bx - nx * back, bh * 0.5 - 0.15, bz - nz * back, bodyHx, bh * 0.5, bodyHz, col);
+      const x = lerp(x0, x1, u), z = lerp(z0, z1, u);
+      const s = sideways ? z : x;
+      const front = sideways ? x + 0.24 * Math.sin(1.65 * z) : z + this.swell(x);
+      const churn = Math.sin(2.6 * s - 5.3 * time) * Math.sin(s * 0.49 + time * 2.8);
+      const run = 0.64 + 0.23 * Math.sin(s * 0.64 + time * 1.7) + 0.12 * churn;
+      const dx = Math.abs(x - BAIMEN_DRUM_POS.x);
+      const split = sideways ? 0 : Math.max(0, 1 - Math.abs(front - 0.2) / 3.5);
+      // Draw a shallower sheet in front of either combatant instead of masking their dodge.
+      const cover = (p: THREE.Vector3) => smooth((1.8 - Math.abs(s - (sideways ? p.z : p.x))) / 1.35)
+        * smooth((2.65 - Math.abs(front - (sideways ? p.x : p.z))) / 1.5);
+      const clear = Math.max(cover(hero), boss ? cover(boss) : 0, split * smooth((1.85 - dx) / 1.2));
+      const h = lerp(height * run, 0.38, clear);
+      const box = (b: VoxelBoxBatch, d: number, y: number, hx: number, hy: number, hz: number, color: number, top?: number) => {
+        const a = front + d * advance;
+        if (sideways) b.push(a, y, s, hz, hy, hx, color, top);
+        else b.push(s, y, a, hx, hy, hz, color, top);
+      };
+      // Deep trough, broken lip, green undercut, run-up and receding foam in the wake.
+      for (let layer = 0; layer < 5; layer++) {
+        const back = (layer - 0.55) * 0.88;
+        const top = h * [0.36, 0.94, 0.77, 0.43, 0.18][layer];
+        const col = [0x307e95, 0x1c526b, 0x104059, 0x133447, 0x18394c][layer];
+        box(body, -back, top * 0.5 - 0.18, half, top * 0.5 + 0.18, 0.54, col, layer < 2 ? 0x4997a4 : 0x20586e);
       }
-      this.waveBodyBatch.push(bx + nx * 0.28, colH * 0.74, bz + nz * 0.28, crestHx, colH * 0.26, crestHz, 0x3b8eb2);
-      this.waveFoamBatch.push(bx + nx * 0.54, colH * 0.92, bz + nz * 0.54, crestHx * 0.95, 0.18, crestHz * 0.95, (i & 1) ? 0xeaf8ff : 0xa8e4f8);
-      this.waveFoamBatch.push(bx + nx * 0.92, 0.10, bz + nz * 0.92, bodyHx * 0.92, 0.10, bodyHz * 0.92, (i & 1) ? 0xd8f4ff : 0x76c4e0);
+      const curl = 0.44 + 0.28 * churn;
+      box(body, 0.01, 0.77 * h, half, h * 0.19, curl, 0x4796a9, 0x72bfcd);
+      box(foam, curl * 0.39, h * 0.97, half, 0.085 + 0.06 * run, curl * 0.85, churn > 0 ? 0xd3edef : 0x91c9d6);
+      box(body, 0.96, 0.06, half, 0.09, 0.43 + 0.28 * churn, 0x35778c, 0x5097a6);
+      if (i % 4 !== 2) box(foam, 1.28 + 0.28 * churn, 0.146, half * 0.88, 0.052, 0.20, 0x98cccf);
+      if (i % 3 !== 0) box(foam, -1.7 - churn, h * 0.63, half * 0.75, 0.05, 0.33, 0x6dabb5);
+      const flight = (time * 1.65 + i * 0.618) % 1;
+      const spray = 4 * flight * (1 - flight);
+      const impact = split > 0 && dx < 1.65;
+      if (impact || churn > -0.14) {
+        const lift = (impact ? 1.55 : 0.58) * spray;
+        box(foam, 0.12 + flight * 1.64, h * (1 - flight) + 0.14 + lift, 0.088, 0.07 + lift * 0.11, 0.095, 0xe0f6f7);
+      }
+      if (i % 11 === 3 && !impact && clear < 0.2) {
+        box(body, -1.18, h * 0.83, 0.85, 0.135, 0.17, XP.woodD, XP.plank);
+        box(body, -1.18, h * 0.93, 0.16, 0.12, 0.27, XP.woodD);
+      }
     }
-    this.waveBodyBatch.commit();
-    this.waveFoamBatch.commit();
-    this.waveBodyBatch.mesh.visible = true;
-    this.waveFoamBatch.mesh.visible = true;
+    body.commit();
+    foam.commit();
+    body.mesh.visible = foam.mesh.visible = true;
+  }
+
+  // The channels keep moving after the leading edge passes. Only draw on flooded cells.
+  private updateCurrent() {
+    const batch = this.current;
+    batch.reset();
+    const t = this.timeAcc;
+    for (const tile of this.tiles) {
+      if (!tile.sunk) continue;
+      const { cx: x, cz: z } = tile;
+      const seed = x * 1.39 + z * 0.57;
+      const scroll = (t * 0.79 + 100 + seed) % 1;
+      const down = z > -3 && z < 6.8;
+      const px = x + (down ? 0.4 * Math.sin(seed) : 1 - scroll * 2);
+      const pz = z + (down ? scroll * 2 - 1 : 0.4 * Math.cos(seed));
+      const pulse = Math.sin(Math.PI * scroll);
+      const y = -0.22 + Math.sin(t * 4.6 + seed) * 0.038;
+      batch.push(px, y, pz, down ? 0.17 : 0.72 * pulse, 0.035, down ? 0.72 * pulse : 0.17, 0x28627b, 0x36738a);
+      if (Math.cos(seed) > 0.74) {
+        const timber = Math.sin(seed) > 0;
+        batch.push(px, y + 0.09, pz, (down ? 0.15 : 0.65) * pulse, 0.10 * pulse, down ? 0.58 : 0.16,
+          timber ? XP.woodD : 0x508a9c, timber ? XP.plank : 0xafced8);
+      } else {
+        batch.push(px + 0.32, y + 0.045, pz + 0.31, 0.29 * pulse, 0.025, 0.083, 0x739ca9);
+      }
+    }
+    batch.commit();
+    batch.mesh.visible = true;
+  }
+
+  // Sonar travels out over both stone and water. Reflections follow the real ice and enemy position.
+  private updateEcho() {
+    const batch = this.echo;
+    const age = DRUM_COOLDOWN - this.drumCd;
+    batch.mesh.visible = age < 1.25;
+    if (!batch.mesh.visible) return;
+    batch.reset();
+    for (const fl of this.floes) {
+      if (fl.state === 'hidden' || fl.state === 'sunk') continue;
+      const hit = age - Math.hypot(fl.x - BAIMEN_DRUM_POS.x, fl.z - BAIMEN_DRUM_POS.z) / 34;
+      if (hit < 0 || hit >= 0.42) continue;
+      const w = Math.sin(Math.PI * hit / 0.42);
+      const { x0, x1, z0, z1 } = fl.rect;
+      for (const x of [x0, x1]) batch.push(x, 0.04, fl.z, 0.045, 0.10 * w, (z1 - z0) * 0.5, 0xffde8a);
+      for (const z of [z0, z1]) batch.push(fl.x, 0.04, z, (x1 - x0) * 0.5, 0.10 * w, 0.045, 0xffde8a);
+    }
+    const boss = this.host.bossPos();
+    if (boss) {
+      const dt = age - Math.min(0.62, boss.distanceTo(BAIMEN_DRUM_POS) / 34);
+      if (dt >= 0 && dt < 0.58) {
+        const weight = Math.sin(Math.PI * dt / 0.58);
+        for (let i = 0; i < 24; i++) {
+          const theta = i * Math.PI / 12;
+          const rise = (0.12 + 0.6 * Math.pow(Math.sin(theta * 3 + dt * 10), 2)) * weight;
+          batch.push(boss.x + Math.sin(theta) * 1.06, rise * 0.5 + 0.05, boss.z + Math.cos(theta) * 1.06, 0.044, rise * 0.5, 0.044, 0xffdb77);
+        }
+      }
+    }
+    batch.commit();
   }
 
   private updateIceChunks(dt: number) {
@@ -886,54 +1032,74 @@ export class BaimenSetpiece {
     }
   }
 
-  /** Step the 7.50s REAL PLAYABLE Flood Escape across White Gate Tower walltop! */
   private updatePlayableEscape(dt: number) {
     this.escapeT += dt;
-    this.escapeHeroHitCd = Math.max(0, this.escapeHeroHitCd - dt);
     const u = clamp01(this.escapeT / ESCAPE_DUR);
-
-    // Sweeping front travels smoothly from NE spillway (z = -15.5) across middle channels to South moat (z = +11.5)!
-    const frontZ = lerp(-15.5, 11.5, smooth(u));
-    const spanX0 = lerp(3.2, -16.5, smooth(Math.min(1, u * 1.45)));
-    const spanX1 = 18.2;
-    this.renderWaveWall(spanX0, frontZ, spanX1, frontZ + 1.4, -0.14, 0.99, 2.30);
-
-    if (Math.random() < dt * 22) {
-      const sx = lerp(spanX0, spanX1, Math.random());
-      fxSparks(V3(sx, 1.2 + Math.random() * 1.1, frontZ + 0.6), 0xe8fbff, 2, 3.8, { life: 0.42 });
-      fxSmoke(V3(sx, 0.5, frontZ + 0.9), 0x8cc8e0, 1, { r: 0.7, spd: 1.5, up: 1.4, s: 0.48, life: 0.45 });
-    }
-
-    // Commit real flood channels band by band as the white-foam wave crest crosses them!
-    if (!this.escapeBandDone[0] && this.escapeT >= 1.35) this.commitFloodBand(0);
-    if (!this.escapeBandDone[1] && this.escapeT >= 3.45) this.commitFloodBand(1);
-    if (!this.escapeBandDone[2] && this.escapeT >= 5.85) this.commitFloodBand(2);
-
-    // Fair physical flood-crest collision check against Liu Bai (jump y >= 1.05 or dash clears it!)
+    this.setExteriorFloodY(lerp(-0.15, -0.48, smooth(u)));
+    // Start outside the furthest playable ground (also after a skipped omen).
+    // One continuous front crosses all five islands, including the far south stairs.
+    this.crestZ = lerp(-22, 23, 0.40 * u + 0.60 * smooth(u));
+    this.renderWaveWall(-20.6, this.crestZ, 20.6, this.crestZ, 0, 1, 2.30);
     const hp = this.host.heroPos();
-    const hy = this.host.heroY();
-    const inWaveX = hp.x >= spanX0 - 0.6 && hp.x <= spanX1 + 0.6;
-    const inWaveZ = Math.abs(hp.z - frontZ) <= 1.55;
-    if (this.escapeHeroHitCd <= 0 && inWaveX && inWaveZ && hy < 1.05) {
-      // Only penalize if on a low-lying flooded channel (standing on high dry islands or jumping over stays safe!)
-      const onDryHighland = this.host.grid.at(hp.x, hp.z) === FLOOR && !this.onIceFloe(hp.x, hp.z);
-      if (!onDryHighland) {
-        if (this.host.heroDodging?.()) {
-          this.escapeHeroHitCd = 0.85;
-          this.host.perfectDodge?.(V3(hp.x, 0, frontZ));
-        } else {
-          this.escapeHeroHitCd = 1.4;
-          this.escapeHeroHits++;
-          const dry = this.nearestDrySpot(hp.x, hp.z + 2.5);
-          this.host.splashHeroToBank(dry.x, dry.z);
-          this.host.chillHero?.(2.0, 0.60);
-        }
+    const front = this.crestZ + this.swell(hp.x);
+    if (!this.crossedCrest && hp.z <= front + 0.72) {
+      this.crossedCrest = true;
+      if (this.host.heroDodging?.()) {
+        this.host.perfectDodge?.(V3(hp.x, 0, front));
+      } else if (this.host.heroY() < 0.78) {
+        // A dry island is shelter from the channels, never from the crest. Apply the
+        // hit in place. Only a real fall requires a bank recovery.
+        this.escapeHeroHits++;
+        const dry = this.host.grid.pitAt(hp.x, hp.z) ? this.nearestDrySpot(hp.x, hp.z) : hp;
+        this.host.splashHeroToBank(dry.x, dry.z);
+        this.host.chillHero?.(1.65, 0.62);
+      } else {
+        fxRing(V3(hp.x, 0.1, hp.z), 0xccefff, 1.35, { life: 0.4 } as never);
       }
     }
-
-    if (this.escapeT >= ESCAPE_DUR) {
-      this.finishPlayableEscape();
+    // Let each row tip under the crest instead of making distant tiles vanish.
+    let changed = false;
+    for (const tile of this.tiles) {
+      const depth = this.crestZ + this.swell(tile.cx) - tile.cz;
+      if (!tile.sunk && depth > -0.6) {
+        const tip = smooth((depth + 0.6) / 1.8);
+        this.paving.setMatrixAt(tile.index, this.slabMatrix.makeRotationX(tip * 0.36).setPosition(tile.cx, -0.154 - tip * 0.61, tile.cz));
+        this.paving.instanceMatrix.needsUpdate = true;
+      }
+      // Group commits by row and lateral section. Rebuilding navigation once per
+      // tile on weaker phones can otherwise turn one wave into 100+ rebuilds.
+      if (!tile.sunk && this.crestZ + Math.round(this.swell(tile.cx)) >= tile.cz + 1.2) {
+        tile.sunk = true;
+        this.paving.setMatrixAt(tile.index, this.slabMatrix.makeTranslation(tile.cx, -2, tile.cz));
+        this.paving.instanceMatrix.needsUpdate = true;
+        this.host.grid.setPit(tile.rect, 'water');
+        changed = true;
+      }
     }
+    if (changed) {
+      // Reapply temporary footing over newly submerged cells. Ice rises in the wake.
+      for (const fl of this.floes) {
+        if (fl.state === 'hidden' && this.crestZ + this.swell(fl.x) > fl.z + 0.3) {
+          fl.state = 'rising';
+          fl.mesh.visible = true;
+          fl.t = 0;
+          fxRing(V3(fl.x, 0.04, fl.z), 0xc4f2ff, 1.55, { life: 0.52 } as never);
+        }
+        if (fl.state !== 'hidden' && fl.state !== 'sunk') this.host.grid.set(fl.rect, FLOOR);
+      }
+      this.host.refreshNav();
+      if (this.host.heroY() < 0.1 && this.host.grid.pitAt(hp.x, hp.z)) {
+        const dry = this.nearestDrySpot(hp.x, hp.z);
+        if (!this.escapeHeroHits) this.escapeHeroHits++;
+        this.host.splashHeroToBank(dry.x, dry.z);
+      }
+    }
+    for (const band of [0, 1, 2] as const) {
+      if (!this.escapeBandDone[band] && !this.tiles.some(t => t.band === band && !t.sunk)) {
+        this.commitFloodBand(band);
+      }
+    }
+    if (this.escapeT >= ESCAPE_DUR) this.finishPlayableEscape();
   }
 
   /** Step periodic Phase-2/3 Aftershock Flood Surges across the North/Mid channels! */
@@ -989,7 +1155,7 @@ export class BaimenSetpiece {
     const bp = this.host.bossPos();
     if (!this.surgeHitBoss && bp && Math.abs(bp.x - waveX) <= 2.35 && bp.z >= -8.8 && bp.z <= -1.8) {
       this.surgeHitBoss = true;
-      const dry = this.nearestDrySpot(bp.x - 1.5, -1.2);
+      const dry = this.host.grid.pitAt(bp.x, bp.z) ? this.nearestDrySpot(bp.x, bp.z) : bp.clone();
       fxFlare(bp.clone().setY(1.1), 0xb8f4ff, 3.2, 0.40);
       fxSparks(bp.clone().setY(1.1), 0xe8fbff, 32, 8.0, { life: 0.55 });
       fxRing(bp.clone().setY(0.16), 0x8ce8ff, 4.4, { life: 0.52 } as never);
@@ -1029,6 +1195,10 @@ export class BaimenSetpiece {
 
     this.updateIceChunks(dt);
     this.updateFloes(dt);
+    if (this.shifted) {
+      this.updateCurrent();
+      this.updateEcho();
+    }
 
     // 1) Room-entry courtyard vista reveal (2.25s, skippable)
     if (this.introActive) {
@@ -1049,14 +1219,14 @@ export class BaimenSetpiece {
         return;
       }
       // Exterior floodwater surges up outside the city wall (kept safely below sky horizon cut-line)
-      this.setExteriorFloodY(lerp(-6.2, -1.6, smooth(this.shiftT / 1.45)));
+      this.setExteriorFloodY(lerp(-6.2, -0.15, smooth(this.shiftT / 1.45)));
       if (!this.damShattered && this.shiftT >= 0.85) {
         this.shatterIceDam();
       }
       if (this.shiftT >= 1.05) {
         const wu = smooth((this.shiftT - 1.05) / (OMEN_DUR - 1.05));
-        const frontZ = lerp(-16.2, -11.8, wu);
-        this.renderWaveWall(3.8, frontZ, 18.4, frontZ + 2.2, -0.35, 0.94, 2.45);
+        this.crestZ = lerp(-28.5, -22, wu);
+        this.renderWaveWall(lerp(8.0, -20.6, wu), this.crestZ, 20.6, this.crestZ, 0, 1, 2.45);
       }
       if (this.shiftT >= OMEN_DUR) {
         this.enterPlayableEscape();
@@ -1090,18 +1260,25 @@ export class BaimenSetpiece {
     // 2.50s Breach Omen Camera (zero hard cut: glides to Shot-B wide framing over exploding NE Ice-Dam & surging wave wall, glides back cleanly!)
     if (this.shiftActive) {
       const t = this.shiftT;
-      const pBreach = V3(-3.2, 5.15, 4.4);
-      const lBreach = V3(6.5, 1.35, -11.5);
+      const pBreach = V3(6.2, 9.3, -2.8);
+      const lBreach = V3(11.4, 0.55, -19.6);
+      // Start on the breach, then show where the surge is headed. Frame the
+      // actual player position, even when the fight has moved to the south wall.
+      const hero = this.host.heroPos();
+      const lFlood = hero.clone().lerp(lBreach, 0.39).setY(0.7);
+      const span = Math.hypot(hero.x - lBreach.x, hero.z - lBreach.z);
+      const pull = Math.max(12, span * 0.90 + 3.5);
+      const pFlood = lFlood.clone().add(V3(-0.11, 0.72, 0.685).multiplyScalar(pull));
       if (t < 0.55) {
         const u = smooth(t / 0.55);
         return { base: normal.base.clone().lerp(pBreach, u), look: normal.look.clone().lerp(lBreach, u), fov: lerp(normal.fov, 54, u) };
       }
       if (t < 1.85) {
         const u = smooth((t - 0.55) / 1.30);
-        return { base: pBreach.clone().lerp(V3(-2.4, 4.85, 3.0), u), look: lBreach.clone().lerp(V3(5.2, 1.30, -10.2), u), fov: 54 };
+        return { base: pBreach.clone().lerp(pFlood, u), look: lBreach.clone().lerp(lFlood, u), fov: 54 };
       }
       const u = smooth((t - 1.85) / (OMEN_DUR - 1.85));
-      return { base: V3(-2.4, 4.85, 3.0).lerp(normal.base, u), look: V3(5.2, 1.30, -10.2).lerp(normal.look, u), fov: lerp(54, normal.fov, u) };
+      return { base: pFlood.lerp(normal.base, u), look: lFlood.lerp(normal.look, u), fov: lerp(54, normal.fov, u) };
     }
 
     return null;
@@ -1118,6 +1295,8 @@ export class BaimenSetpiece {
       escapeT: +this.escapeT.toFixed(2),
       escapeDur: ESCAPE_DUR,
       escapeHits: this.escapeHeroHits,
+      crestAtHero: this.escapeActive ? this.crestZ + this.swell(this.host.heroPos().x) : null,
+      crossedCrest: this.crossedCrest,
       bandsFlooded: this.escapeBandDone.filter(Boolean).length,
       damShattered: this.damShattered,
       drumCd: +this.drumCd.toFixed(2),
@@ -1132,10 +1311,10 @@ export class BaimenSetpiece {
     audio.stopAllSetpiece(0.20);
     this.waveBodyBatch.dispose();
     this.waveFoamBatch.dispose();
+    this.current.dispose();
+    this.echo.dispose();
     this.iceShardBatch.dispose();
-    this.tileGeo.dispose();
-    this.tileMatA.dispose();
-    this.tileMatB.dispose();
+    this.paving.dispose();
     this.floodWaterMat.dispose();
     this.drumSolid.on = false;
     this.damSolid.on = false;

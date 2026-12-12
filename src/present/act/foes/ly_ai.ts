@@ -376,9 +376,9 @@ class FlyingAxe extends Arrow {
 /** the axe in his hands while it flies (the whole axe hangs on the weapon joint): his hands empty, then back */
 const showAxe = (f: Foe, on: boolean) => { const b = f.a.bones.weapon; if (b) b.visible = on; };
 /** the armour plates thrown off at the turn: glowing blocks bouncing out across the floor */
-function throwArmour(f: Foe) {
+function throwArmour(f: Foe, emit: boolean) {
   const c = f.a.chest();
-  for (let i = 0; i < 18; i++) { const a = Math.random() * Math.PI * 2, s = 2.2 + Math.random() * 3; addBlock(c.clone().add(V3(Math.cos(a) * 0.3, Math.random() * 0.5, Math.sin(a) * 0.3)), { size: 0.1 + Math.random() * 0.1, v: V3(Math.cos(a) * s, 2.5 + Math.random() * 3, Math.sin(a) * s), col: i % 3 ? 0x5a5250 : 0xd86a2a, glow: i % 3 === 0, grav: 14, floor: 0.03, spin: 7, life: 3.5, shrink: 0.3 }); }
+  if (emit) for (let i = 0; i < 18; i++) { const a = Math.random() * Math.PI * 2, s = 2.2 + Math.random() * 3; addBlock(c.clone().add(V3(Math.cos(a) * 0.3, Math.random() * 0.5, Math.sin(a) * 0.3)), { size: 0.1 + Math.random() * 0.1, v: V3(Math.cos(a) * s, 2.5 + Math.random() * 3, Math.sin(a) * s), col: i % 3 ? 0x5a5250 : 0xd86a2a, glow: i % 3 === 0, grav: 14, floor: 0.03, spin: 7, life: 3.5, shrink: 0.3 }); }
   for (const n of ['armorChest', 'armorShL', 'armorShR', 'armorSkirt']) { const b = f.a.bones[n]; if (b) b.visible = false; }
 }
 /** Task 5 #2: 阎虎灼热重甲被青铜巨首撞碎（或硬破甲）——甲片炸飞、进入赤膊三阶段狂暴，巨首撞中额外扣 18% 血并给 3.5 秒大破防硬直！ */
@@ -394,11 +394,14 @@ export function shatterYanHuArmor(f: Foe, w?: FoeWorld, fromBronzeHead = false) 
   f.attacking = false;
   f.lunge = null;
   f.vel.set(0, 0, 0);
-  throwArmour(f);
-  fxShock(f.pos.clone().setY(0.08), 0xff8a40, 3.8, { life: 0.55 });
-  fxSparks(f.a.chest(), 0xffd268, 34, 8.2);
-  cue('boom', 0.85);
-  cue('guardBreak', 1.0);
+  // MintSetpiece owns the physical debris and impact sound on a direct hit.
+  throwArmour(f, !fromBronzeHead);
+  if (!fromBronzeHead) {
+    fxShock(f.pos.clone().setY(0.08), 0xff8a40, 3.8, { life: 0.55 });
+    fxSparks(f.a.chest(), 0xffd268, 34, 8.2);
+    cue('boom', 0.85);
+    cue('guardBreak', 1.0);
+  }
   f.d = { ...f.d, poise: Math.max(96, Math.round(f.d.poise * 0.80)) };
   if (fromBronzeHead) {
     // 巨首滚砸破甲高光奖励：直扣 18% 最大血量（保留至少 1 血由玩家亲手收割）+ 清空架势 + 3.5s 大硬直！
@@ -408,8 +411,7 @@ export function shatterYanHuArmor(f: Foe, w?: FoeWorld, fromBronzeHead = false) 
     f.brokenT = 3.5;
     f.brokenStags = 0;
     AI.setSt(f, 'stagger', 3.5);
-    f.a.play(new Action('dazed', 3.5, 0.25));
-    w?.say?.(f, '呃啊——老子的铁甲！！');
+    f.a.play(new Action('mintCrush', 3.5, 0.045));
   } else {
     f.poise = f.d.poise;
     AI.setSt(f, 'roar', 1.15);
@@ -506,7 +508,7 @@ const yanhu: RoleAI = {
       f.lunge = fwd(f.teleYaw).multiplyScalar(len / 0.55); f.yaw = f.teleYaw; f.mem.rammed = false;
       AI.setSt(f, 'strike', 0.55);
       f.a.play(new Action('ramRun', f.dur + 0.28));
-      w.onMintBossStrike?.('ram', f.pos.clone(), f.teleYaw, len, f);
+      // The ram only severs a chain upon reaching it. Notify in striking/bumped.
       cue('foeCry', 1, 2); cue('dash', 0.8); return true;
     }
     if (f.atk === 'axeThrow') { f.mem.axeOut = true; showAxe(f, false); w.arrows.push(new FlyingAxe(f, f.teleYaw, 9.5, f.dmg)); cue('whoosh', 1); AI.setSt(f, 'strike', 0.3); return true; }
@@ -521,17 +523,18 @@ const yanhu: RoleAI = {
     if (f.atk === 'chop') {
       const c = f.pos.clone().add(fwd(f.teleYaw).multiplyScalar(YAN.chopLen * 0.75)).setY(0.05);
       fxSmoke(c, 0x7a6a5a, 10, { r: 1.0, spd: 2, up: 0.6, s: 0.5, life: 0.8 }); fxSparks(c.clone().setY(0.3), 0xffc080, 14, 5); shake(0.25 * TUNE.shake);
+      AI.setSt(f, 'strike', 0.2); f.mem.chopStuck = 0.9;
       w.onMintBossStrike?.('chop', f.pos.clone(), f.teleYaw, YAN.chopLen, f);
-      AI.setSt(f, 'strike', 0.2); f.mem.chopStuck = 0.9; return true;
+      return true;
     }
-    if (f.atk === 'sweep') {
-      w.onMintBossStrike?.('sweep', f.pos.clone(), f.teleYaw, YAN.sweepR, f);
-    }
-    AI.setSt(f, 'strike', 0.2); return true;
+    AI.setSt(f, 'strike', 0.2);
+    if (f.atk === 'sweep') w.onMintBossStrike?.('sweep', f.pos.clone(), f.teleYaw, YAN.sweepR, f);
+    return true;
   },
   striking(f, w) {
     if (f.atk === 'ram' && f.lunge) {
-      w.onMintBossStrike?.('ram', f.pos.clone(), f.yaw, 2.2, f);
+      w.onMintBossStrike?.('ram', f.pos.clone(), f.yaw, 0.55, f);
+      if (!f.lunge) return; // Severing the last chain can end a charge.
       const dd = f.pos.distanceTo(w.heroPos);
       if (!f.hitHero && w.heroAlive && dd < f.d.r + w.heroR + 0.2) { f.hitHero = true; if (w.heroDodge) w.dodged(f.pos.clone()); else w.hurtHero(f.dmg, f.pos.clone(), f); }
       else if (!f.hitHero && w.heroAlive && w.heroDodge && dd < f.d.r + w.heroR + 0.65) { f.hitHero = true; w.dodged(f.pos.clone()); }
@@ -544,7 +547,8 @@ const yanhu: RoleAI = {
   // head-on charge into a wall / cover / pillar: dazed 2.2 s — great Phase-1 opening
   bumped(f, w, dx, dz) {
     if (f.atk !== 'ram' || !f.lunge || f.mem.rammed) return;
-    w.onMintBossStrike?.('ram', f.pos.clone(), f.yaw, 2.5, f);
+    w.onMintBossStrike?.('ram', f.pos.clone(), f.yaw, 0.55, f);
+    if (!f.lunge) return; // Severing the last chain can end a charge.
     const pushLen = Math.hypot(dx, dz), lungeLen = Math.hypot(f.lunge.x, f.lunge.z);
     if (pushLen < 0.025 || lungeLen < 1e-3 || (dx * f.lunge.x + dz * f.lunge.z) / (pushLen * lungeLen) > -0.55) return;
     f.mem.rammed = true; f.lunge = null; f.vel.set(0, 0, 0); f.attacking = false; dropTeles(f);

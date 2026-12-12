@@ -12,6 +12,7 @@ import { VoxWorld } from '../look/voxkit';
 import { MAP_CELL } from '../asm/roomMaps';
 import { FloorGrid, FLOOR, type ShapePlan } from '../asm/roomShape';
 import type { Rect } from '../asm/types';
+import { Action } from '../actors/rig';
 import type { BattleActor } from '../bestiary/battle';
 import type { Blocks } from './blocks';
 import type { Solids, Solid } from './solids';
@@ -43,8 +44,8 @@ const BZ = {
 };
 
 export const MINT_BODY_POS = new THREE.Vector3(-0.8, 0, -14.8);
-export const MINT_HEAD_PERCH = new THREE.Vector3(4.85, 2.05, -14.2);
-export const MINT_HEAD_SUNK_POS = new THREE.Vector3(1.55, 0.48, -1.55);
+export const MINT_HEAD_PERCH = new THREE.Vector3(4.85, 3.84, -14.2);
+export const MINT_HEAD_SUNK_POS = new THREE.Vector3(1.55, 0.08, 0);
 export const MINT_CHAIN_BOLLARDS: ReadonlyArray<readonly [number, number]> = [
   [1.65, -10.45], // Left (West) mooring bollard on north solid deck
   [7.85, -10.45], // Right (East) mooring bollard on north solid deck
@@ -56,7 +57,8 @@ const SINK_DUR = 0.80;
 const BATCH_INTERVALS = [0, 10.5, 13.0, 13.5] as const; // Batch 0 at shift; Batches 1..3 progressively during Phase 2!
 const ROLL_WARN_DUR = 0.58;
 const ROLL_TRAVEL_DUR = 1.18;
-const CHAIN_CUT_RADIUS = 2.55;
+const HEAD_SCALE = 1.56;
+const CHAIN_CUT_RADIUS = 1.75;
 const HEAD_BOSS_HIT_RADIUS = 3.25;
 const HEAD_HERO_HIT_RADIUS = 1.70;
 
@@ -245,13 +247,31 @@ function buildColossusHead(): THREE.Group {
   bx(-1, Y + 26, -5, 1, Y + 27, 5, BZ.lit);
   bx(-8, Y + 24, -1, 8, Y + 24, 1, BZ.trim);
 
+  // Split brows, recessed eyes, cheek plates and cast bronze rings.
+  for (const side of [-1, 1]) {
+    bx(side * 7, 3, 8, side * 2, 5, 9, BZ.dark);
+    bx(side * 6, 5, 10, side * 2, 5, 10, BZ.trim);
+    bx(side * 6, 3, 8, side * 3, 3, 9, 0xf8bd62, 1);
+    bx(side * 4, 3, 9, side * 4, 3, 9, BZ.deep);
+    bx(side * 6, 0, 9, side * 4, 1, 9, BZ.bright);
+    bx(side * 6, -3, 8, side * 3, -2, 8, BZ.dark);
+    bx(side * 8, -4, 4, side * 7, 1, 6, BZ.patina);
+    bx(side * 9, -5, 0, side * 9, -1, 1, BZ.trim);
+    bx(side * 11, -5, 0, side * 11, -1, 1, BZ.trim);
+    bx(side * 11, -6, 0, side * 9, -6, 1, BZ.trim);
+    bx(side * 10, 9, -6, side * 9, 10, 8, BZ.trim);
+  }
+  bx(-1, 0, 10, 1, 4, 10, BZ.bright);
+  bx(-3, -5, 6, 3, -4, 7, BZ.body);
+  bx(-2, 8, 9, 2, 11, 9, BZ.trim);
+  bx(-1, 9, 10, 1, 10, 10, BZ.patina);
   const inner = finishVox(w, 1.35);
   const pivot = new THREE.Group();
   pivot.name = 'mintColossusHead';
   pivot.add(inner);
   pivot.position.copy(MINT_HEAD_PERCH);
-  pivot.rotation.set(-0.24, -0.32, 0.14);
-  pivot.scale.setScalar(1.12);
+  pivot.rotation.set(-0.12, -0.20, 0.06);
+  pivot.scale.setScalar(HEAD_SCALE);
   return pivot;
 }
 
@@ -263,6 +283,9 @@ function buildSmelterCradle(): THREE.Group {
   B(-16, 0, -14, 16, 4, 10, 0x262930);
   B(-14, 5, -14, 14, 9, 4, 0x333742);
   B(-12, 10, -14, 12, 13, -4, 0x2a2e38);
+  B(-10, 10, -6, 10, 11, 8, 0x343139);
+  B(-9, 9, 8, 9, 10, 9, 0x82421a);
+  B(-7, 8, 10, 7, 8, 10, 0xe37320, 1);
   // Heavy iron skid rails angling south onto the courtyard
   B(-9, 10, -12, -7, 11, 8, 0x525a66);
   B(7, 10, -12, 9, 11, 8, 0x525a66);
@@ -421,6 +444,11 @@ export class MintSetpiece {
   private shards: FlyingArmorShard[] = [];
   private plumeBatch: VoxelBoxBatch;
   private plumeT = 0;
+  private readonly copper = new VoxelBoxBatch(600, {
+    name: 'mintCopperWake', emissive: true, shade: false, toneMapped: false,
+  });
+  private readonly copperLight = new THREE.PointLight(0xff7116, 0, 8, 1.8);
+  private splashT = -1;
 
   private headSolid: Solid;
   private extraSolids: Solid[] = [];
@@ -434,13 +462,19 @@ export class MintSetpiece {
   shiftActive = false;
   shifted = false;
   shiftT = 0;
-  private shiftBatchTriggered = false;
+  private delayFirstBatch = false;
   private shiftChainsHeated = false;
   private pendingCameraCut = false;
 
   // Giant Bronze Head roll state machine
   private headState: HeadRollState = 'perched';
   private headRollT = 0;
+  private tiltSign = 1;
+  private readonly rollFrom = new THREE.Quaternion();
+  private readonly rollAxis = new THREE.Vector3();
+  private readonly rollDelta = new THREE.Quaternion();
+  private readonly rollPoint = new THREE.Vector3();
+  private readonly rollRest = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.32, -0.58, 0.34));
   private headStart = new THREE.Vector3();
   private headMid = new THREE.Vector3();
   private headEnd = new THREE.Vector3();
@@ -497,17 +531,16 @@ export class MintSetpiece {
     const edgeMat = new THREE.MeshBasicMaterial({
       color: 0xffdf68, transparent: true, opacity: 0.80, depthWrite: false, toneMapped: false, side: THREE.DoubleSide,
     });
-    this.rollWarnFill = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 1.0).rotateX(-Math.PI / 2), fillMat);
-    const eL = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 1.0).rotateX(-Math.PI / 2), edgeMat);
-    const eR = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 1.0).rotateX(-Math.PI / 2), edgeMat);
-    eL.position.x = -1.7;
-    eR.position.x = 1.7;
-    this.rollWarnEdges = [eL, eR];
-    this.rollWarnGroup.add(this.rollWarnFill, eL, eR);
+    const ribbon = () => new THREE.PlaneGeometry(1, 1, 1, 32);
+    this.rollWarnFill = new THREE.Mesh(ribbon(), fillMat);
+    this.rollWarnEdges = [new THREE.Mesh(ribbon(), edgeMat), new THREE.Mesh(ribbon(), edgeMat)];
+    this.rollWarnGroup.add(this.rollWarnFill, ...this.rollWarnEdges);
     this.rollWarnGroup.visible = false;
     this.rollWarnGroup.renderOrder = 7;
 
+    this.copper.mesh.visible = false;
     this.group.add(
+      this.copper.mesh, this.copperLight,
       this.torsoGroup, this.palmGroup, this.cradleGroup, this.headGroup, this.submergedCollar,
       this.cutLight, this.headLight, this.chainBatch.mesh, this.shardBatch.mesh, this.plumeBatch.mesh,
       this.rollWarnGroup,
@@ -581,8 +614,9 @@ export class MintSetpiece {
     const sTorso = host.solids.add({ kind: 'cover', shape: 'box', x: -0.4, z: -14.8, hx: 3.6, hz: 1.55, maxY: 2.15, baseY: 0, slam: true });
     const sArm   = host.solids.add({ kind: 'cover', shape: 'box', x: -1.6, z: -12.4, hx: 2.3, hz: 0.65, maxY: 1.05, baseY: 0, slam: true });
     const sPalm  = host.solids.add({ kind: 'cover', shape: 'box', x: -6.1, z: -12.2, hx: 1.85, hz: 1.15, maxY: 0.60, baseY: 0, slam: true });
-    this.extraSolids.push(sTorso, sArm, sPalm);
-    this.headSolid = host.solids.add({ kind: 'cover', shape: 'box', x: MINT_HEAD_PERCH.x, z: MINT_HEAD_PERCH.z, hx: 1.45, hz: 1.45, maxY: 3.4, baseY: 0, slam: true });
+    const sRamp = host.solids.add({ kind: 'cover', shape: 'box', x: 4.85, z: -14.8, hx: 2.32, hz: 1.90, maxY: 1.96, baseY: 0, slam: true });
+    this.extraSolids.push(sTorso, sArm, sPalm, sRamp);
+    this.headSolid = host.solids.add({ kind: 'cover', shape: 'box', x: MINT_HEAD_PERCH.x, z: MINT_HEAD_PERCH.z, hx: 1.92, hz: 1.92, maxY: 6.55, baseY: 0, slam: true });
     host.refreshNav();
 
     this.rebuildChains();
@@ -655,14 +689,13 @@ export class MintSetpiece {
       this.hemiLight.intensity = this.hemiOrigI * (0.96 + heat * 0.14);
     }
     this.cutLight.intensity = 4.2 + heat * 3.0;
-    this.headLight.position.set(this.headGroup.position.x, Math.max(1.6, this.headGroup.position.y + 1.2), this.headGroup.position.z + 1.4);
-    this.headLight.intensity = this.headState === 'rolling' ? 14.0 : this.headState === 'sunk' ? 9.5 : (this.shifted ? 7.5 : 3.6);
+    this.headLight.position.set(this.headGroup.position.x, Math.max(1.35, this.headGroup.position.y + 0.1), this.headGroup.position.z + 3.15);
+    this.headLight.intensity = this.headState === 'rolling' ? 14.0 : this.headState === 'sunk' ? 9.5 : (this.shifted ? 10 : 6);
   }
 
   /** Rebuild the 2 dynamic forged-iron anchor chains linking bollards to the Giant Bronze Head. */
   private rebuildChains() {
     this.chainBatch.reset();
-    const hp = this.headGroup.position;
     let any = false;
     for (let i = 0; i < 2; i++) {
       const st = this.chainStates[i];
@@ -680,11 +713,11 @@ export class MintSetpiece {
 
       const [bx, bz] = MINT_CHAIN_BOLLARDS[i];
       const a = V3(bx, 1.12, bz);
-      const sideX = i === 0 ? -0.95 : 0.95;
-      const headAnchor = V3(hp.x + sideX, hp.y + 0.48, hp.z + 0.65);
+      const headAnchor = V3((i === 0 ? -10 : 10) * COL_VOX, -5 * COL_VOX, COL_VOX)
+        .multiplyScalar(HEAD_SCALE).applyQuaternion(this.headGroup.quaternion).add(this.headGroup.position);
 
       if (st === 'cool' || st === 'hot') {
-        const steps = 14;
+        const steps = Math.ceil(headAnchor.distanceTo(a) / 0.19);
         const flash = this.chainFlashT[i] > 0;
         const vib = Math.sin(this.timeAcc * 28 + i * 3) * (this.chainFlashT[i] > 0 ? 0.12 : st === 'hot' ? 0.025 : 0);
         for (let k = 0; k <= steps; k++) {
@@ -715,21 +748,33 @@ export class MintSetpiece {
     this.chainBatch.mesh.visible = any;
   }
 
-  /** Trigger the crisp 3.20s in-place Phase Shift at 66% HP (ZERO QTE, ZERO teleport!). */
-  startShift() {
+  /** The first slab must never collapse under an actor while control is locked. */
+  startShift(repeat = false) {
     if (this.shifted || this.shiftActive) return;
     this.introActive = false;
     this.shiftActive = true;
     this.shiftT = 0;
-    this.shiftBatchTriggered = false;
+    // Keep both combatants at their real positions. If the first row is
+    // occupied, arm it only after control is returned.
+    this.delayFirstBatch = this.batches[0].tiles.some(({ rect }) => {
+      const near = (p: THREE.Vector3 | null) => p && p.x >= rect.x0 - 0.45 && p.x <= rect.x1 + 0.45 &&
+        p.z >= rect.z0 - 0.45 && p.z <= rect.z1 + 0.45;
+      return near(this.host.heroPos()) || near(this.host.bossPos());
+    });
     this.shiftChainsHeated = false;
-    this.plumeT = 2.8;
     this.host.onShiftStart?.();
+    if (repeat) {
+      this.finishShiftImmediate(true);
+      return;
+    }
+    this.plumeT = 2.8;
     this.host.setHeroInv(SHIFT_DUR + 1.2);
-    // Keep hero & boss on safe solid north/south stone right away so Batch 0 (row 6) never drops out under their feet during the 3s shift!
-    this.ensureActorsClearOfBatch(0);
-    // Immediately flash Batch 0 fracture cracks so the player sees the first row start cracking on Frame 0!
-    this.startBatchTelegraph(0, 0.85);
+    const actor = this.host.bossActor?.();
+    if (actor) {
+      actor.setRunning(false);
+      actor.play(new Action('mintStomp', 1.62, 0.85 / 1.62));
+    }
+    if (!this.delayFirstBatch) this.startBatchTelegraph(0, 0.85);
     cue('roar', 0.95);
     cue('boom', 0.72);
     shake(0.38 * TUNE.shake);
@@ -740,11 +785,14 @@ export class MintSetpiece {
     this.finishShiftImmediate();
   }
 
-  private finishShiftImmediate() {
-    if (this.batches[0].state !== 'sunk') {
-      this.commitBatchSunk(0);
+  private finishShiftImmediate(repeat = false) {
+    const actor = this.host.bossActor?.();
+    if (actor?.act?.name === 'mintStomp') { actor.act.cancel(); actor.act = null; }
+    if (this.delayFirstBatch) this.startBatchTelegraph(0);
+    else if (this.batches[0].state !== 'sunk') {
+      this.commitBatchSunk(0, repeat);
     }
-    this.heatAnchorChains();
+    this.heatAnchorChains(repeat);
     this.shiftActive = false;
     this.shifted = true;
     this.nextBatchIdx = 1;
@@ -754,20 +802,23 @@ export class MintSetpiece {
     this.host.setHeroInv(1.5);
   }
 
-  private heatAnchorChains() {
+  private heatAnchorChains(quiet = false) {
     if (this.shiftChainsHeated) return;
     this.shiftChainsHeated = true;
     for (let i = 0; i < 2; i++) {
       if (this.chainStates[i] === 'cool') {
         this.chainStates[i] = 'hot';
+        if (quiet) continue;
         this.chainFlashT[i] = 0.65;
         const [bx, bz] = MINT_CHAIN_BOLLARDS[i];
         fxSparks(V3(bx, 1.15, bz), 0xffb83c, 16, 5.2, { life: 0.45 });
         fxRing(V3(bx, 0.14, bz), 0xffc852, 2.6, { life: 0.55 } as never);
       }
     }
-    cue('parry', 0.85);
-    cue('click', 0.80);
+    if (!quiet) {
+      cue('parry', 0.85);
+      cue('click', 0.80);
+    }
     this.rebuildChains();
   }
 
@@ -808,7 +859,7 @@ export class MintSetpiece {
     }
   }
 
-  private commitBatchSunk(bi: number) {
+  private commitBatchSunk(bi: number, quiet = false) {
     const b = this.batches[bi];
     if (!b || b.state === 'sunk') return;
     b.state = 'sunk';
@@ -820,36 +871,13 @@ export class MintSetpiece {
     this.ensureActorsOnFloor();
     const sunkCount = this.batches.filter(x => x.state === 'sunk').length;
     this.host.setCopperState?.(0.65 + sunkCount * 0.088, 0.72 + sunkCount * 0.07);
-    this.host.flareCopper?.(0.75);
-  }
-
-  /** Pre-shift safety nudge: keep hero & boss off Batch 0 AND give a crisp 2.8m shockwave pushback if they overlapped in melee! */
-  private ensureActorsClearOfBatch(bi: number) {
-    const b = this.batches[bi];
-    if (!b) return;
-    const onBatch = (x: number, z: number) =>
-      b.tiles.some(t => x >= t.rect.x0 - 0.35 && x <= t.rect.x1 + 0.35 && z >= t.rect.z0 - 0.35 && z <= t.rect.z1 + 0.35);
-    const bp = this.host.bossPos();
-    if (bp && onBatch(bp.x, bp.z)) {
-      this.host.placeBossSafe?.(Math.max(-6.5, Math.min(6.5, bp.x)), -8.4);
-    }
-    const hp = this.host.heroPos();
-    if (onBatch(hp.x, hp.z)) {
-      this.host.placeHeroSafe(Math.abs(hp.x) > 5 ? (hp.x < 0 ? -6.86 : 6.86) : -3.2, -8.4);
-    } else if (bp && Math.hypot(hp.x - bp.x, hp.z - bp.z) < 2.6) {
-      // Stomp shockwave gently pushes Liu Bai 2.8m west-south onto solid north deck so both silhouettes read cleanly!
-      const sx = Math.max(-9.5, Math.min(9.5, bp.x - 3.1));
-      const sz = Math.max(-11.2, Math.min(-7.6, bp.z + 1.1));
-      if (this.host.grid.at(sx, sz) === FLOOR) {
-        this.host.placeHeroSafe(sx, sz);
-      }
-    }
+    if (!quiet) this.host.flareCopper?.(0.75);
   }
 
   /** Guarantee hero and boss are never stranded over newly-opened molten copper after a batch finishes sinking. */
   private ensureActorsOnFloor() {
     const hp = this.host.heroPos();
-    if (this.host.grid.at(hp.x, hp.z) !== FLOOR) {
+    if ((this.host.heroY?.() ?? 0) <= 0.01 && this.host.grid.at(hp.x, hp.z) !== FLOOR) {
       const [fx, fz] = this.host.grid.nearestFloor(hp.x, hp.z);
       this.host.placeHeroSafe(fx, fz);
       fxEmbers(V3(fx, 0.2, fz), 0xff8c22, 8, { up: 2.2 });
@@ -906,7 +934,11 @@ export class MintSetpiece {
       if (this.chainStates[i] !== 'hot') continue;
       const [bx, bz] = MINT_CHAIN_BOLLARDS[i];
       const d = pointToSegDist2D(bx, bz, origin.x, origin.z, endX, endZ);
-      if (d <= cutR) {
+      const ahead = (bx - origin.x) * dirX + (bz - origin.z) * dirZ;
+      const dist = Math.hypot(bx - origin.x, bz - origin.z);
+      const reaches = atk === 'sweep' ? dist <= reach + 0.45 && ahead > 0.11 * dist :
+        ahead > -0.25 && d <= cutR;
+      if (reaches) {
         this.severChain(i as 0 | 1);
         break; // At most one chain per swing so each cut gets its own dramatic beat!
       }
@@ -915,7 +947,7 @@ export class MintSetpiece {
 
   /** Sever one of the 2 iron anchor chains (0 = left, 1 = right). 1st -> head tilts loose; 2nd -> Giant Bronze Head rolls! */
   severChain(idx: 0 | 1): boolean {
-    if (this.chainStates[idx] === 'snapped') return false;
+    if (!this.shifted || this.chainStates[idx] !== 'hot') return false;
     this.chainStates[idx] = 'snapped';
     this.chainFlashT[idx] = 0;
     const [bx, bz] = MINT_CHAIN_BOLLARDS[idx];
@@ -936,8 +968,8 @@ export class MintSetpiece {
     if (broken === 1) {
       // 1st chain snapped: Giant Bronze Head lurches & tilts visibly forward on the cradle -> unmistakable positive feedback!
       this.headState = 'tilted';
-      this.headGroup.position.set(MINT_HEAD_PERCH.x - 0.25, MINT_HEAD_PERCH.y - 0.26, MINT_HEAD_PERCH.z + 1.05);
-      this.headGroup.rotation.set(0.16, -0.36, 0.24);
+      this.tiltSign = idx === 0 ? 1 : -1;
+      this.headRollT = 0;
       fxSmoke(this.headGroup.position.clone().setY(0.6), 0x625244, 12, { r: 1.5, spd: 2.2, up: 1.6, s: 0.72, life: 0.85 });
       cue('wallSlam', 0.85);
       this.host.onChainBroken?.(1, pt);
@@ -950,7 +982,7 @@ export class MintSetpiece {
     return true;
   }
 
-  /** Aim quadratic Bezier so B(0.5) passes dead-center through Yan Hu's live position before splashing into center copper sea. */
+  /** Lock the impact path to Yan Hu's position at the second break, bounded to the arena. */
   private aimHeadRollAtBoss() {
     const bp = this.host.bossPos();
     const targetM = bp
@@ -962,18 +994,33 @@ export class MintSetpiece {
       1.52,
       Math.max(-14.2, Math.min(5.0, 2 * targetM.z - 0.5 * this.headStart.z - 0.5 * this.headEnd.z)),
     );
-    const dx = targetM.x - this.headStart.x;
-    const dz = targetM.z - this.headStart.z;
-    const lenToBoss = Math.max(4.5, Math.hypot(dx, dz));
-    const laneLen = Math.min(15.0, lenToBoss + 4.8);
-    const yaw = Math.atan2(dx, dz);
-    this.rollWarnGroup.position.set(
-      this.headStart.x + Math.sin(yaw) * (laneLen * 0.5),
-      0.08,
-      this.headStart.z + Math.cos(yaw) * (laneLen * 0.5),
-    );
-    this.rollWarnGroup.rotation.y = yaw;
-    this.rollWarnGroup.scale.set(1, 1, laneLen);
+    // The warning and the collision use the same frozen curve. No second aim
+    // at release and no straight warning followed by a curved hit.
+    const point = new THREE.Vector3();
+    const drawLane = (mesh: THREE.Mesh, left: number, right: number) => {
+      const vertices = mesh.geometry.getAttribute('position');
+      for (let j = 0; j <= 32; ++j) {
+        const t = j / 32;
+        this.sampleRoll(t, point);
+        const dx = lerp(this.headMid.x - this.headStart.x, this.headEnd.x - this.headMid.x, t);
+        const dz = lerp(this.headMid.z - this.headStart.z, this.headEnd.z - this.headMid.z, t);
+        const length = Math.max(0.001, Math.hypot(dx, dz));
+        vertices.setXYZ(2*j, point.x + left * dz / length, 0.08, point.z - left * dx / length);
+        vertices.setXYZ(2*j + 1, point.x + right * dz / length, 0.08, point.z - right * dx / length);
+      }
+      vertices.needsUpdate = true;
+      mesh.geometry.computeBoundingSphere();
+    };
+    const r = HEAD_HERO_HIT_RADIUS;
+    drawLane(this.rollWarnFill, -r, r);
+    drawLane(this.rollWarnEdges[0], -r - 0.08, -r);
+    drawLane(this.rollWarnEdges[1], r, r + 0.08);
+  }
+
+  private sampleRoll(t: number, out: THREE.Vector3) {
+    const q = 1 - t;
+    return out.copy(this.headStart).multiplyScalar(q * q)
+      .addScaledVector(this.headMid, 2 * q * t).addScaledVector(this.headEnd, t * t);
   }
 
   private beginBronzeHeadRoll() {
@@ -982,9 +1029,8 @@ export class MintSetpiece {
     this.headRollT = 0;
     this.headHitBoss = false;
     this.headHitHero = false;
-    this.headSolid.on = false;
-
-    this.headStart.copy(this.headGroup.position);
+    this.rollFrom.copy(this.headGroup.quaternion);
+    this.headStart.copy(this.headGroup.position).add(V3(0, -0.35, 0.67));
     this.aimHeadRollAtBoss();
     this.rollWarnGroup.visible = true;
 
@@ -993,7 +1039,7 @@ export class MintSetpiece {
     shake(0.42 * TUNE.shake);
   }
 
-  /** Explode 30 glowing red-hot shattered lamellar armor shards radially from Yan Hu's chest! */
+  /** Explode 32 glowing red-hot shattered lamellar armor shards radially from Yan Hu's chest! */
   spawnArmorShatter(center: THREE.Vector3) {
     this.shards.length = 0;
     for (let i = 0; i < 32; i++) {
@@ -1006,7 +1052,7 @@ export class MintSetpiece {
         vel: V3(Math.cos(a) * spd, 3.2 + Math.random() * 4.4, Math.sin(a) * spd),
         rot: V3(Math.random() * 3, Math.random() * 3, Math.random() * 3),
         spin: V3((Math.random() - 0.5) * 14, (Math.random() - 0.5) * 14, (Math.random() - 0.5) * 14),
-        size: [0.11 + Math.random() * 0.11, 0.04 + Math.random() * 0.03, 0.10 + Math.random() * 0.11],
+        size: [i % 5 === 0 ? 0.29 : 0.11 + Math.random() * 0.08, 0.04 + Math.random() * 0.03, 0.10 + Math.random() * 0.11],
         topC: isHot ? 0xff9224 : isCrim ? 0xd43028 : 0x4a4448,
         sideC: isHot ? 0xffdc64 : 0x262124,
         life: 0,
@@ -1029,6 +1075,15 @@ export class MintSetpiece {
       s.vel.y -= 14.5 * dt;
       s.pos.addScaledVector(s.vel, dt);
       if (s.pos.y < 0.08) {
+        if (this.host.grid.pitAt(s.pos.x, s.pos.z) === 'molten') {
+          fxEmbers(s.pos, 0xffa632, 2, { up: 1.4, life: 0.35 });
+          s.life = s.maxLife;
+          continue;
+        }
+        if (Math.abs(s.vel.y) < 1.1) {
+          s.vel.set(0, 0, 0); s.spin.set(0, 0, 0);
+          s.rot.y = s.rot.z = 0;
+        }
         s.pos.y = 0.08;
         s.vel.y = Math.abs(s.vel.y) * 0.35;
         s.vel.x *= 0.72;
@@ -1076,49 +1131,57 @@ export class MintSetpiece {
   }
 
   private updateHeadRoll(dt: number) {
+    if (this.headState === 'tilted') {
+      this.headRollT += dt;
+      const u = smooth(this.headRollT / 0.44);
+      const wobble = Math.sin(this.headRollT * 18) * Math.exp(-this.headRollT * 3.8);
+      this.headGroup.position.copy(MINT_HEAD_PERCH);
+      this.headGroup.position.x -= this.tiltSign * 0.24 * u;
+      this.headGroup.position.z += 0.72 * u;
+      this.headGroup.rotation.set(-0.12 + u * 0.28, -0.20, 0.06 + this.tiltSign * (0.20 * u + 0.08 * wobble));
+      return;
+    }
     if (this.headState === 'telegraph') {
       this.headRollT += dt;
-      const u = clamp01(this.headRollT / ROLL_WARN_DUR);
-      // Rock violently on the lip of the cradle while amber warning lane pulses!
-      this.headGroup.position.set(
-        this.headStart.x + Math.sin(this.headRollT * 42) * 0.12 * u,
-        this.headStart.y - u * 0.25,
-        this.headStart.z + u * 0.65,
-      );
-      this.headGroup.rotation.x = 0.16 + u * 0.38;
+      const u = smooth(this.headRollT / ROLL_WARN_DUR);
+      this.headGroup.position.copy(this.headStart).add(V3(0, 0.35 * (1 - u), -0.67 * (1 - u)));
+      this.headGroup.quaternion.copy(this.rollFrom);
+      this.headGroup.rotateX(0.32 * u);
       const pulse = 0.26 + 0.26 * Math.sin(this.headRollT * 26);
       (this.rollWarnFill.material as THREE.MeshBasicMaterial).opacity = pulse;
       if (this.headRollT >= ROLL_WARN_DUR) {
         this.headState = 'rolling';
         this.headRollT = 0;
-        this.headStart.copy(this.headGroup.position);
-        this.aimHeadRollAtBoss();
+        this.headSolid.on = false;
         cue('boom', 0.95);
         shake(0.48 * TUNE.shake);
       }
       return;
     }
 
+    if (this.headState === 'sunk') {
+      // Settle onto a stable face under the wave, without snapping rotation.
+      if (this.headRollT < 0.52) {
+        this.headRollT += dt;
+        this.headGroup.quaternion.slerpQuaternions(this.rollFrom, this.rollRest, smooth(this.headRollT / 0.52));
+      }
+      return;
+    }
     if (this.headState !== 'rolling') return;
     this.headRollT += dt;
     const u = clamp01(this.headRollT / ROLL_TRAVEL_DUR);
-    // Gravity-accelerated quadratic Bezier: cradle -> directly through Yan Hu -> splashdown in center molten copper sea!
-    const t = u * u * (0.35 + 0.65 * u);
-    const inv = 1 - t;
-    const x = inv * inv * this.headStart.x + 2 * inv * t * this.headMid.x + t * t * this.headEnd.x;
-    const z = inv * inv * this.headStart.z + 2 * inv * t * this.headMid.z + t * t * this.headEnd.z;
-    const y = t < 0.82
-      ? lerp(1.62, 1.48, t / 0.82) + Math.abs(Math.sin(t * Math.PI * 5.0)) * 0.14
-      : lerp(1.48, MINT_HEAD_SUNK_POS.y, smooth((t - 0.82) / 0.18));
-
+    const t = u * (0.50 + 0.50 * u);
+    const { x, z } = this.sampleRoll(t, this.rollPoint);
+    const y = lerp(this.headStart.y, 2.24, smooth(t / 0.27))
+      + Math.abs(Math.sin(t * Math.PI * 5)) * 0.12 * (1 - t)
+      - (2.24 - MINT_HEAD_SUNK_POS.y) * smooth((t - 0.82) / 0.18);
+    const dx = x - this.headGroup.position.x, dz = z - this.headGroup.position.z;
+    const travel = Math.hypot(dx, dz);
+    if (travel > 0.0001) {
+      this.rollAxis.set(dz / travel, 0, -dx / travel);
+      this.headGroup.quaternion.premultiply(this.rollDelta.setFromAxisAngle(this.rollAxis, travel / 2.18));
+    }
     this.headGroup.position.set(x, y, z);
-    const rollYaw = Math.atan2(this.headEnd.x - this.headStart.x, this.headEnd.z - this.headStart.z);
-    this.headGroup.rotation.order = 'YXZ';
-    this.headGroup.rotation.y = rollYaw;
-    this.headGroup.rotation.x = t * Math.PI * 3.85;
-    this.headGroup.rotation.z = 0.26 * Math.sin(t * Math.PI * 2);
-    this.headGroup.scale.setScalar(lerp(1.12, 1.28, smooth(t)));
-
     if (Math.random() < dt * 28) {
       fxSmoke(V3(x, 0.28, z), 0x5c4838, 2, { r: 1.0, spd: 1.8, up: 1.1, s: 0.58, life: 0.55 });
       fxEmbers(V3(x, 0.35, z), 0xffa02c, 3, { r: 0.9, up: 2.6, life: 0.45 });
@@ -1128,15 +1191,17 @@ export class MintSetpiece {
     const bp = this.host.bossPos();
     if (!this.headHitBoss && bp && Math.hypot(bp.x - x, bp.z - z) <= HEAD_BOSS_HIT_RADIUS) {
       this.headHitBoss = true;
+      // Keep the edges visible for players still in the path after impact.
+      this.rollWarnFill.visible = false;
       const impactPt = bp.clone().setY(1.25);
       this.spawnArmorShatter(bp);
-      fxFlare(impactPt, 0xffdf72, 4.2, 0.45);
+      fxFlare(impactPt, 0xffdf72, 2.5, 0.16);
       fxSparks(impactPt, 0xfff0a4, 42, 9.5, { life: 0.65 });
       fxRing(bp.clone().setY(0.18), 0xffe484, 5.4, { life: 0.58 } as never);
       cue('boom', 1.0);
       cue('guardBreak', 1.0);
       shake(0.75 * TUNE.shake);
-      hitstop(0.095 * TUNE.hitstop);
+      hitstop(0.13 * TUNE.hitstop);
       this.host.onVibrate?.('heavy');
       this.host.onBronzeHeadHitBoss?.(V3(x, 0, z));
     }
@@ -1156,19 +1221,21 @@ export class MintSetpiece {
     // Final splashdown half-submerged in center molten copper sea!
     if (u >= 1) {
       this.headState = 'sunk';
+      this.splashT = 0;
       this.rollWarnGroup.visible = false;
       this.headGroup.position.copy(MINT_HEAD_SUNK_POS);
-      this.headGroup.rotation.set(-0.32, -0.58, 0.34);
-      this.headGroup.scale.setScalar(1.28);
+      this.headRollT = 0;
+      this.rollFrom.copy(this.headGroup.quaternion);
       this.submergedCollar.position.set(MINT_HEAD_SUNK_POS.x, -0.22, MINT_HEAD_SUNK_POS.z);
+      this.submergedCollar.scale.setScalar(1.4);
       this.submergedCollar.visible = true;
 
       // Register permanent solid cover at resting splashdown spot!
       this.headSolid.x = MINT_HEAD_SUNK_POS.x;
       this.headSolid.z = MINT_HEAD_SUNK_POS.z;
-      this.headSolid.hx = 1.45;
-      this.headSolid.hz = 1.45;
-      this.headSolid.maxY = 2.0;
+      this.headSolid.hx = 1.9;
+      this.headSolid.hz = 1.9;
+      this.headSolid.maxY = 2.8;
       this.headSolid.on = true;
       this.host.refreshNav();
 
@@ -1180,6 +1247,82 @@ export class MintSetpiece {
       cue('boom', 0.90);
       shake(0.55 * TUNE.shake);
     }
+  }
+
+  /** One opaque voxel batch. The moving slag and splash crowns share the
+   * copper bath's elevation; they only exist where a tile really went down. */
+  private updateCopper(dt: number) {
+    if (!this.shiftActive && !this.shifted) return;
+    const batch = this.copper;
+    batch.reset();
+    const count = this.batches.filter(b => b.state === 'sunk').length;
+    const level = -0.63 + (0.65 + count * 0.088) * 0.44;
+    const time = this.timeAcc;
+    let brightness = 0;
+    for (const b of this.batches) {
+      if (b.state !== 'sunk' && b.state !== 'sinking') continue;
+      for (const tile of b.tiles) {
+        const { cx, cz } = tile;
+        const phase = tile.tiltX * 4 + tile.tiltZ * 7 + cx * 0.35;
+        const wave = Math.sin(cx * 0.42 + time * 1.45) * 0.6 + Math.cos(cz * 0.48 - time * 1.15) * 0.4;
+        const y = level + 0.10 * wave;
+        if (b.state === 'sinking') {
+          const pulse = Math.sin(Math.PI * clamp01((b.t - tile.delay - 0.13) / 0.57));
+          if (pulse < 0.01) continue;
+          // A short lip is squeezed up on the low edge of each tilting slab.
+          const edge = cz + Math.sign(tile.tiltX) * 0.87;
+          const h = pulse * (0.32 + tile.delay);
+          batch.push(cx, y + h * 0.54, edge, 0.78, h * 0.54, 0.11, 0xe36b0c, 0xffc348);
+          batch.push(cx + 0.35 * tile.tiltZ, y + h * 1.11, edge, 0.36, 0.08, 0.11, 0xffad1a, 0xffdf67);
+          if (pulse > brightness) {
+            this.copperLight.position.set(cx, 0.53, edge);
+            brightness = pulse;
+          }
+          continue;
+        }
+
+        // Large charred crusts raft in phase with the metal under them.
+        const x = cx + Math.sin(time * 0.89 + phase) * 0.42;
+        const z = cz + Math.cos(time * 0.71 + phase * 1.5) * 0.35;
+        const hx = 0.30 + tile.delay * 0.90;
+        const hz = 0.19 + Math.abs(tile.tiltZ) * 0.24;
+        const dark = tile.tiltX > 0 ? 0x38201c : 0x4a2416;
+        batch.push(x, y + 0.014, z, hx, 0.06, hz, 0xb8460d, 0x85310c);
+        batch.push(x, y + 0.084, z, hx - 0.075, 0.044, hz - 0.05, 0x661f0d, dark);
+        batch.push(x + hx * 0.70, y + 0.047, z - hz * 0.65, hx * 0.49, 0.046, hz * 0.69, 0xbf5312, 0x532719);
+        const surge = smooth((wave - 0.2) / 0.7);
+        if (surge > 0.02) {
+          batch.push(x - 0.06, y + 0.013, z + hz + 0.1, hx * surge, 0.04, 0.078, 0xffac14, 0xffda4c);
+        }
+        // Keep the exposed perimeter hot against the dark intact masonry.
+        if (this.host.grid.at(cx, cz - MAP_CELL) === FLOOR) {
+          batch.push(cx, y, cz - 0.92, 0.968, Math.max(0.04, -y - 0.034), 0.048, 0xd7520b, 0xf89721);
+        }
+      }
+    }
+    if (this.splashT >= 0) {
+      this.splashT += dt;
+      const { x, z } = MINT_HEAD_SUNK_POS;
+      const age = this.splashT;
+      // Ballistic amber crests emerge in the wake of the head. Lower lobes
+      // fall first and the heavy splash survives the initial sparks.
+      for (let i = 0; i < 24; i++) {
+        const a = i * Math.PI / 12;
+        const speed = 5.2 + Math.sin(a * 5) * 1.4 + Math.sin(a * 3) * 0.95;
+        const h = speed * age - 7.8 * age * age;
+        if (h <= 0) continue;
+        const r = 1.85 + age * 2.05;
+        const px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
+        batch.push(px, level + h * 0.38, pz, 0.30, h * 0.40, 0.28, 0xc24b08, 0xe77812);
+        batch.push(px, level + h * 0.86, pz, 0.21, h * 0.14, 0.20, 0xff9816, 0xffdf78);
+      }
+      brightness = Math.max(brightness, 1 - smooth(age));
+      this.copperLight.position.set(x, 1.5, z);
+      if (age > 1.05) this.splashT = -1;
+    }
+    this.copperLight.intensity = brightness * 15;
+    batch.commit();
+    batch.mesh.visible = true;
   }
 
   private updateSlabs(dt: number) {
@@ -1233,6 +1376,7 @@ export class MintSetpiece {
     this.updateHeadRoll(dt);
     this.updateArmorShards(dt);
     this.updateFurnacePlume(dt);
+    this.updateCopper(dt);
     this.rebuildChains();
     this.syncAtmosphere(dt);
 
@@ -1263,24 +1407,10 @@ export class MintSetpiece {
         this.finishShiftImmediate();
         return;
       }
-      if (!this.shiftBatchTriggered && this.shiftT >= 0.90) {
-        this.shiftBatchTriggered = true;
-        this.beginBatchSink(0);
-      }
       if (!this.shiftChainsHeated && this.shiftT >= 1.70) {
         this.heatAnchorChains();
       }
-      if (this.shiftT >= SHIFT_DUR) {
-        if (this.batches[0].state !== 'sunk') this.commitBatchSunk(0);
-        this.heatAnchorChains();
-        this.shiftActive = false;
-        this.shifted = true;
-        this.nextBatchIdx = 1;
-        this.nextBatchCd = BATCH_INTERVALS[1];
-        this.host.setCopperState?.(0.74, 0.82);
-        this.host.onShiftEnd?.();
-        this.host.setHeroInv(1.6);
-      }
+      if (this.shiftT >= SHIFT_DUR) this.finishShiftImmediate();
     }
   }
 
@@ -1306,25 +1436,36 @@ export class MintSetpiece {
     // 3.20s In-Place Phase Shift Camera (zero hard cut: elevated wide framing shows BOTH hero & roaring boss, Batch 0 plunge, NW furnace eruption & red-hot chains!)
     if (this.shiftActive) {
       const t = this.shiftT;
-      const pCollapse = V3(4.6, 5.35, 9.2);
-      const lCollapse = V3(-0.2, 0.85, -6.8);
-      const pChains = V3(3.2, 4.65, 5.8);
-      const lChains = V3(3.0, 1.15, -10.4);
-
-      if (t < 0.55) {
-        const u = smooth(t / 0.55);
-        return { base: normal.base.clone().lerp(pCollapse, u), look: normal.look.clone().lerp(lCollapse, u), fov: lerp(normal.fov, 54, u) };
+      // Frame the actual fight, including a player who pushed Yan Hu onto a
+      // side bridge. Preserve the same continuous screen direction throughout.
+      const hp = this.host.heroPos(), bp = this.host.bossPos() ?? hp;
+      const reveal = smooth((t - 1.18) / 1.05);
+      const blend = smooth(t / 0.64) * (1 - smooth((t - 2.36) / (SHIFT_DUR - 2.36)));
+      const focus = hp.clone().lerp(bp, 0.50);
+      focus.y = 1.0;
+      focus.lerp(V3(1.2, 1.2, -6.2), 0.30);
+      focus.lerp(MINT_HEAD_PERCH, 0.46 * reveal);
+      const yaw = 0.32 - reveal * 0.45;
+      const elevation = 0.40 + smooth((Math.max(hp.z, bp.z) + 5) / 16) * 0.32;
+      const back = V3(Math.sin(yaw) * Math.cos(elevation), Math.sin(elevation), Math.cos(yaw) * Math.cos(elevation));
+      const right = V3(Math.cos(yaw), 0, -Math.sin(yaw));
+      const up = V3(0, 0, 0).crossVectors(back, right);
+      const fov = 51 - reveal * 3;
+      const tanY = Math.tan(fov * Math.PI / 360) * 0.82;
+      const tanX = tanY * Math.max(1, worldCamera.aspect || 1.6);
+      const delta = V3(0, 0, 0);
+      let distance = 13.0 - reveal * 1.5;
+      for (const p of [hp, bp, MINT_HEAD_PERCH, V3(0, 0, -5.88)]) {
+        const radius = p === MINT_HEAD_PERCH ? 3.25 : 1.4;
+        delta.copy(p).sub(focus);
+        if (p === hp || p === bp) delta.y += 1;
+        distance = Math.max(distance, delta.dot(back) + Math.max(
+          (Math.abs(delta.dot(right)) + radius) / tanX,
+          (Math.abs(delta.dot(up)) + radius) / tanY));
       }
-      if (t < 1.65) {
-        const u = smooth((t - 0.55) / 1.10);
-        return { base: pCollapse.clone().lerp(V3(4.0, 5.05, 7.6), u), look: lCollapse.clone().lerp(V3(1.1, 1.00, -8.6), u), fov: 54 };
-      }
-      if (t < 2.45) {
-        const u = smooth((t - 1.65) / 0.80);
-        return { base: V3(4.0, 5.05, 7.6).lerp(pChains, u), look: V3(1.1, 1.00, -8.6).lerp(lChains, u), fov: lerp(54, 49, u) };
-      }
-      const u = smooth((t - 2.45) / (SHIFT_DUR - 2.45));
-      return { base: pChains.clone().lerp(normal.base, u), look: lChains.clone().lerp(normal.look, u), fov: lerp(49, normal.fov, u) };
+      const base = focus.clone().addScaledVector(back, distance);
+      return { base: normal.base.clone().lerp(base, blend), look: normal.look.clone().lerp(focus, blend),
+        fov: lerp(normal.fov, fov, blend) };
     }
 
     return null;
@@ -1369,6 +1510,7 @@ export class MintSetpiece {
     this.chainBatch.dispose();
     this.shardBatch.dispose();
     this.plumeBatch.dispose();
+    this.copper.dispose();
     this.slabTileGeo.dispose();
     this.slabRimGeo.dispose();
     this.slabMatA.dispose();

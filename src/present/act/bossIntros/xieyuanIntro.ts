@@ -4,6 +4,8 @@
 // - 随着落子，玄台四周八盏青铜宫灯自北向南一盏接一盏轰然点亮（连成一圈暖金灯阵，并常驻一阶段战场，直接接上二阶段「他亲手灭灯暗棋」的因果）；
 // - 直到第八盏灯彻底燃起，谢渊才不疾不徐转过身来，步下三阶玄石台阶直面刘白，名牌亮起、开打；
 // - 首次 4.55s / 重进 1.70s，纯前向 FK + 零倒走 + 零单帧大转身 + 零硬切平滑跟拍。
+import { reachForProp } from './propContact';
+import { plantStance } from '../foes/stageRig';
 import * as THREE from 'three';
 import { V3 } from '../../engine/world';
 import { PADD } from '../../engine/particles';
@@ -170,11 +172,11 @@ function buildHanguChessStage(): {
     const pool = new THREE.Group();
     const outerP = new THREE.Mesh(
       outerPoolGeo,
-      new THREE.MeshBasicMaterial({ color: 0xffa83c, transparent: true, opacity: 0.13, depthWrite: false }),
+      new THREE.MeshBasicMaterial({ color: 0xffa83c, transparent: true, opacity: 0.21, depthWrite: false }),
     );
     const innerP = new THREE.Mesh(
       innerPoolGeo,
-      new THREE.MeshBasicMaterial({ color: 0xffd268, transparent: true, opacity: 0.18, depthWrite: false }),
+      new THREE.MeshBasicMaterial({ color: 0xffd268, transparent: true, opacity: 0.28, depthWrite: false }),
     );
     pool.add(outerP, innerP);
     pool.position.set(lx, 0.012, lz);
@@ -200,11 +202,13 @@ function poseXieYuanStudyBoard(a: BattleActor, t: number, dropU: number) {
   resetPose(b);
   a.body.rotation.set(0, 0, 0);
   const br = Math.sin(t * 1.6) * 0.012;
-  mov(b.hips, 0, br, 0);
+  mov(b.hips, 0, -.015, 0);
+  mov(b.chest, 0, br, 0);
+  plantStance(a, .02, .045);
   // 微微俯首凝视棋盘残局；右手轻持长剑垂侧，左手执黑子缓缓探向棋盘落下！
   const lift = dropU < 0.45 ? smooth(dropU / 0.45) : dropU < 0.72 ? 1.0 : 1 - smooth((dropU - 0.72) / 0.28);
-  const tap = dropU >= 0.45 && dropU <= 0.78 ? smooth((dropU - 0.45) / 0.22) : 0;
-  rot(b.spine, 0.08 + 0.06 * tap, 0, 0);
+  const tap = smooth((dropU - .46) / .22) * (1 - smooth((dropU - .78) / .22));
+  rot(b.spine, 0.08 + 0.49 * tap, 0, 0);
   rot(b.chest, 0.04, 0, 0);
   rot(b.head, 0.24 + 0.06 * tap, 0, 0);
   // 左手（offhand 捏黑子！）优雅抬起 → 精准轻叩棋盘落子
@@ -237,6 +241,7 @@ function poseXieYuanCalmDescend(a: BattleActor, walkPhase: number, walkWeight: n
   rot(b.armR, lerp(0.18, -0.34, p) + s * 0.16, -0.18, -0.22);
   rot(b.foreR, lerp(-0.48, -0.62, p), 0, 0);
   if (b.cape) rot(b.cape, 0.18 + 0.08 * w, 0, 0);
+  plantStance(a, .025, .045, (1 - w) * smooth((p - .55) / .45));
 }
 
 class XieYuanBossIntro implements BossIntroChoreo {
@@ -416,12 +421,13 @@ class XieYuanBossIntro implements BossIntroChoreo {
 
     if (t < tLampsDone) {
       phase = t < tStoneDrop ? 'back_turned_stone' : 'lamps_ignite';
-      const dropU = clamp(t / Math.max(0.05, tStoneDrop + 0.22), 0, 1);
+      const dropU = t < tStoneDrop ? .7 * t / tStoneDrop : .7 + .3 * smooth((t - tStoneDrop) / .48);
+      if (ba.bones.offhand) ba.bones.offhand.visible = t < tStoneDrop * .45;
       if (this.stage) {
         this.stage.placedStone.visible = t >= tStoneDrop * 0.45;
         const stoneY = t < tStoneDrop
-          ? lerp(XIEYUAN_BOARD_POS[1] + 1.05, XIEYUAN_BOARD_POS[1] + 0.80, smooth((t - tStoneDrop * 0.45) / (tStoneDrop * 0.55)))
-          : XIEYUAN_BOARD_POS[1] + 0.80;
+          ? lerp(XIEYUAN_BOARD_POS[1] + 1.05, XIEYUAN_BOARD_POS[1] + 0.848, smooth((t - tStoneDrop * 0.45) / (tStoneDrop * 0.55)))
+          : XIEYUAN_BOARD_POS[1] + 0.848;
         this.stage.placedStone.position.set(XIEYUAN_BOARD_POS[0], stoneY, XIEYUAN_BOARD_POS[2]);
       }
       if (!this.stoneClacked && t >= tStoneDrop) {
@@ -442,6 +448,11 @@ class XieYuanBossIntro implements BossIntroChoreo {
       poseXieYuanStudyBoard(ba, this.watcherT + t, dropU);
       ba.root.position.copy(bp);
       ba.root.rotation.y = Math.PI;
+      if (this.stage && this.stage.placedStone.visible) {
+        const contact = smooth((dropU - .32) / .25) * (1 - smooth((dropU - .72) / .27));
+        const grip = this.stage.placedStone.localToWorld(V3(-.11, .14, .105));
+        reachForProp(ba, 'L', grip, contact);
+      }
     } else if (t < tTurnDone) {
       phase = 'calm_turn';
       if (!this.turnSfxFired) {
@@ -456,6 +467,16 @@ class XieYuanBossIntro implements BossIntroChoreo {
       ba.off.set(0, 0, 0);
       ba.update(dt);
       poseXieYuanCalmDescend(ba, 0, 0, u * 0.45);
+      // 回头先于转身，左右脚依次抬跟换重心。
+      const pivot = Math.sin(Math.PI * u);
+      rot(ba.bones.head, .04, -.44 * pivot, 0);
+      rot(ba.bones.chest, .02, -.23 * pivot, 0);
+      for (const side of ['L', 'R'] as const) {
+        const step = Math.sin(Math.PI * smooth(u * 2 - (side === 'L' ? 0 : 1)));
+        rot(ba.bones['leg'+side], -.34 * step, 0, 0);
+        rot(ba.bones['shin'+side], .58 * step);
+        rot(ba.bones['foot'+side], -.24 * step);
+      }
       ba.root.position.copy(bp);
       ba.root.rotation.y = ba.yaw;
     } else if (t < tStepDone) {
@@ -471,7 +492,7 @@ class XieYuanBossIntro implements BossIntroChoreo {
       ba.home.copy(bp);
       ba.off.set(0, 0, 0);
       ba.update(dt);
-      poseXieYuanCalmDescend(ba, ease * Math.PI * 3.0, u < 0.88 ? 1.0 : (1 - u) / 0.12, 0.45 + 0.55 * ease);
+      poseXieYuanCalmDescend(ba, ease * Math.PI * 5.0, u < 0.88 ? 1.0 : (1 - u) / 0.12, 0.45 + 0.55 * ease);
       ba.root.position.copy(bp);
       ba.root.rotation.y = ba.yaw;
     } else {
@@ -500,19 +521,19 @@ class XieYuanBossIntro implements BossIntroChoreo {
     if (!s) return null;
 
     // 关键帧 0（东侧近中景拍棋台与背立谢渊）：看清他背对刘白抬手落下一枚黑子
-    const k0Base = V3(2.85, 2.55, -7.25);
-    const k0Look = V3(0.0, 1.85, -10.95);
+    const k0Base = V3(-2.4, 3.55, -10.3);
+    const k0Look = V3(0.0, 2.08, -10.78);
     const k0Fov = 42;
 
     // 关键帧 1（顺滑拉开俯览全景）：完整框住玄台四周八盏青铜宫灯自北向南依次亮成暖金灯阵！
-    const k1Base = V3(4.25, 5.20, 4.85);
-    const k1Look = V3(0.0, 1.35, -6.20);
-    const k1Fov = 50;
+    const k1Base = V3(0.0, 12.25, 8.65);
+    const k1Look = V3(0.0, 0.74, -3.18);
+    const k1Fov = 59;
 
     // 关键帧 2（转身下阶迎战 + 暖灯环绕 + 名牌定格）
-    const k2Base = V3(2.85, 2.55, -1.25);
-    const k2Look = V3(0.0, 1.25, -7.20);
-    const k2Fov = 43;
+    const k2Base = V3(2.28, 2.35 + s.bossPos.y, s.bossPos.z + 4.85);
+    const k2Look = V3(0.0, s.bossPos.y + 1.17, s.bossPos.z);
+    const k2Fov = 40;
 
     if (s.repeat) {
       if (t < 0.30) {
@@ -534,12 +555,12 @@ class XieYuanBossIntro implements BossIntroChoreo {
     if (t < 1.45) {
       return { base: k0Base.clone(), look: k0Look.clone(), fov: k0Fov };
     }
-    if (t < 2.75) {
-      const p = smooth((t - 1.45) / 1.30);
+    if (t < 2.54) {
+      const p = smooth((t - 1.45) / 1.05);
       return { base: k0Base.clone().lerp(k1Base, p), look: k0Look.clone().lerp(k1Look, p), fov: lerp(k0Fov, k1Fov, p) };
     }
     if (t < 3.95) {
-      const p = smooth((t - 2.75) / 1.20);
+      const p = smooth((t - 2.54) / 0.95);
       return { base: k1Base.clone().lerp(k2Base, p), look: k1Look.clone().lerp(k2Look, p), fov: lerp(k1Fov, k2Fov, p) };
     }
     const p = smooth((t - 3.95) / Math.max(0.05, dur - 3.95));
@@ -552,7 +573,7 @@ class XieYuanBossIntro implements BossIntroChoreo {
     if (this.watcher) this.watcher.root.visible = false;
     if (this.stage) {
       this.stage.placedStone.visible = true;
-      this.stage.placedStone.position.set(XIEYUAN_BOARD_POS[0], XIEYUAN_BOARD_POS[1] + 0.80, XIEYUAN_BOARD_POS[2]);
+      this.stage.placedStone.position.set(XIEYUAN_BOARD_POS[0], XIEYUAN_BOARD_POS[1] + 0.848, XIEYUAN_BOARD_POS[2]);
       for (let i = 0; i < this.stage.lamps.length; i++) {
         this.setLampLit(i, true, false);
       }
@@ -561,6 +582,7 @@ class XieYuanBossIntro implements BossIntroChoreo {
     s.heroActor.home.copy(s.heroPos);
     s.heroActor.off.set(0, 0, 0);
     s.bossPos.set(XIEYUAN_STAND_POS[0], 0, XIEYUAN_STAND_POS[2]);
+    if (s.bossActor.bones.offhand) s.bossActor.bones.offhand.visible = true;
     s.bossActor.home.copy(s.bossPos);
     s.bossActor.off.set(0, 0, 0);
     s.bossActor.body.rotation.set(0, 0, 0);

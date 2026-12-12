@@ -756,6 +756,7 @@ export function evalAltarRiseDist(t: number): number {
 }
 
 export class TempleT2Runner {
+  private readonly weaponTip = V3();
   readonly group = new THREE.Group();
   active = false;
   shifted = false;
@@ -1831,7 +1832,7 @@ export class TempleT2Runner {
     }
   }
 
-  start(_qteMode: SetpieceQteMode = null) {
+  start(_qteMode: SetpieceQteMode = null, repeat = false) {
     if (this.active || this.shifted) return;
     this.ensureWorldBuilt();
     this.active = true;
@@ -2127,6 +2128,9 @@ export class TempleT2Runner {
     GRADE.setpieceHdr = false;
 
     this.host.onShiftStart?.();
+    // A repeat still needs the arena, the riders and the safe landing.
+    // The owner immediately calls skipShift without booting the camera or its audio.
+    if (repeat) return;
     this.host.setHeroInv(14);
     this.host.setHeroScriptPose(() => {});
     this.hideP1TempleExtras(false);
@@ -2665,12 +2669,11 @@ export class TempleT2Runner {
     this.shiftRainBatch.reset();
     this.herdScorchBatch.reset();
 
+    let tipSpark = false;
     // 方案 1 合理化：严格区分「真实电离预兆（高空先导分叉 + 地面静电丝/上行火花 + 石雷戟尖蓄电，绝不提前通地劈下！）」与「主雷瞬爆（粗厉双雷轰炸刘白刚避开的空石板 + 6 股地电 + 32 颗火星石屑 + 焦坑）」
     this.herdBoltLight.intensity = 0;
     if (t < T_BEAT2_END) {
       const liveFx = this.frozenShiftT == null;
-      const halberdX = this.lastBossPos.x + Math.sin(this.bossCurYaw) * 0.42;
-      const halberdZ = this.lastBossPos.z + Math.cos(this.bossCurYaw) * 0.42;
       for (let bi = 0; bi < this.herdBolts.length; bi++) {
         const hb = this.herdBolts[bi];
         const rel = t - hb.t;
@@ -2721,30 +2724,12 @@ export class TempleT2Runner {
             this.shiftBoltHalo.pushSeg(sx0, 0.05, sz0, sx1, sh, sz1, 0.14, 0.06, 0x9cd0ff, 0.50 * preAmp);
             this.shiftBoltCore.pushSeg(sx0, 0.05, sz0, sx1, sh, sz1, 0.030, 0.014, 0xffffff, 1.35 * preAmp);
           }
-          // 石雷铜头戟尖聚电冠（4 股紧致戟尖电弧 + 仅高举峰值 0.20s 单股细通天引雷丝）
-          for (let k = 0; k < 4; k++) {
-            const ka = k * 1.57 + t * 14 + bi;
-            const kx = halberdX + Math.cos(ka) * (0.48 + 0.35 * pu);
-            const ky = 2.65 + Math.sin(ka * 1.7) * 0.45 + 0.25 * pu;
-            const kz = halberdZ + Math.sin(ka) * (0.48 + 0.35 * pu);
-            this.shiftBoltHalo.pushSeg(halberdX, 2.60, halberdZ, kx, ky, kz, 0.16, 0.08, 0xa8d4ff, 0.56 * preAmp);
-            this.shiftBoltCore.pushSeg(halberdX, 2.60, halberdZ, kx, ky, kz, 0.036, 0.018, 0xffffff, 1.42 * preAmp);
-          }
-          if (rel >= -0.24 && rel <= -0.04) {
-            const tapAmp = Math.sin(clamp01((rel + 0.24) / 0.20) * Math.PI) * preAmp;
-            const hSegs = buildJaggedBoltSegs(V3(halberdX, 2.75, halberdZ), V3(halberdX + s * 0.4, 28.0, halberdZ - 0.8), hb.seed + 31, 1);
-            for (const seg of hSegs) {
-              const cw = 0.038 * (seg.tier === 0 ? 1.0 : 0.55);
-              this.shiftBoltHalo.pushSeg(seg.ax, seg.ay, seg.az, seg.bx, seg.by, seg.bz, cw * 3.8, cw * 3.2, 0xa8d0ff, 0.46 * tapAmp);
-              this.shiftBoltCore.pushSeg(seg.ax, seg.ay, seg.az, seg.bx, seg.by, seg.bz, cw, cw * 0.80, 0xf6fbff, 1.25 * tapAmp);
-            }
-          }
           this.herdBoltLight.position.set(hb.x, 0.90, hb.z);
           this.herdBoltLight.intensity = Math.max(this.herdBoltLight.intensity, 2.2 * preAmp);
           if (liveFx && !hb.preFxFired && rel >= -(preDur - 0.04)) {
             hb.preFxFired = true;
             fxChips(V3(hb.x, 0.14, hb.z), [0xffffff, 0x9ed4ff, 0xffe49c], 12, { speed: 3.4, up: 5.6, size: 0.08 });
-            fxChips(V3(halberdX, 2.65, halberdZ), [0xffffff, 0xffe49c, 0x9ed4ff], 10, { speed: 3.0, up: 3.6, size: 0.08 });
+            tipSpark = true;
           }
         } else if (rel >= 0 && rel <= (bi === 2 ? 0.28 : 0.32)) {
           // 落雷爆裂瞬间：粗厉双束主天雷（主雷 + 0.05s 孪生补雷）+ 6 股 2.3m 狂裂地电 + 局部电光照亮躲雷剪影 + 32 颗飞石火星 + 爆烟！
@@ -3218,8 +3203,6 @@ export class TempleT2Runner {
       }
     }
 
-    this.shiftBoltHalo.commit();
-    this.shiftBoltCore.commit();
     this.shiftRainBatch.commit();
     this.herdScorchBatch.commit();
 
@@ -3404,6 +3387,62 @@ export class TempleT2Runner {
       }
     }
 
+    if (ba && bossPoseKind !== 'walk') {
+      // Break the repeated overhead pose. When the courtyard tears free he
+      // catches his balance, tests the air with the empty hand, then draws
+      // breath, throws the chest open and locks back on Liu Bai.
+      const b = ba.bones;
+      const pulse = (start: number, crest: number, end: number) =>
+        smooth((t - start) / (crest - start)) * smooth((end - t) / (end - crest));
+      const reel = pulse(3.65, 4.22, 5.28);
+      const balance = pulse(4.08, 4.69, 5.88);
+      const inhale = pulse(5.23, 6.04, 6.65);
+      const shout = pulse(6.02, 6.63, 7.91);
+      const stare = pulse(6.95, 7.57, 8.58);
+      const cast = activeHerdCastU >= 0 ? Math.sin(activeHerdCastU * Math.PI) : 0;
+      b.chest.rotation.x += 0.24 * reel - 0.13 * inhale + 0.10 * stare;
+      b.chest.rotation.z += 0.10 * balance;
+      b.neck.rotation.x = 0.23 * reel - 0.18 * inhale - 0.11 * shout + 0.13 * stare;
+      b.jaw.rotation.x = 0.31 * shout + 0.15 * bossCastSlash + 0.085 * reel;
+      b.armL.rotation.z += 0.59 * balance + 0.30 * shout;
+      b.foreL.rotation.x += -0.52 * reel - 0.70 * inhale + 0.23 * shout;
+      b.armR.rotation.x += 0.71 * reel + 0.45 * balance + 0.69 * stare;
+      b.handR.rotation.x = -0.16 * cast + 0.22 * bossCastSlash - 0.23 * balance;
+      b.handL.rotation.z = 0.28 * balance - 0.24 * shout;
+    }
+    // Wait for the actual pose. A fixed point in front of the root made the
+    // discharge hang in empty air when the shoulder turned or the staff fell.
+    if (ba?.bones.weapon && t < T_BEAT2_END) {
+      const tip = ba.bones.weapon.localToWorld(this.weaponTip.set(0, 0, (ba.def.tip ?? 54) * ba.cx));
+      const { x: halberdX, y: tipY, z: halberdZ } = tip;
+      if (tipSpark) fxChips(tip.clone(), [0xffffff, 0xffe49c, 0x9ed4ff], 10, { speed: 3.0, up: 3.6, size: 0.08 });
+      for (let bi = 0; bi < this.herdBolts.length; bi++) {
+        const hb = this.herdBolts[bi], rel = t - hb.t;
+        if (rel < -0.34 || rel >= 0) continue;
+        const pu = clamp01((rel + 0.34) / 0.34);
+        const preAmp = (0.38 + 0.56 * pu) * (0.76 + 0.24 * Math.sin(t * 95 + bi * 3));
+        // 石雷铜头戟尖聚电冠（4 股紧致戟尖电弧 + 仅高举峰值 0.20s 单股细通天引雷丝）
+        for (let k = 0; k < 4; k++) {
+          const ka = k * 1.57 + t * 14 + bi;
+          const kx = halberdX + Math.cos(ka) * (0.48 + 0.35 * pu);
+          const ky = tipY + Math.sin(ka * 1.7) * 0.45 + 0.25 * pu;
+          const kz = halberdZ + Math.sin(ka) * (0.48 + 0.35 * pu);
+          this.shiftBoltHalo.pushSeg(halberdX, tipY, halberdZ, kx, ky, kz, 0.16, 0.08, 0xa8d4ff, 0.56 * preAmp);
+          this.shiftBoltCore.pushSeg(halberdX, tipY, halberdZ, kx, ky, kz, 0.036, 0.018, 0xffffff, 1.42 * preAmp);
+        }
+        if (rel >= -0.24 && rel <= -0.04) {
+          const tapAmp = Math.sin(clamp01((rel + 0.24) / 0.20) * Math.PI) * preAmp;
+          const hSegs = buildJaggedBoltSegs(V3(halberdX, tipY, halberdZ), V3(halberdX + s * 0.4, 28.0, halberdZ - 0.8), hb.seed + 31, 1);
+          for (const seg of hSegs) {
+            const cw = 0.038 * (seg.tier === 0 ? 1.0 : 0.55);
+            this.shiftBoltHalo.pushSeg(seg.ax, seg.ay, seg.az, seg.bx, seg.by, seg.bz, cw * 3.8, cw * 3.2, 0xa8d0ff, 0.46 * tapAmp);
+            this.shiftBoltCore.pushSeg(seg.ax, seg.ay, seg.az, seg.bx, seg.by, seg.bz, cw, cw * 0.80, 0xf6fbff, 1.25 * tapAmp);
+          }
+        }
+      }
+    }
+    this.shiftBoltHalo.commit();
+    this.shiftBoltCore.commit();
     followShadow(this.lastHeroPos.x, this.lastHeroPos.z);
     lightFocus.set(this.lastHeroPos.x, this.lastHeroPos.y, this.lastHeroPos.z);
 

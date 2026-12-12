@@ -381,10 +381,10 @@ export function revealFengHanByDrum(f: Foe, w?: FoeWorld) {
     f.lunge = null;
     f.vel.set(0, 0, 0);
     AI.setSt(f, 'stagger', 1.45);
-    f.a.play(new Action('hurt', 1.45, 0.2));
-    w?.say?.(f, '鼓声震雾？！休想近身！');
+    f.a.play(new Action('drumReel', 1.45, 0.2));
+    w?.say?.(f, '我的雾……');
   } else {
-    w?.say?.(f, '好耳力……竟敢敲鼓破老夫的雾！');
+    w?.say?.(f, '好耳力！');
   }
   // Reveal any stealthed xp_assassin allies too!
   if (w) {
@@ -422,12 +422,12 @@ export function soakFengHanByFlood(f: Foe, w?: FoeWorld, drySpot?: THREE.Vector3
   f.brokenT = 2.5;
   f.brokenStags = 0;
   AI.setSt(f, 'stagger', 2.5);
-  f.a.play(new Action('hurt', 2.5, 0.25));
+  f.a.play(new Action('floodReel', 2.5, 0.25));
   fxShock(f.pos.clone().setY(0.12), 0x8ce8ff, 3.4, { life: 0.50 });
   fxSparks(f.a.chest(), 0xe4faff, 28, 7.6);
   cue('guardBreak', 0.95);
   cue('splash', 0.95);
-  w?.say?.(f, '呃——这泗水寒浪竟冲散了寒壳！！');
+  w?.say?.(f, '寒壳……碎了！');
 }
 
 const fengzhen: RoleAI = {
@@ -437,6 +437,13 @@ const fengzhen: RoleAI = {
     if (f.mem.mist) return 'busy';
     // During the 7.5s playable walltop flood escape: hold dry high ground & fire ambush silver-needle fans on the run!
     if (w.baimenEscapeActive?.()) {
+      // Keep his real entry position. Retreat on foot to the nearest solid part of
+      // the central dais if caught over a sluice, instead of popping into the shot.
+      const dx = Math.max(-5.4, Math.min(1.2, f.pos.x)) - f.pos.x;
+      const dz = Math.max(-1.65, Math.min(5.7, f.pos.z)) - f.pos.z;
+      if (Math.hypot(dx, dz) > 0.65 && (f.mem.escapeFanCd ?? 0) > 0) {
+        return { want: V3(dx, 0, dz).normalize(), sp: 1.26, aim: false };
+      }
       if (k.can && d < 16 && (f.mem.escapeFanCd ?? 0) <= 0) {
         f.mem.escapeFanCd = 2.0;
         const len = Math.min(15, d + 3.5);
@@ -445,7 +452,7 @@ const fengzhen: RoleAI = {
         f.cd = 0.55;
         return 'busy';
       }
-      return { want: V3(), aim: true };
+      return d > 15 ? { want: k.dir, aim: true } : { want: V3(), aim: true };
     }
     // close in on him for 2 s, or three cuts: into the mist (unless locked by War-Drum sonar or Flood Soak!)
     if (d < 2.4) f.mem.closeT = (f.mem.closeT ?? 0) + k.dt; else f.mem.closeT = Math.max(0, (f.mem.closeT ?? 0) - k.dt);
@@ -479,8 +486,10 @@ const fengzhen: RoleAI = {
     if (f.phase === 1 && f.hp <= f.maxHp * 0.65 && !f.mem.mist) {
       dropTeles(f); f.attacking = false; f.lunge = null; f.phase = 2; f.mem.barrier = 0; f.inv = 0;
       setFengFrostCoat(f, true);
-      AI.setSt(f, 'roar', 1.15); f.a.play(new Action('drink', 1.15, 0.5)); cue('roar', 0.85);
-      w.say?.(f, '泗水破堤了！水声漫耳，看你这瞎子怎么听针！');
+      AI.setSt(f, 'roar', 1.15);
+      f.a.play(new Action('breachBrace', 1.15, 0.5));
+      cue('roar', 0.85);
+      w.say?.(f, '水声里，听得清针吗？');
       w.onBossPhase2?.(f);
       f.mem.caulCd = 9.0;
       f.mem.burstCd = 3.5;

@@ -4,6 +4,8 @@
 // - 第一波清完后，镜头静推至满墙巨刀与茶案之间；他缓缓斟满茶后，保持静坐原位说完 ch5_before 全部对话；
 // - 对话结束，他才不紧不慢端起青瓷茶盏喝完，一声极轻的瓷盏落案声后，从容起身绕案步出，名牌亮起、拔刀开打；
 // - 首次 4.45s（不含对话停留时长）/ 重进 1.65s，纯前向 FK + 零兽吼 + 零硬切；二阶段崩壁露雪时茶案随 hiddenForShift 收起。
+import { reachForProp } from './propContact';
+import { plantStance } from '../foes/stageRig';
 import * as THREE from 'three';
 import { V3 } from '../../engine/world';
 import { PADD } from '../../engine/particles';
@@ -75,14 +77,14 @@ function buildTeaTableStage(): {
   bx(-11, 8, -6, -11, 8, 6, GOLD);
   bx(11, 8, -6, 11, 8, 6, GOLD);
   // 漆茶盘（案面正中偏东）
-  bx(-4, 9, -4, 6, 9, 4, LAC0);
+  bx(-8, 9, -5, 6, 9, 4, LAC0);
   // 南侧第二盏青瓷空茶杯（专等刘白的一盏，静置不动）
   bx(2, 10, 2, 4, 11, 4, CUP);
   bx(2, 12, 2, 4, 12, 4, CUP_L);
 
   // 西端铜炭小炉（一缕微红炭火，衬出雪夜阁内的静气）
-  bx(-10, 9, -3, -6, 11, 1, BRONZE);
-  bx(-9, 12, -2, -7, 12, 0, 0xe85a1c, 1);
+  bx(-10, 9, 0, -6, 11, 4, BRONZE);
+  bx(-9, 12, 1, -7, 12, 3, 0xe85a1c, 1);
 
   // 北侧跪坐织锦席垫（局部 z = -22..-10 => 世界 z = -13.23..-12.57）
   bx(-12, 0, -23, 12, 0, -9, MAT0);
@@ -144,8 +146,8 @@ function poseCuiSeated(
 
   if (mode === 'pour') {
     const pourK = u < 0.22 ? smooth(u / 0.22) : u < 0.78 ? 1.0 : 1 - smooth((u - 0.78) / 0.22);
-    rot(b.spine, 0.10 * pourK, -0.06 * pourK, 0);
-    rot(b.head, 0.22 * pourK + 0.05, -0.06 * pourK, 0); // 低眉凝视茶汤注杯，全然不抬头看客
+    rot(b.spine, 0.17 * pourK, -0.06 * pourK, 0);
+    rot(b.head, 0.14 * pourK + 0.04, -0.06 * pourK, 0); // 低眉凝视茶汤注杯，全然不抬头看客
     rot(b.armR, lerp(-0.32, -0.92, pourK), lerp(-0.18, -0.22, pourK), lerp(-0.12, -0.28, pourK));
     rot(b.foreR, lerp(-0.62, -0.42, pourK), 0, 0);
   } else if (mode === 'idle') {
@@ -155,13 +157,14 @@ function poseCuiSeated(
     rot(b.foreR, -0.68, 0, 0);
   } else if (mode === 'sip') {
     const lift = smooth(clamp(u, 0, 1));
+    rot(b.spine, .04 + .32 * Math.sin(Math.PI * Math.min(1, u / .52)), 0, 0);
     rot(b.head, lerp(0.02, -0.14, lift), 0, 0); // 微微仰首抿尽余茶
     rot(b.armR, lerp(-0.34, -1.24, lift), lerp(-0.20, -0.34, lift), lerp(-0.14, -0.08, lift));
     rot(b.foreR, lerp(-0.68, -1.12, lift), 0, 0);
   } else {
     // 缓缓将茶盏轻放回黑漆茶案
     const put = smooth(clamp(u, 0, 1));
-    rot(b.spine, 0.08 * Math.sin(put * Math.PI), 0, 0);
+    rot(b.spine, .04 + .32 * Math.sin(Math.PI * Math.min(1, (1-u) / .52)), 0, 0);
     rot(b.head, lerp(-0.14, 0.14, put), 0, 0);
     rot(b.armR, lerp(-1.24, -0.58, put), lerp(-0.34, -0.18, put), lerp(-0.08, -0.12, put));
     rot(b.foreR, lerp(-1.12, -0.44, put), 0, 0);
@@ -207,6 +210,7 @@ function poseCuiCalmStep(a: BattleActor, walkPhase: number, walkWeight: number, 
   rot(b.foreL, -0.44, 0, 0);
   rot(b.armR, lerp(0.18, -0.32, d) + s * 0.18, lerp(-0.14, -0.22, d), lerp(-0.14, -0.26, d));
   rot(b.foreR, lerp(-0.42, -0.68, d), 0, 0);
+  plantStance(a, .03, .04, 1-w);
 }
 
 class CuiXuanBossIntro implements BossIntroChoreo {
@@ -238,9 +242,9 @@ class CuiXuanBossIntro implements BossIntroChoreo {
     if (!this.stage) return;
     const tx = CUIXUAN_TABLE_POS[0];
     const tz = CUIXUAN_TABLE_POS[2];
-    const tableTopY = 0.495;
-    const potRest = V3(tx - 0.16, tableTopY, tz - 0.04);
-    const cupRest = V3(tx + 0.06, tableTopY, tz - 0.06);
+    const tableTopY = 0.55;
+    const potRest = V3(tx - 0.32, tableTopY, tz - 0.23);
+    const cupRest = V3(tx - 0.09, tableTopY, tz - 0.23);
 
     if (mode === 'pour') {
       const k = u < 0.22 ? smooth(u / 0.22) : u < 0.78 ? 1.0 : 1 - smooth((u - 0.78) / 0.22);
@@ -255,30 +259,30 @@ class CuiXuanBossIntro implements BossIntroChoreo {
       const pouring = u >= 0.24 && u <= 0.76;
       this.stage.teaStream.visible = pouring;
       if (pouring) {
-        this.stage.teaStream.position.set(cupRest.x - 0.02, tableTopY + 0.14, cupRest.z);
+        const lip = this.stage.teapot.localToWorld(V3(.216, .09, .018));
+        this.stage.group.worldToLocal(lip);
+        const height = Math.max(.001, lip.y - (tableTopY + .116));
+        this.stage.teaStream.position.set(lip.x, lip.y - height / 2, lip.z);
+        this.stage.teaStream.scale.y = height / .24;
       }
-    } else if (mode === 'sip') {
+      const grip = this.stage.teapot.localToWorld(V3(-0.19, 0.12, -0.06));
+      const actor = this.ctx?.bossActor ?? this.watcher;
+      if (actor) reachForProp(actor, 'R', grip, smooth(u / .1) * smooth((1-u) / .1));
+    } else if (mode === 'sip' || mode === 'set_down') {
       this.stage.teaStream.visible = false;
       this.stage.teapot.position.copy(potRest);
       this.stage.teapot.rotation.set(0, 0, 0);
-      const k = smooth(clamp(u, 0, 1));
-      this.stage.cuiCup.position.set(
-        lerp(cupRest.x, bossPos.x + 0.06, k),
-        lerp(cupRest.y, 1.04, k),
-        lerp(cupRest.z, bossPos.z + 0.26, k),
-      );
-      this.stage.cuiCup.rotation.set(-0.35 * k, 0, 0);
-    } else if (mode === 'set_down') {
-      this.stage.teaStream.visible = false;
-      this.stage.teapot.position.copy(potRest);
-      this.stage.teapot.rotation.set(0, 0, 0);
-      const k = smooth(clamp(u, 0, 1));
-      this.stage.cuiCup.position.set(
-        lerp(bossPos.x + 0.06, cupRest.x, k),
-        lerp(1.04, cupRest.y, k),
-        lerp(bossPos.z + 0.26, cupRest.z, k),
-      );
-      this.stage.cuiCup.rotation.set(-0.35 * (1 - k), 0, 0);
+      const sip = mode === 'sip';
+      const k = sip ? smooth((u - .18) / .63) : 1 - smooth(u / .8);
+      const cup = this.stage.cuiCup;
+      const actor = this.ctx?.bossActor;
+      const mouth = actor?.bones.head
+        ? this.stage.group.worldToLocal(actor.bones.head.localToWorld(V3(-.028, .032, .27)))
+        : bossPos.clone().add(V3(0, 1.08, .30));
+      cup.position.copy(cupRest).lerp(mouth, k);
+      cup.position.y += .07 * Math.sin(k * Math.PI);
+      cup.rotation.set(-.55 * smooth((k - .72) / .28), 0, 0);
+      if (actor) reachForProp(actor, 'R', cup.localToWorld(V3(-.12, .045, -.045)), smooth((sip ? u : 1 - u) / .18));
     } else {
       this.stage.teaStream.visible = false;
       this.stage.teapot.position.copy(potRest);
@@ -403,7 +407,7 @@ class CuiXuanBossIntro implements BossIntroChoreo {
     this.steamAcc += dt;
     if (PADD && this.steamAcc >= 0.34) {
       this.steamAcc = 0;
-      fxSmoke(V3(CUIXUAN_TABLE_POS[0] + 0.06, 0.56, CUIXUAN_TABLE_POS[2] - 0.06), 0xede6d8, 1, {
+      fxSmoke(V3(this.stage!.cuiCup.position.x, this.stage!.cuiCup.position.y + .14, this.stage!.cuiCup.position.z), 0xede6d8, 1, {
         r: 0.04, spd: 0.08, up: 0.42, s: 0.14, life: 0.95, alpha: 0.24,
       });
     }
@@ -455,7 +459,7 @@ class CuiXuanBossIntro implements BossIntroChoreo {
         // 决定性一拍：茶盏轻落黑漆案面，清脆一声瓷响（零兽吼、零震屏！）
         cue('click', 0.62);
         if (PADD) {
-          fxRing(V3(CUIXUAN_TABLE_POS[0] + 0.06, 0.52, CUIXUAN_TABLE_POS[2] - 0.06), 0xf4dca0, 1.35, { life: 0.55, width: 0.04, bright: 1.1 });
+          fxRing(V3(CUIXUAN_TABLE_POS[0] - .09, .67, CUIXUAN_TABLE_POS[2] - .23), 0xf4dca0, 1.35, { life: 0.55, width: 0.04, bright: 1.1 });
         }
       }
       bp.set(CUIXUAN_SEAT_POS[0], 0, CUIXUAN_SEAT_POS[2]);
@@ -533,12 +537,12 @@ class CuiXuanBossIntro implements BossIntroChoreo {
     if (!s) return null;
 
     // 关键帧 0（右前低角平视）：满墙二十六柄文家巨刀作背景，崔玄在暖烛黑漆茶案后独自静坐斟茶
-    const k0Base = V3(1.65, 1.95, -7.85);
-    const k0Look = V3(CUIXUAN_SEAT_POS[0] - 0.05, 1.25, -13.15);
+    const k0Base = V3(0.38, 1.76, -9.48);
+    const k0Look = V3(CUIXUAN_SEAT_POS[0] - 0.05, 1.05, -12.65);
     const k0Fov = 42;
 
     // 关键帧 1（静推更近）：对话与啜饮放杯近景，清清楚楚看见茶盏抬起、抿尽、轻落案面
-    const k1Base = V3(1.25, 1.72, -8.55);
+    const k1Base = V3(-0.26, 1.56, -9.52);
     const k1Look = V3(CUIXUAN_SEAT_POS[0], 1.05, -12.45);
     const k1Fov = 38;
 

@@ -231,6 +231,32 @@ reg('xp_boss', (b, t, a, off) => {
   for (const p of ['needle1', 'needle2', 'needle3']) if (b[p]) b[p].visible = !gourdInHand && (n !== 'needleFan' || k < a!.at);
   rot(b.needle1, 0, 0.32, 0); rot(b.needle3, 0, -0.32, 0);
   rot(b.spine, 0.08, 0, 0); rot(b.neck, -0.06, 0, 0);
+  if (n === 'breachBrace' || n === 'floodReel' || n === 'drumReel') {
+    // A glance over the shoulder precedes the brace. Water shoves his torso
+    // back before he folds low. The drum snaps his free hand up to his ear.
+    const brace = n === 'breachBrace', drum = n === 'drumReel';
+    const hit = curve(k, [[0, 0], [brace ? 0.26 : 0.075, 1], [0.4, 0]]);
+    const low = curve(k, [[0, 0], [0.08, 0.16], [0.33, 1], [0.63, 0.83], [1, 0]]);
+    const recoil = curve(k, [[0, 0], [brace ? 0.24 : 0.085, 1], [0.56, 0.86], [1, 0]]);
+    const turn = brace ? -0.54 : drum ? 0.42 : -0.28;
+    bend(b, (brace ? 0.29 : drum ? 0.37 : 0.61) * low);
+    rot(b.spine, low * (brace ? 0.14 : 0.40) - hit * 0.32, turn * recoil, 0.15 * hit);
+    rot(b.chest, 0.16 * low, 0.25 * turn * hit, -0.11 * low);
+    rot(b.neck, hit * -0.24 - low * 0.18, (brace ? -0.66 : 0.34) * hit, -0.18 * recoil);
+    rot(b.head, 0.13 * low, -0.12 * low, drum ? -0.24 * low : 0);
+    if (drum) {
+      // Keep the knife away from his face. The right hand carries the needles.
+      toward(b.armR, -1.24, -0.28, -0.62, recoil);
+      toward(b.foreR, -1.96, 0.15, 0.45, recoil);
+    } else {
+      toward(b.armR, -0.68 + 0.75 * hit, 0.08, -0.46 - hit * 0.66, recoil);
+      toward(b.foreR, -0.58 - 0.30 * low, 0.03, 0, recoil);
+    }
+    toward(b.armL, -0.47 - 0.59 * hit, -0.16, 0.64 + 0.18 * low, recoil);
+    toward(b.foreL, -0.32 - 0.45 * low, 0, 0, recoil);
+    aimToward(b, 'offhand', 0.25, 1.36, recoil);
+    return;
+  }
   if (n === 'needleFan') {
     // the right hand drawn across to the left shoulder (the body turned to the left), then flung out to the right-front at the blow
     const motion = attackBeats(a!, true);

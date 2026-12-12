@@ -649,7 +649,7 @@ export class YardSetpiece {
     };
   }
 
-  startShift() {
+  startShift(repeat = false) {
     if (this._shifted || this._shiftActive) return;
     this._introActive = false;
     this._shiftActive = true;
@@ -658,6 +658,7 @@ export class YardSetpiece {
     this.cagesSmashed = false;
     this.towerFallStarted = false;
     this.towerLanded = false;
+    if (repeat) return this.finishShiftImmediate(true);
     this.host.setHeroInv(this.shiftDur + 1.0);
     // Light up all 5 rolling-log warning lanes immediately!
     for (const rl of this.rollingLogs) rl.warn.visible = true;
@@ -665,11 +666,12 @@ export class YardSetpiece {
     shake(0.28 * TUNE.shake);
   }
 
-  private releasePile() {
+  private releasePile(quiet = false) {
     if (this.pileReleased) return;
     this.pileReleased = true;
     this.logMountain.visible = false;
     if (this.pileSolidP1) { this.pileSolidP1.on = false; this.pileSolidP1 = null; }
+    if (quiet) return;
     const p = V3(PILE_X, 1.4, PILE_Z);
     fxChips(p, WOOD_CHIPS, effectLimit(26), { speed: 7.5, up: 5.5, size: 0.18 });
     fxSparks(p, 0xffc668, 22, 8.5);
@@ -678,7 +680,7 @@ export class YardSetpiece {
     shake(0.36 * TUNE.shake);
   }
 
-  private smashCagesAndFence() {
+  private smashCagesAndFence(quiet = false) {
     if (this.cagesSmashed) return;
     this.cagesSmashed = true;
     for (const cg of this.cages) cg.visible = false;
@@ -686,16 +688,17 @@ export class YardSetpiece {
     this.cageSolidsP1.length = 0;
     this.palisade.visible = false;
     this.smashedWreckage.visible = true;
+    for (const f of this.conscripts) f.freed = true;
+    if (quiet) return;
     for (const pt of [V3(-4.0, 1.2, -11.4), V3(-8.4, 1.2, -11.4), V3(-6.0, 1.0, -14.2)]) {
       fxChips(pt, WOOD_CHIPS, effectLimit(22), { speed: 8.5, up: 6.2, size: 0.18 });
       fxSmoke(pt, 0x7a684e, 10, { r: 1.4, spd: 2.0, up: 2.2, s: 0.85, life: 1.0 });
     }
-    for (const f of this.conscripts) f.freed = true;
     cue('wallSlam', 0.95);
     shake(0.42 * TUNE.shake);
   }
 
-  private stopLog(rl: RollingLog) {
+  private stopLog(rl: RollingLog, quiet = false) {
     if (rl.stopped) return;
     rl.stopped = true;
     rl.warn.visible = false;
@@ -720,6 +723,7 @@ export class YardSetpiece {
         baseY: 0,
         slam: false,
       });
+      if (quiet) return;
       fxFlare(rl.end.clone().setY(1.0), 0xff9228, 3.2, 0.45);
       fxChips(rl.end.clone().setY(0.8), FIRE_CHIPS, effectLimit(14), { speed: 5.5, up: 4.5, size: 0.14 });
       fxRing(rl.end.clone().setY(0.12), 0xff9e32, 2.6, { life: 0.38 } as never);
@@ -727,7 +731,7 @@ export class YardSetpiece {
     }
   }
 
-  private landWatchtower() {
+  private landWatchtower(quiet = false) {
     if (this.towerLanded) return;
     this.towerLanded = true;
     this.towerWarn.visible = false;
@@ -753,21 +757,27 @@ export class YardSetpiece {
         baseY: 0,
         slam: true,
       }));
+      if (quiet) continue;
       fxSmoke(V3(sx, 0.7, sz), 0x7e6b52, 14, { r: 1.8, spd: 2.6, up: 2.2, s: 1.15, life: 1.3 });
       fxChips(V3(sx, 1.0, sz), WOOD_CHIPS, effectLimit(18), { speed: 7.5, up: 6.0, size: 0.20 });
     }
+    if (quiet) return;
     fxRing(V3(-4.6, 0.15, -2.2), 0xffa038, 6.2, { life: 0.55 } as never);
     cue('boom', 1.0);
     cue('wallSlam', 0.95);
     shake(0.68 * TUNE.shake);
   }
 
-  private finishShiftImmediate() {
-    this.releasePile();
-    this.smashCagesAndFence();
-    for (const rl of this.rollingLogs) this.stopLog(rl);
+  skipShift() {
+    if (this._shiftActive) this.finishShiftImmediate();
+  }
+
+  private finishShiftImmediate(quiet = false) {
+    this.releasePile(quiet);
+    this.smashCagesAndFence(quiet);
+    for (const rl of this.rollingLogs) this.stopLog(rl, quiet);
     for (const f of this.conscripts) { f.freed = true; f.gone = true; f.mesh.visible = false; }
-    this.landWatchtower();
+    this.landWatchtower(quiet);
     for (const pl of this.fireLights) pl.intensity = 4.2;
     this._shiftActive = false;
     this._shifted = true;

@@ -1,7 +1,7 @@
 // Task 4 #1 · 首领登场样板：石雷 · 破庙
 // - 进屋前石雷就在场景里：赤脚立于大殿中央无头神像的断颈/肩头上，手举铜头戟；
 // - 一道天雷劈在殿前积水里，他屈膝从两丈高的神像肩头纵身跃下，砸入积水，电弧顺着积水四散开来；
-// - 首次进入完整演一遍（~4.35s，接名牌与战前对白）；以后再进压缩成 ~1.65s；
+// - 首次进入完整演一遍（~4.35s，接名牌与战前对白）；以后再进直接开战；
 // - 纯前向 FK 姿态 + 真重力抛物线 + 零硬切平滑跟拍，不穿模、不滑步、不单帧闪转。
 import * as THREE from 'three';
 import { V3, camera as worldCamera } from '../engine/world';
@@ -10,6 +10,7 @@ import { shake } from '../engine/clock';
 import { VoxWorld } from '../look/voxkit';
 import { HC } from '../asm/hanmo/hj_temple_kit';
 import { BattleActor } from '../bestiary/battle';
+import { articulateArms, plantStance, StageContinuity } from './foes/stageRig';
 import { resetPose } from '../actors/rig';
 import { motionOf } from './ninjaAct';
 import { resetWalk } from './heroWalk';
@@ -394,7 +395,7 @@ export function poseShiLeiStatuePerch(a: BattleActor, t: number) {
   a.body.rotation.set(0, 0, 0);
   const breath = Math.sin(t * 2.6);
   const wind = Math.sin(t * 7.5);
-  mov(b.hips, 0, -0.02 + 0.012 * breath, 0);
+  mov(b.hips, 0, -0.028 + 0.006 * breath, 0);
   rot(b.hips, 0, -0.14, 0);
   rot(b.spine, -0.06 + 0.02 * breath, 0.10, 0);
   rot(b.chest, -0.05, 0.14, 0);
@@ -409,6 +410,7 @@ export function poseShiLeiStatuePerch(a: BattleActor, t: number) {
   rot(b.weapon, 0.28, 0, 0);
   // 左手负于腰侧微张
   rot(b.armL, 0.24, -0.14, 0.30);
+  plantStance(a, 0.055, 0.085);
   rot(b.foreL, -0.58, 0, 0);
   if (b.cape) rot(b.cape, 0.34 + 0.14 * wind, 0, 0.08 * wind);
 }
@@ -419,7 +421,7 @@ export function poseShiLeiStatueCoil(a: BattleActor, u: number) {
   resetPose(b);
   a.body.rotation.set(0, 0, 0);
   const k = smooth(u);
-  mov(b.hips, 0, -0.26 * k, 0.06 * k);
+  mov(b.hips, 0, -0.026 - 0.215 * k, 0.06 * k);
   rot(b.hips, 0, -0.14 + 0.24 * k, 0);
   rot(b.spine, -0.06 + 0.44 * k, 0.10 - 0.16 * k, 0);
   rot(b.chest, -0.05 + 0.22 * k, 0.14 - 0.20 * k, 0);
@@ -435,6 +437,9 @@ export function poseShiLeiStatueCoil(a: BattleActor, u: number) {
   rot(b.foreR, -0.32 - 0.42 * k, 0, 0);
   rot(b.armL, 0.24 - 0.96 * k, -0.14, 0.30 + 0.22 * k);
   rot(b.foreL, -0.58 - 0.22 * k, 0, 0);
+  rot(b.neck, -0.11 * k, 0.08 * k, 0);
+  rot(b.handR, -0.28 * k, 0, 0);
+  plantStance(a, 0.055, 0.085);
   if (b.cape) rot(b.cape, 0.48 + 0.26 * k, 0, 0);
 }
 
@@ -473,7 +478,7 @@ export function poseShiLeiPuddleLand(a: BattleActor, u: number) {
   // 0..0.34 深蹲定势吸震，0.34..1.0 平滑起身挺胸
   const crouch = k < 0.34 ? smooth(k / 0.16) : 1.0 - smooth((k - 0.34) / 0.66);
   const rise = k < 0.45 ? 0 : smooth((k - 0.45) / 0.55);
-  mov(b.hips, 0, -0.34 * crouch, 0);
+  mov(b.hips, 0, -0.042 - 0.267 * crouch, -0.055 * crouch);
   rot(b.hips, 0, -0.12 * crouch, 0);
   rot(b.spine, 0.52 * crouch - 0.08 * rise, 0.14 * crouch, 0);
   rot(b.chest, 0.22 * crouch - 0.06 * rise, -0.08 * crouch, 0);
@@ -489,6 +494,12 @@ export function poseShiLeiPuddleLand(a: BattleActor, u: number) {
   rot(b.foreR, -0.78 * crouch - 0.36 * rise, 0, 0);
   rot(b.armL, -0.82 * crouch + 0.22 * rise, -0.14, 0.48 * crouch + 0.24 * rise);
   rot(b.foreL, -0.52 * crouch - 0.48 * rise, 0, 0);
+  // The staff follows the shoulders a beat after the knees take the load.
+  const recoil = Math.sin(Math.PI * clamp((k - 0.08) / 0.29, 0, 1));
+  rot(b.neck, 0.15 * recoil - 0.10 * rise);
+  rot(b.handR, 0.30 * recoil - 0.23 * rise, 0.12 * rise);
+  rot(b.jaw, 0.18 * rise);
+  plantStance(a, 0.092, 0.14);
   if (b.cape) rot(b.cape, 0.60 * crouch + 0.25 * rise, 0, 0);
 }
 
@@ -518,6 +529,7 @@ export interface TempleBossIntroCallbacks {
  * - 零硬切平滑机位、零瞬移、零滑步、零单帧大转身，自带逐帧自检记录。
  */
 export class TempleBossIntroController {
+  private readonly continuity = new StageContinuity();
   active = false;
   t = 0;
   dur = 4.35;
@@ -836,6 +848,8 @@ export class TempleBossIntroController {
       ba.root.position.copy(bp);
     }
 
+    if (phase !== 'rise') articulateArms(ba);
+    this.continuity.apply(ba, dt);
     const hScr = this.sampleScreen(ha, 1.82);
     const bScr = this.sampleScreen(ba, 2.18);
     this.auditFrames.push({
@@ -993,6 +1007,7 @@ export class TempleBossIntroController {
   }
 
   dispose() {
+    this.continuity.reset();
     this.waterArcs.dispose();
     if (this.perchWatcher) {
       this.perchWatcher.root.parent?.remove(this.perchWatcher.root);

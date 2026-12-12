@@ -3,6 +3,7 @@
 // - 第一波清完后，满营擂鼓骤起，铁镇一级级沉稳踏下四级石阶——每一步靴底踏实都严丝合缝踩在一记惊雷般的重鼓点上（鼓面震颤 + 扬尘 + 镜头微震）；
 // - 与此同时，台下四名虎贲重戟/百辟甲兵齐刷刷向左右两翼迈步退开，让出整片决战校场；
 // - 铁镇踏抵桥头重顿虎头巨盾，号角与名牌齐出、衔接战前对白/开打；首次 4.35s / 重进 1.65s，纯前向 FK + 零倒走 + 零硬切。
+import { plantStance } from '../foes/stageRig';
 import * as THREE from 'three';
 import { V3 } from '../../engine/world';
 import { PADD } from '../../engine/particles';
@@ -151,15 +152,18 @@ function poseTieZhenTerraceStand(a: BattleActor, t: number) {
   resetPose(b);
   a.body.rotation.set(0, 0, 0);
   const br = Math.sin(t * 1.9) * 0.018;
-  mov(b.hips, 0, br, 0);
+  mov(b.hips, 0, -.025, 0);
+  mov(b.chest, 0, br, 0);
   rot(b.spine, 0.02, 0, 0);
   rot(b.chest, -0.02, 0, 0);
   rot(b.head, 0.14, 0, 0); // 居高临下俯瞰校场
   // 左手稳擎虎头重盾立于身侧，右手按百辟斩马巨刀
+  rot(b.handL, 1.15, 0, 0);
   rot(b.armL, -0.35, 0.22, 0.22); rot(b.foreL, -0.52, 0, 0);
   rot(b.armR, 0.24, -0.18, -0.22); rot(b.foreR, -0.58, 0, 0);
   rot(b.legL, -0.05, 0.08, 0.08); rot(b.shinL, 0.10);
   rot(b.legR, -0.05, -0.08, -0.08); rot(b.shinR, 0.10);
+  plantStance(a, .08, .08);
   if (b.cape) rot(b.cape, 0.18 + 0.06 * Math.sin(t * 3.1), 0, 0);
 }
 
@@ -182,6 +186,7 @@ function poseTieZhenHeavyMarch(a: BattleActor, stepIndex: number, stepFrac: numb
   rot(b.legR, rAng, -0.08, -0.08); rot(b.shinR, Math.max(0.12, !leftLead ? 0.78 * lift + 0.28 * stomp : 0.22 * stomp + 0.16));
 
   // 虎头重盾稳护身左，斩马巨刀随沉重步伐微摆
+  rot(b.handL, 1.15, 0, 0);
   rot(b.armL, -0.46 - 0.12 * stomp, 0.28, 0.22); rot(b.foreL, -0.62, 0, 0);
   rot(b.armR, 0.26 + (leftLead ? 0.22 : -0.22) * lift, -0.18, -0.24); rot(b.foreR, -0.58, 0, 0);
   if (b.cape) rot(b.cape, 0.30 + 0.14 * lift, 0, 0);
@@ -193,16 +198,21 @@ function poseTieZhenShieldSlam(a: BattleActor, u: number) {
   a.body.rotation.set(0, 0, 0);
   const k = clamp(u, 0, 1);
   // 0..0.38 提盾蓄力 → 0.38..0.62 重盾砸地/刀锋敲盾震慑 → 0.62..1.00 巍然铁壁立势
-  const slam = k < 0.38 ? 0 : k < 0.62 ? smooth((k - 0.38) / 0.24) : 1.0;
-  const recoil = k >= 0.38 && k < 0.66 ? Math.sin(((k - 0.38) / 0.28) * Math.PI) : 0;
+  const slam = smooth((k - .21) / .15);
+  const raise = smooth(k / .21) * (1 - slam);
+  const recoil = smooth((k - .34) / .07) * (1 - smooth((k - .41) / .26));
+  rot(b.shL, -.25 * raise, .12 * raise, .14 * raise);
+  rot(b.handL, 1.15 + .48 * raise - .2 * slam, 0, 0);
+  rot(b.handR, .28 * recoil - .25 * raise, .18 * slam, 0);
   mov(b.hips, 0, -0.18 * recoil - 0.08 * slam, 0);
   rot(b.spine, 0.14 * recoil + 0.04 * slam, -0.12 * slam, 0);
   rot(b.chest, 0.06 * recoil, 0.12 * slam, 0);
   rot(b.head, -0.06 * slam, 0, 0);
   rot(b.legL, -0.26 * slam - 0.18 * recoil, 0.12, 0.12); rot(b.shinL, 0.42 * slam + 0.28 * recoil);
   rot(b.legR, 0.12 * slam - 0.12 * recoil, -0.12, -0.12); rot(b.shinR, 0.26 * slam + 0.22 * recoil);
-  rot(b.armL, lerp(-0.85, -1.08, slam), 0.46 * slam + 0.15, 0.18); rot(b.foreL, -0.74, 0, 0);
-  rot(b.armR, lerp(-0.62, -0.44, slam), -0.32, -0.34); rot(b.foreR, -0.76, 0, 0);
+  rot(b.armL, -.46 - .79 * raise - .17 * slam, 0.46 * slam + 0.15, 0.18); rot(b.foreL, -0.74, 0, 0);
+  rot(b.armR, lerp(.26, -.44, slam) - .88 * raise, -0.32, -0.34); rot(b.foreR, -0.76, 0, 0);
+  plantStance(a, .105, .115, smooth(k / .17));
   if (b.cape) rot(b.cape, 0.42 * recoil + 0.22 * slam, 0, 0);
 }
 
@@ -213,7 +223,12 @@ function poseDrummerBeat(a: BattleActor, beatPulse: number, alt: number) {
   a.body.rotation.set(0, 0, 0);
   const hit = smooth(clamp(beatPulse, 0, 1));
   mov(b.hips, 0, -0.06 * hit, 0);
-  rot(b.spine, 0.12 * hit, 0, 0);
+  rot(b.spine, 0.12 * hit, .12 * alt * hit, 0);
+  rot(b.chest, .14 * hit, -.07 * alt * hit, 0);
+  rot(b.head, .1 - .14 * hit, 0, 0);
+  plantStance(a, .06, .065);
+  rot(b.handR, -.22 * (1-hit), 0, 0);
+  rot(b.handL, -.22 * (1-hit), 0, 0);
   rot(b.armL, lerp(-1.55, -0.78, hit) + alt * 0.12, 0.22, 0.20); rot(b.foreL, -0.68, 0, 0);
   rot(b.armR, lerp(-1.45, -0.72, hit) - alt * 0.12, -0.22, -0.20); rot(b.foreR, -0.68, 0, 0);
 }
@@ -250,6 +265,7 @@ class TieZhenBossIntro implements BossIntroChoreo {
   private terraceSolid: Solid | null = null;
   private watcher: BattleActor | null = null;
   private drummers: BattleActor[] = [];
+  private mallets: THREE.Group[] = [];
   private guards: GuardSlot[] = [];
   private watcherT = 0;
 
@@ -294,12 +310,24 @@ class TieZhenBossIntro implements BossIntroChoreo {
     this.drummers = ([-1, 1] as const).map((s, idx) => {
       const d = new BattleActor('nr_baipi');
       d.root.name = `tiezhenDrummer_${idx}`;
-      d.home.set(TIEZHEN_TOP_POS[0] + s * 2.55, 1.60, TIEZHEN_TOP_POS[2] - 1.15);
+      d.home.set(TIEZHEN_TOP_POS[0] + s * 2.55, 1.60, TIEZHEN_TOP_POS[2] - 1.77);
       d.off.set(0, 0, 0);
       d.yaw = -s * 0.20;
       d.root.position.copy(d.home);
       d.root.rotation.y = d.yaw;
       d.setRunning(false);
+      // 专用鼓槌挂在双手，去掉原兵种手中的制式刀，留足回槌距离。
+      for (const side of ['L', 'R'] as const) {
+        const kit = d.bones[side === 'R' ? 'weapon' : 'offhand'];
+        if (kit) kit.visible = false;
+        const drumstick = new VoxWorld(.028, true);
+        drumstick.box(-1, -13, -1, 0, 0, 0, 0x6d3e24);
+        drumstick.box(-2, -14, -2, 1, -11, 1, 0xb0371c);
+        drumstick.box(-2, -13, -2, 1, -13, 1, 0xe4b157);
+        const mallet = buildVoxGroup(drumstick);
+        d.bones['hand' + side].add(mallet);
+        this.mallets.push(mallet);
+      }
       poseDrummerBeat(d, 0, s);
       this.stage!.group.add(d.root);
       return d;
@@ -452,10 +480,13 @@ class TieZhenBossIntro implements BossIntroChoreo {
       d.root.rotation.y = d.yaw;
     }
 
-    // 鼓点时刻表：开场双鼓 → 4 级下阶每级靴落 1:1 踩鼓点！
+    // The four 0.7 m treads end well before the confrontation point.
+    // Give the bridge its own strides and use the same contact times for the drums.
+    const strideCount = rep ? 3 : 7;
+    const strideTime = (tStepsEnd - tDrumOpenEnd) / strideCount;
     const beatSchedule = rep
       ? [0.06, 0.42, 0.80]
-      : [0.22, 0.66, 1.24, 1.72, 2.20, 2.68, 3.04];
+      : [0.22, 0.66, ...Array.from({ length: strideCount }, (_, i) => tDrumOpenEnd + strideTime * (i + 0.68))];
     while (this.drumBeatsFired < beatSchedule.length && t >= beatSchedule[this.drumBeatsFired]) {
       const idx = this.drumBeatsFired;
       this.drumBeatsFired++;
@@ -512,24 +543,17 @@ class TieZhenBossIntro implements BossIntroChoreo {
     } else if (t < tStepsEnd) {
       phase = 'descend_steps';
       const u = clamp((t - tDrumOpenEnd) / Math.max(0.05, tStepsEnd - tDrumOpenEnd), 0, 1);
-      // 分 5 个踏实步拍（4 级下阶 + 1 步踏上宽桥头），每步前段迈出、末段沉稳踩实咬合鼓点！
-      const totalSteps = rep ? 3 : 5;
-      const stepFloat = u * totalSteps;
-      const stepIdx = Math.min(totalSteps - 1, Math.floor(stepFloat));
+      const stepFloat = u * strideCount;
+      const stepIdx = Math.min(strideCount - 1, Math.floor(stepFloat));
       const stepFrac = stepFloat - stepIdx;
-      // 步进缓动：每步在 0.65 处落地停顿 0.35，让「一级级踏下台阶踩鼓点」极具重量感！
       const stepMove = smooth(clamp(stepFrac / 0.68, 0, 1));
-      const overall = (stepIdx + stepMove) / totalSteps;
-
-      const startZ = rep ? -8.10 : TIEZHEN_TOP_POS[2];
-      const startY = rep ? 0.80 : TIEZHEN_TOP_POS[1];
-      const z = lerp(startZ, TIEZHEN_LAND_POS[2], overall);
-      // 台阶高度随 z 在 [-9.12 .. -6.46] 严格贴合石阶表面，过 -6.46 即稳踩平桥 y = 0！
-      const stairK = clamp((z - -9.12) / (-6.46 - -9.12), 0, 1);
-      const y = lerp(startY, 0.0, stairK);
-
+      const zs = rep ? [-8.10, -7.12, -5.71, TIEZHEN_LAND_POS[2]]
+        : [TIEZHEN_TOP_POS[2], -8.76, -8.10, -7.40, -6.70, -5.85, -5.0, TIEZHEN_LAND_POS[2]];
+      const ys = rep ? [0.80, 0.42, 0, 0] : [TIEZHEN_TOP_POS[1], 1.33, 0.91, 0.49, 0.21, 0, 0, 0];
+      const z = lerp(zs[stepIdx], zs[stepIdx + 1], stepMove);
+      const y = lerp(ys[stepIdx], ys[stepIdx + 1], smooth((stepFrac - 0.19) / 0.49));
       bp.set(TIEZHEN_LAND_POS[0], y, z);
-      ba.yaw = approachAngle(ba.yaw, Math.atan2(s.heroPos.x - bp.x, s.heroPos.z - bp.z), dt * 4.5);
+      ba.yaw = approachAngle(ba.yaw, 0, dt * 4.5);
       ba.home.copy(bp);
       ba.off.set(0, 0, 0);
       ba.update(dt);
@@ -572,17 +596,17 @@ class TieZhenBossIntro implements BossIntroChoreo {
     const bp = s.bossPos;
 
     // 关键帧 0（东侧低角仰拍点将台）：满营战鼓、帅旗火盆、高台铁镇与下方虎贲兵全入画
-    const k0Base = V3(5.65, 2.75, -2.85);
+    const k0Base = V3(3.34, 2.95, -2.06);
     const k0Look = V3(TIEZHEN_TOP_POS[0], 2.25, -9.85);
     const k0Fov = 46;
 
     // 关键帧 1（跟拍一级级踩鼓走下石阶 + 两侧虎贲甲兵退开让场）
-    const k1Base = V3(4.95, 2.65, 0.35);
+    const k1Base = V3(3.72, 1.58, .98);
     const k1Look = V3(TIEZHEN_LAND_POS[0], bp.y * 0.65 + 1.15, lerp(-9.4, -4.5, smooth(clamp((t - 0.85) / 2.2, 0, 1))));
     const k1Fov = 44;
 
     // 关键帧 2（桥头重顿虎头巨盾 + 名牌定格，后景仍见雄伟点将台与战鼓）
-    const k2Base = V3(4.55, 2.60, 1.85);
+    const k2Base = V3(2.1, 1.02, .92);
     const k2Look = V3(TIEZHEN_LAND_POS[0], 1.25, -4.45);
     const k2Fov = 43;
 
@@ -648,6 +672,8 @@ class TieZhenBossIntro implements BossIntroChoreo {
       this.watcher.dispose();
       this.watcher = null;
     }
+    for (const mallet of this.mallets) disposeThreeGroup(mallet);
+    this.mallets = [];
     for (const d of this.drummers) {
       d.root.parent?.remove(d.root);
       d.dispose();

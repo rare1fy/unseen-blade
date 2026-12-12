@@ -5158,7 +5158,7 @@ export class TempleSetpiece {
     this.t2Runner.setBranchOverride(b);
   }
 
-  startShift() {
+  startShift(repeat = false) {
     if (this.shifted || this.shiftActive) return;
     this.introActive = false;
     this.bossIntro.hideWatcher();
@@ -5176,7 +5176,8 @@ export class TempleSetpiece {
     this.p2Riders.activateForShift(this.host.heroPos(), this.host.bossPos());
     // 28i: 零硬切起步（从当前一阶段俯视镜头平滑拉高拉远）
     this.pendingCameraCut = false;
-    this.t2Runner.start(this.qteMode);
+    this.t2Runner.start(this.qteMode, repeat);
+    if (repeat) this.skipShift();
   }
 
   /** 28o: 二阶段刷怪认领一名藏身碎块后的伏兵；同种耗尽后返回 null，绝不空中/场外硬刷。 */

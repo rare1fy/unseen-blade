@@ -1,8 +1,9 @@
 // Task 4 #7 · 首领登场：殷毒 · 百草丹炉台（nr2_boss / nr2_boss_kiln）
-// - 进屋前大丹炉前翻涌着一团厚重墨绿体素毒雾块阵（纯横平竖直实心体素簇，零半透明雾片），殷毒藏身雾中完全看不见；
+// - 青铜炉前的墨绿烟气用单个体积包围盒积分，三声近铃后烟气分流露出斗笠与执铃手。
 // - 第一波清完后，先听见青铜药铃由远及近三声脆响（每一声荡出一圈越来越近的翡翠声波环）——「先听见、后看见」；
-// - 第三声药铃落定，周身 24 簇墨绿体素毒雾被一股无形气浪向外推开一圈并沉散，殷毒缓步走出雾心，举铃显身、名牌亮起；
+// - 第三声药铃落定，周身 墨绿毒雾被一股无形气浪向外推开一圈并沉散，殷毒缓步走出雾心，举铃显身、名牌亮起；
 // - 首次 4.35s（播完直接无缝衔接现成的杜五高潮三段演出）/ 重进 1.65s 直入开打，纯前向 FK + 零硬切平滑跟拍。
+import { plantStance } from '../foes/stageRig';
 import * as THREE from 'three';
 import { V3 } from '../../engine/world';
 import { PADD } from '../../engine/particles';
@@ -35,84 +36,85 @@ export const YINDU_MIST_CENTER: readonly [number, number, number] = [0.49, 0.0, 
 export const YINDU_HIDE_POS: readonly [number, number, number] = [0.49, 0.0, -0.10];
 export const YINDU_STAND_POS: readonly [number, number, number] = [0.49, 0.0, 2.55];
 
-interface MistPillar {
-  mesh: THREE.Group;
-  angle: number;
-  baseR: number;
-  partDist: number;
-  phase: number;
-  inner: boolean;
-}
-
-/** 层叠墨绿/翡翠实心体素毒雾簇（24 簇分内外两环，严守体素大块面规则，零软透明雾片！）+ 手持青铜药铃 */
-function buildToxicMistStage(): {
-  group: THREE.Group;
-  pillars: MistPillar[];
-  bellProp: THREE.Group;
-} {
+/** Front-to-back integration through one bounded volume. The two texture
+ * channels contain consecutive noise slices, so trilinear noise costs one
+ * bilinear fetch. No billboard stacks, depth sorting or per-frame allocations. */
+function buildToxicMistStage() {
   const group = new THREE.Group();
   group.name = 'yinduMistIntroStage';
-
-  const pillars: MistPillar[] = [];
-  const C0 = 0x10221c; // 极深墨潭影
-  const C1 = 0x17362b; // 深墨绿毒雾主块
-  const C2 = 0x225440; // 中段幽翠块
-  const C3 = 0x2f7658; // 雾顶冷翠边
-  const VEN = 0x1ee694; // 底部微亮翡翠毒气核
-
-  const makeCluster = (wHalf: number, hVox: number, dHalf: number, seed: number, inner: boolean): THREE.Group => {
-    const w = new VoxWorld(0.14, true);
-    const bx = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, col: number, glow = 0) => {
-      w.box(Math.min(x0, x1), Math.min(y0, y1), Math.min(z0, z1), Math.max(x0, x1), Math.max(y0, y1), Math.max(z0, z1), col, glow);
-    };
-    // 宽厚底部压地（零悬空）
-    bx(-wHalf, 0, -dHalf, wHalf, Math.max(3, Math.floor(hVox * 0.45)), dHalf, seed % 2 === 0 ? C0 : C1);
-    // 中段阶梯收缩的厚实雾块
-    const mw = Math.max(2, wHalf - 1);
-    const md = Math.max(2, dHalf - 1);
-    bx(-mw, Math.floor(hVox * 0.38), -md, mw, Math.floor(hVox * 0.78), md, C1);
-    bx(-mw + 1, Math.floor(hVox * 0.74), -md + 1, mw - 1, hVox, md - 1, inner ? C2 : C3);
-    // 顶冠一小簇微错落的体素云头
-    if (hVox >= 12) {
-      const ox = (seed % 3) - 1;
-      bx(-2 + ox, hVox, -2, 2 + ox, hVox + 2, 2, C3);
-    }
-    // 底部偶尔透出一截亮翡翠毒光缝，强化「百草毒雾」质感
-    if (seed % 3 === 0) {
-      bx(-mw + 1, 1, md, mw - 1, 2, md, VEN, 1);
-    }
-    return buildVoxGroup(w, false);
-  };
-
-  // 内环 10 簇高厚墨绿毒雾柱（高 2.4~3.2m，围在 (0.49, 0.45) 正中完全罩死殷毒，进屋与前两声铃响完全看不见人！）
-  for (let i = 0; i < 10; i++) {
-    const angle = (i / 10) * Math.PI * 2 + 0.18;
-    const baseR = i < 3 ? 0.55 + (i * 0.25) : 1.05 + (i % 3) * 0.26;
-    const hVox = 17 + (i % 4) * 2; // 2.38..3.22m，高过殷毒斗笠！
-    const mesh = makeCluster(4 + (i % 2), hVox, 4, i, true);
-    mesh.position.set(
-      YINDU_MIST_CENTER[0] + Math.cos(angle) * baseR,
-      0,
-      YINDU_MIST_CENTER[2] + Math.sin(angle) * baseR * 0.85,
-    );
-    group.add(mesh);
-    pillars.push({ mesh, angle, baseR, partDist: 3.8 + (i % 3) * 0.65, phase: i * 0.9, inner: true });
+  const VEN = 0x1ee694;
+  const data = new Uint8Array(64 * 64 * 4);
+  let seed = 29;
+  for (let i = 0; i < data.length; i += 4) {
+    seed = Math.imul(seed, 1664525) + 1013904223 | 0;
+    data[i] = seed >>> 24;
   }
-
-  // 外环 14 簇低矮阶梯毒雾块（高 0.85~1.85m，自然过渡到青石台面）
-  for (let i = 0; i < 14; i++) {
-    const angle = (i / 14) * Math.PI * 2 + 0.05;
-    const baseR = 1.95 + (i % 3) * 0.38;
-    const hVox = 6 + (i % 4) * 2; // 0.84..1.68m
-    const mesh = makeCluster(4, hVox, 3 + (i % 2), i + 10, false);
-    mesh.position.set(
-      YINDU_MIST_CENTER[0] + Math.cos(angle) * baseR,
-      0,
-      YINDU_MIST_CENTER[2] + Math.sin(angle) * baseR * 0.85,
-    );
-    group.add(mesh);
-    pillars.push({ mesh, angle, baseR, partDist: 3.4 + (i % 4) * 0.55, phase: i * 0.65 + 1.1, inner: false });
+  for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) {
+    data[(64 * y + x) * 4 + 1] = data[(64 * ((y + 17) % 64) + (x + 23) % 64) * 4];
   }
+  const field = new THREE.DataTexture(data, 64, 64, THREE.RGBAFormat);
+  field.wrapS = field.wrapT = THREE.RepeatWrapping;
+  field.magFilter = field.minFilter = THREE.LinearFilter;
+  field.needsUpdate = true;
+  const uniforms = { field: { value: field }, clock: { value: 0 }, opening: { value: 0 }, pulse: { value: 0 } };
+  const mist = new THREE.Mesh(new THREE.BoxGeometry(9, 4.2, 7), new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, uniforms,
+    vertexShader: `
+      varying vec3 local, ray;
+      void main(){
+        vec4 v = modelViewMatrix * vec4(position,1.);
+        local = position;
+        ray = v.xyz * mat3(modelViewMatrix);
+        gl_Position = projectionMatrix * v;
+      }`,
+    fragmentShader: `
+      varying vec3 local, ray;
+      uniform sampler2D field;
+      uniform float clock, opening, pulse;
+      float cloud(vec3 p){
+        vec3 f = fract(p);
+        f = f*f*(3.-2.*f);
+        vec2 uv = floor(p.xy) + f.xy + floor(p.z)*vec2(23.,17.);
+        vec2 n = texture2D(field,(uv+.5)/64.).rg;
+        return mix(n.r,n.g,f.z);
+      }
+      void main(){
+        vec3 d = normalize(ray);
+        vec3 farFace = (sign(d)*vec3(4.5,2.1,3.5) - local) / (d + vec3(.00001));
+        float stride = min(farFace.x,min(farFace.y,farFace.z))/16.;
+        vec3 p = local + vec3(0.,2.1,0.) + d * (.5*stride);
+        vec4 sum = vec4(0.);
+        for(int i=0;i<16;i++){
+          float h = p.y;
+          vec3 q = vec3(abs(p.x)-opening*3.,h,p.z);
+          float r = length(q.xz);
+          float height = (3.35 - r*.73)*(1.-.79*opening);
+          if(h < height+.65 && r < 3.5){
+            vec3 wind = vec3(clock*.19,-clock*.36,clock*.11);
+            float n = cloud(p*1.16 + wind);
+            float eddy = cloud(p*2.85 + wind.yzx + 2.35*n);
+            float billow = .68*n + .32*eddy;
+            float density = smoothstep(0.,.89,height-h+1.6*(billow-.49))
+                          * (1.-smoothstep(1.2,3.5,r)) * smoothstep(.18,.69,billow);
+            float rim = clamp(h*.25+.45*eddy+pulse*.33,0.,1.);
+            vec3 col = mix(vec3(.009,.031,.035),vec3(.16,.47,.285),rim*rim);
+            float a = 1.-exp(-density*stride*2.45*(1.-opening));
+            sum += vec4(col*a,a)*(1.-sum.a);
+          }
+          p += d*stride;
+          if(sum.a > .985) break;
+        }
+        if(sum.a < .004) discard;
+        gl_FragColor = vec4(sum.rgb/sum.a,sum.a);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  }));
+  mist.name = 'yinduKilnVapour';
+  mist.position.set(YINDU_MIST_CENTER[0], 2.1, YINDU_MIST_CENTER[2]);
+  mist.frustumCulled = false;
+  mist.userData.noBatch = true;
+  group.add(mist);
 
   // 殷毒手中青铜药铃（金铜铃身 + 碧绿流苏）
   const wb = new VoxWorld(0.038, true);
@@ -124,7 +126,7 @@ function buildToxicMistStage(): {
   bellProp.visible = false;
   group.add(bellProp);
 
-  return { group, pillars, bellProp };
+  return { group, mist, uniforms, field, bellProp };
 }
 
 // ------------------------------------------------------------------ 纯 FK 姿态：雾中潜行摇铃 → 破雾缓步走出 → 举药铃定格
@@ -144,7 +146,9 @@ function poseYinDuWalkOut(a: BattleActor, phase: number, walkWeight: number, bel
   // 左手缓缓举起青铜药铃微晃，右手斜拄淬毒蛇杖
   rot(b.armL, lerp(-0.38, -1.32, lift), lerp(0.18, 0.24, lift), lerp(0.14, 0.28 + Math.sin(bellShake * 18) * 0.14, lift));
   rot(b.foreL, lerp(-0.62, -0.78, lift), 0, 0);
+  rot(b.handL, -0.16 * lift, 0.1, Math.sin(bellShake * 18 + 0.6) * 0.32 * lift);
   rot(b.armR, -0.24 + s * 0.16, -0.18, -0.18);
+  plantStance(a, .045, .06, 1 - w);
   rot(b.foreR, -0.58, 0, 0);
 }
 
@@ -169,42 +173,25 @@ class YinDuBossIntro implements BossIntroChoreo {
   private updateMist(partFrac: number, timeS: number) {
     if (!this.stage) return;
     const p = smooth(clamp(partFrac, 0, 1));
-    const gone = p >= 0.995;
-    for (const pil of this.stage.pillars) {
-      if (gone) {
-        pil.mesh.visible = false;
-        continue;
-      }
-      pil.mesh.visible = true;
-      const r = pil.baseR + pil.partDist * p;
-      const heave = Math.sin(timeS * 2.1 + pil.phase) * 0.08 * (1 - p);
-      pil.mesh.position.set(
-        YINDU_MIST_CENTER[0] + Math.cos(pil.angle) * r,
-        heave - p * 0.35,
-        YINDU_MIST_CENTER[2] + Math.sin(pil.angle) * r * 0.85,
-      );
-      const scaleY = Math.max(0.02, 1.0 - p * 0.96);
-      const scaleXZ = 1.0 + p * 0.18;
-      pil.mesh.scale.set(scaleXZ, scaleY, scaleXZ);
-    }
+    this.stage.mist.visible = p < 0.995;
+    const u = this.stage.uniforms;
+    u.opening.value = p;
+    u.clock.value = timeS;
+    const age = timeS - this.watcherT - [0, 0.35, 1.05, 1.72][this.bellCount];
+    u.pulse.value = this.bellCount > 0 ? Math.exp(-Math.max(0, age) * 5) : 0;
   }
 
-  private syncBellProp(bossPos: THREE.Vector3, bossYaw: number, lift: number, shakeT: number, show: boolean) {
-    if (!this.stage) return;
+  private syncBellProp(shakeT: number, show: boolean) {
+    if (!this.stage || !this.ctx) return;
     const bp = this.stage.bellProp;
-    bp.visible = show;
-    if (!show) return;
-    const cosY = Math.cos(bossYaw);
-    const sinY = Math.sin(bossYaw);
-    const k = smooth(clamp(lift, 0, 1));
-    const sw = Math.sin(shakeT * 18) * 0.18 * k;
-    // 左手前方位置
-    bp.position.set(
-      bossPos.x + cosY * 0.44 + sinY * (0.42 + 0.16 * k),
-      bossPos.y + lerp(0.95, 1.48, k),
-      bossPos.z - sinY * 0.44 + cosY * (0.42 + 0.16 * k),
-    );
-    bp.rotation.set(sw, bossYaw, sw * 0.8);
+    const a = this.ctx.bossActor;
+    const hand = a.bones.handL;
+    if (a.bones.offhand) a.bones.offhand.visible = !show;
+    bp.visible = show && !!hand;
+    if (!bp.visible) return;
+    const anchor = this.stage.group.worldToLocal(hand.localToWorld(V3(0, -0.075, 0)));
+    bp.rotation.set(Math.sin(shakeT * 18) * 0.26, a.yaw, Math.sin(shakeT * 18 - 0.55) * 0.31);
+    bp.position.copy(anchor).sub(V3(0, 0.18, 0).applyQuaternion(bp.quaternion));
   }
 
   mount(mctx: BossIntroMountCtx) {
@@ -221,7 +208,7 @@ class YinDuBossIntro implements BossIntroChoreo {
     w.root.rotation.y = 0;
     w.setRunning(false);
     poseYinDuWalkOut(w, 0, 0, 0.25, 0);
-    // 雾阵完全遮蔽他（视觉上真的看不见，只有翻涌的毒雾）
+    // 雾中只隐约透出笠沿与肩背的剪影
     this.stage.group.add(w.root);
     this.watcher = w;
     this.watcherT = 0;
@@ -325,7 +312,7 @@ class YinDuBossIntro implements BossIntroChoreo {
         }
       }
 
-      // 雾中缓步贴近雾沿（依然被实心体素雾柱挡严实，真正「只闻其铃不见其人」）
+      // 雾中缓步贴近雾沿（烟气内先听其铃再辨其形）
       const creepU = smooth(clamp(t / Math.max(0.05, tPartStart), 0, 1));
       const z = lerp(rep ? 0.55 : YINDU_HIDE_POS[2], 0.75, creepU);
       bp.set(YINDU_HIDE_POS[0], 0, z);
@@ -337,7 +324,7 @@ class YinDuBossIntro implements BossIntroChoreo {
       ba.root.position.copy(bp);
       ba.root.rotation.y = 0;
       this.updateMist(rep ? 0.12 + 0.10 * creepU : 0.06 * creepU, this.watcherT + t);
-      this.syncBellProp(bp, 0, 0.55, t, false);
+      this.syncBellProp(t, true);
     } else if (t < tPartEnd) {
       phase = 'mist_part_emerge';
       if (!this.partSfxFired) {
@@ -362,7 +349,7 @@ class YinDuBossIntro implements BossIntroChoreo {
       poseYinDuWalkOut(ba, ease * Math.PI * 3.0, u < 0.88 ? 1.0 : (1 - u) / 0.12, lerp(0.55, 0.95, ease), t);
       ba.root.position.copy(bp);
       ba.root.rotation.y = ba.yaw;
-      this.syncBellProp(bp, ba.yaw, lerp(0.55, 0.95, ease), t, u > 0.18);
+      this.syncBellProp(t, true);
     } else {
       phase = 'bell_banner';
       const u = clamp((t - tPartEnd) / Math.max(0.05, dur - tPartEnd), 0, 1);
@@ -387,7 +374,7 @@ class YinDuBossIntro implements BossIntroChoreo {
       poseYinDuWalkOut(ba, 0, 0, 1.0 - 0.15 * u, t);
       ba.root.position.copy(bp);
       ba.root.rotation.y = ba.yaw;
-      this.syncBellProp(bp, ba.yaw, 1.0 - 0.15 * u, t, u < 0.88);
+      this.syncBellProp(t, true);
     }
 
     return phase;
@@ -398,7 +385,7 @@ class YinDuBossIntro implements BossIntroChoreo {
     if (!s) return null;
 
     // 关键帧 0（正南略偏东低拍）：浓密墨绿体素毒雾阵与后方三层高青铜大丹炉，声波环自雾中荡出
-    const k0Base = V3(2.35, 2.35, 5.45);
+    const k0Base = V3(2.55, 2.26, 6.24);
     const k0Look = V3(YINDU_MIST_CENTER[0], 1.45, YINDU_MIST_CENTER[2] - 0.4);
     const k0Fov = 45;
 
@@ -455,6 +442,7 @@ class YinDuBossIntro implements BossIntroChoreo {
     s.heroActor.home.copy(s.heroPos);
     s.heroActor.off.set(0, 0, 0);
     s.bossPos.set(YINDU_STAND_POS[0], 0, YINDU_STAND_POS[2]);
+    if (s.bossActor.bones.offhand) s.bossActor.bones.offhand.visible = true;
     s.bossActor.home.copy(s.bossPos);
     s.bossActor.off.set(0, 0, 0);
     s.bossActor.body.rotation.set(0, 0, 0);
@@ -471,6 +459,7 @@ class YinDuBossIntro implements BossIntroChoreo {
       this.watcher.dispose();
       this.watcher = null;
     }
+    this.stage?.field.dispose();
     disposeThreeGroup(this.stage?.group);
     this.stage = null;
     this.ctx = null;

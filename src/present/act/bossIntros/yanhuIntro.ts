@@ -3,6 +3,7 @@
 // - 听见刘白脚步也不回头，慢条斯理吃完那口才起身提巨钺转身；
 // - 一脚踢翻炉前盛满熔铜的铁水槽，滚烫铜水顺地沟一路奔涌向南，在门口横封出一道炽烈火线（「他根本不急；退路没了」）；
 // - 首次进入完整演 4.55s，重进压缩为 1.70s，纯前向 FK 姿态 + 零硬切平滑跟拍。
+import { plantStance } from '../foes/stageRig';
 import * as THREE from 'three';
 import { V3 } from '../../engine/world';
 import { PADD } from '../../engine/particles';
@@ -143,7 +144,9 @@ function buildCarveMeatAndKnife(): { meat: THREE.Group; knife: THREE.Group } {
 /** 铜水顺地沟奔流并把南门口封成一道炽烈火线（纯 3D 阶梯体素铜流 + 跃动体素火舌，零软片） */
 class MoltenTrenchFireLine {
   readonly group = new THREE.Group();
-  private segs: Array<{ mesh: THREE.Mesh; revealAt: number; isFlame: boolean; baseY: number; phase: number }> = [];
+  private segs: Array<{ batch: number; x: number; y: number; z: number; sx: number; sy: number; sz: number; revealAt: number; isFlame: boolean; phase: number }> = [];
+  private batches: THREE.InstancedMesh[] = [];
+  private transform = new THREE.Matrix4();
   private matFlow: THREE.MeshBasicMaterial;
   private matCore: THREE.MeshBasicMaterial;
   private matFlame: THREE.MeshBasicMaterial;
@@ -163,12 +166,8 @@ class MoltenTrenchFireLine {
     this.group.add(this.light);
 
     const addSeg = (x: number, y: number, z: number, sx: number, sy: number, sz: number, mat: THREE.Material, revealAt: number, isFlame = false, phase = 0) => {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), mat);
-      m.position.set(x, y, z);
-      m.visible = false;
-      m.frustumCulled = false;
-      this.group.add(m);
-      this.segs.push({ mesh: m, revealAt, isFlame, baseY: y, phase });
+      const batch = mat === this.matFlow ? 0 : mat === this.matCore ? 1 : mat === this.matCrust ? 2 : 3;
+      this.segs.push({ batch, x, y, z, sx, sy, sz, revealAt, isFlame, phase: isFlame ? phase : x * 3.41 + z * 5.12 });
     };
 
     // 1. 炉前铜槽泼洒口（z = -7.8 → -6.5）与东西横向引流槽（横平竖直连续直角石沟，零断格虚线！）
@@ -218,6 +217,27 @@ class MoltenTrenchFireLine {
       addSeg(x, 0.42, YANHU_GATE_LINE_Z, 0.34, 0.68, 0.34, this.matFlame, rev + 0.04, true, i * 1.3);
       addSeg(x + 0.28, 0.30, YANHU_GATE_LINE_Z - 0.12, 0.22, 0.46, 0.22, this.matCore, rev + 0.06, true, i * 2.1 + 0.8);
     }
+    // 铜液从两条槽边漫出，窄亮的热流被暗渣打断。按材质合并，动态浪头和余火共四次绘制。
+    const flow = this.segs.filter(s => s.batch === 0);
+    for (const seg of flow) {
+      const side = Math.sin(seg.phase) > 0 ? 1 : -1;
+      const alongZ = seg.sz > seg.sx;
+      const x = seg.x + (alongZ ? .29 : .12) * side;
+      const z = seg.z + (alongZ ? .12 : .29) * side;
+      const span = .24 + .15 * Math.cos(seg.phase * .72);
+      addSeg(x, .046, z, alongZ ? span : .6, .065, alongZ ? .62 : span, this.matFlow, seg.revealAt + .022);
+      addSeg(seg.x, .117, seg.z, alongZ ? .18 : span, .044, alongZ ? span : .17, this.matCrust, seg.revealAt + .048);
+      addSeg(x, .24, z, .17, .38, .17, this.matFlame, seg.revealAt + .035, true, seg.phase);
+    }
+    this.batches = [this.matFlow, this.matCore, this.matCrust, this.matFlame].map((mat, i) => {
+      const batch = new THREE.InstancedMesh(new THREE.BoxGeometry(), mat, this.segs.filter(s => s.batch === i).length);
+      batch.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      batch.frustumCulled = false;
+      batch.userData.noBatch = true;
+      batch.count = 0;
+      this.group.add(batch);
+      return batch;
+    });
   }
 
   setProgress(p: number, dt: number) {
@@ -226,15 +246,22 @@ class MoltenTrenchFireLine {
     this.group.visible = this.progress > 0.005;
     if (!this.group.visible) return;
     this.light.intensity = this.progress > 0.55 ? (2.6 + 0.6 * Math.sin(this.t * 14)) * smooth((this.progress - 0.55) / 0.45) : 0;
+    for (const batch of this.batches) batch.count = 0;
     for (const s of this.segs) {
-      const on = this.progress >= s.revealAt;
-      s.mesh.visible = on;
-      if (on && s.isFlame) {
-        const flick = 0.72 + 0.38 * Math.sin(this.t * 16 + s.phase);
-        s.mesh.scale.set(1, flick, 1);
-        s.mesh.position.y = s.baseY * flick;
-      }
+      const age = this.progress - s.revealAt;
+      if (age < 0) continue;
+      const pulse = Math.sin(this.t * 8 + s.phase);
+      const crest = Math.max(0, 1 - age * 12);
+      const swell = s.isFlame
+        ? .67 + .32 * pulse + .22 * Math.cos(s.phase + this.t * 19) + .86 * crest
+        : s.batch === 2 ? 1 : 1 + .075 * pulse + .75 * crest;
+      const spread = smooth(age / .035) * (s.batch === 1 ? .84 + .15 * pulse : 1);
+      const batch = this.batches[s.batch];
+      this.transform.makeScale(s.sx * (s.sx < s.sz ? spread : 1), s.sy * swell, s.sz * (s.sx >= s.sz ? spread : 1));
+      this.transform.setPosition(s.x, s.y * swell, s.z);
+      batch.setMatrixAt(batch.count++, this.transform);
     }
+    for (const batch of this.batches) batch.instanceMatrix.needsUpdate = true;
   }
 
   setVisible(v: boolean) {
@@ -242,10 +269,7 @@ class MoltenTrenchFireLine {
   }
 
   dispose() {
-    this.matFlow.dispose();
-    this.matCore.dispose();
-    this.matFlame.dispose();
-    this.matCrust.dispose();
+    for (const batch of this.batches) batch.dispose();
     disposeThreeGroup(this.group);
   }
 }
@@ -300,19 +324,22 @@ function poseYanHuKickTrough(a: BattleActor, u: number) {
   resetPose(b);
   a.body.rotation.set(0, 0, 0);
   const k = clamp(u, 0, 1);
-  // 0..0.38 提膝蓄力 → 0.38..0.62 爆发猛踹 → 0.62..1.0 收脚站稳
-  const wind = k < 0.38 ? smooth(k / 0.38) : 0;
-  const strike = k >= 0.38 && k < 0.65 ? smooth((k - 0.38) / 0.16) : (k >= 0.65 ? 1 - smooth((k - 0.65) / 0.35) : 0);
+  // Keep knee flexed until the boot accelerates into the lip at k=.39, then recoil.
+  const drive = smooth((k - .24) / .15);
+  const wind = smooth(k / .24) * (1 - drive);
+  const strike = drive * (1 - smooth((k - .46) / .48));
+  const recover = smooth((k - .45) / .14) * (1 - smooth((k - .59) / .35));
   mov(b.hips, 0, -0.06 * wind - 0.04 * strike, 0.12 * strike);
+  rot(b.shL, 0, .14 * wind - .1 * strike, .19 * wind);
   rot(b.spine, -0.16 * strike + 0.12 * wind, -0.26 * wind + 0.28 * strike, 0);
   rot(b.chest, -0.10 * strike, -0.18 * wind + 0.22 * strike, 0);
   rot(b.head, 0.08 * strike, -0.12 * strike, 0);
   // 支撑左腿稳踩石板，右腿前踹铁槽！
   rot(b.legL, -0.18 * (wind + strike), 0.12, 0.14);
   rot(b.shinL, 0.28 * (wind + strike));
-  rot(b.legR, -0.85 * wind - 1.18 * strike, -0.10, -0.08);
-  rot(b.shinR, 1.38 * wind + 0.12 * strike);
-  rot(b.footR, 0.32 * strike);
+  rot(b.legR, -1.06 * wind - 1.08 * strike - .17 * recover, -0.10, -0.08);
+  rot(b.shinR, 1.38 * wind + .12 * strike + .58 * recover);
+  rot(b.footR, -.2 * wind + .68 * strike - .25 * recover);
   // 右手横提重钺稳住重心，左臂外展平衡
   rot(b.armR, -0.52 - 0.35 * strike, 0.24, -0.45);
   rot(b.foreR, -0.42, 0, 0);
@@ -339,6 +366,7 @@ function poseYanHuRoarStance(a: BattleActor, u: number) {
   rot(b.armL, 0.25, -0.18, 0.48 * peak + 0.22);
   rot(b.foreL, -0.52, 0, 0);
   if (b.cape) rot(b.cape, 0.36 + 0.28 * peak, 0, 0);
+  plantStance(a, .09, -.085);
 }
 
 class YanHuBossIntro implements BossIntroChoreo {
@@ -535,7 +563,8 @@ class YanHuBossIntro implements BossIntroChoreo {
       if (ba.bones.weapon) ba.bones.weapon.visible = true;
       const u = clamp((t - tStandEnd) / Math.max(0.05, tKickEnd - tStandEnd), 0, 1);
       bp.set(YANHU_END_POS[0], 0.0, YANHU_END_POS[2]);
-      const wantYaw = Math.atan2(s.heroPos.x - bp.x, s.heroPos.z - bp.z);
+      const toward = Math.atan2(s.heroPos.x - bp.x, s.heroPos.z - bp.z);
+      const wantYaw = toward * smooth((u - .52) / .48);
       ba.yaw = approachAngle(ba.yaw, wantYaw, dt * 8.0);
       ba.home.copy(bp);
       ba.off.set(0, 0, 0);
@@ -662,7 +691,7 @@ class YanHuBossIntro implements BossIntroChoreo {
       return { base: k0Base.clone().lerp(k1Base, p), look: k0Look.clone().lerp(k1Look, p), fov: lerp(k0Fov, k1Fov, p) };
     }
     if (t < 3.45) {
-      const p = smooth((t - 2.25) / 1.20);
+      const p = smooth((t - 2.67) / .78);
       return { base: k1Base.clone().lerp(k2Base, p), look: k1Look.clone().lerp(k2Look, p), fov: lerp(k1Fov, k2Fov, p) };
     }
     if (t < 4.05) {

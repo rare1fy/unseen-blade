@@ -3,6 +3,8 @@
 // - 第一波清完后，他顺着铁链无声滑下，脚尖轻点水面浮木（浮木微微压沉荡出一圈极轻涟漪），借力轻巧落上湿石阶；
 // - 落地没有声音（零踏地音、零震屏、零兽吼），刘白微侧耳辨听却毫无声息——「落地没有声音，她听不到他」；
 // - 首次 4.30s / 重进 1.65s，纯前向 FK + 零硬切平滑跟拍。
+import { reachForProp } from './propContact';
+import { plantStance } from '../foes/stageRig';
 import * as THREE from 'three';
 import { V3 } from '../../engine/world';
 import { PADD } from '../../engine/particles';
@@ -110,7 +112,7 @@ function buildBaimenChainStage(): {
     }
   }
   const chainMesh = buildVoxGroup(wc, true);
-  chainMesh.position.set(FENGHAN_CHAIN_POS[0], 0, FENGHAN_CHAIN_POS[2]);
+  chainMesh.position.set(FENGHAN_CHAIN_POS[0] + .37, 0, FENGHAN_CHAIN_POS[2] + .12);
   group.add(chainMesh);
 
   // 3. 城楼下半淹深黑冰水池（覆于 z = -11.4 .. -8.0）
@@ -155,6 +157,14 @@ function buildBaimenChainStage(): {
 }
 
 // ------------------------------------------------------------------ 纯 FK 姿态：悬吊铁链 → 顺链滑降 → 脚尖点木轻跃 → 无声落地静立
+function gripChain(a: BattleActor, slide: number) {
+  const socket = a.bones.armL.getWorldPosition(V3(0, 0, 0));
+  // 让链沿左肩外侧通过，握点跟住同一列链环。松手前屈肘制动。
+  const anchor = V3(FENGHAN_CHAIN_POS[0] + .38, socket.y + .68 - .28 * slide, FENGHAN_CHAIN_POS[2] + .14);
+  reachForProp(a, 'L', anchor, 1 - smooth((slide - .84) / .16));
+  if (a.bones.offhand) a.bones.offhand.visible = false;
+}
+
 function poseFengHanHangChain(a: BattleActor, t: number) {
   const b = a.bones;
   resetPose(b);
@@ -193,25 +203,28 @@ function poseFengHanSlideChain(a: BattleActor, u: number) {
   if (b.cape) rot(b.cape, 0.72 + 0.20 * k, 0, 0);
 }
 
-function poseFengHanToeTapArc(a: BattleActor, u: number, onLog: boolean) {
+function poseFengHanToeTapArc(a: BattleActor, u: number, firstArc: boolean) {
   const b = a.bones;
   resetPose(b);
   const k = clamp(u, 0, 1);
   const mid = Math.sin(k * Math.PI);
-  a.body.rotation.set(0.22 * mid + (onLog ? 0.18 : 0.08), 0, 0);
-  mov(b.hips, 0, onLog ? -0.12 : 0.06 * mid, 0);
+  if (b.offhand) b.offhand.visible = true;
+  const contact = firstArc ? smooth((k - .74) / .26) : 1 - smooth(k / .21);
+  const reach = firstArc ? 0 : smooth((k - .65) / .35);
+  a.body.rotation.set(.17 * mid + .08 * contact, 0, -.065 * contact);
+  mov(b.hips, 0, -.055 * contact + .025 * mid, 0);
   rot(b.spine, 0.24, -0.12 * mid, 0);
   rot(b.head, -0.12, 0.06, 0);
   // 轻灵点水身法：右足足尖向下轻点，左腿微收后展，双袖展开如寒鸦掠水
-  rot(b.legR, onLog ? -0.32 : -0.18, 0, -0.06);
-  rot(b.shinR, onLog ? 0.58 : 0.32);
-  rot(b.footR, 0.48); // 足尖绷直轻点！
-  rot(b.legL, -0.76 * (1 - 0.35 * k), 0.10, 0.12);
-  rot(b.shinL, 1.38 - 0.55 * k);
-  rot(b.footL, 0.25);
-  rot(b.armL, -0.35, -0.15, 0.72);
+  rot(b.legR, -.15 - .17 * contact, 0, -0.06);
+  rot(b.shinR, .23 + .35 * contact);
+  rot(b.footR, .35 + .13 * contact - .26 * reach); // 足尖绷直轻点！
+  rot(b.legL, -.5 - .28 * mid + .38 * reach, 0.10, 0.12);
+  rot(b.shinL, .83 + .51 * mid - .56 * reach);
+  rot(b.footL, .25 - .35 * reach);
+  rot(b.armL, -.35, -.15, .72 + .34 * mid - .26 * reach);
   rot(b.foreL, -0.42, 0, 0);
-  rot(b.armR, -0.25, 0.15, -0.72);
+  rot(b.armR, -.25, .15, -.72 - .26 * mid + .26 * reach);
   rot(b.foreR, -0.48, 0, 0);
   if (b.cape) rot(b.cape, 0.85, 0, 0);
 }
@@ -224,10 +237,11 @@ function poseFengHanSilentLand(a: BattleActor, u: number) {
   // 极轻极稳的吸震浅蹲 → 缓缓直起身形（全无重落地感）
   const dip = k < 0.32 ? smooth(k / 0.18) : 1 - smooth((k - 0.32) / 0.68);
   const poise = k < 0.40 ? 0 : smooth((k - 0.40) / 0.60);
-  mov(b.hips, 0, -0.20 * dip, 0);
-  rot(b.spine, 0.26 * dip - 0.04 * poise, -0.10 * poise, 0);
+  const trail = 1 - smooth(k / .30);
+  mov(b.hips, 0, -.12 * dip, 0);
+  rot(b.spine, .24 * trail + .26 * dip - 0.04 * poise, -0.10 * poise, 0);
   rot(b.chest, 0.10 * dip, 0.12 * poise, 0);
-  rot(b.head, -0.14 * dip + 0.04 * poise, -0.04 * poise, 0);
+  rot(b.head, -.12 * trail - .14 * dip + 0.04 * poise, -0.04 * poise, 0);
   rot(b.legL, -0.62 * dip - 0.06 * poise, 0.10, 0.10);
   rot(b.shinL, 1.05 * dip + 0.08 * poise);
   rot(b.footL, -0.35 * dip);
@@ -235,11 +249,12 @@ function poseFengHanSilentLand(a: BattleActor, u: number) {
   rot(b.shinR, 0.92 * dip + 0.08 * poise);
   rot(b.footR, -0.32 * dip);
   // 落地收袖按于身侧，右手微抬寒针指尖
-  rot(b.armR, -0.45 * poise + 0.20 * dip, -0.18, -0.32 * dip - 0.18 * poise);
+  rot(b.armR, -.25 * trail - .45 * poise + .20 * dip, -.18, -.46 * trail - .32 * dip - .18 * poise);
   rot(b.foreR, -0.72 * poise - 0.35 * dip, 0, 0);
-  rot(b.armL, 0.18 * poise + 0.15 * dip, 0.12, 0.35 * dip + 0.14 * poise);
+  rot(b.armL, -.35 * trail + .18 * poise + .15 * dip, .12, .46 * trail + .35 * dip + .14 * poise);
   rot(b.foreL, -0.48, 0, 0);
-  if (b.cape) rot(b.cape, 0.36 * dip + 0.14 * poise, 0, 0);
+  plantStance(a, .045, -.065, smooth(k / .17));
+  if (b.cape) rot(b.cape, .85 * trail + .36 * dip + .14 * poise, 0, 0);
 }
 
 /** 杜五被绑在石柱上的微颤挣扎姿态 */
@@ -318,6 +333,7 @@ class FengHanBossIntro implements BossIntroChoreo {
     w.root.rotation.y = 0;
     w.setRunning(false);
     poseFengHanHangChain(w, 0);
+    gripChain(w, 0);
     this.stage.group.add(w.root);
     this.watcher = w;
     this.watcherT = 0;
@@ -344,6 +360,7 @@ class FengHanBossIntro implements BossIntroChoreo {
     w.off.set(0, 0, 0);
     w.update(dt);
     poseFengHanHangChain(w, this.watcherT);
+    gripChain(w, 0);
     w.root.position.copy(w.home);
     w.root.rotation.y = 0;
   }
@@ -375,6 +392,7 @@ class FengHanBossIntro implements BossIntroChoreo {
     sctx.bossActor.root.rotation.y = 0;
     sctx.bossActor.setRunning(false);
     poseFengHanHangChain(sctx.bossActor, this.watcherT);
+    gripChain(sctx.bossActor, 0);
   }
 
   step(dt: number, t: number, dur: number): string {
@@ -419,6 +437,7 @@ class FengHanBossIntro implements BossIntroChoreo {
       poseFengHanHangChain(ba, this.watcherT + t);
       ba.root.position.copy(bp);
       ba.root.rotation.y = 0;
+      gripChain(ba, 0);
     } else if (t < tSlideEnd) {
       phase = 'slide';
       if (!this.slideSfxFired) {
@@ -429,25 +448,26 @@ class FengHanBossIntro implements BossIntroChoreo {
       const u = clamp((t - tHangEnd) / Math.max(0.05, tSlideEnd - tHangEnd), 0, 1);
       const y = lerp(FENGHAN_CHAIN_POS[1], 1.15, smooth(u));
       bp.set(FENGHAN_CHAIN_POS[0], y, FENGHAN_CHAIN_POS[2]);
-      ba.yaw = approachAngle(ba.yaw, Math.atan2(s.heroPos.x - bp.x, s.heroPos.z - bp.z), dt * 4.5);
+      ba.yaw = 0;
       ba.home.copy(bp);
       ba.off.set(0, 0, 0);
       ba.update(dt);
       poseFengHanSlideChain(ba, u);
       ba.root.position.copy(bp);
       ba.root.rotation.y = ba.yaw;
+      gripChain(ba, u);
     } else if (t < tLogHit) {
       phase = 'hop';
       const u = clamp((t - tSlideEnd) / Math.max(0.05, tLogHit - tSlideEnd), 0, 1);
       const x = lerp(FENGHAN_CHAIN_POS[0], FENGHAN_LOG_POS[0], u);
       const z = lerp(FENGHAN_CHAIN_POS[2], FENGHAN_LOG_POS[2], u);
-      const y = lerp(1.15, FENGHAN_LOG_POS[1], u) + Math.sin(u * Math.PI) * 0.45;
+      const y = lerp(1.15, FENGHAN_LOG_POS[1], u) + 4 * u * (1-u) * .34;
       bp.set(x, y, z);
       ba.yaw = approachAngle(ba.yaw, Math.atan2(s.heroPos.x - bp.x, s.heroPos.z - bp.z), dt * 5.0);
       ba.home.copy(bp);
       ba.off.set(0, 0, 0);
       ba.update(dt);
-      poseFengHanToeTapArc(ba, u, u > 0.80);
+      poseFengHanToeTapArc(ba, u, true);
       ba.root.position.copy(bp);
       ba.root.rotation.y = ba.yaw;
     } else if (t < tLand) {
@@ -463,7 +483,7 @@ class FengHanBossIntro implements BossIntroChoreo {
       const u = clamp((t - tLogHit) / Math.max(0.05, tLand - tLogHit), 0, 1);
       const x = lerp(FENGHAN_LOG_POS[0], FENGHAN_LAND_POS[0], u);
       const z = lerp(FENGHAN_LOG_POS[2], FENGHAN_LAND_POS[2], u);
-      const y = lerp(FENGHAN_LOG_POS[1], 0.0, u) + Math.sin(u * Math.PI) * 0.85;
+      const y = lerp(FENGHAN_LOG_POS[1], 0.0, u) + 4 * u * (1-u) * .64;
       bp.set(x, y, z);
       ba.yaw = approachAngle(ba.yaw, Math.atan2(s.heroPos.x - bp.x, s.heroPos.z - bp.z), dt * 6.0);
       ba.home.copy(bp);
@@ -564,6 +584,7 @@ class FengHanBossIntro implements BossIntroChoreo {
     s.heroActor.home.copy(s.heroPos);
     s.heroActor.off.set(0, 0, 0);
     s.bossPos.set(FENGHAN_LAND_POS[0], 0, FENGHAN_LAND_POS[2]);
+    if (s.bossActor.bones.offhand) s.bossActor.bones.offhand.visible = true;
     s.bossActor.home.copy(s.bossPos);
     s.bossActor.off.set(0, 0, 0);
     s.bossActor.body.rotation.set(0, 0, 0);

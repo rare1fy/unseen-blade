@@ -1,6 +1,6 @@
 // Task 4 · 统一首领专属登场框架与逐帧运动审计系统（供其余八位首领复用，零共享模板套路）
 // - 每位首领在 bossIntros/*.ts 拥有完全独立的场景道具、进屋第一帧在场守望者、纯 FK 专属姿态、真实地形来路与零硬切机位；
-// - 本模块仅负责统一生命周期（进屋挂载 → 战前守望 → 第一波清完无缝接管 → 首次完整演 / 重进 1.5~1.8s 快演 → 逐帧审计 → 离场清理）。
+// - 本模块仅负责统一生命周期（进屋挂载 → 战前守望 → 第一波清完无缝接管 → 首次完整演 / 重进不挂载 → 逐帧审计 → 离场清理）。
 import * as THREE from 'three';
 import { V3, camera as worldCamera } from '../engine/world';
 import { VoxWorld } from '../look/voxkit';
@@ -9,6 +9,7 @@ import type { FloorGrid } from '../asm/roomShape';
 import type { Solids } from './solids';
 import type { EKind } from './enemy';
 import { motionOf } from './ninjaAct';
+import { articulateArms, StageContinuity } from './foes/stageRig';
 import { resetWalk } from './heroWalk';
 
 export const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
@@ -201,6 +202,7 @@ export function hasCustomBossIntro(kind: EKind): boolean {
 }
 
 export class BossIntroSystem {
+  private readonly continuity = new StageContinuity();
   active = false;
   waitingTalk = false;
   t = 0;
@@ -258,6 +260,7 @@ export class BossIntroSystem {
     this.heroActor = opts.heroActor;
     this.bossPos = opts.bossPos;
     this.bossActor = opts.bossActor;
+    this.continuity.reset();
     this.repeat = opts.repeat;
     this.dur = opts.repeat ? this.choreo.repeatDur : this.choreo.firstDur;
     this.t = 0;
@@ -328,6 +331,8 @@ export class BossIntroSystem {
     }
 
     const phase = this.choreo.step(dt, this.t, this.dur);
+    articulateArms(this.bossActor);
+    this.continuity.apply(this.bossActor, dt);
 
     const hScr = this.sampleScreen(this.heroActor, 1.82);
     const bScr = this.sampleScreen(this.bossActor, 2.25);
@@ -382,6 +387,7 @@ export class BossIntroSystem {
   }
 
   dispose() {
+    this.continuity.reset();
     this.active = false;
     this.waitingTalk = false;
     this.choreo?.dispose();

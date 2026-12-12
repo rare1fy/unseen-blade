@@ -68,6 +68,7 @@ function makeMintHarness() {
     heroY: () => 0,
     heroDodging: () => false,
     placeHeroSafe: (x, z) => { heroPos.set(x, 0, z); },
+    bossActor: () => boss.a,
     bossPos: () => (boss.st !== 'dead' ? boss.pos : null),
     placeBossSafe: (x, z) => { boss.pos.set(x, 0, z); boss.a.place(boss.pos, boss.yaw); },
     setHeroInv: () => {},
@@ -202,6 +203,11 @@ describe('Task 5 #1: Luoyang Mint (Yan Hu / ly_boss) progressive collapse & twin
     expect(boss.poise).toBe(0);
     expect(boss.st).toBe('stagger');
     expect(boss.dur).toBeCloseTo(3.5, 1);
+    expect(boss.a.act?.name).toBe('mintCrush');
+    for (let frame = 0; frame < 210; ++frame) {
+      boss.a.update(1 / 60);
+      expect(boss.a.chest().toArray().every(Number.isFinite)).toBe(true);
+    }
     for (const boneName of ['armorChest', 'armorShL', 'armorShR', 'armorSkirt']) {
       const bone = boss.a.bones[boneName];
       if (bone) expect(bone.visible).toBe(false);
@@ -216,6 +222,52 @@ describe('Task 5 #1: Luoyang Mint (Yan Hu / ly_boss) progressive collapse & twin
     expect(h.getStats().spawnReinforceCalls).toBe(0);
 
     h.dispose();
+  });
+
+  it('leaves both fighters in place on an occupied slab and delays its warning until control returns', () => {
+    const h = makeMintHarness();
+    try {
+      const { boss, heroPos, spc } = h;
+      heroPos.set(0, 0, -5.88);
+      const before = heroPos.clone();
+      const bossBefore = boss.pos.clone();
+      spc.startShift();
+      expect(boss.a.act?.name).toBe('mintStomp');
+      for (let i = 0; i < 200; ++i) {
+        spc.update(1/60, false);
+        boss.a.update(1/60);
+        expect(boss.a.chest().toArray().every(Number.isFinite)).toBe(true);
+      }
+      expect(heroPos.equals(before)).toBe(true);
+      expect(boss.pos.equals(bossBefore)).toBe(true);
+      expect(spc.state().slabStates[0]).toBe('telegraph');
+      expect(spc.shiftActive).toBe(false);
+    } finally { h.dispose(); }
+  });
+
+  it('only cuts in front, and never retargets the advertised lane on release', () => {
+    const h = makeMintHarness();
+    try {
+      const { spc, boss, root } = h;
+      expect(spc.severChain(0)).toBe(false);
+      spc.startShift();
+      spc.skipShift();
+      const origin = new THREE.Vector3(1.65, 0, -9);
+      spc.onBossStrike('chop', origin, 0, 5.2);
+      expect(spc.state().chainsBroken).toBe(0);
+      spc.onBossStrike('chop', origin, Math.PI, 5.2);
+      const head = root.getObjectByName('mintColossusHead')!;
+      const initial = head.position.clone();
+      spc.update(1/60, false);
+      expect(head.position.distanceTo(initial)).toBeLessThan(0.05);
+      spc.severChain(1);
+      const planned = spc.state().headPos;
+      boss.pos.set(9, 0, 7);
+      for (let i = 0; i < 120; ++i) spc.update(1/60, false);
+      expect(spc.state().headHitBoss).toBe(false);
+      expect(spc.state().headState).toBe('sunk');
+      expect(spc.state().headPos).not.toEqual(planned);
+    } finally { h.dispose(); }
   });
 
   it('never triggers a 30% impervious minion barrier and still shatters armor via hard-way fallback <= 32% HP', () => {
@@ -238,4 +290,17 @@ describe('Task 5 #1: Luoyang Mint (Yan Hu / ly_boss) progressive collapse & twin
 
     h.dispose();
   });
+});
+
+it('rematch restores the hot chains in place without staging the stomp', () => {
+  const h = makeMintHarness();
+  try {
+    const hero = h.heroPos.clone(), boss = h.boss.pos.clone();
+    h.spc.startShift(true);
+    h.spc.startShift(true);
+    expect(h.spc.state()).toMatchObject({ shiftActive: false, shifted: true, chainStates: ['hot', 'hot'], chainsBroken: 0 });
+    expect(h.boss.a.act?.name).not.toBe('mintStomp');
+    expect(h.heroPos.equals(hero)).toBe(true);
+    expect(h.boss.pos.equals(boss)).toBe(true);
+  } finally { h.dispose(); }
 });

@@ -2,6 +2,7 @@
 // 每次进入新房间、清场领完奖励开门、商铺/歇脚/遗卷交互后、点击「存盘回主画面」或切后台时自动写入本机；
 // 战败结算、五关通关、主动回据点放弃或开新档时自动清除。
 import { profileStorage } from '../../platform/crazygames';
+import { endStoryPreview, previewProfile } from './storyPreview';
 import { isSteamEdition } from '../../platform/edition';
 import { steamCloudDelete, steamCloudWrite } from '../../platform/steam';
 import type { ShapeId } from '../asm/roomShape';
@@ -160,6 +161,7 @@ export function hasRunSave(): boolean {
 }
 
 export function saveRunState(state: RunSave): void {
+  if (previewProfile) return;
   try {
     const json = JSON.stringify({ ...state, v: 1, at: Date.now() });
     profileStorage.setItem(RUN_SAVE_KEY, json);
@@ -167,7 +169,17 @@ export function saveRunState(state: RunSave): void {
   } catch { /* storage blocked / full */ }
 }
 
+// A scene may use the hideout as its set. Only returning to playable HQ
+// restores the real wallet. Neither path may discard a suspended real run.
+export function prepareYardProfile(mode: 'play' | 'story'): boolean {
+  if (!previewProfile) { clearRunSave(); return false; }
+  if (mode === 'story') return false;
+  endStoryPreview();
+  return true;
+}
+
 export function clearRunSave(): void {
+  if (previewProfile) return;
   try {
     profileStorage.removeItem(RUN_SAVE_KEY);
     if (isSteamEdition()) void steamCloudDelete('run_save.json');

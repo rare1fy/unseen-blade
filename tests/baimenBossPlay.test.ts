@@ -67,8 +67,8 @@ function makeBaimenHarness() {
     blocks: {} as never,
     refreshNav: () => { navRefreshes++; },
     heroPos: () => heroPos,
-    heroY: () => 0,
-    heroDodging: () => false,
+    heroY: () => world.heroY,
+    heroDodging: () => world.heroDodge,
     placeHeroSafe: (x, z) => { heroPos.set(x, 0, z); },
     splashHeroToBank: (bx, bz) => { heroPos.set(bx, 0, bz); },
     ensureFoesDry: () => {
@@ -123,6 +123,29 @@ function makeBaimenHarness() {
 }
 
 describe('Task 5 #2: Xiapi White Gate Tower (Feng Han / xp_boss) playable walltop flood escape, war-drum sonar & aftershock surges', () => {
+  it('pulls back from the dam to include the current hero position without moving the hero', () => {
+    const h = makeBaimenHarness();
+    try {
+      h.spc.startShift();
+      for (let i = 0; i < 111; i++) h.spc.update(1 / 60, false);
+      const camera = new THREE.PerspectiveCamera(54, 16 / 9, 0.1, 200);
+      for (const [x, z] of [[-12, 12], [10, -14], [0, 0], [12, 11]]) {
+        h.heroPos.set(x, 0, z);
+        const shot = h.spc.camPose({ base: new THREE.Vector3(), look: new THREE.Vector3(), fov: 54 })!;
+        camera.position.copy(shot.base);
+        camera.lookAt(shot.look);
+        camera.updateMatrixWorld();
+        for (const p of [h.heroPos.clone(), new THREE.Vector3(11.4, 1, -19.6)]) {
+          p.project(camera);
+          expect(Math.abs(p.x)).toBeLessThan(0.96);
+          expect(Math.abs(p.y)).toBeLessThan(0.96);
+          expect(p.z).toBeLessThan(1);
+        }
+        expect(h.heroPos.toArray()).toEqual([x, 0, z]);
+      }
+    } finally { h.dispose(); }
+  });
+
   it('removes legacy 12-tap QTE chain, z=+152 octagon teleport, and 65%/32% impervious barriers while preserving Feng Han base stats', () => {
     expect(baimenSrc).not.toContain('SetpieceQteChain');
     expect(baimenSrc).not.toContain('BaimenQteChoreo');
@@ -159,6 +182,9 @@ describe('Task 5 #2: Xiapi White Gate Tower (Feng Han / xp_boss) playable wallto
     boss.hp = Math.floor(boss.maxHp * 0.65);
     updateFoe(boss, world, 1 / 60);
     expect(boss.phase).toBe(2);
+    expect(boss.a.act?.name).toBe('breachBrace');
+    boss.a.update(0.22);
+    expect(Math.abs(boss.a.bones.neck.rotation.y)).toBeGreaterThan(0.15);
     expect(boss.mem.barrier ?? 0).toBe(0);
     expect(boss.inv).toBe(0);
     expect(spc.shiftActive).toBe(true);
@@ -177,12 +203,13 @@ describe('Task 5 #2: Xiapi White Gate Tower (Feng Han / xp_boss) playable wallto
     expect(Math.abs(heroPos.z)).toBeLessThan(20);
     expect(Math.abs(boss.pos.z)).toBeLessThan(20);
 
-    // 3. Step 7.60s playable walltop flood escape (hero stays dry on Central Drum Dais)
+    // 3. The drum platform survives but cannot provide a free no-hit bonus.
     for (let i = 0; i < 456; i++) spc.update(1 / 60, false);
     const stP2 = spc.state();
     expect(stP2.escapeActive).toBe(false);
     expect(stP2.bandsFlooded).toBe(3);
-    expect(h.getStats().escapeEvents).toEqual([true]);
+    expect(h.getStats().escapeEvents).toEqual([false]);
+    expect(stP2.escapeHits).toBe(1);
     expect(h.getStats().navRefreshes).toBeGreaterThanOrEqual(4);
     expect(stP2.floeStates).toEqual(['ready', 'ready', 'ready', 'ready', 'ready']);
 
@@ -210,6 +237,9 @@ describe('Task 5 #2: Xiapi White Gate Tower (Feng Han / xp_boss) playable wallto
     expect(boss.inv).toBe(0);
     expect(boss.mem.vanishLockT).toBeGreaterThanOrEqual(5.0);
     expect(boss.poise).toBe(57);
+    expect(boss.a.act?.name).toBe('drumReel');
+    boss.a.update(0.28);
+    expect(boss.a.bones.foreR.rotation.x).toBeLessThan(-0.9);
     expect(boss.st).toBe('stagger');
     expect(assassin.mem.revealT).toBeGreaterThanOrEqual(5.0);
     expect(spc.state().drumCd).toBeGreaterThan(5.0);
@@ -225,6 +255,9 @@ describe('Task 5 #2: Xiapi White Gate Tower (Feng Han / xp_boss) playable wallto
     expect(boss.poise).toBe(0);
     expect(boss.st).toBe('stagger');
     expect(boss.dur).toBeCloseTo(2.5, 1);
+    expect(boss.a.act?.name).toBe('floodReel');
+    for (let i = 0; i < 9; i++) boss.a.update(0.08);
+    expect(boss.a.bones.shinR.rotation.x).toBeGreaterThan(0.5);
     expect(boss.mem.frostOffT).toBeGreaterThan(5.0);
     expect(grid.pitAt(boss.pos.x, boss.pos.z)).toBeFalsy();
 
@@ -255,4 +288,53 @@ describe('Task 5 #2: Xiapi White Gate Tower (Feng Han / xp_boss) playable wallto
 
     h.dispose();
   });
+
+  it.each(BAIMEN_DRY_ANCHORS)('no idle escape on bastion (%s, %s), no forced relocation', (x, z) => {
+    const h = makeBaimenHarness();
+    h.heroPos.set(x, 0, z);
+    const start = h.heroPos.clone(), foe = h.boss.pos.clone();
+    h.spc.startShift();
+    h.spc.skipShift();
+    expect(h.spc.locksInput).toBe(false);
+    for (let i = 0; i < 230; i++) h.spc.update(1 / 30, false);
+    expect(h.spc.state().escapeHits).toBe(1);
+    expect(h.heroPos).toEqual(start);
+    expect(h.boss.pos).toEqual(foe);
+    expect(h.getStats().escapeEvents).toEqual([false]);
+    h.dispose();
+  });
+
+  it.each(['jump', 'dash'])('allows one timed %s to clear the crest, keeps early final surge', action => {
+    const h = makeBaimenHarness();
+    h.spc.startShift();
+    h.spc.skipShift();
+    h.spc.triggerAftershockSurge();
+    for (let i = 0; i < 230; i++) {
+      const distance = h.heroPos.z - (h.spc.state().crestAtHero ?? -99);
+      const react = distance < 1.6 && distance > 0;
+      h.world.heroY = react && action === 'jump' ? 1.1 : 0;
+      h.world.heroDodge = react && action === 'dash';
+      h.spc.update(1 / 30, false);
+    }
+    expect(h.getStats().escapeEvents).toEqual([true]);
+    expect(h.spc.state().surgeState).toBe('warn');
+    h.dispose();
+  });
+});
+
+it('rematch omits the breach shot but still plays the full escape exactly once', () => {
+  const h = makeBaimenHarness();
+  try {
+    const hero = h.heroPos.clone();
+    h.spc.startShift(true);
+    expect(h.spc.state()).toMatchObject({ shiftActive: false, shifted: true, damShattered: true, escapeActive: true, bandsFlooded: 0 });
+    expect(h.spc.locksInput).toBe(false);
+    expect(h.heroPos.equals(hero)).toBe(true);
+    for (let i = 0; i < 456; i++) {
+      if (i === 240) h.spc.startShift(true);
+      h.spc.update(1 / 60, false);
+    }
+    expect(h.spc.state()).toMatchObject({ bandsFlooded: 3, escapeActive: false, escapeHits: 1 });
+    expect(h.getStats().escapeEvents).toEqual([false]);
+  } finally { h.dispose(); }
 });

@@ -25,6 +25,7 @@
 //        - 「白子落局（阳·天雷柱→闪避气眼）」与「黑子落局（阴·贴地低波+冲击波→起跳凌空）」双色连环手！
 //        - 执扇回风推离（w.pull）+ 3 枚可弹反玄金飞棋（GoPieceBolt，弹回命中直接破韧打断！）
 //        - 66% 血量「无敌 · 破黑白棋卫合击」 + 33% 血量「无敌 · 暗棋劫争6秒（w.dark(1) 灭灯听声！）」
+import { signal } from './bossSignal';
 import * as THREE from 'three';
 import { V3, R, scene } from '../../engine/world';
 import { shake, clock } from '../../engine/clock';
@@ -556,7 +557,7 @@ FOE_AI.nr1_boss = {
     if (!f.mem.gate1 && f.hp <= f.maxHp * 0.60) {
       f.mem.gate1 = true; dropTeles(f); f.attacking = false; f.lunge = null; f.inv = 99;
       f.mem.barrier = 1; f.mem.barPulseT = 1.4; f.mem.barMaxT = 24; f.mem.barrierLabel = '无敌 · 破捉夫铁阵';
-      setFoeState(f, 'roar', 99); f.a.roar(); cue('warHorn', 0.85); shake(0.35 * TUNE.shake);
+      setFoeState(f, 'roar', 99); f.a.play(signal('encircle', 1.6)); cue('warHorn', 0.85); shake(0.35 * TUNE.shake);
       w.say?.(f, '吹号！捉夫队结阵，围死这瞎子！');
       summonAdd(w, 'nr_jailer', f.pos.clone().add(V3(-3.6, 0, 1.4)));
       summonAdd(w, 'nr_lasso',  f.pos.clone().add(V3(3.6, 0, 1.4)));
@@ -756,7 +757,7 @@ FOE_AI.nr2_boss = {
     if (!f.mem.gate1 && f.hp <= f.maxHp * 0.65) {
       f.mem.gate1 = true; dropTeles(f); f.attacking = false; f.inv = 99;
       f.mem.barrier = 1; f.mem.barPulseT = 1.1; f.mem.barMaxT = 24; f.mem.barrierLabel = '无敌 · 击碎毒炉断毒源';
-      setFoeState(f, 'roar', 99); f.a.play(new Action('cast', 1.2, 0.5)); cue('roar', 0.85);
+      setFoeState(f, 'roar', 99); f.a.play(signal('raiseVessel', 1.2)); cue('roar', 0.85);
       w.say?.(f, '百草丹炉起！尝尝替那傻小子配的新毒！');
       spawnYinDuCauldrons(f, w);
       summonAdd(w, 'nr_potter', f.pos.clone().add(V3(0, 0, 3.2)), 0x2ec862);
@@ -767,7 +768,7 @@ FOE_AI.nr2_boss = {
     if (!f.mem.gate2 && f.hp <= f.maxHp * 0.30) {
       f.mem.gate2 = true; f.phase = 2; dropTeles(f); f.attacking = false; f.inv = 99;
       f.mem.barrier = 2; f.mem.fleeT = 5.5; f.mem.barPulseT = 0.55; f.mem.barrierLabel = '无敌 · 跳高台避漫谷毒潮';
-      setFoeState(f, 'roar', 99); f.a.roar();
+      setFoeState(f, 'roar', 99); f.a.play(signal('spillVenom', 1.6));
       w.dark?.(1); x.darkOn = 1;
       cue('roar', 0.92); shake(0.38 * TUNE.shake);
       w.say?.(f, '翻倒丹炉！漫谷毒潮，看你往哪躲！');
@@ -918,7 +919,7 @@ FOE_AI.nr3_boss = {
     if (!f.mem.gate1 && f.hp <= f.maxHp * 0.62) {
       f.mem.gate1 = true; dropTeles(f); f.attacking = false; f.lunge = null; f.inv = 99;
       f.mem.barrier = 1; f.mem.barPulseT = 1.3; f.mem.barMaxT = 24; f.mem.barrierLabel = '无敌 · 斩百辟刀卫破虎阵';
-      setFoeState(f, 'roar', 99); f.a.roar(); cue('warHorn', 0.9); shake(0.35 * TUNE.shake);
+      setFoeState(f, 'roar', 99); f.a.play(signal('shieldWall', 1.6)); cue('warHorn', 0.9); shake(0.35 * TUNE.shake);
       w.say?.(f, '虎贲百辟卫，结方阵！');
       summonAdd(w, 'nr_baipi', f.pos.clone().add(V3(-3.4, 0, 1.2)), 0xd8a83c);
       summonAdd(w, 'nr_baipi', f.pos.clone().add(V3(3.4, 0, 1.2)), 0xd8a83c);
@@ -927,7 +928,7 @@ FOE_AI.nr3_boss = {
     if (!f.mem.gate2 && f.hp <= f.maxHp * 0.30) {
       f.mem.gate2 = true; f.phase = 2; dropTeles(f); f.attacking = false; f.lunge = null; f.inv = 99;
       f.mem.barrier = 2; f.mem.fleeT = 5.5; f.mem.barPulseT = 0.55; f.mem.barrierLabel = '无敌 · 躲百辟十方刀雨';
-      setFoeState(f, 'roar', 99); f.a.roar(); cue('roar', 0.95); shake(0.42 * TUNE.shake);
+      setFoeState(f, 'roar', 99); f.a.play(signal('bladeRain', 1.6)); cue('roar', 0.95); shake(0.42 * TUNE.shake);
       w.say?.(f, '寒山百辟，十方斩阵！');
       return true;
     }
@@ -1105,7 +1106,7 @@ FOE_AI.nr4_boss = {
     if (!f.mem.gate1 && f.hp <= f.maxHp * 0.66) {
       f.mem.gate1 = true; dropTeles(f); f.attacking = false; f.inv = 99;
       f.mem.barrier = 1; f.mem.barPulseT = 1.2; f.mem.barMaxT = 26; f.mem.barStep = 0; f.mem.barrierLabel = '无敌 · 破黑白棋卫合击';
-      setFoeState(f, 'roar', 99); f.a.play(new Action('cast', 1.1, 0.5)); cue('roar', 0.85); shake(0.32 * TUNE.shake);
+      setFoeState(f, 'roar', 99); f.a.play(signal('pincer', 1.1)); cue('roar', 0.85); shake(0.32 * TUNE.shake);
       w.say?.(f, '黑白二子，合围收官！');
       summonAdd(w, 'nr_chess_w', f.pos.clone().add(V3(-3.8, 0, 1.4)), 0xd8e8ff);
       summonAdd(w, 'nr_chess_b', f.pos.clone().add(V3(3.8, 0, 1.4)), 0x2a2438);
@@ -1114,7 +1115,7 @@ FOE_AI.nr4_boss = {
     if (!f.mem.gate2 && f.hp <= f.maxHp * 0.33) {
       f.mem.gate2 = true; f.phase = 3; dropTeles(f); f.attacking = false; f.inv = 99;
       f.mem.barrier = 2; f.mem.fleeT = 6.0; f.mem.barPulseT = 0.55; f.mem.barStep = 0; f.mem.barrierLabel = '无敌 · 暗棋劫争生存';
-      setFoeState(f, 'roar', 99); f.a.play(new Action('cast', 1.1, 0.5));
+      setFoeState(f, 'roar', 99); f.a.play(signal('snuffLamps', 1.1));
       w.dark?.(1); x.darkOn = 1;
       cue('snowWind', 1.0); cue('thunder', 0.75); shake(0.42 * TUNE.shake);
       w.say?.(f, '灭灯！乱世无光，你且在黑夜走完这盘死棋！');

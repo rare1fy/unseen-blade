@@ -76,7 +76,7 @@ import { fallShots, snowShots, dawnShots, snapDawn, loadShots, brazier, getUpPos
 import { AllyGeneral, GENERAL_REGIONS, type AllyHost } from './foes/generals_ai';
 import { coldOpenShots, coldCardShots, compoundColdOpenShots, compoundColdOpenModelDefs, BlindPOV } from './coldopen';
 import { Barks } from './barks';
-import { resolveBossRoomWaves, ROUT_BARKS } from './bossPool';
+import { resolveBossRoomWaves, isPoolBoss, ROUT_BARKS } from './bossPool';
 import { installR45 } from './regions/r45_hook';
 import { revealFoe } from './foes/r45_ai';
 import { stepRevealCam, createIndoorDoorQueue, type EncounterRuntime, type PostTether, type IndoorDoorQueueState } from './encounters';
@@ -123,7 +123,7 @@ import { QUALITY, setQuality, type Tier, qualityLabel, cycleQuality, isTapMini }
 /** act-40 (用户：「现在开场太墨迹了，把那段timeline先搞成黑幕快速交代背景吧」): the cold open as black cards for now (false = the 寒山坞 cutscene) */
 const COLD_AS_CARDS = true;
 import { newGame, profile, save as saveProfile, seeOnce, hasSave, godModeDr, type Profile } from './profile';
-import { loadRunSave, saveRunState, clearRunSave, runSaveLabel, type RunSave } from './runSave';
+import { loadRunSave, saveRunState, clearRunSave, prepareYardProfile, runSaveLabel, type RunSave } from './runSave';
 import {
   runMods, runReward, bank, META, MIRROR, level, nextCost, buy, hasAffordable,
   mirrorState, mirrorNextCost, canBuyMirror, hasMirrorAffordable, buyMirror, flipMirror,
@@ -211,6 +211,8 @@ import { GiantHandSequence, GiantHandRig, giantHandOn, setGiantHand } from './gi
 import { MintSetpiece } from './mintSetpiece';
 import { TempleSetpiece } from './templeSetpiece';
 import { SHILEI_STATUE_PERCH } from './templeBossIntro';
+import { beginBossTransition, sceneKey, watched, type BossBeat } from './bossScenes';
+import { beginStoryPreview, endStoryPreview, previewProfile } from './storyPreview';
 import { BossIntroSystem, hasCustomBossIntro } from './bossIntroSystem';
 import './bossIntros/yanhuIntro';
 import './bossIntros/fenghanIntro';
@@ -2156,7 +2158,7 @@ export class ActShow {
       }
     };
     const setupWake = async () => {
-      await this.enterYard({ time: 'dusk', weather: 'clear' }); this.noTalk = true; this.hud.on = false; this.banner.hide(); this.hideHideoutLabels(); this.musicHold = 'bgm_kiln'; void audio.playMusic('bgm_kiln', 1.2);
+      await this.enterYard({ time: 'dusk', weather: 'clear' }, 'story'); this.noTalk = true; this.hud.on = false; this.banner.hide(); this.hideHideoutLabels(); this.musicHold = 'bgm_kiln'; void audio.playMusic('bgm_kiln', 1.2);
       const h = this.hero; h.pos.set(wakeMat[0], 0, wakeMat[1]); h.a.place(h.pos, 0); h.a.root.visible = true; h.a.body.visible = true; let gk = 0; h.scriptPose = () => getUpPose(h.a, gk, wakeJolt, wakeTurn);
       if (h.a.bones.hat) h.a.bones.hat.visible = false;
       // Bring Du Wu beside Sun Ao's straw mat in the expanded hideout (clear of mat & stove) so he is cleanly in frame during PRO_WAKE
@@ -5274,6 +5276,14 @@ export class ActShow {
   private viewSpec: Partial<Spec> | null = null; private lastReport: Report | null = null;
   /** act-253: story-node room build flag — builds real onward() doors & gates while skipping intro banner & wave spawn */
   private skipRoomIntro = false;
+
+  private rememberBeat(kind: EKind, beat: BossBeat) {
+    const seen = profile().seen;
+    const key = sceneKey(kind, beat);
+    if (seen[key] || this.viewSpec || this.prologue || (this.poolBossRoom && !isPoolBoss(kind))) return;
+    seen[key] = 1;
+    saveProfile();
+  }
   private spec: Spec | null = null; private layout: Layout | null = null; private doors: Array<{ ex: ExitInfo; g: THREE.Group; lift: number; scrollUp?: boolean }> = []; private locale = 'ninja_wilds';
   private cam = V3(0, 0, 0); private recent: Spec[] = [];
   private botWp = 0; private botTalkT = 0; botOn = false; kills = 0; log: string[] = []; private introT = 0; /** 12-05 A1 开场「黑屏走路搭世界」 (heardOpening.ts): the walk's state; true while she walks in the dark (only movement is open); what happens when she reaches the listening spot */ heard: HeardOpening | null = null; private heardWalk = false; private heardArrive: (() => void) | null = null; private heardGoalZ = 0; private audioOn = false; private hinted = false; tut!: Tutorial; feed!: RewardFeed;
@@ -6705,6 +6715,7 @@ export class ActShow {
   /** 开始画面 (title.ts, act-20): a wide shot of one of the place / weather variants with the menu (开始游戏 / 继续游戏 / 设置);
    *  the title builds its own place and poses its own heroine while frame() idles; the choice cuts into startNewGame / continueGame */
   title(n = 1) {
+    endStoryPreview();
     this.dropAhead();
     this.dropPreCompound();
     const warmGen = this.steamWarmGen;
@@ -7220,9 +7231,14 @@ export class ActShow {
     }
   }
   /** the training yard: dummies, summon slabs, the costume rack, the way out to a run */
-  enterYard(atmo?: { time: HideoutTime; weather: HideoutWeather }) {
+  enterYard(atmo?: { time: HideoutTime; weather: HideoutWeather }, mode: 'play' | 'story' = 'play') {
     this.clearHideoutTrails();
-    clearRunSave(); this.runEntrySave = null; this.currentShopSpecial = null; this.startManualDone = false;
+    if (prepareYardProfile(mode)) {
+      this.banked = null;
+      this.justDied = false;
+      this.pendingDeathTalk = false;
+    }
+    this.runEntrySave = null; this.currentShopSpecial = null; this.startManualDone = false;
     this.donningHat = false; this.departAnim = null; this.camOverride = null;
     if (atmo) {
       this.yardAtmo = atmo;
@@ -7304,8 +7320,9 @@ export class ActShow {
       await this.enterYard();
     }
   }
-  jumpRegion(n: number, room = 0, type: RoomType = 'fight', route: RouteId = 'south') {
+  jumpRegion(n: number, room = 0, type: RoomType = 'fight', route: RouteId = 'south', rehearsal = false) {
     if (this.phase === 'cine' || this.phase === 'talk' || this.phase === 'opening' || this.timeline.on || this.dialogue.on) return { why: '演出 / 对话还在放，放完再切' };
+    if (!rehearsal) endStoryPreview();
     if (this.phase === 'title') { stopTitle(); this.hud.on = true; }
     if (this.cards.on) void this.cards.close?.();
     this.prologue = 0; this.forceSpec = null; this.viewSpec = null; this.skipRoomIntro = false; this.noArena = false; this.musicHold = null;
@@ -7318,6 +7335,7 @@ export class ActShow {
     return { route, region: list[ri].id, room: this.room, locale: this.locale, waves: this.plan.waves };
   }
   startRun(build = true, route: RouteId = 'south', startRegion = 0, mode: RunMode = 'chapter') {
+    if (build) endStoryPreview();
     this.clearHideoutTrails();
     this.route = route;
     this.runMode = mode;
@@ -7481,6 +7499,7 @@ export class ActShow {
     this.splitK = 0; this.impactK = 0; GRADE.split = 0; GRADE.impact = 0; GRADE.setpieceHdr = false; GRADE.flashHold = false; GRADE.bloodVig = 0;
     this.cuiInspect.stop(); this.talkTick = null;
     this.heard?.dispose(); this.heard = null; this.heardWalk = false; this.heardArrive = null;
+    this.bossIntroSys.dispose();
     this.giantHand?.dispose(); this.giantHand = null; this.giantHandCam = null;
     this.giantHandModel?.dispose(); this.giantHandModel = null;
     this.mintSetpiece?.dispose(); this.mintSetpiece = null; setTeleHighContrast(false);
@@ -7542,7 +7561,12 @@ export class ActShow {
     const job = !res && OPT.roomAhead && !this.viewSpec && !this.forceSpec && !this.forceShape && !this.forceMap && !this.noArena
       && (!__WX__ || bladeWorking()) ? this.ahead.find(j => j.plan === this.plan && j.region === this.region && j.room === this.room) : undefined;
     this.dropAhead(job);
-    if (!res && !isYard && !this.prologue && !this.skipRoomIntro && this.route === 'south' && this.plan?.type === 'boss' && isBossRoom(this.region, this.room, this.route)) {
+    // A resumed room already contains the drawn guardian. Never run a story
+    // director for that encounter, or replace a requested gallery scene.
+    if (res && this.plan?.type === 'boss') {
+      this.poolBossRoom = this.plan.waves.some(w => w.some(k => isPoolBoss(kindOr(k).kind)));
+    }
+    if (!res && !previewProfile && !isYard && !this.prologue && !this.skipRoomIntro && this.route === 'south' && this.plan?.type === 'boss' && isBossRoom(this.region, this.room, this.route)) {
       const resolved = resolveBossRoomWaves(this.plan.waves, this.region, profile().seen, this.usedPoolBosses);
       if (resolved.replaced) {
         this.plan = { ...this.plan, waves: resolved.waves };
@@ -7780,6 +7804,9 @@ export class ActShow {
     }
     this.hud.flask.set({ hp: this.hero.hp, maxHp });
     // 12-05 / Task 5 首领场样板：洛阳铸钱场（全高台战斗、逐批塌地入熔铜、引斧断双链巨首滚落破甲、零QTE零切场）
+    const playRoomShot = (kind: EKind) =>
+      !isYard && !this.skipRoomIntro && !this.viewSpec && !res && !this.poolBossRoom &&
+      this.prologue !== 4 && !watched(profile().seen, kind, 'room');
     if (this.arena?.shape?.fixed?.id === 'mint' && this.stage && this.grid) {
       setTeleHighContrast(true);
       this.mintSetpiece = new MintSetpiece({
@@ -7825,9 +7852,7 @@ export class ActShow {
           const boss = this.foes.find(f => f.kind === 'ly_boss' && f.st !== 'dead');
           if (brokenCount === 1) {
             popPix('断链 1/2', bollardPos.clone().add(V3(0, 0.72, 0)), { tier: 'highlight', slash: 'gold', color: '#fff4c4', accent: '#ffb236', life: 1.45 });
-            if (boss) this.barks?.say(() => boss.a.head(), '……嗯？那锁链松了！');
           } else {
-            popPix('巨首滚落！', bollardPos.clone().add(V3(0, 0.80, 0)), { tier: 'highlight', slash: 'blood', color: '#fff2c8', accent: '#ff5218', life: 0.95 });
             if (boss) {
               // Startle Yan Hu for 1.25s as the 20-ton bronze head breaks loose overhead — stops him from casually jogging out of the roll!
               dropTeles(boss);
@@ -7836,20 +7861,18 @@ export class ActShow {
               boss.vel.set(0, 0, 0);
               boss.cd = Math.max(boss.cd, 1.35);
               setFoeState(boss, 'recover', 1.25);
-              boss.a.play(new Action('roar', 1.25, 0.2));
-              this.barks?.say(() => boss.a.head(), '滚开——！！');
+              boss.a.play(new Action('mintBrace', 1.25, 0.2));
             }
           }
         },
         onBronzeHeadHitBoss: () => {
           const boss = this.foes.find(f => f.kind === 'ly_boss' && f.st !== 'dead');
-          if (!boss) return;
+          if (!boss || boss.mem.armorBroken) return;
           shatterYanHuArmor(boss, this.foeWorld, true);
           this.addIntent(1, true);
           this.splitScreen(0.68);
           this.impactScreen(0.85);
           popPix('巨首破甲！', boss.a.head().add(V3(0, 0.72, 0)), { tier: 'highlight', slash: 'gold', color: '#fff4c4', accent: '#ff9624', life: 1.6 });
-          this.barks?.say(() => boss.a.head(), '我的甲——！！老子赤膊撕了你！');
         },
         onShiftStart: () => {
           this.banner.hide();
@@ -7865,13 +7888,6 @@ export class ActShow {
             f.vel.set(0, 0, 0);
             if (f.st === 'windup' || f.st === 'strike' || f.st === 'recover') setFoeState(f, 'move', 0);
             f.cd = Math.max(f.cd, 2.0);
-            if (f.kind === 'ly_boss') {
-              // Yan Hu stays visibly on the courtyard, stomps & roars toward the camera/hero as the slabs crack!
-              if (this.hero) f.yaw = Math.atan2(this.hero.pos.x - f.pos.x, this.hero.pos.z - f.pos.z);
-              f.a.place(f.pos, f.yaw);
-              f.a.play(new Action('roar', 1.45, 0.14));
-              this.barks?.say(() => f.a.head(), '这高台塌了又如何——拿命来！');
-            }
           }
         },
         onShiftEnd: () => {
@@ -7892,7 +7908,7 @@ export class ActShow {
             this.hud.flask.set({ hp: this.hero.hp, maxHp: this.hero.maxHp });
           }
         },
-      }, !isYard && !this.skipRoomIntro && !this.viewSpec && !res);
+      }, playRoomShot('ly_boss'));
     }
     // 黄巾破庙首领场（残殿遮天 + 进场亮相镜头 + 二阶段天雷劈殿与燃烧麦田展开 + 大铜钟）
     if (this.arena?.shape?.fixed?.id === 'hj_boss_temple' && this.stage && this.grid) {
@@ -8034,7 +8050,7 @@ export class ActShow {
             this.cam.set(this.hero.pos.x, 0, Math.max(PLAY.z0 + 2.0, Math.min(PLAY.z1 - 3.2, this.hero.pos.z - 0.8)));
           }
         },
-      }, !isYard && !this.skipRoomIntro && !this.viewSpec && !res, !isYard && !this.viewSpec && !this.poolBossRoom && (this.plan?.waves ?? []).some(w => w.some(k => kindOr(k).kind === 'hj_boss')));
+      }, playRoomShot('hj_boss'), !isYard && !this.viewSpec && !this.skipRoomIntro && !this.poolBossRoom && !watched(profile().seen, 'hj_boss', 'intro') && (this.plan?.waves ?? []).some(w => w.some(k => kindOr(k).kind === 'hj_boss')));
       this.templeSetpiece.setQteMode(this.templeQteMode);
     }
     // Task 5 #2 · 下邳白门楼首领场（全城墙顶真操作决堤逃洪、水淹五岛与浮冰、中央汉代战鼓声波破雾、周期余浪、零QTE零切场）
@@ -8168,8 +8184,6 @@ export class ActShow {
               }
               f.mem.sowCd = Math.max(f.mem.sowCd ?? 0, 3.0);
               f.mem.burstCd = Math.max(f.mem.burstCd ?? 0, 3.5);
-              f.a.play(new Action('drink', 1.2, 0.5));
-              this.barks?.say(() => f.a.head(), '泗水开闸——淹了这城墙！');
             }
           }
         },
@@ -8204,7 +8218,7 @@ export class ActShow {
             this.hud.flask.set({ hp: this.hero.hp, maxHp: this.hero.maxHp });
           }
         },
-      }, !isYard && !this.skipRoomIntro && !this.viewSpec && !res);
+      }, playRoomShot('xp_boss'));
     }
     // 乌林楼船首领场（双船连环铁索阵 + 像素火 Blaze 燃烧远景 + 进场亮相镜头 + 二阶段火烧沉船、倒桅、断舷、落跳板）
     if (this.arena?.shape?.fixed?.id === 'wl_flagship' && this.stage && this.grid) {
@@ -8254,11 +8268,11 @@ export class ActShow {
         },
         bossPos: () => this.foes.find(f => isBoss(f) && f.st !== 'dead')?.pos ?? null,
         setHeroInv: s => { if (this.hero) this.hero.inv = s; },
-      }, !isYard && !this.skipRoomIntro && !this.viewSpec && !res);
+      }, playRoomShot('wl_boss'));
     }
     // 崔府藏刀阁终局首领场（三面二十六柄文家巨刀墙 + 亮相抬头扫过刀墙定格背立崔玄 + 二阶段万刀震落成阵、北墙屋顶塌开露雪夜许都与冷暖对撞）
     if (this.arena?.shape?.fixed?.id === 'cx_hall' && this.stage && this.grid) {
-      const playCxIntro = !isYard && !this.skipRoomIntro && !this.viewSpec && !res && this.prologue !== 4;
+      const playCxIntro = playRoomShot('cx_boss');
       this.cxHallSetpiece = new CxHallSetpiece({
         root: this.stage.root,
         sp: this.arena.shape,
@@ -8415,7 +8429,7 @@ export class ActShow {
     }
     // 北二 · 百草丹炉台首领场（三层高青铜大丹炉 + 药谷深渊远景 + 亮相镜头 + 二阶段炸炉散雾中央毒池环形场）
     if (this.arena?.shape?.fixed?.id === 'nr2_boss_kiln' && this.stage && this.grid) {
-      const playKilnIntro = !isYard && !this.skipRoomIntro && !this.viewSpec && !res;
+      const playKilnIntro = playRoomShot('nr2_boss');
       this.kilnSetpiece = new KilnSetpiece({
         root: this.stage.root,
         sp: this.arena.shape,
@@ -8467,7 +8481,7 @@ export class ActShow {
     }
     // 北一 · 捉夫囚营首领场（黄土塬边官道民夫长队 + 四层原木望楼 + 滚木垛 + 二阶段滚木撞笼放民夫与望楼横倒隔场）
     if (this.arena?.shape?.fixed?.id === 'nr1_boss_yard' && this.stage && this.grid) {
-      const playYardIntro = !isYard && !this.skipRoomIntro && !this.viewSpec && !res;
+      const playYardIntro = playRoomShot('nr1_boss');
       this.yardSetpiece = new YardSetpiece({
         root: this.stage.root,
         sp: this.arena.shape,
@@ -8520,7 +8534,7 @@ export class ActShow {
     // Task 4: 为已登记专属登场的剧情首领挂载进屋第一帧场景道具与在场首领守望者（随机首领/序章不挂）
     if (this.stage && !isYard && !this.viewSpec && !this.poolBossRoom && this.prologue !== 4 && this.arena?.shape?.fixed?.id) {
       const roomBossKind = (this.plan?.waves ?? []).flat().map(k => kindOr(k).kind).find(k => hasCustomBossIntro(k));
-      if (roomBossKind) {
+      if (roomBossKind && !this.skipRoomIntro && !watched(profile().seen, roomBossKind, 'intro')) {
         this.bossIntroSys.mountRoom({
           root: this.stage.root,
           solids: this.solids,
@@ -9586,7 +9600,7 @@ export class ActShow {
     // Task 4: 彻底移除 act-125 从 11.5 米高空砸下与地上红圈的通用登场（序章崔玄保持原样）
     if (bs && this.prologue !== 4) {
       // 石雷 · 破庙：进屋即赤脚立在大殿无头神像断颈上（两丈高），由 TempleBossIntroController 驱动殿前落雷→纵跃积水→雷散名牌
-      if (ko.kind === 'hj_boss' && this.templeSetpiece && !this.poolBossRoom && !this.skipRoomIntro) {
+      if (ko.kind === 'hj_boss' && this.templeSetpiece && !this.poolBossRoom && !this.skipRoomIntro && !watched(profile().seen, 'hj_boss', 'intro')) {
         f.pos.set(SHILEI_STATUE_PERCH[0], SHILEI_STATUE_PERCH[1], SHILEI_STATUE_PERCH[2]);
         f.a.home.copy(f.pos);
         f.a.root.position.copy(f.pos);
@@ -9613,16 +9627,20 @@ export class ActShow {
           f.pos.copy(p); f.a.home.copy(f.pos); f.a.root.position.copy(f.pos);
           f.st = 'move'; f.inv = 0.3; f.cd = 0.7;
         }
-        this.bossLookT = 2.6; this.bossEnterPose(f); this.bossEnterSound(ko.kind);
-        this.banner.show(EDEFS[ko.kind].name, EDEFS[ko.kind].tag ?? '', 2.2, '#ff8a6a');
-        if (EDEFS[ko.kind].intro) after(0.8, () => { if (f.st !== 'dead') this.barks?.say(() => f.a.head(), EDEFS[ko.kind].intro!); });
+        if (!watched(profile().seen, ko.kind, 'intro')) {
+          this.rememberBeat(ko.kind, 'intro');
+          this.bossLookT = 2.6; this.bossEnterPose(f); this.bossEnterSound(ko.kind);
+          this.banner.show(EDEFS[ko.kind].name, EDEFS[ko.kind].tag ?? '', 2.2, '#ff8a6a');
+          const gen = this.waveGen;
+          if (EDEFS[ko.kind].intro) after(0.8, () => { if (gen === this.waveGen && f.st !== 'dead') this.barks?.say(() => f.a.head(), EDEFS[ko.kind].intro!); });
+        }
         return f;
       }
       // 其余剧情首领：先稳稳立在场景实地上（不再从 11.5 米天上砸下、不画红圈；随后逐个铺各自专属登场）
       f.pos.copy(p); f.a.home.copy(f.pos); f.a.root.position.copy(f.pos); f.a.root.visible = true;
       f.yaw = Math.atan2(hp.x - f.pos.x, hp.z - f.pos.z); f.a.yaw = f.yaw;
       f.st = 'move'; f.inv = 0.35; f.cd = 0.75;
-      if (!deferredBoss) {
+      if (!deferredBoss && !watched(profile().seen, ko.kind, 'intro')) {
         this.bossLookT = 2.6; this.bossEnterPose(f); this.bossEnterSound(ko.kind);
         this.banner.show(EDEFS[ko.kind].name, EDEFS[ko.kind].tag ?? '', 2.2, '#ff8a6a');
         if (EDEFS[ko.kind].intro) after(0.8, () => { if (f.st !== 'dead') this.barks?.say(() => f.a.head(), EDEFS[ko.kind].intro!); });
@@ -9875,12 +9893,11 @@ export class ActShow {
       const f = this.spawnEntry(kinds[bossIdx], 0, willIntro);
       if (f) {
         // Task 4 #1: 石雷 · 破庙专属登场（无头神像断颈 → 殿前落雷 → 两丈肩头跃入积水 → 雷顺积水散开）
-        if (f.kind === 'hj_boss' && this.templeSetpiece && !this.poolBossRoom && !this.skipRoomIntro) {
-          const isRepeat = !!(profile().seen['boss_intro_hj_boss'] || profile().seen['ch1_boss']);
+        if (f.kind === 'hj_boss' && this.templeSetpiece && !this.poolBossRoom && !this.skipRoomIntro && !watched(profile().seen, 'hj_boss', 'intro')) {
           this.bossIntroActive = true;
           this.hud.on = false;
           this.inp.latch(false);
-          this.templeSetpiece.startBossIntro(f, isRepeat, {
+          this.templeSetpiece.startBossIntro(f, false, {
             onBanner: () => {
               if (gen !== this.waveGen || f.st === 'dead') return;
               this.banner.show(EDEFS[f.kind].name, EDEFS[f.kind].tag ?? '', 2.2, '#ffe078');
@@ -9913,14 +9930,9 @@ export class ActShow {
           });
           return;
         }
-        // Task 4 #2–#9: 其余八位剧情首领专属登场（进屋已在场 → 首次完整演 3.5~4.8s / 重进 1.5~1.8s → 名牌与战前对白）
+        // Task 4 #2–#9: 其余八位剧情首领专属登场（进屋已在场 → 首次完整演 3.5~4.8s / 已看过不再挂载 → 名牌与战前对白）
         if (hasCustomBossIntro(f.kind) && this.bossIntroSys.mountedKind === f.kind && !this.poolBossRoom && !this.skipRoomIntro && this.prologue !== 4) {
           const seenIntroKey = `boss_intro_${f.kind}`;
-          const isRepeat = !!(
-            profile().seen[seenIntroKey]
-            || (bi >= 0 && profile().seen[`ch${bi + 1}_boss`])
-            || (nbi >= 0 && profile().seen[`north_boss_${nbi + 1}`])
-          );
           const doDuwuDie = nbi === 1 && !isDuwuDead(profile()) && !profile().seen['duwu_die_north'];
           const usesMidTalk = f.kind === 'cx_boss' && willIntro && !profile().seen['ch5_boss'];
           this.bossIntroActive = true;
@@ -9932,7 +9944,7 @@ export class ActShow {
             heroActor: this.hero.a,
             bossPos: f.pos,
             bossActor: f.a,
-            repeat: isRepeat,
+            repeat: false,
             willTalk: willIntro,
             onBanner: () => {
               if (gen !== this.waveGen || f.st === 'dead') return;
@@ -9958,7 +9970,7 @@ export class ActShow {
                 this.bossIntroActive = false;
                 if (this.bossArrived(f, spawnEscorts)) return;
               }
-              if (!usesMidTalk && willIntro) {
+              if (willIntro && (!usesMidTalk || !profile().seen['ch5_boss'])) {
                 const southTalk = bi >= 0 && CH_BEFORE[bi]?.length > 0 && seeOnce(`ch${bi + 1}_boss`);
                 const northTalk = nbi >= 0 && NORTH_BEFORE[nbi]?.length > 0 && seeOnce(`north_boss_${nbi + 1}`);
                 if (southTalk || northTalk) {
@@ -10798,12 +10810,16 @@ export class ActShow {
         this.duel.abort();
         for (const ar of this.arrows.slice()) if (!ar.friendly) ar.kill();
       };
-      if (f.kind === 'ly_boss' && this.mintSetpiece && !this.mintSetpiece.shifted) { clearShiftConflict(); this.mintSetpiece.startShift(); }
-      if (f.kind === 'xp_boss' && this.baimenSetpiece && !this.baimenSetpiece.shifted) { clearShiftConflict(); this.baimenSetpiece.startShift(); }
-      if (f.kind === 'wl_boss' && this.flagshipSetpiece && !this.flagshipSetpiece.shifted) { clearShiftConflict(); this.flagshipSetpiece.startShift(); }
-      if (f.kind === 'cx_boss' && this.cxHallSetpiece && !this.cxHallSetpiece.shifted) { clearShiftConflict(); this.cxHallSetpiece.startShift(); }
-      if (f.kind === 'nr2_boss' && this.kilnSetpiece && !this.kilnSetpiece.shifted) { clearShiftConflict(); this.kilnSetpiece.startShift(); }
-      if (f.kind === 'nr1_boss' && this.yardSetpiece && !this.yardSetpiece.shifted) { clearShiftConflict(); this.yardSetpiece.startShift(); }
+      const scene = f.kind === 'ly_boss' ? this.mintSetpiece :
+        f.kind === 'xp_boss' ? this.baimenSetpiece :
+        f.kind === 'wl_boss' ? this.flagshipSetpiece :
+        f.kind === 'cx_boss' ? this.cxHallSetpiece :
+        f.kind === 'nr2_boss' ? this.kilnSetpiece :
+        f.kind === 'nr1_boss' ? this.yardSetpiece : null;
+      if (scene && !scene.shifted && !scene.shiftActive) {
+        clearShiftConflict();
+        beginBossTransition(scene, watched(profile().seen, f.kind, 'shift'));
+      }
     },
     onMintBossStrike: (atk, origin, yaw, reach) => {
       this.mintSetpiece?.onBossStrike(atk, origin, yaw, reach);
@@ -10816,7 +10832,7 @@ export class ActShow {
       if (f.kind === 'hj_boss' && barrier === 1 && this.templeSetpiece && !this.templeSetpiece.shifted) {
         this.duel.abort();
         for (const ar of this.arrows.slice()) if (!ar.friendly) ar.kill();
-        this.templeSetpiece.startShift();
+        beginBossTransition(this.templeSetpiece, watched(profile().seen, f.kind, 'shift'));
       }
     },
     onThunder: (x, z) => { this.templeSetpiece?.pingBell(x, z); },
@@ -14524,12 +14540,11 @@ export class ActShow {
   private isFirstStoryBossKill(): boolean {
     const ai = this.region;
     if (this.route === 'north') {
-      const isLastNorth = ai === regionsFor('north').length - 1;
       return !this.poolBossRoom && !this.prologue && this.plan?.type === 'boss' && isBossRoom(ai, this.room, 'north')
-        && !!NORTH_AFTER[ai]?.length && (isLastNorth || !profile().seen[`north_after_${ai + 1}`]);
+        && !!NORTH_AFTER[ai]?.length && !profile().seen[`north_after_${ai + 1}`];
     }
     return !this.poolBossRoom && !this.prologue && this.plan?.type === 'boss' && isBossRoom(ai, this.room)
-      && !!CH_AFTER[ai]?.length && (ai === BOSS_AFTER.length - 1 || !profile().seen[BOSS_AFTER[ai]]);
+      && !!CH_AFTER[ai]?.length && (ai === BOSS_AFTER.length - 1 ? !watched(profile().seen, 'cx_boss', 'finale') : !profile().seen[BOSS_AFTER[ai]]);
   }
   private killFoe(f: Foe, from: THREE.Vector3) {
     if (f.kind === 'cx_boss' && this.cxHallSetpiece && !this.prologue && !this.poolBossRoom && this.phase === 'fight') {
@@ -14607,7 +14622,10 @@ export class ActShow {
       this.wavePending = 0;
       this.waveGen++;
       this.routMinions(f.pos);
-      if (f.kind === 'hj_boss' && this.templeSetpiece) this.templeSetpiece.startDescent();
+      if (f.kind === 'hj_boss' && this.templeSetpiece) {
+        if (watched(profile().seen, f.kind, 'descent')) this.templeSetpiece.snapToGround();
+        else this.templeSetpiece.startDescent();
+      }
     }
     const left = this.foes.filter(x => x.st !== 'dead').length;
     if (this.generalEvent) { this.generalEvent.onFoeKilled(f); return; }
@@ -14991,7 +15009,7 @@ export class ActShow {
       }
       if (this.route === 'north') {
         const ai = this.region, lastNorth = ai === regionsFor('north').length - 1;
-        if (NORTH_AFTER[ai]?.length && (lastNorth || seeOnce(`north_after_${ai + 1}`))) {
+        if (NORTH_AFTER[ai]?.length && seeOnce(`north_after_${ai + 1}`)) {
           this.musicHold = 'bgm_afterkill'; void audio.playMusic('bgm_afterkill', 1.0);
           const exec = this.stageBossAfterScene(ai, { route: 'north' });
           await this.talk(NORTH_AFTER[ai], (idx, l) => exec.onLine(idx, l), undefined, exec.hooks);
@@ -15026,12 +15044,18 @@ export class ActShow {
           }
         }
         const ai = this.region, last = ai === BOSS_AFTER.length - 1;
+        // Fallback arenas have no hall director. Keep the decision available
+        // even if Cui was spared last time (cuixuan_dead is a story outcome).
+        if (last && !this.poolBossRoom && watched(profile().seen, 'cx_boss', 'finale')) {
+          await this.ending(undefined, { skipIntroCut: true }); return;
+        }
         if (!this.poolBossRoom && CH_AFTER[ai]?.length && (last || seeOnce(BOSS_AFTER[ai]))) {
           this.musicHold = 'bgm_afterkill'; void audio.playMusic('bgm_afterkill', 1.0);
           if (last) {
             this.kneelingBoss = null;
             const ch5Cut = this.stageCh5ThroatScene();
-            await this.talk(CH_AFTER[ai], (_idx, l) => ch5Cut(l)); saveProfile();
+            await this.talk(CH_AFTER[ai], (_idx, l) => ch5Cut(l));
+            this.rememberBeat('cx_boss', 'finale');
             await this.ending(); return;
           }
           const exec = this.stageBossAfterScene(ai);
@@ -16321,10 +16345,20 @@ export class ActShow {
     this.barks?.clear();
     for (const ar of this.arrows.slice()) ar.kill();
     this.arrows.length = 0;
+    if (watched(profile().seen, 'cx_boss', 'finale')) {
+      // Keep every ending available without replaying the standoff.
+      this.endCui = boss.a;
+      const at = this.foes.indexOf(boss);
+      if (at >= 0) this.foes.splice(at, 1);
+      this.cxFinaleBoss = null;
+      void this.ending(undefined, { skipIntroCut: true, cuiStanding: true });
+      return;
+    }
     this.cxHallSetpiece.startFinale();
   }
 
   private async finishCxHallFinale(outcome: 'a' | 'b' | 'c') {
+    this.rememberBeat('cx_boss', 'finale');
     this.cxFinaleLastEnding = {
       outcome,
       hpBefore: this.cxFinaleHpStart,
@@ -16390,7 +16424,7 @@ export class ActShow {
       }));
       id = ids[Math.max(0, Math.min(ids.length - 1, i))];
     }
-    seeOnce(`ending_${id}`);
+    const newEnding = seeOnce(`ending_${id}`);
     if (id !== 'b') { seeOnce('cuixuan_dead'); seeOnce('strike_5'); }
     saveProfile();
     this.phase = was;
@@ -16399,6 +16433,11 @@ export class ActShow {
     const endA = duwuDead ? ENDING_A_NO_DUWU : ENDING.a;
     const endC = duwuDead ? ENDING_C_NO_DUWU : ENDING.c;
 
+    if (!newEnding && opts?.skipIntroCut) {
+      this.endCui?.dispose(); this.endCui = null;
+      this.musicHold = null; this.hud.on = true; this.end(true, id === 'b');
+      return;
+    }
     if (id === 'a') {
       // Ending A (act-255 de-narrated): lethal draw in vault → 1.75s UI-free snow drift → snowy night Hideout stele 5th strike → spoken lines → walk out gate into snow → poetic epigraph
       this.hero.scriptPose = null; this.talkTick = null;
@@ -16692,12 +16731,13 @@ export class ActShow {
   /** Shared debug/tune-panel helper: preview any act of Du Wu's 4-Act arc, North Three Kingdoms Generals & dual-route endings */
   private previewDuwuArc(stage: 'road1' | 'road2' | 'missing' | 'clue1' | 'clue2' | 'gen3' | 'gen4' | 'die' | 'memorial' | 'endingA' | 'endingC' | 'trueEnding' = 'die'): string | void {
     if (this.phase === 'cine' || this.phase === 'talk') return '过场中，先点下方「跳过剧情」';
+    if (!previewProfile) beginStoryPreview(profile());
     const p = profile();
     if (stage === 'road1' || stage === 'road2') {
       delete p.seen['duwu_dead']; delete p.seen['duwu_die']; delete p.seen['duwu_missing']; delete p.seen['duwu_die_north'];
       delete p.seen[stage === 'road1' ? 'duwu_road_1' : 'duwu_road_2'];
       saveProfile();
-      const r = this.jumpRegion(stage === 'road1' ? 0 : 1, 2, 'rest', 'south');
+      const r = this.jumpRegion(stage === 'road1' ? 0 : 1, 2, 'rest', 'south', true);
       return 'why' in r ? r.why : undefined;
     }
     if (stage === 'missing') {
@@ -16706,7 +16746,7 @@ export class ActShow {
       p.bonds['duwu'] = Math.max(p.bonds['duwu'] ?? 0, 2);
       saveProfile();
       if (this.phase === 'title') { stopTitle(); this.hud.on = true; }
-      void this.enterYard();
+      void this.enterYard(undefined, 'story');
       return;
     }
     if (stage === 'clue1' || stage === 'clue2' || stage === 'gen3' || stage === 'gen4') {
@@ -16716,14 +16756,14 @@ export class ActShow {
       if (ri >= 2) { p.seen['duwu_dead'] = 1; p.seen['duwu_die_north'] = 1; }
       delete p.seen[key];
       saveProfile();
-      const r = this.jumpRegion(ri, 2, 'rest', 'north');
+      const r = this.jumpRegion(ri, 2, 'rest', 'north', true);
       return 'why' in r ? r.why : undefined;
     }
     if (stage === 'die') {
       p.seen['north_unlocked'] = 1; p.seen['duwu_missing'] = 1;
       delete p.seen['duwu_dead']; delete p.seen['duwu_die']; delete p.seen['duwu_die_north']; delete p.seen['north_boss_2'];
       saveProfile();
-      const r = this.jumpRegion(1, NORTH_REGIONS[1].rooms, 'boss', 'north');
+      const r = this.jumpRegion(1, NORTH_REGIONS[1].rooms, 'boss', 'north', true);
       if (this.plan && this.plan.waves.length > 1) this.plan.waves = [this.plan.waves[this.plan.waves.length - 1]];
       return 'why' in r ? r.why : undefined;
     }
@@ -16740,7 +16780,7 @@ export class ActShow {
       p.meal = undefined;
       saveProfile();
       if (this.phase === 'title') { stopTitle(); this.hud.on = true; }
-      void this.enterYard();
+      void this.enterYard(undefined, 'story');
       return;
     }
     p.seen['duwu_memorial_intro'] = 1;
@@ -16756,7 +16796,7 @@ export class ActShow {
     saveProfile();
     void (async () => {
       if (this.phase === 'title') { stopTitle(); this.hud.on = true; }
-      if (this.room >= 0 || this.phase !== 'yard') await this.enterYard({ time: 'dusk', weather: 'clear' });
+      if (this.room >= 0 || this.phase !== 'yard') await this.enterYard({ time: 'dusk', weather: 'clear' }, 'story');
       else { this.syncHideoutNpcs(); this.refreshHideoutProps(); }
       const ne = HIDEOUT.northExit, nz = (ne.z0 + ne.z1) * 0.5;
       this.hero.pos.set(ne.x + 2.2, 0, nz);
@@ -16791,6 +16831,8 @@ export class ActShow {
   private execStoryNode(idx: number) {
     const node = STORY_TIMELINE[idx];
     if (!node) return;
+    endStoryPreview();
+    beginStoryPreview(profile());
     switch (node.id) {
       case 'pro_ambush': {
         if (this.phase === 'title') { stopTitle(); this.hud.on = true; }
@@ -16964,7 +17006,7 @@ export class ActShow {
     else { p.seen['build_forge'] = 1; p.seen['build_rack'] = 1; recordStageProgress(p, 1, 3); }
     saveProfile();
     if (this.phase === 'title') { stopTitle(); this.hud.on = true; }
-    if (this.room >= 0 || this.phase !== 'yard') await this.enterYard({ time: 'dusk', weather: 'clear' });
+    if (this.room >= 0 || this.phase !== 'yard') await this.enterYard({ time: 'dusk', weather: 'clear' }, 'story');
     else { this.syncHideoutNpcs(); this.refreshHideoutProps(); }
     await frames(2);
     await this.buildHideoutZone(zone);
@@ -16978,7 +17020,7 @@ export class ActShow {
     p.bonds['duwu'] = Math.max(p.bonds['duwu'] ?? 0, bi + 1);
     saveProfile();
     if (this.phase === 'title') { stopTitle(); this.hud.on = true; }
-    if (this.room >= 0 || this.phase !== 'yard') await this.enterYard({ time: 'dusk', weather: 'clear' });
+    if (this.room >= 0 || this.phase !== 'yard') await this.enterYard({ time: 'dusk', weather: 'clear' }, 'story');
     else { this.syncHideoutNpcs(); this.refreshHideoutProps(); }
     await this.playDuwuBondInteractive(bi);
   }
@@ -16987,7 +17029,7 @@ export class ActShow {
     const p = profile();
     delete p.seen['duwu_dead']; delete p.seen['duwu_die']; delete p.seen['duwu_missing']; delete p.seen['ch3_boss'];
     saveProfile();
-    this.jumpRegion(2, REGIONS[2].rooms, 'boss', 'south');
+    this.jumpRegion(2, REGIONS[2].rooms, 'boss', 'south', true);
     if (this.plan && this.plan.waves.length > 1) this.plan.waves = [this.plan.waves[this.plan.waves.length - 1]];
   }
   /** Jump straight to North Act 1..4 Boss pre-fight cutscene (skipping trash wave) */
@@ -16997,7 +17039,7 @@ export class ActShow {
     delete p.seen[`north_boss_${ri + 1}`];
     if (ri >= 2) { p.seen['duwu_dead'] = 1; p.seen['duwu_die_north'] = 1; }
     saveProfile();
-    this.jumpRegion(ri, NORTH_REGIONS[ri].rooms, 'boss', 'north');
+    this.jumpRegion(ri, NORTH_REGIONS[ri].rooms, 'boss', 'north', true);
     if (this.plan && this.plan.waves.length > 1) this.plan.waves = [this.plan.waves[this.plan.waves.length - 1]];
   }
   /** act-255: Stage defeated North Act 1..4 Boss kneeling in front of Liu Bai with interactive Detroit execution swipe! */
@@ -17033,11 +17075,15 @@ export class ActShow {
     const southCleared = !!(p.seen['cuixuan_dead'] || p.seen['ending_a'] || p.seen['ending_b'] || p.seen['ending_c'] || p.wins > 0);
     const isTrue = mode === 'true' ? true : mode === 'north' ? false : southCleared;
     const toLines = (arr: Line[]) => arr.map(l => (l.who === 'caption' ? { ...l, who: 'act' } : l));
+    if (mode === 'auto' && p.seen[isTrue ? 'true_ending' : 'north_ending_seen']) {
+      this.end(true);
+      return;
+    }
     const lines = toLines(isTrue ? TRUE_ENDING : (southCleared ? NORTH_ENDING_CLEARED : NORTH_ENDING));
     this.hud.on = false;
     this.musicHold = 'bgm_afterkill';
     void audio.playMusic('bgm_afterkill', 1.2);
-    await wipeTransit(() => this.enterYard({ time: 'dusk', weather: 'snow' }));
+    await wipeTransit(() => this.enterYard({ time: 'dusk', weather: 'snow' }, 'story'));
     this.musicHold = 'bgm_afterkill';
     void audio.playMusic('bgm_afterkill', 1.0);
     this.noTalk = true;
@@ -17108,7 +17154,7 @@ export class ActShow {
     this.hatForcedOff = false;
     this.noTalk = false;
     this.musicHold = null;
-    if (isTrue) { seeOnce('true_ending'); saveProfile(); }
+    seeOnce(isTrue ? 'true_ending' : 'north_ending_seen'); saveProfile();
     this.hud.on = true;
     this.end(true);
   }
@@ -18237,6 +18283,11 @@ export class ActShow {
       // Do not consume intro reveal time behind the loading blade / bamboo curtain transition!
       if (!bladeBusy() || this.mintSetpiece.shiftActive) this.mintSetpiece.update(rdt, skipIntro, mintQteSnap);
       if (this.mintSetpiece.consumeCameraCut()) shot('act', () => this.camPose(), { cut: true, speed: this.mintSetpiece.shiftActive ? 45 : 8 });
+      if (wasIntro && !this.mintSetpiece.introActive) this.rememberBeat('ly_boss', 'room');
+      if (wasShift && !this.mintSetpiece.shiftActive && this.mintSetpiece.shifted) {
+        this.rememberBeat('ly_boss', 'shift');
+        this.barks?.say(() => this.hero.a.head(), '借他的斧，断那两条链。');
+      }
       if (this.mintSetpiece.introActive) {
         this.hud.on = false;
       } else if (wasIntro) {
@@ -18325,6 +18376,8 @@ export class ActShow {
       } else if (wasShift && !this.templeSetpiece.shiftActive) {
         shot('act', () => this.camPose(), { cut: false, speed: 8 });
       }
+      if (wasIntro && !this.templeSetpiece.introActive) this.rememberBeat('hj_boss', 'room');
+      if (wasDescent && !this.templeSetpiece.descentActive) this.rememberBeat('hj_boss', 'descent');
       if (this.templeSetpiece.introActive || this.templeSetpiece.bossIntroActive) {
         this.hud.on = false;
       } else if (wasIntro) {
@@ -18380,6 +18433,8 @@ export class ActShow {
       const skipIntro = !bladeBusy() && this.baimenSetpiece.introActive && (this.inp.b.attack.pressed || this.inp.b.dash.pressed || this.inp.b.jump.pressed || this.inp.b.special.pressed);
       if (!bladeBusy() || this.baimenSetpiece.shiftActive) this.baimenSetpiece.update(rdt, skipIntro, baimenQteSnap);
       if (this.baimenSetpiece.consumeCameraCut()) shot('act', () => this.camPose(), { cut: true, speed: 8 });
+      if (wasIntro && !this.baimenSetpiece.introActive) this.rememberBeat('xp_boss', 'room');
+      if (wasShift && !this.baimenSetpiece.shiftActive && this.baimenSetpiece.shifted) this.rememberBeat('xp_boss', 'shift');
       if (this.baimenSetpiece.introActive) {
         this.hud.on = false;
       } else if (wasIntro) {
@@ -18406,6 +18461,8 @@ export class ActShow {
       const wasShift = this.flagshipSetpiece.shiftActive;
       const skip = !bladeBusy() && (this.inp.b.attack.pressed || this.inp.b.dash.pressed || this.inp.b.jump.pressed || this.inp.b.special.pressed);
       if (!bladeBusy() || this.flagshipSetpiece.shiftActive) this.flagshipSetpiece.update(rdt, skip);
+      if (wasIntro && !this.flagshipSetpiece.introActive) this.rememberBeat('wl_boss', 'room');
+      if (wasShift && !this.flagshipSetpiece.shiftActive && this.flagshipSetpiece.shifted) this.rememberBeat('wl_boss', 'shift');
       if (this.flagshipSetpiece.introActive) {
         this.hud.on = false;
         this.banner.hide();
@@ -18452,6 +18509,8 @@ export class ActShow {
       }
       if (this.cxHallSetpiece.consumeCameraCut()) shot('act', () => this.camPose(), { cut: true, speed: (this.cxHallSetpiece.shiftActive || this.cxHallSetpiece.finaleActive) ? 45 : 8 });
       if (this.cxIntroCui) this.cxIntroCui.update(rdt);
+      if (wasIntro && !this.cxHallSetpiece.introActive) this.rememberBeat('cx_boss', 'room');
+      if (wasShift && !this.cxHallSetpiece.shiftActive && this.cxHallSetpiece.shifted) this.rememberBeat('cx_boss', 'shift');
       if (this.cxHallSetpiece.introActive) {
         this.hud.on = false;
         this.banner.hide();
@@ -18505,6 +18564,8 @@ export class ActShow {
       const skip = !bladeBusy() && (this.inp.b.attack.pressed || this.inp.b.dash.pressed || this.inp.b.jump.pressed || this.inp.b.special.pressed);
       if (!bladeBusy() || this.kilnSetpiece.shiftActive) this.kilnSetpiece.update(rdt, skip);
       if (this.kilnIntroBoss) this.kilnIntroBoss.update(rdt);
+      if (wasIntro && !this.kilnSetpiece.introActive) this.rememberBeat('nr2_boss', 'room');
+      if (wasShift && !this.kilnSetpiece.shiftActive && this.kilnSetpiece.shifted) this.rememberBeat('nr2_boss', 'shift');
       if (this.kilnSetpiece.introActive) {
         this.hud.on = false;
         this.banner.hide();
@@ -18528,6 +18589,8 @@ export class ActShow {
       const skip = !bladeBusy() && (this.inp.b.attack.pressed || this.inp.b.dash.pressed || this.inp.b.jump.pressed || this.inp.b.special.pressed);
       if (!bladeBusy() || this.yardSetpiece.shiftActive) this.yardSetpiece.update(rdt, skip);
       if (this.yardIntroBoss) this.yardIntroBoss.update(rdt);
+      if (wasIntro && !this.yardSetpiece.introActive) this.rememberBeat('nr1_boss', 'room');
+      if (wasShift && !this.yardSetpiece.shiftActive && this.yardSetpiece.shifted) this.rememberBeat('nr1_boss', 'shift');
       if (this.yardSetpiece.introActive) {
         this.hud.on = false;
         this.banner.hide();

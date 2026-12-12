@@ -647,7 +647,7 @@ export class FlagshipSetpiece {
   }
 
   /** Trigger Zhou Mo's Phase-2 burning-flagship breakup setpiece! */
-  startShift() {
+  startShift(repeat = false) {
     if (this.shifted || this.shiftActive) return;
     this.introActive = false;
     this.shiftActive = true;
@@ -658,6 +658,7 @@ export class FlagshipSetpiece {
     this.sailSpreadShown = false;
     this.gunwaleBroken = false;
     this.gangplankSlammed = false;
+    if (repeat) return this.skipShift();
     this.host.setHeroInv(25);
     cue('roar', 0.95);
     cue('fire', 0.95);

@@ -1,5 +1,7 @@
+import { profile, save, resetProfileCache } from '../src/present/act/profile';
+import { beginStoryPreview, endStoryPreview } from '../src/present/act/storyPreview';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { clearRunSave, hasRunSave, loadRunSave, RUN_SAVE_KEY, runSaveLabel, saveRunState, type RunSave } from '../src/present/act/runSave';
+import { clearRunSave, prepareYardProfile, hasRunSave, loadRunSave, RUN_SAVE_KEY, runSaveLabel, saveRunState, type RunSave } from '../src/present/act/runSave';
 import { newGame } from '../src/present/act/profile';
 
 const mem = new Map<string, string>();
@@ -130,4 +132,42 @@ describe('mid-run checkpoint save (runSave)', () => {
     expect(runSaveLabel(sampleSave({ region: 0, room: 0, plan: { type: 'fight', locale: 'hj_village', reward: null, waves: [] } }))).toContain('第一间');
     expect(runSaveLabel(sampleSave({ region: 1, room: 7, plan: { type: 'boss', locale: 'ly_furnace', reward: null, waves: [] } }))).toContain('首领间');
   });
+});
+
+it('rehearsing a boss cannot erase seen scenes or replace a real checkpoint', () => {
+  mem.clear();
+  resetProfileCache();
+  const real = profile();
+  real.seen.boss_intro_xp_boss = 1;
+  real.seen.ch3_boss = 1;
+  save();
+  saveRunState(sampleSave());
+  const snapshot = [...mem];
+  try {
+    beginStoryPreview(real);
+    expect(profile().seen.boss_intro_xp_boss).toBeUndefined();
+    delete profile().seen.ch3_boss;
+    profile().seen.boss_intro_nr1_boss = 1;
+    save();
+    clearRunSave();
+    saveRunState(sampleSave({ room: 7 }));
+    expect([...mem]).toEqual(snapshot);
+    profile().iron += 250;
+    expect(prepareYardProfile('story')).toBe(false);
+    expect(profile().iron).toBe(real.iron + 250);
+    expect(prepareYardProfile('play')).toBe(true);
+    expect(profile()).toBe(real);
+    expect([...mem]).toEqual(snapshot);
+    profile().iron = 17;
+    save();
+  } finally {
+    endStoryPreview();
+  }
+  expect(profile()).toBe(real);
+  expect(profile().seen.ch3_boss).toBe(1);
+  expect(profile().seen.boss_intro_nr1_boss).toBeUndefined();
+  resetProfileCache();
+  expect(profile().iron).toBe(17);
+  expect(profile().seen.boss_intro_xp_boss).toBe(1);
+  expect(loadRunSave()?.room).toBe(3);
 });
