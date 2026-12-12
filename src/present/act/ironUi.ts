@@ -525,6 +525,7 @@ const PORTRAIT_WHITE_NEW = [
 const PORTRAITS: Record<string, string[]> = {
   slim_hat: PORTRAIT_HAT, slim_white: PORTRAIT_WHITE, fine_hat: PORTRAIT_HAT_NEW, fine_white: PORTRAIT_WHITE_NEW,
   fine_hat_classic: PORTRAIT_HAT, fine_white_classic: PORTRAIT_WHITE,
+  fine_travel: PORTRAIT_HAT_NEW, fine_reed: PORTRAIT_HAT_NEW, fine_cinema: PORTRAIT_HAT_NEW,
   fine_snow: PORTRAIT_SNOW, fine_obsidian: PORTRAIT_OBSIDIAN, fine_crimson: PORTRAIT_CRIMSON,
 };
 /** which look the HP medallion shows (show.ts sets it from the costume worn; default is 斗笠) */

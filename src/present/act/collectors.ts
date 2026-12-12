@@ -47,6 +47,10 @@ export const COLLECTORS: CollectorItem[] = [
   { id: 'outfit_obsidian', cat: 'outfit', name: '玄铁短氅', desc: '乌铁暗金斗笠与玄黑武袍，沉峻肃杀', adCost: 3, lanternAt: 15, steamUnlock: { kind: 'milestone', hint: '首次通关主线解锁', check: p => p.wins >= 1 }, value: 'fine_obsidian', col: '#c8a468', trial: true },
   { id: 'outfit_crimson', cat: 'outfit', name: '朱缨赤客', desc: '朱砂战袍配金环高马尾，如血映霜', adCost: 3, lanternAt: 15, steamUnlock: { kind: 'milestone', hint: '通关北道或累计通关两次解锁', check: p => (p.northWins ?? 0) >= 1 || p.wins >= 2 }, value: 'fine_crimson', col: '#ff7a68', trial: true },
 
+  { id: 'outfit_travel', cat: 'outfit', name: '行旅短披', desc: '朱线缠补旧笠，驼色短披系一枚断环铜扣', adCost: 0, lanternAt: 0, steamUnlock: { kind: 'free' }, value: 'fine_travel', col: '#d6a16c' },
+  { id: 'outfit_reed', cat: 'outfit', name: '清冷侠客', desc: '乌青漆笠，月白交领，束腰短衣配长靴', adCost: 0, lanternAt: 0, steamUnlock: { kind: 'free' }, value: 'fine_reed', col: '#b6cfda' },
+  { id: 'outfit_cinema', cat: 'outfit', name: '风中长氅', desc: '旧氅斜披左肩，风起时露出暗绛里衬', adCost: 0, lanternAt: 0, steamUnlock: { kind: 'free' }, value: 'fine_cinema', col: '#c78168' },
+
   // A1: 刀光皮肤 (Steam: 消耗后期溢出残铁/药引铸就)
   { id: 'fx_default', cat: 'bladefx', name: '寒铁原锋', desc: '各柄名刀本色刀光，清冽分明', adCost: 0, lanternAt: 0, steamUnlock: { kind: 'free' }, value: 'default', col: '#b8d8f8' },
   { id: 'fx_ink', cat: 'bladefx', name: '水墨残锋', desc: '焦墨泼锋、重斩溅朱，剑戟水墨意境', adCost: 2, lanternAt: 6, steamUnlock: { kind: 'cost', cur: 'herb', amount: 30, hint: '消耗 30 药引铸就' }, value: 'ink', col: '#e8e2d4', trial: true },

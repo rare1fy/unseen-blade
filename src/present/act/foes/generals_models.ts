@@ -4,6 +4,8 @@
 //   3. 夏侯惇（gen_xiahoudun）：对照 xiahoudun.png — 高丸子黑发髻 + 朱红双飘带、浓密络腮黑胡、左眼染血黑皮眼罩斜带、玄黑层叠札甲 + 朱红甲绳结、厚背大环首重刀
 //   4. 陆逊（gen_luxun）：对照 luxun.png — 中分两缕极细垂鬓、白玉青翠云冠 + 素白双冠带、青绿素白交领银云纹儒袍、深棕银云护腕、青玉佩、两节可动长袍、青冥云纹吴钩长剑
 import { type V } from '../../bestiary/kit';
+import { dressLuBu, dressZhaoYun } from './generalDetailDuel';
+import { finishHands, generalFinish, longRobe } from './generalDetail';
 import { fine, skel, B, cbox2, SIDES, MX, def, HAIR, EYE, MOUTH, sculptHead, armBracer, sculptLimb, sculptPauldron, sculptBootLegs, sculptSkirtHalves, sculptDrapedCape } from './fine_kit';
 
 // ------------------------------------------------------------------ Shared tailored warrior/scholar parts
@@ -78,8 +80,8 @@ function buildZhaoYun(): V {
     sculptPauldron(v, 'arm' + L, s, 9, 14, 31, 37, -3, 3, { base: SIL, dark: SIL_D, light: WH, trim: NV, lace: SIL_L });
     sculptLimb(v, 'fore' + L, fa, 21, -2, fb, 27, 2, SIL, { colL: SIL_L, colD: NV, r: 1 });
     armBracer(v, 'fore' + L, fa, fb, 21, 26, -2, 2, SIL, SIL_D, NV);
-    B(v, 'hand' + L, fa, 17, -1, fb, 20, 2, SK).box(s > 0 ? fb : fa, 17, -1, s > 0 ? fb : fa, 19, 2, SK_D);
   }
+  finishHands(v, SK, SK_D, SIL_L, NV);
 
   // Sculpted dashing Liu-Bai-spec young general head (zhaoyun.png — tapered heroic jaw!)
   sculptHead(v, { y0: 40, y1: 51, w: 6, F: 5, zBack: -6, skin: SK, skinD: SK_D, style: 'heroic', ears: false });
@@ -128,6 +130,7 @@ function buildZhaoYun(): V {
   B(v, 'weapon', wx, wy, 37, wx, wy + 1, 47, SIL_D);
   B(v, 'weapon', wx - 1, wy, 38, wx - 1, wy, 44, WH_L); B(v, 'weapon', wx + 1, wy, 38, wx + 1, wy, 44, WH_L);
   B(v, 'weapon', wx, wy, 45, wx, wy + 1, 52, WH_L);
+  generalFinish(v, 'zhaoyun');
   return v;
 }
 
@@ -176,8 +179,8 @@ function buildLuBu(): V {
     sculptPauldron(v, 'arm' + L, s, 10, 16, 31, 38, -4, 4, { base: BK, dark: BK_D, light: CR_L, trim: GD_L, lace: GD });
     sculptLimb(v, 'fore' + L, fa, 21, -2, fb, 27, 2, BK, { colL: GD, colD: GD_L, r: 1 });
     armBracer(v, 'fore' + L, fa, fb, 21, 26, -2, 2, BK, GD_D, GD_L);
-    B(v, 'hand' + L, fa, 17, -1, fb, 20, 2, SK).box(s > 0 ? fb : fa, 17, -1, s > 0 ? fb : fa, 19, 2, SK_D);
   }
+  finishHands(v, SK, SK_D, GD, BK);
 
   // Fierce arrogant God-of-War Liu-Bai-spec sculpted face + tapered jaw + 3D ears + windswept spiked black hair (lubu.png!)
   sculptHead(v, { y0: 40, y1: 52, w: 6, F: 5, zBack: -6, skin: SK, skinD: SK_D, style: 'burly', earY: 44 });
@@ -245,6 +248,7 @@ function buildLuBu(): V {
   B(v, 'weapon', wx, wy - 5, 34, wx, wy - 1, 43, 0x525a6a);
   B(v, 'weapon', wx, wy - 7, 35, wx, wy - 5, 42, STEEL_D);
   B(v, 'weapon', wx, wy - 9, 37, wx, wy - 8, 40, 0xf4f8ff);
+  generalFinish(v, 'lubu');
   return v;
 }
 
@@ -280,8 +284,8 @@ function buildXiahouDun(): V {
     sculptPauldron(v, 'arm' + L, s, 10, 16, 31, 38, -4, 4, { base: IR, dark: IR_D, light: IR_L, trim: CR_L, lace: CR_L });
     sculptLimb(v, 'fore' + L, fa, 21, -2, fb, 27, 2, IR, { colL: IR_L, colD: CR_L, r: 1 });
     armBracer(v, 'fore' + L, fa, fb, 21, 26, -2, 2, IR, IR_L, CR_L);
-    B(v, 'hand' + L, fa, 17, -1, fb, 20, 2, SK).box(s > 0 ? fb : fa, 17, -1, s > 0 ? fb : fa, 19, 2, SK_D);
   }
+  finishHands(v, SK, SK_D, CR_L, IR);
 
   // Battle-scarred rugged veteran Liu-Bai-spec sculpted face + tapered jaw + 3D ears, full black beard & ICONIC BLOOD-STAINED BLACK EYEPATCH (xiahoudun.png!)
   sculptHead(v, { y0: 40, y1: 52, w: 6, F: 5, zBack: -6, skin: SK, skinD: SK_D, style: 'burly', earY: 44 });
@@ -319,6 +323,7 @@ function buildXiahouDun(): V {
   B(v, 'weapon', wx, wy, 6, wx, wy + 1, 37, 0xbecad8);
   B(v, 'weapon', wx, wy - 1, 6, wx, wy - 1, 38, 0xf4f8ff);
   B(v, 'weapon', wx, wy, 37, wx, wy + 2, 39, 0xf4f8ff);
+  generalFinish(v, 'xiahoudun');
   return v;
 }
 
@@ -340,13 +345,7 @@ function buildLuXun(): V {
     B(v, 'leg' + L, a, 12, -2, b, 21, 2, WH_D);
   }
   v.bone('robe1', 'hips', 0, 20, 0).bone('robe2', 'robe1', 0, 12, 0);
-  cbox2(v, 'robe1', -8, 12, -5, 7, 19, 5, CEL, 2);
-  B(v, 'robe1', -2, 12, 5, 1, 19, 5, WH);
-  cbox2(v, 'robe1', -8, 12, -5, 7, 12, 5, CEL_D, 2);
-  cbox2(v, 'robe2', -9, 4, -6, 8, 11, 6, CEL, 2);
-  B(v, 'robe2', -2, 5, 6, 1, 11, 6, WH);
-  cbox2(v, 'robe2', -9, 4, -6, 8, 5, 6, WH_L, 2);
-  cbox2(v, 'robe2', -9, 4, -6, 8, 4, 6, SIL, 2);
+  longRobe(v, 4, 10, CEL, CEL_D, WH, SIL);
 
   // Slender celadon-and-silver waist sash with hanging jade pendant (玉佩)
   cbox2(v, 'hips', -7, 20, -5, 6, 23, 5, TL_D, 2);
@@ -374,8 +373,8 @@ function buildLuXun(): V {
     B(v, 'arm' + L, ua + 1, 31, 2, ub - 1, 35, 3, WH_L);
     sculptLimb(v, 'fore' + L, fa, 21, -2, fb, 28, 2, BR, { r: 1 });
     armBracer(v, 'fore' + L, fa, fb, 21, 27, -2, 2, BR, BR_D, SIL_L);
-    B(v, 'hand' + L, fa, 17, -1, fb, 20, 2, SK).box(s > 0 ? fb : fa, 17, -1, s > 0 ? fb : fa, 19, 2, SK_D);
   }
+  finishHands(v, SK, SK_D, SIL_L, BR);
 
   // Refined handsome young Jiangdong strategist Liu-Bai-spec oval face + 3D ears + wispy face-framing black strands (luxun.png!)
   sculptHead(v, { y0: 40, y1: 51, w: 5, F: 5, zBack: -5, skin: SK, skinD: SK_D, style: 'scholar', earY: 44 });
@@ -411,12 +410,18 @@ function buildLuXun(): V {
   B(v, 'weapon', wx, wy + 1, 6, wx, wy + 1, 35, 0x5c727a);
   B(v, 'weapon', wx, wy, 6, wx, wy, 37, 0xf2fff8);
   B(v, 'weapon', wx, wy, 35, wx, wy + 1, 37, 0xf2fff8);
+  generalFinish(v, 'luxun');
   return v;
 }
 
+/** 图鉴使用上一版独立实例，保留原模型和全套关节，不覆写 ROSTER。 */
+export function previousGeneral(id: 'gen_lubu' | 'gen_zhaoyun'): V {
+  return id === 'gen_lubu' ? buildLuBu() : buildZhaoYun();
+}
+
 export const GENERAL_DEFS = [
-  def({ id: 'gen_zhaoyun', name: '赵云', group: '首领', role: '常山赵子龙', line: '', kind: 'biped', attack: 'swing', tip: 52, scale: 1.08, build: buildZhaoYun }),
-  def({ id: 'gen_lubu', name: '吕布', group: '首领', role: '温侯', line: '', kind: 'biped', attack: 'swing', tip: 54, scale: 1.22, build: buildLuBu }),
+  def({ id: 'gen_zhaoyun', name: '赵云', group: '首领', role: '常山赵子龙', line: '', kind: 'biped', attack: 'swing', tip: 52, scale: 1.08, build: () => dressZhaoYun(buildZhaoYun()) }),
+  def({ id: 'gen_lubu', name: '吕布', group: '首领', role: '温侯', line: '', kind: 'biped', attack: 'swing', tip: 54, scale: 1.22, build: () => dressLuBu(buildLuBu()) }),
   def({ id: 'gen_xiahoudun', name: '夏侯惇', group: '首领', role: '独眼猛将', line: '', kind: 'biped', attack: 'swing', tip: 38, scale: 1.14, build: buildXiahouDun }),
   def({ id: 'gen_luxun', name: '陆逊', group: '首领', role: '江东儒将', line: '', kind: 'biped', attack: 'swing', tip: 37, scale: 1.05, build: buildLuXun }),
 ];

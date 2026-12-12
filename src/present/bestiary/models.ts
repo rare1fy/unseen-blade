@@ -10,6 +10,8 @@ export interface ModelDef {
   kind: Kind; attack: Attack; build: () => V; glow?: number; self?: number; hover?: number; bowL?: boolean;
   /** an alternate look of another model: poses, grip and weapon tip as that id (e.g. the male rogue kept as a backup) */
   as?: string;
+  /** Gallery comparisons keep the previous expression and stance with the same joints. */
+  previousLook?: true;
   /** weapon tip, in cells along the weapon joint's +z (FX anchor; default 8) */
   tip?: number;
   /** uniform visual scale applied on rig.root so bosses & heavy troops tower cleanly without altering local IK bone metrics */

@@ -10,7 +10,10 @@
 // 一起藏 / 露。冰壳都比身体外扩一格，不和身体同格）。
 import { type Col } from '../../look/voxkit';
 import { type V } from '../../bestiary/kit';
-import { fine, B, cbox, cbox2, plate, SIDES, MX, skel, face, hair, def, HAIR, MOUTH, sculptHead, armBracer, sculptLimb, sculptPauldron, sculptBootLegs, sculptSkirtHalves, sculptDrapedCape, sculptHand } from './fine_kit';
+import { fine, B, cbox, cbox2, plate, SIDES, MX, skel, face, hair, def as register, HAIR, MOUTH, sculptHead, armBracer, sculptLimb, sculptPauldron, sculptBootLegs, sculptSkirtHalves, sculptDrapedCape, sculptHand } from './fine_kit';
+import { dressSouth } from './southDetail';
+
+const def = (d: Parameters<typeof register>[0]) => register(dressSouth(d));
 
 // ------------------------------------------------------------------ palette (每种材料 2～3 档；冷色)
 const BLK = 0x1e2026, BLK_D = 0x131418, BLK_L = 0x30343c;

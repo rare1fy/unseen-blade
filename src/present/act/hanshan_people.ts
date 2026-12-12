@@ -1,5 +1,5 @@
 // 寒山坞开场（熹平六年腊月的雪夜）的人和车：十一岁的文皎（child_wenjiao）、两种举火把的凶徒（killer_cloak 斗篷甲士、killer_big
-// 高一头宽一圈、背铜环杖的——七年前的褚雷，还没裹黄巾）、杜五的驴板车（cart）。
+// 高一头宽一圈、背铜环杖的——七年前的石雷，还没裹黄巾）、杜五的驴板车（cart）。
 // 人都是 3.5 厘米细格子（VoxChar(CELL / 2)，照 heroineFine.ts）；文皎的骨骼名字和父子关系和细白发女一样（hips…head、shL/armL/foreL/
 // handL、legL/shinL/footL、weapon/offhand、hrA*、bfA*/bfB*、blade、cape、jaw、hat），比例是孩子的：约 0.75 的身高、头大、手脚短。
 // 女孩平脸不出鼻子（用户规矩）；不蒙眼、不带刀。车是道具，7 厘米场景格（VoxChar(CELL)），两个轮子各是一根骨头，走多远转多少。
@@ -11,6 +11,7 @@
 // 火把的光不在模型里：torchTip(a) 给火苗的世界坐标，torchLight(a) 挂一盏跟着火苗跳的暖光（演出自己管开关）。
 // 调试 / 截图：__dh.hsCast({ ids, at, gap, yaw, pose, light })，__dh.hsTris()。
 import * as THREE from 'three';
+import { childDetail, cloakDetail, familyDetail, familyShape } from './hanshanDetail';
 import { CELL, rbox } from '../bestiary/kit';
 import { ROSTER, type ModelDef } from '../bestiary/models';
 import { POSE_HOOKS, type PoseFn } from '../bestiary/poseHooks';
@@ -56,8 +57,8 @@ const CH = {
   JK: 0xc6b694, JK_D: 0xa69676, JK_L: 0xd8cbac, TROU: 0x988a70, TROU_D: 0x7e725c, SASH: 0x8a7e66, SASH_D: 0x6c6250,
   SHOE: 0x2c2828, SOLE: 0xd8d0c0, CORD: 0xb4161e, CORD_D: 0x821016,
 };
-function buildChild(): V {
-  const v = fine(), C = CH;
+function buildChild(C = CH): V {
+  const v = fine();
   // ---- the joints: the fine heroine's names and parents, a child's spacing
   v.bone('hips', 'root', 0, 16, 0).bone('spine', 'hips', 0, 19, 0).bone('chest', 'spine', 0, 23, 0)
     .bone('neck', 'chest', 0, 28, 0).bone('head', 'neck', 0, 30, 0).bone('jaw', 'head', 0, 33, 2).bone('hat', 'head', 0, 42, 0)
@@ -112,6 +113,7 @@ function buildChild(): V {
   }
   B(v, 'bfA1', 7, 39, -2, 7, 42, -2, C.CORD); B(v, 'bfA1', 7, 39, -2, 7, 39, -2, C.CORD_D);
   B(v, 'bfB1', -8, 39, -2, -8, 42, -2, C.CORD); B(v, 'bfB1', -8, 39, -2, -8, 39, -2, C.CORD_D);
+  childDetail(v, C.HAIR, C.HAIR_D);
   fuse(v, 'chest', 'neck'); fuse(v, 'foreL', 'handL'); fuse(v, 'foreR', 'handR');
   return v;
 }
@@ -196,10 +198,10 @@ POSE_HOOKS.child_wenjiao = (b: Bones, t: number, _a, _off, self) => {
 export const CHILD_WENJIAO: ModelDef = { id: 'child_wenjiao', name: '文皎', group: '普通', role: '十一岁', line: '', kind: 'biped', attack: 'swing', tip: 8, build: buildChild };
 
 // ================================================================== 凶徒（两种）
-// 深色带兜帽的行路斗篷罩在札甲外：兜帽遮住大半张脸（帽檐下一道黑影，斗篷甲士还蒙着脸巾，只露一条眼缝；大个子露出一大把黑胡子），
+// 深色带兜帽的行路斗篷罩在札甲外：兜帽遮住大半张脸（帽檐下一道黑影，斗篷甲士还蒙着脸巾，只露一条眼缝；石雷露出一大把赤须），
 // 斗篷是披肩 + 背后一幅长片到小腿（各有各的骨头：走起来往后飘），胸前敞开露出铁札甲、皮带、铜扣，下摆是深红褐的战袍片和高筒皮靴。
 // 右手环首刀（刀尖朝前下），左手火把（缠油布的头，两层火苗是发光格，单独一根骨头好跳）。
-// 大个子（七年前的褚雷）：高一头、宽一圈，腿上是札甲裙，背上竖一根铜环杖（杖头一个方环，两边各挂两只小铜环），胸前一道皮带。
+// 大个子（七年前的石雷）：高一头、宽一圈，腿上是札甲裙，背上竖一根铜环杖（杖头一个方环，两边各挂两只小铜环），胸前一道皮带。
 const K = {
   CLOAK: 0x2a2624, CLOAK_D: 0x1c1a19, CLOAK_L: 0x3a3532, IRON: 0x42454e, IRON_L: 0x5e626c, IRON_D: 0x2c2e34,
   ROBE: 0x4a2622, ROBE_D: 0x341a17, TROU: 0x26262c, BOOT: 0x2a221e, BOOT_L: 0x3c322c, SOLE: 0x161212,
@@ -310,7 +312,7 @@ function buildKiller(big: boolean): V {
     B(v, 'offhand', x0 - 1, y - 1, 15, x1 + 1, y + 2, 18, C.PITCH); B(v, 'offhand', x0 - 1, y - 1, 16, x1 + 1, y + 2, 16, C.WOOD_D);
     B(v, 'flame', x0 - 1, y - 1, 19, x1 + 1, y + 2, 21, C.FLAME, 1); B(v, 'flame', x0, y, 22, x1, y + 1, 25, C.FLAME_Y, 1); B(v, 'flame', x0, y, 26, x0, y, 26, C.FLAME_Y, 1);
   }
-  // ---- 褚雷's ringed staff upright on his back (on the chest joint, behind the cloak's back panel), a strap across his chest
+  // ---- 石雷's ringed staff upright on his back (on the chest joint, behind the cloak's back panel), a strap across his chest
   if (big) {
     const z = -d - 4, top = 92, xs = 3;
     B(v, 'chest', xs, 18, z, xs + 1, top - 8, z, 0x3a2418); B(v, 'chest', xs, 18, z, xs + 1, 20, z, C.IRON_D);
@@ -320,6 +322,7 @@ function buildKiller(big: boolean): V {
     B(v, 'chest', -cw, k.neck - 9, d, cw - 1, k.neck - 8, d, C.BELT); B(v, 'chest', -cw, k.neck - 9, -d - 1, cw - 1, k.neck - 8, -d - 1, C.BELT);
     B(v, 'chest', xs - 1, k.neck - 10, z + 1, xs + 2, k.neck - 7, -d - 2, C.BELT);
   }
+  cloakDetail(v, big);
   fuse(v, 'chest', 'neck'); fuse(v, 'foreL', 'handL'); fuse(v, 'foreR', 'handR');
   return v;
 }
@@ -404,8 +407,8 @@ export function torchLight(a: BattleActor, intensity = 2.2, dist = 6) {
 // hemp trousers wrapped at the shin, cloth shoes. Same biped joints as the killers (the corpse is laid out with prologue.ts layDead).
 const FA = { SKIN: 0xb88a68, SKIN_D: 0x96684c, HAIR: 0x18161c, BAND: 0x3a3632, BEARD: 0x1e1a1a, EYE: 0x120c0a,
   JK: 0xa8987a, JK_D: 0x86785e, JK_L: 0xc0b294, APRON: 0x3a2a20, APRON_D: 0x281c14, APRON_L: 0x54402e, TROU: 0x6e6452, TROU_D: 0x544c3e, WRAP: 0x8e8470, SHOE: 0x2a2624, SOLE: 0x7a7266 };
-function buildFather(): V {
-  const v = fine(), k = KD_CLOAK, C = FA;
+function buildFather(id = 'wen_father', C = FA): V {
+  const v = fine(), k = { ...KD_CLOAK, ...familyShape(id) };
   v.bone('hips', 'root', 0, k.hip, 0).bone('spine', 'hips', 0, k.spine, 0).bone('chest', 'spine', 0, k.chest, 0)
     .bone('neck', 'chest', 0, k.neck, 0).bone('head', 'neck', 0, k.head, 0).bone('jaw', 'head', 0, k.head + 4, 4).bone('hat', 'head', 0, k.head + 14, 0)
     .bone('cape', 'chest', 0, k.neck - 1, -k.d - 1);
@@ -415,35 +418,7 @@ function buildFather(): V {
   }
   const gy = k.hand0 + 1.5;
   v.bone('weapon', 'handR', -k.ax, gy, 0).bone('offhand', 'handL', k.ax, gy, 0).bone('blade', 'weapon', -k.ax, gy, 5);
-  const LX = (cx: number, w: number): [number, number] => [Math.round(cx - w), Math.round(cx + w) - 1];
-  // legs: cloth shoes, wrapped shins, trousers; the jacket's skirt and the apron over the thighs
-  { const [a, b] = LX(k.lx, k.lw + 0.5), [sa, sb2] = LX(k.lx, k.lw - 0.5);
-    LR(v, 'foot', a, 0, -2, b, 0, 4, C.SOLE); LR(v, 'foot', a, 1, -2, b, k.foot - 1, 3, C.SHOE);
-    LR(v, 'shin', sa, k.foot, -2, sb2, k.knee - 1, 2, C.WRAP); LR(v, 'shin', sa, k.foot + 3, -2, sb2, k.foot + 3, 2, C.TROU_D);
-    LR(v, 'leg', a, k.knee, -3, b, k.hip - 1, 3, C.TROU);
-    LR(v, 'leg', a - 1, k.knee + 4, -4, b + 1, k.hip - 1, 3, C.JK); LR(v, 'leg', a - 1, k.knee + 4, -4, b + 1, k.knee + 4, 3, C.JK_D);
-    LR(v, 'leg', a - 1, k.knee + 1, 4, b, k.hip - 1, 4, C.APRON); LR(v, 'leg', a - 1, k.knee + 1, 4, b, k.knee + 1, 4, C.APRON_L);
-  }
-  const hw = k.hw, cw = k.cw, d = k.d;
-  R(v, 'hips', -hw, k.hip, -d, hw - 1, k.spine - 1, d - 1, C.JK);
-  R(v, 'spine', -hw, k.spine, -d, hw - 1, k.chest - 1, d - 1, C.JK); B(v, 'spine', -hw - 1, k.spine, -d - 1, hw, k.spine + 1, d, C.JK_D);
-  R(v, 'chest', -cw, k.chest, -d, cw - 1, k.neck - 1, d - 1, C.JK, true);
-  v.paint(c => (c.y === k.neck - 1 && c.c === C.JK ? C.JK_L : null), 'chest');
-  // the crossed collar (the outer edge from the right shoulder down to the left side), the light inner collar at the throat
-  B(v, 'chest', -3, k.neck - 2, d, 2, k.neck - 1, d, C.JK_L); for (let y = k.chest; y < k.neck - 2; y++) B(v, 'chest', 2 - Math.floor((k.neck - 2 - y) / 2), y, d, 2 - Math.floor((k.neck - 2 - y) / 2), y, d, C.JK_D);
-  // the leather apron: the bib on the chest, the body over the belly and the hips (one cell proud), straps over the shoulders
-  B(v, 'chest', -5, k.chest, d, 4, k.neck - 4, d, C.APRON); B(v, 'chest', -5, k.neck - 4, d, 4, k.neck - 4, d, C.APRON_L);
-  B(v, 'spine', -6, k.spine, d, 5, k.chest - 1, d, C.APRON); B(v, 'hips', -6, k.hip, d, 5, k.spine - 1, d, C.APRON);
-  for (const x of [-5, 3]) B(v, 'chest', x, k.neck - 3, -d, x + 1, k.neck - 1, d, C.APRON_D);
   B(v, 'neck', -2, k.neck, -2, 1, k.head - 1, 1, C.SKIN); B(v, 'neck', -2, k.neck, -2, 1, k.neck, 1, C.SKIN_D);
-  // arms: chamfered sloped sleeves to the elbow, bare forearms, hands
-  { const [a, b] = LX(k.ax, k.aw + 0.5), [fa, fb] = LX(k.ax, k.aw - 0.5);
-    for (const [L, s] of SIDES) {
-      const [ua, ub] = MX(s, a, b);
-      sculptLimb(v, 'arm' + L, ua, k.elbow, -2, ub, k.neck - 1, 2, C.JK, { colL: C.JK_L, colD: C.JK_D, taperSide: s });
-    }
-    LR(v, 'fore', fa, k.wrist, -1, fb, k.elbow - 1, 1, C.SKIN); LR(v, 'hand', fa, k.hand0, -2, fb, k.wrist - 1, 1, C.SKIN); LR(v, 'hand', fa, k.hand0, -2, fb, k.hand0, 1, C.SKIN_D);
-  }
   // sculpted Liu-Bai-spec craftsman head + tapered jaw + 3D ears + short beard & topknot
   { const h0 = k.head;
     sculptHead(v, { y0: h0, y1: h0 + 10, w: 5, F: 4, zBack: -5, skin: C.SKIN, skinD: C.SKIN_D, style: 'heroic', earY: h0 + 4 });
@@ -455,6 +430,7 @@ function buildFather(): V {
     B(v, 'head', -5, h0 + 1, -1, -5, h0 + 3, 3, C.BEARD); B(v, 'head', 4, h0 + 1, -1, 4, h0 + 3, 3, C.BEARD);
     C2(v, 'head', -2, h0 + 12, -3, 1, h0 + 15, 0, C.HAIR, 1); B(v, 'head', -3, h0 + 12, -4, 2, h0 + 12, 1, C.BAND);
   }
+  familyDetail(v, id, C);
   fuse(v, 'chest', 'neck'); fuse(v, 'foreL', 'handL'); fuse(v, 'foreR', 'handR');
   return v;
 }
@@ -471,14 +447,12 @@ POSE_HOOKS.wen_father = (b: Bones, t: number, _a, _off, self) => {
 };
 export const FATHER_DEF: ModelDef = { id: 'wen_father', name: '阿爹', group: '普通', role: '铸刀匠', line: '', kind: 'biped', attack: 'swing', tip: 8, build: buildFather };
 
-/** act-222: Distinct fallen Hanshan forge family & craftsmen variants (so courtyard casualties never look like clones!) */
+/** act-222: 文家亲属共用关节，发式、服装和身形由 familyDetail 区分。 */
 function victimVariant(id: string, name: string, over: Partial<typeof FA>): ModelDef {
   const d: ModelDef = {
-    ...FATHER_DEF, id, name,
+    ...FATHER_DEF, id, name, scale: familyShape(id).scale,
     build: () => {
-      const saved = { ...FA };
-      Object.assign(FA, over);
-      try { return buildFather(); } finally { Object.assign(FA, saved); }
+      return buildFather(id, { ...FA, ...over });
     },
   };
   POSE_HOOKS[id] = POSE_HOOKS.wen_father;
@@ -547,8 +521,7 @@ export const CART_DEF: ModelDef = { id: 'cart', name: '驴板车', group: '普�
  *  drifting snow, so it reads as turning) */
 const childHair = (id: string, name: string, hair: number, hairD: number): ModelDef => {
   const d: ModelDef = { ...CHILD_WENJIAO, id, name, build: () => {
-    const h = CH.HAIR, hd = CH.HAIR_D; CH.HAIR = hair; CH.HAIR_D = hairD;
-    try { return buildChild(); } finally { CH.HAIR = h; CH.HAIR_D = hd; }
+    return buildChild({ ...CH, HAIR: hair, HAIR_D: hairD });
   } };
   POSE_HOOKS[id] = (...args: Parameters<PoseFn>) => POSE_HOOKS.child_wenjiao(...args);
   return d;

@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "build": "vite build",
+    "build:cast": "vite build --mode cast",
     "build:steam": "vite build --mode steam",
     "font": "node tools/bake-font.mjs",
     "vox": "vite-node tools/vox-export.ts --",

@@ -26,7 +26,7 @@ function* buildSteps(def: ModelDef) {
     textures?: THREE.Texture[];
     material?: THREE.Material;
   } = isFineHumanoid
-    ? (OPT.slicedRoom ? yield* buildSmoothCelRigSteps(v, prepareActorFaceModel(v, def.id), { glow: options.glow }) : buildSmoothCelRig(v, prepareActorFaceModel(v, def.id), { glow: options.glow }))
+    ? (OPT.slicedRoom ? yield* buildSmoothCelRigSteps(v, prepareActorFaceModel(v, def.id, def.previousLook), { glow: options.glow }) : buildSmoothCelRig(v, prepareActorFaceModel(v, def.id, def.previousLook), { glow: options.glow }))
     : (OPT.slicedRoom && v.build === VoxChar.prototype.build ? yield* v.buildSteps(options) : v.build(options));
   let top = lv.extent?.top ?? 0, width = lv.extent?.width ?? 0;
   if (top <= 0) for (const c of v.cells.values()) {

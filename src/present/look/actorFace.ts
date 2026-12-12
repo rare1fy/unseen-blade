@@ -16,6 +16,7 @@ import { glowMat, type VoxChar } from './voxkit';
 import { OCC_ORDER } from './occlude';
 import type { Bone } from '../actors/rig';
 import { makeCanvas, recycleCanvas } from '../../platform/index';
+import { paintPrincipal, type Principal } from './principalFaces';
 
 export type FaceExpr = 'idle' | 'talk' | 'battle' | 'hurt' | 'soft';
 
@@ -132,7 +133,7 @@ export function syncActorCelLight(scene: THREE.Scene) {
 export const ACTIVE_TALK = { who: '', typing: false };
 
 const SPEAKER_MATCH: Record<string, RegExp> = {
-  jiangjin: /^fine_(white|hat|snow|obsidian|crimson|hat_classic|white_classic)$/,
+  jiangjin: /^fine_(white|hat|snow|obsidian|crimson|hat_classic|white_classic|travel|reed|cinema)$/,
   duwu: /^npc_duwu$/,
   sunao: /^npc_sunao$/,
   fengtiebi: /^npc_fengtiebi$/,
@@ -173,6 +174,8 @@ type Beard2xStyle = 'none' | 'full_silver' | 'full_dark' | 'trim_dark' | 'thin_s
 type PxFn = (x: number, y: number, col: string, w?: number, h?: number) => void;
 
 export interface CharFaceSpec {
+  principal?: Principal;
+  stonePortrait?: boolean;
   x0: number; x1: number; y0: number; y1: number; zFace: number;
   skin: number;
   skinShade: number;
@@ -217,7 +220,7 @@ function isPaleOrFrostSkin(hex: number): boolean {
 
 /** Normalize live-game ModelDef.id (e.g. 'fine_white', 'npc_duwu', 'gen_zhaoyun') to canonical spec key. */
 function canonicalId(modelId: string): string {
-  if (/^fine_(white|hat|snow|obsidian|crimson|hat_classic|white_classic)$/.test(modelId)) return 'heroine';
+  if (/^fine_(white|hat|snow|obsidian|crimson|hat_classic|white_classic|travel|reed|cinema)$/.test(modelId)) return 'heroine';
   if (modelId === 'npc_duwu') return 'duwu';
   if (modelId === 'npc_sunao') return 'sunao';
   if (modelId === 'npc_fengtiebi') return 'fengtiebi';
@@ -417,6 +420,14 @@ const NAMED_SPECS: Record<string, CharFaceSpec> = {
     topShadowCol: 'rgba(54, 72, 68, 0.20)',
   },
   hj_boss: {
+    stonePortrait: true, resScale: 4, x0: -6, x1: 6, y0: 49, y1: 59, zFace: 7,
+    skin: 0xe78154, skinShade: 0xa54930, clearSkinY: [49,58],
+    microNose: { yTop: 55, yWing: 52.2, yTip: 52.5, yBase: 51.8, halfW: .95, out: .84 },
+    browY: 7, eyeY: 14, noseY: 25, mouthY: 33,
+    eyeStyle: 'grim', browStyle: 'fierce', mouthStyle: 'fierce',
+    browCol: '#361719', irisCol: '#150d13', lipCol: '#772515',
+  },
+  hj_boss_old: {
     x0: -5, x1: 5, y0: 49, y1: 60, zFace: 7,
     skin: 0xe07e58, skinShade: 0xb45436,
     clearNose: [-1, 0, 51, 53],
@@ -868,7 +879,7 @@ function refineBeardAndEyepatch(vc: VoxChar, cid: string, spec: CharFaceSpec): v
     for (let x = -3; x <= 2; x++) for (let z = 2; z <= 4; z++) vc.set(x, 42, z, 0x221c1c);
     return;
   }
-  if (cid === 'hj_boss') { vc.part('jaw'); for (let x = -4; x <= 3; x++) { vc.set(x, 50, 7, null); vc.set(x, 49, 7, null); } return; }
+  if (cid === 'hj_boss_old') { vc.part('jaw'); for (let x = -4; x <= 3; x++) { vc.set(x, 50, 7, null); vc.set(x, 49, 7, null); } return; }
   if (cid === 'ly_boss') { vc.part('jaw'); for (let x = -4; x <= 3; x++) vc.set(x, 48, 7, null); return; }
   if (cid === 'wl_boss') { vc.part('jaw'); for (let x = -3; x <= 2; x++) vc.set(x, 42, 5, null); return; }
   if (cid === 'cx_boss') {
@@ -890,7 +901,7 @@ function refineBeardAndEyepatch(vc: VoxChar, cid: string, spec: CharFaceSpec): v
   }
 }
 
-export function prepareActorFaceModel(vc: VoxChar, modelId: string): CharFaceSpec | null {
+export function prepareActorFaceModel(vc: VoxChar, modelId: string, previousLook = false): CharFaceSpec | null {
   const cid = canonicalId(modelId);
   const spec = NAMED_SPECS[cid] ?? buildAutoSoldierSpec(vc, cid);
   if (!spec) return null;
@@ -971,10 +982,67 @@ export function prepareActorFaceModel(vc: VoxChar, modelId: string): CharFaceSpe
       }
     }
   }
+  if (!previousLook && (cid==='zhaoyun'||cid==='lubu'||cid==='huatuo'||cid==='nr2_boss'||cid==='hj_boss')) {
+    return { ...spec, principal:cid };
+  }
   return spec;
 }
 
 // ------------------------------------------------------------------ 2× Animated Face Painter
+// 半格笔触仍然贴着原有脸面。沿用每个角色的眼位、表情与面饰锚点。
+function detailedEyes(px:PxFn, spec:CharFaceSpec, expr:FaceExpr, blink:number, talkStep:number,
+  left:number, right:number, width:number) {
+  const type=spec.eyeStyle, brow=spec.browStyle, angry=expr==='battle'||expr==='hurt';
+  const soft=expr==='soft', child=type==='innocent', mild=brow==='friendly'||brow==='soft';
+  const hard=brow==='thick'||brow==='fierce', sly=type==='sinister'||type==='shrewd';
+  const cold=type==='cold'||type==='sinister', warrior=brow==='sword'||brow==='fierce';
+  const white=cold?'#c8d1ce':child?'#ffe7d4':'#eddac4', iris=spec.irisCol, bc=spec.browCol;
+  const eyeDepth=cold?'rgba(60,40,57,.30)':'rgba(93,45,31,.30)';
+  for(const r of [false,true]){
+    if(r&&spec.sleekEyepatch)continue;
+    const n=width*2;
+    // 内眼角指向鼻梁，右眼反向绘制。眉弓、眼窝和虹膜使用同一局部坐标。
+    const mark=(x:number,y:number,c:string,w=1,h=1)=>px((r?right:left)+(r?x:n-x-w)/2,y/2,c,w/2,h/2);
+    const lift=expr==='talk'&&talkStep===2?1:0;
+    const ey=spec.eyeY*2, blind=type==='sunao'&&r;
+    const slant=angry?3:soft?-1:brow==='fierce'?3:brow==='thick'?1:brow==='sinister'?2:
+      brow==='sword'||brow==='stern'?2:mild?-1:0;
+    const by=Math.max(0,spec.browY*2+(hard?1:0)-lift+(r&&sly?-1:0));
+    for(let i=-1;i<=n;i++) {
+      const t=i/n;
+      const y=by+Math.round(slant*(.68-t)-Math.sin(Math.PI*t)*(mild?1.5:.7));
+      const thick=(hard?4:warrior?3:2)-(i<0||i>=n-1?1:0);
+      mark(i,y+thick,eyeDepth,1,1);
+      mark(i,y,bc,1,thick);
+    }
+    const half=blink===1, shut=blink>=2||expr==='hurt'||(soft&&(type==='bright'||child||type==='shrewd'));
+    const y=ey+(half?1:0);
+    if(shut){
+      mark(0,ey+2,iris,n,2); mark(1,ey+(soft?1:3),iris,n-2);
+      continue;
+    }
+    const h=half?1:child?6:angry||sly||type==='masked'?2:type==='bright'?5:type==='noble'?3:4;
+    mark(0,y-1,eyeDepth,n,3);mark(1,y+1,white,n-1,h);
+    const iw=child?5:Math.max(3,Math.min(4,n-4)), xx=Math.max(1,Math.floor((n-iw)/2)+(r&&sly?-1:0));
+    if(blind){
+      mark(0,y+1,'#d4c9b8',n,h);mark(xx,y+1,'#a49d95',iw,h);
+      mark(xx+1,y+1,'#e9e4d8',iw-1,2);
+    } else {
+      mark(xx,y+1,iris,iw,h);
+      mark(xx,y+h,spec.irisBounce??(cold?'#405260':'#724333'),iw,1);
+      if(h>=3)mark(xx+1,y+1,'#fff3d5',1,1);
+    }
+    mark(0,y,bc,n,1);mark(Math.floor(n/2),y-1,bc,Math.ceil(n/2)+1);
+    if(warrior||hard)mark(n-2,y-2,bc,3,1);
+    if(slant>0)mark(0,y+1,bc,2,1);
+    mark(1,y+h+1,eyeDepth,n-2,1);
+    if(type==='sunao'||spec.beard2x==='full_silver'||brow==='thick'){
+      mark(n-2,y+h+2,eyeDepth,3);mark(n,y+h+1,eyeDepth,2);
+    }
+    if(!spec.maskedLower&&type!=='masked')mark(2,y+h+2,'rgba(255,200,150,.25)',3);
+  }
+}
+
 function paintFaceFrame(
   ctx: CanvasRenderingContext2D,
   w: number,
@@ -983,13 +1051,62 @@ function paintFaceFrame(
   expr: FaceExpr,
   blink: number,
   talkStep: number,
+  density: number,
 ): void {
-  ctx.clearRect(0, 0, w, h);
+  ctx.clearRect(0, 0, w*density, h*density);
   const px: PxFn = (x, y, col, rw = 1, rh = 1) => {
     ctx.fillStyle = col;
-    ctx.fillRect(Math.round(x), Math.round(y), Math.round(rw), Math.round(rh));
+    ctx.fillRect(Math.round(x*density), Math.round(y*density), Math.round(rw*density), Math.round(rh*density));
   };
   const mid = Math.floor(w / 2);
+
+  if (spec.principal && !spec.stonePortrait) {
+    paintPrincipal(spec.principal, (x,y,c,rw=1,rh=1)=>px(x/2,y/2,c,rw/2,rh/2), expr, blink, talkStep);
+    return;
+  }
+  if (spec.stonePortrait) {
+    // 石雷的 48 × 40 表情。眼尾上扬、咬牙，左颊的旋纹避开下眼睑。
+    const ink='#35181a', deep='#832515', shade='#b04a2d', light='#ffab71';
+    const shut=blink>.42||expr==='hurt', anger=expr==='battle'||expr==='hurt';
+    px(0,0,'#a54125',48,2); px(1,2,'#cc5933',46,2);
+    px(17,6,'#bf562c',5);px(25,5,'#bf562c',7);px(21,8,light,6);
+    for (const right of [false,true]) {
+      const d=right?0:1, y=(anger?12:11)+d-(spec.principal && !anger && !right ? 2 : 0);
+      const mark=(x:number,yy:number,c:string,ww:number,hh=1)=>px(right?48-x-ww:x,yy,c,ww,hh);
+      mark(0,4,shade,3,19);mark(3,8,'#d46539',3,13);
+      mark(5,y+3,shade,15,6);mark(8,y+6,'#cf643f',12,4);
+      mark(3,y-5,ink,5,3);mark(6,y-4,ink,6,4);mark(10,y-2,ink,6,4);
+      mark(14,y,ink,6,4);mark(18,y+2,ink,4,3);mark(20,y+1,ink,1,3);
+      mark(7,y-3,'#6e2818',5);mark(12,y-1,'#6e2818',4);
+      mark(6,y+3,ink,7,2);mark(12,y+4,ink,7,2);
+      if(!shut){
+        mark(8,y+5,'#ffe1b7',6,3);mark(12,y+6,'#ffe1b7',6,2);
+        mark(13,y+5,'#2b1611',4,4);mark(14,y+5,'#170e0e',2,3);
+        mark(15,y+5,'#ffd787',1);mark(8,y+8,'#86341d',11);
+      } else mark(9,y+5,ink,9,1);
+      mark(10,y+10,light,7);mark(15,y+11,shade,4);
+      mark(20,22,shade,2,4);mark(18,25,deep,4,2);
+      mark(3,29,'#ad3017',7,10);mark(1,26,deep,3,14);
+      mark(8,29,deep,7,8);mark(12,28,deep,9,5);mark(17,27,'#b93117',6,4);
+      mark(7,32,'#d6451b',6,4);mark(12,30,'#e45120',6,2);
+      mark(10,36,'#b6321b',7,4);mark(16,38,deep,8,2);
+    }
+    px(23,20,light,2,5);px(22,25,light,5);px(23,27,shade,3);
+    px(34,22,ink,9,2);px(41,24,ink,3,7);px(35,30,ink,7,2);
+    px(33,25,ink,2,6);px(35,25,ink,5,2);px(38,27,ink,2,2);
+    px(15,32,ink,18,4);px(18,31,ink,12,1);px(14,34,deep,2,4);px(32,34,deep,2,4);
+    const gap=expr==='talk'?[0,2,4,1][talkStep%4]:anger?2:0;
+    px(17,32,'#ffdfae',14,2);px(15,33,'#e4b08a',2);px(31,33,'#e4b08a',2);
+    px(17,34,ink,14,1+gap);px(19,35+gap,deep,10);px(21,36+gap,light,6);
+    if(spec.principal) {
+      // A notch in the arched brow, warm cheek planes and a chipped incisor.
+      px(9,anger?9:7,'#d77a47',1,3);px(10,anger?8:6,'#d77a47',1,2);
+      px(4,22,'#aa462d',7);px(6,23,'#f5975c',8);px(9,24,'#ffb481',4);
+      px(17,32,'#aa5736',1);px(20,33,'#6f3126',2);px(27,32,'#d09b67',1,2);
+      if(!anger && expr==='idle'){px(26,31,ink,5);px(31,32,ink,2);}
+    }
+    return;
+  }
 
   if (spec.topShadowCol && (spec.resScale ?? 2) < 4) {
     px(1, 0, spec.topShadowCol, w - 2, 1);
@@ -1369,8 +1486,10 @@ function paintFaceFrame(
     px(outerX, by + outerDy + talkLift, bc, 1, 1);
   };
 
-  drawBrow(leftX, false);
-  if (!spec.sleekEyepatch) drawBrow(rightX, true);
+  if(density===1){
+    drawBrow(leftX, false);
+    if (!spec.sleekEyepatch) drawBrow(rightX, true);
+  }
   // Deep glabella tension crease between furrowed brows for grim warriors/enemies in combat or pain
   if (isGrimCast && (expr === 'hurt' || expr === 'battle')) {
     px(mid - 1, by + 1, 'rgba(42, 22, 18, 0.56)', 2, 1);
@@ -1458,8 +1577,11 @@ function paintFaceFrame(
     px(ex, yTop + 1 + eyeH, 'rgba(156, 100, 78, 0.32)', eyeW, 1);
   };
 
-  drawEye(leftX, false);
-  if (!spec.sleekEyepatch) drawEye(rightX, true);
+  if(density===2) detailedEyes(px,spec,expr,blink,talkStep,leftX,rightX,eyeW);
+  else {
+    drawEye(leftX, false);
+    if (!spec.sleekEyepatch) drawEye(rightX, true);
+  }
 
   if (spec.sleekEyepatch) {
     for (let x = 0; x <= 10; x++) {
@@ -2831,6 +2953,7 @@ export function* buildSmoothCelRigSteps(
       sharedGeo.setIndex(FI);
       const scale = faceSpec.resScale ?? 2;
       const cw = spanX * scale, ch = spanY * scale;
+      const density=scale===2&&faceSpec!==NAMED_SPECS.hj_boss_old?2:1;
       const specRef = faceSpec;
       const skinColLin = new THREE.Color(specRef.skin);
 
@@ -2840,8 +2963,8 @@ export function* buildSmoothCelRigSteps(
         let cv: HTMLCanvasElement;
         let ctx: CanvasRenderingContext2D | null;
         try {
-          cv = makeCanvas(cw, ch) as HTMLCanvasElement;
-          cv.width = cw; cv.height = ch;
+          cv = makeCanvas(cw*density, ch*density) as HTMLCanvasElement;
+          cv.width = cw*density; cv.height = ch*density;
           ctx = cv.getContext('2d');
         } catch {
           return null; // Headless Node Vitest without DOM canvas
@@ -2959,7 +3082,7 @@ export function* buildSmoothCelRigSteps(
           const key = `${expr}|${blink}|${talkStep}`;
           if (key === lastKey) return;
           lastKey = key;
-          paintFaceFrame(ctx!, cw, ch, specRef, expr, blink, talkStep);
+          paintFaceFrame(ctx!, cw, ch, specRef, expr, blink, talkStep,density);
           tex.needsUpdate = true;
         };
         update(0, 'idle');

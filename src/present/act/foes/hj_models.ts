@@ -7,8 +7,10 @@
 // 布尾一格薄。只用横平竖直的大块，2～3 档颜色，不撒随机点、不走斜线台阶（唯一的单格倒角在刀尖、下巴、各个方块的竖棱）。男人鼻子凸出一格。
 // 注册进 bestiary ROSTER，enemy.ts import 本模块。
 import { VoxChar, type Col } from '../../look/voxkit';
+import { sculptShiLei } from '../shiLeiStudy';
 import { CELL, type V } from '../../bestiary/kit';
 import { ROSTER, type ModelDef } from '../../bestiary/models';
+import { dressSouth } from './southDetail';
 import { sculptHead, armBracer, sculptLimb, sculptPauldron, sculptBootLegs, sculptSkirtHalves, sculptDrapedCape, sculptHand, layeredBelt } from './fine_kit';
 
 const Y = 0xe4b230, Y_L = 0xf7d86c, Y_D = 0x9c6c16, GLOW = 0xffd84a, GLOW_D = 0xf0b030, GOLD = 0xe4b440, GOLD_D = 0xa67a1e;
@@ -469,14 +471,16 @@ function hound(elite: boolean): V {
 }
 
 // ------------------------------------------------------------------ 黄巾渠帅 · 石雷（严格对齐 chulei.png：明黄道袍、深褐交领、左胸红底黄雷符、赤红浓须、面部旋纹、三层盘结高黄巾与背后环首红链）
-function boss(): V {
+// 图鉴可分别取原始模型和上一版形体。实战与默认图鉴共用当前版本。
+export function buildShiLei(original = false, previous = false): V {
   const v = fine(), IRON = 0x474c58, IRON_L = 0x6c7280, IRON_D = 0x30343e;
   const YR = 0xe8b62c, YR_L = 0xf8d458, YR_D = 0xb48418, COLLAR = 0x4a2a1c, COLLAR_D = 0x2e1810;
   const BELT = 0x4a2a1c, BOOT = 0x2a2020, BOOT_L = 0x3e3030, TROU = 0x2a2628;
   const SK_B = 0xe07e58, SK_BD = 0xb45436, BD = 0xb83c22, BD_D = 0x7c2414, TAL_R = 0xc82c22, TAL_Y = 0xf8d448;
   skel(v, { hip: 20, spine: 26, chest: 36, neck: 46, head: 48, jaw: [52, 4], hat: 64, cape: [44, -8], sh: [21, 46, 1], fore: 34, hand: 24,
     weapon: [-21, 21, 1], offhand: [21, 21, 1], leg: 7, knee: 10 });
-  // Liu-Bai-spec contoured cuffed war-boots + flared chamfered A-line Taoist war-robe skirt with ball-and-socket hip overlap & vertical drapery folds!
+  if (original) {
+  // The earlier costume is only used as a reference in the cast viewer.
   sculptBootLegs(v, {
     x0: 2, x1: 10, z0: -4, z1: 5, knee: 10, hip: 20,
     trou: TROU, boot: BOOT, bootD: 0x161212, bootL: BOOT_L, toe: 7,
@@ -534,6 +538,18 @@ function boss(): V {
   cbox2(v, 'hat', -4, 67, -4, 3, 69, 3, YR, 2);
   cbox2(v, 'hat', -4, 67, -4, 3, 67, 3, YR_D, 2);
   cbox2(v, 'hat', -3, 70, -3, 2, 71, 2, YR_L, 1);
+  } else {
+    for (const [name, x] of [['scA', -2], ['scB', 2]] as const) {
+      v.bone(name+'1', 'head', x, 60, -12).bone(name+'2', name+'1', x, 52, -12).bone(name+'3', name+'2', x, 44, -12);
+    }
+    sculptShiLei(v,previous);
+    sculptHand(v, 'handL', 1, 18, 23, 18, 23, -2, 3, SK_B, SK_BD);
+    sculptHand(v, 'handR', -1, -24, -19, 18, 23, -2, 3, SK_B, SK_BD, { x0: -22, x1: -21, y0: 20, y1: 21 });
+    v.part('handL').box(17,20,1,18,22,3,SK_BD).box(17,20,2,17,21,3,SK_B)
+      .box(19,19,4,21,20,4,SK_B).box(19,18,3,21,18,4,SK_BD).box(19,22,3,21,22,3,0xec9b65);
+    v.part('handR').box(-20,22,2,-18,23,3,SK_B).box(-20,18,2,-19,18,3,SK_BD)
+      .box(-23,19,4,-22,21,4,SK_B).box(-23,18,3,-22,18,4,SK_BD);
+  }
   // 28a: 铜头单耳戟（深木长杆 + 红缨 + 重铜箍 + 上头直铜矛尖 + 仅单侧 -X 弯月戈刃，无对称十字尖）
   const BRZ_D = 0x865a28, BRZ = 0xc8903e, BRZ_L = 0xecc46a, BRZ_E = 0xffe6a0;
   B(v, 'weapon', -22, 20, -18, -21, 21, 43, 0x3a2418).box(-23, 19, -19, -20, 22, -19, BRZ_D);
@@ -608,7 +624,11 @@ function farmhand(sickle: boolean): V {
   return v;
 }
 
-const def = (d: ModelDef) => { if (!ROSTER.some(x => x.id === d.id)) ROSTER.push(d); return d; };
+const def = (base: ModelDef) => {
+  const d = dressSouth(base);
+  if (!ROSTER.some(x => x.id === d.id)) ROSTER.push(d);
+  return d;
+};
 /** tip = the weapon's reach along its joint, in the model's own (fine) cells */
 export const HJ_DEFS = {
   blade: def({ id: 'hj_blade', name: '黄巾刀手', group: '普通', role: '刀手', line: '', kind: 'biped', attack: 'swing', tip: 30, build: () => soldier(false, false) }),
@@ -623,7 +643,7 @@ export const HJ_DEFS = {
   mob_b: def({ id: 'hj_mob_b', name: '流民', group: '普通', role: '流民', line: '', kind: 'biped', attack: 'swing', tip: 34, build: () => mob(1) }),
   hound: def({ id: 'hj_hound', name: '猎犬', group: '普通', role: '野兽', line: '', kind: 'quad', attack: 'bite', build: () => hound(false) }),
   hound_e: def({ id: 'hj_hound_e', name: '猎犬', group: '精英', role: '野兽', line: '', kind: 'quad', attack: 'bite', build: () => hound(true) }),
-  boss: def({ id: 'hj_boss', name: '黄巾渠帅', group: '首领', role: '渠帅', line: '', kind: 'biped', attack: 'swing', tip: 56, scale: 1.08, build: boss }),
+  boss: def({ id: 'hj_boss', name: '黄巾渠帅', group: '首领', role: '渠帅', line: '', kind: 'biped', attack: 'swing', tip: 56, scale: 1.08, build: () => buildShiLei() }),
   sickle: def({ id: 'hj_sickle', name: '黄巾镰手', group: '普通', role: '镰手', line: '', kind: 'biped', attack: 'swing', tip: 37, build: () => farmhand(true) }),
   jar: def({ id: 'hj_jar', name: '黄巾掷罐手', group: '普通', role: '掷罐手', line: '', kind: 'biped', attack: 'swing', tip: 6, build: () => farmhand(false) }),
 };

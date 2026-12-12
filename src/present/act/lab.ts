@@ -32,6 +32,9 @@ type Step = [number, () => void];
 
 const MODEL_LABELS: Record<string, string> = {
   fine_hat: '斗笠 · 主款',
+  fine_travel: '行旅短披',
+  fine_reed: '清冷侠客',
+  fine_cinema: '风中长氅',
   fine_white: '白发 · 主款',
   fine_snow: '雪夜白蓑',
   fine_obsidian: '玄铁短氅',

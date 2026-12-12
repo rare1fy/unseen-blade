@@ -6,6 +6,7 @@
 import { VoxChar, type Col } from '../../look/voxkit';
 import { CELL, type V } from '../../bestiary/kit';
 import { ROSTER, type ModelDef } from '../../bestiary/models';
+import { dressSouth } from './southDetail';
 import { sculptHead, armBracer, sculptLimb, sculptPauldron, sculptBootLegs, sculptSkirtHalves, sculptDrapedCape, sandalLegs } from './fine_kit';
 
 const SKIN = 0xcc9670, SKIN_D = 0x9c6c4c, HAIR = 0x201814, EYE = 0x140e0a, MOUTH = 0x4a2a1c, LINEN = 0x9a917e, LINEN_D = 0x76705e, INNER = 0xe6dfcc;
@@ -541,7 +542,11 @@ function cuiXuan(): V {
   liangguan(v, false); fanAndBlade(v); return v;
 }
 
-const def = (d: ModelDef) => { if (!ROSTER.some(x => x.id === d.id)) ROSTER.push(d); return d; };
+const def = (base: ModelDef) => {
+  const d = dressSouth(base);
+  if (!ROSTER.some(x => x.id === d.id)) ROSTER.push(d);
+  return d;
+};
 /** tip = the weapon's reach along its joint, in the model's own (fine) cells. (Written out as literal `id: '…'` entries: tests/act.test.ts
  *  finds each foe's model by that text in the module that touches ROSTER) */
 const B2 = { line: '', kind: 'biped', attack: 'swing' } as const;
