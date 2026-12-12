@@ -8,6 +8,7 @@ import type { Foe } from './enemy';
 
 interface Frame {
   hero: THREE.Vector3;
+  alive(): boolean;
   air: boolean;
   fight: boolean;
   foes: Foe[];
@@ -196,13 +197,15 @@ export class BattleGround {
   }
 
   step(dt: number, w: Frame) {
+    // 倒地阶段不能击杀末敌，否则复活后错过清场判定。机关保留剩余的预警时间。
+    if (!w.alive()) return;
     this.t += dt;
     if (this.mark && this.id !== 'ly_kiln') {
       const pulse = Math.sin(this.t * 5);
       this.mark.scale.y = 1 + .26 * pulse;
       if (this.id === 'nr4_chess_court') this.mark.scale.x = this.mark.scale.z = 1 + .13 * pulse;
     }
-    if (this.clock >= 0) this.clock += dt;
+    if (this.clock >= 0 && this.id !== 'ly_kiln') this.clock += dt;
     switch (this.id) {
       case 'wl_fireship': this.ship(w); break;
       case 'xp_sluice': this.sluice(w, dt); break;
@@ -281,7 +284,7 @@ export class BattleGround {
 
   private kiln(w: Frame, dt: number) {
     const mark = this.mark!, fire = this.moving!;
-    if (!w.fight) { mark.visible = fire.visible = false; return; }
+    if (!w.fight) { mark.visible = fire.visible = false; this.clock = -1; return; }
     this.clock += dt;
     if (this.clock >= 2.4 && !mark.visible && !fire.visible) {
       this.side = this.side === -1 ? 1 : -1;
@@ -294,7 +297,10 @@ export class BattleGround {
       mark.visible = false; fire.visible = true;
       cue('boom', .93);
       const burns = (p: THREE.Vector3) => Math.abs(p.x - fire.position.x) < 1.3 && Math.abs(p.z - fire.position.z) < 4.76;
-      if (!w.air && burns(w.hero)) w.burn(fire.position);
+      if (!w.air && burns(w.hero)) {
+        w.burn(fire.position);
+        if (!w.alive()) return;
+      }
       for (const f of w.foes.slice()) if (exposed(f) && burns(f.pos)) w.hit(f, fire.position, 22);
     }
     if (this.clock > 3.93) { fire.visible = false; this.clock = 0; }

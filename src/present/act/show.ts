@@ -18454,7 +18454,7 @@ export class ActShow {
       }
       if (this.ambush) stepAmbushHost(this.ambush, this.ambushCtx(), dt);
       this.pieces.ground?.step(dt, {
-        hero: this.hero.pos, air: this.hero.airborne, fight: this.phase === 'fight' && !calm,
+        hero: this.hero.pos, alive: () => this.hero.alive, air: this.hero.airborne, fight: this.phase === 'fight' && !calm,
         foes: this.foes, pools: this.pools,
         nav: () => { this.refreshGridBlocks(); this.wayMemo = new WeakMap(); },
         fall: f => this.sweepGruntIntoPit(f, 1.2), rescue: bank => this.sweepHeroByFlood(bank),

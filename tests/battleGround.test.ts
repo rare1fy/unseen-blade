@@ -21,7 +21,7 @@ function setup(id: string) {
   const g = p.ground!;
   const at = (c: number, r: number) => new THREE.Vector3(sp.box.x0 + (c + .5) * MAP_CELL, 0, sp.box.z0 + (r + .5) * MAP_CELL);
   const frame = {
-    hero: new THREE.Vector3(sp.enter[0], 0, sp.enter[1]), air: false, fight: true,
+    hero: new THREE.Vector3(sp.enter[0], 0, sp.enter[1]), air: false, fight: true, alive: () => true,
     foes: [] as Foe[], pools: [] as { x0: number; x1: number; z0: number; z1: number }[],
     nav: vi.fn(), fall: vi.fn(), rescue: vi.fn(), hit: vi.fn(), burn: vi.fn(), reveal: vi.fn(), ring: vi.fn(),
   };
@@ -64,6 +64,21 @@ describe('战斗房的机关与实际落脚面', () => {
       const a = at(8, r), b = at(11, r);
       expect(grid.steps(a.x, a.z, b.x, b.z)).toBeGreaterThan(0);
     }
+  });
+
+  it('断链后倒地暂停落桥，原地复活才能结算桥上最后一敌', () => {
+    const { g, frame, tick, foe } = setup('wl_fireship');
+    const last = foe('wl_spear', 10, 5);
+    expect(g.trigger()).toBe(true);
+    tick(.2);
+    frame.alive = () => false;
+    tick(2);
+    expect(frame.fall).not.toHaveBeenCalled();
+    expect(frame.nav).not.toHaveBeenCalled();
+    frame.alive = () => true;
+    tick(.2);
+    expect(frame.fall).toHaveBeenCalledOnce();
+    expect(frame.fall).toHaveBeenCalledWith(last);
   });
 
   it('双闸非宝箱局照常出场，南闸驱水鬼，北闸只扫北岸一次', () => {
@@ -112,6 +127,24 @@ describe('战斗房的机关与实际落脚面', () => {
     frame.air = false; frame.hero.copy(at(14, 8));
     tick(2.5); tick(1.1);
     expect(frame.burn).toHaveBeenCalledOnce();
+  });
+
+  it('同一道炉火击倒玩家时保留末敌，复活后下一道预警持续一秒以上', () => {
+    const { frame, at, foe, tick, g } = setup('ly_kiln');
+    frame.hero.copy(at(5, 8));
+    const last = foe('ly_looter', 5, 8);
+    frame.burn.mockImplementation(() => { frame.alive = () => false; });
+    for (let i = 0; i < 46; i++) tick(.1);
+    expect(frame.burn).toHaveBeenCalledOnce();
+    expect(frame.hit).not.toHaveBeenCalled();
+    frame.alive = () => true;
+    last.pos.copy(at(14, 8));
+    for (let i = 0; i < 28; i++) tick(.1);
+    expect(g.state().lane).toBe(1);
+    tick(1);
+    expect(frame.hit).not.toHaveBeenCalled();
+    tick(.2);
+    expect(frame.hit).toHaveBeenCalledOnce();
   });
 
   it.each(['cx_archive', 'wl_drumcamp'])('%s 声源独立于宝箱，冷却期间不重复触发', id => {
