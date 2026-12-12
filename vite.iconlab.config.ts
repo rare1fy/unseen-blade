@@ -30,6 +30,8 @@ export default defineConfig({
     __BUILD__: JSON.stringify('icon-lab'),
     __WX__: JSON.stringify(false),
     __CG__: JSON.stringify(false),
+    __STEAM__: JSON.stringify(false),
+    __CLOUD_SAVE_URL__: JSON.stringify(''),
     __LANG__: JSON.stringify('zh'),
     __DEBUG_UI__: JSON.stringify(true),
   },
