@@ -1,0 +1,199 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { audio } from '../src/audio/audio';
+import * as cues from '../src/audio/cues';
+import * as time from '../src/present/engine/clock';
+import { ActShow } from '../src/present/act/show';
+import { chapterRoom } from '../src/present/act/campaign';
+import { firstClearBonus } from '../src/present/act/chapters';
+import { drawBoons, newPerks } from '../src/present/act/boons';
+import { isBossKind, onward } from '../src/present/act/run';
+import { runMods } from '../src/present/act/meta';
+import { ensureGarden, totalSeeds } from '../src/present/act/garden';
+import { equipKeepsake, keepsakeRooms, unlockKeepsake } from '../src/present/act/keepsakes';
+import { profile, resetProfileCache, save } from '../src/present/act/profile';
+import { clearRunSave, loadRunSave, prepareRunResume, saveRunState, type RunSave } from '../src/present/act/runSave';
+
+beforeEach(() => {
+  const store = new Map<string, string>();
+  vi.stubGlobal('localStorage', {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => store.set(k, v),
+    removeItem: (k: string) => store.delete(k),
+  });
+  vi.spyOn(cues, 'cue').mockImplementation(() => {});
+  vi.spyOn(audio, 'duckMusic').mockImplementation(() => {});
+  vi.spyOn(time, 'after').mockImplementation((_, fn) => { fn(); });
+  resetProfileCache();
+  const p = profile();
+  p.wins = 1;
+  unlockKeepsake(p, 'duwu');
+  equipKeepsake(p, 'duwu');
+  ensureGarden(p).state.plots[0] = { seed: 'xuanzhi', rooms: 0, plantedAt: Date.now() };
+  save();
+});
+afterEach(() => {
+  resetProfileCache();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+// Keep the live checkpoint, inventory and clear code. Replace the scene, sound and menus.
+function combat(entry?: RunSave) {
+  const plan = entry?.plan ?? chapterRoom('south', 2, 1);
+  const show: ActShow = Object.assign(Object.create(ActShow.prototype), {
+    phase: 'fight', room: entry?.room ?? 1, region: 2, route: 'south', runMode: entry?.mode ?? 'chapter',
+    startRegion: entry?.startRegion ?? 2, locale: plan.locale, plan, nextRooms: entry?.nextRooms ?? [],
+    coins: 100, hero: { hp: 80, maxHp: 100 }, hud: {}, perks: { moves: {}, owned: {} },
+    mods: runMods(profile()), baseFoe: {}, rewardBag: [], northBuffs: [], claimedChests: [],
+    visited: ['fight', 'fight'], maps: [], shapes: [], usedPoolBosses: [], genBlessings: [],
+    arrows: [], feed: { push: vi.fn() }, banner: { show: vi.fn() },
+    finishRoomFightLog: vi.fn(), cancelQte: vi.fn(), queueAhead: vi.fn(),
+    runEntrySave: entry ?? null, boonPick: vi.fn(), openDoors: vi.fn(),
+  });
+  show['saveRunCheckpoint'](false, true);
+  return show;
+}
+
+describe('room recovery and permanent progression', () => {
+  it.each([0.01, 0.99])('replaying after a disconnect grants the local choice again, but advances the garden and keepsake once (roll %f)', async roll => {
+    vi.spyOn(Math, 'random').mockReturnValue(roll);
+    const before = totalSeeds(profile());
+    const show = combat();
+    await show['roomClear']();
+    show['flushRunSave']();
+    resetProfileCache();
+    expect(profile().garden?.plots[0]?.rooms).toBe(1);
+    expect(totalSeeds(profile())).toBe(before + Number(roll < 0.3));
+    const entry = prepareRunResume(profile(), loadRunSave()!);
+    expect(entry.cleared).toBe(false);
+    const replay = combat(entry);
+    await replay['roomClear']();
+    expect(replay['boonPick']).toHaveBeenCalledOnce();
+    expect(keepsakeRooms(profile(), 'duwu')).toBe(1);
+    expect(profile().garden?.plots[0]?.rooms).toBe(1);
+    expect(totalSeeds(profile())).toBe(before + Number(roll < 0.3));
+    replay['saveRunCheckpoint'](true);
+    replay['phase'] = 'fight';
+    replay['room']++;
+    replay['saveRunCheckpoint'](false, true);
+    await replay['roomClear']();
+    expect(keepsakeRooms(profile(), 'duwu')).toBe(2);
+  });
+
+  it('cannot repay a gauntlet material door after interruption before the exits appear', async () => {
+    const show = combat();
+    show['runMode'] = 'gauntlet';
+    show['startRegion'] = 0;
+    show['plan']!.reward = { k: 'meta', iron: 6, herb: 6 };
+    show['saveRunCheckpoint'](false, true);
+    const { iron, herb } = profile();
+    await show['roomClear']();
+    resetProfileCache();
+    const replay = combat(prepareRunResume(profile(), loadRunSave()!));
+    await replay['roomClear']();
+    expect(profile()).toMatchObject({ iron: iron + 6, herb: herb + 6 });
+    expect(replay['boonPick']).not.toHaveBeenCalled();
+    expect(replay['openDoors']).toHaveBeenCalledOnce();
+  });
+
+  it('a suspended purchase keeps the pre-payment save until a choice is made', () => {
+    const show = combat();
+    show['room'] = 5;
+    show['plan'] = chapterRoom('south', 2, 5);
+    const station = { id: 'buy_boon', done: false };
+    Object.assign(show, { stations: { list: [station] } });
+    show['phase'] = 'doors';
+    show['saveRunCheckpoint'](true);
+    show['phase'] = 'pick';
+    station.done = true;
+    show['coins'] -= 55;
+    show['flushRunSave']();
+    expect(loadRunSave()).toMatchObject({ cleared: true, spentStations: [], coins: 100 });
+    show['perks'].owned.bleed = 0;
+    show['phase'] = 'doors';
+    show['saveRunCheckpoint'](true);
+    expect(loadRunSave()).toMatchObject({ cleared: true, spentStations: ['buy_boon'], coins: 45, perks: { owned: { bleed: 0 } } });
+  });
+
+  it('title and post-victory transitions cannot reopen a cleared or settled combat room', () => {
+    const show = combat();
+    show['saveRunCheckpoint'](true);
+    show['phase'] = 'title';
+    show['flushRunSave']();
+    expect(loadRunSave()?.cleared).toBe(true);
+    clearRunSave();
+    show['phase'] = 'pick';
+    show['flushRunSave']();
+    expect(loadRunSave()).toBeNull();
+  });
+
+  it('the interactive Cui finale grants boss progress once even when interrupted before the final choice', () => {
+    const p = profile();
+    p.wins = 0;
+    const initialSeeds = totalSeeds(p), initialIron = p.iron;
+    const play = (show: ActShow) => {
+      Object.assign(show, {
+        room: 6, region: 4, startRegion: 4, plan: chapterRoom('south', 4, 6), bosses: 0,
+        cxHallSetpiece: { startFinale: vi.fn() }, cxRetreatFoes: [], foes: [],
+        duel: { abort: vi.fn() }, banner: { hide: vi.fn() }, bossHitTaken: true,
+      });
+      show['saveRunCheckpoint'](false, true);
+      show['startCxHallFinale'](Object.assign(Object.create(null), {
+        mem: {}, extra: [], a: { root: {}, body: {}, setRunning: vi.fn() }, vel: { set: vi.fn() }, pos: {},
+      }));
+      expect(show['cxHallSetpiece']!.startFinale).toHaveBeenCalledOnce();
+    };
+    play(combat());
+    resetProfileCache();
+    play(combat(prepareRunResume(profile(), loadRunSave()!)));
+    expect(totalSeeds(profile())).toBe(initialSeeds + 1);
+    expect(profile().garden?.plots[0]?.rooms).toBe(1);
+    expect(keepsakeRooms(profile(), 'duwu')).toBe(1);
+    expect(profile().iron).toBe(initialIron + firstClearBonus('south', 4).iron);
+  });
+});
+
+describe('repair of interrupted or outdated combat plans', () => {
+  it.each(['south', 'north'] as const)('%s restores a missing encounter without rerolling its map or reward', route => {
+    combat();
+    const plan = chapterRoom(route, 2, 1), entry = loadRunSave()!;
+    for (const waves of [[], [[]], [['dummy']]]) {
+      saveRunState({ ...entry, route, plan: { ...plan, waves } });
+      expect(prepareRunResume(profile(), loadRunSave()!).plan).toEqual(plan);
+    }
+    const boss = chapterRoom(route, 2, 6);
+    saveRunState({ ...entry, route, room: 6, plan: { ...boss, waves: plan.waves } });
+    expect(prepareRunResume(profile(), loadRunSave()!).plan).toEqual(boss);
+  });
+
+  it('a stale fork cannot bypass a boss or skip regions, and a damaged roster keeps its locked map', () => {
+    combat();
+    const entry = { ...loadRunSave()!, mode: 'gauntlet' as const, startRegion: 0, room: 5, cleared: true };
+    const [boss] = onward(5, ['fight'], 2, { mode: 'gauntlet', boons: 1, ups: 1 }, 'south');
+    const p = profile();
+    expect(prepareRunResume(p, { ...entry, nextRooms: [entry.plan] }).nextRooms).toEqual([]);
+    const repaired = prepareRunResume(p, { ...entry, nextRooms: [{ ...boss, map: 'baimen', waves: [] }] });
+    expect(repaired.nextRooms[0].waves.flat().some(isBossKind)).toBe(true);
+    expect(repaired.nextRooms[0].map).toBe('baimen');
+    const clearedBoss = { ...entry, room: 6, plan: boss };
+    expect(prepareRunResume(p, { ...clearedBoss, nextRooms: [chapterRoom('south', 4, 0)] }).nextRooms).toEqual([]);
+    const next = chapterRoom('south', 3, 0);
+    expect(prepareRunResume(p, { ...clearedBoss, nextRooms: [next] }).nextRooms).toEqual([next]);
+  });
+});
+
+it('the gauntlet opening school offers a usable starter and no effects requiring an absent setup', () => {
+  const openers = {
+    blood: ['bleed', 'arteryCut'], poise: ['sunder', 'heavyEdge'],
+    shadow: ['pin', 'shadowMark'], gale: ['swiftWind', 'wardQi', 'counterEdge'],
+  };
+  const dormant = ['bloodlust', 'bloodMist', 'clotBurst', 'crimsonStep', 'shadowEcho', 'darkSnare', 'windShield'];
+  for (const school of ['blood', 'poise', 'shadow', 'gale'] as const) {
+    for (let i = 0; i < 64; i++) {
+      const picks = drawBoons('any', 3, () => i / 64, newPerks(), undefined, null, school);
+      expect(new Set(picks.map(x => x.boon.id)).size).toBe(3);
+      expect(picks.every(x => x.boon.arch === school && !dormant.includes(x.boon.id))).toBe(true);
+      expect(picks.some(x => openers[school].includes(x.boon.id))).toBe(true);
+    }
+  }
+});

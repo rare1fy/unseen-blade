@@ -237,10 +237,10 @@ describe('floodCanal (hj_mill reversible flood sluice)', () => {
     expect(floodVisualState(rt).hasWater).toBe(false);
   });
 
-  it('keeps all 8 legacy drain-wheel maps in drain mode with zero regressions and spawns hj_mill wheel in flood mode', () => {
+  it('keeps drain wheels one-way, allows aim assist on combat sluices and keeps the mill reversible', () => {
     const legacyDrainIds = [
       'fallen_hall', 'ly_canal', 'xp_rampart', 'xp_sluice',
-      'wl_sluice', 'cx_garden', 'cx_lotus', 'nr2_alchemy_terrace',
+      'wl_sluice', 'cx_garden', 'cx_lotus', 'nr2_alchemy_terrace', 'nr2_drain',
     ];
     for (const id of legacyDrainIds) {
       const m = MAP_BY_ID[id];
@@ -254,6 +254,12 @@ describe('floodCanal (hj_mill reversible flood sluice)', () => {
         expect(rp.floodWheelTargets()).toHaveLength(2);
         rp.solve(rp.list().findIndex(p => p.kind === 'wheel'));
         expect(rp.floodWheelTargets()).toHaveLength(1);
+      } else if (id === 'nr2_drain' || id === 'nr2_alchemy_terrace') {
+        const [w] = rp.wheels;
+        expect(rp.floodWheelTargets()).toEqual([[w.x, w.baseY + 1.15, w.z]]);
+        rp.solve(rp.list().findIndex(p => p.kind === 'wheel'));
+        expect(rp.floodWheelTargets()).toEqual([]);
+        expect(w.mode).toBe('drain');
       } else expect(rp.floodWheelTargets()).toEqual([]);
       rp.dispose();
     }

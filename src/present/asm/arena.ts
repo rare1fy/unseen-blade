@@ -10,6 +10,7 @@ import type { Layout, Rect } from './types';
 import { exitInfo, type ExitId } from './exits';
 import { FloorGrid, type ShapePlan } from './roomShape';
 import { buildShape } from './shapeBuild';
+import { exitCrown, southScreen, type District } from './chapterArchitecture';
 import { coverGranaryDou, coverGranaryCabinet, coverGranaryWinnowBox, coverGranaryBarrow } from './hanmo/hj_granary_set';
 
 export type WallStyle = 'earth' | 'wattle' | 'brick' | 'rail' | 'stockade' | 'plaster' | 'palace' | 'sandbag';
@@ -395,7 +396,7 @@ function gateTimber(st: WallStyle, red: boolean) {
     ? [PAL.stockade.log, PAL.rail.post, PAL.stockade.logL] : [PAL.wood, PAL.woodD, PAL.woodL]);
 }
 
-export function gateHouse(bx: RunBox, st: WallStyle, half: number, h: number, kind: GateKind, red = false) {
+export function gateHouse(bx: RunBox, st: WallStyle, half: number, h: number, kind: GateKind, red = false, district?: District) {
   const court = kind === 'court', south = kind === 'south', shift = court ? -1 : 0;
   const village = st === 'earth' || st === 'wattle', camp = st === 'stockade' || st === 'rail';
   const snow = st === 'plaster', [wood, dark, lit] = gateTimber(st, red);
@@ -432,6 +433,7 @@ export function gateHouse(bx: RunBox, st: WallStyle, half: number, h: number, ki
   if (!court) {
     span(half + 4, h - 2, 2, h - 1, dark);
     span(half + 5, h, 2, h, wood);
+    if (district) return exitCrown(bx, district, half, h);
   }
   if (camp || (village && !court)) {
     // 辕门高低双牙、粗绳缚顶。村口保留黄巾旗的悬挂面和双梁透空轮廓。
@@ -536,12 +538,13 @@ function shutGate(bx: RunBox, st: WallStyle, half: number, top: number, south: b
   }
 }
 
-export function southGateFrame(box: B, st: WallStyle, cx: number, z0: number, z1: number, w = 2.6) {
+export function southGateFrame(box: B, st: WallStyle, cx: number, z0: number, z1: number, w = 2.6, district?: District) {
   const half = Math.round(M(w) / 2), x = M(cx), z = Math.floor((z0 + z1) / 2);
   const bx: RunBox = (a, y, b, c, t, d, col) => box(x + a, y, z + b, x + c, t, z + d, col);
   box(x - half - 2, -1, z0 - 1, x + half + 2, -1, z1 + 1, st === 'earth' || st === 'wattle' ? PAL.earth.base : PAL.stone);
   gateHouse(bx, st, half, st === 'wattle' || st === 'rail' || st === 'sandbag' ? 35 : 38, 'south');
-  shutGate(bx, st, half, 31, true);
+  if (district) southScreen(bx, district, -half, half, 0, 31, true);
+  else shutGate(bx, st, half, 31, true);
 }
 
 /** one straight stretch of wall between a0..a1 (cells along the run), b0..b1 across it (shapeBuild.ts builds a shape's walls with it) */
@@ -696,7 +699,7 @@ export function wallPiece(box: B, st: WallStyle, along: 'x' | 'z', a0: number, a
 }
 
 /** Exterior threshold, opening and banner are aligned to the same cell band as the walls. */
-export function gateFrame(box: B, st: WallStyle, g: Gate, T: number, Gp: number, banners = true, wallHOverride?: number) {
+export function gateFrame(box: B, st: WallStyle, g: Gate, T: number, Gp: number, banners = true, wallHOverride?: number, district?: District) {
   const along = g.along, half = Math.round(M(g.w) / 2), a = along === 'x' ? M(g.x) : M(g.z);
   const b0 = along === 'x' ? M(PLAY.z0) - Gp - T : (g.out[0] < 0 ? M(PLAY.x0) - Gp - T : M(PLAY.x1) + Gp);
   const b = b0 + Math.floor((T - 1) / 2);
@@ -707,8 +710,8 @@ export function gateFrame(box: B, st: WallStyle, g: Gate, T: number, Gp: number,
   const warm = st === 'earth' || st === 'wattle';
   bx(-half - 2, -1, b0 - b - 1, half + 2, -1, b0 + T - b, warm ? PAL.earth.base : PAL.stone);
   bx(-half - 2, -1, b0 + T - b, half + 2, -1, b0 + T - b, warm ? PAL.earth.baseL : PAL.stoneL);
-  gateHouse(bx, st, half, h, 'exit');
-  if (warm && g.open && banners) {
+  gateHouse(bx, st, half, h, 'exit', false, g.open ? district : undefined);
+  if (warm && g.open && banners && (!district || district === 'hj')) {
     bx(-4, h - 11, 2, 4, h - 3, 2, 0xd4ac30);
     bx(-4, h - 4, 2, 4, h - 3, 2, 0xa4821e);
     bx(-4, h - 14, 2, -1, h - 12, 2, 0xd4ac30);

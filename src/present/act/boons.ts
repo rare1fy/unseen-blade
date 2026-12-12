@@ -466,14 +466,17 @@ export function drawBoons(
 ): BoonPick[] {
   void pool;
   type Cand = { boon: SkillBoon; isUp: boolean };
+  const heldCount = boonCount(p);
+  // The first gauntlet door promises a school but carries no earlier build.
+  // Keep all three choices usable, then let later doors offer combinations as before.
+  const openingSchool = !!doorArch && !heldCount && n <= 3;
   const fresh: Cand[] = freshBoons(p, weaponId, cap)
-    .filter(b => !chapter || !NEEDS[b.id] || NEEDS[b.id]!.some(id => hasBoon(p, id)))
+    .filter(b => !(chapter || openingSchool) || !NEEDS[b.id] || NEEDS[b.id]!.some(id => hasBoon(p, id)))
     .map(boon => ({ boon, isUp: false }));
   const ups: Cand[] = upgradableBoons(p).filter(b => boonFits(b.id, weaponId)).map(boon => ({ boon, isUp: true }));
   const poolCands: Cand[] = [...fresh, ...ups];
   const want = Math.min(Math.max(0, Math.floor(n)), poolCands.length);
   const weights = [0, 1, 2].map(i => Number.isFinite(odds[i]) ? Math.max(0, odds[i]) : 0), total = weights.reduce((a, b) => a + b, 0), out: BoonPick[] = [];
-  const heldCount = boonCount(p);
   const ownedCounts = archCounts(p);
   const ownedArches = (Object.keys(ownedCounts) as Archetype[]).filter(a => ownedCounts[a] > 0);
   const convergeArches = ownedArches.length >= 2 ? new Set(ownedArches) : null;
@@ -484,7 +487,10 @@ export function drawBoons(
     // On opening pick (0 owned, standard 3-choice), favor pure single-school starters over Duo boons so Room 1 builds cleanly
     const nonDuo = heldCount === 0 && want <= 3 ? baseChoices.filter(c => !c.boon.arch2) : [];
     let choices = nonDuo.length ? nonDuo : baseChoices;
-    if (chapter && !doorArch) {
+    if (openingSchool && i === 0) {
+      const starters = choices.filter(c => OPENERS.includes(c.boon.id));
+      if (starters.length) choices = starters;
+    } else if (chapter && !doorArch) {
       if (!heldCount) {
         // Give three different starters. A keepsake still guarantees its school.
         const starters = choices.filter(c => OPENERS.includes(c.boon.id) && !out.some(x => x.boon.arch === c.boon.arch));

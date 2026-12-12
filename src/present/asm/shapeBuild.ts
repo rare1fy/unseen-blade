@@ -18,6 +18,8 @@ import { buildIndoorShell, type IndoorShellPalette } from './indoorShell';
 import { buildGranaryNorthLadders, buildGrainPit, granaryShellPal } from './hanmo/hj_granary_set';
 import { usesNewRiverBank } from './riverBankLogic';
 import { buildNaturalRiver } from './riverBank';
+import { MAP_BY_ID } from './roomMaps';
+import { districtOf, southScreen, wallWindow } from './chapterArchitecture';
 
 /** Map `indoor.look` names to their shell palette factory (keeps indoorShell.ts independent of hanmo/*). */
 const INDOOR_LOOK_PAL: Record<string, () => IndoorShellPalette> = {
@@ -96,6 +98,8 @@ export function buildShape(c: Ctx, sp: ShapePlan, plan: ArenaPlan, seed: number)
   } else {
   let salt = 10;
   let placedSouthGate = false;
+  const district = districtOf(sp.fixed && MAP_BY_ID[sp.fixed.id]);
+  let window: { score: number; run: Run; centre: number; face: number; base: number } | undefined;
   const entX = sp.enter[0], entGateW = 2.6, entHalf = Math.round(M(entGateW) / 2);
   // Build front (camera-side) chest-high runs first so full-height side walls cleanly lock over their corners
   const runs = outline(g).map(run => ({ run, low: !!run.front || (run.along === 'x' && run.out > 0) })).sort((a, b) => Number(b.low) - Number(a.low));
@@ -104,8 +108,7 @@ export function buildShape(c: Ctx, sp: ShapePlan, plan: ArenaPlan, seed: number)
     // the wall stands just outside the floor: its inner face on the border line, T cells thick outward
     const L = run.along === 'x' ? cZ(run.line) : cX(run.line), b0 = run.out < 0 ? L - T : L, b1 = b0 + T - 1;
     const a0 = (run.along === 'x' ? cX(run.a0) : cZ(run.a0)) - (run.e0 ? T : 0), a1 = (run.along === 'x' ? cX(run.a1 + 1) : cZ(run.a1 + 1)) - 1 + (run.e1 ? T : 0);
-    // act-189: camera-side outer south border stands chest-high (Hfront = 1.19 m) to physically block the player without hiding combat;
-    // interior & north/east/west walls stand at full height (H = 2.45 m, or low-by-nature styles).
+    // Keep the 2.38 m camera-side boundary and full-height inner walls. Only the southern frame is openwork.
     // Raise any wall run bordering an elevated platform (+ 0.56 m or ^ 1.12 m) so perimeter walls stay flush above the deck!
     let maxPlatCells = 0;
     for (let idx = run.a0; idx <= run.a1; idx++) {
@@ -220,12 +223,28 @@ export function buildShape(c: Ctx, sp: ShapePlan, plan: ArenaPlan, seed: number)
           box(x - 1, 11, b0 + 1, x + 1, 11, b1 - 1, LY.iron);
         }
         box(s0, 9, b0 + 2, s1, 9, b1 - 2, LY.iron);
-      } else wallPiece(box, plan.style, run.along, s0, s1, b0, b1, h, r, salt++);
+      } else if (run.front && district) {
+        southScreen(box, district, s0, s1, Math.floor((b0 + b1) / 2), h);
+        salt++; // Keep the original damage pattern on the rest of this room's walls.
+      } else {
+        wallPiece(box, plan.style, run.along, s0, s1, b0, b1, h, r, salt++);
+        // 选最靠近进场视轴的一间，窗外有可站的地面，距墙折角和门阙至少一米。
+        if (district && !low && s1 - s0 >= 68) {
+          const across = run.along === 'x';
+          const centre = Math.round((s0 + s1) / 2), floor = L - run.out * 9;
+          const x = (across ? centre : floor) * CELL, z = (across ? floor : centre) * CELL;
+          const score = Math.hypot(x - entX, z - sp.enter[1] + 8) + (across ? 0 : 4);
+          if ((!window || score < window.score) && g.at(x, z) === FLOOR) {
+            window = { score, run, centre, face: run.out < 0 ? b1 : b0, base: maxPlatCells };
+          }
+        }
+      }
     }
     if (southGateX != null) {
-      southGateFrame(box, plan.style, southGateX, b0, b1, entGateW);
+      southGateFrame(box, plan.style, southGateX, b0, b1, entGateW, district);
     }
   }
+  if (district && window) wallWindow(box, district, window.run.along, window.run.out, window.centre, window.face, window.base);
   // (the gates sit on the walls' line: a shaped room's walls stand right on the floor's edge, no gap)
   for (const q of plan.gates) {
     if (sp.fixed?.id === 'wl_flagship') {
@@ -324,7 +343,7 @@ export function buildShape(c: Ctx, sp: ShapePlan, plan: ArenaPlan, seed: number)
       }
       continue;
     }
-    gateFrame(box, plan.style, q, T, 0, plan.banners !== false);
+    gateFrame(box, plan.style, q, T, 0, plan.banners !== false, undefined, district);
   }
   }
   const flood = sp.fixed?.id === 'fallen_hall' ? sp.pits.find(p => p.kind === 'flood') : undefined;

@@ -44,6 +44,7 @@ import {
   type Foe, type FoeWorld,
 } from '../enemy';
 import { GroundBlow } from './r45_ai';
+import { leadStep, observeStride } from './stride';
 import { fade } from './fade';
 import './north_models';
 
@@ -62,9 +63,10 @@ const angleDiff = (a: number, b: number) => {
 // ------------------------------------------------------------------ 1. 持续毒雾区（PoisonPatch）
 const poisonGeo = new THREE.CircleGeometry(1, 20).rotateX(-Math.PI / 2);
 export class PoisonPatch extends Arrow {
-  private t = 0; private tick = 0.25; private disc: THREE.Mesh;
-  constructor(at: THREE.Vector3, private r: number, private dur: number, dmg: number) {
+  private t = 0; private tick: number; private disc: THREE.Mesh;
+  constructor(at: THREE.Vector3, private r: number, private dur: number, dmg: number, firstHit = .25) {
     super(V3(at.x, 0.05, at.z), 0, dmg, 0, true);
+    this.tick = firstHit;
     this.friendly = true; this.life = 99;
     this.disc = new THREE.Mesh(
       poisonGeo,
@@ -87,7 +89,7 @@ export class PoisonPatch extends Arrow {
     const heroElev = (w.heroBaseY ?? 0) + w.heroY;
     if (this.tick <= 0 && w.heroAlive && heroElev < 0.68 && flat(this.p, w.heroPos) < this.r + w.heroR * 0.45) {
       this.tick = 0.65;
-      w.hurtHero(this.dmg, this.p.clone());
+      w.hurtHero(this.dmg, this.p.clone(), undefined, 'poison');
     }
     if (k >= 1) this.kill();
   }
@@ -171,7 +173,7 @@ export class VenomOrb extends Arrow {
       cue('boom', 0.55);
       const d = flat(c, w.heroPos);
       if (w.heroAlive && ((w.heroBaseY ?? 0) + w.heroY) < 1.35 && d <= 1.9 + w.heroR) {
-        if (w.heroDodge) w.dodged(c); else w.hurtHero(this.dmg, c);
+        if (w.heroDodge) w.dodged(c); else w.hurtHero(this.dmg, c, undefined, 'poison');
       }
       w.arrows.push(new PoisonPatch(c, 2.35, 5.4, dmgOf(6)));
     }
@@ -205,7 +207,7 @@ class LowPoisonTide extends Arrow {
     if (!this.hit && w.heroAlive && Math.abs(d - rr) < 0.42 + w.heroR) {
       this.hit = true;
       if (heroElev >= LOW_CLEAR || w.heroDodge) w.dodged(this.p.clone());
-      else w.hurtHero(this.dmg, this.p.clone());
+      else w.hurtHero(this.dmg, this.p.clone(), undefined, 'poison');
     }
     if (k >= 1) this.kill();
   }
@@ -395,19 +397,20 @@ FOE_AI.nr_potter = {
     cue('hitHeavy', 0.6);
     return false;
   },
-  tick(f, w) {
-    const x = fx_(f);
-    if (f.st === 'dead' && !x.burstDone) {
-      x.burstDone = 1;
-      const at = f.pos.clone();
-      fxRing(at.clone().setY(0.1), 0x52f282, 2.6, { life: 0.45 } as never);
-      fxSmoke(at.clone().setY(0.4), 0x32cc62, 14, { r: 0.9, spd: 1.5, up: 1.4, s: 0.52, life: 1.1 });
-      w.arrows.push(new PoisonPatch(at, 2.35, 5.2, dmgOf(6)));
-      cue('boom', 0.45);
-    }
-  },
   recover: () => 0.78,
 };
+
+/** 死亡后不再进入 AI.tick。由死亡结算调用，先画出毒圈，给近身击杀者撤离时间。 */
+export function burstPotter(f: Foe, w: FoeWorld) {
+  const x = fx_(f);
+  if (f.kind !== 'nr_potter' || x.burstDone) return;
+  x.burstDone = 1;
+  const at = f.pos.clone();
+  fxRing(at.clone().setY(.1), 0x52f282, 2.35, { life: .85 } as never);
+  fxSmoke(at.clone().setY(.4), 0x32cc62, 14, { r: .9, spd: 1.5, up: 1.4, s: .52, life: 1.1 });
+  w.arrows.push(new PoisonPatch(at, 2.35, 5.2, dmgOf(6), .85));
+  cue('boom', .45);
+}
 
 FOE_AI.nr_blowdart = {
   think(f, w, dt, dist, dir, yawTo) {
@@ -425,6 +428,7 @@ FOE_AI.nr_blowdart = {
   strike(f, w) {
     for (const dy of [0, ...f.extra.map(e => e.dy)]) {
       const arrow = new Arrow(f.pos.clone().add(V3(0, 1.15, 0)), f.teleYaw + dy, f.dmg, 11.5);
+      arrow.element = 'poison';
       if (f.shape?.k === 'rect') arrow.life = f.shape.len / 11.5;
       w.arrows.push(arrow);
     }
@@ -857,7 +861,9 @@ FOE_AI.nr2_boss = {
       const n = f.phase > 1 ? 7 : 5;
       for (let i = 0; i < n; i++) {
         const sp = (i - (n - 1) * 0.5) * 0.14;
-        w.arrows.push(new Arrow(f.pos.clone().setY(1.15), f.yaw + sp, dmgOf(10), 12.2));
+        const needle = new Arrow(f.pos.clone().setY(1.15), f.yaw + sp, dmgOf(10), 12.2);
+        needle.element = 'poison';
+        w.arrows.push(needle);
       }
       fxSparks(f.pos.clone().setY(1.2), 0x52f282, 10, 4.2); cue('needleZing', 0.8);
       endStrike(f);
@@ -884,6 +890,8 @@ FOE_AI.nr2_boss = {
 FOE_AI.nr3_boss = {
   tick(f, w, dt) {
     const x = fx_(f);
+    if (f.phase > 1) observeStride(f, w);
+    x.riftCd = Math.max(0, (x.riftCd ?? 1.2) - dt);
     if (x.init == null) { x.init = 1; x.chargeCd = 4.2; x.exposed = 0; x.guardWarnCd = 0; }
     x.chargeCd = Math.max(0, (x.chargeCd ?? 0) - dt);
     x.exposed = Math.max(0, (x.exposed ?? 0) - dt);
@@ -967,9 +975,21 @@ FOE_AI.nr3_boss = {
       }
     } else if (dist < 9.2) {
       startAttack(f, w, { k: 'rect', len: 8.8, w: 1.75 }, 0.66, 19, yawTo, { atk: 'crossWave', low: true, act: { name: 'attack', imp: 0.56, tail: 0.38, data: { atk: 'cleave' } } });
+    } else if (p2 && x.riftCd <= 0) {
+      // 远端砸盾裂地：沿之前的跑动方向横断去路。预警和判定共用一条固定低线。
+      const trail = leadStep(f, w, .7).sub(w.heroPos);
+      const across = trail.lengthSq() > 1 ? Math.atan2(trail.x, trail.z) : yawTo + Math.PI / 2;
+      const at = w.heroPos.clone().addScaledVector(angVec(across), -5.4);
+      x.riftCd = f.phase >= 3 ? 4.5 : 5.5;
+      f.yaw = yawTo;
+      startAttack(f, w, { k: 'rect', len: 10.8, w: 2.4 }, 1, 17, across, {
+        atk: 'shieldRift', anchor: true, at, low: true, minWindup: .86,
+        act: { name: 'attack', imp: .6, tail: .4, data: { atk: 'slam' } },
+      });
     }
   },
   windup(f, w, dt, p, yawTo) {
+    if (f.atk === 'shieldRift') return true;
     if (f.atk === 'tigerCharge' || f.atk === 'tigerReturn') {
       // 预警、位移和受击共用锁定朝向。冲锋前段可追，后段留足侧闪时间。
       if (f.atk === 'tigerCharge' && p < 0.32) f.teleYaw = yawTo;
@@ -980,6 +1000,13 @@ FOE_AI.nr3_boss = {
   },
   strike(f, w) {
     const fwd = angVec(f.yaw);
+    if (f.atk === 'shieldRift') {
+      const a = f.telePos.clone(), b = a.clone().addScaledVector(angVec(f.teleYaw), 10.8);
+      slashArc.line({ a, b, width: 2.4, y: .25, palette: 'zhaoyun', fade: .35 });
+      fxShock(f.pos.clone().setY(.1), 0xf2c248, 1.4, { life: .35 });
+      cue('wallSlam', .85);
+      return false;
+    }
     if (f.atk === 'tigerCharge') {
       // 真实高速物理冲刺：给 lunge 向量，冲刺过程由 enemy.ts 推动，若撞墙立即触发 wallSlam 自晕！
       f.lunge = angVec(f.teleYaw).multiplyScalar(17.5);
@@ -1002,8 +1029,10 @@ FOE_AI.nr3_boss = {
       slashArc.line({ a: f.pos.clone(), b: f.pos.clone().addScaledVector(fwd, 8.6), width: 1.35, y: 1.1, palette: 'zhaoyun', fade: 0.32 });
       // 同时甩出一枚亮钢刀气飞刃（可弹反！）+ 目标脚下垂直十字地裂！
       w.arrows.push(new Arrow(f.pos.clone().setY(1.1), f.yaw, dmgOf(14), 13.5));
-      const crossAt = w.heroPos.clone();
-      w.arrows.push(new GroundBlow(crossAt, { k: 'rect', len: 6.8, w: 1.55 }, f.yaw + Math.PI * 0.5, dmgOf(17), 0.14, 0.75, {
+      // 横裂以起手后玩家当前站位为中心，两侧同距，脱离正线后还可向内切或跳过。
+      const crossAt = w.heroPos.clone(), across = Math.atan2(crossAt.x - f.pos.x, crossAt.z - f.pos.z) + Math.PI / 2;
+      const start = crossAt.clone().addScaledVector(angVec(across), -5.2);
+      w.arrows.push(new GroundBlow(start, { k: 'rect', len: 10.4, w: 1.85 }, across, dmgOf(17), 0.14, 0.75, {
         low: true, owner: f,
         onLand() { fxRing(crossAt.clone().setY(0.1), 0xf6d468, 2.5, { life: 0.36 } as never); cue('bladeRing', 0.8); },
       }));
@@ -1023,7 +1052,7 @@ FOE_AI.nr3_boss = {
       { atk: 'tigerReturn', low: true, act: { name: 'attack', imp: 0.58, data: { atk: 'cleave' } } });
     return true;
   },
-  recover: f => f.atk === 'tigerReturn' ? 1.25 : (f.phase > 1 ? 0.58 : 0.72),
+  recover: f => f.atk === 'tigerReturn' ? 1.25 : f.atk === 'shieldRift' ? .95 : (f.phase > 1 ? 0.58 : 0.72),
 };
 
 // ================================================================== BOSS 4 · 监军太尉 · 谢渊（终局三阶段黑白大棋盘）
@@ -1031,8 +1060,9 @@ FOE_AI.nr3_boss = {
 /** 每次沿玩家最近的棋线布阵。两翼留气眼，避免玄台外围出现整圈永远安全的区域。 */
 function xieGridCut(f: Foe, w: FoeWorld, vertical: boolean, target: THREE.Vector3) {
   const pitch = 4.6;
-  const center = Math.round((vertical ? target.x : target.z) / (pitch / 2)) * (pitch / 2);
   const min = vertical ? PLAY.x0 : PLAY.z0, max = vertical ? PLAY.x1 : PLAY.z1;
+  const grid = Math.round((vertical ? target.x : target.z) / (pitch / 2)) * (pitch / 2);
+  const center = Math.max(min + .45, Math.min(max - .45, grid));
   const len = vertical ? PLAY.z1 - PLAY.z0 : PLAY.x1 - PLAY.x0;
   for (const offset of [0, -pitch, pitch]) {
     const coord = center + offset;
@@ -1051,13 +1081,24 @@ function xieGridCut(f: Foe, w: FoeWorld, vertical: boolean, target: THREE.Vector
 }
 
 function xieDualStones(f: Foe, w: FoeWorld, count: number) {
-  // 交替落下「白子（阳·天雷柱→闪避气眼）」与「黑子（阴·贴地低波+扩散震波→起跳凌空）」！
+  // 连续跑动时改下征子：白子抢先，黑子压原位，下一颗白子沿斜线再封半边。折返一侧留空。
+  const first = f.phase > 1 ? leadStep(f, w, .83) : w.heroPos.clone();
+  const ladder = flat(first, w.heroPos) > 2.8;
+  const forward = first.clone().sub(w.heroPos).setY(0).normalize();
+  const flank = fx_(f).gridFlip ? 1 : -1;
+  const spots: THREE.Vector3[] = [];
+  if (ladder) count = 3;
   for (let i = 0; i < count; i++) {
     const white = i % 2 === 0;
     const ang = (i / count) * Math.PI * 2 + f.yaw;
     const rad = i === 0 ? 0.3 : 2.9;
-    const at = w.heroPos.clone().add(V3(Math.cos(ang) * rad, 0, Math.sin(ang) * rad));
+    const at = w.heroPos.clone();
+    if (!ladder) at.add(V3(Math.cos(ang) * rad, 0, Math.sin(ang) * rad));
+    else if (i === 0) at.copy(first);
+    else if (i === 2) at.copy(first).addScaledVector(forward, 2.5).addScaledVector(side(forward, flank), 2.5);
     w.clamp(at, 0.5);
+    if (spots.some(p => flat(p, at) < 1.5)) continue;
+    spots.push(at);
     w.arrows.push(new GroundBlow(at, { k: 'circle', r: 2.2, ahead: 0 }, 0, dmgOf(18), i * 0.24, 0.88, {
       low: !white, owner: f,
       onLand(ww) {
@@ -1078,6 +1119,7 @@ function xieDualStones(f: Foe, w: FoeWorld, count: number) {
 FOE_AI.nr4_boss = {
   tick(f, w, dt) {
     const x = fx_(f);
+    if (f.phase > 1) observeStride(f, w);
     if (x.init == null) { x.init = 1; x.gridCd = 5.0; x.fanCd = 3.8; }
     x.gridCd = Math.max(0, (x.gridCd ?? 0) - dt);
     x.fanCd = Math.max(0, (x.fanCd ?? 0) - dt);
@@ -1123,8 +1165,10 @@ FOE_AI.nr4_boss = {
       startAttack(f, w, { k: 'cone', r: 4.0, half: 1.3 }, 0.52, 17, yawTo, { atk: 'fanShove', act: { name: 'attack', imp: 0.52, tail: 0.30, data: { atk: 'sweep' } } });
       return;
     }
-    if (Math.random() < 0.55) {
-      startAttack(f, w, { k: 'circle', r: 2.2, ahead: Math.min(5.0, dist) }, 0.62, 17, yawTo, { atk: 'dualStones', act: { name: 'cast', imp: 0.55, tail: 0.34 } });
+    // 够不到便落子。真正的警示来自各棋子，不在五米处画一个不会结算的伤害圈。
+    if (dist > 8.8 || (f.atk !== 'dualStones' && Math.random() < .55)) {
+      startAttack(f, w, null, .62, 0, yawTo, { atk: 'dualStones', act: { name: 'cast', imp: .55, tail: .34 } });
+      if (dist > 8.8) f.cd = 2.4;
     } else {
       fxAfterimage(f.pos.clone(), 2.2, 0x9ab8f8, { life: 0.38, glow: 0.6 });
       startAttack(f, w, { k: 'rect', len: 8.8, w: 1.55 }, 0.58, 20, yawTo, { atk: 'gridSlash', act: { name: 'attack', imp: 0.54, tail: 0.36, data: { atk: 'thrust' } } });
@@ -1197,10 +1241,10 @@ FOE_AI.nr4_boss = {
     }
     if (f.atk === 'fanShove' && x.combo === 1) {
       x.combo = 0;
-      startAttack(f, w, { k: 'circle', r: 3.6, ahead: 0.2 }, 0.48, 19, yawTo, { atk: 'dualStones', low: true, act: { name: 'cast', imp: 0.54, tail: 0.34 } });
+      startAttack(f, w, null, .48, 0, yawTo, { atk: 'dualStones', act: { name: 'cast', imp: .54, tail: .34 } });
       return true;
     }
     return false;
   },
-  recover: f => f.atk === 'gridReturn' ? 1.25 : (f.phase >= 3 ? 0.48 : f.phase >= 2 ? 0.56 : 0.64),
+  recover: f => f.atk === 'gridReturn' ? 1.25 : f.atk === 'dualStones' ? .95 : (f.phase >= 3 ? .48 : f.phase >= 2 ? .56 : .64),
 };
