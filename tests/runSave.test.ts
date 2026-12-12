@@ -1,6 +1,13 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { clearRunSave, hasRunSave, loadRunSave, prepareRunResume, RUN_SAVE_KEY, runSaveLabel, saveRunState, type RunSave } from '../src/present/act/runSave';
 import { fresh, newGame } from '../src/present/act/profile';
+import { boonCapFor, boonCount, applyBoon, drawBoons, upgradableBoons } from '../src/present/act/boons';
+import { drawManuals } from '../src/present/act/manuals';
+import { canStartRun, claimChapterClear } from '../src/present/act/chapters';
+import { bank, runReward } from '../src/present/act/meta';
+import { firstRoom, freshRewardBag, onward, settleReward } from '../src/present/act/run';
+import { roomsIn, roomsWorth, pursuitStreakMul } from '../src/present/act/flow';
+import { regionsFor } from '../src/present/act/regions';
 
 const mem = new Map<string, string>();
 const mockStorage = {
@@ -167,6 +174,126 @@ describe('mid-run checkpoint save (runSave)', () => {
     expect(loaded!.perks.owned).toEqual({ bleed: 1, sunder: 2, counterEdge: 0 });
   });
 
+  it('分章前南线第七间仍能通往首领，两条线旧首领的房号都映射到当前章尾', () => {
+    const p = fresh();
+    saveRunState(sampleSave({ room: 6 }));
+    const entry = prepareRunResume(p, loadRunSave()!);
+    const [boss] = onward(entry.room, entry.visited, entry.region, { mode: entry.mode, boons: 2, ups: 0 }, 'south');
+    expect(boss?.type).toBe('boss');
+    for (const route of ['south', 'north'] as const) {
+      const region = 1, oldRoom = route === 'south' ? 7 : 5;
+      const [plan] = onward(5, ['shop'], region, { mode: 'chapter', boons: 2, ups: 0 }, route);
+      saveRunState(sampleSave({ route, region, plan, room: oldRoom }));
+      expect(prepareRunResume(p, loadRunSave()!)).toMatchObject({ room: 6, plan, region, route });
+    }
+  });
+
+  it('旧版千里独行没有起点和连战次数，按已跨过的章节恢复，未全通的另一条线仍按单章处理', () => {
+    const p = fresh();
+    p.northWins = p.wins = 1;
+    const legacy = sampleSave({ route: 'north', mode: 'gauntlet', region: 1 });
+    saveRunState(legacy);
+    expect(prepareRunResume(p, loadRunSave()!)).toMatchObject({ mode: 'gauntlet', startRegion: 0, chaseDepth: 1 });
+    const [plan] = onward(5, ['shop'], 1, { mode: 'gauntlet', boons: 2, ups: 0 }, 'north');
+    saveRunState({ ...legacy, plan, room: 6, cleared: true, nextRooms: [] });
+    expect(prepareRunResume(p, loadRunSave()!)).toMatchObject({ mode: 'gauntlet', startRegion: 0, chaseDepth: 2 });
+    saveRunState({ ...legacy, route: 'south' });
+    expect(prepareRunResume(p, loadRunSave()!)).toMatchObject({ mode: 'chapter', startRegion: 1, chaseDepth: 0 });
+  });
+
+  it.each(['south', 'north'] as const)('%s 千里独行多种子逐间存读，跨章继承构筑，失败保底，终章结算一次', route => {
+    const chapters = regionsFor(route);
+    const other = route === 'south' ? 'north' : 'south';
+    const paths = new Set<string>();
+    for (let seed = 1; seed <= 32; seed++) {
+      let state = seed;
+      const random = () => (state = state * 16807 % 2147483647) / 2147483647;
+      const p = fresh();
+      for (let i = 0; i < chapters.length; i++) {
+        expect(canStartRun(p, route, 0, 'gauntlet')).toBe(false);
+        expect(claimChapterClear(p, route, i)).toBeTruthy();
+      }
+      expect(canStartRun(p, route, 0, 'gauntlet')).toBe(true);
+      const mode = 'gauntlet', plan = firstRoom(random, route, 0, mode);
+      let s = sampleSave({
+        route, mode, plan, startRegion: 0, region: 0, room: 0, chaseDepth: 0,
+        visited: [], rewardBag: freshRewardBag(mode), kills: 0, eliteKills: 0, bosses: 0, bossKilled: false,
+        perks: { moves: {}, owned: {} }, coins: 0, defy: 0, mapId: null, spentStations: [], shopSpecial: null,
+      });
+      const path = [];
+      for (let ri = 0; ri < chapters.length; ri++) {
+        const n = roomsIn(ri, route);
+        for (let room = 0; room < n; room++) {
+          expect([s.plan.region, s.chaseDepth]).toEqual([ri, ri]);
+          const boss = room === n - 1, final = boss && ri === chapters.length - 1;
+          expect(s.plan.type === 'boss').toBe(boss);
+          if (room === 0) expect(s.plan.type).toBe('fight');
+          if (boss) expect(s.plan.waves.flat()).toContain(chapters[ri].boss);
+          path.push(s.plan.type);
+          s.region = ri; s.room = room; s.locale = s.plan.locale;
+          s.visited = [...(room ? s.visited : []), s.plan.type];
+          const ctx = () => ({
+            mode, bag: s.rewardBag, boons: boonCount(s.perks), ups: upgradableBoons(s.perks).length,
+            manuals: Object.keys(s.perks.moves).length, boonCap: boonCapFor(s.chaseDepth),
+          } as const);
+          s.nextRooms = onward(room, s.visited, ri, ctx(), route, random);
+          expect(s.nextRooms).toHaveLength(final ? 0 : room >= n - 2 ? 1 : 2);
+          s.kills += s.plan.waves.flat().length;
+          s.eliteKills += s.plan.waves.flat().filter(k => k.endsWith('*')).length;
+          const reward = s.plan.reward;
+          if (reward?.k === 'coins') s.coins += reward.n;
+          if (reward?.k === 'maxHp') s.maxHp += reward.n;
+          if (boss) {
+            s.bosses++; s.bossKilled = true;
+            expect(claimChapterClear(p, route, ri)).toBeNull();
+          }
+          if (final) break;
+          if (boss) {
+            const stats = { rooms: roomsWorth(ri, room, true, route, mode) + 2 * ri,
+              kills: s.kills, elites: s.eliteKills, boss: true, won: true };
+            const floor = runReward(stats);
+            s.clearedFloorIron = floor.iron; s.clearedFloorHerb = floor.herb;
+            s.chaseDepth = ri + 1;
+            const lost = runReward({ ...stats, won: false, chaseDepth: s.chaseDepth, floorIron: floor.iron, floorHerb: floor.herb });
+            expect(lost.iron).toBeGreaterThanOrEqual(Math.round(floor.iron * 0.75));
+            expect(lost.herb).toBeGreaterThanOrEqual(Math.round(floor.herb * 0.75));
+            expect(boonCapFor(s.chaseDepth)).toBe(7 + 2 * (ri + 1));
+          }
+          if (reward?.k === 'manual' || (boss && !ri && !ctx().manuals)) {
+            const picks = drawManuals(s.perks.moves, 3, random, 'hanshan');
+            s.perks.moves[picks[0].id] = true;
+          } else if (reward?.k === 'boon' || s.plan.type === 'boon' || boss) {
+            const picks = drawBoons('any', 3, random, s.perks, undefined, null,
+              reward?.k === 'boon' ? reward.arch : null, 'hanshan', ctx().boonCap);
+            expect(picks).toHaveLength(3);
+            const pick = picks[Math.floor(random() * 3)];
+            applyBoon(s.perks, pick.boon.id, pick.tier);
+            expect(ctx().boons).toBeLessThanOrEqual(ctx().boonCap);
+          }
+          for (const door of s.nextRooms) door.reward = settleReward(door, ctx());
+          s.cleared = true;
+          saveRunState(s);
+          const resumed = prepareRunResume(p, loadRunSave()!);
+          expect({ ...resumed, at: s.at }).toMatchObject(s);
+          s = resumed;
+          s.plan = s.nextRooms[Math.floor(random() * s.nextRooms.length)];
+          s.cleared = false;
+        }
+      }
+      paths.add(path.join());
+      expect(s.bosses).toBe(chapters.length);
+      expect(s.chaseDepth).toBe(chapters.length - 1);
+      const rooms = roomsWorth(s.region, s.room, true, route, mode) + (s.bosses - 1) * 2;
+      const before = p.iron, stats = { route, rooms, kills: s.kills, elites: s.eliteKills, boss: true, won: true, finalWin: true };
+      const payout = bank(p, { ...stats, chaseDepth: s.chaseDepth });
+      expect(p.iron - before).toBe(payout.iron);
+      expect(Math.abs(payout.iron - runReward(stats).iron * pursuitStreakMul(s.chaseDepth))).toBeLessThanOrEqual(1);
+      expect(p.wins).toBe(1);
+      expect(canStartRun(p, other, 0, 'gauntlet')).toBe(false);
+    }
+    expect(paths.size).toBeGreaterThan(1);
+  });
+
   it('rejects malformed, outdated, or dead-hero snapshots safely', () => {
     mem.set(RUN_SAVE_KEY, '{not-json');
     expect(loadRunSave()).toBeNull();
@@ -179,6 +306,15 @@ describe('mid-run checkpoint save (runSave)', () => {
 
     mem.set(RUN_SAVE_KEY, JSON.stringify({ ...sampleSave(), region: 99 }));
     expect(loadRunSave()).toBeNull();
+
+    for (const over of [
+      { region: 1.5 }, { room: -1 }, { mode: 'gauntlet', room: 6 },
+      { plan: { ...sampleSave().plan, waves: [null] } },
+      { region: 4, room: 6, cleared: true, plan: { ...sampleSave().plan, type: 'boss' } },
+    ]) {
+      mem.set(RUN_SAVE_KEY, JSON.stringify({ ...sampleSave(), ...over }));
+      expect(loadRunSave()).toBeNull();
+    }
   });
 
   it('clears mid-run checkpoint on clearRunSave() and newGame()', () => {

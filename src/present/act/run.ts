@@ -8,6 +8,7 @@ import type { RegionDef, RouteId } from './regionDef';
 import { BOON_CAP, type Archetype } from './boons';
 import type { RunMode } from './chapters';
 import { chapterRoom } from './campaign';
+import { afterBoss, isBossRoom } from './flow';
 
 const ARCHS: readonly Archetype[] = ['blood', 'poise', 'shadow', 'gale'];
 
@@ -140,8 +141,8 @@ function placeFor(type: RoomType, r: Rnd, ri = 0, route: RouteId = 'south') {
   const R = regionAt(ri, route);
   return type === 'boss' ? R.bossLocale : type === 'fight' || type === 'elite' ? pick(R.locales, r) : R.locales[0];
 }
-export function roomOf(type: RoomType, depth: number, r: Rnd, ri = 0, ctx?: RunCtx, route: RouteId = 'south'): RoomPlan {
-  return { type, locale: placeOr(placeFor(type, r, ri, route)), reward: rewardFor(type, r, ri, ctx), waves: wavesFor(type, depth, r, ri, route), region: ri };
+export function roomOf(type: RoomType, depth: number, r: Rnd, ri = 0, ctx?: RunCtx, route: RouteId = 'south', fixedReward?: Reward): RoomPlan {
+  return { type, locale: placeOr(placeFor(type, r, ri, route)), reward: fixedReward ?? rewardFor(type, r, ri, ctx), waves: wavesFor(type, depth, r, ri, route), region: ri };
 }
 /** Opening of the story or a fresh run of 千里独行. */
 export function firstRoom(r: Rnd, route: RouteId = 'south', ri = 0, mode: RunMode = 'chapter'): RoomPlan {
@@ -193,10 +194,16 @@ export function doorsFrom(from: number, visited: RoomType[], r: Rnd, ri = 0, ctx
   if (next === N - 2 && !visited.includes('shop') && !visited.includes('rest') && a !== 'shop' && a !== 'rest') b = r() < 0.5 ? 'rest' : 'shop';
   // act-161: every region shows a merchant's door at least once — at one of its last two forks if none has come up
   if (next >= N - 3 && !visited.includes('shop') && a !== 'shop' && b !== 'shop') b = 'shop';
-  const pair = distinctFork([roomOf(a, next, r, ri, ctx, route), roomOf(b, next, r, ri, ctx, route)], r);
-  if (ri === 0 && next === 2 && (ctx.manuals ?? 0) < 3) {
-    const slot = pair.find(p => p.type === 'fight' || p.type === 'elite') ?? pair[0];
-    if (slot && (slot.type === 'fight' || slot.type === 'elite')) slot.reward = { k: 'manual' };
-  }
-  return pair;
+  // A guaranteed manual replaces a door, so it must not silently spend a draw from the reward bag.
+  const types = [a, b];
+  const manual = ri === 0 && next === 2 && (ctx.manuals ?? 0) < 3
+    ? types.find(t => t === 'fight' || t === 'elite') : undefined;
+  return distinctFork(types.map(t => roomOf(t, next, r, ri, ctx, route, t === manual ? { k: 'manual' } : undefined)), r);
+}
+
+/** Generate the same exits for a live room, a background candidate and a resumed checkpoint. */
+export function onward(room: number, visited: RoomType[], region: number, ctx: RunCtx, route: RouteId, r: Rnd = Math.random): RoomPlan[] {
+  if (!isBossRoom(region, room, route)) return doorsFrom(room, visited, r, region, ctx, route);
+  const next = afterBoss(region, route, ctx.mode);
+  return next === 'won' ? [] : [regionFirstRoom(next, r, route, 'gauntlet')];
 }

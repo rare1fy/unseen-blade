@@ -30,7 +30,7 @@ export interface RunSave {
   route?: RouteId;
   /** 'chapter' follows the fixed story route. 'gauntlet' starts from the first chapter after a full clear. */
   mode?: RunMode;
-  /** B1: starting chapter index for this expedition (defaults to `region` on legacy saves) */
+  /** Pre-pursuit gauntlets always started at zero. Chapters start at the saved region. */
   startRegion?: number;
   /** B1: number of chapters pressed on past `startRegion` (each +1 raises boon cap by +2 and streak bonus by +25%) */
   chaseDepth?: number;
@@ -99,7 +99,7 @@ function isValidPlan(p: unknown): p is RoomPlan {
   const o = p as Partial<RoomPlan>;
   return typeof o.type === 'string' && VALID_TYPES.has(o.type as RoomType)
     && typeof o.locale === 'string' && o.locale.length > 0
-    && Array.isArray(o.waves);
+    && Array.isArray(o.waves) && o.waves.every(w => Array.isArray(w) && w.every(k => typeof k === 'string'));
 }
 
 /** Parse and validate a stored RunSave; returns null if missing or corrupted so continueGame always falls back safely. */
@@ -110,9 +110,21 @@ export function loadRunSave(): RunSave | null {
     const d = JSON.parse(raw) as Partial<RunSave>;
     if (!d || d.v !== 1) return null;
     const route: RouteId = d.route === 'north' ? 'north' : 'south';
-    if (typeof d.region !== 'number' || !Number.isFinite(d.region) || d.region < 0 || d.region >= regionsFor(route).length) return null;
-    if (typeof d.room !== 'number' || !Number.isFinite(d.room) || d.room < 0) return null;
+    if (typeof d.region !== 'number' || !Number.isInteger(d.region) || d.region < 0 || d.region >= regionsFor(route).length) return null;
+    if (typeof d.room !== 'number' || !Number.isInteger(d.room) || d.room < 0) return null;
     if (!isValidPlan(d.plan)) return null;
+    const bossRoom = regionsFor(route)[d.region].rooms;
+    const boss = d.plan.type === 'boss';
+    // Before chapter mode, south had seven pre-boss rooms and north had five.
+    // Keep the old encounter, aligning its exit with the current seven-room chapter.
+    const room = d.mode == null ? (boss ? bossRoom : Math.min(d.room, bossRoom - 1)) : d.room;
+    if (room > bossRoom || (room === bossRoom) !== boss) return null;
+    if (boss && d.cleared && d.region === regionsFor(route).length - 1) return null;
+    const mode = d.mode === 'gauntlet' ? 'gauntlet' : 'chapter';
+    const startRegion = typeof d.startRegion === 'number' && Number.isInteger(d.startRegion) && d.startRegion >= 0
+      ? Math.min(d.region, d.startRegion) : mode === 'gauntlet' && d.startRegion == null ? 0 : d.region;
+    // On a cleared boss checkpoint the next chapter's slot increase has already been awarded.
+    const chaseDepth = mode === 'gauntlet' ? d.region - startRegion + (boss && d.cleared ? 1 : 0) : 0;
     if (typeof d.maxHp !== 'number' || !Number.isFinite(d.maxHp) || d.maxHp <= 0) return null;
     if (typeof d.hp !== 'number' || !Number.isFinite(d.hp) || d.hp <= 0) return null;
     if (!d.perks || typeof d.perks !== 'object' || typeof d.perks.moves !== 'object' || typeof d.perks.owned !== 'object') return null;
@@ -123,15 +135,13 @@ export function loadRunSave(): RunSave | null {
       v: 1,
       at: typeof d.at === 'number' ? d.at : Date.now(),
       route,
-      mode: d.mode === 'gauntlet' ? 'gauntlet' : 'chapter',
-      startRegion: typeof d.startRegion === 'number' && Number.isFinite(d.startRegion) ? Math.max(0, Math.min(Math.floor(d.region), Math.floor(d.startRegion))) : Math.floor(d.region),
-      chaseDepth: typeof d.chaseDepth === 'number' && Number.isFinite(d.chaseDepth) ? Math.max(0, Math.floor(d.chaseDepth)) : 0,
+      mode, startRegion, chaseDepth,
       clearedFloorIron: typeof d.clearedFloorIron === 'number' && Number.isFinite(d.clearedFloorIron) ? Math.max(0, Math.round(d.clearedFloorIron)) : 0,
       clearedFloorHerb: typeof d.clearedFloorHerb === 'number' && Number.isFinite(d.clearedFloorHerb) ? Math.max(0, Math.round(d.clearedFloorHerb)) : 0,
       clearedFirstIron: typeof d.clearedFirstIron === 'number' && Number.isFinite(d.clearedFirstIron) ? Math.max(0, Math.round(d.clearedFirstIron)) : 0,
       clearedFirstHerb: typeof d.clearedFirstHerb === 'number' && Number.isFinite(d.clearedFirstHerb) ? Math.max(0, Math.round(d.clearedFirstHerb)) : 0,
-      region: Math.floor(d.region),
-      room: Math.floor(d.room),
+      region: d.region,
+      room,
       locale: typeof d.locale === 'string' && d.locale ? d.locale : d.plan.locale,
       plan: d.plan,
       nextRooms: Array.isArray(d.nextRooms) ? d.nextRooms.filter(isValidPlan) : [],

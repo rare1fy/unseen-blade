@@ -71,7 +71,7 @@ import { Timeline, type V, type CamKey, type CineShot } from './timeline';
 import { flatFloorV3, isFlatClear, segmentWalkable, findOpenSpot, findFieldEncounterStage, resolveClearCutCam, type OccBox } from './cutsceneStage';
 import { resetWalk } from './heroWalk';
 import { openingShots, bossIntroShots, generalIntroShots, steleStrikeShots, safeCam, fengFieldIntroShots, fengFieldExitShots, huanyueFieldIntroShots, huanyueFieldExitShots, luzhaoFieldIntroShots, luzhaoFieldExitShots, hideoutApproachShots, duwuMissingOpenShots, duwuMissingGateApproachShots, duwuMemorialOpenShots, type CineHost, type FieldNpcActor } from './cutscenes';
-import { NPC_TALK, STELE_TALK, MEAL_TALK, UP_TALK, POOR_TALK, WAKE_DUWU, WAKE_SUNAO, CHULEI_BEFORE, CH_BEFORE, CH_AFTER, BOSS_AFTER, STRIKE_FLAG, bossesDown, struckOnStele, ENDING, ENDING_A_NO_DUWU, ENDING_C_NO_DUWU, ENDING_PICK, ENDING_DESC, ENDING_DESC_WARM_C, DUWU_ROAD_1, DUWU_ROAD_2, DUWU_BONDS, DUWU_MISSING, DUWU_MISSING_CART, DUWU_MISSING_GATE_CUT, DUWU_MISSING_GATE_VOW, NORTH_CLUE_1, NORTH_CLUE_2, NORTH_GEN_3, NORTH_GEN_4, DUWU_DIE_NORTH, DUWU_DIE_NORTH_A, DUWU_DIE_NORTH_B, DUWU_DIE, NORTH_BEFORE, NORTH_AFTER, NORTH_ENDING, NORTH_ENDING_CLEARED, TRUE_ENDING, DUWU_MEMORIAL_INTRO, DEATH_SUNAO_AFTER_DUWU, DEATH_SUNAO_WALL_LINES, duwuDeathTallyLine, availableEndings, hasDeepWarmth, GEN_BEFORE, GEN_AFTER, deathLine, PRO_CUIXUAN, PRO_FALL, PRO_DAWN, PRO_WAKE, PRO_CAPTIONS, PRO_AMBUSH, ARRIVAL_BY_ZONE, ARRIVAL_FIELD_BY_NPC, pickNpcLine, pickMealOffer } from './scripts';
+import { NPC_TALK, STELE_TALK, MEAL_TALK, UP_TALK, POOR_TALK, WAKE_DUWU, WAKE_SUNAO, CHULEI_BEFORE, CH_BEFORE, CH_AFTER, BOSS_AFTER, STRIKE_FLAG, bossesDown, struckOnStele, ENDING, southernHomecoming, ENDING_PICK, ENDING_DESC, ENDING_DESC_WARM_C, DUWU_ROAD_1, DUWU_ROAD_2, DUWU_BONDS, DUWU_MISSING, DUWU_MISSING_CART, DUWU_MISSING_GATE_CUT, DUWU_MISSING_GATE_VOW, NORTH_CLUE_1, NORTH_CLUE_2, NORTH_GEN_3, NORTH_GEN_4, DUWU_DIE_NORTH, DUWU_DIE_NORTH_A, DUWU_DIE_NORTH_B, DUWU_DIE, NORTH_BEFORE, NORTH_AFTER, NORTH_ENDING, NORTH_ENDING_CLEARED, TRUE_ENDING, DUWU_MEMORIAL_INTRO, DEATH_SUNAO_AFTER_DUWU, DEATH_SUNAO_WALL_LINES, duwuDeathTallyLine, availableEndings, hasDeepWarmth, GEN_BEFORE, GEN_AFTER, deathLine, PRO_CUIXUAN, PRO_FALL, PRO_DAWN, PRO_WAKE, PRO_CAPTIONS, PRO_AMBUSH, ARRIVAL_BY_ZONE, ARRIVAL_FIELD_BY_NPC, pickNpcLine, pickMealOffer } from './scripts';
 import { fallShots, snowShots, dawnShots, snapDawn, loadShots, brazier, getUpPose, drapeOver, GETUP_STEP, Kneel, KNEEL_ARMS, CuiInspect, cuiKneelDefeatPose, bossKneelDefeatPose, bossDefiantPose, poseWallVault, heroHoldThroatPose, heroSitFirePose, heroHandOnHiltPose, heroPutHatPose, heroKneelBesidePose, duwuRecoilPose, poseFoeBladeBlock, npcWarmPose, duwuPoisonPose, duwuDieShots, endingWalkShots, type PrologueHost, type VaultPhase, lantern } from './prologue';
 import { AllyGeneral, GENERAL_REGIONS, type AllyHost } from './foes/generals_ai';
 import { coldOpenShots, coldCardShots, compoundColdOpenShots, compoundColdOpenModelDefs, BlindPOV } from './coldopen';
@@ -251,7 +251,7 @@ import { Yard, makeSign, SPAWN_AT } from './yard';
 import type { ModelDef } from '../bestiary/models';
 import { dustBlocks, spawnClone, smokeBurst, cut as cloneCut } from '../kyoto/ninja_fx';
 import { Dart, BladeWave } from './missiles';
-import { RUN_ROOMS, firstRoom, regionFirstRoom, roomOf, roomInfo, doorsFrom, settleReward, kindOr, isBossKind, freshRewardBag, type BagRewardKind, type RoomPlan, type RoomType, type RunCtx } from './run';
+import { RUN_ROOMS, firstRoom, regionFirstRoom, roomOf, roomInfo, onward, settleReward, kindOr, isBossKind, freshRewardBag, type BagRewardKind, type RoomPlan, type RoomType, type RunCtx } from './run';
 import { REGIONS, NORTH_REGIONS, regionsFor } from './regions';
 import { NORTH_BOSS_ORDER } from './regions/northFoes';
 import type { RouteId } from './regionDef';
@@ -468,11 +468,6 @@ function advanceAhead(job: Pick<AheadRoom, 'steps' | 'size' | 'ready' | 'wait'>,
     job.size = stageNow();
     setStage(live.big, live.k); Object.assign(PLAY, floor);
   }
-}
-function onward(room: number, visited: RoomType[], region: number, ctx: RunCtx, route: RouteId) {
-  if (!isBossRoom(region, room, route)) return doorsFrom(room, visited, Math.random, region, ctx, route);
-  const next = afterBoss(region, route, ctx.mode);
-  return next === 'won' ? [] : [regionFirstRoom(next, Math.random, route, 'gauntlet')];
 }
 export function roomDefinition(o: RoomIn) {
   const { isYard } = o;
@@ -9342,10 +9337,13 @@ export class ActShow {
             if (who === 'sunao' && DEATH_SUNAO_AFTER_DUWU.length && Math.random() < 0.75) {
               await this.talk([{ who: 'sunao', text: DEATH_SUNAO_AFTER_DUWU[Math.floor(Math.random() * DEATH_SUNAO_AFTER_DUWU.length)] }]);
             } else {
-              await this.talk(deathLine(who));
+              await this.talk(deathLine(who, Math.random, true));
             }
           }
         }
+      } else if (isDuwuMissing(prof)) {
+        const who = prog.forgeBuilt && Math.random() < 0.5 ? 'fengtiebi' : 'sunao';
+        await this.talk(deathLine(who, Math.random, true));
       } else {
         // C8.1: Du Wu scores a charcoal tally on the kiln wall by profile.deaths (guaranteed first 3 deaths, then 70% weight)
         const useTally = (prof.deaths ?? 0) <= 3 || Math.random() < 0.7;
@@ -15808,8 +15806,8 @@ export class ActShow {
     endRack.rotation.y = HIDEOUT.weaponRack.yaw;
     this.stage.root.add(endRack);
     this.weaponRackMesh = endRack;
-    const dead = isDuwuDead(profile());
-    const cast = dead ? (['sunao', 'fengtiebi'] as const) : (['duwu', 'sunao', 'fengtiebi'] as const);
+    const dead = isDuwuDead(endProf);
+    const cast = isDuwuAbsent(endProf) ? (['sunao', 'fengtiebi'] as const) : (['duwu', 'sunao', 'fengtiebi'] as const);
     for (const id of cast) {
       const sp = HIDEOUT.people[id];
       const a = new BattleActor(HIDEOUT_PEOPLE[id]); a.place(V3(sp.x, 0, sp.z), sp.yaw); a.yaw = sp.yaw; trimShadows(a.root, 4);
@@ -16194,9 +16192,7 @@ export class ActShow {
     saveProfile();
     this.phase = was;
     const toLines = (arr: Line[]) => arr.map(l => (l.who === 'caption' ? { ...l, who: 'act' } : l));
-    const duwuDead = isDuwuDead(profile());
-    const endA = duwuDead ? ENDING_A_NO_DUWU : ENDING.a;
-    const endC = duwuDead ? ENDING_C_NO_DUWU : ENDING.c;
+    const home = southernHomecoming(isDuwuDead(profile()) ? 'dead' : isDuwuMissing(profile()) ? 'missing' : 'present');
 
     if (id === 'a') {
       // Ending A (act-255 de-narrated): lethal draw in vault → 1.75s UI-free snow drift → snowy night Hideout stele 5th strike → spoken lines → walk out gate into snow → poetic epigraph
@@ -16218,7 +16214,7 @@ export class ActShow {
       if (st) await this.cine(steleStrikeShots(this.cineHost, HIDEOUT.stele, () => st.strike(4)), () => st.strike(4));
       const dw = this.npcs.find(n => n.id === 'duwu');
       if (dw) { dw.yaw = Math.atan2(this.hero.pos.x - dw.x, this.hero.pos.z - dw.z); dw.a.yaw = dw.yaw; }
-      await this.talk(toLines(endA.slice(0, 2)));
+      await this.talk(toLines(home.welcome));
       const gx = (HIDEOUT.exit.x0 + HIDEOUT.exit.x1) / 2;
       await this.cine(endingWalkShots(
         this.hero, [gx, HIDEOUT.exit.z - 4.4], [gx, HIDEOUT.exit.z + 1.6], 4.2,
@@ -16226,7 +16222,7 @@ export class ActShow {
         { pos: [gx + 3.2, 4.8, HIDEOUT.exit.z + 5.8], look: [gx, 0.95, HIDEOUT.exit.z + 0.6], fov: 40 },
         { at: [[0.3, () => cue('snowWind', 0.72)]] },
       ));
-      await this.talk(toLines(endA.slice(2)));
+      await this.talk(toLines(home.farewell));
     } else if (id === 'b') {
       // Ending B (act-255 de-narrated): interactive 「归鞘放刀」 swipe lays down 4 Wen-family blades → spoken exchange → UI-free firelight corridor glance → walk out into snow!
       const cuiStanding = !!opts?.cuiStanding;
@@ -16467,7 +16463,7 @@ export class ActShow {
         this.cutCam([pot.x - 1.9, 2.05, pot.z + 1.95], [pot.x - 0.1, 0.78, pot.z + 0.05], 32, { drift: [0.16, -0.03, -0.16], fovDrift: -1.2 });
       };
       this.cutCam(fireCam.pos, fireCam.look, fireCam.fov, { drift: [0.22, -0.04, -0.22], fovDrift: -1.0 });
-      await this.talk(toLines(endC), (_idx, l) => {
+      await this.talk(toLines(home.hearth), (_idx, l) => {
         if (l.who === 'jiangjin') mountWarmBowl();
       }, undefined, {
         onActionDone: (l) => {
@@ -17592,6 +17588,9 @@ export class ActShow {
     const mintQteSnap = this.mintSetpiece?.shiftActive ? qteSnap : undefined;
     const baimenQteSnap = this.baimenSetpiece?.shiftActive ? qteSnap : undefined;
     const cxHallQteSnap = this.cxHallSetpiece?.finaleActive ? qteSnap : undefined;
+    // Entry cameras and non-interactive transitions consume taps before 'busy' / 'intro' clear combat input.
+    const scenePressed = !uiLocked && (this.inp.b.attack.pressed || this.inp.b.dash.pressed ||
+      this.inp.b.jump.pressed || this.inp.b.special.pressed || this.inp.interact.pressed);
     if (busy) { for (const b of Object.values(this.inp.b)) { b.pressed = false; b.down = false; b.held = 0; } this.inp.move.x = this.inp.move.y = 0; }
     if (this.phase === 'intro') {
       if (this.heardWalk) this.heardWalkFrame(dt);   // 12-05: the black walk — she moves (at a walk), nothing else
@@ -17727,6 +17726,8 @@ export class ActShow {
     h.a.update(dt); h.deathPose(); h.scriptPose?.(); for (const a of this.lineupActors) a.update(dt);
     if (this.labFn) { this.labT += dt; this.labFn(dt, this.labT); }
     const fw = this.foeWorld; fw.foes = this.foes; fw.arrows = this.arrows; fw.heroPos.copy(h.pos); fw.heroAlive = h.alive && (this.phase === 'fight' || this.phase === 'yard'); fw.heroY = h.y; fw.heroBaseY = h.pos.y; fw.heroDodge = h.dodgeWin; fw.heroYaw = h.a.yaw; fw.pools = this.pools;
+    fw.heroParry = h.parrying;
+    fw.heroFwd?.copy(h.a.fwd()).setY(0).normalize();
     // act-20 / act-135 / act-154: the hideout's people, roadside actors, 落成工碑 monuments & spring pop-in animations
     for (const n of this.npcs) n.a.update(dt);
     for (const a of this.roadActors) if (!this.roadStill.has(a)) a.update(dt);
@@ -17852,14 +17853,14 @@ export class ActShow {
         const rTgt = !this.decoyFor(f) ? this.generalEvent?.raiderTarget(f) : null;
         if (this.decoyFor(f)) {
           const d = this.decoy!, hp = fw.heroPos.clone(), hy = fw.heroY, hd = fw.heroDodge, hurt = fw.hurtHero;
-          fw.heroPos.copy(d.pos); fw.heroY = 0; fw.heroDodge = false; fw.hurtHero = () => this.dropDecoy();
+          fw.heroPos.copy(d.pos); fw.heroY = 0; fw.heroDodge = false; fw.heroParry = false; fw.hurtHero = () => this.dropDecoy();
           updateFoe(f, fw, dt);
-          fw.heroPos.copy(hp); fw.heroY = hy; fw.heroDodge = hd; fw.hurtHero = hurt;
+          fw.heroPos.copy(hp); fw.heroY = hy; fw.heroDodge = hd; fw.heroParry = h.parrying; fw.hurtHero = hurt;
         } else if (rTgt) {
           const hp = fw.heroPos.clone(), hy = fw.heroY, hd = fw.heroDodge, hurt = fw.hurtHero;
-          fw.heroPos.copy(rTgt.pos); fw.heroY = 0; fw.heroDodge = false; fw.hurtHero = (dmg: number) => rTgt.onHit(dmg);
+          fw.heroPos.copy(rTgt.pos); fw.heroY = 0; fw.heroDodge = false; fw.heroParry = false; fw.hurtHero = (dmg: number) => rTgt.onHit(dmg);
           updateFoe(f, fw, dt);
-          fw.heroPos.copy(hp); fw.heroY = hy; fw.heroDodge = hd; fw.hurtHero = hurt;
+          fw.heroPos.copy(hp); fw.heroY = hy; fw.heroDodge = hd; fw.heroParry = h.parrying; fw.hurtHero = hurt;
         } else updateFoe(f, fw, dt);
         if (f.mem.justBrokeBarrier) {
           f.mem.justBrokeBarrier = 0;
@@ -18041,7 +18042,7 @@ export class ActShow {
     if (this.mintSetpiece) {
       const wasIntro = this.mintSetpiece.introActive;
       const wasShift = this.mintSetpiece.shiftActive;
-      const skipIntro = !bladeBusy() && this.mintSetpiece.introActive && (this.inp.b.attack.pressed || this.inp.b.dash.pressed || this.inp.b.jump.pressed || this.inp.b.special.pressed);
+      const skipIntro = !bladeBusy() && wasIntro && scenePressed;
       // Do not consume intro reveal time behind the loading blade / bamboo curtain transition!
       if (!bladeBusy() || this.mintSetpiece.shiftActive) this.mintSetpiece.update(rdt, skipIntro, mintQteSnap);
       if (this.mintSetpiece.consumeCameraCut()) shot('act', () => this.camPose(), { cut: true, speed: this.mintSetpiece.shiftActive ? 45 : 8 });
@@ -18106,7 +18107,7 @@ export class ActShow {
       const wasIntro = this.templeSetpiece.introActive;
       const wasShift = this.templeSetpiece.shiftActive;
       const wasDescent = this.templeSetpiece.descentActive;
-      const skipIntro = !bladeBusy() && this.templeSetpiece.introActive && (this.inp.b.attack.pressed || this.inp.b.dash.pressed || this.inp.b.jump.pressed || this.inp.b.special.pressed);
+      const skipIntro = !bladeBusy() && wasIntro && scenePressed;
       if (!bladeBusy() || this.templeSetpiece.shiftActive || this.templeSetpiece.descentActive) this.templeSetpiece.update(rdt, skipIntro, templeQteSnap);
       if (this.templeSetpiece.consumeCameraCut()) {
         shot('act', () => this.camPose(), { cut: true, speed: this.templeSetpiece.shiftActive ? 45 : 8 });
@@ -18166,7 +18167,7 @@ export class ActShow {
     if (this.baimenSetpiece) {
       const wasIntro = this.baimenSetpiece.introActive;
       const wasShift = this.baimenSetpiece.shiftActive;
-      const skipIntro = !bladeBusy() && this.baimenSetpiece.introActive && (this.inp.b.attack.pressed || this.inp.b.dash.pressed || this.inp.b.jump.pressed || this.inp.b.special.pressed);
+      const skipIntro = !bladeBusy() && wasIntro && scenePressed;
       if (!bladeBusy() || this.baimenSetpiece.shiftActive) this.baimenSetpiece.update(rdt, skipIntro, baimenQteSnap);
       if (this.baimenSetpiece.consumeCameraCut()) shot('act', () => this.camPose(), { cut: true, speed: 8 });
       if (this.baimenSetpiece.introActive) {
@@ -18217,7 +18218,7 @@ export class ActShow {
     if (this.flagshipSetpiece) {
       const wasIntro = this.flagshipSetpiece.introActive;
       const wasShift = this.flagshipSetpiece.shiftActive;
-      const skip = !bladeBusy() && (this.inp.b.attack.pressed || this.inp.b.dash.pressed || this.inp.b.jump.pressed || this.inp.b.special.pressed);
+      const skip = !bladeBusy() && scenePressed;
       if (!bladeBusy() || this.flagshipSetpiece.shiftActive) this.flagshipSetpiece.update(rdt, skip);
       if (this.flagshipSetpiece.introActive) {
         this.hud.on = false;
@@ -18239,7 +18240,7 @@ export class ActShow {
       const wasIntro = this.cxHallSetpiece.introActive;
       const wasShift = this.cxHallSetpiece.shiftActive;
       const wasFinale = this.cxHallSetpiece.finaleActive;
-      const skipIntro = !bladeBusy() && this.cxHallSetpiece.introActive && (this.inp.b.attack.pressed || this.inp.b.dash.pressed || this.inp.b.jump.pressed || this.inp.b.special.pressed);
+      const skipIntro = !bladeBusy() && wasIntro && scenePressed;
       if (this.cxHallSetpiece.finaleActive && this.cxFinaleBoss) {
         this.cxFinaleBoss.a.update(rdt);
       }
@@ -18315,7 +18316,7 @@ export class ActShow {
     if (this.kilnSetpiece) {
       const wasIntro = this.kilnSetpiece.introActive;
       const wasShift = this.kilnSetpiece.shiftActive;
-      const skip = !bladeBusy() && (this.inp.b.attack.pressed || this.inp.b.dash.pressed || this.inp.b.jump.pressed || this.inp.b.special.pressed);
+      const skip = !bladeBusy() && scenePressed;
       if (!bladeBusy() || this.kilnSetpiece.shiftActive) this.kilnSetpiece.update(rdt, skip);
       if (this.kilnIntroBoss) this.kilnIntroBoss.update(rdt);
       if (this.kilnSetpiece.introActive) {
@@ -18338,7 +18339,7 @@ export class ActShow {
     if (this.yardSetpiece) {
       const wasIntro = this.yardSetpiece.introActive;
       const wasShift = this.yardSetpiece.shiftActive;
-      const skip = !bladeBusy() && (this.inp.b.attack.pressed || this.inp.b.dash.pressed || this.inp.b.jump.pressed || this.inp.b.special.pressed);
+      const skip = !bladeBusy() && scenePressed;
       if (!bladeBusy() || this.yardSetpiece.shiftActive) this.yardSetpiece.update(rdt, skip);
       if (this.yardIntroBoss) this.yardIntroBoss.update(rdt);
       if (this.yardSetpiece.introActive) {
@@ -19608,7 +19609,9 @@ export class ActShow {
     }
     if (!live.length && this.waitZone >= 0 && this.pieces && this.grid) {
       // 11-18 定死的屋子: on through the opened door to the next piece of the floor
-      const zb = this.pieces.zoneBox(this.waitZone), tx = (zb.x0 + zb.x1) / 2, tz = (zb.z0 + zb.z1) / 2, wd = this.grid.way(h.pos.x, h.pos.z, tx, tz, h.r);
+      const zb = this.pieces.zoneBox(this.waitZone);
+      const [tx, tz] = this.pieces.spawnInZone(this.waitZone, (zb.x0 + zb.x1) / 2, (zb.z0 + zb.z1) / 2);
+      const wd = this.grid.way(h.pos.x, h.pos.z, tx, tz, h.r);
       const v = wd ? V3(wd[0], 0, wd[1]) : V3(tx - h.pos.x, 0, tz - h.pos.z).normalize(); I.move.x = v.x; I.move.y = -v.z; set('attack', false); return;
     }
     if (!live.length) { I.move.x = I.move.y = 0; set('attack', false); return; }

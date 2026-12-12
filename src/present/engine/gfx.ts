@@ -4,6 +4,7 @@ import { drawBoot, bootBusy } from '../scenes/bootScreen';
 // camera rig (base + offset + trauma shake) → 3D render → UI render (pxui shares the WebGL context).
 import * as THREE from 'three';
 import { scene, camera, view, runUpdaters, runLateUpdaters, runRealUpdaters, V3, GL, padLights, restoreLights, lightFocus, prewarmSubtree } from './world';
+import { compileWarmup } from './shaderWarmup';
 import { tick, FX, clock, PAUSE } from './clock';
 import { updateParticles } from './particles';
 import { updatePrims } from './prims';
@@ -60,7 +61,7 @@ export function createGfx(platform: Platform, canvas: any, o: { preserve?: boole
     let cineReady: Promise<void> | void = undefined;
     try {
       renderer.setRenderTarget(post.rt);
-      if (renderer.extensions.has('KHR_parallel_shader_compile')) ready = renderer.compileAsync(scene, camera);
+      if (renderer.extensions.has('KHR_parallel_shader_compile')) ready = compileWarmup(renderer, scene, camera);
       else renderer.compile(scene, camera);
       hiddenReady = prewarmSubtree(scene, { sync: true, targetRt: post.rt });
       skyReady = VOLUMETRIC_SKY.active?.prewarm?.(renderer, post.rt);

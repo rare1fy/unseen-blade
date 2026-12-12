@@ -302,7 +302,7 @@ export const canStrike = (f: Foe, w: FoeWorld, o: { calm?: boolean; slots?: numb
   if (melee + ranged >= TUNE.maxAttackers) return false;
   if (isRangedFoe(f)) {
     const rCap = TUNE.maxAttackers >= 3 ? 2 : 1;
-    return ranged < rCap && (clock.time >= rangedCalmUntil || !!o.calm);
+    return ranged < rCap && (clock.time >= rangedCalmUntil || !!o.calm) && (!w.sees || w.sees(f));
   }
   // Never swing melee attacks straight through a solid wall when line-of-sight is blocked (bosses' global casts excluded)
   if (!f.d.boss && w.sees && !w.sees(f)) return false;
@@ -591,7 +591,7 @@ function teleStep(f: Foe, dt: number) {
 
 /** 11-18 / act-122: a region role's free movement — its think() decides; ally-spread, obstacle routing, and steering are shared */
 function roleThink(ai: NonNullable<(typeof ROLE_AI)[string]>, f: Foe, w: FoeWorld, dt: number, dist: number, dir: THREE.Vector3, yawTo: number, face: (y: number, k?: number) => void) {
-  const can = canStrike(f, w, { calm: !!f.d.boss }) && (!w.sees || !isRangedFoe(f) || w.sees(f)), side = V3(dir.z, 0, -dir.x).multiplyScalar(f.strafe);
+  const can = canStrike(f, w, { calm: !!f.d.boss }), side = V3(dir.z, 0, -dir.x).multiplyScalar(f.strafe);
   const k: ThinkCtx = { dt, dist, dir, yawTo, can, side, face };
   const r = ai.think(f, w, k); if (r === 'busy') return;
   const want = r.want.clone(), sp = f.d.speed * (r.sp ?? 1);
@@ -611,7 +611,7 @@ function roleThink(ai: NonNullable<(typeof ROLE_AI)[string]>, f: Foe, w: FoeWorl
 /** free movement: close in / keep away / circle, and decide when to attack */
 function think(f: Foe, w: FoeWorld, dt: number, dist: number, dir: THREE.Vector3, yawTo: number, face: (y: number, k?: number) => void) {
   // (11-18 屋子形态: a ranged foe behind a wall / a walled-off block does not loose at her — its arrow would hit the wall)
-  const can = canStrike(f, w, { calm: f.role === 'boss' }) && (!w.sees || !isRangedFoe(f) || w.sees(f)), side = V3(dir.z, 0, -dir.x).multiplyScalar(f.strafe);
+  const can = canStrike(f, w, { calm: f.role === 'boss' }), side = V3(dir.z, 0, -dir.x).multiplyScalar(f.strafe);
   let want = V3(), sp = f.d.speed, aim = false;
   const r = f.role;
   if (r === 'blade') {
