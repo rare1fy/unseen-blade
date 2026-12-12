@@ -661,7 +661,7 @@ describe('combat wave 2: poise break & staggered cadence (act-113)', () => {
     expect(showSrc).toContain("if (isControlled && hasBoon(this.perks, 'exploit'))");
   });
 
-  it('act-218: onboarding overhaul — 3-door prologue + 2 fake forks, dart interrupt/detonate, heavy slam plates & broken bridges, interactive dialogue, early manual & terse voiced smith', async () => {
+  it('linear prologue, dart interrupt/detonate, heavy slam plates & broken bridges, interactive dialogue, early manual & terse voiced smith', async () => {
     const showSrc = SRC['src/present/act/show.ts'];
     const dlgSrc = SRC['src/present/act/dialogue.ts'];
     const puzSrc = SRC['src/present/act/puzzles.ts'];
@@ -676,10 +676,9 @@ describe('combat wave 2: poise break & staggered cadence (act-113)', () => {
     expect(showSrc).toContain('this.pieces?.hitSlam(');
     expect(showSrc).toContain("this.worldPlates.setTag('pz.gap'");
 
-    // 3. Three-door prologue (1 -> 2 pro_bridge -> 3 Cui Xuan) + 2 fake forks + guaranteed Unseen Blade QTE + starter herb
+    // 3. Follow a single route through the bridge and corridor to Cui Xuan.
     expect(showSrc).toContain("this.forceMap = 'pro_bridge'");
-    expect(showSrc).toContain('this.proFork1Arch');
-    expect(showSrc).toContain('this.proFork2Idx');
+    for (const next of ['PRO_BRIDGE', 'PRO_OUTER', 'PRO_BOSS']) expect(showSrc).toContain(`nextRooms: [${next}]`);
     expect(showSrc).toContain('this.proUltDone');
     expect(showSrc).toContain("seeOnce('wake_starter_herb')");
 
@@ -696,12 +695,9 @@ describe('combat wave 2: poise break & staggered cadence (act-113)', () => {
     expect(PRO_WAKE.some(l => !!l.choices?.length)).toBe(true);
     expect(PRO_WAKE.some(l => !!l.action)).toBe(true);
 
-    // 5. Act 1 Room 3 early manual guarantee
-    const { doorsFrom } = await import('../src/present/act/run');
-    for (let s = 0; s < 10; s++) {
-      const doors = doorsFrom(1, ['fight', 'fight'], () => (s + 0.13) % 1, 0);
-      expect(doors.some(d => d.reward?.k === 'manual')).toBe(true);
-    }
+    // 5. Offer the new move right after the opening fight.
+    const { firstRoom } = await import('../src/present/act/run');
+    expect(firstRoom(() => 0).reward?.k).toBe('manual');
 
     // 6. Terse voiced blacksmith (冯铁臂): no longer mute, concise lines, registered in voice.ts
     expect(dlgSrc).not.toContain("fengtiebi: { name: '冯铁臂', side: 'R', mute: true }");

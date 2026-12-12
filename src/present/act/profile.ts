@@ -28,7 +28,8 @@ export interface AdProfileState {
 
 export interface Profile {
   v: 1;
-  /** runs completed / won, deaths */ runs: number; wins: number; deaths: number;
+  /** All expeditions and deaths. wins counts route finales across both routes, including northWins. */
+  runs: number; wins: number; deaths: number;
   /** feat/chapter-crossroads: single-chapter clears & per-route cleared chapter indices (0..4 south, 0..3 north) */
   chapterWins?: number;
   southCleared?: number[];

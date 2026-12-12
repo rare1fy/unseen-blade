@@ -177,8 +177,8 @@ export const HIDEOUT_TRAILS: readonly HideoutTrail[] = [
     corridor: { x0: 2.8, x1: 6.4, z0: 25.4, z1: 30.6 },
     trigger: { x0: 2.6, x1: 6.6, z0: 28.4, z1: 31.2 },
     departYaw: 0,
-    title: '终 · 千里独行', boss: '南道五关 · 一命连战', sub: '孤刃贯五关 · 硬核滚雪球',
-    lockHint: '斩尽南道五首领解封', gateColor: 0xffd86e, accentHex: '#ffdc76',
+    title: '终 · 千里独行', boss: '南道五关 · 一命连战', sub: '南道五关 · 择路连战 · 一命到底',
+    lockHint: '通关南道五章解封', gateColor: 0xffd86e, accentHex: '#ffdc76',
     mistBoost: 0.01, warmShift: 0.03,
     localParticles: [
       { kind: 'dust', color: 0xe0c48a, rate: 2.6, area: { x0: 2.0, z0: 24.8, x1: 8.0, z1: 31.4 } },
@@ -270,8 +270,8 @@ export const HIDEOUT_TRAILS: readonly HideoutTrail[] = [
     corridor: { x0: -27.6, x1: -24.4, z0: -14.0, z1: -6.4 },
     trigger: { x0: -27.8, x1: -24.2, z0: -14.8, z1: -11.9 },
     departYaw: Math.PI,
-    title: '终 · 北道千里', boss: '北境四关 · 一命连战', sub: '寒刃穿北境 · 硬核连战',
-    lockHint: '斩尽北道四首领解封', gateColor: 0xffd86e, accentHex: '#ffdc76',
+    title: '北 · 千里独行', boss: '北境四关 · 一命连战', sub: '北境四关 · 择路连战 · 一命到底',
+    lockHint: '通关北道四章解封', gateColor: 0xffd86e, accentHex: '#ffdc76',
     mistBoost: 0.015, warmShift: 0.01,
     localParticles: [
       { kind: 'leaves', color: 0x708c4a, rate: 2.0, area: { x0: -28.4, z0: -14.5, x1: -23.8, z1: -6.0 } },

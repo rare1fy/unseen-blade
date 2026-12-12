@@ -243,7 +243,7 @@ export class RoomPieces {
     }
   }
   private waiting = 0; private stageHint = 20;
-  constructor(parent: THREE.Object3D, readonly sp: ShapePlan, readonly grid: FloorGrid, style: WallStyle, seed: number, deferred = false, private treasureRoll?: number) {
+  constructor(parent: THREE.Object3D, readonly sp: ShapePlan, readonly grid: FloorGrid, style: WallStyle, seed: number, deferred = false, readonly treasureRoll?: number) {
     parent.add(this.root);
     this.zone0 = grid.zones().slice();
     if (!deferred) finishBuild(this.buildSteps(style, seed));
@@ -507,6 +507,13 @@ export class RoomPieces {
   }
 
   // ------------------------------------------------------------ the models
+  takeReward(index: number) {
+    const r = this.rewards[index];
+    if (!r) return;
+    r.taken = true; setPropOcc(r.g, 0);
+    r.g.visible = r.beam.visible = r.xrayBeam.visible = r.halo.visible = r.gem.visible = false;
+  }
+
   /** Plain uncracked wall used to cleanly seal an optional secret alcove when its reward did not spawn on this visit. */
   private buildPlainWall(r: Rect, run: 'x' | 'z', big: number, style: WallStyle, seed: number) {
     const w = run === 'z' ? r.x1 - r.x0 : r.z1 - r.z0, d = run === 'z' ? r.z1 - r.z0 : r.x1 - r.x0, half = Math.round(w / CELL / 2);
@@ -1502,7 +1509,7 @@ export class RoomPieces {
         PALPHA.emit({ p: V3(r.x + (Math.random() - 0.5) * 0.24, r.baseY + 0.75, r.z + (Math.random() - 0.5) * 0.24), v: V3(0, 0.65, 0), tile: TILE.ring, c0: new THREE.Color(mythic ? 0xffb25a : 0xffe484), s0: 0.08, s1: 0.02, life: 1.4 });
       }
       if (Math.hypot(r.x - hero.x, r.z - hero.z) < 0.95 && Math.abs((hero.y + heroHeight) - r.baseY) < 1.1) {
-        r.taken = true; setPropOcc(r.g, 0); r.g.visible = r.beam.visible = r.xrayBeam.visible = r.halo.visible = r.gem.visible = false;
+        this.takeReward(i);
         fxFlare(V3(r.x, r.baseY + 0.7, r.z), mythic ? MYTHIC_COL : GOOD, mythic ? 2.8 : 2.0, 0.65);
         fxEmbers(V3(r.x, r.baseY + 0.6, r.z), mythic ? MYTHIC_COL : GOOD, mythic ? 22 : 12, { r: 1.1, up: 2.2, life: 1.0 });
         fxRing(V3(r.x, r.baseY + 0.08, r.z), mythic ? MYTHIC_COL : GOOD, mythic ? 3.4 : 2.4, { life: 0.85, width: 0.09 });

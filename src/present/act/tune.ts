@@ -2,30 +2,35 @@
 // 11-16 用户调过一轮：跟手 42、顿帧 1.4、震屏 2、镜头高 11.6 / 后退 16.4 / 视角 45、前引 0.6，其余是第一版。
 // 11-18 act-43 反馈：用户调的一版写回默认（冲刺冷却 0.6、出刀速度 0.8、普攻 7、出刀前冲 0.6、按住 0.35 才算藏锋、蓄满 0.65、
 // 一闪停顿 0.3、劈山 12、顿帧 1.5、震屏 2.5、敌人出手间隔 1.3、镜头前引 0.8）
+// 出征与读档都从未缩放值起算。序章和各房间会改写 TUNE，不能用它倒推出下一局的基准。
+export const foeBaseline = (windupMul = 1) => ({
+  hp: 1, dmg: 1, aggression: 0.95 / Math.max(0.5, windupMul), calm: 0.72, attackers: 2,
+});
+const base = foeBaseline();
 export const TUNE = {
   // 主角
   heroSpeed: 5.4,        // 跑速 m/s
   heroAccel: 42,         // 起步 / 转向的跟手程度（越大越跟手）
-  dashDist: 3.6, dashTime: 0.2, dashCd: 0.58, dashIframe: 0.19,
+  dashDist: 3.6, dashTime: 0.2, dashCd: 0.54, dashIframe: 0.20,
   /** 五段连斩每一刀的时长（秒：横斩、反撩、回身旋斩、连刺、跃起重劈）；整体再乘 atkSpeed 的倒数 */
   // 11-16 用户：「攻击动作有点太快了」「攻击的动作频率还是有点太高了」→ 每刀加长，且要做完 chainAt 才接下一刀
   // 11-18 用户：「现在一招一式节奏都差不多」→ 快、快、蓄、连、重：每刀的时间按 hero.ts CUT_T 重新分配（起手先慢后快、两三帧砍到、
   // 停住、慢收），下一刀从「这一刀停完」开始接（不再一律做完 75%）；这里只是每刀的总长
   // act-234 / act-241 轻重武器攻速分层: 基准攻速回调至 0.87（开场出刀清脆不笨重），具体快慢由四柄名刀各自 durMul 拉开（霜鳞快、寒山稳、无锋厚、惊雷沉）
   k1: 0.46, k2: 0.46, k3: 0.62, k4: 0.58, k5: 0.88, atkSpeed: 0.87,
-  atkRange: 1.95, atkDmg: 6, finDmg: 18,
+  atkRange: 2.0, atkDmg: 8, finDmg: 21,
   /** 出刀往前冲（米，各段再乘自己的倍数：横斩 1、反撩 0.8、旋斩 0.4、连刺 1.2、重劈 1.5）；前面有敌人时冲到离它多远停下（米） */
   atkLunge: 0.6, lungeStop: 0.7,
   /** 按住多久算蓄力（秒），蓄满要多久 */
-  holdToCharge: 0.35, chargeFull: 0.65, relDist: 3.8, relDmg: 14,
+  holdToCharge: 0.28, chargeFull: 0.58, relDist: 3.8, relDmg: 16,
   /** 入鞘（按住斩）时的移速，跑速的几成 —— 11-16 用户问「见切的时候不能移动是吗」：能挪，原来写死 0.3，现在可调 */
-  stanceSpeed: 0.35,
+  stanceSpeed: 0.46,
   /** 飞镖（act-13 用户：影分身「比较鸡肋」→「改成丢飞镖的普攻」）：伤害、两枚之间的间隔（秒，按住连甩）、速度、射程（米） */
-  dartDmg: 4, dartCd: 0.3, dartSpeed: 26, dartRange: 10,
+  dartDmg: 5, dartCd: 0.3, dartSpeed: 26, dartRange: 10,
   /** act-14 用户「飞刀太bt了，没有CD，囤3把刀然后转CD吧」：身上囤几把，用完后冷却几秒补满 */
-  dartCharges: 3, dartReload: 4,
+  dartCharges: 3, dartReload: 3.4,
   /** 招式联动（act-14 用户：「几个基础操作要有招式联动」）：穿风斩冲多远（米）、伤害；追影——飞镖插在敌人身上可追的时间（秒） */
-  dashCutDist: 2.1, dashCutDmg: 9, chaseWin: 2,   // 11-17 / 11-23 战斗手感：收紧穿风斩突进距离（3.2 → 2.1），出招扎实不飘
+  dashCutDist: 2.1, dashCutDmg: 11, chaseWin: 2,
   /** 派生窗口（11-17 用户：「连招的窗口很多都太短了，很难放的出来，更很难被玩家感知到」）：冲刺在地上停下后，冲刺类派生（穿风斩 / 回身镖 /
    *  穿心腿）还能接多久（秒）；砍中类派生（挑云 / 迎面镖）在出刀那一下后多久内都算（秒，下一刀已经开始也算）；游身斩在冲刺后多久内（秒） */
   linkDash: 0.3, linkCut: 0.5, linkKeep: 0.6,
@@ -35,30 +40,29 @@ export const TUNE = {
   // 11-18 一闪：箭步斩 / 破势冲到头后，世界停住多久再裂开（秒）
   iaiBeat: 0.16,   // (11-18 用户：「一闪的顿帧时间有点太长了，稍微减短一点点」: 0.3 → 0.22；又在面板里调了一版：「现在0.16效果好点」→ 0.16)
   /** 跳：最高点离地（米）、整段滞空（秒）；下劈的伤害和冲击半径 */
-  jumpH: 1.3, jumpT: 0.55, plungeDmg: 12, plungeR: 2.1,
+  jumpH: 1.3, jumpT: 0.55, plungeDmg: 15, plungeR: 2.1,
   /** 二段跳（11-16 用户「要有二段跳！」）：空中再按跳，再往上蹿多高（米），带一个前空翻 */
   jump2H: 1.8,   // act-14 用户「二段跳高度不够」：1.0 → 1.8
   heroHp: 100, hurtIframe: 0.55,
   // 打击感
-  hitstop: 1.5, shake: 2.5, knock: 1,
+  hitstop: 1.15, shake: 1.8, knock: 1,
   /** 砍飞箭那一下：顿帧（秒）、之后慢放多久（秒）、弹回去的伤害 */
   deflectStop: 0.11, deflectSlow: 0.18, deflectDmg: 16,
   /** 砍箭窗口（秒）：每一刀从命中前 0.1 秒起，刀挡箭这么久（act-07 用户：「砍箭的反馈窗口太短了」） */
   deflectWin: 0.35,
   /** 完美闪避（冲刺无敌时躲过一记会打中的攻击，或跳过低招）：慢放多久（秒）；奖励「反击」持续多久（秒）、下一刀伤害倍数 */
-  dodgeSlow: 0.35, counterTime: 2, counterMul: 1.6,
+  dodgeSlow: 0.30, counterTime: 2, counterMul: 2,
   /** 居合 · 见切（act-09 用户：「居合那种招数，按住，看准时机出招霸体反弹」）：松手抽刀后多久之内挨打算见切（秒）、反弹给出手者的伤害 */
-  iaiWin: 0.25, iaiReflect: 18,
+  iaiWin: 0.26, iaiReflect: 20,
   /** 绝 · 一刀（杀意满三格后随时可按绝技键直出，不再弹出慢放 QTE） */
-  ultDmg: 52,
+  ultDmg: 60,
   /** act-265 氛围优先 QTE：爽快有代入感的电影级拼刀（2.1s · 轻按/按住皆可稳推）与宽容连环接刀（±0.32s + 撞心微慢放） */
   clashTime: 2.1, clashPush: 0.155, clashElite: 0.30, clashBoss: 0.38, chainWin: 0.32, qteCamD: 7.4, qteCamH: 2.65,
   // 敌人
-  enemyHp: 1, enemyDmg: 1, aggression: 0.94,
-  /** melee cadence (0.72s base calm, scales down to 0.44s by Act 5) + 2→4 concurrent melee cap */
-  atkCalm: 0.72,
-  /** 同时出手的敌人上限（2→2→3→3→4） */
-  maxAttackers: 2,
+  enemyHp: base.hp, enemyDmg: base.dmg, aggression: base.aggression,
+  atkCalm: base.calm,
+  /** 近战和远程合计，主线最多三人，千里独行最多四人。 */
+  maxAttackers: base.attackers,
   /** 摇杆：0 = 左下区域里按哪儿出在哪儿（之后底座不动），1 = 固定在左下角 */
   stickFixed: 0,
   // 镜头
@@ -82,6 +86,14 @@ export const TUNE = {
   templeSkyMissMul: 1.5,      // 没接住时大圈落雷伤害倍率（现有单道雷的 1.5 倍）
 };
 export type TuneKey = keyof typeof TUNE;
+
+/** 杂兵绝技一击清场，重甲兵受基础威力上限约束，精英和首领各保留攻防空间。 */
+export function ultimateBudget(region: number, maxHp: number, boss: boolean, elite: boolean, mul = 1) {
+  const base = Math.round(TUNE.ultDmg * (1 + 0.30 * region) * mul);
+  if (boss) return Math.min(base * 2, Math.max(30, Math.round(maxHp * 0.15 * mul)));
+  if (elite) return Math.min(Math.round(base * 1.4), Math.max(24, Math.round(maxHp * 0.50 * mul)));
+  return Math.min(base, Math.max(18, Math.round(maxHp * 1.06 * mul)));
+}
 /** 面板里显示的范围和中文名 */
 export const TUNE_UI: Array<[TuneKey, string, number, number, number]> = [
   ['heroSpeed', '跑速', 3, 8, 0.1], ['heroAccel', '跟手', 8, 60, 1],

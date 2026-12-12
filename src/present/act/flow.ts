@@ -1,9 +1,4 @@
-// 分章出征与乘胜追击合流流程（B1 / B2 重构）：纯逻辑、不碰画面，单测直接测这里。
-// 规则：每章固定 7 间（6 间铺垫 + 1 间首领）；
-//   · 起点不变：可从任意已解封章节出发；
-//   · 斩杀非终章首领后，可选择「归窑结算」或「乘胜追击」（携带整套构筑切入连战曲线、秘传上限 +2/章、结算享连战加成）；
-//   · 追击途中战败不回退章节解锁，已通章节保底拿走 75% 基础收益（首斩重赏 100% 落袋），仅丢失连战加成；
-//   · 从第一章一路追至终章即达成「千里独行」成就，无需单独前置解锁。
+// 主线每章独立结算。全线通关后可从首章开启千里独行，带着构筑连续闯关。
 import { regionsFor } from './regions';
 import type { RouteId } from './regionDef';
 import type { RunMode } from './chapters';
@@ -12,17 +7,17 @@ import type { RunMode } from './chapters';
 export const roomsIn = (ri: number, route: RouteId = 'south') => (regionsFor(route)[ri]?.rooms ?? 0) + 1;
 /** the boss room of region ri is room roomsIn(ri) − 1 */
 export const isBossRoom = (ri: number, room: number, route: RouteId = 'south') => room === roomsIn(ri, route) - 1;
-/** Next chapter index on this route, or 'won' if `ri` is the final chapter (used by B1 乘胜追击 choice). */
+/** Next chapter index on this route, or 'won' if this is the final chapter. */
 export function nextAfterBoss(ri: number, route: RouteId = 'south'): number | 'won' {
   return ri + 1 < regionsFor(route).length ? ri + 1 : 'won';
 }
-/** Legacy mode-aware helper (chapter finishes at current boss unless player presses on; gauntlet advances automatically). */
+/** Only a gauntlet crosses chapter boundaries within a run. */
 export function afterBoss(ri: number, route: RouteId = 'south', mode: RunMode = 'chapter'): number | 'won' {
   if (mode === 'chapter') return 'won';
   return nextAfterBoss(ri, route);
 }
 
-/** B1 乘胜追击连战加成：每多追击一章，安全归窑结算残铁/药引 +25% */
+/** 千里独行每跨一章，通关结算的残铁与药引加成提高 25 个百分点。 */
 export const pursuitStreakMul = (chaseDepth = 0) => 1 + Math.max(0, Math.floor(chaseDepth)) * 0.25;
 /** B1 追击途中战败保底比例：已通章节基础收益保底带走 75%（首斩重赏另行 100% 保留） */
 export const PURSUIT_FLOOR_RATIO = 0.75;
@@ -58,39 +53,31 @@ export function roomsWorth(
   return n + curRooms * worthOf(region, route, 'gauntlet');
 }
 
-/** B2 Foe strength curve per chapter:
- *  - Regular mob base HPs are trimmed so foot soldiers die in 3–4 crisp hits while elites (×2.5) and bosses stay chunky.
- *  - Tension shifts from spongy HP bars to tighter attack cadence (`ATK_CAP`, `calm`) and real incoming threat (`dmg`).
- *  - `gauntlet` curve applies whenever pressing on (`乘胜追击`) or running full-route marathon. */
+/** 各章兵种自带血量梯度。主线每章从零构筑，靠配队和攻防节奏加难；
+ * 千里独行有跨章积累，多出的血量用来消化叠加的秘传和套装收益。 */
 export interface RegionScale { hp: number; dmg: number; quick: number; calm: number; attackers: number }
-const CH_HP_CURVE  = [1.00, 1.18, 1.38, 1.60, 1.85];
-const CH_DMG_CURVE = [1.10, 1.24, 1.38, 1.54, 1.70];
-const CH_SPD_CURVE = [1.00, 1.06, 1.12, 1.18, 1.24];
-const CH_CALM_OFF  = [-0.04, -0.10, -0.16, -0.22, -0.28];
+const CHAPTER_SCALE: RegionScale[] = [
+  { hp: 0.94, dmg: 0.82, quick: 0.94, calm:  0.14, attackers: 2 },
+  { hp: 0.98, dmg: 0.91, quick: 0.98, calm:  0.06, attackers: 2 },
+  { hp: 1.03, dmg: 1.00, quick: 1.02, calm:  0.00, attackers: 2 },
+  { hp: 1.08, dmg: 1.09, quick: 1.06, calm: -0.06, attackers: 3 },
+  { hp: 1.13, dmg: 1.18, quick: 1.10, calm: -0.12, attackers: 3 },
+];
 const CH_SHOP_MUL  = [1.0, 1.05, 1.10, 1.15, 1.20];
 
-const G_HP_CURVE   = [1.05, 1.48, 1.95, 2.45, 3.00];
-const G_DMG_CURVE  = [1.14, 1.40, 1.68, 1.96, 2.25];
-const G_SPD_CURVE  = [1.00, 1.08, 1.16, 1.24, 1.32];
-const G_CALM_OFF   = [-0.06, -0.14, -0.22, -0.30, -0.36];
+const GAUNTLET_SCALE: RegionScale[] = [
+  { hp: 1.05, dmg: 1.04, quick: 1.02, calm:  0.00, attackers: 2 },
+  { hp: 1.26, dmg: 1.16, quick: 1.07, calm: -0.06, attackers: 2 },
+  { hp: 1.52, dmg: 1.28, quick: 1.12, calm: -0.12, attackers: 3 },
+  { hp: 1.82, dmg: 1.40, quick: 1.17, calm: -0.18, attackers: 3 },
+  { hp: 2.15, dmg: 1.52, quick: 1.22, calm: -0.24, attackers: 4 },
+];
 const G_SHOP_MUL   = [1.0, 1.15, 1.30, 1.45, 1.60];
 
-const ATK_CAP      = [2, 3, 3, 4, 4];
-
 export function regionScale(ri: number, mode: RunMode = 'chapter'): RegionScale {
-  const hpC = mode === 'gauntlet' ? G_HP_CURVE : CH_HP_CURVE;
-  const dmgC = mode === 'gauntlet' ? G_DMG_CURVE : CH_DMG_CURVE;
-  const spdC = mode === 'gauntlet' ? G_SPD_CURVE : CH_SPD_CURVE;
-  const calmC = mode === 'gauntlet' ? G_CALM_OFF : CH_CALM_OFF;
-  const n = Math.max(0, Math.floor(ri));
-  const i = Math.min(hpC.length - 1, n), extra = Math.max(0, n - i);
-  return {
-    hp: hpC[i] + extra * (mode === 'gauntlet' ? 0.75 : 0.30),
-    dmg: dmgC[i] + extra * (mode === 'gauntlet' ? 0.32 : 0.16),
-    quick: spdC[i] + extra * 0.06,
-    calm: calmC[i] - extra * 0.05,
-    attackers: ATK_CAP[i],
-  };
+  const curve = mode === 'gauntlet' ? GAUNTLET_SCALE : CHAPTER_SCALE;
+  const i = Math.max(0, Math.min(curve.length - 1, Math.floor(ri)));
+  return { ...curve[i] };
 }
 
 /** Shop price multiplier by chapter (stays affordable in fresh single-chapter starts; scales steeper when pressing on). */

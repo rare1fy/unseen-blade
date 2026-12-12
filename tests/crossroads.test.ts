@@ -43,7 +43,7 @@ import { BOSS_AFTER } from '../src/present/act/scripts';
 import type { Profile } from '../src/present/act/profile';
 import {
   isChapterCleared, isChapterUnlocked, clearedChapterCount, isGauntletUnlocked,
-  currentTargetChapter, chapterState, markChapterCleared, firstClearBonus,
+  currentTargetChapter, chapterState, markChapterCleared, firstClearBonus, claimChapterClear, canStartRun, hasSouthWin,
 } from '../src/present/act/chapters';
 import { bank } from '../src/present/act/meta';
 import { shopPriceMul, roomsIn } from '../src/present/act/flow';
@@ -76,7 +76,15 @@ function freshProfile(patch: Partial<Profile> = {}): Profile {
   };
 }
 
-describe('分章独立肉鸽进度（chapters.ts）', () => {
+describe('主线分章进度与通关后的千里独行（chapters.ts）', () => {
+  it('首通过场前即入账，读档再战不重复发放', () => {
+    const p = freshProfile();
+    const reward = firstClearBonus('south', 0);
+    expect(claimChapterClear(p, 'south', 0)).toEqual(reward);
+    const resumed = JSON.parse(JSON.stringify(p));
+    expect(claimChapterClear(resumed, 'south', 0)).toBeNull();
+    expect(resumed).toMatchObject({ ...reward, southCleared: [0] });
+  });
   it('全新存档仅开首章、逐章通关永久解封下一章、全章通关解封千里独行', () => {
     const p = freshProfile();
     expect(isChapterUnlocked(p, 'south', 0)).toBe(true);
@@ -124,6 +132,48 @@ describe('分章独立肉鸽进度（chapters.ts）', () => {
     expect(isGauntletUnlocked(pNorthWin, 'north')).toBe(true);
   });
 
+  it('各路线只有全通后才可从第一章开始千里独行，失败或重打不改变门禁', () => {
+    for (const route of ['south', 'north'] as const) {
+      const p = freshProfile();
+      if (route === 'north') {
+        expect(canStartRun(p, route, 0, 'chapter')).toBe(false);
+        p.seen.north_unlocked = 1;
+      }
+      const list = route === 'south' ? REGIONS : NORTH_REGIONS;
+      for (let i = 0; i < list.length; i++) {
+        expect(canStartRun(p, route, i, 'chapter')).toBe(true);
+        expect(canStartRun(p, route, i + 1, 'chapter')).toBe(false);
+        expect(canStartRun(p, route, 0, 'gauntlet')).toBe(false);
+        if (route === 'north') p.northBestRegion = i;
+        else p.bestRegion = i;
+        bank(p, { route, rooms: 6, kills: 18, elites: 1, boss: false, won: false });
+        expect(canStartRun(p, route, 0, 'gauntlet')).toBe(false);
+        expect(markChapterCleared(p, route, i)).toBe(true);
+        expect(markChapterCleared(p, route, i)).toBe(false);
+        bank(p, { route, rooms: 7, kills: 20, elites: 1, boss: true, won: true, finalWin: i === list.length - 1 });
+      }
+      expect(canStartRun(p, route, 0, 'gauntlet')).toBe(true);
+      expect(canStartRun(p, route, 1, 'gauntlet')).toBe(false);
+      expect(canStartRun(p, route === 'south' ? 'north' : 'south', 0, 'gauntlet')).toBe(false);
+      expect(p.wins).toBe(1);
+      expect(hasSouthWin(p)).toBe(route === 'south');
+      expect(p.northWins ?? 0).toBe(route === 'north' ? 1 : 0);
+      expect(p.northRuns ?? 0).toBe(route === 'north' ? list.length * 2 : 0);
+    }
+  });
+
+  it('旧档北线计入总胜也不解锁南线，旧版结局与南线胜场仍然有效', () => {
+    const p = freshProfile({ wins: 1, northWins: 1, southCleared: [0, 1] });
+    expect(hasSouthWin(p)).toBe(false);
+    expect(isGauntletUnlocked(p, 'south')).toBe(false);
+    expect(isGauntletUnlocked(p, 'north')).toBe(true);
+    expect(currentTargetChapter(p, 'south')).toBe(2);
+    expect(isGauntletUnlocked({ ...p, wins: 2 }, 'south')).toBe(true);
+    expect(isGauntletUnlocked({ ...p, seen: { ending_b: 1 } }, 'south')).toBe(true);
+    expect(isGauntletUnlocked(freshProfile({ bestRegion: 99 }), 'south')).toBe(false);
+    expect(canStartRun(freshProfile({ southCleared: [3] }), 'south', 4, 'chapter')).toBe(false);
+  });
+
   it('首斩重赏随章节递增，且北线高于南线', () => {
     for (let i = 1; i < 5; i++) {
       expect(firstClearBonus('south', i).iron).toBeGreaterThan(firstClearBonus('south', i - 1).iron);
@@ -150,9 +200,7 @@ describe('单章 7 间构筑加速节奏（run.ts + flow.ts）', () => {
     for (let i = 0; i < NORTH_REGIONS.length; i++) expect(roomsIn(i, 'north')).toBe(7);
   });
 
-  it('单章奖励袋秘传密度 50%，首间给流派秘传，第 3 间与第 5 间保底 2 本刀谱', () => {
-    const chBag = freshRewardBag('chapter');
-    expect(chBag.filter(k => k === 'boon').length / chBag.length).toBe(0.5);
+  it('九章走固定路线，每章给一本刀谱、三次秘传，歇脚不打断卢昭出场', () => {
     const gBag = freshRewardBag('gauntlet');
     expect(gBag.filter(k => k === 'boon').length / gBag.length).toBeLessThan(0.2);
 
@@ -161,15 +209,22 @@ describe('单章 7 间构筑加速节奏（run.ts + flow.ts）', () => {
       for (let ri = 0; ri < len; ri++) {
         const f = firstRoom(rng(17 + ri), route, ri);
         expect(f.type).toBe('fight');
-        expect(f.reward?.k).toBe('boon');
-
-        const visited2: RoomType[] = ['fight', 'fight'];
-        const d2 = doorsFrom(1, visited2, rng(31 + ri), ri, { boons: 1, ups: 0, manuals: 0, mode: 'chapter', bag: freshRewardBag('chapter') }, false, route);
-        expect(d2.some(d => d.reward?.k === 'manual')).toBe(true);
-
-        const visited4: RoomType[] = ['fight', 'fight', 'fight', 'fight'];
-        const d4 = doorsFrom(3, visited4, rng(47 + ri), ri, { boons: 3, ups: 0, manuals: 1, mode: 'chapter', bag: freshRewardBag('chapter') }, false, route);
-        expect(d4.some(d => d.reward?.k === 'manual')).toBe(true);
+        expect(f.reward?.k).toBe('manual');
+        const visited: RoomType[] = [f.type];
+        const road = [f];
+        for (let room = 0; room < 6; room++) {
+          const [next, ...extra] = doorsFrom(room, visited, () => { throw Error('主线不能随机选路'); }, ri,
+            { boons: 0, ups: 0, mode: 'chapter' }, route);
+          expect(extra).toHaveLength(0);
+          visited.push(next.type);
+          road.push(next);
+        }
+        expect(visited.slice(4)).toEqual(['elite', 'shop', 'boss']);
+        expect(visited.indexOf('rest')).toBe(route === 'south' && [1, 4].includes(ri) ? 3 : 2);
+        expect(road.filter(p => p.reward?.k === 'boon')).toHaveLength(3);
+        expect(road[6].waves).toEqual([[(route === 'north' ? NORTH_REGIONS : REGIONS)[ri].boss]]);
+        expect(road.every(p => p.map && p.locale)).toBe(true);
+        expect(doorsFrom(6, visited, rng(1), ri, undefined, route)).toEqual([]);
       }
     }
   });

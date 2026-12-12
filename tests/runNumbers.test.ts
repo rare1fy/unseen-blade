@@ -78,7 +78,8 @@ describe('B1–B6 肉鸽合流、数值重塑与 44 张秘传', () => {
     expect(Math.round(EDEFS.hj_blade.hp * regionScale(0, 'chapter').hp)).toBeLessThanOrEqual(34);
     expect(Math.round(EDEFS.hj_boss.hp * regionScale(0, 'chapter').hp)).toBeGreaterThanOrEqual(520);
     expect(Math.round(EDEFS.nr_chess_b.hp * regionScale(3, 'chapter').hp)).toBeLessThanOrEqual(160);
-    expect(Math.round(EDEFS.nr4_boss.hp * regionScale(3, 'chapter').hp)).toBeGreaterThanOrEqual(2400);
+    expect(Math.round(EDEFS.nr4_boss.hp * regionScale(3, 'chapter').hp)).toBe(1728);
+    expect(Math.round(EDEFS.nr4_boss.hp * regionScale(3, 'gauntlet').hp)).toBe(2912);
 
     const p = newPerks();
     applyBoon(p, 'heavyEdge', 2);

@@ -1,4 +1,5 @@
 import type { Profile } from './profile';
+import type { RouteId } from './regionDef';
 import { msg } from './i18n';
 
 export type Cur = 'iron' | 'herb';
@@ -414,6 +415,8 @@ export function runMods(p: Profile): RunMods {
 }
 
 export interface RunStats {
+  /** Earlier callers only ran the south route. */
+  route?: RouteId;
   rooms: number;
   elites: number;
   boss: boolean;
@@ -452,9 +455,13 @@ export function bank(p: Profile, s: RunStats, opts: RunRewardOpts = {}): { iron:
   p.iron += reward.iron;
   p.herb += reward.herb;
   p.runs += 1;
+  if (s.route === 'north') p.northRuns = (p.northRuns ?? 0) + 1;
   if (s.won) {
     p.chapterWins = (p.chapterWins ?? 0) + 1;
-    if (s.finalWin ?? true) p.wins += 1;
+    if (s.finalWin ?? true) {
+      p.wins += 1;
+      if (s.route === 'north') p.northWins = (p.northWins ?? 0) + 1;
+    }
   } else {
     p.deaths += 1;
   }

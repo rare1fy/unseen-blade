@@ -16,7 +16,7 @@ import { cue, type Cue } from '../../audio/cues';
 import { ACT_NINJA, motionOf, resetBladeSpan, type WarpKey } from './ninjaAct';
 import { TUNE } from './tune';
 import type { Input } from './input';
-import { trimShadows, lowAttack, isBoss, isRangedFoe, type Foe } from './enemy';
+import { trimShadows, lowAttack, isBoss, isRangedFoe, canTargetFoe, type Foe } from './enemy';
 import { newPerks, type Perks } from './boons';
 import { weaponDef, buildHeroBladeMesh, buildHeroHiltMesh, buildHeroTasselMesh, type WeaponId, type WeaponCut } from './weapons';
 import { slashArc } from './slashArc';
@@ -106,9 +106,8 @@ const NEXT: Record<Cut, Cut | null> = { k1: 'k2', k2: 'k3', k3: 'k4', k4: 'k5', 
 /** the whoosh of each cut and how long before its blow it starts (s) */
 const SWISH_CUE: Record<Cut, Cue> = { k1: 'swingLight', k2: 'swingLight', k3: 'swingSpin', k4: 'swingStab', k5: 'swingHeavy' };
 const SWISH_LEAD: Record<Cut, number> = { k1: 0.05, k2: 0.05, k3: 0.08, k4: 0.04, k5: 0.07 };
-/** 11-17 气 (bars) for a blow that finds someone: the plain cuts (a whole 连环刀 ≈ 0.9 of a bar; 穿风斩 counts as a plain cut), a 刀谱
- *  link (挑云 / 迎面镖 / 游身斩 / 扫八方 / 穿心腿 / 寻声 / 回身镖) twice that, 劈山 between; the draw costs QI_COST */
-const QI_CUT: Record<Cut, number> = { k1: 0.15, k2: 0.15, k3: 0.15, k4: 0.1, k5: 0.25 };
+/** 寒山、惊雷、霜鳞完整命中一套即可接一次藏锋。无锋两套短连斩回一格，闪避另有免费一闪。 */
+const QI_CUT: Record<Cut, number> = { k1: 0.15, k2: 0.15, k3: 0.15, k4: 0.1, k5: 0.35 };
 export const QI_LINK = 0.3, QI_DCUT = 0.15, QI_PLUNGE = 0.2, QI_COST = 1;
 const PLUNGE_HANG = 0.1, PLUNGE_V = 22, FLIP_T = 0.42;
 /** the dart throw's length and the moment the dart leaves the hand (s) — act-109: snappier release 0.12 → 0.06 */
@@ -228,14 +227,17 @@ export class Hero {
   private hits = 0; private lungeLen = 0; private swished = 0;
   /** > 0 just after the charge filled (the ring flashes) */
   fullT = 0;
-  /** > 0: a perfect dodge earned a counter — the next cut started in this time hits harder (show.ts) */
+  /** 完美闪避赢得的反击在第一刀触敌时才花掉。 */
   counterT = 0; private counterCut = false;
   /** 居合 · 见切: for TUNE.iaiWin after the draw from the stance, a blow landing on the hero is parried (show.ts); the parried draw
    *  cuts for double */
   parryT = 0; iaiBonus = false;
   get parrying() { return this.parryT > 0; }
   /** drop any buffered press (the QTE swallowed it) */
-  clearInput() { this.buf.atk = 0; this.buf.press = 0; this.next = null; this.atkEaten = true; this.pendT = 0; }
+  clearInput() {
+    this.buf.atk = this.buf.press = this.buf.dash = this.buf.jump = this.buf.sp = this.dartBuffer = 0;
+    this.next = null; this.atkEaten = this.spUsed = true; this.pendT = 0;
+  }
   /** stop whatever the hero is doing (the 一刀 sequence moves it by hand) */
   forceFree() { this.set('free', 0); this.vel.set(0, 0, 0); this.y = 0; this.vy = 0; this.airDashed = false; this.airStomped = false; motionOf(this.a).charge = 0; }
   /** the dash's invulnerable moment (a blow landing now is a perfect dodge) */
@@ -248,6 +250,7 @@ export class Hero {
   private chargeK = 0; private relFrom = V3(); private relTo = V3(); private dashDir = V3(); private ghostT = 0;
   /** time into a dart throw (-1 = none); the dart leaves the hand at DART_REL of it */
   private dartT = -1; private dartDir = V3(); private dartGone = true; private dartBack = false;
+  private dartBuffer = 0; private dartManualAim = false;
   /** act-27: aiming a dart (the button held) and where; spUsed = this press already went into a derivative / 回身镖 */
   aiming = false; readonly aimDir = V3(0, 0, 1); private spUsed = false;
   /** 回身镖 is once per dash; 穿风斩's start point and whether its sweep has landed; 追影's cut hits harder */
@@ -396,12 +399,13 @@ export class Hero {
     || (this.st === 'swoop' && this.t < SWOOP_MOVE + 0.05) || (this.st === 'reel' && this.reelSelf); }
   private set(st: HSt, dur: number) { this.st = st; this.t = 0; this.dur = dur; this.hitDone = false; this.hit2Done = false; this.hits = 0; }
   /** face the best target near the stick direction (or the stick direction itself) */
-  private aim(w: HeroWorld, reach = 4.2) {
+  private aim(w: HeroWorld, reach = 4.2, counter = false) {
     const s = w.stickWorld(), has = s.lengthSq() > 0.04; let best: Foe | null = null, bd = 1e9;
     for (const f of w.foes) {
-      if (f.st === 'dead') continue;
+      if (!canTargetFoe(f) || Math.abs(f.pos.y - this.pos.y - this.y) > 0.88) continue;
       const d = f.pos.clone().sub(this.pos).setY(0), l = d.length(); if (l > reach) continue;
-      if (has) { const ang = Math.acos(Math.max(-1, Math.min(1, d.dot(s) / (l * s.length() || 1)))); if (ang > 1.25) continue; }
+      // 闪过对方后摇杆还指着来路，回锋允许自动转身追身后的近敌。
+      if (has && !counter) { const ang = Math.acos(Math.max(-1, Math.min(1, d.dot(s) / (l * s.length() || 1)))); if (ang > 1.25) continue; }
       if (l < bd) { bd = l; best = f; }
     }
     if (best) this.a.yaw = Math.atan2(best.pos.x - this.pos.x, best.pos.z - this.pos.z);
@@ -421,10 +425,11 @@ export class Hero {
     const spec = cuts[idx];
     const pose: Cut = big ? 'k3' : spec.pose;
     const dur = (TUNE[pose] * (big ? 1 : spec.durMul)) / (TUNE.atkSpeed * Math.max(0.6, this.atkSpdMul) * (this.galeBuffT > 0 ? 1.15 : 1));
-    this.set(pose, dur); this.next = null; this.nextStep = null; const tgt = this.aim(w);
-    this.counterCut = this.counterT > 0; if (this.counterCut) this.counterT = 0;
+    this.set(pose, dur); this.next = null; this.nextStep = null;
+    this.counterCut = this.counterT > 0;
+    const tgt = this.aim(w, 4.2, this.counterCut);
     // the step in: TUNE.atkLunge × this cut's share; with a foe ahead, stop TUNE.lungeStop short of it
-    const full = TUNE.atkLunge * SW[pose].lunge * (big ? 1 : spec.lungeMul);
+    const full = TUNE.atkLunge * SW[pose].lunge * (big ? 1 : spec.lungeMul) + (this.counterCut && tgt ? 0.45 : 0);
     this.lungeLen = tgt ? Math.max(0, Math.min(full, tgt.pos.distanceTo(this.pos) - (tgt.d.r + TUNE.lungeStop))) : full;
     const act = this.a.play(new Action(pose, dur, SW[pose].imps[0], { warp: CUT_F[pose].warp })); this.swished = 0;
     // act-109: if the player already coiled in free state before releasing tap, fast-forward the wind-up (never past impact or swish)
@@ -484,14 +489,20 @@ export class Hero {
     this.vel.set(0, 0, 0);
     this.a.revive();
   }
-  hurt(dmg: number, from: THREE.Vector3): boolean {
-    if (!this.alive || this.iframe) return false;
+  /** 先结算被动减伤，再判断致死、闭息、剧情保护，飘字与实际损血一致。 */
+  incomingDamage(dmg: number): number {
+    if (dmg <= 0) return 0;
     // Steam / Console accessibility: 护心模式 (Hades God Mode) gentle scaling damage reduction
     if (this.godModeDr > 0) dmg = Math.max(1, Math.round(dmg * (1 - this.godModeDr)));
     // act-125 / act-234: 惊雷陌刀 lv3 reduces damage by 40% while in 藏锋 stance; hyper-armor swings reduce damage (armorDr) & refuse stagger!
     if (this.weaponId === 'thunder' && this.weaponLv >= 3 && this.st === 'charge') dmg = Math.max(1, Math.round(dmg * 0.6));
+    if (this.hyperArmored) dmg = Math.max(1, Math.round(dmg * (1 - (weaponDef(this.weaponId).armorDr ?? 0.35))));
+    return dmg;
+  }
+  hurt(dmg: number, from: THREE.Vector3, mitigated = false): boolean {
+    if (!this.alive || this.iframe) return false;
+    if (!mitigated) dmg = this.incomingDamage(dmg);
     const armored = this.hyperArmored;
-    if (armored) dmg = Math.max(1, Math.round(dmg * (1 - (weaponDef(this.weaponId).armorDr ?? 0.35))));
     this.hp = Math.max(0, this.hp - dmg); this.inv = TUNE.hurtIframe; this.linkT = 0; this.dashTailT = 0;
     const away = this.pos.clone().sub(from).setY(0); if (away.lengthSq() < 1e-4) away.set(0, 0, 1); away.normalize();
     // Direction blow arrived FROM in hero's local frame (0 = front, PI = back, +PI/2 = left, -PI/2 = right)
@@ -501,7 +512,7 @@ export class Hero {
     if (armored) { this.a.hit(0.7); return true; }
     this.vel.copy(away).multiplyScalar(5.2); motionOf(this.a).charge = 0;
     if (this.vy > 0) this.vy = 0;
-    this.set('hurt', 0.24); this.a.play(new Action('hurt', 0.32, 0.09, { power: 0.95, fromAngle })); this.a.hit(1);
+    this.set('hurt', 0.20); this.a.play(new Action('hurt', 0.28, 0.09, { power: 0.95, fromAngle })); this.a.hit(1);
     return true;
   }
   update(dt: number, inp: Input, w: HeroWorld) {
@@ -559,7 +570,7 @@ export class Hero {
     // held past AIM_T it is aimed — the finger dragged off the button (touch) or the stick (keys / pad) — with a line on the ground, and
     // goes on release. Free on the ground or in the air, it never stops the hero. (Holding no longer rapid-fires.)
     const SP = B.special, dartOk = (this.st === 'free' || this.st === 'air') && this.dartAmmo > 0;
-    if (SP.pressed) { this.spUsed = false; this.aimDir.copy(this.a.fwd().setY(0).normalize()); }
+    if (SP.pressed) { this.dartBuffer = 0; this.spUsed = false; this.aimDir.copy(this.a.fwd().setY(0).normalize()); }
     // Tutorial dart guarantee: fire immediately on press locked onto the verified interruptible target (never misread as manual-aim hold!)
     if (this.tutDartTarget && SP.pressed && dartOk && !this.spUsed && this.dartCd <= 0) {
       this.spUsed = true; this.buf.sp = 0; this.startDart(w, null);
@@ -572,7 +583,15 @@ export class Hero {
     }
     this.aiming = dartOk && SP.down && SP.held >= AIM_T && !this.spUsed;
     if (this.aiming) { const a = w.aimWorld?.(); if (a && a.lengthSq() > 1e-4) this.aimDir.copy(a).setY(0).normalize(); }
-    if (SP.released && dartOk && !this.spUsed && this.dartCd <= 0) { this.buf.sp = 0; this.startDart(w, SP.last >= AIM_T ? this.aimDir.clone() : null); }
+    // 松手稍早（冷却末段或收招）也要记住方向，派生已经消费的按键不能再发一枚。
+    this.dartBuffer = Math.max(0, this.dartBuffer - bdt);
+    if (SP.released && !this.spUsed && (this.dartAmmo > 0 || this.dartReload <= 0.12)) {
+      this.dartBuffer = 0.12; this.dartManualAim = SP.last >= AIM_T;
+    }
+    if (this.dartBuffer > 0 && dartOk && !this.spUsed && this.dartCd <= 0) {
+      this.dartBuffer = this.buf.sp = 0; this.spUsed = true;
+      this.startDart(w, this.dartManualAim ? this.aimDir : null);
+    }
     if (this.dartT >= 0) {
       this.dartT += dt;
       if (!this.dartGone && this.dartT >= DART_REL) {
@@ -584,7 +603,8 @@ export class Hero {
         if (wasFan) { fxSparks(hand, 0xe8f2fa, 6, 3.2, { dir: this.dartDir.clone(), dirK: 0.7 }); cue('swish', 0.42); }
         cue('dartThrow', wasFan ? 0.78 : 0.6);
       }
-      if (this.dartT >= DART_T || (this.st !== 'free' && this.st !== 'air' && this.st !== 'dash')) this.dartT = -1;
+      // 已扣弹药的飞镖必须飞出，紧跟一刀也不会吞镖。
+      if (this.dartT >= DART_T || (this.dartGone && this.st !== 'free' && this.st !== 'air' && this.st !== 'dash')) this.dartT = -1;
     }
     switch (this.st) {
       case 'squat': {
@@ -606,7 +626,7 @@ export class Hero {
         // 11-17: the dash links stay on for TUNE.linkDash after the dash has stopped (on the ground). Out of a combo, with 游身斩
         // learnt, a cut pressed after the dash is 游身斩 instead (in the dash it is still 穿风斩)
         if (this.dashTailT > 0 && !this.airborne) {
-          if (A.pressed && !this.keepOpen) { this.buf.press = 0; this.buf.atk = 0; this.atkEaten = true; this.startDashCut(); break; }
+          if (A.pressed && this.canDashCut) { this.buf.press = 0; this.buf.atk = 0; this.atkEaten = true; this.startDashCut(); break; }
           if (B.special.pressed && this.has('fr_fan') && !this.dashDarted && this.dartAmmo > 0) { this.buf.sp = 0; this.spUsed = true; this.dashDarted = true; this.backDarts(w); }
           if (B.jump.pressed && this.has('th_kick')) { this.buf.jump = 0; this.startKick(); break; }
         }
@@ -796,7 +816,7 @@ export class Hero {
           const link = (this.chaseOn || this.keepCut) && this.hits === 1 || this.bigSpin;
           // 刀谱 月牙刀芒 (hs_wave): 3rd cut expands by +1.4m; 八方雷旋 (th_whirl): bigSpin expands to 3.8m whirlwind at 175% dmg
           const wide = cut === 'k3' && this.has('hs_wave');
-          const range = TUNE.atkRange + sw.range + spec.rangeAdd + (this.bigSpin ? 1.45 : 0) + (wide ? 1.4 : 0);
+          const range = TUNE.atkRange + sw.range + spec.rangeAdd + (this.bigSpin ? 1.45 : 0) + (wide ? 1.4 : 0) + (this.counterCut && this.hits === 1 ? 0.35 : 0);
           const dmg = Math.round(sw.dmg() * spec.dmgMul * (this.chaseOn && this.hits === 1 ? 2.4 : 1) * (this.bigSpin ? 1.75 : 1) * (wide ? 1.25 : 1));
           const got = w.swing({
             from: this.pos.clone(), yaw: this.a.yaw, range,
@@ -814,7 +834,10 @@ export class Hero {
             bigSpin: this.bigSpin,
             keepCut: this.keepCut && this.hits === 1,
           });
-          if (got > 0) this.gainQi((link ? QI_LINK : QI_CUT[cut]) * spec.qiMul);
+          if (got > 0) {
+            if (this.counterCut && this.hits === 1) this.counterT = 0;
+            this.gainQi((link ? QI_LINK : QI_CUT[cut]) * spec.qiMul);
+          }
         }
         // Basic light swings (k1..k4) do NOT passively deflect arrows; only heavy finishers (k5/heavy impact), sweep/dcut/rel, and 藏锋破势 reflect projectiles.
         if (A.pressed) {
@@ -944,7 +967,7 @@ export class Hero {
       }
       case 'dash': {
         // 穿风斩: 斩 pressed in a ground dash — the dash turns into a cut through everything on its way (on the press, not the release)
-        if (A.pressed && !this.airborne) { this.buf.press = 0; this.buf.atk = 0; this.atkEaten = true; this.startDashCut(); break; }
+        if (A.pressed && this.canDashCut) { this.buf.press = 0; this.buf.atk = 0; this.atkEaten = true; this.startDashCut(); break; }
         // 穿心雷踹 (th_kick): 跳 pressed in a ground dash
         if (B.jump.pressed && this.has('th_kick') && !this.airborne) { this.buf.jump = 0; this.startKick(); break; }
         // 满天撒星 (fr_fan): 镖 pressed in a dash flings 5 frost darts behind; the dash goes on
@@ -979,7 +1002,11 @@ export class Hero {
         if (this.t >= this.dur) { this.dashEndAt = this.age; this.set('free', 0); }
         break;
       }
-      case 'hurt': this.vel.multiplyScalar(Math.exp(-dt * 9)); if (this.t >= this.dur) this.set(this.airborne ? 'air' : 'free', this.airborne ? 99 : 0); break;
+      case 'hurt':
+        this.vel.multiplyScalar(Math.exp(-dt * 9));
+        if (canDash && this.t >= 0.12 && (!this.airborne || !this.airDashed)) { this.buf.dash = 0; this.startDash(w); break; }
+        if (this.t >= this.dur) this.set(this.airborne ? 'air' : 'free', this.airborne ? 99 : 0);
+        break;
     }
     // states that don't fly themselves still fall (a hit in the air) — 11-18: 断云, 掠地 and 踏顶 set her height themselves
     if (this.st !== 'air' && this.st !== 'plunge' && this.st !== 'dash' && this.st !== 'acut' && this.st !== 'acutF' && this.st !== 'swoop' && this.st !== 'stomp') this.fall(dt);
@@ -1052,20 +1079,20 @@ export class Hero {
     const ropePost = pickRopePostTarget(
       this.pos.x, this.pos.z, want.x, want.z, TUNE.dartRange,
       w.ropePosts?.() ?? [],
-      w.foes.filter(f => f.st !== 'dead' && f.st !== 'enter').map(f => ({ x: f.pos.x, z: f.pos.z, r: f.d.r })),
+      w.foes.filter(canTargetFoe).map(f => ({ x: f.pos.x, z: f.pos.z, r: f.d.r })),
     );
     if (ropePost) {
       return { dir: V3(ropePost[0] - from.x, ropePost[1] - from.y, ropePost[2] - from.z).normalize(), target: null };
     }
     let hasMidFar = false;
     for (const f of w.foes) {
-      if (f.st === 'dead' || f.st === 'enter') continue;
+      if (!canTargetFoe(f)) continue;
       const l = Math.hypot(f.pos.x - this.pos.x, f.pos.z - this.pos.z);
       if (l >= 2.2 && l <= TUNE.dartRange) { hasMidFar = true; break; }
     }
     let best: Foe | null = null, bd = 1e9;
     for (const f of w.foes) {
-      if (f.st === 'dead' || f.st === 'enter') continue;
+      if (!canTargetFoe(f)) continue;
       const d = f.pos.clone().sub(this.pos).setY(0), l = d.length(); if (l > TUNE.dartRange || l < 1e-3) continue;
       const ang = Math.acos(Math.max(-1, Math.min(1, d.dot(want) / l)));
       if (aim) {
@@ -1170,7 +1197,7 @@ export class Hero {
   /** 武器自带游身斩（霜鳞短刃 / 无锋断刃）: a dash out of the combo preserves the next cut */
   private get keepOpen() { return weaponDef(this.weaponId).keepComboDash && this.keepT > 0 && !!this.keepNext; }
   /** 穿风斩 open: a ground dash, or just after one (unless 游身斩 is on offer then) */
-  get canDashCut() { return (this.st === 'dash' && !this.airborne) || (this.inDashTail && !this.keepOpen); }
+  get canDashCut() { return this.counterT <= 0 && ((this.st === 'dash' && !this.airborne) || (this.inDashTail && !this.keepOpen)); }
   /** act-19 挑空斩 */
   private startLaunch(w: HeroWorld) {
     this.aim(w); this.set('launch', 0.42); this.launchHit = false; this.next = null; this.pendT = 0;

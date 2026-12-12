@@ -9,21 +9,26 @@ import { migrateOwnedBoons, type Archetype, type Perks } from './boons';
 import { migrateMoves } from './manuals';
 import type { GeneralBlessingId } from './generalEvents';
 import type { RunMods } from './meta';
-import type { RoomPlan, RoomType } from './run';
+import type { BagRewardKind, RoomPlan, RoomType } from './run';
+import { chapterRoom } from './campaign';
 import type { ShopSpecial } from './stations';
 import { regionsFor } from './regions';
 import type { RouteId } from './regionDef';
-import type { RunMode } from './chapters';
+import { canStartRun, type RunMode } from './chapters';
+import type { Profile } from './profile';
 import { language, msg, t } from './i18n';
 
 export const RUN_SAVE_KEY = 'ub.run.v1';
+const NORTH_BUFFS = ['xuhuang', 'huatuo', 'zhangliao', 'xiahoudun'] as const;
+type NorthBuff = typeof NORTH_BUFFS[number];
+const REWARD_KINDS = new Set<BagRewardKind>(['boon', 'coins', 'maxHp', 'meta', 'heal']);
 
 export interface RunSave {
   v: 1;
   at: number;
   /** Dual-route id ('south' 讨债旧道 / 'north' 北出官道); defaults to 'south' for legacy saves */
   route?: RouteId;
-  /** Run mode ('chapter' single-chapter expedition | 'gauntlet' pursuit / full-route continuous marathon) */
+  /** 'chapter' follows the fixed story route. 'gauntlet' starts from the first chapter after a full clear. */
   mode?: RunMode;
   /** B1: starting chapter index for this expedition (defaults to `region` on legacy saves) */
   startRegion?: number;
@@ -40,12 +45,19 @@ export interface RunSave {
   locale: string;
   plan: RoomPlan;
   nextRooms: RoomPlan[];
+  /** Remaining draws include duplicates. An empty bag refills on the next draw. */
+  rewardBag?: BagRewardKind[];
+  northBuffs?: NorthBuff[];
+  /** Distinct from possession of the Hua Tuo buff, as the antidote can only save her once. */
+  huatuoPoisonSave?: boolean;
   /** true when this room is already cleared (doors open, combat reward already granted) */
   cleared: boolean;
   /** calm-room shop special ware id (keeps the same 4th item across resume) */
   shopSpecial?: ShopSpecial | null;
   /** station ids already spent in this calm room (prevents double-claiming scroll/rest/shop items) */
   spentStations?: string[];
+  treasureRoll?: number;
+  claimedChests?: number[];
   /** drawn room map id & seed so layout stays consistent on resume */
   mapId?: string | null;
   roomSeed?: number | null;
@@ -66,6 +78,8 @@ export interface RunSave {
   usedRevive: boolean;
   wine: boolean;
   ksShield: number;
+  fragileShield?: number;
+  wardShield?: number;
   ksRevenge: boolean;
   divineSchoolRun: Archetype | null;
   visited: RoomType[];
@@ -103,6 +117,8 @@ export function loadRunSave(): RunSave | null {
     if (typeof d.hp !== 'number' || !Number.isFinite(d.hp) || d.hp <= 0) return null;
     if (!d.perks || typeof d.perks !== 'object' || typeof d.perks.moves !== 'object' || typeof d.perks.owned !== 'object') return null;
     if (!d.baseFoe || typeof d.baseFoe !== 'object' || !d.mods || typeof d.mods !== 'object') return null;
+    const northBuffs = route === 'north' && Array.isArray(d.northBuffs)
+      ? [...new Set(d.northBuffs.filter(id => NORTH_BUFFS.includes(id)))] : [];
     return {
       v: 1,
       at: typeof d.at === 'number' ? d.at : Date.now(),
@@ -119,9 +135,14 @@ export function loadRunSave(): RunSave | null {
       locale: typeof d.locale === 'string' && d.locale ? d.locale : d.plan.locale,
       plan: d.plan,
       nextRooms: Array.isArray(d.nextRooms) ? d.nextRooms.filter(isValidPlan) : [],
+      rewardBag: Array.isArray(d.rewardBag) ? d.rewardBag.filter(k => REWARD_KINDS.has(k)) : undefined,
+      northBuffs,
+      huatuoPoisonSave: northBuffs.includes('huatuo') && d.huatuoPoisonSave === true,
       cleared: !!d.cleared,
       shopSpecial: d.shopSpecial ?? null,
       spentStations: Array.isArray(d.spentStations) ? d.spentStations.filter((x): x is string => typeof x === 'string') : [],
+      treasureRoll: Number.isSafeInteger(d.treasureRoll) ? d.treasureRoll : undefined,
+      claimedChests: Array.isArray(d.claimedChests) ? d.claimedChests.filter(i => Number.isSafeInteger(i) && i >= 0) : [],
       mapId: typeof d.mapId === 'string' ? d.mapId : null,
       roomSeed: typeof d.roomSeed === 'number' && Number.isFinite(d.roomSeed) ? d.roomSeed : null,
       hp: Math.max(1, Math.min(d.maxHp, Math.round(d.hp))),
@@ -139,6 +160,8 @@ export function loadRunSave(): RunSave | null {
       usedRevive: !!d.usedRevive,
       wine: !!d.wine,
       ksShield: typeof d.ksShield === 'number' && Number.isFinite(d.ksShield) ? Math.max(0, Math.floor(d.ksShield)) : 0,
+      fragileShield: Number.isFinite(d.fragileShield) ? Math.max(0, d.fragileShield!) : 0,
+      wardShield: Number.isFinite(d.wardShield) ? Math.max(0, d.wardShield!) : 0,
       ksRevenge: !!d.ksRevenge,
       divineSchoolRun: d.divineSchoolRun ?? null,
       visited: Array.isArray(d.visited) ? d.visited.filter((x): x is RoomType => VALID_TYPES.has(x as RoomType)) : [],
@@ -153,6 +176,31 @@ export function loadRunSave(): RunSave | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * Old saves could switch from any chapter to a continuous run after a boss.
+ * Keep the player's build and earned rewards. In story mode the next door is
+ * always rebuilt from the authored plan, never from a previously rolled fork.
+ */
+export function prepareRunResume(p: Profile, saved: RunSave): RunSave {
+  const route = saved.route ?? 'south';
+  if (saved.mode === 'gauntlet' && canStartRun(p, route, saved.startRegion ?? 0, 'gauntlet')) return saved;
+  const chapter: RunSave = {
+    ...saved, route, mode: 'chapter', startRegion: saved.region, chaseDepth: 0, nextRooms: [],
+  };
+  // A pre-update checkpoint may already be standing at a defeated boss's
+  // exit. Opening an empty set of chapter doors there would strand the player.
+  if (saved.cleared && saved.plan.type === 'boss' && saved.region + 1 < regionsFor(route).length) {
+    const region = saved.region + 1;
+    const plan = chapterRoom(route, region, 0);
+    return {
+      ...chapter, region, startRegion: region, room: 0, plan, locale: plan.locale,
+      cleared: false, mapId: null, roomSeed: null, visited: [plan.type], maps: [], shapes: [],
+      spentStations: [], shopSpecial: null, claimedChests: [], treasureRoll: undefined,
+    };
+  }
+  return chapter;
 }
 
 export function hasRunSave(): boolean {

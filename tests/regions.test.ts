@@ -47,13 +47,13 @@ describe('一局五关', () => {
       expect((EDEFS[r.boss] as { boss?: boolean }).boss, r.boss).toBe(true);
     }
   });
-  it('一关里走一遍：第一间乱兵，中间每间两条路，头目前一间只有一条路通头目，头目间之后这一关没有路了', () => {
+  it('千里独行中间每间两条路，头目前一间只有一条路通头目', () => {
     for (let ri = 0; ri < REGIONS.length; ri++) for (let seed = 1; seed < 40; seed++) {
-      const r = rng(seed), first = regionFirstRoom(ri, r), visited: RoomType[] = [first.type];
+      const r = rng(seed), first = regionFirstRoom(ri, r, 'south', 'gauntlet'), visited: RoomType[] = [first.type];
       expect(first.type).toBe('fight'); expect(first.region ?? 0).toBe(ri); expect(REGIONS[ri].locales).toContain(first.locale);
       let room = 0;
       for (;;) {
-        const ds = doorsFrom(room, visited, r, ri);
+        const ds = doorsFrom(room, visited, r, ri, { mode: 'gauntlet', boons: 0, ups: 0 });
         // (11-18: never two non-combat rooms in a row)
         if (['rest', 'shop', 'boon'].includes(visited[room]) && !isBossRoom(ri, room + 1)) {
           expect(ds.map(d => d.type).sort()).toEqual(['elite', 'fight']);
@@ -94,9 +94,9 @@ describe('一局五关', () => {
     const last = REGIONS.length - 1, all = REGIONS.reduce((n, _r, i) => n + roomsIn(i) * W[i], 0);
     expect(roomsWorth(last, roomsIn(last) - 1, true, 'south', 'gauntlet')).toBeCloseTo(all, 6);
   });
-  it('难度：单章与乘胜追击曲线随关递进，杂兵去海绵化同时维持节奏压力', () => {
-    expect(regionScale(0, 'chapter')).toEqual({ hp: 1.00, dmg: 1.10, quick: 1.00, calm: -0.04, attackers: 2 });
-    expect(regionScale(0, 'gauntlet')).toEqual({ hp: 1.05, dmg: 1.14, quick: 1.00, calm: -0.06, attackers: 2 });
+  it('难度：主线单章独立起步，千里独行按跨章成长单独平衡，两条曲线均随章递进', () => {
+    expect(regionScale(0, 'chapter')).toEqual({ hp: 0.94, dmg: 0.82, quick: 0.94, calm: 0.14, attackers: 2 });
+    expect(regionScale(0, 'gauntlet')).toEqual({ hp: 1.05, dmg: 1.04, quick: 1.02, calm: 0.00, attackers: 2 });
     for (let i = 1; i < 5; i++) {
       for (const mode of ['chapter', 'gauntlet'] as const) {
         const a = regionScale(i - 1, mode), b = regionScale(i, mode);

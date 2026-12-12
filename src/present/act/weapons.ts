@@ -131,7 +131,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     cuts: [
       { pose: 'k1', durMul: 1.42, dmgMul: 1.32, rangeAdd: 0.65, halfMul: 1.24, knockMul: 1.65, lungeMul: 0.90, poiseMul: 1.55, qiMul: 1.25, heavy: true },
       { pose: 'k2', durMul: 1.48, dmgMul: 1.48, rangeAdd: 0.75, halfMul: 1.30, knockMul: 1.85, lungeMul: 0.96, poiseMul: 1.80, qiMul: 1.38, heavy: true, hyperArmor: true },
-      { pose: 'k5', durMul: 1.32, dmgMul: 1.62, rangeAdd: 0.88, halfMul: 1.35, knockMul: 2.40, lungeMul: 1.18, poiseMul: 2.15, qiMul: 1.55, heavy: true, hyperArmor: true },
+      { pose: 'k5', durMul: 1.32, dmgMul: 1.62, rangeAdd: 0.88, halfMul: 1.35, knockMul: 2.40, lungeMul: 1.18, poiseMul: 2.15, qiMul: 1.75, heavy: true, hyperArmor: true },
     ],
   },
   frost: {
@@ -170,7 +170,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
       { pose: 'k4', durMul: 0.82, dmgMul: 0.84, rangeAdd: 0.14, halfMul: 0.95, knockMul: 0.70, lungeMul: 1.14, poiseMul: 0.95, qiMul: 1.0, heavy: false, pin: true },
       { pose: 'k1', durMul: 0.76, dmgMul: 0.82, rangeAdd: -0.04, halfMul: 1.0, knockMul: 0.65, lungeMul: 1.08, poiseMul: 0.85, qiMul: 0.85, heavy: false },
       { pose: 'k3', durMul: 0.80, dmgMul: 0.90, rangeAdd: 0.12, halfMul: 1.0, knockMul: 0.88, lungeMul: 0.82, poiseMul: 1.0, qiMul: 1.0, heavy: false },
-      { pose: 'k5', durMul: 0.82, dmgMul: 1.02, rangeAdd: 0.16, halfMul: 1.0, knockMul: 1.1, lungeMul: 1.15, poiseMul: 1.15, qiMul: 1.15, heavy: true, pin: true },
+      { pose: 'k5', durMul: 0.82, dmgMul: 1.02, rangeAdd: 0.16, halfMul: 1.0, knockMul: 1.1, lungeMul: 1.15, poiseMul: 1.15, qiMul: 0.85, heavy: true, pin: true },
     ],
   },
   blunt: {
@@ -206,7 +206,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     pal: { light: 'blunt_light', heavy: 'blunt_flash', iai: 'blunt_flash' },
     cuts: [
       { pose: 'k1', durMul: 1.16, dmgMul: 1.02, rangeAdd: 0.08, halfMul: 1.02, knockMul: 0.82, lungeMul: 0.92, poiseMul: 1.25, qiMul: 1.25, heavy: false },
-      { pose: 'k2', durMul: 1.18, dmgMul: 1.14, rangeAdd: 0.14, halfMul: 1.10, knockMul: 1.05, lungeMul: 0.86, poiseMul: 1.45, qiMul: 1.40, heavy: true },
+      { pose: 'k2', durMul: 1.18, dmgMul: 1.46, rangeAdd: 0.14, halfMul: 1.10, knockMul: 1.05, lungeMul: 0.86, poiseMul: 1.45, qiMul: 2.10, heavy: true },
     ],
   },
 };

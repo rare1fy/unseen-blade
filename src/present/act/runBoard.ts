@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { toon } from '../look/toon';
 import { icon, text as pixText, textW as pixTextW, PIX_H } from '../v2/overlay';
 import { bodyText, bodyW, onBodyFontChange } from '../ui3d/bodyFont';
+import type { RouteId } from './regionDef';
 import { roomInfo, type RoomPlan } from './run';
 import { ARCH_INFO } from './boons';
 import { SCROLL_GLYPH } from './manuals';
@@ -47,7 +48,7 @@ function boardSub(p: RoomPlan, place: string, scrollKind?: 'manual' | 'boon' | '
   return r?.k === 'coins' ? msg`铜钱 ${r.n}` : r?.k === 'maxHp' ? msg`气血+${r.n}` : r?.k === 'meta' ? '残铁药引' : r?.k === 'heal' ? '回血' : r?.k === 'manual' ? '刀谱' : place;
 }
 
-function face(p: RoomPlan, place: string, scrollKind?: 'manual' | 'boon' | 'up') {
+function face(p: RoomPlan, place: string, scrollKind?: 'manual' | 'boon' | 'up', route: RouteId = 'south') {
   const W = 160, H = 104, S = 3, c = document.createElement('canvas'); c.width = W * S; c.height = H * S; const g = c.getContext('2d')!;
   g.imageSmoothingEnabled = false;
   const theme = BOARD_THEME[p.type] ?? BOARD_THEME.fight;
@@ -58,7 +59,7 @@ function face(p: RoomPlan, place: string, scrollKind?: 'manual' | 'boon' | 'up')
     g.fillStyle = theme.band; g.fillRect(4, 4, W - 8, 30);
     g.fillStyle = WOOD_D; g.fillRect(0, 34, W, 2); g.fillRect(0, 68, W, 2); g.fillRect(0, 0, W, 4); g.fillRect(0, H - 4, W, 4); g.fillRect(0, 0, 4, H); g.fillRect(W - 4, 0, 4, H);
     icon(g, GLYPH[p.type], 10, 8, 5, { main: p.type === 'fight' ? INK : theme.title, acc: theme.acc, dark: INK });
-    const rawTitle = roomInfo(p.type, p.region ?? 0).name;
+    const rawTitle = roomInfo(p.type, p.region ?? 0, route).name;
     const title = language === 'en' ? localize(rawTitle) : rawTitle;
     const r = p.reward;
     const archCol = r?.k === 'boon' && r.arch ? ARCH_INFO[r.arch].col : null;
@@ -77,7 +78,7 @@ function face(p: RoomPlan, place: string, scrollKind?: 'manual' | 'boon' | 'up')
       pixText(g, title, 106 * S - pixTextW(title, sc) / 2, 19 * S - (PIX_H * sc) / 2, sc, theme.title, 'left', null);
     }
     // Middle band: concise place name so the route also hints at the locale
-    const locTxt = (language === 'en' ? localize(place) : place).slice(0, 8);
+    const locTxt = language === 'en' ? localize(place) : place.slice(0, 8);
     if (locTxt) {
       if (language === 'en') {
         const mPx = Math.min(13 * S, 13 * S * (100 * S) / Math.max(1, bodyW(locTxt, 13 * S)));
@@ -103,8 +104,8 @@ function face(p: RoomPlan, place: string, scrollKind?: 'manual' | 'boon' | 'up')
   return { t, paint };
 }
 /** a 高札 for one road (with automatic GreaterDepth see-through rescue so foreground roofs/walls/actors NEVER hide the label) */
-export function runBoard(p: RoomPlan, place: string, scrollKind?: 'manual' | 'boon' | 'up') {
-  const g = new THREE.Group(), post = toon(0x4a3422), roof = toon(0x2e2a28), { t: tex, paint } = face(p, place, scrollKind);
+export function runBoard(p: RoomPlan, place: string, scrollKind?: 'manual' | 'boon' | 'up', route: RouteId = 'south') {
+  const g = new THREE.Group(), post = toon(0x4a3422), roof = toon(0x2e2a28), { t: tex, paint } = face(p, place, scrollKind, route);
   const faceMat = toon(0xffffff, { map: tex }); faceMat.emissive.set(0xffffff); faceMat.emissiveMap = tex; faceMat.emissiveIntensity = 0.34;
   const back = toon(0x7a5636);
   for (const s of [-1, 1]) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.55, 0.14), post); m.position.set(s * 0.82, 1.275, 0); m.castShadow = true; g.add(m); }

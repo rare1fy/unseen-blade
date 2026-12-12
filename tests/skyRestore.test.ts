@@ -110,6 +110,7 @@ describe('sky restore guard: classic sky default & locked scenes exempt from far
 
   it('all four prologue rooms (残村, 断桥, 崔府外廊, 崔府雪庭) use classic sky and attach no farHorizon', () => {
     for (const roomIn of [PRO_ROOM_IN, PRO_BRIDGE_IN, PRO_OUTER_IN, PRO_BOSS_IN]) {
+      expect(roomIn.nextRooms).toHaveLength(roomIn === PRO_BOSS_IN ? 0 : 1);
       const { def } = roomDefinition(roomIn);
       expect(isPixelSkyStyle(def.mood.skyStyle)).toBe(false);
       const names = collectDecorateNames(def);
