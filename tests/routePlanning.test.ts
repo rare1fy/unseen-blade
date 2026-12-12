@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { roomDefinition } from '../src/present/act/show';
 import { MAP_BY_ID, ROOM_MAPS } from '../src/present/asm/roomMaps';
 import { regionsFor } from '../src/present/act/regions';
+import { chapterRoom } from '../src/present/act/campaign';
 import { boardSub, MAP_CLUE, mapClueLine } from '../src/present/act/runBoard';
 import { setLanguage, t } from '../src/present/act/i18n';
 import {
-  doorsFrom, firstRoom, forcedDoor, freshRewardBag, lockRoomMaps, roomOf, settleReward,
+  doorsFrom, firstRoom, roomExitCount, freshRewardBag, lockRoomMaps, roomOf, settleReward,
   wavesFor, type RoomType, type RunCtx,
 } from '../src/present/act/run';
 
@@ -32,22 +33,22 @@ describe('固定地图、门牌和奖励的同一份计划', () => {
     for (const route of routes) for (const [region, def] of regionsFor(route).entries()) {
       const plans = lockRoomMaps([roomOf('fight', 1, rng1, region, undefined, route),
         roomOf('elite', 1, rng1, region, undefined, route)], route, 1, [], ROOM_MAPS, rng1);
-      expect(plans[0].mapId).not.toBe(plans[1].mapId);
+      expect(plans[0].map).not.toBe(plans[1].map);
       for (const plan of plans) {
         const pin = { isYard: false, room: 1, region, route, regionSpec: def.spec, recent: [], locale: plan.locale,
           plan, viewSpec: null, forceSpec: null, noArena: false };
         const pre = roomDefinition({ ...pin, seed: 177, previewExits: 2, nextRooms: [] });
-        const live = roomDefinition({ ...pin, seed: 341, maps: [plan.mapId!], nextRooms: plans });
+        const live = roomDefinition({ ...pin, seed: 341, maps: [plan.map!], nextRooms: plans });
         for (const stage of [pre, live]) {
           expect(stage.spec.exits).toEqual(['left', 'right']);
-          expect(stage.arena?.shape?.fixed?.id).toBe(plan.mapId);
+          expect(stage.arena?.shape?.fixed?.id).toBe(plan.map);
           expect(stage.spec.locale).toBe(plan.locale);
         }
       }
     }
   }, 30000);
 
-  it('九章首两间有标志图备选，战斗图用尽才回访，重访不连抽，序章不混入', () => {
+  it('千里独行九章首两间有标志图备选，战斗图用尽才回访，重访不连抽，序章不混入', () => {
     const feature = ['hj_ridge', 'ly_kiln', 'xp_sluice', 'wl_fireship', 'cx_archive',
       'nr1_reed_lane', 'nr2_drain', 'nr3_cinder', 'nr4_chess_court'];
     const pool = ROOM_MAPS.filter(m => m.kind === 'fight' && !m.prologueOnly);
@@ -56,39 +57,64 @@ describe('固定地图、门牌和奖励的同一份计划', () => {
       const capacity = pool.filter(m => def.locales.includes(m.locale)).length;
       for (let seed = 1; seed <= 32; seed++) {
         const r = rng(seed * 17891);
-        const start = lockRoomMaps([firstRoom(r, route, ri)], route, 0, [], ROOM_MAPS, r)[0];
-        const used = [start.mapId!];
+        const start = lockRoomMaps([firstRoom(r, route, ri, 'gauntlet')], route, 0, [], ROOM_MAPS, r)[0];
+        const used = [start.map!];
         for (let d = 1; d < def.rooms; d++) {
           const pair = lockRoomMaps([roomOf('fight', d, r, ri, undefined, route), roomOf('elite', d, r, ri, undefined, route)], route, d, used, ROOM_MAPS, r);
-          if (d === 1) expect([...used, ...pair.map(p => p.mapId)]).toContain(feature[ri + (route === 'north' ? 5 : 0)]);
-          if (used.length + 1 < capacity) expect(pair[0].mapId).not.toBe(pair[1].mapId);
+          if (d === 1) expect([...used, ...pair.map(p => p.map)]).toContain(feature[ri + (route === 'north' ? 5 : 0)]);
+          if (used.length + 1 < capacity) expect(pair[0].map).not.toBe(pair[1].map);
           for (const plan of pair) {
-            const map = MAP_BY_ID[plan.mapId!];
+            const map = MAP_BY_ID[plan.map!];
             expect(map.prologueOnly).not.toBe(true);
             expect(map.locale).toBe(plan.locale);
             expect(map.id).not.toBe(used[used.length - 1]);
             if (used.length < capacity) expect(used).not.toContain(map.id);
           }
-          used.push(pair[r() < 0.5 ? 0 : 1].mapId!);
+          used.push(pair[r() < 0.5 ? 0 : 1].map!);
         }
         expect(new Set(used).size).toBe(Math.min(capacity, def.rooms));
       }
     }
   });
 
-  it('第 3/5 间总有刀谱可选，歇脚剧情仍强制、普通奖励袋不被模拟出口消耗', () => {
+  it('主线逐间按剧本预加载同一张地图，出门和领奖都不抽随机路线', () => {
+    const noRoll = (): never => { throw Error('主线不应抽取分岔'); };
+    for (const route of routes) for (const [ri, def] of regionsFor(route).entries()) {
+      const ctx: RunCtx = { boons: 0, ups: 0, mode: 'chapter', bag: freshRewardBag() };
+      const visited: RoomType[] = [];
+      let plan = firstRoom(noRoll, route, ri, 'chapter');
+      for (let room = 0; room <= def.rooms; room++) {
+        expect(plan).toEqual(chapterRoom(route, ri, room));
+        const count = roomExitCount(room, ri, 'chapter', route);
+        visited.push(plan.type);
+        const nextRooms = doorsFrom(room, visited, noRoll, ri, ctx, route);
+        expect(nextRooms).toHaveLength(count);
+        const pin = { isYard: false, room, region: ri, route, regionSpec: def.spec, recent: [], locale: plan.locale,
+          plan, viewSpec: null, forceSpec: null, noArena: false };
+        const pre = roomDefinition({ ...pin, seed: 177, previewExits: count, nextRooms: [] });
+        const live = roomDefinition({ ...pin, seed: 341, maps: [plan.map!], nextRooms });
+        expect(pre.arena?.shape?.fixed?.id).toBe(plan.map);
+        expect(live.arena?.shape?.fixed?.id).toBe(plan.map);
+        expect(pre.spec.exits).toEqual(live.spec.exits);
+        expect(ctx.bag).toEqual(freshRewardBag());
+        if (room < def.rooms) plan = nextRooms[0];
+      }
+    }
+  }, 30000);
+
+  it('千里独行第一章第三间可选刀谱，预览出口数量不消耗奖励袋，首领前单门', () => {
     for (const route of routes) for (const [ri] of regionsFor(route).entries()) {
       for (let i = 0; i < 36; i++) {
-        const r = rng(19091 * i), ctx: RunCtx = { boons: 1, ups: 1, manuals: 0, mode: 'chapter', bag: freshRewardBag() };
+        const r = rng(19091 * i), ctx: RunCtx = { boons: 1, ups: 1, manuals: 0, mode: 'gauntlet', bag: freshRewardBag('gauntlet') };
         const visited: RoomType[] = ['fight'];
         for (let from = 0; from < 6; from++) {
           const untouched = [...ctx.bag!];
-          const forced = forcedDoor(from, visited, ri, true, route);
+          const count = roomExitCount(from, ri, 'gauntlet', route);
           expect(ctx.bag).toEqual(untouched);
-          const pair = doorsFrom(from, visited, r, ri, ctx, true, route);
-          expect(pair).toHaveLength(forced ? 1 : 2);
-          if (forced) expect(pair[0].type).toBe(forced);
-          if (from === 1 || from === 3) {
+          const pair = doorsFrom(from, visited, r, ri, ctx, route);
+          expect(pair).toHaveLength(count);
+          expect(count).toBe(from === 5 ? 1 : 2);
+          if (ri === 0 && from === 1) {
             expect(pair.some(p => p.reward?.k === 'manual')).toBe(true);
             for (const p of pair.filter(p => p.reward?.k === 'manual')) expect(boardSub(p, '')).toBe('刀谱');
           }
@@ -96,7 +122,7 @@ describe('固定地图、门牌和奖励的同一份计划', () => {
           visited.push(chosen.type);
           if (chosen.reward?.k === 'manual') ctx.manuals!++;
         }
-        expect(visited).toContain('rest');
+        expect(roomExitCount(6, ri, 'gauntlet', route)).toBe(0);
         expect(visited[6]).toBe('boss');
       }
     }

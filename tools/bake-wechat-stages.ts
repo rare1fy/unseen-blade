@@ -15,7 +15,8 @@ Object.assign(globalThis, {
 const { roomDefinition, PRO_ROOM_IN, PRO_BOSS_IN } = await import('../src/present/act/show');
 const { titleDefinition } = await import('../src/present/act/title');
 import { ROOM_MAPS } from '../src/present/asm/roomMaps';
-import { REGIONS } from '../src/present/act/regions';
+import { REGIONS, NORTH_REGIONS } from '../src/present/act/regions';
+import { chapterRoom } from '../src/present/act/campaign';
 import { shadowBake, type ShadowLayout } from '../src/present/engine/shadowTiles';
 import { ASM_QA } from '../src/present/asm/assemble';
 import { VoxWorld } from '../src/present/look/voxkit';
@@ -485,14 +486,20 @@ function bakeOrBuildLive(def: SceneDef, report?: unknown) {
 }
 const written = new Set<string>();
 if (!onlySet || [...onlySet].some(k => k.startsWith('map-'))) {
-  for (const [region, rg] of REGIONS.entries()) {
-    for (const m of ROOM_MAPS.filter(map => map.kind === 'boss' ? rg.bossLocale === map.locale : rg.locales.includes(map.locale))) {
-      const plan = { type: m.kind === 'calm' ? 'rest' : m.kind, locale: m.locale, reward: null, waves: [] } as const;
-      // Bake the primary exit layout per room (2 exits for fight/calm, 0/1 for boss) to keep all 49 rooms within WeChat's 30 MB total limit;
-      // rare 1-exit pre-boss rooms fall back cleanly to sliced procedural building via readStagePack().
-      for (const count of m.kind === 'boss' ? [region === REGIONS.length - 1 ? 0 : 1] : [2]) {
+  for (const [route, list] of [['south', REGIONS], ['north', NORTH_REGIONS]] as const) {
+    for (const [region, rg] of list.entries()) {
+      const storyMaps = new Set(Array.from({ length: rg.rooms + 1 }, (_, i) => chapterRoom(route, region, i).map));
+      for (const m of ROOM_MAPS.filter(map => map.kind === 'boss' ? rg.bossLocale === map.locale : rg.locales.includes(map.locale))) {
+        if (onlySet && ![...onlySet].some(key => key.startsWith(`map-${m.id}-`))) continue;
+        const plan = { type: m.kind === 'calm' ? 'rest' : m.kind, locale: m.locale, reward: null, waves: [] } as const;
+        // One layout per map under the mobile budget. Story maps lead straight ahead and end at the boss.
+        // Gauntlet-only rooms keep their fork. Other layouts still build live on demand.
+        const inStory = storyMaps.has(m.id);
+        const count = m.kind === 'boss'
+          ? (inStory || region === list.length - 1 ? 0 : 1)
+          : (inStory ? 1 : 2);
         const r = roomDefinition({ ...args, recent: [], nextRooms: Array(count).fill(plan), locale: m.locale,
-          map: m.id, region, plan: { ...plan, waves: [] }, regionSpec: rg.spec });
+          map: m.id, seed: m.seed, region, route, plan: { ...plan, waves: [] }, regionSpec: rg.spec });
         if (!r.def.pack) throw Error('Missing stage key for ' + m.id);
         if (wantPack(r.def.pack) && !written.has(r.def.pack)) bakeOrBuildLive(r.def, r.report);
         written.add(r.def.pack);

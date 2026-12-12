@@ -229,9 +229,9 @@ describe('act-135: 据点渐进解锁、落成工碑与全图南侧延展', () =
     expect(s.visibleNpcs).toEqual(['duwu', 'sunao', 'fengtiebi', 'luzhao', 'huanyue']);
     expect(s.pendingZones).toEqual([]);
 
-    // act-188 / feat/chapter-crossroads: Du Wu pre-boss rest room guarantee (room 5 = N-2 in 7-room chapters) when player skipped earlier rests
+    // 杜五第一次在冯铁臂登场之后送汤。
     const rnd = makeRng(42);
-    const forced = doorsFrom(4, ['fight', 'fight', 'elite', 'shop', 'fight'], rnd, 0, undefined, true);
+    const forced = doorsFrom(1, ['fight', 'fight'], rnd, 0);
     expect(forced).toHaveLength(1);
     expect(forced[0].type).toBe('rest');
   });

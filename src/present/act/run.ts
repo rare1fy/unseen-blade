@@ -1,5 +1,4 @@
-// 一局的规划（act-17 起的地域一 · 黄巾残村；11-18 起一局五关，见 regions.ts）：每关第 1 间固定「乱兵」，最后一间是这一关的头目间；
-// 中间每间打完出门前两条路二选一，路牌写屋子类型和奖励。屋子类型和名字是 agy 写的（每关的叫法见 ROOM_INFO_BY）。
+// 主线用 campaign.ts 的固定场序。千里独行才抽取分岔、奖励袋与随机敌阵。
 // 刷什么兵按「这一关的第几间」加码（regions/rN.ts 的 waves）；第一关的兵用黄巾的 id（hj_*），没合进来之前自动退回旧的山贼一系（kindOr）。
 // 一局里的位置用 (区, 间) 表示：flow.ts 是纯逻辑（关的顺序、打完头目进下一关、最后一关打完是通关），这里只管一间屋怎么排。
 import { EDEFS, type EKind } from './enemy';
@@ -9,13 +8,14 @@ import type { RegionDef, RouteId } from './regionDef';
 import { BOON_CAP, type Archetype } from './boons';
 import type { RunMode } from './chapters';
 import type { RoomMap } from '../asm/roomMaps';
+import { chapterRoom } from './campaign';
 
 const ARCHS: readonly Archetype[] = ['blood', 'poise', 'shadow', 'gale'];
 
 export type RoomType = 'fight' | 'elite' | 'shop' | 'rest' | 'boon' | 'event' | 'boss';
 export type Reward = { k: 'boon'; arch?: Archetype } | { k: 'coins'; n: number } | { k: 'heal' } | { k: 'manual' } | { k: 'maxHp'; n: number } | { k: 'meta'; iron: number; herb: number } | null;
 /** one room of the run: what it is, where, what clearing it gives, the waves ('kind*' = the elite of that kind); region = which 关 (0 起) */
-/** act-161 / Hades-2 bag / feat/chapter-crossroads: single-chapter 7-room runs accelerate boon density (50%) so 3-piece resonance & 2 manuals complete before every Boss */
+/** Only random rooms draw from a bag. Fixed chapter rewards are defined in campaign.ts. */
 export type BagRewardKind = 'boon' | 'coins' | 'maxHp' | 'meta' | 'heal';
 export interface RunCtx { boons: number; ups: number; manuals?: number; mode?: RunMode; bag?: BagRewardKind[]; boonCap?: number; outOfManuals?: boolean }
 export function freshRewardBag(mode: RunMode = 'chapter'): BagRewardKind[] {
@@ -23,7 +23,7 @@ export function freshRewardBag(mode: RunMode = 'chapter'): BagRewardKind[] {
     ? ['boon', 'coins', 'coins', 'meta', 'meta', 'meta', 'maxHp', 'maxHp', 'heal', 'heal']
     : ['boon', 'boon', 'boon', 'boon', 'coins', 'maxHp', 'meta', 'heal'];
 }
-export interface RoomPlan { type: RoomType; locale: string; reward: Reward; waves: string[][]; region?: number; mapId?: string }
+export interface RoomPlan { type: RoomType; locale: string; reward: Reward; waves: string[][]; region?: number; map?: string }
 
 /** the rooms of each chapter, its boss room included (feat/chapter-crossroads 2B: 6 pre-boss + 1 boss = 7 rooms per chapter) */
 export const RUN_ROOMS = 7;
@@ -43,10 +43,10 @@ const ROOM_INFO_BY: Record<string, Partial<Record<RoomType, { name: string; line
   r3_xiapi: { fight: { name: '乱兵', line: '扫除浸水吕布兵' }, event: { name: '夏侯惇奇遇', line: '雾巷听弦追影战' }, boss: { name: '首领', line: '白门楼下决生死' } },
   r4_wulin: { fight: { name: '乱兵', line: '杀穿铁索连环船' }, event: { name: '陆逊奇遇', line: '借风破盾连环火' }, boss: { name: '首领', line: '楼船烈火决生死' } },
   r5_cui: { fight: { name: '乱兵', line: '雪夜破袭崔府众' }, boss: { name: '首领', line: '深宅雪落决生死' } },
-  n1_post: { fight: { name: '官兵', line: '冲破荒驿捉夫哨' }, rest: { name: '荒驿遇赵云', line: '休整·赵云指路查杜五踪迹' }, boss: { name: '首领', line: '荒驿关口斩百夫长' } },
-  n2_valley: { fight: { name: '药卒', line: '斩破毒雾采药众' }, rest: { name: '药坞遇华佗', line: '休整·神医华佗赠辟毒散' }, boss: { name: '首领', line: '毒雾药坞讨血债' } },
-  n3_camp: { fight: { name: '虎贲', line: '破阵斩退铁甲营' }, rest: { name: '辕门遇张辽', line: '休整·张辽引开外营巡骑' }, boss: { name: '首领', line: '铁甲连营斩校尉' } },
-  n4_pass: { fight: { name: '玄卫', line: '雪夜强攻函谷玄台' }, rest: { name: '雪关遇夏侯', line: '休整·夏侯惇守关断后' }, boss: { name: '首领', line: '函谷高台破黑棋' } },
+  n1_post: { fight: { name: '官兵', line: '冲破荒驿捉夫哨' }, boss: { name: '首领', line: '荒驿关口斩百夫长' } },
+  n2_valley: { fight: { name: '药卒', line: '斩破毒雾采药众' }, boss: { name: '首领', line: '毒雾药坞讨血债' } },
+  n3_camp: { fight: { name: '虎贲', line: '破阵斩退铁甲营' }, boss: { name: '首领', line: '铁甲连营斩校尉' } },
+  n4_pass: { fight: { name: '玄卫', line: '雪夜强攻函谷玄台' }, boss: { name: '首领', line: '函谷高台破黑棋' } },
 };
 /** a room type's name and line in region `ri` (0 起; out of range = region one's) */
 export const roomInfo = (type: RoomType, ri = 0, route: RouteId = 'south') =>
@@ -104,7 +104,7 @@ export function lockRoomMaps(plans: RoomPlan[], route: RouteId, depth: number, u
     const locales = kind === 'boss' ? [region.bossLocale] : region.locales;
     const all = maps.filter(m => m.kind === kind && !m.prologueOnly && locales.includes(m.locale));
     if (!all.length) continue;
-    let map = all.find(m => m.id === plan.mapId);
+    let map = all.find(m => m.id === plan.map);
     if (!map) {
       const history = used.filter(id => all.some(m => m.id === id));
       const fresh = all.filter(m => !history.includes(m.id));
@@ -125,7 +125,7 @@ export function lockRoomMaps(plans: RoomPlan[], route: RouteId, depth: number, u
       }
       map = pick(pool, r);
     }
-    plan.mapId = map.id;
+    plan.map = map.id;
     plan.locale = map.locale;
     offered.add(map.id);
   }
@@ -214,8 +214,9 @@ function placeFor(type: RoomType, r: Rnd, ri = 0, route: RouteId = 'south') {
 export function roomOf(type: RoomType, depth: number, r: Rnd, ri = 0, ctx?: RunCtx, route: RouteId = 'south'): RoomPlan {
   return { type, locale: placeOr(placeFor(type, r, ri, route)), reward: rewardFor(type, r, ri, ctx), waves: wavesFor(type, depth, r, ri, route), region: ri };
 }
-/** the first room of any single-chapter expedition (or gauntlet Act 1): a fight in the chapter's opening locale granting a starter archetype boon */
-export function firstRoom(r: Rnd, route: RouteId = 'south', ri = 0): RoomPlan {
+/** Opening of the story or a fresh run of 千里独行. */
+export function firstRoom(r: Rnd, route: RouteId = 'south', ri = 0, mode: RunMode = 'chapter'): RoomPlan {
+  if (mode === 'chapter') return chapterRoom(route, ri, 0);
   const p = roomOf('fight', 0, r, ri, undefined, route);
   p.locale = placeOr(regionAt(ri, route).locales[0]);
   p.reward = { k: 'boon', arch: pickArch(r) };
@@ -223,7 +224,7 @@ export function firstRoom(r: Rnd, route: RouteId = 'south', ri = 0): RoomPlan {
 }
 /** First room when transitioning into region `ri` during a continuous gauntlet run (or chapter start when mode === 'chapter') */
 export function regionFirstRoom(ri: number, r: Rnd, route: RouteId = 'south', mode: RunMode = 'chapter'): RoomPlan {
-  if (ri <= 0 || mode === 'chapter') return firstRoom(r, route, ri);
+  if (ri <= 0 || mode === 'chapter') return firstRoom(r, route, ri, mode);
   const p = roomOf('fight', 0, r, ri, undefined, route);
   p.locale = placeOr(regionAt(ri, route).locales[0]);
   p.reward = ri === 2 ? { k: 'manual' } : ri === 1 ? { k: 'meta', iron: 6, herb: 6 } : { k: 'coins', n: 30 + ri * 8 };
@@ -240,19 +241,19 @@ function distinctFork(pair: RoomPlan[], r: Rnd): RoomPlan[] {
   return pair;
 }
 
-/** Preloading only needs the exit count. Never draw an unchosen road's rewards. */
-export function forcedDoor(from: number, visited: RoomType[], ri: number, mustRest: boolean, route: RouteId) {
-  const next = from + 1, N = regionRooms(ri, route);
-  if (next === N - 1) return 'boss';
-  if (mustRest && next === N - 2 && !visited.includes('rest')) return 'rest';
-  return null;
+/** In-chapter exits only. Previewing a room must never draw a reward or roll a fork. */
+export function roomExitCount(from: number, ri: number, mode: RunMode, route: RouteId): 0 | 1 | 2 {
+  const next = from + 1, boss = regionRooms(ri, route) - 1;
+  if (next > boss) return 0;
+  return mode === 'chapter' || next === boss ? 1 : 2;
 }
 
-export function doorsFrom(from: number, visited: RoomType[], r: Rnd, ri = 0, ctx?: RunCtx, mustRest = false, route: RouteId = 'south'): RoomPlan[] {
+export function doorsFrom(from: number, visited: RoomType[], r: Rnd, ri = 0, ctx?: RunCtx, route: RouteId = 'south'): RoomPlan[] {
   const next = from + 1, N = regionRooms(ri, route);
-  if (next >= N) return [];
-  const forced = forcedDoor(from, visited, ri, mustRest, route);
-  if (forced) return [roomOf(forced, next, r, ri, ctx, route)];
+  const count = roomExitCount(from, ri, ctx?.mode ?? 'chapter', route);
+  if (!count) return [];
+  if (ctx?.mode !== 'gauntlet') return [chapterRoom(route, ri, next)];
+  if (count === 1) return [roomOf('boss', next, r, ri, undefined, route)];
   const current = visited[visited.length - 1];
   const afterCalm = current === 'rest' || current === 'shop' || current === 'boon' || current === 'event';
   // act-147: Four Generals ('event') encounters removed from runs (user: 玩法走过场、先拿掉)
@@ -273,17 +274,10 @@ export function doorsFrom(from: number, visited: RoomType[], r: Rnd, ri = 0, ctx
     if (next === N - 2 && !visited.includes('shop') && !visited.includes('rest') && a !== 'shop' && a !== 'rest') b = r() < 0.5 ? 'rest' : 'shop';
     if (next >= N - 3 && !visited.includes('shop') && a !== 'shop' && b !== 'shop') b = 'shop';
   }
-  const isChapter = (ctx?.mode ?? 'chapter') === 'chapter';
-  const offerManual = !ctx?.outOfManuals && (
-    ((isChapter || ri === 0) && next === 2 && (ctx?.manuals ?? 0) < 3)
-    || (isChapter && next === 4 && (ctx?.manuals ?? 0) < 2));
-  // Preserve a merchant when two calm doors would crowd out the manual offer.
-  if (offerManual && ![a, b].some(t => t === 'fight' || t === 'elite')) {
-    if (a === 'shop') b = 'fight'; else a = 'fight';
-  }
   const pair = [roomOf(a, next, r, ri, ctx, route), roomOf(b, next, r, ri, ctx, route)];
-  const slot = pair.find(p => p.type === 'fight' || p.type === 'elite');
-  if (slot && offerManual) slot.reward = { k: 'manual' };
-  else if (slot && isChapter && next === 4 && slot.reward?.k !== 'boon') slot.reward = { k: 'boon', arch: pickArch(r) };
+  if (ri === 0 && next === 2 && !ctx.outOfManuals && (ctx.manuals ?? 0) < 3) {
+    const slot = pair.find(p => p.type === 'fight' || p.type === 'elite');
+    if (slot) slot.reward = { k: 'manual' };
+  }
   return distinctFork(pair, r);
 }

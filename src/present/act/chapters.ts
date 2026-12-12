@@ -1,6 +1,4 @@
-// 分章独立肉鸽进度管理（feat/chapter-crossroads）：
-//   · 普通出征默认为「单章模式（chapter）」：每章 7 间（6 间铺垫 + 1 间首领），斩杀本章首领即通关归窑并永久解封下一章关口，战败绝不倒退进度；
-//   · 整条线全部章节打通后，在选关坪尽头解封「千里独行（gauntlet）」全线连战模式，保留原汁原味多关一命滚雪球挑战。
+// 两条路线各自按章推进。通关一条路线后，才能从该线第一章开始「千里独行」。
 import type { Profile } from './profile';
 import type { RouteId } from './regionDef';
 import { regionsFor } from './regions';
@@ -13,36 +11,45 @@ function hasClearedIndex(arr: number[] | undefined, idx: number): boolean {
   return Array.isArray(arr) && arr.includes(idx);
 }
 
+/** wins counts both routes. Legacy solo runs may only have the counter or an ending flag. */
+export function hasSouthWin(p: Profile): boolean {
+  return p.wins > (p.northWins ?? 0)
+    || !!(p.seen?.cuixuan_dead || p.seen?.ch5_boss_after || p.seen?.ending_a || p.seen?.ending_b || p.seen?.ending_c)
+    || regionsFor('south').every((_, i) => hasClearedIndex(p.southCleared, i));
+}
+
 /** Whether chapter `idx` on `route` has been cleared (backward-compatible with legacy full-run saves). */
 export function isChapterCleared(p: Profile, route: RouteId, idx: number): boolean {
   const list = regionsFor(route);
-  if (idx < 0 || idx >= list.length) return false;
+  if (!Number.isInteger(idx) || idx < 0 || idx >= list.length) return false;
+  // A watermark proves earlier chapters only. Dying in the final chapter cannot unlock the challenge.
+  const best = route === 'north' ? p.northBestRegion : p.bestRegion;
+  const reachedLater = best != null && Number.isInteger(best) && best > idx && best < list.length;
   if (route === 'north') {
     return (
       hasClearedIndex(p.northCleared, idx) ||
       !!p.seen?.[`north_after_${idx + 1}`] ||
       !!p.seen?.['north_win'] ||
       (p.northWins ?? 0) > 0 ||
-      (p.northBestRegion ?? 0) > idx
+      reachedLater
     );
   }
   return (
     hasClearedIndex(p.southCleared, idx) ||
     !!p.seen?.[BOSS_AFTER[idx]] ||
-    p.wins > 0 ||
-    (p.bestRegion ?? 0) > idx
+    hasSouthWin(p) ||
+    reachedLater
   );
 }
 
 /** Whether chapter `idx` on `route` is unlocked and enterable at the crossroads. */
 export function isChapterUnlocked(p: Profile, route: RouteId, idx: number, allUnlocked = false): boolean {
   const list = regionsFor(route);
-  if (idx < 0 || idx >= list.length) return false;
+  if (!Number.isInteger(idx) || idx < 0 || idx >= list.length) return false;
   if (allUnlocked || idx === 0) return true;
   if (isChapterCleared(p, route, idx)) return true;
-  if (isChapterCleared(p, route, idx - 1)) return true;
-  const best = route === 'north' ? (p.northBestRegion ?? 0) : (p.bestRegion ?? 0);
-  return best >= idx;
+  for (let i = 0; i < idx; i++) if (!isChapterCleared(p, route, i)) return false;
+  return true;
 }
 
 /** Count how many chapters on `route` have been cleared. */
@@ -58,6 +65,14 @@ export function isGauntletUnlocked(p: Profile, route: RouteId, allUnlocked = fal
   if (allUnlocked) return true;
   const list = regionsFor(route);
   return clearedChapterCount(p, route) >= list.length;
+}
+
+/** Check a fresh departure before consuming any provisions or changing the current scene. */
+export function canStartRun(p: Profile, route: RouteId, region: number, mode: RunMode, allUnlocked = false): boolean {
+  if (mode === 'gauntlet') return region === 0 && isGauntletUnlocked(p, route, allUnlocked);
+  if (route === 'north' && !allUnlocked && !p.seen?.north_unlocked && !p.seen?.duwu_dead
+    && !isChapterCleared(p, 'north', 0)) return false;
+  return isChapterUnlocked(p, route, region, allUnlocked);
 }
 
 /** The lowest unlocked chapter on `route` not yet cleared (main quest spotlight), or the final chapter if all cleared. */
@@ -78,7 +93,7 @@ export function chapterState(p: Profile, route: RouteId, idx: number, allUnlocke
 /** Record chapter `idx` as cleared; returns true if this was the player's FIRST time clearing this chapter. */
 export function markChapterCleared(p: Profile, route: RouteId, idx: number): boolean {
   const list = regionsFor(route);
-  if (idx < 0 || idx >= list.length) return false;
+  if (!Number.isInteger(idx) || idx < 0 || idx >= list.length) return false;
   const wasCleared = isChapterCleared(p, route, idx);
   if (route === 'north') {
     if (!Array.isArray(p.northCleared)) p.northCleared = [];
@@ -98,4 +113,13 @@ export function firstClearBonus(route: RouteId, idx: number): { iron: number; he
   const step = 3;
   const v = base + Math.max(0, idx) * step;
   return { iron: v, herb: v };
+}
+
+/** Persist the reward together with the clear flag, before playing the ending. */
+export function claimChapterClear(p: Profile, route: RouteId, idx: number) {
+  if (!markChapterCleared(p, route, idx)) return null;
+  const reward = firstClearBonus(route, idx);
+  p.iron += reward.iron;
+  p.herb += reward.herb;
+  return reward;
 }

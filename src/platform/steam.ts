@@ -1,6 +1,7 @@
 // Steamworks desktop bridge (talks to steam/preload.cjs when running inside Electron; safe no-op in plain browser).
 import type { Profile } from '../present/act/profile';
 import { bossesDown } from '../present/act/scripts';
+import { hasSouthWin } from '../present/act/chapters';
 import { WEAPON_ORDER, isWeaponUnlocked, weaponLevel } from '../present/act/weapons';
 import { PLOT_COUNT } from '../present/act/garden';
 import { PC_VIDEO, type DisplayModeChoice } from './edition';
@@ -142,7 +143,7 @@ export function recordAchievement(p: Profile, id: SteamAchievementId): boolean {
 export function earnedSteamAchievements(p: Profile): SteamAchievementId[] {
   const earned = new Set<SteamAchievementId>();
   const down = bossesDown(p.seen ?? {});
-  const southDone = !!(p.seen?.['ch5_boss_after'] || p.seen?.['cuixuan_dead'] || p.wins >= 1);
+  const southDone = hasSouthWin(p);
   const northDone = !!((p.northWins ?? 0) >= 1 || p.seen?.['north_after_4'] || p.seen?.['north_win']);
 
   // Story & Bosses

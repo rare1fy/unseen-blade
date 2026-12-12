@@ -55,6 +55,8 @@ if (onlySet && fs.existsSync(manifestPath)) {
 }
 
 const ZERO_PAD = Buffer.alloc(4);
+// Some set pieces contain live parallax groups or shaders with no UBK3 representation.
+class LiveStageRequired extends Error {}
 
 function serializePlainMaterial(mat: THREE.Material) {
   const json = mat.toJSON() as { userData?: { waterMeta?: Record<string, unknown> } };
@@ -109,7 +111,7 @@ function bakeSteamV3(def: SceneDef, combat: boolean, report?: any) {
       return;
     }
     if (!(obj as THREE.Mesh).isMesh || obj.children.length)
-      throw Error('Unregistered stage effect in ' + def.id + ' ' + obj.type);
+      throw new LiveStageRequired('Unregistered stage effect in ' + def.id + ' ' + obj.type);
     const mesh = obj as THREE.Mesh;
     const mat = mesh.material as THREE.Material;
     const geo = mesh.geometry;
@@ -121,7 +123,7 @@ function bakeSteamV3(def: SceneDef, combat: boolean, report?: any) {
     if (!cut && material === 'terrain') terrain.push(mesh);
     if (!cut && material === 'flora') flora.push(mesh);
     if (material === 'plain' && !['MeshLambertMaterial', 'MeshStandardMaterial', 'MeshBasicMaterial'].includes(mat.type))
-      throw Error('Unregistered scenery material ' + mat.type);
+      throw new LiveStageRequired('Unregistered scenery material ' + mat.type);
     mesh.updateMatrix();
     const noShadow = cut && def.kind === '室内';
     const layout = noShadow ? undefined : shadows.get(mesh);
@@ -194,7 +196,7 @@ function bakeSteamV3(def: SceneDef, combat: boolean, report?: any) {
     ambient: record('ambient'),
     shaft: record('shaft'),
     add: o => add(o),
-    onPhase() { throw Error('Unregistered phase effect in ' + def.id); },
+    onPhase() { throw new LiveStageRequired('Unregistered phase effect in ' + def.id); },
   };
   if (def.buildSteps) finishBuild(def.buildSteps(ctx));
   else def.build(ctx);
@@ -280,9 +282,10 @@ if (!onlySet || [...onlySet].some(k => k.startsWith('map-'))) {
   for (const [route, list] of [['south', REGIONS], ['north', NORTH_REGIONS]] as const) {
     for (const [region, rg] of list.entries()) {
       for (const m of ROOM_MAPS.filter(map => map.kind === 'boss' ? rg.bossLocale === map.locale : rg.locales.includes(map.locale))) {
+        if (onlySet && ![...onlySet].some(key => key.startsWith(`map-${m.id}-`))) continue;
         const plan = { type: m.kind === 'calm' ? 'rest' : m.kind, locale: m.locale, reward: null, waves: [] } as const;
-        // Steam has zero package-size pressure: bake BOTH 1-exit & 2-exit layouts for every room so 100% of rooms load instantaneously!
-        const exitCounts = m.kind === 'boss' ? [region === list.length - 1 ? 0 : 1] : [1, 2];
+        // Story bosses end the chapter. In the gauntlet only the final boss has no onward gate.
+        const exitCounts = m.kind === 'boss' ? (region === list.length - 1 ? [0] : [0, 1]) : [1, 2];
         for (const count of exitCounts) {
           const r = roomDefinition({
             ...baseArgs,
@@ -290,13 +293,23 @@ if (!onlySet || [...onlySet].some(k => k.startsWith('map-'))) {
             nextRooms: Array(count).fill(plan),
             locale: m.locale,
             map: m.id,
+            seed: m.seed,
             region,
             route,
             plan: { ...plan, waves: [] },
             regionSpec: rg.spec,
           });
           if (!r.def.pack) throw Error('Missing stage key for ' + m.id);
-          if (wantPack(r.def.pack) && !written.has(r.def.pack)) bakeSteamV3(r.def, true, r.report);
+          if (!wantPack(r.def.pack) || written.has(r.def.pack)) continue;
+          try {
+            bakeSteamV3(r.def, true, r.report);
+          } catch (error) {
+            if (!(error instanceof LiveStageRequired)) throw error;
+            // Missing manifest keys trigger the same procedural build as the web version.
+            shadowBake.capture = undefined;
+            delete manifest[r.def.pack];
+            console.warn(`  [live] ${r.def.pack}: ${error.message}`);
+          }
           written.add(r.def.pack);
         }
       }

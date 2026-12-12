@@ -6,8 +6,8 @@ import * as THREE from 'three';
 import { toon } from '../look/toon';
 import { icon, text as pixText, textW as pixTextW, PIX_H } from '../v2/overlay';
 import { bodyText, bodyW, onBodyFontChange } from '../ui3d/bodyFont';
-import { roomInfo, type RoomPlan } from './run';
 import type { RouteId } from './regionDef';
+import { roomInfo, type RoomPlan } from './run';
 import { ARCH_INFO } from './boons';
 import { SCROLL_GLYPH } from './manuals';
 
@@ -92,7 +92,7 @@ function face(p: RoomPlan, place: string, scrollKind: 'manual' | 'boon' | 'up' |
     g.fillStyle = theme.band; g.fillRect(4, 4, W - 8, 30);
     g.fillStyle = WOOD_D; g.fillRect(0, 34, W, 2); g.fillRect(0, 68, W, 2); g.fillRect(0, 0, W, 4); g.fillRect(0, H - 4, W, 4); g.fillRect(0, 0, 4, H); g.fillRect(W - 4, 0, 4, H);
     icon(g, GLYPH[p.type], 10, 8, 5, { main: p.type === 'fight' ? INK : theme.title, acc: theme.acc, dark: INK });
-    const rawTitle = p.type === 'rest' ? '歇脚' : roomInfo(p.type, p.region ?? 0, route).name;
+    const rawTitle = roomInfo(p.type, p.region ?? 0, route).name;
     const title = language === 'en' ? localize(rawTitle) : rawTitle;
     const r = p.reward;
     const archCol = r?.k === 'boon' && r.arch ? ARCH_INFO[r.arch].col : null;

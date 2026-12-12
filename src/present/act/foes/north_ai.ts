@@ -38,7 +38,7 @@ import { slashArc } from '../slashArc';
 import { Tele } from '../tele';
 import { TUNE } from '../tune';
 import {
-  addFoes, FOE_AI, fx_, spawnFoe, startAttack, canStrike, steerFoe, turnFoe,
+  addFoes, FOE_AI, fx_, spawnFoe, startAttack, canStrike, steerFoe, aimWindup,
   setFoeState, dropTeles, Arrow, Shockwave, LOW_CLEAR, bossBarrierFx, shatterBossBarrier, liveBossAdds,
   type Foe, type FoeWorld,
 } from '../enemy';
@@ -46,6 +46,7 @@ import { GroundBlow } from './r45_ai';
 import { fade } from './fade';
 import './north_models';
 
+// 仅独立弹体与地形伤害手动缩放。startAttack 已按章节和精英倍率统一结算。
 const dmgOf = (n: number) => Math.round(n * TUNE.enemyDmg);
 const flat = (a: THREE.Vector3, b: THREE.Vector3) => Math.hypot(a.x - b.x, a.z - b.z);
 const side = (dir: THREE.Vector3, s: number) => V3(dir.z, 0, -dir.x).multiplyScalar(s);
@@ -317,10 +318,10 @@ FOE_AI.nr_jailer = {
     approach(f, w, dt, dist, dir, yawTo, 1.8, 3.3);
     if (!canStrike(f, w)) return;
     if (dist < 4.4) {
-      startAttack(f, w, { k: 'rect', len: 4.5, w: 1.15 }, 0.56, dmgOf(12), yawTo, { atk: 'forkThrust', act: { name: 'attack', imp: 0.52, tail: 0.34, data: { atk: 'thrust' } } });
+      startAttack(f, w, { k: 'rect', len: 4.5, w: 1.15 }, 0.56, 12, yawTo, { atk: 'forkThrust', act: { name: 'attack', imp: 0.52, tail: 0.34, data: { atk: 'thrust' } } });
     }
   },
-  windup(f, _w, dt, _p, yawTo) { turnFoe(f, yawTo, dt, 4.5); },
+  windup: aimWindup,
   strike(f) {
     const fwd = angVec(f.yaw);
     slashArc.line({ a: f.pos.clone(), b: f.pos.clone().addScaledVector(fwd, 4.2), width: 0.55, y: 1.0, palette: 'steel', fade: 0.22 });
@@ -336,12 +337,12 @@ FOE_AI.nr_lasso = {
     approach(f, w, dt, dist, dir, yawTo, 4.2, 7.6);
     if (!canStrike(f, w)) return;
     if (dist < 8.4 && dist > 2.2) {
-      startAttack(f, w, { k: 'rect', len: 7.4, w: 1.05 }, 0.74, dmgOf(9), yawTo, { atk: 'snare', act: { name: 'attack', imp: 0.55, tail: 0.4, data: { atk: 'thrust' } } });
+      startAttack(f, w, { k: 'rect', len: 7.4, w: 1.05 }, 0.74, 9, yawTo, { atk: 'snare', act: { name: 'attack', imp: 0.55, tail: 0.4, data: { atk: 'thrust' } } });
     } else if (dist <= 2.2) {
-      startAttack(f, w, { k: 'cone', r: 2.5, half: 1.0 }, 0.48, dmgOf(10), yawTo, { atk: 'slash', act: { name: 'attack', imp: 0.5, tail: 0.3 } });
+      startAttack(f, w, { k: 'cone', r: 2.5, half: 1.0 }, 0.48, 10, yawTo, { atk: 'slash', act: { name: 'attack', imp: 0.5, tail: 0.3 } });
     }
   },
-  windup(f, _w, dt, _p, yawTo) { turnFoe(f, yawTo, dt, 5.0); },
+  windup: aimWindup,
   strike(f, w) {
     if (f.atk === 'snare') {
       const fwd = angVec(f.yaw);
@@ -365,10 +366,10 @@ FOE_AI.nr_potter = {
     approach(f, w, dt, dist, dir, yawTo, 1.3, 2.5, 1.05);
     if (!canStrike(f, w)) return;
     if (dist < 2.9) {
-      startAttack(f, w, { k: 'circle', r: 2.4, ahead: 0.9 }, 0.62, dmgOf(13), yawTo, { atk: 'smash', low: true, act: { name: 'attack', imp: 0.55, tail: 0.35, data: { atk: 'slam' } } });
+      startAttack(f, w, { k: 'circle', r: 2.4, ahead: 0.9 }, 0.62, 13, yawTo, { atk: 'smash', low: true, act: { name: 'attack', imp: 0.55, tail: 0.35, data: { atk: 'slam' } } });
     }
   },
-  windup(f, _w, dt, _p, yawTo) { turnFoe(f, yawTo, dt, 4.0); },
+  windup: aimWindup,
   strike(f, w) {
     const fwd = angVec(f.yaw);
     const at = f.pos.clone().addScaledVector(fwd, 0.9);
@@ -398,10 +399,10 @@ FOE_AI.nr_blowdart = {
     approach(f, w, dt, dist, dir, yawTo, 5.2, 8.8);
     if (!canStrike(f, w)) return;
     if (dist < 10.5) {
-      startAttack(f, w, { k: 'rect', len: 8.5, w: 0.9 }, 0.66, dmgOf(8), yawTo, { atk: 'dartVolley', act: { name: 'attack', imp: 0.55, tail: 0.36 } });
+      startAttack(f, w, { k: 'rect', len: 8.5, w: 0.9 }, 0.66, 8, yawTo, { atk: 'dartVolley', act: { name: 'attack', imp: 0.55, tail: 0.36 } });
     }
   },
-  windup(f, _w, dt, _p, yawTo) { turnFoe(f, yawTo, dt, 5.2); },
+  windup: aimWindup,
   strike(f, w) {
     const n = f.elite ? 5 : 3;
     for (let i = 0; i < n; i++) {
@@ -422,12 +423,12 @@ FOE_AI.nr_baipi = {
     approach(f, w, dt, dist, dir, yawTo, 2.2, 4.6);
     if (!canStrike(f, w)) return;
     if (dist < 3.1) {
-      startAttack(f, w, { k: 'cone', r: 3.2, half: 1.15 }, 0.50, dmgOf(14), yawTo, { atk: 'slash', act: { name: 'attack', imp: 0.52, tail: 0.32 } });
+      startAttack(f, w, { k: 'cone', r: 3.2, half: 1.15 }, 0.50, 14, yawTo, { atk: 'slash', act: { name: 'attack', imp: 0.52, tail: 0.32 } });
     } else if (dist < 7.8) {
-      startAttack(f, w, { k: 'rect', len: 7.4, w: 1.5 }, 0.68, dmgOf(15), yawTo, { atk: 'baipiWave', low: true, act: { name: 'attack', imp: 0.56, tail: 0.38, data: { atk: 'sweep' } } });
+      startAttack(f, w, { k: 'rect', len: 7.4, w: 1.5 }, 0.68, 15, yawTo, { atk: 'baipiWave', low: true, act: { name: 'attack', imp: 0.56, tail: 0.38, data: { atk: 'sweep' } } });
     }
   },
-  windup(f, _w, dt, _p, yawTo) { turnFoe(f, yawTo, dt, 4.8); },
+  windup: aimWindup,
   strike(f) {
     if (f.atk === 'baipiWave') {
       const fwd = angVec(f.yaw);
@@ -448,15 +449,15 @@ FOE_AI.nr_halberd = {
     const x = fx_(f); x.combo = 0;
     if (dist < 3.8) {
       x.combo = 1;
-      startAttack(f, w, { k: 'cone', r: 3.7, half: 1.25 }, 0.62, dmgOf(15), yawTo, { atk: 'sweep', act: { name: 'attack', imp: 0.54, tail: 0.32, data: { atk: 'sweep' } } });
+      startAttack(f, w, { k: 'cone', r: 3.7, half: 1.25 }, 0.62, 15, yawTo, { atk: 'sweep', act: { name: 'attack', imp: 0.54, tail: 0.32, data: { atk: 'sweep' } } });
     }
   },
-  windup(f, _w, dt, _p, yawTo) { turnFoe(f, yawTo, dt, 4.2); },
+  windup: aimWindup,
   follow(f, w, yawTo) {
     const x = fx_(f);
     if (f.atk === 'sweep' && x.combo === 1) {
       x.combo = 0;
-      startAttack(f, w, { k: 'rect', len: 4.6, w: 1.5 }, 0.50, dmgOf(17), yawTo, { atk: 'cleave', act: { name: 'attack', imp: 0.56, tail: 0.36, data: { atk: 'slam' } } });
+      startAttack(f, w, { k: 'rect', len: 4.6, w: 1.5 }, 0.50, 17, yawTo, { atk: 'cleave', act: { name: 'attack', imp: 0.56, tail: 0.36, data: { atk: 'slam' } } });
       return true;
     }
     return false;
@@ -471,10 +472,10 @@ FOE_AI.nr_chess_w = {
     if (!canStrike(f, w)) return;
     if (dist < 6.0) {
       fxAfterimage(f.pos.clone(), 2.0, 0xd8e8ff, { life: 0.32, glow: 0.55 });
-      startAttack(f, w, { k: 'rect', len: 5.8, w: 1.2 }, 0.44, dmgOf(14), yawTo, { atk: 'whiteDash', act: { name: 'attack', imp: 0.52, tail: 0.28, data: { atk: 'thrust' } } });
+      startAttack(f, w, { k: 'rect', len: 5.8, w: 1.2 }, 0.44, 14, yawTo, { atk: 'whiteDash', act: { name: 'attack', imp: 0.52, tail: 0.28, data: { atk: 'thrust' } } });
     }
   },
-  windup(f, _w, dt, _p, yawTo) { turnFoe(f, yawTo, dt, 6.2); },
+  windup: aimWindup,
   strike(f) {
     const fwd = angVec(f.yaw);
     slashArc.line({ a: f.pos.clone(), b: f.pos.clone().addScaledVector(fwd, 5.5), width: 0.72, y: 1.05, palette: 'zhaoyun', fade: 0.24 });
@@ -490,10 +491,10 @@ FOE_AI.nr_chess_b = {
     approach(f, w, dt, dist, dir, yawTo, 1.6, 3.0);
     if (!canStrike(f, w)) return;
     if (dist < 3.6) {
-      startAttack(f, w, { k: 'circle', r: 3.1, ahead: 1.1 }, 0.74, dmgOf(19), yawTo, { atk: 'blackSlam', low: true, act: { name: 'attack', imp: 0.58, tail: 0.40, data: { atk: 'slam' } } });
+      startAttack(f, w, { k: 'circle', r: 3.1, ahead: 1.1 }, 0.74, 19, yawTo, { atk: 'blackSlam', low: true, act: { name: 'attack', imp: 0.58, tail: 0.40, data: { atk: 'slam' } } });
     }
   },
-  windup(f, _w, dt, _p, yawTo) { turnFoe(f, yawTo, dt, 3.8); },
+  windup: aimWindup,
   strike(f) {
     const fwd = angVec(f.yaw);
     const at = f.pos.clone().addScaledVector(fwd, 1.1);
@@ -578,13 +579,13 @@ FOE_AI.nr1_boss = {
     if (dist >= 3.4 && dist < 8.8 && x.chainCd <= 0) {
       x.chainCd = p2 ? 4.4 : 5.8;
       x.combo = 1;
-      startAttack(f, w, { k: 'rect', len: 8.6, w: 1.35 }, 0.68, dmgOf(14), yawTo, { atk: 'chainYank', act: { name: 'attack', imp: 0.56, tail: 0.36, data: { atk: 'thrust' } } });
+      startAttack(f, w, { k: 'rect', len: 8.6, w: 1.35 }, 0.68, 14, yawTo, { atk: 'chainYank', act: { name: 'attack', imp: 0.56, tail: 0.36, data: { atk: 'thrust' } } });
       return;
     }
     // 2. 滚木火油阵（点燃真实火焰地板，可友伤小兵）
     if (dist > 3.2 && dist < 12.5 && x.fireCd <= 0) {
       x.fireCd = p2 ? 6.5 : 8.5;
-      startAttack(f, w, { k: 'cone', r: 3.0, half: 0.9 }, 0.62, dmgOf(12), yawTo, { atk: 'fireOrder', act: { name: 'cast', imp: 0.55, tail: 0.35 } });
+      startAttack(f, w, { k: 'cone', r: 3.0, half: 0.9 }, 0.62, 12, yawTo, { atk: 'fireOrder', act: { name: 'cast', imp: 0.55, tail: 0.35 } });
       return;
     }
     // 避免在射程之外反复落空。火道封两翼后，留给中央的退路正对下一钩。
@@ -592,19 +593,19 @@ FOE_AI.nr1_boss = {
     // 3. 近身低扫铁戟 + 扩散冲击波（奖励跳跃空斩！）
     if (dist < 3.8) {
       if (Math.random() < 0.55) {
-        startAttack(f, w, { k: 'circle', r: 3.6, ahead: 0.2 }, 0.64, dmgOf(17), yawTo, { atk: 'lowWhirl', low: true, act: { name: 'attack', imp: 0.56, tail: 0.38, data: { atk: 'whirl' } } });
+        startAttack(f, w, { k: 'circle', r: 3.6, ahead: 0.2 }, 0.64, 17, yawTo, { atk: 'lowWhirl', low: true, act: { name: 'attack', imp: 0.56, tail: 0.38, data: { atk: 'whirl' } } });
       } else {
         x.combo = 1;
-        startAttack(f, w, { k: 'cone', r: 4.1, half: 1.25 }, 0.56, dmgOf(16), yawTo, { atk: 'sweep', act: { name: 'attack', imp: 0.54, tail: 0.30, data: { atk: 'sweep' } } });
+        startAttack(f, w, { k: 'cone', r: 4.1, half: 1.25 }, 0.56, 16, yawTo, { atk: 'sweep', act: { name: 'attack', imp: 0.54, tail: 0.30, data: { atk: 'sweep' } } });
       }
     } else {
       fxAfterimage(f.pos.clone(), 2.0, 0xd8482c, { life: 0.35, glow: 0.5 });
-      startAttack(f, w, { k: 'circle', r: 3.3, ahead: 2.0 }, 0.72, dmgOf(19), yawTo, { atk: 'leapSlam', low: true, act: { name: 'attack', imp: 0.58, tail: 0.40, data: { atk: 'slam' } } });
+      startAttack(f, w, { k: 'circle', r: 3.3, ahead: 2.0 }, 0.72, 19, yawTo, { atk: 'leapSlam', low: true, act: { name: 'attack', imp: 0.58, tail: 0.40, data: { atk: 'slam' } } });
     }
   },
-  windup(f, _w, dt, _p, yawTo) {
-    // 锁链沿红线甩出，不在最后一帧跟随横移。
-    turnFoe(f, f.atk === 'chainYank' ? f.teleYaw : yawTo, dt, 4.6);
+  windup(f, w, dt, p, yawTo) {
+    // 锁链从亮线起就固定方向，其余招式只在预警前段追踪。
+    return aimWindup(f, w, dt, p, f.atk === 'chainYank' ? f.teleYaw : yawTo);
   },
   strike(f, w) {
     const fwd = angVec(f.yaw);
@@ -670,7 +671,7 @@ FOE_AI.nr1_boss = {
     if ((f.atk === 'chainYank' || f.atk === 'sweep') && x.combo === 1) {
       if (flat(f.pos, w.heroPos) > 5.0) return false;
       x.combo = 0;
-      startAttack(f, w, { k: 'circle', r: 3.0, ahead: 1.5 }, 0.52, dmgOf(19), yawTo, { atk: 'leapSlam', low: true, act: { name: 'attack', imp: 0.56, tail: 0.38, data: { atk: 'slam' } } });
+      startAttack(f, w, { k: 'circle', r: 3.0, ahead: 1.5 }, 0.52, 19, yawTo, { atk: 'leapSlam', low: true, act: { name: 'attack', imp: 0.56, tail: 0.38, data: { atk: 'slam' } } });
       return true;
     }
     return false;
@@ -724,7 +725,7 @@ FOE_AI.nr2_boss = {
         x.hidden = 0; fade(f, 1);
         fxSmoke(f.pos.clone().setY(0.8), 0x4ef686, 12, { r: 0.65, spd: 1.5, up: 1.0, s: 0.48, life: 0.65 });
         const ny = Math.atan2(w.heroPos.x - f.pos.x, w.heroPos.z - f.pos.z);
-        startAttack(f, w, { k: 'cone', r: 3.5, half: 1.2 }, 0.46, dmgOf(18), ny, { atk: 'mistAmbush', act: { name: 'attack', imp: 0.54, tail: 0.34, data: { atk: 'sweep' } } });
+        startAttack(f, w, { k: 'cone', r: 3.5, half: 1.2 }, 0.46, 18, ny, { atk: 'mistAmbush', act: { name: 'attack', imp: 0.54, tail: 0.34, data: { atk: 'sweep' } } });
       }
       return true;
     }
@@ -808,16 +809,16 @@ FOE_AI.nr2_boss = {
     // 2. 翡翠毒丹球（可一刀斩回反噬殷毒！）
     if (x.orbCd <= 0 && dist > 2.6) {
       x.orbCd = p2 ? 4.2 : 5.4;
-      startAttack(f, w, { k: 'line', len: 9.5 }, 0.64, dmgOf(14), yawTo, { atk: 'venomOrb', act: { name: 'cast', imp: 0.55, tail: 0.34 } });
+      startAttack(f, w, { k: 'line', len: 9.5 }, 0.64, 14, yawTo, { atk: 'venomOrb', act: { name: 'cast', imp: 0.55, tail: 0.34 } });
       return;
     }
     if (dist < 3.2) {
-      startAttack(f, w, { k: 'circle', r: 3.2, ahead: 0.2 }, 0.58, dmgOf(16), yawTo, { atk: 'venomBurst', low: true, act: { name: 'attack', imp: 0.55, tail: 0.36, data: { atk: 'slam' } } });
+      startAttack(f, w, { k: 'circle', r: 3.2, ahead: 0.2 }, 0.58, 16, yawTo, { atk: 'venomBurst', low: true, act: { name: 'attack', imp: 0.55, tail: 0.36, data: { atk: 'slam' } } });
     } else {
-      startAttack(f, w, { k: 'rect', len: 9.0, w: 1.4 }, 0.60, dmgOf(10), yawTo, { atk: 'needleFan', act: { name: 'attack', imp: 0.54, tail: 0.34 } });
+      startAttack(f, w, { k: 'rect', len: 9.0, w: 1.4 }, 0.60, 10, yawTo, { atk: 'needleFan', act: { name: 'attack', imp: 0.54, tail: 0.34 } });
     }
   },
-  windup(f, _w, dt, _p, yawTo) { turnFoe(f, yawTo, dt, 5.2); },
+  windup: aimWindup,
   strike(f, w) {
     if (f.atk === 'venomTide') {
       w.arrows.push(new LowPoisonTide(f.pos.clone(), f.dmg, 0.35, 14.5, 1.65));
@@ -940,22 +941,22 @@ FOE_AI.nr3_boss = {
     }
     if (dist < 3.6) {
       if (Math.random() < 0.52) {
-        startAttack(f, w, { k: 'cone', r: 3.9, half: 1.25 }, 0.56, dmgOf(19), yawTo, { atk: 'baipiSlash', act: { name: 'attack', imp: 0.54, tail: 0.34, data: { atk: 'sweep' } } });
+        startAttack(f, w, { k: 'cone', r: 3.9, half: 1.25 }, 0.56, 19, yawTo, { atk: 'baipiSlash', act: { name: 'attack', imp: 0.54, tail: 0.34, data: { atk: 'sweep' } } });
       } else {
-        startAttack(f, w, { k: 'circle', r: 3.8, ahead: 0.6 }, 0.72, dmgOf(22), yawTo, { atk: 'shieldQuake', low: true, act: { name: 'attack', imp: 0.58, tail: 0.42, data: { atk: 'slam' } } });
+        startAttack(f, w, { k: 'circle', r: 3.8, ahead: 0.6 }, 0.72, 22, yawTo, { atk: 'shieldQuake', low: true, act: { name: 'attack', imp: 0.58, tail: 0.42, data: { atk: 'slam' } } });
       }
     } else if (dist < 9.2) {
-      startAttack(f, w, { k: 'rect', len: 8.8, w: 1.75 }, 0.66, dmgOf(19), yawTo, { atk: 'crossWave', low: true, act: { name: 'attack', imp: 0.56, tail: 0.38, data: { atk: 'cleave' } } });
+      startAttack(f, w, { k: 'rect', len: 8.8, w: 1.75 }, 0.66, 19, yawTo, { atk: 'crossWave', low: true, act: { name: 'attack', imp: 0.56, tail: 0.38, data: { atk: 'cleave' } } });
     }
   },
-  windup(f, _w, dt, p, yawTo) {
+  windup(f, w, dt, p, yawTo) {
     if (f.atk === 'tigerCharge' || f.atk === 'tigerReturn') {
       // 预警、位移和受击共用锁定朝向。冲锋前段可追，后段留足侧闪时间。
       if (f.atk === 'tigerCharge' && p < 0.32) f.teleYaw = yawTo;
       f.yaw = f.teleYaw;
       return true;
     }
-    turnFoe(f, yawTo, dt, 4.4);
+    return aimWindup(f, w, dt, p, yawTo);
   },
   strike(f, w) {
     const fwd = angVec(f.yaw);
@@ -1097,17 +1098,17 @@ FOE_AI.nr4_boss = {
     if (dist < 3.6 && x.fanCd <= 0) {
       x.fanCd = p3 ? 4.4 : 5.8;
       x.combo = 1;
-      startAttack(f, w, { k: 'cone', r: 4.0, half: 1.3 }, 0.52, dmgOf(17), yawTo, { atk: 'fanShove', act: { name: 'attack', imp: 0.52, tail: 0.30, data: { atk: 'sweep' } } });
+      startAttack(f, w, { k: 'cone', r: 4.0, half: 1.3 }, 0.52, 17, yawTo, { atk: 'fanShove', act: { name: 'attack', imp: 0.52, tail: 0.30, data: { atk: 'sweep' } } });
       return;
     }
     if (Math.random() < 0.55) {
-      startAttack(f, w, { k: 'circle', r: 2.2, ahead: Math.min(5.0, dist) }, 0.62, dmgOf(17), yawTo, { atk: 'dualStones', act: { name: 'cast', imp: 0.55, tail: 0.34 } });
+      startAttack(f, w, { k: 'circle', r: 2.2, ahead: Math.min(5.0, dist) }, 0.62, 17, yawTo, { atk: 'dualStones', act: { name: 'cast', imp: 0.55, tail: 0.34 } });
     } else {
       fxAfterimage(f.pos.clone(), 2.2, 0x9ab8f8, { life: 0.38, glow: 0.6 });
-      startAttack(f, w, { k: 'rect', len: 8.8, w: 1.55 }, 0.58, dmgOf(20), yawTo, { atk: 'gridSlash', act: { name: 'attack', imp: 0.54, tail: 0.36, data: { atk: 'thrust' } } });
+      startAttack(f, w, { k: 'rect', len: 8.8, w: 1.55 }, 0.58, 20, yawTo, { atk: 'gridSlash', act: { name: 'attack', imp: 0.54, tail: 0.36, data: { atk: 'thrust' } } });
     }
   },
-  windup(f, _w, dt, _p, yawTo) { turnFoe(f, yawTo, dt, 5.5); },
+  windup: aimWindup,
   strike(f, w) {
     const fwd = angVec(f.yaw);
     if (f.atk === 'gridCall') {
@@ -1174,7 +1175,7 @@ FOE_AI.nr4_boss = {
     }
     if (f.atk === 'fanShove' && x.combo === 1) {
       x.combo = 0;
-      startAttack(f, w, { k: 'circle', r: 3.6, ahead: 0.2 }, 0.48, dmgOf(19), yawTo, { atk: 'dualStones', low: true, act: { name: 'cast', imp: 0.54, tail: 0.34 } });
+      startAttack(f, w, { k: 'circle', r: 3.6, ahead: 0.2 }, 0.48, 19, yawTo, { atk: 'dualStones', low: true, act: { name: 'cast', imp: 0.54, tail: 0.34 } });
       return true;
     }
     return false;

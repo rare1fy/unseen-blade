@@ -10,7 +10,7 @@
 //     黄巾渠帅（首领，两阶段）：扇形重扫、突刺（长条）、雷法（举戟招三道雷：主角脚下和身边三个圈长满后落雷）；
 //               半血时怒吼（短暂无敌、黄白光），之后更快，雷改成朝主角一条线的一串圈，每 8 秒从场边叫两个流民。
 //   精英（spawnFoe 的 elite）：血 +80%、大 15%、金边 / 发光黄巾尾、起手快一点、每种多一招。
-// 同时出手的敌人有上限（TUNE.maxAttackers，流民算半个），其余的绕着你走位，场面读得清。
+// 同时出手的敌人有上限（TUNE.maxAttackers，近战与远程共享），其余的绕着你走位。
 // 能跳过去的「低招」：犬的扑咬、头目 / 力士的砸地、力士精英的冲击波；预警带白色横纹（tele.ts），主角离地够高时打不中。
 // 木人桩（练武场）：不动、不出招、打不死，挨打会晃。
 // 箭：被刀砍到就随机弹飞（show.ts 定方向），弹飞的箭打着转、拖金光，能打中敌人。符火、雷、冲击波也挂在 w.arrows 里（雷和冲击波
@@ -112,6 +112,9 @@ export const fx_ = (f: Foe) => { let o = FOE_X.get(f); if (!o) { o = {}; FOE_X.s
 /** wp/regB: a foe the hero cannot see or target right now (a diver under the planks, a shade in its smoke) — the hero's aim, the
  *  darts, the HUD bars and the contact shadows skip it; blades still find it where it is (a cut on the ripples drives it out) */
 export const hiddenFoe = (f: Foe) => !!FOE_X.get(f)?.hidden;
+/** 进场、遁形和阶段保护期间不抢自动选敌，玩家仍可手动朝藏身点出招。 */
+export const canTargetFoe = (f: Foe) =>
+  f.st !== 'dead' && f.st !== 'enter' && !(f.inv > 0) && !f.mem?.staged && !f.mem?.hidden && !hiddenFoe(f);
 
 /** 11-18 (一局五关): a later region's foes into EDEFS (their AI goes into foes/roles.ts ROLE_AI under their role) */
 export function addFoes(defs: Record<string, EDef>) { Object.assign(EDEFS, defs); }
@@ -252,21 +255,28 @@ export type { St as FoeState };
 export const dropTeles = (f: Foe) => { f.tele?.dispose(); f.tele = null; for (const e of f.extra) e.t.dispose(); f.extra = []; };
 /** the body's own wind-up for each attack (the old kinds keep their own) */
 const ANIM: Record<string, 'attack' | 'cast'> = { cut: 'attack', slam: 'attack', sweep: 'attack', poke: 'attack', lunge: 'attack', shoot: 'attack', bite: 'attack', cast: 'cast', thunder: 'cast' };
+/** 连击也要先亮出招式，再进末段金光。重击留出按住蓄势、松手反制的时间。 */
+export function attackWindup(windup: number, dmg: number, elite: boolean, phase: number) {
+  const scaled = windup / TUNE.aggression * (elite ? 0.90 : 1) * (phase > 1 ? 0.86 : 1);
+  return Math.max(dmg >= 15 ? 0.54 : 0.40, scaled);
+}
 export function startAttack(f: Foe, w: FoeWorld, shape: TeleShape | null, windup: number, dmg: number, yaw: number, o: { atk?: string; extra?: Array<{ s: TeleShape; dy: number; low?: boolean }>; at?: THREE.Vector3; low?: boolean; anchor?: boolean;
-  /** 11-18: the model's own action for this attack (its name, where its impact frame sits 0..1, its data) instead of the generic one */
+  /** 招式独立的最短预警，不能被精英或后期阶段的提速缩短。 */
   minWindup?: number;
+  /** 11-18: the model's own action for this attack (its name, where its impact frame sits 0..1, its data) instead of the generic one */
   act?: { name: string; imp?: number; tail?: number; data?: Record<string, unknown> } } = {}) {
   f.atk = o.atk ?? ''; dropTeles(f); f.lowAtk = !!o.low; f.anchor = !!o.anchor;
   f.shape = shape; f.dmg = Math.round(dmg * TUNE.enemyDmg * (f.elite ? 1.18 : 1)); f.teleYaw = yaw; f.telePos.copy(o.at ?? f.pos); f.hitHero = false; f.attacking = true;
-  if (shape) { f.tele = new Tele(shape, { low: isLow(f, shape) }); f.tele.set(f.telePos.x, f.telePos.z, yaw, 0, windup); }
+  const wu = Math.max(o.minWindup ?? 0, attackWindup(windup, dmg, !!f.elite, f.phase));
+  if (shape) { f.tele = new Tele(shape, { low: isLow(f, shape) }); f.tele.set(f.telePos.x, f.telePos.z, yaw, 0, wu); }
   f.glint = false;
   // act-23: the first beat: a dull red pulse through the attacker as the wind-up starts
   f.a.tint(0x8a1a10, 0.7);
-  for (const e of o.extra ?? []) { const t = new Tele(e.s, { low: e.low }); t.set(f.telePos.x, f.telePos.z, yaw + e.dy, 0); f.extra.push({ t, dy: e.dy }); }
-  const wu = Math.max(o.minWindup ?? 0, windup / TUNE.aggression * (f.elite ? 0.82 : 1) * (f.phase > 1 ? 0.78 : 1));
+  for (const e of o.extra ?? []) { const t = new Tele(e.s, { low: e.low }); t.set(f.telePos.x, f.telePos.z, yaw + e.dy, 0, wu); f.extra.push({ t, dy: e.dy }); }
   setSt(f, 'windup', wu);
-  // act-113 / act-188: wider staggered cross-beat between melee and ranged so arrows and slashes alternate cleanly (extra generous when maxAttackers <= 1 in opening rooms)
-  crossBeatUntil = Math.max(crossBeatUntil, clock.time + (TUNE.maxAttackers <= 1 ? 0.90 : 0.55));
+  // 每次起手都要错开，防止同一帧几名近战同时亮预警。连段仍由各兵种接续。
+  const beat = TUNE.maxAttackers <= 1 ? 0.72 : TUNE.maxAttackers === 2 ? 0.34 : 0.24;
+  crossBeatUntil = Math.max(crossBeatUntil, clock.time + beat);
   // the body's own wind-up: the attack action timed so its impact frame lands at the end of the wind-up
   const imp = o.act?.imp ?? (f.role === 'hound' ? 0.42 : 0.5), total = Math.max(wu / imp, wu + (o.act?.tail ?? 0));
   if (o.act) f.a.play(new Action(o.act.name, total, wu / total, o.act.data ?? {}));
@@ -278,7 +288,7 @@ export function startAttack(f: Foe, w: FoeWorld, shape: TeleShape | null, windup
 const isLow = (f: Foe, s: TeleShape) => !!f.lowAtk || (ROLE_AI[f.role]?.low?.(f, s) ?? ((f.role === 'hound' && s.k === 'rect') || ((f.role === 'chief' || f.role === 'brute') && s.k === 'circle')));
 /** the foe is winding up an attack a jump clears (the bot jumps these) */
 export const lowAttack = (f: Foe) => f.st === 'windup' && !!f.shape && isLow(f, f.shape);
-/** act-20 / act-113: separate melee & ranged attacker cadence with a 0.30s cross-beat so ranged snipers don't freeze all melee foes into standing around */
+/** 近战与远程各有收招后的间歇，同时受公共起手间隔与人数上限约束。 */
 let meleeCalmUntil = 0;
 let rangedCalmUntil = 0;
 let crossBeatUntil = 0;
@@ -289,16 +299,16 @@ const attackers = (w: FoeWorld) => meleeAttackers(w);
 // ---- wp/regB: what the 'ext' AIs (foes/r45_ai.ts) share with the old ones
 /** may this foe start an attack now (its cool-down, staggered melee/ranged slot budget, and calm after a blow; a boss ignores calm) */
 export const canStrike = (f: Foe, w: FoeWorld, o: { calm?: boolean; slots?: number } = {}) => {
-  if (!w.heroAlive || f.cd > 0) return false;
+  if (!w.heroAlive || f.cd > 0 || clock.time < crossBeatUntil) return false;
+  const melee = meleeAttackers(w), ranged = rangedAttackers(w);
+  if (melee + ranged >= TUNE.maxAttackers) return false;
   if (isRangedFoe(f)) {
     const rCap = TUNE.maxAttackers >= 3 ? 2 : 1;
-    // In low-intensity opening rooms (maxAttackers <= 1), don't snipe on the exact same beat a melee foe is already winding up!
-    if (TUNE.maxAttackers <= 1 && meleeAttackers(w) > 0) return false;
-    return rangedAttackers(w) < rCap && (clock.time >= rangedCalmUntil || !!o.calm) && clock.time >= crossBeatUntil;
+    return ranged < rCap && (clock.time >= rangedCalmUntil || !!o.calm);
   }
   // Never swing melee attacks straight through a solid wall when line-of-sight is blocked (bosses' global casts excluded)
   if (!f.d.boss && w.sees && !w.sees(f)) return false;
-  return meleeAttackers(w) < (o.slots ?? TUNE.maxAttackers) && (clock.time >= meleeCalmUntil || !!o.calm || !!f.d.boss);
+  return melee < (o.slots ?? TUNE.maxAttackers) && (clock.time >= meleeCalmUntil || !!o.calm || !!f.d.boss);
 };
 /** the calm after a blow starts now (an AI that recovers in its own way) */
 export const markCalm = (f?: Foe) => {
@@ -324,6 +334,13 @@ export function applyAllySpread(f: Foe, w: FoeWorld, want: THREE.Vector3) {
 let activeWorld: FoeWorld | null = null;
 /** turn toward yaw y at rate k (as think does) */
 export function turnFoe(f: Foe, y: number, dt: number, k = 10) { let dy = y - f.yaw; while (dy > Math.PI) dy -= Math.PI * 2; while (dy < -Math.PI) dy += Math.PI * 2; f.yaw += dy * Math.min(1, dt * k); }
+/** 北道和名将的刀光、箭矢取角色朝向，地面判定取预警朝向。锁定后两者必须一致。 */
+export function aimWindup(f: Foe, _w: FoeWorld, dt: number, p: number, yawTo: number) {
+  if (p < 0.4 && f.dur - f.t > HOT) f.teleYaw = yawTo;
+  turnFoe(f, f.teleYaw, dt, 14);
+  if (p >= 1) f.yaw = f.teleYaw;
+  return true;
+}
 /** the end of think: walk toward `want` at speed sp (a zero want stands and faces the hero), the run pose, the odd strafe flip */
 export function steerFoe(f: Foe, want: THREE.Vector3, sp: number, dt: number, yawTo: number, aim = false, w?: FoeWorld) {
   const world = w ?? activeWorld;
@@ -1066,7 +1083,7 @@ export function damageFoe(f: Foe, dmg: number, from: THREE.Vector3, o: { knock?:
   // the boss's roar / impervious barrier: the blow glances off
   if (f.inv > 0) { f.a.tint(0xffffff, 1); fxSparks(f.a.chest(), 0xfff6d0, 10, 4); return false; }
   const gateFloor = bossGateFloor(f);
-  // A flurry can resolve several hits before the next AI tick consumes this phase.
+  // 多段斩与流血可能在首领下一次更新、进入新阶段之前同时结算。
   if (gateFloor > 0) {
     if (f.hp <= gateFloor) { f.lastDmg = 0; return false; }
     dmg = Math.min(dmg, f.hp - gateFloor);

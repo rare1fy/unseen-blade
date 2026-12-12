@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { clearRunSave, hasRunSave, loadRunSave, RUN_SAVE_KEY, runSaveLabel, saveRunState, type RunSave } from '../src/present/act/runSave';
-import { newGame } from '../src/present/act/profile';
+import { clearRunSave, hasRunSave, loadRunSave, prepareRunResume, RUN_SAVE_KEY, runSaveLabel, saveRunState, type RunSave } from '../src/present/act/runSave';
+import { fresh, newGame } from '../src/present/act/profile';
 
 const mem = new Map<string, string>();
 const mockStorage = {
@@ -71,9 +71,9 @@ describe('mid-run checkpoint save (runSave)', () => {
   });
 
   it('restores both locked gate maps and remaining rewards without refilling an empty bag', () => {
-    const s = sampleSave({ cleared: true, rewardBag: ['coins', 'boon', 'heal'] });
-    s.nextRooms[0].mapId = 'yard_2';
-    s.nextRooms[1].mapId = 'ly_kiln';
+    const s = sampleSave({ mode: 'gauntlet', startRegion: 0, cleared: true, rewardBag: ['coins', 'boon', 'heal'] });
+    s.nextRooms[0].map = 'yard_2';
+    s.nextRooms[1].map = 'ly_kiln';
     saveRunState(s);
     expect(loadRunSave()?.nextRooms).toEqual(s.nextRooms);
     expect(loadRunSave()?.rewardBag).toEqual(['coins', 'boon', 'heal']);
@@ -81,9 +81,26 @@ describe('mid-run checkpoint save (runSave)', () => {
     expect(loadRunSave()?.rewardBag).toEqual([]);
   });
 
+  it('migrates old nested mapId values while retaining the independent stage checkpoint', () => {
+    const s = sampleSave({ mode: 'gauntlet', startRegion: 0 });
+    mockStorage.setItem(RUN_SAVE_KEY, JSON.stringify({
+      ...s, plan: { ...s.plan, mapId: 'fallen_hall' },
+      nextRooms: [
+        { ...s.nextRooms[0], mapId: 'yard_2' },
+        { ...s.nextRooms[1], mapId: 'bronze_street', map: 'ly_kiln' },
+      ],
+    }));
+    const loaded = loadRunSave()!;
+    expect(loaded.mapId).toBe('ly_m1');
+    expect(loaded.plan).toEqual({ ...s.plan, map: 'fallen_hall' });
+    expect(loaded.nextRooms).toEqual([{ ...s.nextRooms[0], map: 'yard_2' }, { ...s.nextRooms[1], map: 'ly_kiln' }]);
+    saveRunState(loaded);
+    expect(JSON.parse(mockStorage.getItem(RUN_SAVE_KEY)!).plan).not.toHaveProperty('mapId');
+  });
+
   it('round-trips a complete mid-run snapshot cleanly', () => {
     expect(hasRunSave()).toBe(false);
-    const s = sampleSave({ cleared: true });
+    const s = sampleSave({ cleared: true, treasureRoll: 0, claimedChests: [0, 2], fragileShield: 9, wardShield: 14 });
     saveRunState(s);
     expect(hasRunSave()).toBe(true);
     const loaded = loadRunSave();
@@ -92,6 +109,7 @@ describe('mid-run checkpoint save (runSave)', () => {
     expect(loaded!.room).toBe(3);
     expect(loaded!.cleared).toBe(true);
     expect(loaded!.hp).toBe(74);
+    expect(loaded).toMatchObject({ treasureRoll: 0, claimedChests: [0, 2], fragileShield: 9, wardShield: 14 });
     expect(loaded!.maxHp).toBe(115);
     expect(loaded!.coins).toBe(128);
     expect(loaded!.perks.moves).toEqual({ hs_cloud: true, fr_chase: true });
@@ -101,6 +119,72 @@ describe('mid-run checkpoint save (runSave)', () => {
     expect(loaded!.shopSpecial).toBe('satchel');
     expect(loaded!.mapId).toBe('ly_m1');
     expect(loaded!.roomSeed).toBe(12345);
+  });
+
+  it('保留奖励袋的次序与重复项，华佗的免死已用掉后不能靠读档重置', () => {
+    const s = sampleSave({
+      route: 'north', mode: 'gauntlet', startRegion: 0,
+      rewardBag: ['coins', 'maxHp', 'coins', 'heal', 'boon', 'meta'],
+      northBuffs: ['xuhuang', 'huatuo', 'zhangliao', 'xiahoudun'],
+    });
+    for (const huatuoPoisonSave of [true, false]) {
+      saveRunState({ ...s, huatuoPoisonSave });
+      expect(loadRunSave()).toMatchObject({ rewardBag: s.rewardBag, northBuffs: s.northBuffs, huatuoPoisonSave });
+    }
+    saveRunState({ ...s, rewardBag: [] });
+    expect(loadRunSave()!.rewardBag).toEqual([]);
+  });
+
+  it('忽略旧档缺省值与无效奖励，北道效果不能带入南道', () => {
+    saveRunState(sampleSave());
+    expect(loadRunSave()!.rewardBag).toBeUndefined();
+    const malformed = {
+      ...sampleSave(), route: 'north', rewardBag: [null, 'bad', 1, 'heal', 'heal'],
+      northBuffs: ['xuhuang', 'xuhuang', 0, 'unknown'], huatuoPoisonSave: true,
+    };
+    mem.set(RUN_SAVE_KEY, JSON.stringify(malformed));
+    expect(loadRunSave()).toMatchObject({ rewardBag: ['heal', 'heal'], northBuffs: ['xuhuang'], huatuoPoisonSave: false });
+    mem.set(RUN_SAVE_KEY, JSON.stringify({ ...malformed, northBuffs: ['huatuo'], huatuoPoisonSave: 'false' }));
+    expect(loadRunSave()!.huatuoPoisonSave).toBe(false);
+    mem.set(RUN_SAVE_KEY, JSON.stringify({ ...malformed, route: 'south', northBuffs: ['huatuo'] }));
+    expect(loadRunSave()).toMatchObject({ northBuffs: [], huatuoPoisonSave: false });
+  });
+
+  it('旧主线与未解锁的追击续档保留本间及构筑，后续出口按线性主线重建', () => {
+    const p = fresh();
+    for (const mode of ['chapter', 'gauntlet'] as const) {
+      const saved = sampleSave({ mode, startRegion: 0, chaseDepth: 1, clearedFirstIron: 8, clearedFloorIron: 36 });
+      saveRunState(saved);
+      const loaded = loadRunSave()!;
+      expect(prepareRunResume(p, loaded)).toEqual({
+        ...loaded, mode: 'chapter', startRegion: 1, chaseDepth: 0, nextRooms: [],
+      });
+      expect(loaded.nextRooms).toHaveLength(2);
+    }
+  });
+
+  it('已击破首领且已领强化的旧追击续档直接进入下章，避免在空门前卡死', () => {
+    const p = fresh();
+    p.southCleared = [0, 1];
+    const saved = sampleSave({
+      mode: 'gauntlet', room: 6, cleared: true, startRegion: 0, chaseDepth: 2,
+      plan: { type: 'boss', locale: 'ly_furnace', waves: [], reward: null, region: 1 },
+    });
+    const next = prepareRunResume(p, saved);
+    expect(next).toMatchObject({
+      mode: 'chapter', startRegion: 2, region: 2, room: 0, cleared: false,
+      plan: { type: 'fight', region: 2 }, nextRooms: [], visited: ['fight'], maps: [], shapes: [],
+      hp: saved.hp, perks: saved.perks, coins: saved.coins, roomSeed: null, mapId: null, spentStations: [],
+    });
+  });
+
+  it('已全通路线的真正连战保留随机分岔，中途开始的旧追击转回主线', () => {
+    const p = fresh();
+    p.wins = 1;
+    const saved = sampleSave({ route: 'south', mode: 'gauntlet', startRegion: 0, chaseDepth: 1 });
+    expect(prepareRunResume(p, saved)).toEqual(saved);
+    expect(prepareRunResume(p, { ...saved, startRegion: 1 }).mode).toBe('chapter');
+    expect(prepareRunResume(p, { ...saved, route: 'north' }).mode).toBe('chapter');
   });
 
   it('migrates legacy manual & boon IDs cleanly on loadRunSave()', () => {

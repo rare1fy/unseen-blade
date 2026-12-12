@@ -37,6 +37,15 @@ function collectSpokenLines(lines: ReadonlyArray<Line>): Array<{ who: string; te
 }
 
 describe('act-246: 剧情逻辑、选项反应与 NPC 慢热三阶关系', () => {
+  it('杜五两次送饭不预设羁绊称呼，接饼动作衔接递饼与收下', () => {
+    const food = [...DUWU_ROAD_1, ...DUWU_ROAD_2].filter(l => l.who === 'duwu');
+    expect(food).toHaveLength(6);
+    expect(food.some(l => /白哥|六百/.test(l.text))).toBe(false);
+    const handoff = DUWU_ROAD_2.findIndex(l => l.action?.verb === '接过胡饼');
+    expect(DUWU_ROAD_2[handoff - 1].text).toContain('胡饼');
+    expect(DUWU_ROAD_2[handoff + 1].who).toBe('jiangjin');
+    expect(DUWU_ROAD_2[handoff + 1].text).toContain('收下');
+  });
   it('序章三幕（伏兵/崔玄/初醒）不再出现错位台词、瞬熟「白哥」或超前知道「寒山刀」', () => {
     const ambChoices = PRO_AMBUSH.find(l => l.choices)?.choices ?? [];
     expect(ambChoices.map(c => c.id)).toEqual(['amb_cold', 'amb_warn', 'amb_draw']);

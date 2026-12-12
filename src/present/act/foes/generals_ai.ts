@@ -14,15 +14,13 @@ import { fxRing, fxSparks, fxSmoke, fxEmbers } from '../../fx/fx';
 import { fxAfterimage, fxShock } from '../../fx/skillFx';
 import { addBlock } from '../../fx/blocks';
 import { slashArc } from '../slashArc';
-import { TUNE } from '../tune';
 import {
-  addFoes, FOE_AI, fx_, startAttack, canStrike, steerFoe, turnFoe, trimShadows,
+  addFoes, FOE_AI, fx_, startAttack, canStrike, steerFoe, aimWindup, trimShadows,
   type Foe, type FoeWorld,
 } from '../enemy';
 import './generals_models';
 import './generals_pose';
 
-const dmgOf = (n: number) => Math.round(n * TUNE.enemyDmg);
 const side = (dir: THREE.Vector3, s: number) => V3(dir.z, 0, -dir.x).multiplyScalar(s);
 
 /** Pure 3D voxel burst along a spear/halberd/blade trajectory (100% voxel-cube aesthetic) */
@@ -68,33 +66,33 @@ FOE_AI.gen_lubu = {
       if (r < 0.56) {
         // 戟裂长空二连斩 (opens with wide crescent sweep -> chains into reverseSweep via follow!)
         x.combo = 1;
-        startAttack(f, w, { k: 'cone', r: 4.0, half: 1.25 }, 0.60, dmgOf(17), yawTo, {
+        startAttack(f, w, { k: 'cone', r: 4.0, half: 1.25 }, 0.60, 17, yawTo, {
           atk: 'sweep', act: { name: 'attack', imp: 0.54, tail: 0.32, data: { atk: 'sweep' } },
         });
       } else {
         // 辕门旋风斩 (360° heroic halberd cyclone!)
-        startAttack(f, w, { k: 'circle', r: 3.5, ahead: 0.2 }, 0.68, dmgOf(19), yawTo, {
+        startAttack(f, w, { k: 'circle', r: 3.5, ahead: 0.2 }, 0.68, 19, yawTo, {
           atk: 'whirl', act: { name: 'attack', imp: 0.56, tail: 0.38, data: { atk: 'whirl' } },
         });
       }
     } else if (dist < 6.8 && Math.random() < dt * 2.6) {
       if (Math.random() < 0.5) {
         // 鬼神跃空裂地砸 (soaring acrobatic sky-slam — jumpable low shockwave!)
-        startAttack(f, w, { k: 'circle', r: 3.1, ahead: 1.6 }, 0.78, dmgOf(22), yawTo, {
+        startAttack(f, w, { k: 'circle', r: 3.1, ahead: 1.6 }, 0.78, 22, yawTo, {
           atk: 'slam', low: true,
           act: { name: 'attack', imp: 0.58, tail: 0.42, data: { atk: 'slam' } },
         });
       } else {
         // 霸王穿阵突 (crimson-gold afterimage lunge + straight halberd beam!)
         fxAfterimage(f.pos.clone(), 2.2, 0xdc3832, { life: 0.36, glow: 0.55 });
-        startAttack(f, w, { k: 'rect', len: 6.2, w: 1.6 }, 0.62, dmgOf(18), yawTo, {
+        startAttack(f, w, { k: 'rect', len: 6.2, w: 1.6 }, 0.62, 18, yawTo, {
           atk: 'thrust',
           act: { name: 'attack', imp: 0.54, tail: 0.34, data: { atk: 'thrust' } },
         });
       }
     }
   },
-  windup(f, _w, dt, _p, yawTo) { turnFoe(f, yawTo, dt, 4.8); },
+  windup: aimWindup,
   strike(f) {
     const atk = f.atk;
     const fwd = V3(Math.sin(f.yaw), 0, Math.cos(f.yaw));
@@ -126,7 +124,7 @@ FOE_AI.gen_lubu = {
     const x = fx_(f);
     if (f.atk === 'sweep' && x.combo === 1) {
       x.combo = 0;
-      startAttack(f, w, { k: 'cone', r: 4.1, half: 1.3 }, 0.48, dmgOf(19), yawTo, {
+      startAttack(f, w, { k: 'cone', r: 4.1, half: 1.3 }, 0.48, 19, yawTo, {
         atk: 'reverseSweep', act: { name: 'attack', imp: 0.52, tail: 0.36, data: { atk: 'reverseSweep' } },
       });
       return true;
@@ -153,12 +151,12 @@ FOE_AI.gen_xiahoudun = {
       if (Math.random() < 0.56) {
         // 狂澜二连斩 (heavy stepping horizontal slash -> chains into rising upSlash!)
         x.combo = 1;
-        startAttack(f, w, { k: 'cone', r: 3.3, half: 1.1 }, 0.52, dmgOf(16), yawTo, {
+        startAttack(f, w, { k: 'cone', r: 3.3, half: 1.1 }, 0.52, 16, yawTo, {
           atk: 'slash', act: { name: 'attack', imp: 0.52, tail: 0.30, data: { atk: 'slash' } },
         });
       } else {
         // 拔矢断岳劈 (crushing overhead iron-mountain cleave!)
-        startAttack(f, w, { k: 'rect', len: 4.1, w: 1.8 }, 0.66, dmgOf(22), yawTo, {
+        startAttack(f, w, { k: 'rect', len: 4.1, w: 1.8 }, 0.66, 22, yawTo, {
           atk: 'cleave',
           act: { name: 'attack', imp: 0.56, tail: 0.40, data: { atk: 'cleave' } },
         });
@@ -166,13 +164,13 @@ FOE_AI.gen_xiahoudun = {
     } else if (dist < 5.9 && Math.random() < dt * 2.4) {
       // 独眼孤刃突袭 (low predatory blood-iron dash slash with afterimage!)
       fxAfterimage(f.pos.clone(), 2.0, 0xa82228, { life: 0.36, glow: 0.5 });
-      startAttack(f, w, { k: 'rect', len: 5.2, w: 1.6 }, 0.60, dmgOf(19), yawTo, {
+      startAttack(f, w, { k: 'rect', len: 5.2, w: 1.6 }, 0.60, 19, yawTo, {
         atk: 'dashCut',
         act: { name: 'attack', imp: 0.54, tail: 0.36, data: { atk: 'dashCut' } },
       });
     }
   },
-  windup(f, _w, dt, _p, yawTo) { turnFoe(f, yawTo, dt, 5.4); },
+  windup: aimWindup,
   strike(f) {
     const atk = f.atk;
     const fwd = V3(Math.sin(f.yaw), 0, Math.cos(f.yaw));
@@ -199,7 +197,7 @@ FOE_AI.gen_xiahoudun = {
     const x = fx_(f);
     if (f.atk === 'slash' && x.combo === 1) {
       x.combo = 0;
-      startAttack(f, w, { k: 'cone', r: 3.4, half: 1.15 }, 0.46, dmgOf(18), yawTo, {
+      startAttack(f, w, { k: 'cone', r: 3.4, half: 1.15 }, 0.46, 18, yawTo, {
         atk: 'upSlash', act: { name: 'attack', imp: 0.50, tail: 0.34, data: { atk: 'upSlash' } },
       });
       return true;

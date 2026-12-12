@@ -124,7 +124,7 @@ import { QUALITY, setQuality, type Tier, qualityLabel, cycleQuality, isTapMini }
 /** act-40 (用户：「现在开场太墨迹了，把那段timeline先搞成黑幕快速交代背景吧」): the cold open as black cards for now (false = the 寒山坞 cutscene) */
 const COLD_AS_CARDS = true;
 import { newGame, profile, save as saveProfile, seeOnce, hasSave, godModeDr, type Profile } from './profile';
-import { loadRunSave, saveRunState, clearRunSave, runSaveLabel, type RunSave } from './runSave';
+import { loadRunSave, prepareRunResume, saveRunState, clearRunSave, runSaveLabel, type RunSave } from './runSave';
 import {
   runMods, runReward, bank, META, MIRROR, level, nextCost, buy, hasAffordable,
   mirrorState, mirrorNextCost, canBuyMirror, hasMirrorAffordable, buyMirror, flipMirror,
@@ -240,9 +240,9 @@ import './foes/xp_ai';
   for (const d of Object.values(EDEFS)) for (const m of [d.model, d.elite, ...(d.alt ?? [])]) if (m && !ROSTER.some(x => x.id === m)) { const base = ROSTER.find(x => x.id === (STAND[m.replace(/_(e|b)$/, '')] ?? 'hj_blade')); if (base) ROSTER.push({ ...base, id: m }); } }
 import { inside, setTeleHighContrast } from './tele';
 import { spawnFoe, updateFoe, damageFoe, bossGateFloor, type Foe, type FoeWorld, type EKind, Arrow } from './enemy';
-import { EDEFS, isBoss, isRangedFoe, lowAttack, trimShadows, dropTeles, UNSTICK } from './enemy';   // wp/foes: the boss bar / banner / death and the bot's jump read these
+import { EDEFS, isBoss, isRangedFoe, canTargetFoe, lowAttack, trimShadows, dropTeles, UNSTICK } from './enemy';   // wp/foes: the boss bar / banner / death and the bot's jump read these
 import { BOONS, ARCH_INFO, archCounts, archTier, applyBoon, drawBoons, upgradeBoon, boonCount, upgradableBoons, freshBoons, BOON_CAP, boonCapFor, returnCard, TIER_NAMES, newPerks, tierOf, hasBoon, v, v2, isBladeHit, type Archetype, type Perks, type Boon, type BoonPick } from './boons';
-import { TUNE } from './tune';
+import { TUNE, foeBaseline, ultimateBudget } from './tune';
 import { installActTune, type TuneStoryNode } from './tunePanel';
 import { BODY_FONT, BODY_FONT_NAME, setBodyFont, type BodyFont } from '../ui3d/bodyFont';
 import { HEROES, RACK, motionOf, ULT_DEBUG } from './ninjaAct';
@@ -252,12 +252,13 @@ import { Yard, makeSign, SPAWN_AT } from './yard';
 import type { ModelDef } from '../bestiary/models';
 import { dustBlocks, spawnClone, smokeBurst, cut as cloneCut } from '../kyoto/ninja_fx';
 import { Dart, BladeWave } from './missiles';
-import { RUN_ROOMS, firstRoom, regionFirstRoom, roomOf, roomInfo, doorsFrom, forcedDoor, lockRoomMaps, settleReward, kindOr, isBossKind, freshRewardBag, type BagRewardKind, type RoomPlan, type RoomType, type RunCtx } from './run';
+import { RUN_ROOMS, firstRoom, regionFirstRoom, roomOf, roomInfo, doorsFrom, roomExitCount, lockRoomMaps, settleReward, kindOr, isBossKind, freshRewardBag, type BagRewardKind, type RoomPlan, type RoomType, type RunCtx } from './run';
 import { REGIONS, NORTH_REGIONS, regionsFor } from './regions';
 import { NORTH_BOSS_ORDER } from './regions/northFoes';
 import type { RouteId } from './regionDef';
-import { isBossRoom, afterBoss, nextAfterBoss, pursuitStreakMul, roomsIn, roomsWorth, regionScale, regionBanner, shopPriceMul } from './flow';
-import { chapterState, currentTargetChapter, firstClearBonus, isGauntletUnlocked, markChapterCleared, type ChapterState, type RunMode } from './chapters';
+import { isBossRoom, afterBoss, pursuitStreakMul, roomsIn, roomsWorth, regionScale, regionBanner, shopPriceMul } from './flow';
+import { campRoomIndex, chapterRoom } from './campaign';
+import { canStartRun, hasSouthWin, chapterState, currentTargetChapter, claimChapterClear, isGauntletUnlocked, type ChapterState, type RunMode } from './chapters';
 import { HIDEOUT_TRAILS, HideoutTrailAtmosphere, TrailMistVeil, buildTrailStateMesh, hideoutMistExclusions, hideoutTrailLockSolids, type HideoutTrail, type TrailWing } from './hideoutTrails';
 import { GROUND_FOG } from '../look/groundFog';
 import { Stations, type Station, type ShopSpecial } from './stations';
@@ -382,16 +383,13 @@ const WAKE_MAT: [number, number] = [6.42, -6.2];   // (her neck on the headrest 
 const PRO_ROOM = { locale: 'hj_village', waves: [['hj_mob', 'hj_blade', 'hj_archer'], ['hj_blade', 'hj_mob', 'hj_archer']] as EKind[][],
   // act-169: deterministic canonical village architecture (axis street + village elder tree, mirror: false, fixed seed 107) — zero random building/gate shifts!
   spec: { layout: 'axis', mirror: false, landmark: 'huaishu', season: 'winter', weather: 'snow', time: 'night', seed: 107, noFarHorizon: true } as Partial<Spec> };
-// act-218 / act-219: Prologue Room 2 (pro_bridge · 荒村断桥哨卡) — Fake Fork #1 (blood vs poise Boon) leads to the broken-bridge + Heavy Slam Plate courtyard!
+// 雪夜追至断桥，清场后直接三选一。
 const PRO_BRIDGE_WAVES: EKind[][] = [['hj_mob', 'hj_blade*', 'hj_archer']];
 const PRO_BRIDGE_SPEC: Partial<Spec> = { layout: 'axis', mirror: false, landmark: null, season: 'winter', weather: 'snow', time: 'night', seed: 199, noFarHorizon: true };
-const PRO_BRIDGE_A: RoomPlan = { type: 'fight', locale: 'hj_village', reward: { k: 'boon', arch: 'blood' }, waves: PRO_BRIDGE_WAVES };
-const PRO_BRIDGE_B: RoomPlan = { type: 'fight', locale: 'hj_village', reward: { k: 'boon', arch: 'poise' }, waves: PRO_BRIDGE_WAVES };
-// act-219: Prologue Room 3 (崔府外廊 · 15s quick guard skirmish) — Fake Fork #2 (凌空连招 vs 游身破势) pays off IMMEDIATELY upon clearing this room, then opens Door #3 to Cui Xuan!
+const PRO_BRIDGE: RoomPlan = { type: 'fight', locale: 'hj_village', reward: { k: 'boon' }, waves: PRO_BRIDGE_WAVES };
 const PRO_OUTER_WAVES: EKind[][] = [['cx_guard', 'hj_mob', 'hj_archer']];
 const PRO_OUTER_SPEC: Partial<Spec> = { layout: 'axis', mirror: false, landmark: null, season: 'winter', weather: 'snow', time: 'night', seed: 205, noFarHorizon: true };
-const PRO_OUTER_A: RoomPlan = { type: 'fight', locale: 'cx_court', reward: { k: 'manual' }, waves: PRO_OUTER_WAVES };
-const PRO_OUTER_B: RoomPlan = { type: 'fight', locale: 'cx_court', reward: { k: 'manual' }, waves: PRO_OUTER_WAVES };
+const PRO_OUTER: RoomPlan = { type: 'fight', locale: 'cx_court', reward: { k: 'manual' }, waves: PRO_OUTER_WAVES };
 // Prologue Room 4 (崔府雪庭 · 崔玄): reached through Door #3 with 2 Boons + 1 3D Dojo Manual already in hand!
 const PRO_BOSS: RoomPlan = { type: 'boss', locale: 'cx_court', reward: null, waves: [['cx_boss']] };
 // act-169: deterministic canonical Cui Manor snowy forecourt architecture — west vault wall, north hall & lanterns stay 100% consistent!
@@ -399,16 +397,16 @@ const PRO_BOSS_SPEC: Partial<Spec> = { layout: 'axis', mirror: false, landmark: 
 export const PRO_ROOM_IN: RoomIn = {
   isYard: false, room: 0, recent: [], locale: PRO_ROOM.locale,
   plan: { type: 'fight', locale: PRO_ROOM.locale, reward: null, waves: PRO_ROOM.waves },
-  nextRooms: [PRO_BRIDGE_A, PRO_BRIDGE_B], viewSpec: null, forceSpec: { ...PRO_ROOM.spec }, noArena: false, pack: 'pro-village', openFront: true,
+  nextRooms: [PRO_BRIDGE], viewSpec: null, forceSpec: { ...PRO_ROOM.spec }, noArena: false, pack: 'pro-village', openFront: true,
 };
 export const PRO_BRIDGE_IN: RoomIn = {
-  isYard: false, room: 1, recent: [], locale: PRO_BRIDGE_A.locale,
-  plan: PRO_BRIDGE_A, nextRooms: [PRO_OUTER_A, PRO_OUTER_B], viewSpec: null,
+  isYard: false, room: 1, recent: [], locale: PRO_BRIDGE.locale,
+  plan: PRO_BRIDGE, nextRooms: [PRO_OUTER], viewSpec: null,
   forceSpec: { ...PRO_BRIDGE_SPEC }, noArena: false, map: 'pro_bridge', pack: 'pro-bridge',
 };
 export const PRO_OUTER_IN: RoomIn = {
-  isYard: false, room: 2, recent: [], locale: PRO_OUTER_A.locale,
-  plan: PRO_OUTER_A, nextRooms: [PRO_BOSS], viewSpec: null,
+  isYard: false, room: 2, recent: [], locale: PRO_OUTER.locale,
+  plan: PRO_OUTER, nextRooms: [PRO_BOSS], viewSpec: null,
   forceSpec: { ...PRO_OUTER_SPEC }, noArena: false, pack: 'pro-outer',
 };
 export const PRO_BOSS_IN: RoomIn = {
@@ -472,19 +470,9 @@ function advanceAhead(job: Pick<AheadRoom, 'steps' | 'size' | 'ready' | 'wait'>,
     setStage(live.big, live.k); Object.assign(PLAY, floor);
   }
 }
-function storyRest(region: number, route: RouteId) {
-  const p = profile();
-  return route === 'north'
-    ? ((region === 0 && !p.seen['north_clue_1'])
-      || (region === 1 && !p.seen['north_clue_2'])
-      || (region === 2 && !p.seen['north_gen_3'])
-      || (region === 3 && !p.seen['north_gen_4']))
-    : ((region === 0 && !isDuwuAbsent(p) && !p.seen['duwu_road_1']) || (region === 1 && !isDuwuAbsent(p) && !p.seen['duwu_road_2']));
-}
 function onward(room: number, visited: RoomType[], region: number, ctx: RunCtx, route: RouteId) {
-  if (!isBossRoom(region, room, route)) return doorsFrom(room, visited, Math.random, region, ctx, storyRest(region, route), route);
-  // B1: Every non-final boss room builds a forward exit gate so 「乘胜追击」 opens straight into the next chapter
-  const next = nextAfterBoss(region, route);
+  if (!isBossRoom(region, room, route)) return doorsFrom(room, visited, Math.random, region, ctx, route);
+  const next = afterBoss(region, route, ctx.mode);
   return next === 'won' ? [] : [regionFirstRoom(next, Math.random, route, 'gauntlet')];
 }
 export function roomDefinition(o: RoomIn) {
@@ -493,7 +481,7 @@ export function roomDefinition(o: RoomIn) {
     const mood = activeHideoutMood(profile());
     return { time: mood.time as HideoutTime, weather: mood.weather as HideoutWeather };
   })();
-  const seed = o.seed ?? (Date.now() % 100000) + o.room * 977;
+  const seed = o.seed ?? (o.plan?.map ? MAP_BY_ID[o.plan.map]?.seed : undefined) ?? (Date.now() % 100000) + o.room * 977;
   const exits = o.previewExits ?? o.nextRooms.length;
   const base = pickSpec(seed, Object.values(REGISTRY.locales), REGISTRY.layouts, o.recent, { season: o.regionSpec?.season ?? 'autumn', locale: o.locale });
   const spec: Spec = isYard ? { ...base, season: ya.weather === 'snow' ? 'winter' : 'autumn', time: ya.time, weather: ya.weather, exits: ['back'] }
@@ -505,7 +493,7 @@ export function roomDefinition(o: RoomIn) {
   const ptype = o.plan?.type ?? 'fight', calm = ptype === 'shop' || ptype === 'rest' || ptype === 'boon', isEvent = ptype === 'event';
   const roomKind = calm ? 'calm' : ptype === 'boss' ? 'boss' : 'fight';
   const region = o.region == null ? null : (o.route ? regionsFor(o.route)[o.region] : REGIONS[o.region]);
-  const locked = o.map ?? (o.forceSpec ? undefined : o.plan?.mapId);
+  const locked = o.map ?? (o.forceSpec ? undefined : o.plan?.map);
   const dm = !isYard && !isEvent && !o.noArena && !o.viewSpec && !o.shape
     ? ((locked && MAP_BY_ID[locked]) || (region && !o.forceSpec ? pickMap(region, roomKind, o.maps ?? [], seed) : null))
     : null;
@@ -580,7 +568,7 @@ const STORY_TIMELINE: TuneStoryNode[] = [
   // 第一幕 · 南门初识、大世界同伴登场与杜五铺垫
   { id: 'arr_feng', act: '第一幕 · 南门初识、据点来客与杜五铺垫', label: '入驻①·残村叩砧', title: '第一章黄巾残村 · 独臂旧匠冯铁臂残砧三轻两重敲铁认亲登场过场', accent: 'gold' },
   { id: 'bond_1', act: '第一幕 · 南门初识、据点来客与杜五铺垫', label: '羁绊①·补破袄改口', title: '据点火塘 · 首战带血归窑后杜五补袄并试探改口称「白哥」' },
-  { id: 'road_1', act: '第一幕 · 南门初识、据点来客与杜五铺垫', label: '南1·热汤偶遇', title: '南门第一关歇脚 · 顺着血脚印送热汤与六百钱棉袄盼头' },
+  { id: 'road_1', act: '第一幕 · 南门初识、据点来客与杜五铺垫', label: '南1·热汤偶遇', title: '南门第一关歇脚 · 一碗热汤与一件新袄' },
   { id: 'arr_hy', act: '第一幕 · 南门初识、据点来客与杜五铺垫', label: '入驻②·破庙飞剑', title: '第一章破庙石雷战后 · 前羽林郎韩越越墙飞剑登场与扛架立约过场', accent: 'gold' },
   { id: 'bond_2', act: '第一幕 · 南门初识、据点来客与杜五铺垫', label: '羁绊②·攒六百钱', title: '据点火塘 · 瓦罐攒到四百二十钱，盘算开春扯厚棉布' },
   { id: 'road_2', act: '第一幕 · 南门初识、据点来客与杜五铺垫', label: '南2·洛阳胡饼', title: '南门第二关洛阳歇脚 · 刘白头一回收下杜五的胡饼' },
@@ -624,7 +612,7 @@ export class ActShow {
   private plan: RoomPlan | null = null; private nextRooms: RoomPlan[] = []; private visited: RoomType[] = []; coins = 0;
   /** 11-18 一局五关: which 关 the run is in (0 起; REGIONS) — room is the room within it; bosses = the region bosses killed this run;
    *  the TUNE values the run started with (each region scales the foes from these, flow.ts regionScale) */
-  region = 0; private bosses = 0; private baseFoe = { hp: 1, dmg: 1, aggression: 0.85, calm: 1.3, attackers: 1 }; private regionIn = false;
+  region = 0; private bosses = 0; private baseFoe = foeBaseline(); private regionIn = false;
   /** act-19: the floor's cover and props (collision), the breakable props, the room's walls / gates / cover plan */
   private lightningT = 6;
   /** act-202: backup oil-jar respawn timers (keyed by authored spot) & one-shot bell-gate proximity replay tracker */
@@ -646,9 +634,9 @@ export class ActShow {
   private northExitGlow: GateGlow | null = null;
   /** Active expedition route ('south' 南门讨债旧道 5 关 | 'north' 西翼北出官道 4 关) */
   route: RouteId = 'south';
-  /** Active expedition mode ('chapter' 单章出征 | 'gauntlet' 乘胜追击/全线连战) */
+  /** Chapter and gauntlet are separate departures. Never change modes at a boss. */
   runMode: RunMode = 'chapter';
-  /** B1 unified press-on state: starting chapter, pursuit depth (+2 boon cap & +25% haul/chapter), locked death floor & first-clear hauls */
+  /** Only 千里独行 carries the hand, streak and insured haul across regions. */
   private startRegion = 0;
   private chaseDepth = 0;
   private clearedFloorIron = 0;
@@ -801,7 +789,7 @@ export class ActShow {
   dialogue: Dialogue; timeline: Timeline; pause!: PauseMenu; private pauseHud: boolean | null = null; private padSkip = false; private puppets: Foe[] = []; private wasPhase: Phase = 'yard'; private justDied = false;
   /** act-218 三道门序章: 1 = 雪夜残村, 2 = 荒村断桥哨卡(假选路①秘传 + 跳闪断桥 + 镇石下劈), 3 = 崔府雪庭(假选路②刀谱 + 见切/拼刀/不见刀高光), 0 = off */
   prologue = 0; private forceSpec: Partial<Spec> | null = null; private proFightT = 0; private proFalling = false; private proPeople: BattleActor[] = [];
-  private proFork1Arch: Archetype = 'blood'; private proFork2Idx = 0; private proUltDone = false; private proSecondWind = false;
+  private proUltDone = false; private proSecondWind = false;
   /** 11-19 剧情改版: the snowy village and the spot she stood ringed in — dawn is there (the ditch outside 崔府's back gate) */
   private proSpec0: Spec | null = null; private proAt0: { x: number; z: number } | null = null;
   private giantHand: GiantHandSequence | null = null;
@@ -1159,7 +1147,7 @@ export class ActShow {
   }
   /** the prologue's first room: the snowy village at night, a few sentries; then the temple (leave() moves prologue to 2) */
   async startPrologue(pov?: BlindPOV | null, onReady?: () => void) {
-    this.prologue = 1; this.proFalling = false; this.proFightT = 0; this.proUltDone = false; this.proSecondWind = false; this.proFork1Arch = 'blood'; this.proFork2Idx = 0; this.forceMap = null; this.forceShape = null; this.tut.reset();
+    this.prologue = 1; this.proFalling = false; this.proFightT = 0; this.proUltDone = false; this.proSecondWind = false; this.runMode = 'chapter'; this.chaseDepth = 0; this.forceMap = null; this.forceShape = null; this.tut.reset();
     warmVoicePacks(); warmLines(PRO_AMBUSH); warmLines(PRO_CUIXUAN);
     this.intent = 0; this.intentVal = 0; this.hud.intent = 0; this.perks = newPerks(); this.room = 0; this.kills = 0; this.recent = []; this.visited = []; this.coins = 0;
     this.mods = runMods(profile()); this.defy = 0; this.eliteKills = 0; this.bossKilled = false; this.wine = false;
@@ -2258,13 +2246,12 @@ export class ActShow {
     const usedThirst = premium && thirstWeapon(p, this.dbgAllWeapons) === this.currentWeaponId(p);
     const list = regionsFor(this.route);
     const isFinalChapter = this.region >= list.length - 1;
-    const chasedFullRoute = won && isFinalChapter && this.startRegion === 0 && (this.chaseDepth >= list.length - 1 || this.runMode === 'gauntlet');
-    const finalWin = won && (isFinalChapter || chasedFullRoute);
+    const finalWin = won && isFinalChapter;
     if (finalWin && !this.usedRevive) { p.soloWins = (p.soloWins ?? 0) + 1; }
     if (won && !this.prologue) {
       const wid = this.currentWeaponId(p);
       recordAchievement(p, WEAPON_WIN_ACH[wid]);
-      if ((this.runMode === 'gauntlet' && isFinalChapter) || chasedFullRoute) {
+      if (this.runMode === 'gauntlet' && this.startRegion === 0 && isFinalChapter && this.chaseDepth >= list.length - 1) {
         p.seen[this.route === 'north' ? 'ach_gauntlet_north' : 'ach_gauntlet_south'] = 1;
         recordAchievement(p, this.route === 'north' ? 'ACH_GAUNTLET_NORTH' : 'ACH_GAUNTLET_SOUTH');
       }
@@ -2272,27 +2259,19 @@ export class ActShow {
     if (!won && p.godMode) { p.godModeDeaths = (p.godModeDeaths ?? 0) + 1; }
     const rooms = roomsWorth(this.region, this.room, won, this.route, this.runMode, this.startRegion) + Math.max(0, this.bosses - 1) * 2;
     recordStageProgress(p, this.region, won ? roomsIn(this.region, this.route) : this.room, this.route);
-    if (this.route === 'north') {
-      p.northRuns = (p.northRuns ?? 0) + 1;
-      if (finalWin) p.northWins = (p.northWins ?? 0) + 1;
-    }
     const baseReward = bank(
       p,
       {
-        rooms, elites: this.eliteKills, boss: this.bossKilled, won, kills: this.kills, finalWin,
+        route: this.route, rooms, elites: this.eliteKills, boss: this.bossKilled, won, kills: this.kills, finalWin,
         chaseDepth: this.chaseDepth, floorIron: this.clearedFloorIron, floorHerb: this.clearedFloorHerb,
       },
       { premium, thirst: usedThirst },
     );
-    // B1: First-clear chapter bonuses earned in this run are ALWAYS preserved (even if dying mid-pursuit!)
-    const firstI = this.clearedFirstIron || (won && this.firstChapterClearBonus ? this.firstChapterClearBonus.iron : 0);
-    const firstH = this.clearedFirstHerb || (won && this.firstChapterClearBonus ? this.firstChapterClearBonus.herb : 0);
-    if (firstI > 0 || firstH > 0) {
-      p.iron += firstI;
-      p.herb += firstH;
-      baseReward.iron += firstI;
-      baseReward.herb += firstH;
-    }
+    // Legacy pursuit saves carried unpaid bonuses. Current first clears paid before the cutscene.
+    p.iron += this.clearedFirstIron;
+    p.herb += this.clearedFirstHerb;
+    baseReward.iron += this.clearedFirstIron + (this.firstChapterClearBonus?.iron ?? 0);
+    baseReward.herb += this.clearedFirstHerb + (this.firstChapterClearBonus?.herb ?? 0);
     this.banked = baseReward;
     clearRunAdBuffs(p);
     saveProfile();
@@ -2346,29 +2325,24 @@ export class ActShow {
     }
   }
   /** 11-18 / feat/chapter-crossroads: the foes' strength for region ri from the run's starting TUNE (gentle ramp on Ch1 opening rooms 0–1) */
-  private foeScaleActive = false;
   private scaleFoes(ri: number) {
-    this.foeScaleActive = true;
     const k = regionScale(ri, this.runMode), b = this.baseFoe;
     TUNE.enemyHp = b.hp * k.hp; TUNE.enemyDmg = b.dmg * k.dmg; TUNE.aggression = b.aggression * k.quick; TUNE.atkCalm = Math.max(0.28, b.calm + k.calm); TUNE.maxAttackers = Math.max(b.attackers, k.attackers);
-    if (!this.prologue && ri === 0 && this.runMode === 'chapter') {
+    if (!this.prologue && ri === 0 && this.route === 'south' && this.runMode === 'chapter') {
       if (this.room <= 0) {
         TUNE.maxAttackers = 1;
-        TUNE.atkCalm = Math.max(1.55, TUNE.atkCalm + 0.25);
-        TUNE.aggression *= 0.88;
-      } else if (this.room === 1) {
-        TUNE.atkCalm = Math.max(1.38, TUNE.atkCalm + 0.08);
+        TUNE.atkCalm = Math.max(1.05, TUNE.atkCalm + 0.20);
         TUNE.aggression *= 0.94;
+      } else if (this.room === 1) {
+        TUNE.atkCalm += 0.08;
       }
     }
   }
-  /** back home: the TUNE values the run started with (the tune panel's own numbers again) */
+  /** 序章和第一章的 region 同为 0，二者都必须复原才能安全重试。 */
   private unscaleFoes() {
-    if (!this.foeScaleActive) return;
-    const b = this.baseFoe;
+    const b = this.baseFoe = foeBaseline();
     TUNE.enemyHp = b.hp; TUNE.enemyDmg = b.dmg; TUNE.aggression = b.aggression;
-    TUNE.atkCalm = b.calm; TUNE.maxAttackers = b.attackers;
-    this.region = 0; this.foeScaleActive = false;
+    TUNE.atkCalm = b.calm; TUNE.maxAttackers = b.attackers; this.region = 0;
   }
   /** the hideout's people stand at their places (HIDEOUT anchors when the hideout scene is up; the yard's spots meanwhile) */
   private addSingleNpc(id: keyof typeof HIDEOUT_PEOPLE) {
@@ -5103,13 +5077,16 @@ export class ActShow {
   private pendingResume: RunSave | null = null;
   private snapshotRun(cleared: boolean): RunSave | null {
     if (this.prologue || this.botOn || this.labOn || this.viewSpec || this.room < 0 || !this.plan || !this.hero) return null;
-    if (this.phase === 'dead' || this.phase === 'end') return null;
+    if (this.phase === 'dead' || this.phase === 'end' || this.phase === 'leaving') return null;
     return {
       v: 1,
       at: Date.now(),
       route: this.route,
       mode: this.runMode,
       startRegion: this.startRegion,
+      rewardBag: [...this.rewardBag], northBuffs: [...this.northBuffs], huatuoPoisonSave: this.huatuoPoisonSave,
+      fragileShield: this.fragileShield, wardShield: this.wardShield,
+      treasureRoll: this.pieces?.treasureRoll, claimedChests: [...this.claimedChests],
       chaseDepth: this.chaseDepth,
       clearedFloorIron: this.clearedFloorIron,
       clearedFloorHerb: this.clearedFloorHerb,
@@ -5120,7 +5097,6 @@ export class ActShow {
       locale: this.locale,
       plan: this.plan,
       nextRooms: this.nextRooms,
-      rewardBag: [...this.rewardBag],
       cleared,
       shopSpecial: this.currentShopSpecial,
       spentStations: this.stations ? this.stations.list.filter(s => s.done).map(s => s.id) : [],
@@ -5162,7 +5138,7 @@ export class ActShow {
   }
   private flushRunSave() {
     if (this.prologue || this.botOn || this.labOn || this.viewSpec || this.room < 0 || !this.plan || !this.hero) return;
-    if (this.phase === 'dead' || this.phase === 'end') return;
+    if (this.phase === 'dead' || this.phase === 'end' || this.phase === 'leaving') return;
     if (this.phase === 'doors') {
       this.saveRunCheckpoint(true);
     } else if (this.runEntrySave) {
@@ -5185,6 +5161,11 @@ export class ActShow {
   }
   /** 断点续战: restore an in-progress run checkpoint (room-entry or cleared-room state) */
   private resumeRun(saved: RunSave) {
+    saved = prepareRunResume(profile(), saved);
+    this.firstChapterClearBonus = null;
+    this.rewardBag = saved.rewardBag?.slice() ?? freshRewardBag(saved.mode);
+    this.northBuffs = new Set(saved.northBuffs);
+    this.huatuoPoisonSave = !!saved.huatuoPoisonSave;
     this.donningHat = false; this.departAnim = null; this.departZoom = 0; this.releaseCutCam(true);
     this.prologue = 0; this.forceSpec = null; this.viewSpec = null; this.noArena = false;
     this.forceShape = null; this.forceSeed = null; this.forceMap = null;
@@ -5205,13 +5186,17 @@ export class ActShow {
     this.bosses = saved.bosses; this.bossKilled = saved.bossKilled;
     this.intent = saved.intent; this.intentVal = saved.intentVal; this.hud.intent = saved.intent;
     this.lastIntentAt = -9; this.poiseHealAt = -9; this.bloodHealAt = -9; this.roomDrinkHeal = 0; this.shadowEchoAt = -9;
-    this.defy = saved.defy; this.usedRevive = saved.usedRevive; this.wine = saved.wine;
+    this.defy = this.runMode === 'chapter' ? saved.defy : 0; this.usedRevive = saved.usedRevive; this.wine = saved.wine;
     this.ksShield = saved.ksShield; this.ksRevenge = saved.ksRevenge; this.divineSchoolRun = saved.divineSchoolRun;
+    this.fragileShield = saved.fragileShield ?? 0; this.wardShield = saved.wardShield ?? 0; this.wardCd = 0;
+    this.swiftStacks = 0; this.swiftT = 0; this.counterEdgeReady = false;
+    this.burstDmg = 0; this.burstLastAt = -9; this.lastHitstopAt = -9; this.poisePopAt = -9;
     this.intentBonusAcc = 0; this.regionIn = false;
     this.visited = [...saved.visited]; this.maps = [...saved.maps]; this.shapes = [...saved.shapes]; this.recent = [];
     this.usedPoolBosses = new Set(saved.usedPoolBosses);
     this.genBlessings = new Set(saved.genBlessings);
-    this.baseFoe = { ...saved.baseFoe };
+    // 旧档可能记录了上一局已经乘过倍率的数值，依据当次局外效果重算。
+    this.baseFoe = foeBaseline(saved.mods.windupMul);
     this.mods = { ...saved.mods };
     this.startManualDone = !!saved.startManualDone;
     this.currentShopSpecial = saved.shopSpecial ?? null;
@@ -5221,19 +5206,7 @@ export class ActShow {
     this.scaleFoes(this.region);
     this.demo.stop(); this.resetCombo(); this.syncMarks(); this.syncSynergies();
     this.pendingResume = saved;
-    const loading = this.buildRoom(false);
-    const pick = () => {
-      if (this.mods.startManual && !this.startManualDone && this.room === 0 && !saved.cleared) {
-        after(1.4, () => {
-          if (this.room === 0 && !this.startManualDone) {
-            this.startManualDone = true;
-            void this.manualPick().then(() => this.saveRunCheckpoint(this.phase === 'doors', this.phase !== 'doors'));
-          }
-        });
-      }
-    };
-    if (loading) return loading.then(pick);
-    pick();
+    return this.buildRoom(false);
   }
   /** 继续游戏: resumes at the last prologue checkpoint, mid-run checkpoint, or directly in the hideout */
   continueGame(onReady?: () => void) {
@@ -5306,7 +5279,7 @@ export class ActShow {
     if (isSteamEdition()) {
       void steamInitDisplayMode();
       steamOnOverlay(active => { if (active && this.canPause()) this.pauseGame(); });
-      steamOnBeforeQuit(() => { if (this.room >= 0 && this.hero?.alive) this.saveRunCheckpoint(this.phase === 'doors', this.phase !== 'doors'); saveProfile(); });
+      steamOnBeforeQuit(() => { this.flushRunSave(); saveProfile(); });
     }
     this.syncCollectorVisuals();
     // act-165: latch all inputs whenever a modal card/hideout UI opens or closes so confirm/back presses (e.g. Pad A = dash, Space, J) never leak to the hero
@@ -5490,7 +5463,7 @@ export class ActShow {
         label: () => '退出到桌面',
         short: () => '退出到桌面',
         run: () => {
-          if (this.room >= 0 && this.hero?.alive) this.saveRunCheckpoint(this.phase === 'doors', this.phase !== 'doors');
+          this.flushRunSave();
           saveProfile();
           steamQuitApp();
         },
@@ -7043,7 +7016,9 @@ export class ActShow {
     // Subtle guiding wind blowing down the current main-quest unlocked trail when it belongs to this wing
     if (uiClear && this.leaves) {
       const targetReg = currentTargetChapter(prof, activeRoute, allOpen);
-      const tgt = wingTrails.find(t => t.mode === 'chapter' && t.region === targetReg);
+      const tgt = isGauntletUnlocked(prof, activeRoute)
+        ? wingTrails.find(t => t.mode === 'gauntlet')
+        : wingTrails.find(t => t.mode === 'chapter' && t.region === targetReg);
       if (tgt) {
         const tx = (tgt.corridor.x0 + tgt.corridor.x1) * 0.5, tz = (tgt.corridor.z0 + tgt.corridor.z1) * 0.5;
         if (Math.hypot(tx - h.pos.x, tz - h.pos.z) > 3.2) {
@@ -7184,7 +7159,7 @@ export class ActShow {
     }
     this.syncCollectorVisuals();
     this.unscaleFoes();
-    TUNE.dartCharges = 3; TUNE.aggression = 0.85;
+    TUNE.dartCharges = 3;
     this.mods = { dmgMul: 1, critBonus: 0, dartBonus: 0, startCoins: 0, hpBonus: 0, deathDefy: 0, startIntent: 0, windupMul: 1, startManual: false, poiseHeal: 0, firstStrikeBonus: 0, styleBonus: 0, dashCdMul: 1, counterBonus: 0, markedDmgBonus: 0, poiseDmgMul: 1, rareOddsBonus: 0, interestRate: 0 };
     this.resetCombo(); this.hud.synergies = [];
     if (this.banked) {
@@ -7257,13 +7232,15 @@ export class ActShow {
     const ri = Math.max(0, Math.min(list.length - 1, n));
     this.startRun(false, route, ri, 'chapter');
     const boss = type === 'boss' || room >= list[ri].rooms; room = boss ? list[ri].rooms : room;
-    this.plan = boss ? roomOf('boss', room, Math.random, ri, undefined, route) : room === 0 && type === 'fight' ? regionFirstRoom(ri, Math.random, route, 'chapter') : roomOf(type, room, Math.random, ri, undefined, route);
+    if (type === 'rest' && !boss) room = campRoomIndex(route, ri);
+    const authored = chapterRoom(route, ri, room);
+    this.plan = boss || authored.type === type ? authored : roomOf(type, room, Math.random, ri, undefined, route);
     this.locale = this.plan.locale; this.room = room; this.regionIn = room === 0; this.buildRoom(false);
     return { route, region: list[ri].id, room: this.room, locale: this.locale, waves: this.plan.waves };
   }
   startRun(build = true, route: RouteId = 'south', startRegion = 0, mode: RunMode = 'chapter') {
-    // Chapter selection, retry and the desktop room picker can bypass the hideout.
-    // Never capture the previous chapter's multiplier as the next run's base stats.
+    // build=false is used by the stage director's chapter previews only.
+    if ((build || mode === 'gauntlet') && !canStartRun(profile(), route, startRegion, mode, this.dbgAllWeapons)) return;
     this.unscaleFoes();
     this.clearHideoutTrails();
     this.route = route;
@@ -7289,16 +7266,15 @@ export class ActShow {
     this.maps = [];
     this.intent = 0; this.intentVal = 0; this.lastIntentAt = -9; this.poiseHealAt = -9; this.bloodHealAt = -9; this.roomDrinkHeal = 0; this.shadowEchoAt = -9; this.hud.intent = 0;
     this.perks = newPerks(); this.room = 0; this.kills = 0; this.recent = []; this.demo.stop(); this.syncMarks();
-    this.plan = (build && fromYard ? this.ahead[0]?.plan : null) ?? firstRoom(Math.random, route, ri); this.visited = []; this.coins = 0; this.locale = this.plan.locale;
-    if (build && !this.plan.mapId) {
+    this.plan = (build && fromYard ? this.ahead[0]?.plan : null) ?? regionFirstRoom(ri, Math.random, route, mode); this.visited = []; this.coins = 0; this.locale = this.plan.locale;
+    this.region = ri; this.bosses = 0; this.regionIn = true;
+    if (build && !this.plan.map && mode === 'gauntlet') {
       lockRoomMaps([this.plan], route, 0, [], ROOM_MAPS, Math.random);
       this.locale = this.plan.locale;
     }
-    // feat/chapter-crossroads: single-chapter expedition starts directly at `ri` (or 0 in gauntlet); TUNE base values saved before scaling
-    this.region = ri; this.bosses = 0; this.regionIn = true; this.baseFoe = { hp: TUNE.enemyHp, dmg: TUNE.enemyDmg, aggression: 0.95, calm: TUNE.atkCalm, attackers: TUNE.maxAttackers };
     // act-20 / act-118: the hideout's upgrades & 碑铭潜能 (meta.ts) for this run
     this.fightLog = { t0: clock.time, dmg: {}, bosses: [], rooms: [], curRoom: null, taken: { n: 0, sum: 0, byBoss: 0 }, healed: 0 };
-    this.mods = runMods(profile()); this.defy = this.mods.deathDefy; this.usedRevive = false; this.eliteKills = 0; this.bossKilled = false; this.usedPoolBosses.clear();
+    this.mods = runMods(profile()); this.defy = mode === 'chapter' ? this.mods.deathDefy : 0; this.usedRevive = false; this.eliteKills = 0; this.bossKilled = false; this.usedPoolBosses.clear();
     this.genBlessings.clear(); this.northBuffs.clear(); this.huatuoPoisonSave = false; this.ksShield = 0; this.ksRevenge = false; this.intentBonusAcc = 0;
     this.fragileShield = 0; this.wardShield = 0; this.wardCd = 0; this.swiftStacks = 0; this.swiftT = 0; this.counterEdgeReady = false; this.burstDmg = 0; this.burstLastAt = -9; this.lastHitstopAt = -9; this.poisePopAt = -9;
     this.rewardBag = freshRewardBag(mode); this.waveQueue = []; this.waveDrainT = 0;
@@ -7321,12 +7297,9 @@ export class ActShow {
       }
       if (gBuff === 'lotus') this.feed.push('boon', () => '温脉药汤 · 血+18 铜钱+35', 0, 'gd:lotus');
       else if (gBuff === 'xuanzhi') this.feed.push('boon', () => '玄芝丹气 · 绝品缘 满杀气', 0, 'gd:xuanzhi'); }
-    TUNE.heroHp = 100 + this.mods.hpBonus; TUNE.dartCharges = 3 + this.mods.dartBonus; TUNE.aggression = 0.95 / this.mods.windupMul;
-    this.baseFoe.aggression = TUNE.aggression; this.scaleFoes(ri);
-    const loading = build ? this.buildRoom(true) : undefined;   // (11-18: a jump to another region's room builds that one instead)
-    const pick = () => { if (this.mods.startManual) after(1.4, () => { if (this.room === 0 && !this.startManualDone) { this.startManualDone = true; void this.manualPick().then(() => this.saveRunCheckpoint(this.phase === 'doors', this.phase !== 'doors')); } }); };
-    if (loading) return loading.then(pick);
-    pick();
+    TUNE.heroHp = 100 + this.mods.hpBonus; TUNE.dartCharges = 3 + this.mods.dartBonus;
+    this.baseFoe = foeBaseline(this.mods.windupMul); this.scaleFoes(ri);
+    return build ? this.buildRoom(true) : undefined;
   }
   /** put on another costume (the rack, or __dh.wear) and remember it */
   private wear(d: ModelDef) {
@@ -7381,18 +7354,19 @@ export class ActShow {
     if (!OPT.roomAhead || this.prologue || this.viewSpec || this.forceShape || this.forceMap || this.forceSpec || this.noArena) return;
     const rt: RouteId = yard ? 'south' : this.route;
     // On mini-games (`__WX__`), pre-build at most 1 candidate room instead of 2 simultaneous XL voxel stages!
-    const plans = yard ? lockRoomMaps([firstRoom(Math.random, 'south')], 'south', 0, [], ROOM_MAPS, Math.random)
+    const plans = yard ? [firstRoom(Math.random, 'south')]
       : (__WX__ ? this.nextRooms.slice(0, 1) : this.nextRooms);
     for (const plan of plans) {
       const region = yard ? 0 : plan.region ?? this.region;
       const first = yard || region !== this.region, room = first ? 0 : this.room + 1;
       // The speculative stage only needs the number of gates. Roll its rewards on entry,
       // after the player has chosen a road and actually taken this room's reward.
-      const exits = isBossRoom(region, room, rt) ? (nextAfterBoss(region, rt) === 'won' ? 0 : 1)
-        : forcedDoor(room, [...(first ? [] : this.visited), plan.type], region, storyRest(region, rt), rt) ? 1 : 2;
+      const mode = yard ? 'chapter' : this.runMode;
+      const exits = isBossRoom(region, room, rt) ? (afterBoss(region, rt, mode) === 'won' ? 0 : 1)
+        : roomExitCount(room, region, mode, rt);
       const steps = prepRoomSteps({ isYard: false, locale: plan.locale, plan, room, region, route: rt, regionSpec: regionsFor(rt)[region]?.spec,
         recent: yard ? [] : this.recent.slice(), shapes: yard ? [] : this.shapes.slice(), maps: yard ? [] : this.maps.slice(),
-        seed: Date.now() % 100000 + room * 977, nextRooms: [], previewExits: exits, noArena: false, forceSpec: null, viewSpec: null }, true);
+        nextRooms: [], previewExits: exits, noArena: false, forceSpec: null, viewSpec: null }, true);
       this.ahead.push({ plan, region, room, exits, steps });
     }
   }
@@ -7477,6 +7451,7 @@ export class ActShow {
     this.barks?.clear();
     // act-161: her max health carries from room to room like her health does (it was reset to the run's start here, so a +12 door, a chest, the wine were one small heal)
     const res = this.pendingResume; this.pendingResume = null;
+    this.claimedChests = new Set(res?.claimedChests);
     const hp = res ? res.hp : (first || !this.hero ? TUNE.heroHp : this.hero.hp);
     const maxHp = res ? res.maxHp : (first || !this.hero ? TUNE.heroHp : Math.max(TUNE.heroHp, this.hero.maxHp));
     const qi = res ? res.qi : (first || !this.hero ? 0 : this.hero.qi);
@@ -7494,7 +7469,7 @@ export class ActShow {
     }
     this.bossDefeated = false; this.poolBossRoom = false; this.wardCd = 0; this.roomDrinkHeal = 0;
     if (!isYard && this.plan && !this.viewSpec && !res) this.visited.push(this.plan.type);
-    this.nextRooms = (res && res.nextRooms.length ? res.nextRooms : null)
+    this.nextRooms = (res && this.runMode === 'gauntlet' && res.nextRooms.length ? res.nextRooms : null)
       ?? (!isYard && this.plan && !this.viewSpec && !this.prologue ? onward(this.room, this.visited, this.region, this.runCtx(), this.route) : []);
     const job = !res && OPT.roomAhead && !this.viewSpec && !this.forceSpec && !this.forceShape && !this.forceMap && !this.noArena
       && (!__WX__ || bladeWorking()) ? this.ahead.find(j => j.plan === this.plan && j.region === this.region && j.room === this.room && j.exits === this.nextRooms.length) : undefined;
@@ -7502,15 +7477,15 @@ export class ActShow {
     // 读档沿用原抽取结果，避免重访被当作剧情首杀，或把已死的首领再放进场。
     if (res && this.plan?.type === 'boss') {
       this.poolBossRoom = this.plan.waves.some(w => w.some(isPoolBoss));
-    } else if (!isYard && !this.prologue && !this.skipRoomIntro && this.route === 'south' && this.plan?.type === 'boss' && isBossRoom(this.region, this.room, this.route)) {
+    } else if (this.runMode === 'gauntlet' && !isYard && !this.prologue && !this.skipRoomIntro && this.route === 'south' && this.plan?.type === 'boss' && isBossRoom(this.region, this.room, this.route)) {
       const resolved = resolveBossRoomWaves(this.plan.waves, this.region, profile().seen, this.usedPoolBosses);
       if (resolved.replaced) {
         this.plan = { ...this.plan, waves: resolved.waves };
         this.poolBossRoom = true;
       }
     }
-    if (this.prologue === 1 && !this.viewSpec) this.nextRooms = [PRO_BRIDGE_A, PRO_BRIDGE_B];
-    else if (this.prologue === 2 && !this.viewSpec) this.nextRooms = [PRO_OUTER_A, PRO_OUTER_B];
+    if (this.prologue === 1 && !this.viewSpec) this.nextRooms = [PRO_BRIDGE];
+    else if (this.prologue === 2 && !this.viewSpec) this.nextRooms = [PRO_OUTER];
     else if (this.prologue === 3 && !this.viewSpec) this.nextRooms = [PRO_BOSS];
     else if (this.prologue === 4) this.nextRooms = [];
     // act-34: the place itself — built ahead of time when it can be (the title builds a new game's first room while it loads), else now
@@ -7546,7 +7521,7 @@ export class ActShow {
     const spec = P.spec; this.recent.push(spec); this.spec = spec; this.pools = LOCALES[spec.locale]?.pools?.(spec.seed) ?? [];
     if (P.arena?.shape?.fixed) {
       this.locale = spec.locale;
-      if (this.plan) this.plan = { ...this.plan, locale: spec.locale, mapId: P.arena.shape.fixed.id };
+      if (this.plan) this.plan = { ...this.plan, locale: spec.locale, map: P.arena.shape.fixed.id };
     }
     audio.setRoom(ROOM_VERB[this.locale] ?? (isYard ? ROOM_VERB.yard : [0.6, 0.12]));
     this.layout = P.layout; this.arena = P.arena; if (P.report) this.lastReport = P.report;
@@ -7555,7 +7530,7 @@ export class ActShow {
     { const g = this.grid; blood.skip = g ? (x, z) => g.at(x, z) === PIT : null; }
     if (P.arena?.shape && !this.viewSpec && !res) this.shapes.push(P.arena.shape.id);
     if (P.arena?.shape?.fixed && !this.viewSpec && !res) this.maps.push(P.arena.shape.fixed.id);
-    if (!this.prologue && !this.viewSpec && !isYard) {
+    if (!this.prologue && !this.viewSpec && !isYard && this.runMode === 'gauntlet') {
       lockRoomMaps(this.nextRooms, this.route, isBossRoom(this.region, this.room, this.route) ? 0 : this.room + 1, this.maps, ROOM_MAPS, Math.random);
     }
     if (isYard) { this.shapes = []; this.maps = []; }
@@ -7660,8 +7635,9 @@ export class ActShow {
       if (fsh?.fixed && this.grid) {
         const built = P.fixtures?.pieces;
         if (built) this.stage.root.add(built.root);
-        const pieces = this.pieces = built ?? new RoomPieces(this.stage.root, fsh, this.grid, this.arena.style, spec.seed, OPT.slicedRoom, Math.floor(Math.random() * 1e9));
+        const pieces = this.pieces = built ?? new RoomPieces(this.stage.root, fsh, this.grid, this.arena.style, spec.seed, OPT.slicedRoom, res?.treasureRoll ?? Math.floor(Math.random() * 1e9));
         if (!built && OPT.slicedRoom) yield* pieces.buildSteps(this.arena.style, spec.seed);
+        if (res?.cleared) for (const i of this.claimedChests) pieces.takeReward(i);
         this.floodCanal = mountFloodCanal(fsh, pieces, createMillVisualRig(this.stage.root, fsh));
         this.floodRoomCleared = false;
         this.props.onStrike = s => this.pieces?.strike(s, this.hero ? this.hero.y : 0);
@@ -7718,6 +7694,7 @@ export class ActShow {
     // (11-20: a new place starts still — a stick / key still held from the last one counts only once let go)
     this.inp.latch();
     this.hero.qi = isYard ? Hero.QI_MAX : Math.min(Hero.QI_MAX, Math.max(qi, TUNE.qiStart + (this.mods.startIntent > 0 ? 0.5 : 0)));   // (11-17 气: carried on; 出鞘杀气 also grants +0.5 starting qi)
+    if (!isYard && this.northBuffs.has('xiahoudun')) this.hero.parryWinBoostT = 600;
     this.syncHeroMods(); this.resetCombo();
     this.hero.a.yaw = isYard ? -0.6 : Math.PI;
     // act-125: Keepsake room-entry triggers (孙媪百草香囊回血 / 杜五瓦壶老酒首战护盾 / 陆逊江东火折加火油坛)
@@ -7741,6 +7718,9 @@ export class ActShow {
       }
     }
     this.hud.flask.set({ hp: this.hero.hp, maxHp });
+    // Replays and the gauntlet skip the long establishing pan, retaining all combat phase transitions.
+    const seenIntro = this.route === 'north' ? `north_boss_${this.region + 1}` : `ch${this.region + 1}_boss`;
+    const playArrival = !isYard && !this.skipRoomIntro && !this.viewSpec && !res && this.runMode === 'chapter' && !profile().seen[seenIntro];
     // 12-05 首领场样板：洛阳铸钱场（高台远景 + 半熔铜人 + 进场亮相镜头 + 二阶段崩坏转场）
     if (this.arena?.shape?.fixed?.id === 'mint' && this.stage && this.grid) {
       setTeleHighContrast(true);
@@ -7827,7 +7807,7 @@ export class ActShow {
             this.cam.set(this.hero.pos.x, 0, Math.max(PLAY.z0 + 2.0, Math.min(PLAY.z1 - 3.2, this.hero.pos.z - 0.8)));
           }
         },
-      }, !isYard && !this.skipRoomIntro && !this.viewSpec && !res && !this.poolBossRoom);
+      }, playArrival);
       this.mintSetpiece.setQteMode(this.mintQteMode);
     }
     // 黄巾破庙首领场（残殿遮天 + 进场亮相镜头 + 二阶段天雷劈殿与燃烧麦田展开 + 大铜钟）
@@ -7970,7 +7950,7 @@ export class ActShow {
             this.cam.set(this.hero.pos.x, 0, Math.max(PLAY.z0 + 2.0, Math.min(PLAY.z1 - 3.2, this.hero.pos.z - 0.8)));
           }
         },
-      }, !isYard && !this.skipRoomIntro && !this.viewSpec && !res && !this.poolBossRoom);
+      }, playArrival);
       this.templeSetpiece.setQteMode(this.templeQteMode);
     }
     // 下邳白门楼首领场（高城墙外淹城远景 + 北中三层白门楼 + 进场亮相镜头 + 二阶段破闸涨水横移追逐桥段与浮冰块）
@@ -8142,7 +8122,7 @@ export class ActShow {
             this.cam.set(this.hero.pos.x, 0, Math.max(PLAY.z0 + 2.0, Math.min(PLAY.z1 - 3.2, this.hero.pos.z - 0.9)));
           }
         },
-      }, !isYard && !this.skipRoomIntro && !this.viewSpec && !res && !this.poolBossRoom);
+      }, playArrival);
       this.baimenSetpiece.setQteMode(this.baimenQteMode);
     }
     // 乌林楼船首领场（双船连环铁索阵 + 像素火 Blaze 燃烧远景 + 进场亮相镜头 + 二阶段火烧沉船、倒桅、断舷、落跳板）
@@ -8193,11 +8173,11 @@ export class ActShow {
         },
         bossPos: () => this.foes.find(f => isBoss(f) && f.st !== 'dead')?.pos ?? null,
         setHeroInv: s => { if (this.hero) this.hero.inv = s; },
-      }, !isYard && !this.skipRoomIntro && !this.viewSpec && !res && !this.poolBossRoom);
+      }, playArrival);
     }
     // 崔府藏刀阁终局首领场（三面二十六柄文家巨刀墙 + 亮相抬头扫过刀墙定格背立崔玄 + 二阶段万刀震落成阵、北墙屋顶塌开露雪夜许都与冷暖对撞）
     if (this.arena?.shape?.fixed?.id === 'cx_hall' && this.stage && this.grid) {
-      const playCxIntro = !isYard && !this.skipRoomIntro && !this.viewSpec && !res && !this.poolBossRoom && this.prologue !== 4;
+      const playCxIntro = playArrival && this.prologue !== 4;
       this.cxHallSetpiece = new CxHallSetpiece({
         root: this.stage.root,
         sp: this.arena.shape,
@@ -8354,7 +8334,7 @@ export class ActShow {
     }
     // 北二 · 百草丹炉台首领场（三层高青铜大丹炉 + 药谷深渊远景 + 亮相镜头 + 二阶段炸炉散雾中央毒池环形场）
     if (this.arena?.shape?.fixed?.id === 'nr2_boss_kiln' && this.stage && this.grid) {
-      const playKilnIntro = !isYard && !this.skipRoomIntro && !this.viewSpec && !res;
+      const playKilnIntro = playArrival;
       this.kilnSetpiece = new KilnSetpiece({
         root: this.stage.root,
         sp: this.arena.shape,
@@ -8406,7 +8386,7 @@ export class ActShow {
     }
     // 北一 · 捉夫囚营首领场（黄土塬边官道民夫长队 + 四层原木望楼 + 滚木垛 + 二阶段滚木撞笼放民夫与望楼横倒隔场）
     if (this.arena?.shape?.fixed?.id === 'nr1_boss_yard' && this.stage && this.grid) {
-      const playYardIntro = !isYard && !this.skipRoomIntro && !this.viewSpec && !res;
+      const playYardIntro = playArrival;
       this.yardSetpiece = new YardSetpiece({
         root: this.stage.root,
         sp: this.arena.shape,
@@ -8477,14 +8457,18 @@ export class ActShow {
       : msg`WASD 走 · ${actKey('attack')} 斩（按住蓄力）· ${actKey('jump')} 跳 · ${actKey('dash')} 冲刺 · ${actKey('special')} 飞镖`) : '';
     this.hinted = true; void hint;   // (11-19 新手引导: the controls are taught in the prologue's fights, not in a banner)
     const info = roomInfo(this.plan?.type ?? 'fight', this.region, this.route);
+    const place = this.plan?.map && MAP_BY_ID[this.plan.map]?.name;
+    const chapterTitle = this.runMode === 'chapter' && place
+      ? `${this.room + 1}/${roomsIn(this.region, this.route)} · ${localize(place)}` : null;
     // 11-18 一局五关 / 双线: walking into a later region's first room (or North Route Act 1!), show its region banner first
     if (res) {
       this.banner.show('续战', runSaveLabel(res), 1.8, '#ffe2a8');
     } else if (!this.prologue && (this.regionIn || this.room === 0)) {
       this.regionIn = false; const rb = regionBanner(this.region, this.route);
       this.banner.show(rb.title, rb.sub, 2.6, '#ffe2b0');   // (act-50 用户：「获胜的时候会放一个短乐段，我不想要那个声音」: the old jingle is gone everywhere)
-      after(2.7, () => { if (this.phase === 'intro' || this.phase === 'fight') this.banner.show(msg`第一间 · ${info.name}`, '', 1.6); });
-    } else if (!this.prologue) this.banner.show(msg`第 ${language === 'en' ? this.room + 1 : '一二三四五六七八'[this.room] ?? this.room + 1} 间 · ${info.name}`, '', 1.6);   // (11-19 用户：「每次进房间横幅上都有个很小的字，看得眼睛疼」: the title only)
+      const here = this.plan;
+      after(2.7, () => { if (here === this.plan && (this.phase === 'intro' || this.phase === 'fight')) this.banner.show(chapterTitle ?? msg`第一间 · ${info.name}`, '', 1.6); });
+    } else if (!this.prologue) this.banner.show(chapterTitle ?? msg`第 ${language === 'en' ? this.room + 1 : '一二三四五六七八'[this.room] ?? this.room + 1} 间 · ${info.name}`, '', 1.6);
     // the rooms without a fight: the stations stand ready and the roads are open at once
     if (this.plan && (this.plan.type === 'shop' || this.plan.type === 'rest' || this.plan.type === 'boon')) {
       this.stations = new Stations(this.stage!.root, this.arena?.shape?.fixed?.stations);
@@ -8494,7 +8478,7 @@ export class ActShow {
           boon: Math.round(PRICES.boon * pm), heal: Math.round(PRICES.heal * pm), sharpen: Math.round(PRICES.sharpen * pm),
           vigor: Math.round(PRICES.vigor * pm), satchel: Math.round(PRICES.satchel * pm),
         };
-        const sp = res?.shopSpecial ?? SHOP_SPECIALS[Math.floor(Math.random() * SHOP_SPECIALS.length)];
+        const sp = res?.shopSpecial ?? SHOP_SPECIALS[this.runMode === 'chapter' ? this.region % SHOP_SPECIALS.length : Math.floor(Math.random() * SHOP_SPECIALS.length)];
         this.currentShopSpecial = sp;
         this.stations.shop(scaledPrices, sp, !freshBoons(this.perks, this.hero?.weaponId, this.currentBoonCap()).length);   // (act-163: no scroll stall for a full hand)
         const st = this.stations;
@@ -8509,15 +8493,13 @@ export class ActShow {
         this.currentShopSpecial = null;
         this.stations.rest();
         if (this.route === 'north') {
-          const keys = ['north_clue_1', 'north_clue_2', 'north_gen_3', 'north_gen_4'] as const;
-          const cKey = keys[this.region] ?? '';
-          if (cKey && !profile().seen[cKey]) {
+          if (this.runMode === 'chapter' && this.region >= 0 && this.region < 4) {
             this.mountNorthTrailClue(this.region as 0 | 1 | 2 | 3);
           }
         } else {
           // South Route Acts 1 & 2: Du Wu roadside campfire companionship (while he is still alive and at the kiln!)
           const rKey = this.region === 0 ? 'duwu_road_1' : this.region === 1 ? 'duwu_road_2' : '';
-          if (rKey && !isDuwuAbsent(profile()) && !profile().seen[rKey]) {
+          if (this.runMode === 'chapter' && rKey && !isDuwuAbsent(profile()) && !profile().seen[rKey]) {
             this.mountDuwuRoad(this.region as 0 | 1);
           }
         }
@@ -8799,9 +8781,8 @@ export class ActShow {
     const tryAutoTalk = (tries: number) => {
       after(tries === 0 ? 0.85 : 0.35, () => {
         if (this.hero !== h || this.roadDuwu !== rd || rd.talked || rd.talking) return;
-        if (this.phase !== 'doors' || this.inCombat()) return;
-        if (bladeBusy() || this.isUiModalOpen()) {
-          if (tries < 14) tryAutoTalk(tries + 1);
+        if (this.phase !== 'doors' || this.inCombat() || bladeBusy() || this.isUiModalOpen()) {
+          tryAutoTalk(tries + 1);
           return;
         }
         void this.talkRoadDuwu();
@@ -8816,6 +8797,8 @@ export class ActShow {
     if (this.phase !== 'doors' || this.isUiModalOpen() || this.inCombat() || bladeBusy()) return;
     rd.talking = true;
     if (rd.exclaim) rd.exclaim.visible = false;
+    this.banner.hide();
+    if (this.stations) this.stations.root.visible = false;
     this.musicHold = 'bgm_kiln';
     void audio.playMusic('bgm_kiln', 1.1);
     try {
@@ -8831,14 +8814,22 @@ export class ActShow {
       rd.actor.yaw = Math.atan2(hp.x - dp.x, hp.z - dp.z);
       const mx = (dp.x + hp.x) * 0.5, mz = (dp.z + hp.z) * 0.5;
       const roadSubj = [dp, hp];
-      this.cutCam([mx + 0.65, 2.38, mz + 4.35], [mx - 0.1, 0.98, mz], 36, { subjects: roadSubj, drift: [-0.14, -0.02, -0.16], fovDrift: -0.9 });
+      this.cutCam([mx + 0.65, 2.38, mz + 4.65], [mx - 0.1, 1.14, mz], 42, { subjects: roadSubj, drift: [-0.14, -0.02, -0.16], fovDrift: -0.9 });
       let rt = 0;
       this.talkTick = (dt: number) => {
         rt += dt;
         rd.actor.update(dt);
         npcWarmPose(rd.actor, rt, 0.52);
       };
-      await this.talk(lines, (_idx, l) => {
+      // Let the audience see the traveller and donkey together before the first close-up.
+      await new Promise<void>(resolve => after(0.48, resolve));
+      if (this.hero !== h || this.roadDuwu !== rd) return;
+      let speaker = '';
+      await this.talk(lines, (idx, l) => {
+        const previous = speaker;
+        speaker = l.who;
+        // Stay on the pair for the first line and hold consecutive lines in one shot.
+        if (!l.action && (!idx || previous === speaker)) return;
         if (l.action) {
           this.cutCam([mx + 0.35, 2.15, mz + 3.45], [mx, 0.95, mz], 34, { subjects: roadSubj, drift: [-0.10, -0.02, -0.14], fovDrift: -1.1 });
         } else if (l.who === 'jiangjin') {
@@ -8873,7 +8864,9 @@ export class ActShow {
         this.addIntent(1, true);
         this.banner.show('杜五的热胡饼', '恢复气血 · 杀气 +1', 2.2, '#ffd27a');
       }
+      this.saveRunCheckpoint(true);
     } finally {
+      if (this.hero === h && this.stations) this.stations.root.visible = true;
       this.talkTick = null;
       this.releaseCutCam();
       rd.talking = false;
@@ -8895,7 +8888,23 @@ export class ActShow {
       { key: 'north_gen_3',  buff: 'zhangliao' as const, lines: NORTH_GEN_3, model: 'gen_zhangliao', prop: 'none'  as const, bgm: 'bgm_coldopen', title: '雁门张辽 · 破甲要诀', sub: '破势效率 +35% · 破甲增伤 +25% · 诱铁镇撞墙破盾',     col: '#ffd27a', heal: false, intent: 1 },
       { key: 'north_gen_4',  buff: 'xiahoudun' as const, lines: NORTH_GEN_4, model: 'gen_xiahoudun', prop: 'none'  as const, bgm: 'bgm_coldopen', title: '独眼夏侯 · 残目相照', sub: '气血回满 · 见切增伤 +25% · 孤身登函谷玄台',           col: '#ff9c78', heal: true,  intent: 1 },
     ][ri];
-    // Mount 3D trail prop beside the general for Acts 1 & 2 (broken 600-coin clay jar / torn toxic cotton sleeve)
+    const receiveAid = () => {
+      if (this.northBuffs.has(meta.buff)) return;
+      this.northBuffs.add(meta.buff);
+      if (meta.buff === 'huatuo') this.huatuoPoisonSave = true;
+      if (meta.buff === 'xiahoudun') this.hero.parryWinBoostT = Math.max(this.hero.parryWinBoostT, 600);
+      if (meta.heal) {
+        const was = this.hero.hp;
+        this.hero.hp = this.hero.maxHp;
+        this.healFeed(was);
+        this.hud.flask.heal({ hp: this.hero.hp, maxHp: this.hero.maxHp });
+      }
+      if (meta.intent > 0) this.addIntent(meta.intent, true);
+      this.banner.show(meta.title, meta.sub, 2.6, meta.col);
+    };
+    // A new attempt still gets the general's help. Loading a checkpoint cannot refill it.
+    if (profile().seen[meta.key]) { receiveAid(); return; }
+    // Mount the broken clay jar or torn sleeve beside the general.
     let propPos: THREE.Vector3 | null = null;
     if (meta.prop === 'jar' || meta.prop === 'sleeve') {
       const pp = V3(cp.x - 1.05, 0, cp.z + 0.35);
@@ -8927,9 +8936,10 @@ export class ActShow {
     let played = false;
     const tryPlay = (tries: number) => {
       after(tries === 0 ? 0.85 : 0.35, () => {
-        if (played || this.hero !== h || this.phase !== 'doors' || this.inCombat()) return;
-        if (bladeBusy() || this.isUiModalOpen()) { if (tries < 14) tryPlay(tries + 1); return; }
+        if (played || this.hero !== h || !this.campScenePending) return;
+        if (this.phase !== 'doors' || this.inCombat() || bladeBusy() || this.isUiModalOpen()) { tryPlay(tries + 1); return; }
         played = true;
+        this.banner.hide();
         void (async () => {
           this.musicHold = meta.bgm; void audio.playMusic(meta.bgm, 1.1);
           // Hide rest-station signposts during the Three Kingdoms General story two-shot so the biome architecture shines cleanly behind them!
@@ -8995,17 +9005,8 @@ export class ActShow {
           }
           void audio.playMusic(this.musicName(), 1.5);
           seeOnce(meta.key); saveProfile();
-          this.northBuffs.add(meta.buff);
-          if (meta.buff === 'huatuo') this.huatuoPoisonSave = true;
-          if (meta.buff === 'xiahoudun') this.hero.parryWinBoostT = Math.max(this.hero.parryWinBoostT, 600);
-          if (meta.heal) {
-            const was = this.hero.hp;
-            this.hero.hp = this.hero.maxHp;
-            this.healFeed(was);
-            this.hud.flask.heal({ hp: this.hero.hp, maxHp: this.hero.maxHp });
-          }
-          if (meta.intent > 0) this.addIntent(meta.intent, true);
-          this.banner.show(meta.title, meta.sub, 2.6, meta.col);
+          receiveAid();
+          this.saveRunCheckpoint(true);
         })();
       });
     };
@@ -9730,7 +9731,7 @@ export class ActShow {
   private stageEncounterWave0(skipReveal = false) { hostStageEnc0(this.encHost(), skipReveal ? { skipReveal: true } : undefined); }
   /** 标杆图首次进场定场镜头：仅首次进图播一次，播完切入开打并走因果光脉 */
   private tryStartEstablishShot(): boolean {
-    if (this.prologue || this.heardWalk || this.timeline.on || this.dialogue.on || this.skipRoomIntro) return false;
+    if (this.prologue || this.runMode === 'gauntlet' || this.heardWalk || this.timeline.on || this.dialogue.on || this.skipRoomIntro) return false;
     const h = this.hero;
     const ok = this.establishShot.tryStart(this.arena?.shape, {
       onFinish: (skipped) => {
@@ -9808,9 +9809,9 @@ export class ActShow {
       const bi = BOSS_ORDER.indexOf(bk);
       const nbi = (NORTH_BOSS_ORDER as readonly string[]).indexOf(bk);
       const willIntro = this.prologue === 4
-        || (bi >= 0 && CH_BEFORE[bi].length > 0 && !profile().seen[`ch${bi + 1}_boss`])
+        || (this.runMode === 'chapter' && ((bi >= 0 && CH_BEFORE[bi].length > 0 && !profile().seen[`ch${bi + 1}_boss`])
         || (nbi >= 0 && NORTH_BEFORE[nbi]?.length > 0 && !profile().seen[`north_boss_${nbi + 1}`])
-        || (nbi === 1 && !isDuwuDead(profile()) && !profile().seen['duwu_die_north']);
+        || (nbi === 1 && !isDuwuDead(profile()) && !profile().seen['duwu_die_north'])));
       const rest = kinds.filter((_, idx) => idx !== bossIdx);
       const spawnEscorts = () => {
         if (gen !== this.waveGen || this.bossDefeated) return;
@@ -10668,7 +10669,6 @@ export class ActShow {
   };
   /** act-23: did the swing being felt cut flesh (not only the wooden dummies)? picks the hit sound's flesh layers */
   private fleshHit = false;
-  private dmgMul(kind: string) { void kind; return 1; }   // (11-18: 搏命 — a number you never saw — went with the other plain-number boons)
   /** 11-18 打击感分档 (用户：「一招一式节奏都差不多」「3C总之都要再加强」): a blow's hit-stop (× TUNE.hitstop), the camera pushed along it,
    *  the rumble, the push-in, its sound; a kill in it holds a little longer and slows a moment */
   /** Hades-2 distance-gated camera shake: skips minor shakes from far-off impacts (>5.5m) so close-range dodging stays razor clear. */
@@ -10802,6 +10802,7 @@ export class ActShow {
       })();
       return true;
     }
+    if (this.runMode === 'gauntlet') return false;
     const i = BOSS_ORDER.indexOf(f.kind);
     const nbi = (NORTH_BOSS_ORDER as readonly string[]).indexOf(f.kind);
     // Rebuilt 4-Act Du Wu Arc: NEVER kill Du Wu abruptly in South Act 3 (Xiapi); his true climax happens in North Act 2 (Poison Mist Apothecary · nr2_boss) with dedicated 3-stage soundstage!
@@ -11872,8 +11873,7 @@ export class ActShow {
       const from = V3(d.fromX, 0.5, d.fromZ);
       if (d.target.hero) {
         this.lastHurtHazard = true;
-        if (d.cause === 'fire') { if (this.hero.iframe || !this.hero.alive) continue; this.hero.hp = Math.max(this.phase === 'yard' ? 1 : 0, this.hero.hp - d.dmg); this.hud.flask.hit(d.dmg, { hp: this.hero.hp, maxHp: this.hero.maxHp }); this.hero.a.tint(0xff7a2a, 0.5); if (this.hero.hp <= 0) this.hurtHero(1, from, undefined, true); }
-        else this.hurtHero(d.cause === 'boom' ? Math.max(1, Math.round(d.dmg * 0.5)) : d.dmg, from, undefined, true);
+        this.hurtHero(d.cause === 'boom' ? Math.max(1, Math.round(d.dmg * 0.5)) : d.dmg, from, undefined, true);
       } else {
         const f = d.target.id as Foe; if (f.st === 'dead') continue;
         const foeBoomMul = d.cause === 'boom' ? 2.2 : 1;
@@ -12090,7 +12090,6 @@ export class ActShow {
     const shad2 = archTier(this.perks, 'shadow') >= 2 && (o.kind === 'dart' || o.kind === 'echo');
     const prof = profile(), kid = equippedKeepsake(prof, this.dbgAllWeapons), kStar = kid ? keepsakeStar(prof, kid) : 1;
     const isAmbushBreak = o.kind === 'ambushBreak';
-    const rollVar = isAmbushBreak || o.kind === 'school' || o.kind === 'ultTick' || o.kind === 'ult' || o.kind === 'clash' ? 1 : (0.90 + Math.random() * 0.20);
     const isFixedBurst = isAmbushBreak || o.kind === 'ult' || o.kind === 'ultTick' || o.kind === 'clash';
     // Zero-input pure-build additive damage pool
     let addPct = (this.mods.dmgMul - 1) + style.dmgPct / 100 + (this.fragileShield > 0 ? 0.30 : 0);
@@ -12145,7 +12144,7 @@ export class ActShow {
     if (this.northBuffs.has('xiahoudun') && (o.kind === 'parry' || o.kind === 'arrow' || f.brokenT > 0)) addPct += 0.25;
     let mul = isFixedBurst
       ? (1 + (this.mods.dmgMul - 1) * 0.5)
-      : this.dmgMul(o.kind) * (1 + addPct) * rollVar;
+      : 1 + addPct; // 同招同状态有稳定斩杀线，暴击和主动创造的破绽保留。
     if (!isFixedBurst && wasBroken) mul *= poise3 ? 1.50 : POISE_BREAK_MUL;
     if ((o.kind === 'ult' || o.kind === 'ultTick') && this.hero?.weaponId === 'blunt' && this.hero.weaponLv >= 3) mul *= 1.25;
     const exposed = cut && (f.exposeT ?? 0) > 0;
@@ -12164,7 +12163,7 @@ export class ActShow {
       if (Math.random() < 0.35) popPix('雷旗护阵', f.a.head().add(V3(0, 0.55, 0)), { color: '#ffe478', h: 0.46, life: 0.65 });
     }
     // act-132: Lu Bu 1v1 trial heavy armor suppresses mindless light-attack spam (use parry / dodge / clash / poise-break!)
-    if (this.generalEvent?.isDuelFoe(f) && o.kind !== 'parry' && o.kind !== 'counter' && o.kind !== 'chase' && o.kind !== 'clash') mul *= 0.25;
+    if (this.generalEvent?.isDuelFoe(f) && !o.counter && o.kind !== 'parry' && o.kind !== 'counter' && o.kind !== 'chase' && o.kind !== 'clash') mul *= 0.25;
     let d = isAmbushBreak
       ? Math.min(Math.max(1, Math.round(dmg)), Math.max(0, f.hp - 1))
       : Math.max(1, Math.round(dmg * mul));
@@ -12208,7 +12207,7 @@ export class ActShow {
     // act-152: Decoupled poise damage (based on move family instead of raw multiplied HP damage, preventing 2-hit Boss poise locks!)
     const basePoise = o.kind === 'dart' ? 3 : o.kind === 'ultTick' ? 2 : o.kind === 'ult' ? 14
       : o.kind === 'arrow' ? (f.kind === 'xp_boss' ? 40 : 22)
-      : (o.kind === 'kick' || o.kind === 'parry' || o.kind === 'clash' || o.kind === 'stomp') ? 28
+      : (o.counter || o.kind === 'kick' || o.kind === 'parry' || o.kind === 'clash' || o.kind === 'stomp') ? 28
       : (o.kind === 'launch' || o.kind === 'chase' || o.kind === 'burst') ? 22
       : (o.kind === 'rel' || o.kind === 'rel2' || o.kind === 'dcut' || o.kind === 'plunge' || o.kind === 'swoop') ? 18
       : o.heavy ? 15 : 8;
@@ -12795,7 +12794,7 @@ export class ActShow {
     fxSparks(h.a.chest(), 0xeeece4, 16, 4.8); h.a.tint(0xe6e4dc, 0.55);
     popPix('闪', h.a.head().add(V3(0, 0.45, 0)), { tier: 'highlight', color: '#f6f4ec', accent: '#dcdad0', h: 0.9, life: 0.95 });
     cue('dodgeOk', 1); this.platform.vibrate('medium');
-    h.counterT = TUNE.counterTime; h.dashCd = Math.max(0, h.dashCd * 0.55); h.gainQi(0.45);
+    h.counterT = TUNE.counterTime; h.dashCd = 0; h.gainQi(0.5);
     if (h.weaponId === 'blunt') { h.freeFlash = true; popPix('一闪就绪', h.a.head().add(V3(0, 0.78, 0)), { tier: 'highlight', color: '#ffe0b8', accent: '#ff522c', h: 0.72, life: 0.85 }); }
     if (this.mods.poiseHeal > 0 && clock.time - this.poiseHealAt >= 6.0) { this.poiseHealAt = clock.time; this.healHero(this.mods.poiseHeal); }
     this.grantSwiftStack();
@@ -12836,7 +12835,8 @@ export class ActShow {
       }
     }
     this.generalEvent?.onHeroPerfectDodge();
-    this.addIntent(0.50);
+    // 完美闪避已有独立防抖，不能被刚才击杀 / 破甲的公共冷却吃掉收益。
+    this.addIntent(0.50, true);
   }
   /** the attacks that will land on the hero within `win` seconds: foes winding up with the hero inside their warning (a little slack),
    *  dogs already flying at the hero, arrows that will arrive in time */
@@ -13094,10 +13094,16 @@ export class ActShow {
   private cancelQte() {
     this.hud?.setUltReady(false);
   }
+  /** 按钮和四种绝技使用同一个选敌条件，转阶段、援军未落地和空场不消耗杀意。 */
+  private ultTarget(f: Foe, h: Hero) {
+    const reach = h.weaponId === 'hanshan' ? 9 : 13.5;
+    return canTargetFoe(f) && f.pos.distanceToSquared(h.pos) < reach * reach;
+  }
   private ultReadyFrame() {
     const ready = this.intent >= 3 && !this.ultOn && !this.proFalling && !this.duel.on
       && !this.cards.on && !this.demo.on && !this.dialogue.on && !this.timeline.on && !PAUSE.on
-      && !!this.hero?.alive && (this.phase === 'fight' || this.phase === 'yard');
+      && !!this.hero?.alive && (this.phase === 'fight' || this.phase === 'yard')
+      && this.foes.some(f => this.ultTarget(f, this.hero));
     this.hud.setUltReady(ready);
     const pressed = this.inp.b.ult.pressed;
     if (pressed) this.inp.b.ult.pressed = false;
@@ -13118,13 +13124,7 @@ export class ActShow {
     };
     const aborted = () => this.proFalling || this.hero !== h || !h.alive || this.phase === 'cine' || this.phase === 'talk' || this.phase === 'dead' || this.phase === 'leaving' || this.phase === 'title' || this.phase === 'opening';
     const wdef = weaponDef(h.weaponId);
-    const ultScale = 1 + 0.35 * this.region;
-    const budgetOf = (f: Foe, mul = 1) => {
-      const base = Math.round(TUNE.ultDmg * ultScale * mul);
-      if (isBoss(f)) return Math.min(base * 2, Math.max(30, Math.round(f.maxHp * 0.13 * mul)));
-      if (f.elite) return Math.min(base * 1.4, Math.max(24, Math.round(f.maxHp * 0.40 * mul)));
-      return Math.min(base, Math.max(18, Math.round(f.maxHp * 0.80 * mul)));
-    };
+    const budgetOf = (f: Foe, mul = 1) => ultimateBudget(this.region, f.maxHp, isBoss(f), !!f.elite, mul);
     const ultBannerCol = h.weaponId === 'thunder' ? '#ffe078' : h.weaponId === 'frost' ? '#a6f4ff' : h.weaponId === 'blunt' ? '#fff6ec' : '#fff0c8';
     this.banner.show(wdef.ult.name, '', 0.82, ultBannerCol, 'ult', wdef.ult.seal);
     let finishedOk = false;
@@ -13481,11 +13481,11 @@ export class ActShow {
     aborted: () => boolean,
     budgetOf: (f: Foe, mul?: number) => number,
   ): Promise<boolean> {
-    const left = this.foes.filter(f => f.st !== 'dead' && f.pos.distanceTo(h.pos) < 7.5), targets: Foe[] = [];
+    const left = this.foes.filter(f => this.ultTarget(f, h)), targets: Foe[] = [];
     let at = h.pos.clone();
     while (left.length && targets.length < 5) { left.sort((a, b) => a.pos.distanceTo(at) - b.pos.distanceTo(at)); const f = left.shift()!; targets.push(f); at = f.pos.clone(); }
     const ink = (k: number) => { GRADE.vig = G0.vig + 0.75 * k; GRADE.desat = Math.max(G0.desat, 0.7 * k); GRADE.exposure = G0.exp * (1 - 0.3 * k); };
-    for (const f of this.foes) if (f.st !== 'dead' && f.pos.distanceTo(h.pos) < 10) interruptFoe(f, isBoss(f) ? 0.8 : 2.8);
+    for (const f of this.foes) if (canTargetFoe(f) && f.pos.distanceTo(h.pos) < 10) interruptFoe(f, isBoss(f) ? 0.8 : 2.8);
     const feet = h.pos.clone().setY(0), side0 = V3(1, 0, 0);
     trailSeg(feet.clone().addScaledVector(side0, -9).setY(1.1), feet.clone().addScaledVector(side0, 9).setY(1.1), 0xf4f8ff, 0.24, { life: 0.42, bright: 1.55, spark: 0.4 });
     this.flashScreen(0.22, 0xf8f4e8); this.impactScreen(0.75); this.camPunch(0.08); shake(0.25 * TUNE.shake); cue('draw', 1); cue('timeSlow', 1); audio.stillness(2.4);
@@ -13654,7 +13654,7 @@ export class ActShow {
     aborted: () => boolean,
     budgetOf: (f: Foe, mul?: number) => number,
   ): Promise<boolean> {
-    const live = this.foes.filter(f => f.st !== 'dead' && f.pos.distanceTo(h.pos) < 13.5);
+    const live = this.foes.filter(f => this.ultTarget(f, h));
     // A19: the leap carries her to open ground on the lens's side of them — the blade comes down THERE, the fissure runs from her
     // through them, and when she turns her back on it they are behind her in the closing shot
     const T_REL = 0.52, T_OFF = -0.30;
@@ -13726,7 +13726,7 @@ export class ActShow {
     }
     const ab = end.clone().sub(origin).setY(0), L2 = Math.max(1e-4, ab.lengthSq());
     const corridorFoes = this.foes.filter(f => {
-      if (f.st === 'dead') return false;
+      if (!canTargetFoe(f)) return false;
       const t = Math.max(0, Math.min(1, f.pos.clone().sub(origin).setY(0).dot(ab) / L2));
       const q = origin.clone().addScaledVector(ab, t);
       return Math.hypot(f.pos.x - q.x, f.pos.z - q.z) <= 2.95 + f.d.r;
@@ -13829,7 +13829,7 @@ export class ActShow {
     budgetOf: (f: Foe, mul?: number) => number,
   ): Promise<boolean> {
     const targets = this.foes
-      .filter(f => f.st !== 'dead' && f.pos.distanceTo(h.pos) < 13.5)
+      .filter(f => this.ultTarget(f, h))
       .sort((a, b) => a.pos.distanceTo(h.pos) - b.pos.distanceTo(h.pos))
       .slice(0, 8);
     const frostGrade = (k: number) => {
@@ -13996,7 +13996,7 @@ export class ActShow {
     budgetOf: (f: Foe, mul?: number) => number,
   ): Promise<boolean> {
     const targets = this.foes
-      .filter(f => f.st !== 'dead' && f.pos.distanceTo(h.pos) < 13.5)
+      .filter(f => this.ultTarget(f, h))
       .sort((a, b) => (isBoss(b) ? 2 : b.elite ? 1 : 0) - (isBoss(a) ? 2 : a.elite ? 1 : 0) || a.pos.distanceTo(h.pos) - b.pos.distanceTo(h.pos))
       .slice(0, 4);
     if (targets.length) {
@@ -14008,7 +14008,7 @@ export class ActShow {
       GRADE.vig = G0.vig + 0.44 * k;
       GRADE.exposure = G0.exp * (1 + 0.06 * k);
     };
-    for (const f of this.foes) if (f.st !== 'dead' && f.pos.distanceTo(h.pos) < 14) interruptFoe(f, isBoss(f) ? 1.5 : 3.5);
+    for (const f of this.foes) if (canTargetFoe(f) && f.pos.distanceTo(h.pos) < 14) interruptFoe(f, isBoss(f) ? 1.5 : 3.5);
 
     // Phase 1: Stark Kurosawa monochrome stillness — hero settles into listening stance while crimson-gold sound reticles lock on!
     audio.stillness(3.2); cue('timeSlow', 1); cue('breath', 1.0);
@@ -14376,6 +14376,7 @@ export class ActShow {
   /** act-137: true when killing the room's boss triggers a canonical first-time story confrontation (CH_AFTER / NORTH_AFTER), so the boss drops
    *  to one knee on the battlefield instead of immediately sinking underground before the dialogue. */
   private isFirstStoryBossKill(): boolean {
+    if (this.runMode === 'gauntlet') return false;
     const ai = this.region;
     if (this.route === 'north') {
       const isLastNorth = ai === regionsFor('north').length - 1;
@@ -14386,7 +14387,7 @@ export class ActShow {
       && !!CH_AFTER[ai]?.length && (ai === BOSS_AFTER.length - 1 || !profile().seen[BOSS_AFTER[ai]]);
   }
   private killFoe(f: Foe, from: THREE.Vector3) {
-    if (f.kind === 'cx_boss' && this.cxHallSetpiece && !this.prologue && !this.poolBossRoom && this.phase === 'fight') {
+    if (this.runMode === 'chapter' && f.kind === 'cx_boss' && this.cxHallSetpiece && !this.prologue && !this.poolBossRoom && this.phase === 'fight') {
       // 26b: Cui Xuan does NOT fall or kneel at 0 HP — surviving escorts retreat into snow & Finale "静" replaces throat scene & ending cards!
       this.startCxHallFinale(f);
       return;
@@ -14589,23 +14590,14 @@ export class ActShow {
     // the yard: nobody dies there (the flask fills back up first); 11-18: nor under __dh.god (captures of a boss fight from start to end)
     if ((this.phase === 'yard' || this.god) && !this.hero.iframe && this.hero.hp - dmg <= 0) { this.hero.hp = this.hero.maxHp; this.hud.flask.heal({ hp: this.hero.hp, maxHp: this.hero.maxHp }); }
     // a blow that lands in the dash's invulnerable moment: a perfect dodge
-    if (this.hero.parrying) { this.iaiParry(from); return; }
+    if (this.hero.parrying && !fromHazard) { this.iaiParry(from, attacker); return; }
     if (this.hero.dodging) { this.perfectDodge(from); return; }
+    if (!this.hero.alive || this.hero.iframe || dmg <= 0) return;
     // C5 北道名将护持：徐晃河东皮护腕受击 -20%；华佗青囊辟毒散对毒雾/环境毒伤 -60% 并提供 1 次毒伤护心免死
     if (dmg > 0 && this.northBuffs.has('xuhuang')) dmg = Math.max(1, Math.round(dmg * 0.8));
-    const isPoisonHit = !attacker || attacker.kind === 'nr2_boss' || attacker.kind === 'nr_potter' || attacker.kind === 'nr_blowdart';
+    const isPoisonHit = !fromHazard && (!attacker || attacker.kind === 'nr2_boss' || attacker.kind === 'nr_potter' || attacker.kind === 'nr_blowdart');
     if (dmg > 0 && this.northBuffs.has('huatuo') && isPoisonHit) {
       dmg = Math.max(1, Math.round(dmg * 0.4));
-      if (this.huatuoPoisonSave && this.phase !== 'yard' && this.hero.alive && !this.hero.iframe && this.hero.inv <= 0 && this.hero.hp - dmg <= 0) {
-        this.huatuoPoisonSave = false;
-        this.hero.hp = Math.max(15, Math.round(this.hero.maxHp * 0.18));
-        this.hero.inv = Math.max(this.hero.inv, 1.2);
-        this.hud.flask.heal({ hp: this.hero.hp, maxHp: this.hero.maxHp });
-        fxRing(this.hero.pos.clone().setY(0.1), 0x7ef2a6, 2.8, { life: 0.55 } as never);
-        popPix('青囊护心', this.hero.a.head().add(V3(0, 0.52, 0)), { tier: 'highlight', color: '#c4ffd8', accent: '#48d684', h: 0.88, life: 1.0 });
-        cue('heal', 0.85);
-        return;
-      }
     }
     if (this.ksShield > 0 && dmg > 0 && this.phase !== 'yard' && this.hero.alive && !this.hero.iframe && this.hero.inv <= 0) {
       // act-125 杜五信物「瓦壶老酒」护酒免伤：震退周围近敌，二三星附带回血
@@ -14663,14 +14655,33 @@ export class ActShow {
       }
       if (dmg <= 0) { this.hero.inv = Math.max(this.hero.inv, 0.45); hitstop(0.045); return; }
     }
-    if (this.defy > 0 && this.phase !== 'yard' && this.hero.alive && !this.hero.iframe && this.hero.hp - dmg <= 0) {
+    dmg = this.hero.incomingDamage(dmg);
+    if (isPoisonHit && this.northBuffs.has('huatuo') && this.huatuoPoisonSave && this.phase !== 'yard' && this.hero.hp <= dmg) {
+      this.huatuoPoisonSave = false;
+      if (this.runEntrySave) {
+        this.runEntrySave.huatuoPoisonSave = false;
+        saveRunState(this.runEntrySave);
+      }
+      this.hero.hp = Math.max(15, Math.round(this.hero.maxHp * 0.18));
+      this.hero.inv = Math.max(this.hero.inv, 1.2);
+      this.hud.flask.heal({ hp: this.hero.hp, maxHp: this.hero.maxHp });
+      fxRing(this.hero.pos.clone().setY(0.1), 0x7ef2a6, 2.8, { life: 0.55 } as never);
+      popPix('青囊护心', this.hero.a.head().add(V3(0, 0.52, 0)), { tier: 'highlight', color: '#c4ffd8', accent: '#48d684', h: 0.88, life: 1.0 });
+      cue('heal', 0.85);
+      return;
+    }
+    if (this.defy > 0 && this.phase !== 'yard' && this.hero.hp <= dmg) {
       // act-20 / act-152 闭息: leaves 25% HP + blasts surrounding foes back so you never die immediately on wake-up
-      this.defy--; dmg = Math.max(0, this.hero.hp - Math.round(this.hero.maxHp * 0.25)); this.hero.inv = Math.max(this.hero.inv, 1.5);
+      this.defy--; this.hero.hp = Math.max(1, Math.round(this.hero.maxHp * 0.25)); this.hero.inv = 1.5;
+      this.hud.flask.heal({ hp: this.hero.hp, maxHp: this.hero.maxHp });
+      this.syncHeroMods(); this.resetCombo();
+      if (this.plan?.type === 'boss') this.bossHitTaken = true;
       for (const f of this.foes) if (f.st !== 'dead' && f.kind !== 'dummy' && f.pos.distanceTo(this.hero.pos) < 4.5) {
         const out = f.pos.clone().sub(this.hero.pos).setY(0).normalize();
         f.vel.addScaledVector(out, isBoss(f) ? 3 : 10); if (!isBoss(f)) interruptFoe(f, 0.9);
       }
       slowmo(0.8, 0.25); fxRing(this.hero.pos.clone().setY(0.08), 0xbfe8ff, 3.6, { life: 0.6 } as never); cue('timeSlow', 0.7);
+      return;
     }
     if (this.prologue && this.hero.hp - dmg <= 0) {
       if (this.prologue === 4) {
@@ -14702,7 +14713,9 @@ export class ActShow {
       this.hud.flask.hit(0, { hp: this.hero.hp, maxHp: this.hero.maxHp });
       return;
     }
-    if (!this.hero.hurt(dmg, from)) return;
+    const beforeHit = this.hero.hp;
+    if (!this.hero.hurt(dmg, from, true)) return;
+    dmg = beforeHit - this.hero.hp;
     if (dmg > 0 && this.phase === 'fight') {
       this.lastHurtHazard = fromHazard;
       if (this.plan?.type === 'boss' && isBossRoom(this.region, this.room, this.route)) this.bossHitTaken = true;
@@ -14744,6 +14757,54 @@ export class ActShow {
     if (!this.hero.alive) this.dead();
   }
   // ------------------------------------------------------------ clear → pick → doors → leave
+  /** Both the interactive finale and normal boss deaths pass through this point. */
+  private recordBossClear() {
+    const p = profile();
+    const bonus = this.runMode === 'chapter' && claimChapterClear(p, this.route, this.region);
+    if (bonus) {
+      this.firstChapterClearBonus = bonus;
+      // Queue natural 2.5s valley-mist dissipation for newly unlocked hideout trail(s) upon returning to hideout
+      const nextTrail = HIDEOUT_TRAILS.find(t => t.route === this.route && t.mode === 'chapter' && t.region === this.region + 1);
+      if (nextTrail) p.seen['mist_reveal_' + nextTrail.id] = 1;
+      if (isGauntletUnlocked(p, this.route, false)) {
+        const gTrail = HIDEOUT_TRAILS.find(t => t.route === this.route && t.mode === 'gauntlet');
+        if (gTrail && !p.seen['mist_reveal_done_' + gTrail.id]) {
+          p.seen['mist_reveal_' + gTrail.id] = 1;
+          p.seen['mist_reveal_done_' + gTrail.id] = 1;
+        }
+      }
+    }
+    if (!this.bossHitTaken && !this.prologue) {
+      const noHitId = this.route === 'north' ? NORTH_NOHIT_ACH[this.region] : SOUTH_NOHIT_ACH[this.region];
+      if (noHitId) recordAchievement(p, noHitId);
+    }
+    saveProfile();
+  }
+
+  private async advanceGauntlet() {
+    const nextRi = afterBoss(this.region, this.route, this.runMode);
+    if (nextRi === 'won') { this.end(true); return; }
+    const profNow = profile();
+    const premium = isPremiumEdition();
+    const usedThirst = premium && thirstWeapon(profNow, this.dbgAllWeapons) === this.currentWeaponId(profNow);
+    const clearedRooms = roomsWorth(this.region, this.room, true, this.route, this.runMode, this.startRegion) + Math.max(0, this.bosses - 1) * 2;
+    const baseNoStreak = runReward({ rooms: clearedRooms, elites: this.eliteKills, boss: true, won: true, kills: this.kills, chaseDepth: 0 }, { premium, thirst: usedThirst });
+    this.clearedFloorIron = Math.max(this.clearedFloorIron, baseNoStreak.iron);
+    this.clearedFloorHerb = Math.max(this.clearedFloorHerb, baseNoStreak.herb);
+    this.chaseDepth++;
+    const nextCap = this.currentBoonCap();
+    const nextStreakPct = Math.round((pursuitStreakMul(this.chaseDepth) - 1) * 100);
+    const was = this.hero.hp;
+    this.hero.hp = Math.min(this.hero.maxHp, was + Math.round(this.hero.maxHp * 0.25));
+    this.healFeed(was);
+    this.hud.flask.heal({ hp: this.hero.hp, maxHp: this.hero.maxHp });
+    this.syncHeroMods();
+    if (this.region === 0 && !Object.keys(this.perks.moves).length) await this.manualPick();
+    else await this.boonPick([0.08, 0.54, 0.38]);
+    this.openDoors(true);
+    this.banner.show('千里独行', msg`秘传上限升至 ${nextCap} · 连战赏金 +${nextStreakPct}%`, 2.0, '#ffd884');
+  }
+
   private async roomClear() {
     if (this.phase !== 'fight') return;
     this.finishRoomFightLog();
@@ -14783,18 +14844,8 @@ export class ActShow {
       this.banner.show(g.name, '并肩破阵 · 气血尽复', 1.5, '#ffe2a0');
     }
     if (this.prologue) {
-      // act-219: Strictly mirror normal-run pacing — EVERY prologue room grants its upgrade IMMEDIATELY upon clearing before opening the next door!
-      if (this.prologue === 1) {
-        await this.boonPick();
-      } else if (this.prologue === 2) {
-        await this.boonPick(undefined, this.proFork1Arch);
-      } else if (this.prologue === 3) {
-        const fork2Ids = this.proFork2Idx === 0 ? ['hs_wave', 'hs_rift'] : ['hs_twin', 'hs_cloud'];
-        const fork2List = fork2Ids
-          .map(id => MANUALS.find(m => m.id === id))
-          .filter((m): m is (typeof MANUALS)[number] => !!m && !this.perks.moves[m.id]);
-        await (fork2List.length >= 2 ? this.pickManuals(fork2List) : this.manualPick());
-      }
+      if (this.prologue === 3) await this.manualPick();
+      else await this.boonPick();
       this.openDoors();
       if (this.prologue === 2) this.banner.show('镇石锁门', '跳起下劈砸沉镇石 · 推开前门', 2.4, '#ffe6a8');
       return;
@@ -14802,7 +14853,7 @@ export class ActShow {
     // act-132 / act-135 / act-188: record stage progress watermark & advance garden growth once 竹溪药圃 is built
     {
       const p = profile();
-      recordStageProgress(p, this.region, this.room + 1);
+      recordStageProgress(p, this.region, this.room + 1, this.route);
       saveProfile();
       if (hideoutProgress(p, this.dbgAllWeapons).gardenBuilt) {
         const ripened = advanceGardenRooms(p, 1);
@@ -14816,33 +14867,13 @@ export class ActShow {
         }
       }
     }
-    // B1 合流：首领伏诛 → 播首斩剧情/同伴初遇 → 立即永久解封下一章并锁定保底 → 非终章弹出「乘胜追击 vs 归窑结算」
+    // The campaign settles here. Only an already-unlocked gauntlet has a forward exit.
     if (this.plan?.type === 'boss' && isBossRoom(this.region, this.room, this.route)) {
       this.bosses++;
-      // feat/chapter-crossroads / B1: mark chapter cleared permanently & lock first-clear bonus + death floor immediately
-      {
-        const p = profile();
-        if (markChapterCleared(p, this.route, this.region)) {
-          const bonus = firstClearBonus(this.route, this.region);
-          this.firstChapterClearBonus = bonus;
-          this.clearedFirstIron += bonus.iron;
-          this.clearedFirstHerb += bonus.herb;
-          // Queue natural 2.5s valley-mist dissipation for newly unlocked hideout trail(s) upon returning to hideout
-          const nextTrail = HIDEOUT_TRAILS.find(t => t.route === this.route && t.mode === 'chapter' && t.region === this.region + 1);
-          if (nextTrail) p.seen['mist_reveal_' + nextTrail.id] = 1;
-          if (isGauntletUnlocked(p, this.route, false)) {
-            const gTrail = HIDEOUT_TRAILS.find(t => t.route === this.route && t.mode === 'gauntlet');
-            if (gTrail && !p.seen['mist_reveal_done_' + gTrail.id]) {
-              p.seen['mist_reveal_' + gTrail.id] = 1;
-              p.seen['mist_reveal_done_' + gTrail.id] = 1;
-            }
-          }
-        }
-        if (!this.bossHitTaken && !this.prologue) {
-          const noHitId = this.route === 'north' ? NORTH_NOHIT_ACH[this.region] : SOUTH_NOHIT_ACH[this.region];
-          if (noHitId) recordAchievement(p, noHitId);
-        }
-        saveProfile();
+      this.recordBossClear();
+      if (this.runMode === 'gauntlet') {
+        await this.advanceGauntlet();
+        return;
       }
       if (this.route === 'north') {
         const ai = this.region, lastNorth = ai === regionsFor('north').length - 1;
@@ -14902,84 +14933,12 @@ export class ActShow {
           await this.playFieldNewcomerEncounter('huanyue');
         }
       }
-      const nextRi = nextAfterBoss(this.region, this.route);
-      if (nextRi === 'won') { this.end(true); return; }
-      // Lock base haul floor from all cleared chapters so dying during pursuit still preserves >=75% base haul + 100% first-clear bonuses
-      const profNow = profile();
-      const premium = isPremiumEdition();
-      const usedThirst = premium && thirstWeapon(profNow, this.dbgAllWeapons) === this.currentWeaponId(profNow);
-      const clearedRooms = roomsWorth(this.region, this.room, true, this.route, this.runMode, this.startRegion) + Math.max(0, this.bosses - 1) * 2;
-      const baseNoStreak = runReward({ rooms: clearedRooms, elites: this.eliteKills, boss: true, won: true, kills: this.kills, chaseDepth: 0 }, { premium, thirst: usedThirst });
-      this.clearedFloorIron = Math.max(this.clearedFloorIron, baseNoStreak.iron);
-      this.clearedFloorHerb = Math.max(this.clearedFloorHerb, baseNoStreak.herb);
-      const settleNow = runReward({ rooms: clearedRooms, elites: this.eliteKills, boss: true, won: true, kills: this.kills, chaseDepth: this.chaseDepth }, { premium, thirst: usedThirst });
-      const settleIron = settleNow.iron + this.clearedFirstIron;
-      const settleHerb = settleNow.herb + this.clearedFirstHerb;
-
-      const nextReg = regionsFor(this.route)[nextRi];
-      const nextChase = this.chaseDepth + 1;
-      const nextCap = boonCapFor(nextChase);
-      const nextStreakPct = Math.round((pursuitStreakMul(nextChase) - 1) * 100);
-
-      // Present B1 「乘胜追击 vs 见好就收归窑」 choice (index 0 = 乘胜追击, so bot naturally chases across chapters!)
-      const wasPhase = this.phase; this.phase = 'pick'; this.hud.on = false; this.banner.hide();
-      const ch = await this.cards.open([
-        {
-          boon: {
-            id: 'pursuit_next', school: 'sr',
-            name: msg`乘胜追击 · ${nextReg?.name ?? '下一章'}`,
-            desc: [
-              msg`携全套秘传刀谱直奔下一章 · 回血三成 · 秘传上限 ${nextCap}`,
-              msg`连战收益 +${nextStreakPct}% · 途中战败仍保底七成五与章节进度`,
-            ],
-            col: '#ffd068', glyph: BOONS.find(x => x.id === 'behead')!.glyph,
-            tag: msg`追击第 ${nextChase} 关`,
-          } as CardBoon,
-          tier: 2,
-        },
-        {
-          boon: {
-            id: 'pursuit_home', school: 'sr',
-            name: '见好就收 · 归窑结算',
-            desc: [
-              msg`立刻落袋归窑：残铁 +${settleIron} · 药引 +${settleHerb}`,
-              msg`已永久解封「${nextReg?.name ?? '下一章'}」，随时可从新章出发`,
-            ],
-            col: '#d8ccb4', glyph: LEAVE,
-            tag: '安全归窑',
-          } as CardBoon,
-          tier: 1,
-        },
-      ], {
-        header: {
-          title: '首领伏诛 · 前路抉择',
-          sub: msg`可携当前构筑乘胜追击「${nextReg?.name ?? ''}」，或落袋归窑`,
-          col: '#ffd884',
-          seal: '追',
-        },
-        footer: '追击越远收益越高，战败亦不回退章节进度',
-      });
-      this.hud.on = true; this.phase = wasPhase;
-      if (ch === 1) { this.end(true); return; }
-
-      // Press on! Carry full build into next chapter, switch to pursuit scaling, +2 boon cap, heal 30%
-      this.chaseDepth = nextChase;
-      this.runMode = 'gauntlet';
-      // Reuse the exact gate plan prepared on boss-room entry (including its map and reward).
-      if (this.nextRooms[0]?.region !== nextRi) {
-        this.dropAhead();
-        this.nextRooms = lockRoomMaps([regionFirstRoom(nextRi, Math.random, this.route, 'gauntlet')], this.route, 0, this.maps, ROOM_MAPS, Math.random);
-      }
-      this.log.push(`pursuit ${this.route}:${nextRi} depth=${this.chaseDepth} cap=${nextCap}`);
-      this.banner.show('乘胜追击', msg`秘传上限升至 ${nextCap} · 连战赏金 +${nextStreakPct}%`, 2.0, '#ffd884');
-      { const was = this.hero.hp; this.hero.hp = Math.min(this.hero.maxHp, this.hero.hp + Math.round(this.hero.maxHp * 0.30)); this.healFeed(was); this.hud.flask.heal({ hp: this.hero.hp, maxHp: this.hero.maxHp }); this.syncHeroMods(); }
-      if (this.region === 0 && !Object.keys(this.perks.moves).length) await this.manualPick();
-      else await this.boonPick([0.08, 0.54, 0.38]);
-      this.openDoors(); return;
+      this.end(true);
+      return;
     }
     // act-252 / act-264: South route field newcomer encounters at their fitting stages (Act 1 Room 2 -> Feng Tiebi; Act 2 Room 3 -> Lu Zhao)
     // Add a calm 0.62s post-clear breath so combat kill-sparks settle before the newcomer sound cue begins!
-    if (!this.prologue && this.route === 'south') {
+    if (!this.prologue && this.runMode === 'chapter' && this.route === 'south') {
       const pNow = profile();
       const progNow = hideoutProgress(pNow, this.dbgAllWeapons);
       if (this.region === 0 && this.room === 1 && !pNow.seen['met_fengtiebi'] && !progNow.forgeBuilt) {
@@ -15019,9 +14978,14 @@ export class ActShow {
     this.openDoors();
   }
   /** act-152 哈迪斯2宝箱定位：场景秘藏不再乱发秘传/刀谱（防止打乱强化节奏），改为重赏高价值货币（铜钱/残铁/药引）、气血上限与重随，让玩家直观感知货币价值！ */
-  private async reward(tier: 'gold' | 'mythic' = 'gold') {
+  private claimedChests = new Set<number>();
+  private reward(index: number, tier: 'gold' | 'mythic') {
+    // A retry rewinds local loot. Permanent drops can only be paid on the first attempt.
+    const first = !this.claimedChests.has(index);
+    this.claimedChests.add(index);
+    if (this.runEntrySave) this.runEntrySave.claimedChests = [...this.claimedChests];
     this.rewardsGot++;
-    { const p = profile(); if (hideoutProgress(p, this.dbgAllWeapons).gardenBuilt) { const drop = rollSeedDrop('chest'); if (drop) { addSeed(p, drop, 1); saveProfile(); this.feed.push('boon', () => msg`秘藏药种 · ${SEEDS[drop].name}`, 0, 'gd:chest:' + drop); } } }
+    if (first) { const p = profile(); if (hideoutProgress(p, this.dbgAllWeapons).gardenBuilt) { const drop = rollSeedDrop('chest'); if (drop) { addSeed(p, drop, 1); saveProfile(); this.feed.push('boon', () => msg`秘藏药种 · ${SEEDS[drop].name}`, 0, 'gd:chest:' + drop); } } }
     const dropPos = this.hero.pos.clone().add(V3(0, 0, -0.6));
     const canPick = this.phase === 'fight' || this.phase === 'doors';
     const boostMaxHp = (addMax: number, healFrac: number) => {
@@ -15033,6 +14997,7 @@ export class ActShow {
       this.hud.flask.heal({ hp: this.hero.hp, maxHp: this.hero.maxHp });
     };
     const grantMeta = (iron: number, herb: number) => {
+      if (!first) return;
       const p = profile(); p.iron += iron; p.herb += herb; saveProfile();
       this.hud.iron = p.iron; this.hud.herb = p.herb; cue('relic', 0.75);
       this.feed.push('coins', () => msg`残铁 +${iron}`, 0);
@@ -15047,7 +15012,7 @@ export class ActShow {
       if (canPick && this.sharpenable().length) this.instantSharpen();
       return;
     }
-    const r = Math.random();
+    const r = (Math.imul((this.pieces?.treasureRoll ?? 0) ^ (index + 1), 0x85ebca6b) >>> 0) / 4294967296;
     if (r < 0.45) {
       this.banner.show('铜钱宝库', '可在行商购秘传与升阶', 1.35);
       this.coinsFx.drop(dropPos, 8, 5);
@@ -15079,7 +15044,7 @@ export class ActShow {
     const odds = [Math.max(0, base[0] - shift), base[1] + shift * 0.55, base[2] + shift * 0.45];
     const eqKs = keepsakeDef(equippedKeepsake(profile(), this.dbgAllWeapons));
     const archBias = eqKs?.arch ?? null;
-    const pick = drawBoons('any', 3, Math.random, this.perks, odds, archBias, effArch, this.hero?.weaponId, this.currentBoonCap());
+    const pick = drawBoons('any', 3, Math.random, this.perks, odds, archBias, effArch, this.hero?.weaponId, this.currentBoonCap(), this.runMode === 'chapter');
     if (!pick.length) {
       this.coinsFx.drop(this.hero.pos.clone().add(V3(0, 0, -1.2)), 8, 5);
       const was = this.hero.hp; this.hero.hp = Math.min(this.hero.maxHp, this.hero.hp + Math.round(this.hero.maxHp * 0.10));
@@ -15128,8 +15093,7 @@ export class ActShow {
   private isScrollUp(p: RoomPlan) { return p.type === 'boon' && this.scrollGives(p.region ?? this.region) === 'up'; }
   private boardFor(p: RoomPlan) {
     const sg = p.type === 'boon' ? this.scrollGives(p.region ?? this.region) : undefined;
-    const map = p.mapId && MAP_BY_ID[p.mapId];
-    return runBoard(p, map ? map.name : LOCALES[p.locale]?.name ?? '', sg, this.route);
+    return runBoard(p, (p.map && MAP_BY_ID[p.map]?.name) || LOCALES[p.locale]?.name || '', sg, this.route);
   }
   private settleDoors() {
     const ctx = this.runCtx();
@@ -15358,8 +15322,15 @@ export class ActShow {
     cue(this.gates ? 'gateOpen' : 'reveal', 0.8); if (this.gates) after(0.6, () => cue('exitChime', 0.7)); this.gates?.open(); this.gustT = 0.9;
     if (!quiet) this.banner.show('去路', ds.length > 1 ? '走进一条路口' : '往前走', 1.2);
   }
+  private get campScenePending() {
+    if (this.runMode !== 'chapter' || this.plan?.type !== 'rest') return false;
+    if (this.roadDuwu && !this.roadDuwu.talked) return true;
+    if (this.route !== 'north') return false;
+    const key = ['north_clue_1', 'north_clue_2', 'north_gen_3', 'north_gen_4'][this.region];
+    return !!key && !profile().seen[key];
+  }
   private leave(i: number) {
-    if (this.phase !== 'doors') return;
+    if (this.phase !== 'doors' || this.campScenePending || !this.nextRooms[i]) return;
     this.hideWorldPlates();
     this.musicHold = null;
     this.phase = 'leaving'; audio.stopSting(1.2); const d = this.doors[i], next = this.nextRooms[i];
@@ -15368,12 +15339,8 @@ export class ActShow {
     if (chosen) this.ahead.push(chosen);
     this.plan = next; const fromLocale = this.locale; this.locale = next.locale;
     if (this.prologue === 1) {
-      // Door #1 (Fake Fork #1): both doors lead to Room 2 (pro_bridge), carrying the player's chosen Boon archetype for post-clear reward!
-      this.proFork1Arch = next.reward?.k === 'boon' && next.reward.arch ? next.reward.arch : (i === 0 ? 'blood' : 'poise');
       this.prologue = 2; this.forceMap = 'pro_bridge'; this.forceShape = null; this.forceSpec = { ...PRO_BRIDGE_SPEC };
     } else if (this.prologue === 2) {
-      // Door #2 (Fake Fork #2): both doors lead to Room 3 (Cui Outer Corridor), carrying the chosen 3D Dojo Manual branch for post-clear reward!
-      this.proFork2Idx = i;
       this.prologue = 3; this.forceMap = null; this.forceShape = null; this.forceSpec = { ...PRO_OUTER_SPEC };
     } else if (this.prologue === 3) {
       // Door #3: enter Cui Xuan's snowy forecourt (prologue === 4) fully armed with 2 Boons + 1 Manual!
@@ -15399,6 +15366,10 @@ export class ActShow {
     if (this.phase === 'dead') return;
     const seq = ++this.deadSeq;
     this.cancelQte(); GRADE.bloodVig = 0;
+    if (this.runMode === 'gauntlet') {
+      this.runEntrySave = null;
+      clearRunSave();
+    }
     this.phase = 'dead'; audio.stopMusic(1.4); cue('stingLose', 1); slowmo(1.2, 0.3); this.banner.show('败北', '', 1.6, '#ff6a5a');
     if (!this.prologue && !this.botOn) {
       const pDead = profile();
@@ -15409,7 +15380,7 @@ export class ActShow {
     after(2.8, async () => {
       if (this.phase !== 'dead' || this.deadSeq !== seq) return;
       this.hud.on = false;
-      // act-187: Single unified death choice popup (回古窑 / 残息再战 / 杜五拾遗) — NEVER pops a second summary card after picking!
+      // act-187: Single unified death choice popup (回古窑 / 残息再战 / 沿途拾遗) — NEVER pops a second summary card after picking!
       if (this.prologue || this.botOn) {
         this.justDied = true;
         this.bankRun(false);
@@ -15435,7 +15406,7 @@ export class ActShow {
       const homeNext = this.campNextHint(pAfter);
       const nextGodPct = profNow.godMode ? Math.round(Math.min(0.80, 0.20 + ((profNow.godModeDeaths ?? 0) + 1) * 0.02) * 100) : 0;
 
-      const choices: Array<{ kind: 'home' | 'revive' | 'bonus'; card: BoonPick }> = [
+      const choices: Array<{ kind: 'retry' | 'home' | 'revive' | 'bonus'; card: BoonPick }> = [
         {
           kind: 'home',
           card: {
@@ -15452,7 +15423,7 @@ export class ActShow {
           },
         },
       ];
-      if (!premium && !this.usedRevive) {
+      if (this.runMode === 'chapter' && !this.runEntrySave && !premium && !this.usedRevive) {
         choices.push({
           kind: 'revive',
           card: {
@@ -15472,8 +15443,8 @@ export class ActShow {
           card: {
             boon: {
               id: 'haul_bonus', school: 'fg' as never,
-              name: '杜五拾遗 · 收获加半',
-              desc: [msg`观影让杜五沿路再收拢一趟：额外得 残铁+${exIron} 药引+${exHerb}`, '每局结算限一次 · 同添长明灯油'],
+              name: '沿途拾遗 · 收获加半',
+              desc: [msg`观影额外得 残铁+${exIron} 药引+${exHerb}`, '每局结算限一次 · 同添长明灯油'],
               col: '#ffe278', glyph: MEAL_GLYPH.purse, tag: '多带五成',
             } as CardBoon,
             tier: 2,
@@ -15481,15 +15452,35 @@ export class ActShow {
         });
       }
 
+      const entry = this.runMode === 'chapter' ? this.runEntrySave : null;
+      if (entry) {
+        // A retry replaces the attempt. No duplicate payout, new draw or extra provisions.
+        choices.unshift({
+          kind: 'retry', card: {
+            boon: {
+              id: 'retry_room', school: 'sr' as never, name: '再战此地',
+              desc: ['保留入场时的刀谱与秘传', ''],
+              col: '#ffe278', glyph: NEEDLE, tag: '再战',
+            } as CardBoon, tier: 1,
+          },
+        });
+      }
       const ch = await this.cards.open(choices.map(c => c.card), {
         header: {
-          title: premium ? '力竭倒地 · 折返古窑' : '气绝倒地 · 抉择',
-          sub: hasHaul ? msg`本趟带回 残铁 ${preview.iron} · 药引 ${preview.herb}` : (premium ? '留得青山在，回古窑淬刀再战' : '可径直回古窑结算，或借一口真气再战一次'),
+          title: entry ? '败北' : premium ? '力竭倒地 · 折返古窑' : '气绝倒地 · 抉择',
+          sub: hasHaul ? msg`本趟带回 残铁 ${preview.iron} · 药引 ${preview.herb}` : '留得青山在，回古窑淬刀再战',
           col: '#ff9080',
         },
-        footer: premium ? '点选回断碑古窑结算' : '从容抉择，不催时限',
+        footer: entry ? '重打本场 · 气血至少恢复至六成' : premium ? '点选回断碑古窑结算' : '从容抉择，不催时限',
       });
       const picked = choices[ch]?.kind ?? 'home';
+      if (picked === 'retry' && entry) {
+        this.phase = 'leaving';
+        const retry = { ...entry, hp: Math.max(entry.hp, Math.ceil(entry.maxHp * 0.6)),
+          usedRevive: this.usedRevive, defy: Math.min(entry.defy, this.defy), huatuoPoisonSave: this.huatuoPoisonSave };
+        void wipeTransit(() => this.resumeRun(retry));
+        return;
+      }
 
       if (picked === 'revive') {
         const ok = await this.watchAd('revive', '残息未绝 · 借真气再战', '原地半血起身并短暂无敌震退周身敌兵');
@@ -15517,7 +15508,7 @@ export class ActShow {
       this.justDied = true;
       this.bankRun(false);
       if (picked === 'bonus' && this.banked) {
-        const ok = await this.watchAd('haul_bonus', '归窑结算 · 杜五拾遗', msg`本趟带回残铁 +${exIron}、药引 +${exHerb}`);
+        const ok = await this.watchAd('haul_bonus', '归窑结算 · 沿途拾遗', msg`本趟带回残铁 +${exIron}、药引 +${exHerb}`);
         if (ok) {
           const prof = profile();
           prof.iron += exIron; prof.herb += exHerb;
@@ -15529,41 +15520,40 @@ export class ActShow {
       this.hud.on = true; void wipeTransit(() => this.enterYard());
     });
   }
-  /** C3: 归窑结算（含「杜五拾遗 · 观影带回残铁药引 +50%」） */
-  private async openHaulSummary(won: boolean, spared = false) {
+  /** C3: 归窑结算（含「沿途拾遗 · 观影带回残铁药引 +50%」） */
+  private async openHaulSummary(won: boolean, spared = false, { region, kills }: { region: number; kills: number } = this) {
     const prof = profile();
     const b = this.banked;
     const haul = b ? { iron: b.iron, herb: b.herb, canUp: hasAffordable(prof) || hasMirrorAffordable(prof) } : undefined;
     const routeRegs = regionsFor(this.route);
-    const clearedReg = routeRegs[Math.max(0, Math.min(routeRegs.length - 1, this.region))] ?? routeRegs[routeRegs.length - 1];
-    const nextReg = this.runMode === 'chapter' && this.region + 1 < routeRegs.length ? routeRegs[this.region + 1] : null;
-    const isFinalWin = this.runMode === 'gauntlet' || this.region >= routeRegs.length - 1;
+    const clearedReg = routeRegs[Math.max(0, Math.min(routeRegs.length - 1, region))] ?? routeRegs[routeRegs.length - 1];
+    const nextReg = this.runMode === 'chapter' && region + 1 < routeRegs.length ? routeRegs[region + 1] : null;
+    const title = !won ? '整备行囊 · 折返古窑'
+      : this.runMode === 'gauntlet' ? '千里独行 · 通关'
+      : this.firstChapterClearBonus && isGauntletUnlocked(prof, this.route) ? '千里独行已解封'
+      : this.firstChapterClearBonus && nextReg ? msg`首斩重赏 · 已解封「${nextReg.name}」`
+      : '此行功成 · 满载归窑';
     const baseCard = won
       ? {
           boon: {
             id: 'again', school: 'sr' as never,
-            name: isFinalWin && !this.usedRevive ? msg`${clearedReg.name} · 孤刃独行` : clearedReg.name,
+            name: clearedReg.name,
             desc: [
-              spared ? msg`${EDEFS[clearedReg.boss as EKind]?.name ?? ''}未死` : msg`${EDEFS[clearedReg.boss as EKind]?.name ?? ''}伏诛`,
-              this.firstChapterClearBonus && nextReg
-                ? msg`首斩重赏 · 已解封「${nextReg.name}」`
-                : this.firstChapterClearBonus
-                  ? '首斩重赏 · 终局「千里独行」已解封'
-                  : isFinalWin && !this.usedRevive
-                    ? msg`孤刃独行通关 · 累胜 ${prof.soloWins ?? 1} 次 · 斩敌 ${this.kills}`
-                    : msg`斩敌 ${this.kills} · 点此归窑`,
+              this.runMode === 'gauntlet' ? msg`斩敌 ${kills} · 点此归窑`
+                : spared ? msg`${EDEFS[clearedReg.boss as EKind]?.name ?? ''}未死` : msg`${EDEFS[clearedReg.boss as EKind]?.name ?? ''}伏诛`,
+              '',
             ],
             col: '#ffd070', glyph: BOONS.find(x => x.id === 'behead')!.glyph,
-            tag: this.runMode === 'gauntlet' ? '千里独行' : this.firstChapterClearBonus ? '破章首斩' : !this.usedRevive ? '孤刃独行' : '本章破关',
+            tag: this.runMode === 'gauntlet' ? '千里独行' : this.firstChapterClearBonus ? '破章首斩' : '本章破关',
           } as CardBoon,
           tier: !this.usedRevive || !!this.firstChapterClearBonus ? 2 : 1,
         }
-      : returnCard(this.kills, false, haul);
+      : returnCard(kills, false, haul);
 
     const canBonus = !isPremiumEdition() && !this.botOn && !!b && (b.iron > 0 || b.herb > 0);
     if (!canBonus) {
       await this.cards.open([baseCard], {
-        header: b ? { title: won ? '此行功成 · 满载归窑' : '整备行囊 · 折返古窑', sub: msg`本趟带回 残铁 ${b.iron} · 药引 ${b.herb}`, col: '#ffd27a' } : undefined,
+        header: b ? { title, sub: msg`本趟带回 残铁 ${b.iron} · 药引 ${b.herb}`, col: '#ffd27a' } : undefined,
       });
       return;
     }
@@ -15573,18 +15563,18 @@ export class ActShow {
       {
         boon: {
           id: 'haul_bonus', school: 'fg' as never,
-          name: '杜五拾遗 · 收获加半',
-          desc: [msg`观影让杜五沿路再收拢一趟：额外得 残铁+${exIron} 药引+${exHerb}`, '每局结算限一次 · 同添长明灯油'],
+          name: '沿途拾遗 · 收获加半',
+          desc: [msg`观影额外得 残铁+${exIron} 药引+${exHerb}`, '每局结算限一次 · 同添长明灯油'],
           col: '#ffe278', glyph: MEAL_GLYPH.purse, tag: '多带五成',
         } as CardBoon,
         tier: 2,
       },
     ], {
-      header: { title: won ? '此行功成 · 满载归窑' : '整备行囊 · 折返古窑', sub: msg`本趟带回 残铁 ${b!.iron} · 药引 ${b!.herb}`, col: '#ffd27a' },
-      footer: '点选直接归窑，或观影让杜五拾遗增收五成',
+      header: { title, sub: msg`本趟带回 残铁 ${b!.iron} · 药引 ${b!.herb}`, col: '#ffd27a' },
+      footer: '点选直接归窑，或观影增收五成',
     });
     if (ch === 1) {
-      const ok = await this.watchAd('haul_bonus', '归窑结算 · 杜五拾遗', msg`本趟带回残铁 +${exIron}、药引 +${exHerb}`);
+      const ok = await this.watchAd('haul_bonus', '归窑结算 · 沿途拾遗', msg`本趟带回残铁 +${exIron}、药引 +${exHerb}`);
       if (ok) {
         prof.iron += exIron; prof.herb += exHerb;
         b!.iron += exIron; b!.herb += exHerb;
@@ -16156,22 +16146,8 @@ export class ActShow {
     this.cxFinaleSwipeShown = false;
     this.cxFinaleLastEnding = null;
 
-    // Record standard chapter-5 completion & no-hit progress before Finale choice
-    {
-      const p = profile();
-      recordStageProgress(p, this.region, this.room + 1);
-      if (markChapterCleared(p, this.route, this.region)) {
-        const bonus = firstClearBonus(this.route, this.region);
-        this.firstChapterClearBonus = bonus;
-        this.clearedFirstIron += bonus.iron;
-        this.clearedFirstHerb += bonus.herb;
-      }
-      if (!this.bossHitTaken && !this.prologue) {
-        const noHitId = SOUTH_NOHIT_ACH[this.region];
-        if (noHitId) recordAchievement(p, noHitId);
-      }
-      saveProfile();
-    }
+    recordStageProgress(profile(), this.region, this.room + 1, this.route);
+    this.recordBossClear();
 
     // Surviving Phase-3 escorts (shades, zhu players) walk out northward into the snow mist before vast opens!
     this.cxRetreatFoes.length = 0;
@@ -16906,13 +16882,18 @@ export class ActShow {
   /** act-255: De-narrated North Route Ending & Dual-Route True Ending (「孤刃照雪」 — silent dusk hearth push-in + interactive 「摘下蒙眼布」 swipe!) */
   private async playNorthEnding(mode: 'auto' | 'north' | 'true' = 'auto') {
     const p = profile();
-    const southCleared = !!(p.seen['cuixuan_dead'] || p.seen['ending_a'] || p.seen['ending_b'] || p.seen['ending_c'] || p.wins > 0);
+    const southCleared = hasSouthWin(p);
     const isTrue = mode === 'true' ? true : mode === 'north' ? false : southCleared;
     const toLines = (arr: Line[]) => arr.map(l => (l.who === 'caption' ? { ...l, who: 'act' } : l));
     const lines = toLines(isTrue ? TRUE_ENDING : (southCleared ? NORTH_ENDING_CLEARED : NORTH_ENDING));
     this.hud.on = false;
     this.musicHold = 'bgm_afterkill';
     void audio.playMusic('bgm_afterkill', 1.2);
+    // The yard clears the battle state. Bank before travelling and keep the haul off-screen through the ending.
+    const summary = { region: this.region, kills: this.kills };
+    if (mode === 'auto') this.bankRun(true);
+    const earned = this.banked;
+    this.banked = null;
     await wipeTransit(() => this.enterYard({ time: 'dusk', weather: 'snow' }));
     this.musicHold = 'bgm_afterkill';
     void audio.playMusic('bgm_afterkill', 1.0);
@@ -16985,8 +16966,13 @@ export class ActShow {
     this.noTalk = false;
     this.musicHold = null;
     if (isTrue) { seeOnce('true_ending'); saveProfile(); }
+    if (mode === 'auto') {
+      this.phase = 'end';
+      this.banked = earned;
+      await this.openHaulSummary(true, false, summary);
+    }
     this.hud.on = true;
-    this.end(true);
+    void wipeTransit(() => this.enterYard());
   }
   private end(win: boolean, spared = false) {
     this.phase = 'end'; this.bankRun(win); audio.stopMusic(2.0); cue(win ? 'stingWin' : 'stingLose', 1);
@@ -17461,8 +17447,18 @@ export class ActShow {
       (this.phase === 'yard' && !this.foes.some(f => f.kind !== 'dummy' && f.st !== 'dead')))) this.workAhead();
     if (this.proAhead) this.workPro();
     if (bladeBusy()) { this.combatSight.begin(); this.combatSight.finish(); return; }
-    // Self-healing soft-lock invariant: if phase was somehow left in 'pick' with every modal closed and no active NPC/shop flow, immediately restore control.
-    if (this.phase === 'pick' && !this.cards.on && !this.demo.on && !this.adModal?.on && !this.dialogue.on && !this.pause.on && !this.npcBusy && !this.shopOpening) {
+    // Grant the permanent starter after the arrival shot and before accepting combat input.
+    // A fixed delay could interrupt a combo or consume the intro's only wave-spawn callback.
+    if (this.phase === 'fight' && !this.prologue && this.room === 0 && this.region === this.startRegion
+      && this.mods.startManual && !this.startManualDone && !this.isUiModalOpen() && !this.establishShot.active) {
+      this.startManualDone = true;
+      const hero = this.hero;
+      void this.manualPick().then(() => {
+        if (this.hero === hero && this.phase === 'fight') this.saveRunCheckpoint(false, true);
+      });
+    }
+    // Restore orphaned yard and station menus only. Rewards and story beats own 'pick' until openDoors().
+    if (this.phase === 'pick' && (this.room < 0 || this.doors.length > 0) && !this.cards.on && !this.demo.on && !this.adModal?.on && !this.dialogue.on && !this.pause.on && !this.npcBusy && !this.shopOpening) {
       this.phase = this.room < 0 ? 'yard' : 'doors';
       this.menuCamTarget = 'none';
       this.hud.on = true;
@@ -17679,7 +17675,7 @@ export class ActShow {
     // PC/Console uses dedicated Interact key (F / RB / LB); mobile touch still uses the big Attack/Talk thumb button!
     const combatNow = this.inCombat();
     const interactPressed = this.inp.interact.pressed || (isTouchLayout() && this.inp.b.attack.pressed);
-    if (this.stations && this.phase === 'doors' && !combatNow && !busy && !this.pause.on && !this.dialogue.on && !this.shopOpening && interactPressed) {
+    if (this.stations && this.phase === 'doors' && !this.campScenePending && !combatNow && !busy && !this.pause.on && !this.dialogue.on && !this.shopOpening && interactPressed) {
       let ns = this.stations.near(h.pos);
       const nearM = !ns && this.stations.nearMerchant(h.pos);
       const rd = this.roadDuwu;
@@ -18447,7 +18443,7 @@ export class ActShow {
       const pillars = this.pieces.plates.length && this.props ? this.props.fallenPillars() : [];
       const frame = { foes: bodies, heroRadius: this.hero.r, heroHeight: this.hero.y, waitZone: this.waitZone, pillars };
       for (const e of this.pieces.update(dt, this.hero.pos, calm, frame)) {
-        if (e.k === 'reward') void this.reward(e.tier);
+        if (e.k === 'reward') { this.reward(e.i, e.tier); this.flushRunSave(); }
         // 吊桥放下后立刻清寻路缓存，让对岸敌人立即走桥过来
         if (e.k === 'bridge') this.wayMemo = new WeakMap();
         if (e.k === 'ambush' && e.outcome === 'broken') onAmbushPieceBroken(this.ambush, e.ambushIdx, this.ambushCtx());
@@ -18914,7 +18910,7 @@ export class ActShow {
           } else if (this.prologue === 3 && plan.type === 'boss') {
             title = '崔府正庭'; sub = '直面崔玄 · 雪夜决战'; ico = 'boss'; acc = '#e84838';
           } else if (plan.type === 'boss') {
-            title = '关底首领'; sub = nextAfterBoss(plan.region ?? this.region, this.route) === 'won' ? '终战' : '通往下一章'; ico = 'boss'; acc = '#e84838';
+            title = '关底首领'; sub = afterBoss(plan.region ?? this.region, this.route, this.runMode) === 'won' ? '终战' : '通往下一章'; ico = 'boss'; acc = '#e84838';
           } else if (rw?.k === 'manual') {
             title = localize(plan.type === 'elite' ? '死士 · 刀谱' : '武器刀谱');
             sub = '习得佩刀新招'; ico = 'blade'; acc = plan.type === 'elite' ? '#e85840' : '#ffe488';
@@ -18948,8 +18944,13 @@ export class ActShow {
           } else if (rw?.k === 'heal') {
             title = '回气疗伤'; sub = '回复两成气血'; ico = 'heal'; acc = '#68e498';
           }
-          if (plan.mapId && MAP_CLUE[plan.mapId] && MAP_BY_ID[plan.mapId]) {
-            sub = mapClueLine(plan.mapId, MAP_BY_ID[plan.mapId].name);
+          if (plan.map && MAP_CLUE[plan.map] && MAP_BY_ID[plan.map]) {
+            sub = mapClueLine(plan.map, MAP_BY_ID[plan.map].name);
+          }
+          const destination = plan.map && MAP_BY_ID[plan.map]?.name;
+          if (!this.prologue && this.runMode === 'chapter' && destination) {
+            sub = title;
+            title = `${this.room + 2}/${roomsIn(this.region, this.route)} · ${localize(destination)}`;
           }
           const pt = worldToUi(V3(d.g.position.x, d.g.position.y + 4.35, d.g.position.z));
           if (pt.z < 1) {
@@ -19290,7 +19291,7 @@ export class ActShow {
       void this.npcTalk(target.id);
       return;
     }
-    if (this.phase !== 'doors' || !this.stations) return;
+    if (this.phase !== 'doors' || !this.stations || (this.campScenePending && target.kind !== 'roadDuwu')) return;
     if (target.kind === 'merchant') {
       if (this.stations.list.some(s => !s.done)) void this.shopOverviewMenu();
       return;
@@ -19663,7 +19664,7 @@ export class ActShow {
     const h = this.hero, I = this.inp; if (!h) return;
     // 11-18 QTE: the bot mashes a 拼刀 and presses a 连环's beats (else the smoke run would stand in the bind)
     if (this.duel.locks) { for (const n of ['dash', 'special', 'jump'] as const) { const b = I.b[n]; b.pressed = false; b.down = false; b.held = 0; } I.move.x = I.move.y = 0; this.duel.bot(I.b.attack, clock.rdt); return; }
-    if (this.intent >= 3 && !this.ultOn && this.phase === 'fight' && this.foes.some(f => f.st !== 'dead' && f.kind !== 'dummy' && !f.mem.hidden)) { const b = I.b.ult; b.pressed = !b.down; b.down = true; return; }
+    if (this.intent >= 3 && !this.ultOn && this.phase === 'fight' && this.foes.some(f => f.kind !== 'dummy' && this.ultTarget(f, h))) { const b = I.b.ult; b.pressed = !b.down; b.down = true; return; }
     else { I.b.ult.pressed = false; I.b.ult.down = false; }
     if (this.cards.on) { this.cardT += clock.rdt; if (this.cardT > 1.2) { this.cardT = 0; this.cards.key('ok'); } return; } else this.cardT = 0;
     const live = this.foes.filter(f => f.st !== 'dead' && f.kind !== 'dummy' && !f.mem.hidden);   // (11-18: the bot can't see the hidden ones either)
