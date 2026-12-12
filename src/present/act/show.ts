@@ -225,7 +225,7 @@ import { MintStillStage } from './mintStillDebug';
 import { BaimenStillStage } from './baimenStillDebug';
 import type { SetpieceQteInputSnap, SetpieceQteMode } from './setpieceQte';
 import { isLightningOwningGrade, getActiveLightning, AdvancingFireFront, BuoyantSparks, SmokePlumeField } from './elementFx';
-import { BaimenSetpiece } from './baimenSetpiece';
+import { BaimenSetpiece, BAIMEN_DRY_ANCHORS } from './baimenSetpiece';
 import { FlagshipSetpiece } from './flagshipSetpiece';
 import { flagshipLayout } from '../asm/wulin/wl_flagship_vista';
 import { CxHallSetpiece } from './cxHallSetpiece';
@@ -244,7 +244,7 @@ import { unfade } from './foes/fade';
 // 11-18: the later regions' foe models (bestiary ROSTER) — a glob, so a region's model file is picked up the moment it exists
 import.meta.glob(['./foes/ly_models.ts', './foes/xp_models.ts'], { eager: true });
 import { shatterYanHuArmor } from './foes/ly_ai';
-import './foes/xp_ai';
+import { revealFengHanByDrum, soakFengHanByFlood } from './foes/xp_ai';
 // (until a region's models are in: each of its foes stands in as the 黄巾 one of the nearest build — a missing model would throw)
 { const STAND: Record<string, string> = { ly_halberd: 'hj_blade', ly_rider: 'hj_brute', ly_shield: 'hj_brute', ly_xbow: 'hj_archer', ly_torch: 'hj_taoist', ly_looter: 'hj_mob', ly_boss: 'hj_boss',
     xp_assassin: 'hj_blade', xp_needle: 'hj_archer', xp_frost: 'hj_taoist', xp_diver: 'hj_mob', xp_chain: 'hj_brute', xp_conscript: 'hj_mob', xp_boss: 'hj_taoist' };
@@ -828,7 +828,6 @@ export class ActShow {
   private demoFireRig: { front: AdvancingFireFront; sparks: BuoyantSparks; smoke: SmokePlumeField; acc: number } | null = null;
   private baimenSetpiece: BaimenSetpiece | null = null;
   private baimenQteMode: SetpieceQteMode = null;
-  private pendingBaimenPoiseBreak = false;
   private flagshipSetpiece: FlagshipSetpiece | null = null;
   private cxHallSetpiece: CxHallSetpiece | null = null;
   private cxHallQteMode: SetpieceQteMode = null;
@@ -6211,6 +6210,8 @@ export class ActShow {
       },
       baimenState: () => this.baimenSetpiece?.state() ?? null,
       baimenShift: () => { this.baimenSetpiece?.startShift(); return this.baimenSetpiece?.state() ?? null; },
+      baimenDrum: () => { this.baimenSetpiece?.strikeDrum(); return this.baimenSetpiece?.state() ?? null; },
+      baimenSurge: () => { this.baimenSetpiece?.triggerAftershockSurge(); return this.baimenSetpiece?.state() ?? null; },
       baimenQte: (m?: SetpieceQteMode) => {
         if (m !== undefined) {
           this.baimenQteMode = m;
@@ -8036,7 +8037,7 @@ export class ActShow {
       }, !isYard && !this.skipRoomIntro && !this.viewSpec && !res, !isYard && !this.viewSpec && !this.poolBossRoom && (this.plan?.waves ?? []).some(w => w.some(k => kindOr(k).kind === 'hj_boss')));
       this.templeSetpiece.setQteMode(this.templeQteMode);
     }
-    // 下邳白门楼首领场（高城墙外淹城远景 + 北中三层白门楼 + 进场亮相镜头 + 二阶段破闸涨水横移追逐桥段与浮冰块）
+    // Task 5 #2 · 下邳白门楼首领场（全城墙顶真操作决堤逃洪、水淹五岛与浮冰、中央汉代战鼓声波破雾、周期余浪、零QTE零切场）
     if (this.arena?.shape?.fixed?.id === 'baimen' && this.stage && this.grid) {
       this.baimenSetpiece = new BaimenSetpiece({
         root: this.stage.root,
@@ -8047,6 +8048,7 @@ export class ActShow {
         refreshNav: () => this.refreshGridBlocks(),
         heroPos: () => this.hero.pos,
         heroY: () => this.hero.y,
+        heroDodging: () => !!this.hero?.dodging,
         heroActor: () => this.hero?.a ?? null,
         setHeroScriptPose: fn => { if (this.hero) this.hero.scriptPose = fn; },
         placeHeroSafe: (x, z) => {
@@ -8078,22 +8080,17 @@ export class ActShow {
           this.heroSafePos.set(bankX, 0, bankZ);
           h.a.place(h.pos, h.a.yaw);
         },
+        chillHero: (d, k) => this.foeWorld.chill?.(d, k),
+        perfectDodge: from => this.perfectDodge(from),
         ensureFoesDry: () => {
           const g = this.grid;
           if (!g) return;
           for (const f of this.foes) {
             if (f.st === 'dead') continue;
             if (g.pitAt(f.pos.x, f.pos.z) || g.at(f.pos.x, f.pos.z) !== FLOOR || this.baimenSetpiece?.onIceFloe(f.pos.x, f.pos.z)) {
-              // Relocate any foe/cauldron stranded in newly flooded channels cleanly onto nearest permanent dry stone island (supports Octagonal Pavilion P2 layout!)
-              const anchors: Array<[number, number]> = [
-                [-2.2, -1.6], [2.4, -1.6], [0.0, 2.4], [0.0, -4.4],
-                [0.0, -12.6], [0.0, 13.2], [-14.2, -3.2], [14.2, 3.0],
-                [-2.0, 2.0], [1.0, 2.0], [-2.0, 5.0],
-                [-2.0, -9.8], [2.0, -9.8], [-7.0, -9.8],
-                [12.0, 2.0], [-17.5, 2.0], [0.0, 12.2],
-              ];
-              let best = anchors[0], bd = Infinity;
-              for (const a of anchors) {
+              // Relocate any foe/cauldron stranded in newly flooded channels cleanly onto nearest permanent dry stone bastion
+              let best = BAIMEN_DRY_ANCHORS[0], bd = Infinity;
+              for (const a of BAIMEN_DRY_ANCHORS) {
                 if (g.pitAt(a[0], a[1]) || g.at(a[0], a[1]) !== FLOOR) continue;
                 const d = Math.hypot(a[0] - f.pos.x, a[1] - f.pos.z);
                 if (d < bd) { bd = d; best = a; }
@@ -8113,26 +8110,33 @@ export class ActShow {
           boss.yaw = yaw;
         },
         setHeroInv: s => { if (this.hero) this.hero.inv = s; },
-        uiLayer: this.L,
-        onVibrate: lv => this.platform.vibrate(lv),
-        onQteMissDamage: dmg => {
-          const h = this.hero;
-          if (!h || !h.alive) return;
-          const loss = Math.min(dmg, Math.max(0, h.hp - 1));
-          if (loss > 0) h.hp -= loss;
-          this.hud.flask.hit(loss, { hp: h.hp, maxHp: h.maxHp });
+        onDrumSonar: (drumPos, phase2) => {
+          if (!phase2) {
+            popPix('战鼓共鸣', drumPos.clone().add(V3(0, 1.9, 0)), { tier: 'normal', color: '#ffe8a4', accent: '#d6a442', life: 0.95 });
+            return;
+          }
+          const boss = this.foes.find(f => f.kind === 'xp_boss' && f.st !== 'dead');
+          if (boss) revealFengHanByDrum(boss, this.foeWorld);
+          this.splitScreen(0.45);
+          popPix('敲鼓破雾！', drumPos.clone().add(V3(0, 2.05, 0)), { tier: 'highlight', slash: 'gold', color: '#fff4c4', accent: '#ffba32', life: 1.45 });
         },
-        onQteComplete: res => {
-          if (res.skipped) return;
-          if (res.hits >= res.total && res.total > 0) {
+        onBossSoaked: (drySpot, fromFloe) => {
+          const boss = this.foes.find(f => f.kind === 'xp_boss' && f.st !== 'dead');
+          if (!boss) return;
+          soakFengHanByFlood(boss, this.foeWorld, drySpot);
+          this.addIntent(1, true);
+          this.splitScreen(0.58);
+          this.impactScreen(0.75);
+          popPix(fromFloe ? '落水破雾！' : '洪浪破雾！', boss.a.head().add(V3(0, 0.72, 0)), { tier: 'highlight', slash: 'gold', color: '#eefaff', accent: '#62e4ff', life: 1.55 });
+        },
+        onEscapeComplete: cleanDry => {
+          if (cleanDry && this.hero) {
             this.addIntent(1, true);
-            this.pendingBaimenPoiseBreak = true;
-          } else if (res.hits >= 2 && this.hero) {
-            this.hero.qi = Math.min(Hero.QI_MAX, this.hero.qi + 1);
-            this.hud.btnKick('attack', 0.9, 0x9ef0dc);
-            cue('exitChime', 0.55);
+            popPix('踏浪登台！', this.hero.pos.clone().add(V3(0, 1.6, 0)), { tier: 'highlight', slash: 'gold', color: '#fff4c4', accent: '#68e8ff', life: 1.4 });
           }
         },
+        uiLayer: this.L,
+        onVibrate: lv => this.platform.vibrate(lv),
         hideBossBanner: () => this.banner.hide(),
         onShiftStart: () => {
           if (this.storySkip) {
@@ -8154,18 +8158,18 @@ export class ActShow {
             if (f.st === 'windup' || f.st === 'strike' || f.st === 'recover') {
               setFoeState(f, 'move', 0);
             }
-            f.cd = Math.max(f.cd, 2.2);
+            f.cd = Math.max(f.cd, 1.8);
             if (f.kind === 'xp_boss') {
               if (f.mem.mist) {
+                f.mem.mistGen = (f.mem.mistGen ?? 0) + 1;
                 f.mem.mist = false;
                 f.inv = 0;
                 f.a.root.visible = true;
               }
               f.mem.sowCd = Math.max(f.mem.sowCd ?? 0, 3.0);
               f.mem.burstCd = Math.max(f.mem.burstCd ?? 0, 3.5);
-              f.mem.barPulseT = Math.max(f.mem.barPulseT ?? 0, 2.8);
-            } else {
-              f.a.root.visible = false;
+              f.a.play(new Action('drink', 1.2, 0.5));
+              this.barks?.say(() => f.a.head(), '泗水开闸——淹了这城墙！');
             }
           }
         },
@@ -8188,25 +8192,19 @@ export class ActShow {
             if (f.st === 'windup' || f.st === 'strike' || f.st === 'recover') {
               setFoeState(f, 'move', 0);
             }
-            // Guarantee Feng Han & minions hold fire during the 1s post-setpiece grace window and never cheap-shot immediately after handoff
-            f.cd = Math.max(f.cd, isBoss(f) ? 2.45 : 2.75);
+            // Brief 0.75s handoff grace before ambush needles fire during the 7.50s playable flood escape!
+            f.cd = Math.max(f.cd, isBoss(f) ? 0.75 : 2.2);
             if (f.kind === 'xp_boss') {
               f.mem.sowCd = Math.max(f.mem.sowCd ?? 0, 2.8);
               f.mem.burstCd = Math.max(f.mem.burstCd ?? 0, 3.2);
-              f.mem.barPulseT = Math.max(f.mem.barPulseT ?? 0, 2.95);
-            } else {
-              f.a.root.visible = true;
             }
           }
           if (this.hero) {
             this.hero.inv = Math.max(this.hero.inv, 1.0);
             this.hud.flask.set({ hp: this.hero.hp, maxHp: this.hero.maxHp });
-            // Align live Phase-2 combat camera anchor directly to Liu Bai's re-origined Si River island landing (0px seam!)
-            this.cam.set(this.hero.pos.x, 0, Math.max(PLAY.z0 + 2.0, Math.min(PLAY.z1 - 3.2, this.hero.pos.z - 0.9)));
           }
         },
       }, !isYard && !this.skipRoomIntro && !this.viewSpec && !res);
-      this.baimenSetpiece.setQteMode(this.baimenQteMode);
     }
     // 乌林楼船首领场（双船连环铁索阵 + 像素火 Blaze 燃烧远景 + 进场亮相镜头 + 二阶段火烧沉船、倒桅、断舷、落跳板）
     if (this.arena?.shape?.fixed?.id === 'wl_flagship' && this.stage && this.grid) {
@@ -10810,6 +10808,10 @@ export class ActShow {
     onMintBossStrike: (atk, origin, yaw, reach) => {
       this.mintSetpiece?.onBossStrike(atk, origin, yaw, reach);
     },
+    onBaimenSurge: () => {
+      this.baimenSetpiece?.triggerAftershockSurge();
+    },
+    baimenEscapeActive: () => !!this.baimenSetpiece?.escapeActive,
     onBossBarrierShatter: (f, barrier) => {
       if (f.kind === 'hj_boss' && barrier === 1 && this.templeSetpiece && !this.templeSetpiece.shifted) {
         this.duel.abort();
@@ -11550,6 +11552,7 @@ export class ActShow {
       }
     }
     if (this.props) this.applyProps(this.props.hitArc(o.from, o.yaw, o.range, o.half, { src: 'hero', heavy: true }, this.targets()));
+    this.baimenSetpiece?.tryHitDrumArc(o.from, o.yaw, o.range, o.half);
     this.leaves?.blast(o.from.x + fx, o.from.z + fz, 1.6, 4);
     slashArc.swing({ kind: 'launch', from: o.from, follow: this.hero.pos, yaw: o.yaw, range: o.range, half: o.half });
     // act-138 挑云 signature: crisp rising vertical 3D voxel crescent + updraft wind ring so players instantly read the launcher
@@ -11568,6 +11571,7 @@ export class ActShow {
     const at = o.from.clone().addScaledVector(o.dir, 0.9).setY(0.9);
     // act-138 穿心腿 signature: dry kinetic wind-ring & ground dust kick (even on whiff so the martial kick reads distinctly from a blade swing!)
     fxRing(at.clone().setY(0.85), 0xeadcc4, 0.95, { life: 0.20, width: 0.12 } as never);
+    this.baimenSetpiece?.tryHitDrumPoint(at.x, at.z, 1.15);
     dustBlocks(o.from.clone().addScaledVector(o.dir, 0.6), 6, o.dir.clone());
     if (this.props) this.applyProps(this.props.hitCircle(at.x, at.z, 0.75, { src: 'hero', heavy: true, slide: true, dir: [o.dir.x, o.dir.z] }, this.targets()));
     if (!best) return 0;
@@ -12765,6 +12769,7 @@ export class ActShow {
       }
     }
     if (this.props) this.applyProps(this.props.hitArc(o.from, o.yaw, o.range, o.half, { src: 'hero', heavy: o.heavy }, this.targets()));   // act-19
+    this.baimenSetpiece?.tryHitDrumArc(o.from, o.yaw, o.range, o.half);
     if (o.kind === 'k5' && o.heavy) this.blocks.scar(o.from.x + fx * 1.2, o.from.z + fz * 1.2, 'line', { dir: [fx, fz], len: 1.5 });   // (12-05 重招留痕)
     if (this.generalEvent) {
       this.generalEvent.strike({ k: 'arc', x: o.from.x, z: o.from.z, yaw: o.yaw, range: o.range + 0.35, half: o.half + 0.15 });
@@ -14298,6 +14303,7 @@ export class ActShow {
       n++;
     }
     if (this.props) this.applyProps(this.props.hitCircle(o.at.x, o.at.z, o.r, { src: 'hero', heavy: true, slide: true, dir: [Math.sin(o.yaw), Math.cos(o.yaw)] }, this.targets()));   // act-19
+    this.baimenSetpiece?.tryHitDrumPoint(o.at.x, o.at.z, o.r);
     this.blocks.scar(o.at.x, o.at.z, 'slam', { r: Math.min(1.6, o.r * 0.62) });   // (12-05 重招留痕)
     const slammedPlates = this.pieces?.hitSlam(o.at.x, o.at.z, o.r, o.at.y) ?? 0;
     if (slammedPlates > 0) this.tut?.notifyPlungePlate?.();
@@ -18106,6 +18112,7 @@ export class ActShow {
       // arrows in its way are cut out of the air; far-shore puzzle ropes / bells can also be sliced by blade waves!
       for (const a of this.arrows) if (!a.dead && !a.friendly && w.sweeps(p0, a.p, 0.2)) { fxSparks(a.p.clone(), 0xe8fff2, 8, 4); a.kill(); }
       this.pieces?.hitByDart(p0, w.p);
+      this.baimenSetpiece?.tryHitDrumSeg(p0, w.p);
     }
     this.waves = this.waves.filter(w => !w.dead);
     // darts: fly straight; the first foe in the way takes it (small damage, no stagger); walls stop them
@@ -18129,6 +18136,7 @@ export class ActShow {
       }
       if (this.pieces && !d.returning && this.pieces.hitByDart(p0, d.p)) { if (d.back > 0) d.turnBack(); else d.stop(); continue; }
       if (this.generalEvent && !d.returning && this.generalEvent.hitByDart(d.p.x, d.p.z)) { if (d.back > 0) d.turnBack(); else d.stop(); continue; }
+      if (this.baimenSetpiece && !d.returning && this.baimenSetpiece.tryHitDrumSeg(p0, d.p)) { if (d.back > 0) d.turnBack(); else d.stop(); continue; }
       for (const f of this.foes) {
         if (f.st === 'dead' || d.p.y > f.pos.y + 2.4 || d.p.y < f.pos.y - 0.2 || d.passed.has(f.uid)) continue;
         // act-219: when locked onto a winding-up interrupt target (or distant backline target), let the dart pass cleanly past non-winding bystanders!
@@ -18391,30 +18399,6 @@ export class ActShow {
         this.padSetpieceSkip = false;
         this.hud.on = true;
         this.inp.latch(false);
-      }
-      if (this.pendingBaimenPoiseBreak && !this.baimenSetpiece.shiftActive) {
-        const boss = this.foes.find(f => isBoss(f) && f.st !== 'dead');
-        if (!boss) {
-          this.pendingBaimenPoiseBreak = false;
-        } else if (boss.st !== 'roar' && !(boss.mem.barrier > 0)) {
-          this.pendingBaimenPoiseBreak = false;
-          boss.poise = 0;
-          boss.brokenT = POISE_BREAK_DUR;
-          boss.brokenStags = 0;
-          dropTeles(boss);
-          boss.attacking = false;
-          boss.lunge = null;
-          boss.combo = 0;
-          setFoeState(boss, 'stagger', 1.25);
-          boss.a.play(new Action('hurt', 1.0, 0.1, { power: 1.7 }));
-          boss.a.tint(0xfff0b0, 0.95);
-          cue('guardBreak', 1);
-          const at = boss.pos.clone().setY(0.16);
-          fxRing(at, 0xffe488, 3.2, { life: 0.55, width: 0.28, fill: 0.08 } as never);
-          fxSparks(boss.a.chest(), 0xffe896, 22, 6.8, { life: 0.5 });
-          fxChips(boss.a.chest(), [0xf2c248, 0xffe896, 0x4b5262], 12, { speed: 5.8, up: 3.8, size: 0.10, glow: 0.8 });
-          popPix('破势', boss.a.head().add(V3(0, 0.58, 0)), { tier: 'highlight', slash: 'gold', color: '#fff4c4', accent: '#ffd258', life: 1.15 });
-        }
       }
     }
     if (this.flagshipSetpiece) {
