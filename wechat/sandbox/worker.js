@@ -62,12 +62,13 @@ async function boot(o) {
         .finally(() => opts.complete?.());
     },
   };
-  // WebGL needs the actual bitmap backing each simulated wx image.
+  // Use a canvas as the simulated wx image. WebGL ignores UNPACK_FLIP_Y_WEBGL
+  // on ImageBitmap, so passing one directly inverts the dialogue portraits.
   for (const C of [self.WebGLRenderingContext, self.WebGL2RenderingContext]) {
     if (!C) continue;
     for (const fn of ['texImage2D', 'texSubImage2D']) {
       const orig = C.prototype[fn];
-      C.prototype[fn] = function (...a) { return orig.apply(this, a.map(x => x?.__bitmap || x)); };
+      C.prototype[fn] = function (...a) { return orig.apply(this, a.map(x => x?.__wxSurface || x)); };
     }
   }
   const api = {
@@ -88,9 +89,13 @@ async function boot(o) {
         set src(value) {
           this._src = value;
           asset(value).then(r => r.blob()).then(blob => createImageBitmap(blob)).then(bitmap => {
-            this.__bitmap = bitmap;
-            this.width = bitmap.width;
-            this.height = bitmap.height;
+            const surface = new OffscreenCanvas(bitmap.width, bitmap.height);
+            try {
+              surface.getContext('2d').drawImage(bitmap, 0, 0);
+            } finally { bitmap.close(); }
+            this.__wxSurface = surface;
+            this.width = surface.width;
+            this.height = surface.height;
             this.onload?.();
           }, e => this.onerror?.({ errMsg: describe(e) }));
         },
