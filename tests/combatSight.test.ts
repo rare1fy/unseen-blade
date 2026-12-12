@@ -24,6 +24,24 @@ const camera = new THREE.Vector3(0, 8, 12);
 afterEach(() => { sight.begin(); sight.finish(); });
 
 describe('战斗剖口', () => {
+  it('在进房时准备地形和门楼的真实材质，首次遮挡直接复用，且不改写可见物体', () => {
+    const stage = makeWorld();
+    const gate = new THREE.Group();
+    const top = new THREE.Mesh(stage.live.geometry, voxToon({ rim: 0.83 }));
+    gate.add(top);
+    const gates = [{ g: gate, kind: 'door', open: true, rect: { x0:-1, x1:1, z0:1, z1:2 } }];
+    const probes = sight.warmup(stage, gates);
+    expect(probes.children).toHaveLength(2);
+    expect(stage.live.material).toBe(stage.base);
+    expect(stage.other.parent).toBe(stage.root);
+    expect(top.parent).toBe(gate);
+    const warmed = probes.children.map(p => (p as THREE.Mesh).material);
+    sight.begin();
+    sight.add(stage, gates, camera, feet, 1.5);
+    sight.finish(stage);
+    expect(stage.live.material).toBe(warmed[0]);
+    expect(top.material).toBe(warmed[1]);
+  });
   it('同材质的预烘和现建地形共用一个剖口程序，未遮挡和非战斗帧还原不带 discard 的原材质', () => {
     const stage = makeWorld();
     sight.begin();

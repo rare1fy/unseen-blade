@@ -112,6 +112,10 @@ interface SightGate {
   rect: { x0: number; x1: number; z0: number; z1: number };
 }
 
+function isSightMesh(m: THREE.Mesh): m is THREE.Mesh<THREE.BufferGeometry, THREE.MeshToonMaterial> {
+  return m.isMesh && !Array.isArray(m.material) && (m.material as THREE.MeshToonMaterial).isMeshToonMaterial && m.geometry.hasAttribute('aVox') && m.name !== 'shadowTile';
+}
+
 /** Local to one playfield. Stage terrain is tagged identically by stage.ts and packedStage.ts.
  * Ordinary walls use the existing small height grid. Open gate lintels are separate dynamic meshes. */
 export class CombatSight {
@@ -120,9 +124,27 @@ export class CombatSight {
   private gates = new Set<THREE.Group>();
   private count = 0;
   private terrain = false;
+  /** Compile the same terrain and lintel variants used by finish(), without swapping live materials.
+   * Probes only borrow room geometry. Nothing in the persistent effects scene holds a room alive. */
+  warmup(stage: SightStage, gates: readonly SightGate[]) {
+    const probes = new THREE.Scene();
+    const seen = new Set<THREE.Material>();
+    const add = (node: THREE.Object3D) => {
+      const mesh = node as THREE.Mesh;
+      if (!isSightMesh(mesh) || seen.has(mesh.material)) return;
+      seen.add(mesh.material);
+      const probe = new THREE.Mesh(mesh.geometry, cutVariant(mesh.material));
+      probe.receiveShadow = mesh.receiveShadow;
+      probes.add(probe);
+    };
+    for (const child of stage.root.children) if (child.userData.stageTerrain) add(child);
+    for (const gate of gates) if (gate.kind === 'door' || gate.kind === 'gate') gate.g.traverse(add);
+    return probes;
+  }
+
   private include = (node: THREE.Object3D) => {
     const m = node as THREE.Mesh;
-    if (m.isMesh && !Array.isArray(m.material) && (m.material as THREE.MeshToonMaterial).isMeshToonMaterial && m.geometry.hasAttribute('aVox') && m.name !== 'shadowTile') this.needed.add(m);
+    if (isSightMesh(m)) this.needed.add(m);
   };
 
   begin() {

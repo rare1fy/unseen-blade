@@ -5,13 +5,36 @@
 <script>
 // Host page: shows what the worker's OffscreenCanvas rendered; relays touches and evals. The game itself never sees this DOM.
 let worker = null, seq = 0; const pending = new Map();
-const call = (msg) => new Promise(res => { const id = ++seq; pending.set(id, res); worker.postMessage({ ...msg, id }); });
+const call = msg => new Promise((resolve, reject) => {
+  const id = ++seq;
+  pending.set(id, { resolve, reject });
+  worker.postMessage({ ...msg, id });
+});
 window.sb = {
-  boot(o) { return new Promise(res => { worker = new Worker('worker.js'); worker.onmessage = e => { const m = e.data; if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); return; } if ('booted' in m) res(m); }; worker.onerror = e => res({ booted: false, err: 'worker error ' + e.message }); worker.postMessage({ boot: o }); }); },
-  eval: expr => call({ eval: expr }).then(m => m.err ? Promise.reject(new Error(m.err)) : m.value),
+  boot(o) {
+    return new Promise(resolve => {
+      worker = new Worker('worker.js');
+      worker.onmessage = ({ data: m }) => {
+        if ('booted' in m) return resolve(m);
+        const req = pending.get(m.id);
+        if (!req) return;
+        pending.delete(m.id);
+        if (m.err) req.reject(new Error(m.err));
+        else req.resolve(m);
+      };
+      worker.onerror = e => {
+        const err = 'worker error ' + e.message;
+        resolve({ booted: false, err });
+        for (const req of pending.values()) req.reject(new Error(err));
+        pending.clear();
+      };
+      worker.postMessage({ boot: o });
+    });
+  },
+  eval: expr => call({ eval: expr }).then(m => m.value),
   touch: (type, x, y) => call({ touch: { type, x, y } }),
   async tap(x, y) { await sb.touch('start', x, y); await new Promise(r => setTimeout(r, 60)); await sb.touch('end', x, y); await new Promise(r => setTimeout(r, 60)); },
-  async show(w, h) { const m = await call({ snapshot: 1 }); const bmp = await createImageBitmap(m.blob); const c = document.getElementById('view'); c.width = bmp.width; c.height = bmp.height; c.style.width = w + 'px'; c.style.height = h + 'px'; const g = c.getContext('2d'); g.drawImage(bmp, 0, 0); return { w: bmp.width, h: bmp.height }; },
-  async pixels() { const m = await call({ snapshot: 1 }); const bmp = await createImageBitmap(m.blob); const c = new OffscreenCanvas(bmp.width, bmp.height), g = c.getContext('2d'); g.drawImage(bmp, 0, 0); return g.getImageData(0, 0, bmp.width, bmp.height); },
+  async show(w, h) { const m = await call({ snapshot: 1 }); const bmp = await createImageBitmap(m.blob); const c = document.getElementById('view'); c.width = bmp.width; c.height = bmp.height; c.style.width = w + 'px'; c.style.height = h + 'px'; const g = c.getContext('2d'); g.drawImage(bmp, 0, 0); bmp.close(); return { w: bmp.width, h: bmp.height }; },
+  async pixels() { const m = await call({ snapshot: 1 }); const bmp = await createImageBitmap(m.blob); const c = new OffscreenCanvas(bmp.width, bmp.height), g = c.getContext('2d'); g.drawImage(bmp, 0, 0); bmp.close(); return g.getImageData(0, 0, bmp.width, bmp.height); },
 };
 </script></body></html>

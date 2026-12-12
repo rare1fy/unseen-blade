@@ -804,7 +804,7 @@ export const ROOM_MAPS: RoomMap[] = [
     ],
   },
   {
-    // xp_sluice（双闸分水口）| 19×16 | 1段 | 坑:water | :×1 W×1 $×1 w×4 | 出口:北/西/东
+    // xp_sluice（双闸分水口）| 19×16 | 1段 | 坑:water | :×1 W×2 $×1 w×8 | 出口:北/西/东
     id: 'xp_sluice', name: '双闸分水口', locale: 'xp_lane', kind: 'fight', stages: 1, seed: 6221, time: 'day', weather: 'snow', pit: 'water',
     play: '排水露出水鬼或在中桥引浪，北闸与东岸都能夺取',
     encounter: { from: ['right', 'back'], rush: true, reveal: [8, 7], crossRow: 5 },

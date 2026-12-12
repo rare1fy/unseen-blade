@@ -6,10 +6,12 @@ import { GL, scene, camera, padLights, restoreLights } from '../engine/world';
 import { syncBatches } from '../engine/rigidBatch';
 import { UI3D } from '../look/pixel';
 import { EDEFS } from './enemy';
+import { guardianLook } from './foes/guardianDetail';
 import { Tele } from './tele';
 import { blood } from './blood';
 import { toon } from '../look/toon';
 import { voxToon } from '../look/voxkit';
+import { occMaterial } from '../look/occlude';
 
 const effects = new THREE.Scene(), materials = new WeakSet<THREE.Material>();
 const uiVariants = new THREE.Scene();
@@ -19,26 +21,43 @@ export function* prepareFightModels(waves: string[][]) {
   if (!OPT.fightWarmup || !GL.renderer) return;
   const keys = new Set(waves.flat());
   for (const k of keys) {
-    const d = EDEFS[k.replace(/\*$/, '')]; if (!d) continue;
+    const kind = k.replace(/\*$/, ''), d = EDEFS[kind]; if (!d) continue;
     const ids = k.endsWith('*') && d.elite ? [d.elite] : [d.model, ...(d.alt ?? [])];
     for (const id of ids) {
       yield;
-      const template = yield* modelTemplateSteps(modelDef(id));
+      const def = kind.startsWith('pb_') ? guardianLook(kind, id) : modelDef(id);
+      const template = yield* modelTemplateSteps(def);
       template.root.traverse(o => {
         if (!(o instanceof THREE.Mesh) || Array.isArray(o.material) || materials.has(o.material)) return;
-        materials.add(o.material);
-        // Only the attribute layout is used by compile(); keep the probes off the render list.
-        const m0 = new THREE.Mesh(o.geometry, o.material); m0.receiveShadow = false; effects.add(m0);
-        const m1 = new THREE.Mesh(o.geometry, o.material); m1.receiveShadow = true; effects.add(m1);
-        if (CAPS.boneTex) {
-          const s0 = new THREE.SkinnedMesh(o.geometry, o.material); s0.receiveShadow = false; effects.add(s0);
-          const s1 = new THREE.SkinnedMesh(o.geometry, o.material); s1.receiveShadow = true; effects.add(s1);
+        const { material, geometry } = o;
+        materials.add(material);
+        // The compile scene is permanent, mobile model templates are not. Release
+        // these references when either half of the source template is evicted.
+        const probes: THREE.Mesh[] = [];
+        for (const receiveShadow of [false, true]) {
+          const mesh = new THREE.Mesh(geometry, material);
+          mesh.receiveShadow = receiveShadow;
+          probes.push(mesh);
+          if (CAPS.boneTex) {
+            const skin = new THREE.SkinnedMesh(geometry, material);
+            skin.receiveShadow = receiveShadow;
+            probes.push(skin);
+          }
         }
+        effects.add(...probes);
+        const forget = () => {
+          effects.remove(...probes);
+          materials.delete(material);
+          material.removeEventListener('dispose', forget);
+          geometry.removeEventListener('dispose', forget);
+        };
+        material.addEventListener('dispose', forget);
+        geometry.addEventListener('dispose', forget);
       });
     }
   }
 }
-export function* prepareFight() {
+export function* prepareFight(sightProbes?: THREE.Scene, asyncLoad = false) {
   const renderer = GL.renderer;
   if (!OPT.fightWarmup || !renderer) return;
   if (!target) {
@@ -63,6 +82,13 @@ export function* prepareFight() {
     voxGeo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(new Float32Array(vc * 4), 4));
     const pinBone = new THREE.Bone();
     const pinSkel = new THREE.Skeleton([pinBone]);
+    // Outlines can become visible for the first time when a crowd closes in.
+    effects.add(new THREE.Mesh(voxGeo, occMaterial(1, false)));
+    if (CAPS.boneTex) {
+      const skin = new THREE.SkinnedMesh(voxGeo, occMaterial(1, true));
+      skin.bind(pinSkel);
+      effects.add(skin);
+    }
     const pinMats = [
       { geo: box, mat: toon(0xffffff) },
       { geo: voxGeo, mat: toon(0xffffff, { vertexColors: true }) },
@@ -80,6 +106,7 @@ export function* prepareFight() {
     blood.prepare();
   }
   const passes: [THREE.Scene, THREE.Camera, THREE.Scene][] = [[scene, camera, scene], [effects, camera, scene]];
+  if (sightProbes?.children.length) passes.unshift([sightProbes, camera, scene]);
   const ui = UI3D.layer;
   if (ui) {
     ui.scene.traverse(o => {
@@ -107,6 +134,19 @@ export function* prepareFight() {
       renderer.setRenderTarget(target);
       for (const m of renderer.compile(objects, view, lights)) compiled.add(m);
     } finally { renderer.setRenderTarget(prev); restoreLights(); }
+  }
+  // The transition can advance while drivers compile in parallel. Non-transition callers
+  // use finishBuild synchronously and must never yield a promise.
+  if (asyncLoad && renderer.extensions.has('KHR_parallel_shader_compile')) {
+    const gl = renderer.getContext();
+    const pending = new Set(compiled);
+    while (pending.size && !gl.isContextLost()) {
+      for (const m of pending) {
+        const program = renderer.properties.get(m).currentProgram;
+        if (!program || program.isReady()) pending.delete(m);
+      }
+      if (pending.size) yield new Promise<void>(resolve => setTimeout(resolve, 10));
+    }
   }
   // r162 links lazily on the first uniform lookup; probes sharing a program only need to resolve it once.
   const linked = new Set<{ getUniforms(): unknown }>();

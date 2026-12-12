@@ -94,8 +94,8 @@ root, src = pathlib.Path(sys.argv[1]), sys.argv[2]
 f = TTFont(src, recalcTimestamp=False)
 try:
     chars = set(''.join(chr(c) for c in range(32, 127)) + '，。、；：？！“”‘’（）《》【】「」『』…—～·％＋－×÷＝＜＞０１２３４５６７８９　←↑→↓★☆●○■□▲△▼▽◀▶◆◇ⅠⅡⅢ一二三四五六七八九十百千万亿零年月日时分秒')
-    skip_parts = {'compare-demo', 'concept-demo', 'crossroads-demo', 'face-demo', 'side-demo', 'liubai-preview', 'polyfork-liubai', 'polyfork-stage1', 'stage1-showcase'}
-    skip_files = {'lab.ts', 'tunePanel.ts', 'animPreview.ts', 'movesPreview.ts'}
+    skip_parts = {'icon-lab', 'compare-demo', 'concept-demo', 'crossroads-demo', 'face-demo', 'side-demo', 'liubai-preview', 'polyfork-liubai', 'polyfork-stage1', 'stage1-showcase'}
+    skip_files = {'castStudy.ts', 'castGroups.ts', 'moveLab.ts', 'moveLabEntry.ts', 'fightMoves.ts', 'lab.ts', 'tunePanel.ts', 'animPreview.ts', 'movesPreview.ts'}
     def walk_json(v):
         if isinstance(v, str): chars.update(v)
         elif isinstance(v, list):

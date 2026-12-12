@@ -8682,9 +8682,14 @@ export class ActShow {
       disposeAmbushHost(this.ambush);
       this.ambush = mountAmbushHost(this.stage.root, this.arena.shape, this.grid, this.pieces, this.encState);
     }
-    if (!P.fixtures || !OPT.slicedRoom) yield* prepareFightModels(this.plan?.waves ?? []);
+    // Background jobs see the initial plan. The encounter may have changed it after mounting
+    // (new ranged soldier, ambush, chess colour). Cached templates return immediately.
+    yield* prepareFightModels(this.plan?.waves ?? []);
     yield;
-    yield* prepareFight();
+    const sightProbes = OPT.fightWarmup && this.stage && !this.prologue && !this.viewSpec &&
+      (this.plan?.type === 'fight' || this.plan?.type === 'elite')
+      ? this.combatSight.warmup(this.stage, this.pieces?.pieces ?? []) : undefined;
+    yield* prepareFight(sightProbes, bladeWorking());
     // act-165: Prologue Cui Xuan forecourt (prologue === 4) opens DIRECTLY with the snowy west-wall vault on frame 0
     if (this.prologue === 4 && this.plan?.waves?.[0]?.some(k => kindOr(k).kind === 'cx_boss')) {
       this.phase = 'fight';

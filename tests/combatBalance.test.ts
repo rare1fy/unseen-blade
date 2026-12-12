@@ -352,35 +352,56 @@ describe('北道实战回归', () => {
     } finally { dispose(); }
   });
 
-  it.each([0, 1, 2, 3])('北道第 %i 区精英波，连续 6 秒压力与闪避响应', region => {
+  // 回放 5eb0c191 在种子 1212 下的站桩开局。模型建模和缓存命中会消耗不同数量的
+  // Math.random（包括 Three.js UUID），两种操作必须用同一份 AI 初态才能比较承伤。
+  type Opening = readonly (readonly [cooldownSeconds: number, strafe: -1 | 1])[];
+  const eliteOpenings: Opening[] = [
+    [[0.581216, 1], [0.516607, 1], [1.079291, 1]],
+    [[0.684938, -1], [0.661971, -1], [1.000506, -1]],
+    [[0.581216, 1], [0.516607, 1], [1.079291, 1]],
+    [[0.726261, -1], [1.154423, -1], [1.062328, 1]],
+  ];
+
+  function eliteLoss(region: number, opening: Opening, evade: boolean) {
     const kinds = chapterRoom('north', region, 4).waves[1];
-    const losses: number[] = [];
-    for (const evade of [false, true]) {
-      const { foes, world, hero, hits, starts, input, tick, dispose } = arena(region, kinds);
-      let peak = 0, ranged = 0;
-      try {
-        for (let i = 0; i < 360 && hero.alive; i++) {
-          if (evade && hero.dashCd <= 0 && foes.some(f => f.st === 'windup' && f.dur - f.t < 0.14)) {
-            const dir = hero.pos.x > 0 ? -1 : 1;
-            world.stickWorld = () => V3(dir, 0, 0);
-            input.hold('dash', 0.04);
-          } else world.stickWorld = () => V3();
-          tick();
-          const active = foes.filter(f => f.attacking);
-          peak = Math.max(peak, active.length);
-          ranged = Math.max(ranged, active.filter(isRangedFoe).length);
-        }
-        losses.push(TUNE.heroHp - hero.hp);
-        expect(hero.alive, hits.join(',')).toBe(true);
-        expect(starts.length).toBeGreaterThanOrEqual(4);
-        if (evade) expect(hero.dashN).toBeGreaterThanOrEqual(3);
-        expect(peak).toBeLessThanOrEqual(TUNE.maxAttackers);
-        expect(ranged).toBeLessThanOrEqual(TUNE.maxAttackers >= 3 ? 2 : 1);
-        for (let i = 1; i < starts.length; i++) expect(starts[i] - starts[i-1]).toBeGreaterThanOrEqual(TUNE.maxAttackers === 2 ? 0.339 : 0.239);
-      } finally { dispose(); }
-    }
+    const { foes, world, hero, hits, starts, input, tick, dispose } = arena(region, kinds);
+    let peak = 0, ranged = 0;
+    try {
+      expect(foes).toHaveLength(opening.length);
+      opening.forEach(([cd, strafe], i) => { foes[i].cd = cd; foes[i].strafe = strafe; });
+      for (let i = 0; i < 360 && hero.alive; i++) {
+        if (evade && hero.dashCd <= 0 && foes.some(f => f.st === 'windup' && f.dur - f.t < 0.14)) {
+          const dir = hero.pos.x > 0 ? -1 : 1;
+          world.stickWorld = () => V3(dir, 0, 0);
+          input.hold('dash', 0.04);
+        } else world.stickWorld = () => V3();
+        tick();
+        const active = foes.filter(f => f.attacking);
+        peak = Math.max(peak, active.length);
+        ranged = Math.max(ranged, active.filter(isRangedFoe).length);
+      }
+      expect(hero.alive, hits.join(',')).toBe(true);
+      expect(starts.length).toBeGreaterThanOrEqual(4);
+      if (evade) expect(hero.dashN).toBeGreaterThanOrEqual(3);
+      expect(peak).toBeLessThanOrEqual(TUNE.maxAttackers);
+      expect(ranged).toBeLessThanOrEqual(TUNE.maxAttackers >= 3 ? 2 : 1);
+      for (let i = 1; i < starts.length; i++) expect(starts[i] - starts[i-1]).toBeGreaterThanOrEqual(TUNE.maxAttackers === 2 ? 0.339 : 0.239);
+      return TUNE.heroHp - hero.hp;
+    } finally { dispose(); }
+  }
+
+  it.each([0, 1, 2, 3])('北道第 %i 区精英波，连续 6 秒压力与闪避响应', region => {
+    const opening = eliteOpenings[region];
+    const idle = eliteLoss(region, opening, false);
+    const dodging = eliteLoss(region, opening, true);
     // 站桩应有压力且不被秒杀，按预警横闪至少消除一半承伤。
-    expect(losses[0]).toBeGreaterThanOrEqual([30, 40, 50, 60][region]);
-    expect(losses[1]).toBeLessThan(losses[0] / 2);
+    expect(idle).toBeGreaterThanOrEqual([30, 40, 50, 60][region]);
+    expect(dodging).toBeLessThan(idle / 2);
+  });
+
+  it('北道棋庭白棋先手、黑棋连续重压时，六秒内按预警横闪仍能保留过半生命', () => {
+    // 记录新模型触发的密集顺序，此时站桩会连吃 15、21、24、21、24 点伤害。
+    const whiteFirst: Opening = [[0.726261, -1], [0.644144, 1], [0.769165, -1]];
+    expect(eliteLoss(3, whiteFirst, true)).toBeLessThan(TUNE.heroHp / 2);
   });
 });

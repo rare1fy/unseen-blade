@@ -243,7 +243,7 @@ describe('W5 Batch-3: Xiapi canal & moat rooms (xp_sluice, xp_zigzag, xp_barbica
       sp.box.z0 + (r + 0.5) * WATER_MAP_CELL,
     ];
 
-    // 1) xp_sluice: filled r04 east seam, N pool with drain, E-W middle canal, S-to-E L-bend with enclosed south rim & 1 stone pier
+    // 1) xp_sluice: filled r04 east seam, independent north & south sluices, E-W middle canal, S-to-E L-bend with enclosed south rim & 1 stone pier
     const sluice = MAP_BY_ID['xp_sluice'];
     expect(sluice.rows[4]).toBe('##..j......~~~~####');
     mapStage(sluice);
@@ -252,7 +252,14 @@ describe('W5 Batch-3: Xiapi canal & moat rooms (xp_sluice, xp_zigzag, xp_barbica
     const bSluice = analyzeWaterBody(spSluice, resolveWaterSpec(spSluice)!)!;
     expect(bSluice.kind).toBe('canal');
     expect(bSluice.waterY).toBe(CANAL_WATER_Y);
-    expect(bSluice.drainRects.length).toBe(1);
+    // The campaign layout has a four-cell northern sluice and a 2x2 southern one.
+    expect(bSluice.drainRects).toHaveLength(2);
+    const [north, south] = [...bSluice.drainRects].sort((a, b) => a.z0 - b.z0);
+    expect(north.z1).toBeLessThan(south.z0);
+    for (const [rect, cols, rows] of [[north, 4, 1], [south, 2, 2]] as const) {
+      expect(rect.x1 - rect.x0).toBeCloseTo(cols * WATER_MAP_CELL, 2);
+      expect(rect.z1 - rect.z0).toBeCloseTo(rows * WATER_MAP_CELL, 2);
+    }
     expect(bSluice.stones.length).toBe(1);
     // South edge of r14..15 stays enclosed as a canal bank (no S wallOpening), while N/W/E open out
     expect(bSluice.wallOpenings.some(o => o.side === 'S')).toBe(false);

@@ -19,7 +19,9 @@ const empty = git(['hash-object', '-w', '--stdin'], '');           // .nojekyll:
 const tree = git(['mktree'], `100644 blob ${empty}\t.nojekyll\n100644 blob ${html}\tindex.html\n`);
 const label = label0 || tryGit(['describe', '--tags', '--exact-match', 'HEAD']) || tryGit(['rev-parse', '--short', 'HEAD']);
 const stamp = new Date().toLocaleString('sv-SE').slice(0, 16);   // local time, YYYY-MM-DD HH:MM
-const msg = `Pages: ${label} (${stamp}, ${(fs.statSync(file).size / 1e6).toFixed(1)} MB)\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`;
+const msg = `Pages: ${label} (${stamp}, ${(fs.statSync(file).size / 1e6).toFixed(1)} MB)`;
 const commit = git(['commit-tree', tree, '-m', msg]);
-git(['push', '--force', 'origin', `${commit}:refs/heads/gh-pages`]);
+const previous = tryGit(['rev-parse', '--verify', 'refs/remotes/origin/gh-pages']);
+// Never replace a release made by another checkout since the last fetch.
+git(['push', '--force-with-lease=refs/heads/gh-pages:' + previous, 'origin', `${commit}:refs/heads/gh-pages`]);
 console.log(`gh-pages ← ${commit.slice(0, 7)} (${label}). Live in ~1 min: https://rare1fy.github.io/unseen-blade/`);
