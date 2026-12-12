@@ -1157,6 +1157,10 @@ export function damageFoe(f: Foe, dmg: number, from: THREE.Vector3, o: { knock?:
 }
 
 // ------------------------------------------------------------------ arrows
+const fletchGeo = new THREE.BoxGeometry(0.16, 0.02, 0.14);
+const tipGeo = new THREE.BoxGeometry(0.08, 0.08, 0.1);
+const paperGeo = new THREE.BoxGeometry(0.2, 0.34, 0.03);
+const inkGeo = new THREE.BoxGeometry(0.06, 0.24, 0.035);
 const arrowGeo = (() => { const g = new THREE.BoxGeometry(0.05, 0.05, 0.78); return g; })();
 const arrowMat = toon(0x8a6a44), fletchMat = toon(0xe8e0d0);
 export class Arrow {
@@ -1166,7 +1170,7 @@ export class Arrow {
   /** plain: no arrow body (the talisman / bolts build their own look) */
   constructor(public p: THREE.Vector3, yaw: number, public dmg: number, speed = 14, plain = false) {
     if (!plain) {
-      const shaft = new THREE.Mesh(arrowGeo, arrowMat), fl = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.02, 0.14), fletchMat), tip = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.1), toon(0xc0c8d4));
+      const shaft = new THREE.Mesh(arrowGeo, arrowMat), fl = new THREE.Mesh(fletchGeo, fletchMat), tip = new THREE.Mesh(tipGeo, toon(0xc0c8d4));
       fl.position.z = -0.34; tip.position.z = 0.42; this.body.add(shaft, fl, tip);
     }
     this.g.add(this.body); this.g.rotation.y = yaw; this.g.position.copy(p); scene.add(this.g);
@@ -1205,7 +1209,7 @@ export class Talisman extends Arrow {
   constructor(p: THREE.Vector3, yaw: number, dmg: number, range: number) {
     super(p, yaw, dmg, TALIS.speed, true);
     this.life = Math.max(0.8, Math.min(2.4, range / TALIS.speed));
-    this.paper = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.34, 0.03), paperMat); const ink = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.24, 0.035), inkMat);
+    this.paper = new THREE.Mesh(paperGeo, paperMat); const ink = new THREE.Mesh(inkGeo, inkMat);
     this.body.add(this.paper, ink);
   }
   update(dt: number, w: FoeWorld) {

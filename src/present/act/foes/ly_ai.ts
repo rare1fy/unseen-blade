@@ -227,12 +227,20 @@ const xbow: RoleAI = {
 
 // ------------------------------------------------------------------ 泼油狂卒: a lobbed oil jar; fire on the floor
 /** a jar of oil in flight: an arc to its mark (a circle on the ground for the last part), a cut sends it back; it bursts into fire */
+const oilGeo = new THREE.BoxGeometry(0.2, 0.24, 0.2);
+const oilMat = new THREE.MeshLambertMaterial({ color: 0x8a4a2c });
+const wickGeo = new THREE.BoxGeometry(0.06, 0.08, 0.06);
+const wickMat = new THREE.MeshBasicMaterial({ color: 0xffa040 });
+const axeGeo = new THREE.BoxGeometry(0.62, 0.08, 0.4);
+const axeMat = new THREE.MeshLambertMaterial({ color: 0x9aa0a8 });
+const haftGeo = new THREE.BoxGeometry(0.08, 0.08, 1.2);
+const haftMat = new THREE.MeshLambertMaterial({ color: 0x3a2418 });
 class OilJar extends Arrow {
   private t = 0; private tele: Tele | null = null; private h0: number; private from: THREE.Vector3; private to: THREE.Vector3; private dur: number;
   constructor(from: THREE.Vector3, to: THREE.Vector3, dmg: number, private owner: Foe | null) {
     super(from.clone(), 0, dmg, 0, true);
     this.from = from.clone(); this.to = to.clone().setY(0); this.dur = 0.6 + Math.min(0.35, from.distanceTo(to) * 0.03); this.h0 = from.y; this.life = 9;
-    const jar = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.24, 0.2), new THREE.MeshLambertMaterial({ color: 0x8a4a2c })), wick = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.08, 0.06), new THREE.MeshBasicMaterial({ color: 0xffa040 }));
+    const jar = new THREE.Mesh(oilGeo, oilMat), wick = new THREE.Mesh(wickGeo, wickMat);
     wick.position.y = 0.16; this.body.add(jar, wick);
   }
   update(dt: number, w: FoeWorld) {
@@ -340,6 +348,12 @@ class MoltenPool extends Arrow {
     }
     if (this.t >= this.dur) this.kill();
   }
+  kill() {
+    if (this.dead) return;
+    this.disc.geometry.dispose();
+    (this.disc.material as THREE.Material).dispose();
+    super.kill();
+  }
 }
 /** the thrown axe: out along a lane, spinning, then back to his hand (it hurts both ways) */
 class FlyingAxe extends Arrow {
@@ -354,7 +368,7 @@ class FlyingAxe extends Arrow {
       flying.scale.setScalar(0.72); flying.position.z = -0.55; this.body.add(flying);
       return;
     }
-    const head = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.08, 0.4), new THREE.MeshLambertMaterial({ color: 0x9aa0a8 })), haft = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 1.2), new THREE.MeshLambertMaterial({ color: 0x3a2418 }));
+    const head = new THREE.Mesh(axeGeo, axeMat), haft = new THREE.Mesh(haftGeo, haftMat);
     head.position.z = 0.5; this.body.add(head, haft);
   }
   update(dt: number, w: FoeWorld) {

@@ -65,11 +65,13 @@ function chillHero(w: FoeWorld) {
   if (clock.time - chilledAt < CHILL_T) { w.freeze?.(FREEZE_T); chilledAt = -9; fxRing(w.heroPos.clone().setY(0.1), 0xdff4ff, 1.0, { life: 0.5 } as never); cue('parry', 0.6); }
   else { chilledAt = clock.time; w.chill?.(CHILL_T, CHILL_K); }
 }
+const needleGeo = new THREE.BoxGeometry(0.03, 0.03, 0.42);
+const needleMat = new THREE.MeshBasicMaterial({ color: 0xe8f6ff });
 /** a frost needle: fast, thin; it can be cut out of the air (an Arrow) and chills what it hits */
 class Needle extends Arrow {
   constructor(p: THREE.Vector3, yaw: number, dmg: number) {
     super(p, yaw, dmg, 20, true);
-    const m = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 0.42), new THREE.MeshBasicMaterial({ color: 0xe8f6ff })); this.body.add(m);
+    const m = new THREE.Mesh(needleGeo, needleMat); this.body.add(m);
   }
   update(dt: number, w: FoeWorld) {
     if (this.dead) return;
@@ -81,13 +83,14 @@ class Needle extends Arrow {
     const q = this.p.clone(); w.clamp(q, 0); if (q.distanceTo(this.p) > 0.3 || this.life <= 0) { fxSparks(this.p, 0xdff0ff, 4, 2); this.kill(); }
   }
 }
+const frostGeo = new THREE.CircleGeometry(1, 8, Math.PI / 8).rotateX(-Math.PI / 2);
 /** frost on the floor: a pale patch for `dur` s; standing in it slows her steps (friendly: the blade code leaves it be) */
 class FrostPatch extends Arrow {
   private t = 0; private disc: THREE.Mesh;
   constructor(at: THREE.Vector3, private r: number, private dur: number) {
     super(V3(at.x, 0.04, at.z), 0, 0, 0, true); this.friendly = true; this.life = 99;
-    this.disc = new THREE.Mesh(new THREE.CircleGeometry(r, 8, Math.PI / 8).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xdcecf8, transparent: true, opacity: 0.5, depthWrite: false }));
-    this.disc.renderOrder = 2; this.g.add(this.disc);
+    this.disc = new THREE.Mesh(frostGeo, new THREE.MeshBasicMaterial({ color: 0xdcecf8, transparent: true, opacity: 0.5, depthWrite: false }));
+    this.disc.scale.set(r, 1, r); this.disc.renderOrder = 2; this.g.add(this.disc);
   }
   update(dt: number, w: FoeWorld) {
     if (this.dead) return;
@@ -95,6 +98,11 @@ class FrostPatch extends Arrow {
     if (Math.random() < dt * 6) fxSparks(V3(this.p.x + R(-this.r, this.r) * 0.7, 0.1, this.p.z + R(-this.r, this.r) * 0.7), 0xf0f8ff, 1, 0.6, { life: 0.4 });
     if (w.heroAlive && w.heroY < 0.2 && Math.hypot(w.heroPos.x - this.p.x, w.heroPos.z - this.p.z) < this.r + w.heroR * 0.4) w.chill?.(0.25, CHILL_K);
     if (this.t >= this.dur) this.kill();
+  }
+  kill() {
+    if (this.dead) return;
+    (this.disc.material as THREE.Material).dispose();
+    super.kill();
   }
 }
 /** a frost mark: a circle that fills (after a delay), then the frost comes down — a hit inside it, and a patch left behind */

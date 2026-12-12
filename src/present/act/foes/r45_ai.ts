@@ -90,13 +90,15 @@ export class FirePatch extends Arrow {
 
 /** a thrown clay jar of oil: a lob from the hand to the spot (an arc), a burst and a fire patch. A cut sends it back (show.ts deflect:
  *  friendly = false while it flies, so the blade can bat it; batted, it bursts on the foes) */
+const jarGeo = new THREE.BoxGeometry(0.24, 0.28, 0.24);
+const jarTopGeo = new THREE.BoxGeometry(0.12, 0.08, 0.12);
 const jarMat = toon(0x8a4a2c), jarTop = toon(0x2a2220);
 export class OilJar extends Arrow {
   private t = 0; private flight: number; private from: THREE.Vector3; private to: THREE.Vector3;
   constructor(from: THREE.Vector3, to: THREE.Vector3, dmg: number, private burnDmg: number, private owner: Foe | null) {
     super(from.clone(), 0, dmg, 0, true);
     this.from = from.clone(); this.to = to.clone().setY(0.05); this.flight = Math.max(0.55, Math.min(0.95, flat(from, to) / 11));
-    const j = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.28, 0.24), jarMat), t = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, 0.12), jarTop); t.position.y = 0.18; this.body.add(j, t);
+    const j = new THREE.Mesh(jarGeo, jarMat), t = new THREE.Mesh(jarTopGeo, jarTop); t.position.y = 0.18; this.body.add(j, t);
     this.v = this.to.clone().sub(this.from).setY(0).divideScalar(this.flight);
   }
   update(dt: number, w: FoeWorld) {

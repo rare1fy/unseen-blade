@@ -95,6 +95,9 @@ export class PoisonPatch extends Arrow {
 }
 
 // ------------------------------------------------------------------ 2. 殷毒专属：可一刀斩回的翡翠毒丹球（VenomOrb）
+const shellGeo = new THREE.BoxGeometry(0.42, 0.16, 0.42);
+const shellMat = new THREE.MeshBasicMaterial({ color: 0x1a7838 });
+const rimGeo = new THREE.CylinderGeometry(0.27, 0.27, 0.04, 10);
 const orbGeo = new THREE.BoxGeometry(0.32, 0.32, 0.32);
 const orbVenomMat = new THREE.MeshBasicMaterial({ color: 0x4ef686 });
 const orbGoldMat = new THREE.MeshBasicMaterial({ color: 0xffe87a });
@@ -106,7 +109,7 @@ export class VenomOrb extends Arrow {
     super(p, yaw, dmg, 6.2, true);
     this.life = Math.max(1.0, Math.min(2.6, range / 6.2));
     this.core = new THREE.Mesh(orbGeo, orbVenomMat);
-    const shell = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.16, 0.42), new THREE.MeshBasicMaterial({ color: 0x1a7838 }));
+    const shell = new THREE.Mesh(shellGeo, shellMat);
     this.body.add(this.core, shell);
   }
   update(dt: number, w: FoeWorld) {
@@ -222,7 +225,7 @@ class GoPieceBolt extends Arrow {
     super(p, yaw, dmg, speed, true);
     this.life = 1.9;
     this.disc = new THREE.Mesh(stoneGeo, white ? stoneWhiteMat : stoneBlackMat);
-    const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.27, 0.04, 10), stoneGoldMat);
+    const rim = new THREE.Mesh(rimGeo, stoneGoldMat);
     this.body.add(this.disc, rim);
   }
   deflect(dir: THREE.Vector3) {

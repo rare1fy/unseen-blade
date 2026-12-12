@@ -20,7 +20,8 @@ interface Tile { box: THREE.Box3; mesh: THREE.Mesh; src: THREE.Mesh; ends: numbe
 interface ViewTiles {
   src: THREE.Mesh;
   original: Uint16Array | Uint32Array;
-  membership: Uint32Array;
+  /** V2 stores faces in tile order, so the tile boundaries replace the per-face lookup. */
+  membership: Uint32Array | null;
   tiles: Tile[];
   visible: boolean[];
   clipped: boolean;
@@ -93,20 +94,37 @@ function stageTilesPass(camera: THREE.Camera) {
       if (was !== on) { view.groupsOn[i] = on; if (!changed) TILE_STATS.byGroup++; changed = true; }
     }
     if (!changed) continue;
-    const rb0 = performance.now(); TILE_STATS.rebuilds++; TILE_STATS.faces = membership.length;
-    // Keep original triangle order (coplanar details); only the index prefix changes at tile boundaries.
-    let n = 0;
-    const p = geometry.attributes.position.array, normal = geometry.attributes.normal.array;
-    for (let q = 0; q < membership.length; q++) if (visible[membership[q]] && view.groupsOn[view.groupOf[q]]) {
-      const v = q*12;
-      // Back faces cannot contribute to the opaque colour pass. Kept: anything not behind its plane by more than the camera's slack.
-      if ((cx-p[v])*normal[v] + (cy-p[v+1])*normal[v+1] + (cz-p[v+2])*normal[v+2] < -(CAM_SLACK + 0.1)) continue;
-      const start = q * 6;
-      const pair = view.coarse[membership[q]] ? view.partner[q] : 0;
-      if (pair < 0) continue;
-      for (let k = 0; k < 6; k++) {
-        const i = original[start+k], c = i-q*4;
-        index.array[n++] = pair && (c === 1 || c === 2) ? (pair-1)*4+c : i;
+    const rb0 = performance.now(), faces = membership ? membership.length : original.length / 6;
+    TILE_STATS.rebuilds++; TILE_STATS.faces = faces;
+    const p = geometry.attributes.position.array, normal = geometry.attributes.normal.array, dst = index.array;
+    const { groupsOn, groupOf, coarse, partner } = view;
+    // V2 is sorted by tile. Skip entire hidden runs without touching any of their faces.
+    // V1, V3 and procedural terrain may interleave tiles; scan in original order for coplanar details.
+    let n = 0, end = 0;
+    const runs = membership ? 1 : tiles.length;
+    for (let t = 0; t < runs; t++) {
+      const first = end;
+      end = membership ? faces : first + tiles[t].ends[5] / 6;
+      if (!membership && !visible[t]) continue;
+      for (let q = first; q < end; q++) {
+        const tile = membership ? membership[q] : t;
+        if ((membership && !visible[tile]) || !groupsOn[groupOf[q]]) continue;
+        const v = q * 12;
+        // Keep every face no farther behind its plane than the camera's allowed slack.
+        if ((cx-p[v])*normal[v] + (cy-p[v+1])*normal[v+1] + (cz-p[v+2])*normal[v+2] < -(CAM_SLACK + 0.1)) continue;
+        const pair = coarse[tile] ? partner[q] : 0;
+        if (pair < 0) continue;
+        const start = q * 6;
+        if (!pair) {
+          // Most faces are unpaired. Preserve the baked winding and AO diagonal verbatim.
+          dst[n++] = original[start]; dst[n++] = original[start+1]; dst[n++] = original[start+2];
+          dst[n++] = original[start+3]; dst[n++] = original[start+4]; dst[n++] = original[start+5];
+        } else {
+          for (let k = 0; k < 6; k++) {
+            const i = original[start+k], c = i - q*4;
+            dst[n++] = c === 1 || c === 2 ? (pair - 1)*4 + c : i;
+          }
+        }
       }
     }
     geometry.setDrawRange(0, n);
@@ -129,7 +147,7 @@ export const shadowBake: { capture?: (src: THREE.Mesh, layout: ShadowLayout) => 
 const bounds = (b: THREE.Box3) => [...b.min.toArray(), ...b.max.toArray()];
 const readBox = (b: number[]) => new THREE.Box3(new THREE.Vector3().fromArray(b), new THREE.Vector3().fromArray(b, 3));
 
-function installView(src: THREE.Mesh, tiles: Tile[], membership: Uint32Array, groups: THREE.Box3[], groupOf: Uint32Array, partner: Int32Array) {
+function installView(src: THREE.Mesh, tiles: Tile[], membership: Uint32Array | null, groups: THREE.Box3[], groupOf: Uint32Array, partner: Int32Array) {
   const g = src.geometry;
   const view: ViewTiles = { src, tiles, original: g.index!.array.slice() as Uint16Array | Uint32Array, membership,
     visible: [], clipped: false, camAt: null, camTier: '', coarse: [], groups, groupOf, groupsOn: [], partner };
@@ -139,12 +157,12 @@ function installView(src: THREE.Mesh, tiles: Tile[], membership: Uint32Array, gr
 
 export function* restoreShadowTiles(src: THREE.Mesh, layout: ShadowLayout) {
   const index = src.geometry.index!.array, nq = layout.order ? layout.order.length : index.length / 6;
-  const members = new Uint32Array(nq), tiles: Tile[] = [];
+  const members = layout.order ? new Uint32Array(nq) : null, tiles: Tile[] = [];
   let offset = 0;
   for (const t of layout.tiles) {
     const length = t.ends[5], count = length / 6;
     const indices = index instanceof Uint32Array ? new Uint32Array(length) : new Uint16Array(length);
-    if (layout.order) {
+    if (layout.order && members) {
       for (let j = 0; j < count; j++) {
         const q = layout.order[offset + j];
         members[q] = tiles.length;
@@ -153,7 +171,6 @@ export function* restoreShadowTiles(src: THREE.Mesh, layout: ShadowLayout) {
       }
     } else {
       // v2 packs pre-sort quads contiguously by (tile, ORDER_SLOT[dir]), so order is the identity [0..nq-1]
-      members.fill(tiles.length, offset, offset + count);
       indices.set(index.subarray(offset * 6, (offset + count) * 6));
     }
     offset += count;
@@ -201,6 +218,7 @@ export function* restoreShadowTiles(src: THREE.Mesh, layout: ShadowLayout) {
       groups.push(new THREE.Box3(new THREE.Vector3(mins[b], mins[b + 1], mins[b + 2]), new THREE.Vector3(maxs[b], maxs[b + 1], maxs[b + 2])));
     }
   }
+  if (!members && offset !== nq) throw new Error('Packed tile face count does not match terrain index');
   // Register together, after the final yield, so an abandoned decoder leaves no global references.
   for (const t of tiles) {
     TILES.add(t);
