@@ -167,6 +167,8 @@ function capSnow(w: Ctx['w'], wx0: number, wz0: number, wx1: number, wz1: number
   }
 }
 
+const MANOR_BOWL_Z = 21;
+
 /** Complete burning Hanshan Forge Compound (extending title-snow with West Burning Forge Wing, East Burning Wing & Courtyard ruins). */
 function burnHanshanCompound(c: Ctx) {
   const w = c.w;
@@ -187,11 +189,13 @@ function burnHanshanCompound(c: Ctx) {
   B(22, 12, -34, 50, 36, -34, HC.earth); for (let y = 13; y < 36; y += 6) B(22, y, -34, 50, y, -34, HC.earthD);
   B(-16, 13, -26, 16, 13, -8, HC.stoneD); B(-16, 8, -5, 16, 13, -5, HC.stoneD);
   B(-10, 14, -22, 10, 14, -12, HC.char); B(-6, 14, -19, 6, 14, -15, HC.ember, 1);
-  // Clear static blocky voxel fireBed cones inside the Main Hall bronze ding & front fire bowls (live shader flames roar above!)
   B(-9, 40, -26, 9, 47, -8, null); B(-6, 39, -23, 6, 39, -11, HC.ember, 1);
-  for (const s of [-1, 1]) {
-    B(s * 28 - 4, 10, 35, s * 28 + 4, 16, 43, null);
-    B(s * 28 - 4, 9, 35, s * 28 + 4, 9, 43, HC.ember, 1);
+  // The two temple braziers left less than a metre between their rims and
+  // the gate wall. Seat them on the hall dais, clear of both exit lanes.
+  for (const x of [-28, 28]) {
+    B(x - 7, 0, 32, x + 7, 16, 46, null);
+    fireBowl(up(B, 8), x, MANOR_BOWL_Z, false, 6);
+    B(x - 4, 17, MANOR_BOWL_Z - 4, x + 4, 17, MANOR_BOWL_Z + 4, HC.ember, 1);
   }
 
   // ── 2. West Burning Forge Wing (西铸坊, centered at [-8.6, -4.6], facing +x into courtyard) ──
@@ -1422,7 +1426,18 @@ export function compoundTitleDefinition(): SceneDef {
     ...def,
     pack: 'compound-snow',
     *buildSteps(c) {
-      if (def.buildSteps) yield* def.buildSteps(c); else def.build(c);
+      // The shared hall emits its two bowl lights during assembly, before
+      // the compound dressing below relocates the bowls. Move just those.
+      const manor: Ctx = { ...c, light(p, ...args) {
+        for (const x of [-28, 28]) {
+          const old = hallM(x, 16, 39);
+          if (p[0] === old[0] && p[1] === old[1] && p[2] === old[2]) {
+            return c.light(hallM(x, 24, MANOR_BOWL_Z), ...args);
+          }
+        }
+        c.light(p, ...args);
+      } };
+      if (def.buildSteps) yield* def.buildSteps(manor); else def.build(manor);
       burnHanshanCompound(c);
     },
   };

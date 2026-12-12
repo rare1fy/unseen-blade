@@ -5,7 +5,7 @@
 // WebGL1 included.
 // Sounds are square waves ("pings": 横平竖直, stepping out on the voxel grid) that ripple across the floor with trailing echoes.
 // Ground blocks thrust up as real 3D voxel prisms (act/heardBlocks.ts) before handing off to the floor mesh; standing structures
-// assemble course-by-course with corners/posts first, synchronized with flying 3D voxel cubes and bottom-to-top echo outline scans.
+// assemble course-by-course with corners/posts first, with short, surface-bound lifts and echoes.
 // Off (HEARD.on false) the final pass skips one uniform branch and nothing here runs.
 import * as THREE from 'three';
 
@@ -35,14 +35,14 @@ export const HEARDU = {
   uHeardGlow: { value: 1 },
   // 函谷暗棋仍在实战，没被声波照到的路径、道具和高台留一层冷色剪影。
   uHeardAmbience: { value: 0 },
-  /** the people heard through the walls (pure red, drawn over everything): their brightness; 0 = none on screen */
-  uHeardFig: { value: 0 },
+  /** Snow, footsteps and wood in the prologue. Boss effects retain their own palette. */
+  uHeardWalk: { value: 0 },
   /** crisp 1-art-pixel cold moonlight silhouette rim on the north gate & outer roofs (0 = off, 1 = full moon arrived) */
   uMoonRim: { value: 0 },
   /** world Z threshold north of which high roofs/walls catch the moonlight rim */
   uMoonRimZ: { value: -11.5 },
 };
-export const HEARD_GLSL_DECL = `uniform float uHeard, uHeardAmbience, uHeardSky, uHeardFar, uHeardGlow, uHeardFig, uMoonRim, uMoonRimZ; uniform sampler2D tHeard; uniform vec4 uHeardBox; uniform mat4 uHeardInvVP; uniform vec3 uHeardHero, uHeardCam;`;
+export const HEARD_GLSL_DECL = `uniform float uHeard, uHeardAmbience, uHeardSky, uHeardFar, uHeardGlow, uHeardWalk, uMoonRim, uMoonRimZ; uniform sampler2D tHeard; uniform vec4 uHeardBox; uniform mat4 uHeardInvVP; uniform vec3 uHeardHero, uHeardCam;`;
 /** in the final pass, on the graded linear colour (before the flash and sRGB). Reads c0 (the raw sample), col, vUv, tDepth, d0, dl, dr, du, dd */
 export const HEARD_GLSL_MAIN = `
   float mhvis = 1.0;
@@ -77,8 +77,8 @@ export const HEARD_GLSL_MAIN = `
             float scanK = max(onBand, onTrail);
             if (scanK > 0.01) {
               float edgeD = max(max(abs(dl - d0), abs(dr - d0)), max(abs(du - d0), abs(dd - d0))) / max(d0, 0.001);
-              float silK = 0.48 + 1.45 * step(0.018, edgeD);
-              hadd += vec3(0.19, 0.36, 0.62) * (scanK * silK);
+              float silK = 0.04 + .50 * smoothstep(.012, .085, edgeD);
+              hadd += vec3(.23, .26, .30) * (scanK * silK);
             }
           }
           // quantized voxel-block wave & echo rings on the floor (no thin wireframe, no ladder grid: clean stepped voxel bands)
@@ -89,7 +89,14 @@ export const HEARD_GLSL_MAIN = `
             vec2 f = abs(fract(huv * 160.0) - 0.5);
             float seam = 1.0 - 0.42 * step(0.43, max(f.x, f.y));
             float dash = step(0.5, mod(cellId.x + cellId.y, 2.0));
-            if (lb >= 181.0) {
+            if (uHeardWalk > .5) {
+              // Keep the pulse in the colour of the snow. No alternating grid.
+              if (lb >= 181.0) hadd += vec3(.53, .105, .04) * ((lb - 180.) / 75.);
+              else if (hvis > .5) {
+                if (lb >= 101.) hadd += vec3(.32, .16, .048) * ((lb - 100.) / 80.);
+                else hadd += (vec3(.085, .10, .13) + .35 * col) * (lb / 100.);
+              }
+            } else if (lb >= 181.0) {
               float lv = (lb - 180.0) / 75.0;
               float pat = lv > 0.45 ? seam : seam * (0.45 + 0.55 * dash);
               hadd += vec3(0.80, 0.11, 0.08) * (lv * pat);
@@ -114,7 +121,6 @@ export const HEARD_GLSL_MAIN = `
     if (c0.a > 0.885 && c0.a < 0.985) { hvis = 1.0; hadd = vec3(0.0); }
     vec3 shade = vec3(0.62, 0.87, 1.23) * (col + vec3(.018,.026,.05)) * uHeardAmbience;
     col = mix(shade, col, hvis) + hadd;
-    if (uHeardFig > 0.001 && !hPool && c0.r > 0.8 && max(c0.g, c0.b) < c0.r * 0.16) col = vec3(1.0, 0.105, 0.075) * (c0.r * c0.r * uHeardFig);
   }
   if (uMoonRim > 0.001) {
     float mhz = texture2D(tDepth, vUv).x;
@@ -222,7 +228,7 @@ export function heardBegin(cx: number, cz: number, whole = false) {
   S.x0 = Math.round((cx - SIZE / 2) / (HEARD_CELL * 4)) * HEARD_CELL * 4; S.z0 = Math.round((cz - SIZE / 2) / (HEARD_CELL * 4)) * HEARD_CELL * 4;
   S.now = 0; S.rise = 7; S.pings.length = 0; S.pending = whole ? 0 : N * N; S.on = true;
   HEARDU.tHeard.value = S.tex; HEARDU.uHeardBox.value.set(S.x0, S.z0, 1 / SIZE, HEARD_CELL);
-  HEARDU.uHeardSky.value = whole ? 1 : 0; HEARDU.uHeardFar.value = whole ? 1e4 : -1; HEARDU.uHeardGlow.value = 1; HEARDU.uHeardFig.value = 0; HEARDU.uHeard.value = 1;
+  HEARDU.uHeardSky.value = whole ? 1 : 0; HEARDU.uHeardFar.value = whole ? 1e4 : -1; HEARDU.uHeardGlow.value = 1; HEARDU.uHeardWalk.value = 0; HEARDU.uHeard.value = 1;
 }
 /** a sound at (x, z): a square ring steps out to `max`, the blocks it reaches are heard */
 export function heardPing(x: number, z: number, o: PingOpts) {
@@ -421,6 +427,6 @@ export function heardCamera(camera: THREE.Camera) {
 /** the mask off: the frame is the plain frame again (the arrays stay for the next time; the texture goes) */
 export function heardEnd() {
   HEARDU.uHeardAmbience.value = 0;
-  S.on = false; S.pings.length = 0; S.hooks = null; HEARDU.uHeard.value = 0; HEARDU.uHeardFig.value = 0; HEARDU.uHeardSky.value = 0;
+  S.on = false; S.pings.length = 0; S.hooks = null; HEARDU.uHeard.value = 0; HEARDU.uHeardWalk.value = 0; HEARDU.uHeardSky.value = 0;
   HEARDU.tHeard.value = null; S.tex?.dispose(); S.tex = null;
 }

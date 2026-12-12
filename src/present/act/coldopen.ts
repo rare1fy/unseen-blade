@@ -9,7 +9,7 @@ import { cue } from '../../audio/cues';
 import { ROSTER, type ModelDef } from '../bestiary/models';
 import { BattleActor } from '../bestiary/battle';
 import { HS_FORGE, hsRoadY } from '../asm/hanshan/hs_forge';
-import { childPose, childSnap, killerPose, killerSnap, torchLight, fatherPose, CHILD_WENJIAO, CHILD_GREYS, CHILD_WHITE, FATHER_DEF, WEN_SMITH_DEF, WEN_ELDER_DEF, WEN_GUARD_DEF } from './hanshan_people';
+import { layHanshanVictim, childPose, childSnap, killerPose, killerSnap, torchLight, fatherPose, CHILD_WENJIAO, CHILD_GREYS, CHILD_WHITE, FATHER_DEF, WEN_SMITH_DEF, WEN_ELDER_DEF, WEN_GUARD_DEF } from './hanshan_people';
 import { Snow, Blaze, COMPOUND_VENTS, COMPOUND_SMOKE, COMPOUND_FIRES } from './title';
 import { PALPHA } from '../engine/particles';
 import { VoxChar } from '../look/voxkit';
@@ -23,7 +23,9 @@ import { addBlock } from '../fx/blocks';
 import { blood } from './blood';
 import { layDead } from './prologue';
 import { PX } from '../look/pixel';
-import { stageForge, FORGE_HITS, FORGE_ORIGIN, EMBER_TIME, HAND_TIME } from './hanshanMemory';
+import { stageAftermath, FORGE_ORIGIN, HAND_TIME } from './hanshanMemory';
+import { HANSHAN_RAIDERS, poseHanshanExit, sampleHanshanExit } from './hanshanExit';
+import { audio } from '../../audio/audio';
 
 // ---------------------------------------------------------------- her blind eyes: black, and every sound a ring
 /** a square ring of outer half-size 1 whose band is set per mesh (setBand): the corner cells stay square */
@@ -309,7 +311,7 @@ export function compoundColdOpenModelDefs(): ModelDef[] {
   return list;
 }
 
-/** The last two hammer blows at Hanshan. The final ring cuts to her first step seven years later. */
+/** 寒山火场 → 雪院 → 父女同框 → 七年后。 */
 export function compoundColdOpenShots(h: ColdHost): { shots: CineShot[]; prepare: () => void; dispose: () => void } {
   const root = h.root, pov = h.pov;
   const people: BattleActor[] = [];
@@ -317,7 +319,7 @@ export function compoundColdOpenShots(h: ColdHost): { shots: CineShot[]; prepare
   const props: THREE.Object3D[] = [];
   const geos: THREE.BufferGeometry[] = [];
   const fires: THREE.PointLight[] = [];
-  const runners: Array<{ a: BattleActor; x0: number; z0: number; lane: number; spd: number }> = [];
+  const runners: BattleActor[] = [];
 
   // Shared multi-building inferno + snowfall + flickering warm firelights matching the canonical Title Screen
   // Hide stage's coarse PALPHA ambient snow/smoke quads during CG so Blaze's shader smoke & Snow particles stay crystal clean
@@ -337,13 +339,11 @@ export function compoundColdOpenShots(h: ColdHost): { shots: CineShot[]; prepare
   root.add(hearthGlow);
   fires.push(hearthGlow);
   const DAD_AT = FORGE_ORIGIN;
-  let forge: ReturnType<typeof stageForge>;
-  let dadPool: THREE.Object3D;
-  const aftermath: THREE.Object3D[] = [];
+  let forge: ReturnType<typeof stageAftermath>;
 
   // Save & restore GRADE cleanly
   const G0 = { exposure: GRADE.exposure, vig: GRADE.vig, sat: GRADE.sat, bloomT: GRADE.bloomThreshold };
-  GRADE.exposure = .87;
+  GRADE.exposure = .89;
   GRADE.bloomThreshold = 1.28;
   GRADE.vig = 0.40;
 
@@ -359,145 +359,94 @@ export function compoundColdOpenShots(h: ColdHost): { shots: CineShot[]; prepare
     spawned = true;
     const dad = spawn(FATHER_DEF.id, root, 0, 0, 0);
     const girl = spawn(CHILD_WENJIAO.id, root, 0, 0, 0);
-    const thief = spawn('killer_big', root, 0, 0, 0);
-    people.push(dad, girl, thief);
-    forge = stageForge(root, dad, girl, thief);
+    people.push(dad, girl);
+    forge = stageAftermath(root, dad, girl);
     const stain = buildVoxelBloodPool(1, true);
-    dadPool = stain.root;
-    addProp(dadPool, DAD_AT[0], DAD_AT[2] - 1.25, .3, stain.geos);
+    addProp(stain.root, DAD_AT[0], DAD_AT[2] - 1.25, .3, stain.geos);
 
     // Fallen Hanshan clan members & smith apprentices scattered across the snow courtyard + blood pools
     const casualties: Array<{ id: string; x: number; z: number; yaw: number; side: number; big?: boolean }> = [
-      { id: WEN_GUARD_DEF.id, x: 0.95, z: -10.1, yaw: -0.75, side: 0.25, big: true },
-      { id: WEN_SMITH_DEF.id, x: -2.05, z: -9.38, yaw: 1.85, side: 0.78 },
-      { id: WEN_ELDER_DEF.id, x: 2.75, z: -5.65, yaw: 2.55, side: 0.35, big: true },
-      { id: WEN_SMITH_DEF.id, x: 4.35, z: -2.45, yaw: -2.1, side: 0.82 },
+      { id: WEN_GUARD_DEF.id, x: 1.27, z: -9.23, yaw: -0.75, side: 0.25, big: true },
+      { id: WEN_SMITH_DEF.id, x: -3.55, z: -11.43, yaw: 1.85, side: 0.78 },
+      { id: WEN_ELDER_DEF.id, x: 3.12, z: -7.45, yaw: 2.55, side: 0.35, big: true },
+      { id: WEN_SMITH_DEF.id, x: 4.14, z: -3.90, yaw: -2.1, side: 0.82 },
       { id: WEN_GUARD_DEF.id, x: .55, z: -.8, yaw: .62, side: 0.32 },
       { id: WEN_ELDER_DEF.id, x: -5.65, z: -9.25, yaw: -1.25, side: 0.72 },
       { id: WEN_SMITH_DEF.id, x: 1.45, z: -3.25, yaw: -0.4, side: 0.48 },
     ];
     casualties.forEach((c, idx) => {
       const a = spawn(c.id, root, c.x, c.z, c.yaw);
-      a.update(0.016);
-      layDead(a, 1, () => c.side);
+      layHanshanVictim(a, c.side);
       people.push(a);
       const bp = buildVoxelBloodPool(idx + 3, !!c.big);
       addProp(bp.root, c.x + (idx % 2 ? 0.14 : -0.16), c.z + 0.1, idx * 0.9, bp.geos);
-      aftermath.push(a.root, bp.root);
     });
 
-    // The cut out to the courtyard reveals the raiders already at the gate.
-    const raidSpec: Array<{ id: string; x0: number; z0: number; lane: number; spd: number; torch: number }> = [
-      { id: 'killer_cloak', x0: 0.65, z0: -9.8, lane: 0.55, spd: 4.1, torch: 1 },
-      { id: 'killer_cloak', x0: -0.95, z0: -11.4, lane: -0.85, spd: 4.0, torch: 0 },
-      { id: 'killer_cloak', x0: 0.35, z0: -12.6, lane: 0.35, spd: 4.3, torch: 1 },
-      { id: 'killer_cloak', x0: 1.35, z0: -7.4, lane: 0.75, spd: 3.9, torch: 1 },
-      { id: 'killer_cloak', x0: -1.25, z0: -6.2, lane: -0.45, spd: 4.2, torch: 0 },
-    ];
-    for (const r of raidSpec) {
-      const a = spawn(r.id, root, r.x0, r.z0, Math.PI);
+    for (const [i, r] of HANSHAN_RAIDERS.entries()) {
+      const p = sampleHanshanExit(i, 0);
+      const a = spawn(r.id, root, p.x, p.z, p.yaw, p.y);
       Object.assign(killerPose(a), { walk: r.spd, torch: r.torch });
       killerSnap(a);
       people.push(a);
       if (r.torch && offLights.length < 2) offLights.push(torchLight(a, 2.4, 7.5));
-      runners.push({ a, x0: r.x0, z0: r.z0, lane: r.lane, spd: r.spd });
+      runners.push(a);
     }
     tickEnv(0, 0);
   };
 
+  const wide = 3.1, glide = 3.45, familyAt = wide + glide;
+  const handAt = 2.26;
   const tickEnv = (t: number, dt: number) => {
-    const elapsed = Math.max(0, t - 2.7);
-    GRADE.memory = .64 + .36 * THREE.MathUtils.smoothstep(t, 1.8, 2.7);
+    GRADE.memory = .42 + .54 * THREE.MathUtils.smoothstep(t, 0, 1.2) - .21 * THREE.MathUtils.smoothstep(t, wide, familyAt + 1);
+    GRADE.exposure = .95 - .22 * THREE.MathUtils.smoothstep(t, wide, familyAt);
     snow.update(dt, t, .42 + .28 * Math.sin(t * .75));
-    blaze.g.visible = t >= 2.7;
-    for (const obj of aftermath) obj.visible = blaze.g.visible;
-    if (blaze.g.visible) blaze.update(dt, t);
+    blaze.update(dt, t);
     const fl = blaze.level(t);
     COMPOUND_FIRES.forEach((f, i) => {
-      fires[i].intensity = f.i * (.82 + .08 * fl + .05 * Math.sin(t * (7.5 + i * 2.1)));
+      fires[i].intensity = f.i * (.89 + .10 * fl + .06 * Math.sin(t * (7.5 + i * 2.1)));
     });
-    const flare = THREE.MathUtils.smoothstep(t, 7.15, 7.89) - THREE.MathUtils.smoothstep(t, 7.89, 8.9);
-    // Let the iron glow, keep the cheek and shielding fingers legible before
-    // the flash. Restore exposure under the black cut into the last touch.
-    const iris = THREE.MathUtils.smoothstep(t, 7.15, 7.54) - THREE.MathUtils.smoothstep(t, 8.53, 8.95);
-    GRADE.exposure = .87 - .17 * iris;
-    hearthGlow.position.set(DAD_AT[0] - .48 - .11 * flare, 1.05, DAD_AT[2] + 1.3);
-    hearthGlow.intensity = .67 + .94 * flare + FORGE_HITS.reduce((light, hit) =>
-      light + (t > hit ? 1.15 * Math.exp((hit - t) * 11) : 0), 0);
-    dadPool.visible = t >= 8.95;
-    forge.pose(t, dt);
-    for (const r of runners) {
-      if (t < 2.7 || t > 8.95) { r.a.root.visible = false; continue; }
-      r.a.root.visible = true;
-      const z = r.z0 - elapsed * r.spd;
-      // Funnel cleanly through the north courtyard gate (z ≈ -12.7) then spread into the dark pines beyond
-      const gateT = Math.max(0, Math.min(1, (-8 - z) / 5));
-      const x = r.x0 + (r.lane - r.x0) * gateT;
-      r.a.home.set(x, 0, z); r.a.root.position.set(x, 0, z); r.a.yaw = Math.PI; r.a.root.rotation.y = Math.PI;
-      r.a.update(dt);
-      r.a.root.visible = z > -24.5;
-    }
+    hearthGlow.position.set(DAD_AT[0] - .95, .86, DAD_AT[2] + .86);
+    hearthGlow.intensity = 1.55 + .18 * fl + .08 * Math.sin(t * 11);
+    // The reach begins during the glide. The hand lands on its sound cue,
+    // leaving time for the child's delayed reaction before the cut to black.
+    forge.pose(HAND_TIME - handAt + t - familyAt, dt);
+    runners.forEach((a, i) => poseHanshanExit(a, i, t, dt));
   };
 
-  // Program every event on local shot time. The actors sample the unbroken
-  // time of the memory, so even the close cut to her face continues the spill.
-  const key = (x: number, y: number, z: number, tx: number, ty: number, tz: number, fov: number) => ({
-    pos: [FORGE_ORIGIN[0] + x, y, FORGE_ORIGIN[2] + z] as V,
-    look: [FORGE_ORIGIN[0] + tx, ty, FORGE_ORIGIN[2] + tz] as V, fov,
-  });
-  const end = key(-1.12, 1.16, .58, -.74, .39, -1.34, 35);
+  const end = { pos: [-5.22, 2.30, -1.14] as V, look: [-3.10, .51, -4.82] as V, fov: 35.8 };
   const shots: CineShot[] = [
     {
-      dur: 2.7, ease: 'inOut',
-      caption: { text: COLD_CARDS[0], bottom: true, at: .1, hold: 2.08 },
-      from: key(.92, 1.56, 3.63, -.42, 1.21, .32, 33),
-      to: key(.43, 1.52, 3.4, -.42, 1.22, .32, 32),
-      at: [[0, () => { setupTableau(); pov.fill(0, 0, true); }],
-        [FORGE_HITS[0], () => { cue('armor', .66); cue('bladeRing', .42); }],
-        [FORGE_HITS[1], () => { cue('armor', .71); cue('bladeRing', .64); }],
-        [2.02, () => { cue('gateOpen', .78); cue('warHorn', .38); }]],
-      tick: (t, dt) => tickEnv(t, dt),
+      dur: wide, ease: 'inOut',
+      caption: { text: COLD_CARDS[0], bottom: true, at: .12, hold: 2.43 },
+      from: { pos: [-2.1, 2.2, 11.4], look: [0, 2.35, -12.5], fov: 36 },
+      to: { pos: [2.85, 8.25, 10.4], look: [-.35, 1.45, -11.2], fov: 41 },
+      at: [[0, () => { setupTableau(); pov.fill(0, 0, true); cue('fire', .54); }],
+        [.5, () => audio.any('ub_land2_', { gain: .13, rate: .85, pan: -.16 })],
+        [.79, () => audio.any('ub_land2_', { gain: .09, rate: .96, pan: -.22 })]],
+      tick: tickEnv,
     },
     {
-      dur: 2.2, ease: 'inOut',
-      caption: { text: COLD_CARDS[1], bottom: true, at: .16, hold: 3.38 },
-      // Open on the burning gate, then carry the eye down to the family.
-      // Keep their faces above the two-line caption area on narrow displays.
-      from: { pos: [2.35, 6.4, 9.81], look: [-.66, .88, -5.6], fov: 42 },
-      to: { pos: [-.3, 4.84, 5.21], look: [-1.1, .88, -1.32], fov: 38 },
-      at: [[0, () => cue('fire', .54)], [.8, () => cue('snowWind', .28)]],
-      tick: (t, dt) => tickEnv(2.7 + t, dt),
+      dur: glide, ease: 'linear',
+      caption: { text: COLD_CARDS[1], bottom: true, at: .08, hold: 2.88 },
+      from: { pos: [6.15, 4.78, 4.9], look: [-1.5, 1.3, -8.8], fov: 39 },
+      to: { pos: [2.65, 3.3, 1.76], look: [-3.12, .86, -5.85], fov: 37 },
+      at: [[.12, () => cue('snowWind', .39)]],
+      tick: (t, dt) => tickEnv(wide + t, dt),
     },
     {
-      dur: 2.55, ease: 'inOut',
-      from: key(.56, 1.85, 4.45, .31, 1.12, .32, 38),
-      to: key(.09, 1.67, 3.95, .11, .98, .48, 38),
-      at: [[.85, () => cue('clack', .75)], [1.38, () => cue('skid', .42)],
-        [1.59, () => cue('impact', .62)], [EMBER_TIME - 4.9, () => { cue('fire', .84); cue('whoosh', .55); }]],
-      tick: (t, dt) => tickEnv(4.9 + t, dt),
+      dur: 3.65, ease: 'inOut',
+      caption: { text: COLD_CARDS[2], bottom: true, at: .08, hold: 2.86 },
+      from: { pos: [-5.36, 3.18, -.32], look: [-3.1, .53, -4.85], fov: 36 }, to: end,
+      at: [[handAt, () => audio.any('ub_land2_', { gain: .16, rate: .82, pan: -.08 })],
+        [handAt + .18, () => cue('heardBreath', .82)], [3.05, () => pov.fill(0, 1)]],
+      tick: (t, dt) => tickEnv(familyAt + t, dt),
     },
     {
-      dur: 1.5, ease: 'out',
-      from: key(-.02, 1.35, 2.48, -.98, 1.15, .6, 35),
-      to: key(-.30, 1.32, 2.28, -1.08, 1.02, .48, 35),
-      at: [[.26, () => cue('breath', .59)], [.69, () => pov.fill(0xffedce, 1)],
-        [1.08, () => { cue('bodyFall', .54); pov.fill(0x110b12, 1); }]],
-      tick: (t, dt) => tickEnv(7.45 + t, dt),
-    },
-    {
-      dur: 3.75, ease: 'inOut',
-      caption: { text: COLD_CARDS[2], bottom: true, at: .21, hold: 2.26 },
-      from: key(-1.65, 1.64, 1.29, -.67, .46, -1.4, 35), to: end,
-      at: [[0, () => pov.fill(0x110b12, 0)], [HAND_TIME - 8.95, () => cue('land', .22)],
-        [3.25, () => pov.fill(0, 1)]],
-      tick: (t, dt) => tickEnv(8.95 + t, dt),
-    },
-    {
-      dur: 2.6, ease: 'linear',
-      caption: { text: COLD_CARDS[3], big: true, at: .18, hold: 1.95 },
-      from: end,
-      at: [[0, () => pov.fill(0, 1, true)], [.22, () => { cue('bladeRing', .22); pov.ring(.5, .62, { r1: 88, life: 1.58, a: .5, col: 0xffc482 }); }],
-        [1.27, () => { cue('heardStep', .48); pov.ring(.5, .62, { r1: 126, life: 1.34, a: .52 }); }]],
+      dur: 2.55, ease: 'linear', from: end,
+      caption: { text: COLD_CARDS[3], big: true, at: .08, hold: 1.95 },
+      at: [[0, () => pov.fill(0, 1, true)],
+        [.24, () => { cue('snowWind', .28); pov.ring(.49, .62, { r1: 44, life: 1.35, a: .24, col: 0xd8b997 }); }],
+        [1.52, () => { cue('heardStep', .65); pov.ring(.51, .64, { r1: 60, life: 1.18, a: .26, col: 0xe1dfd2 }); }]],
     },
   ];
 

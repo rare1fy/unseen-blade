@@ -17,11 +17,12 @@
 - 美术：横平竖直的大块体；**不许斜线阶梯「梯」**，不许逐格随机碎点；不加暗色遮罩；高亮克制；体素 7 厘米一格（人物 3.5 厘米）。**风格一致性铁律（2026-11-20 用户强调）**：所有新增特效、刀光、UI 与场景元素必须严格统一为 3D 体素 / 像素风，严禁混入高清平滑矢量面片、光滑曲线或半透明雾感，不用等用户提醒、自己验收把关。**基调（2026-12-06 用户修订）**：积木大舞台放进真实世界、像电影一样拍（「像乐高大电影一样」）——上面的铁律只管有形的东西（人物、建筑、地形、道具、碎块、刀光、UI 实物）；空气、光和镜头（天、日月、云、雾、光柱、辉光、景深）按真实世界做，平滑柔和有体积，不量化、不抖点、不拼方块。
 - UI 全是 3D 实物（铁器风：铁盾按钮、甲片、铜钉），按钮上不放字；2D 平面面板不行。换场景不黑屏。
 - 玩家看到的文字由 agy 写、我核对（不把策划案式的说明放到玩家界面上）。
-- 构建只放桌面（`%USERPROFILE%\Desktop`），不发 Artifact；**桌面不再出 `不见刀_白发女模型.html`**（用户 11-18：「不要模型页了」；网页版 `?lab` 仍能打开模型查看页）。每次给用户看的构建打 tag（`act-NN`，接着 dicehero3d 那边的编号），并在 `docs/RELEASE_LOG.md` 末尾记一行。**发版规矩（2026-11-20 用户定）**：后续每次只做三件事——① 推 GitHub 远程仓库（`main` + 新 tag）、② 推 GitHub Pages（`npm run build` 后 `node tools/publish-pages.mjs dist/index.html act-NN`，`gh-pages` 只留最新版 `index.html`，地址 https://rare1fy.github.io/unseen-blade/ ，约 1 分钟生效）、③ 更新桌面 `不见刀_微信小游戏\` 工程目录（`npm run wx -- --tag act-NN`）；**不用再打任何 zip 包**（微信 zip、CrazyGames zip 都不默认生成，桌面也不再放多余文件；需要时再手动传 `--zip` 或跑 `npm run cg`）。
-- git：不用 `git stash`、`checkout --`、`restore`、`reset --hard`；只提交自己改的文件；提交信息结尾 `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`。远端 `origin` = github.com/rare1fy/unseen-blade（2026-11-16 用户建好并给了地址）：出包提交后推 `main` 和新 tag；用户另有说法就照用户的。
+- 构建只放桌面，不发 Artifact，不默认生成 zip。每次完成《不见刀》开发和校验后，默认打包到桌面「不见刀_微信小游戏」，保留 AppID 与私有配置，再操作电脑用微信开发者工具上传开发版，核对成功提示。使用接续的 `act-N` 版本号，记录到 `docs/RELEASE_LOG.md`。微信提审和正式发布另行授权。桌面不再出模型页，网页仍可用 `?lab` 查看模型。
+- 获授权更新 GitHub Pages 时，先运行 `npm run build`，再运行 `node tools/publish-pages.mjs dist/index.html act-N`，核对 https://rare1fy.github.io/unseen-blade/ 的版本。个人站单独核验。
+- git：不用 `git stash`、`checkout --`、`restore`、`reset --hard`；只提交自己改的文件；提交信息结尾 `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`。远端 `origin` = github.com/rare1fy/unseen-blade（2026-11-16 用户建好并给了地址）：主题分支开发与主线、标签发布分开，遵循 AGENTS.md。
 - **多会话并行防冲突铁律（2026-11-23 用户定，所有新会话开工必守）**：
   1. **严禁直接裸改本地主工作区 `unseen-blade\`**，也不得在主工作区里跑 `npm run wx`（否则会拿旧分支或未提交脏状态覆盖桌面微信包）。所有改动一律先 `git fetch origin --tags`，再基于最新 `origin/main` 建独立 worktree（`git worktree add -b feat/<topic> ... origin/main` + `node_modules` junction）进行，做完清理临时 worktree。
-  2. **开发与发版解耦（防多窗口抢推 `main` 互盖桌面包）**：日常按主题分会话开发时，默认将改动提交并推送到各自的远端主题分支（如 `origin/feat/ui`、`origin/feat/cutscene`、`origin/feat/wx-size`），**不要未经确认就各自强推 `main` 或抢覆桌面 `不见刀_微信小游戏\`**；只有用户明确要求「合进 main / 出包 / 发版」时，才由发版会话统一 `fetch` → 合入 `origin/main` → 跑校验 → 更新 GitHub Pages 与桌面微信包。
+  2. **多会话协同**：开发在独立主题分支进行。同一任务的并行改动由主会话整合校验，统一打微信包、操作电脑版微信开发者工具上传开发版。各子任务不重复上传。合入 main、推主线和标签、发布网站按用户授权执行。
   3. **发版前必查漏网改动**：每次准备合并进 `origin/main` 或打桌面微信包前，必须先检查远端未合并的 `origin/feat/*` 分支以及本地主工作区 `git status` / 未推送提交；若发现有其他会话留下的未合入改动，**先明确提醒用户是否一并合入**，绝不静默跳过导致覆盖。
 - 机械的、要求写得清清楚楚的活可以派 Codex；审美、判断、验收自己做。
 

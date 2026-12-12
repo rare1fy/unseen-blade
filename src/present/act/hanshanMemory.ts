@@ -134,6 +134,66 @@ function buildEmbers(parent: THREE.Group) {
   return { update, dispose() { cube.dispose(); geo.dispose(); mat.dispose(); } };
 }
 
+function familyPose(dad: BattleActor, girl: BattleActor, toWorld: (x: number, y: number, z: number) => THREE.Vector3) {
+  const grip = (a: BattleActor, side: 'L' | 'R', target: THREE.Vector3, w = 1) => {
+    // The hand mesh sits beyond the wrist in the forearm. Use a second solve
+    // with its rotated offset so the middle of the fist meets the handle.
+    const offset = a === girl ? .046 : .075;
+    reachForProp(a, side, target, w);
+    const delta = a.bonePos('hand' + side, 0, -offset, 0).sub(a.bonePos('hand' + side));
+    reachForProp(a, side, target.clone().sub(delta), w);
+  };
+  function lastTouch(t: number, dt: number) {
+    const reach = step(t, 9, 10.3), drop = step(t, 11.08, HAND_TIME) ** 2;
+    const follow = step(t, 11.33, 12.27);
+    dad.faceOverride = t < 11.24 ? 'soft' : 'hurt';
+    girl.faceOverride = 'hurt';
+    dad.home.set(0, 0, 0); dad.yaw = 0; dad.update(dt);
+    dad.body.rotation.x = -Math.PI / 2; dad.body.position.set(0, .19, -.04);
+    const b = dad.bones;
+    b.spine.rotation.x = .025; b.chest.rotation.set(.01, -.11, 0);
+    b.head.rotation.set(.035, -.78 + .19 * drop, -.07);
+    b.armL.rotation.set(.09, 0, .43); b.foreL.rotation.set(-.18, .03, -.06);
+    b.legL.rotation.z = .16; b.legR.rotation.z = -.09;
+    const y = .34 + .17 * reach - .425 * drop;
+    grip(dad, 'R', toWorld(-.85 - .065 * reach, y, -1.25 - .1 * reach + .11 * drop));
+    const hand = dad.bonePos('handR', 0, -.06, 0);
+    girl.home.set(-1.25, 0, -1.36); girl.yaw = 1.03;
+    Object.assign(childPose(girl), { kneel: 1, sob: 0, bow: 0 });
+    childSnap(girl); girl.update(dt);
+    // Her breath catches when the hand slips. The shoulders follow the wrist.
+    const c = girl.bones;
+    const breath = Math.sin(5.5 * t) * (1 - .8 * drop) - .8 * step(t, 11.38, 11.82) + .55 * step(t, 11.82, 12.25);
+    c.spine.rotation.set(.14 + .12 * reach + .39 * follow + .02 * breath, -.12, -.08);
+    c.chest.rotation.x = .095 + .085 * follow + .026 * breath;
+    c.head.rotation.set(.25 + .16 * reach - .06 * follow, -.08 - .12 * follow, -.12 + .08 * follow);
+    grip(girl, 'L', girl.bonePos('head', .1, .105, .217));
+    grip(girl, 'R', hand.add(V(-.055, .068 + .18 * (drop - follow) + .13 * (1 - reach), .09)));
+    articulateArms(girl);
+  }
+  return { grip, lastTouch };
+}
+
+// The film opens after the raid. Leave the tools where they fell and hold
+// the family in the same space through the wide shots and the push in.
+export function stageAftermath(root: THREE.Object3D, dad: BattleActor, girl: BattleActor) {
+  const stage = new THREE.Group();
+  stage.position.set(...FORGE_ORIGIN);
+  root.add(stage);
+  stage.add(dad.root, girl.root);
+  const { lastTouch } = familyPose(dad, girl, (x, y, z) => stage.localToWorld(V(x, y, z)));
+  const tools = buildTools(stage);
+  tools.casket.removeFromParent();
+  tools.hammer.position.set(.55, .105, -.52);
+  tools.hammer.rotation.y = -.68;
+  tools.pan.rotation.z = Math.PI / 2;
+  tools.pan.position.set(-.48, 2 * voxel, 1.06);
+  return {
+    pose: lastTouch,
+    dispose() { tools.dispose(); stage.removeFromParent(); },
+  };
+}
+
 // All positions below are relative to the same forge. Solve the wrists after
 // the base pose so the close shots keep their contact even on a slow phone.
 export function stageForge(root: THREE.Object3D, dad: BattleActor, girl: BattleActor, thief: BattleActor) {
@@ -149,14 +209,7 @@ export function stageForge(root: THREE.Object3D, dad: BattleActor, girl: BattleA
   // The carrier needs both hands. His escort carries the light.
   thief.bones.weapon.visible = false;
   thief.bones.offhand.visible = false;
-  const grip = (a: BattleActor, side: 'L' | 'R', target: THREE.Vector3, w = 1) => {
-    // The hand mesh sits beyond the wrist in the forearm. Use a second solve
-    // with its rotated offset so the middle of the fist meets the handle.
-    const offset = a === girl ? .046 : .075;
-    reachForProp(a, side, target, w);
-    const delta = a.bonePos('hand' + side, 0, -offset, 0).sub(a.bonePos('hand' + side));
-    reachForProp(a, side, target.clone().sub(delta), w);
-  };
+  const { grip, lastTouch } = familyPose(dad, girl, toWorld);
   function atBlock(t: number, dt: number) {
     const lift = smithLift(t);
     const alarm = step(t, 2.04, 2.62);
@@ -230,37 +283,10 @@ export function stageForge(root: THREE.Object3D, dad: BattleActor, girl: BattleA
     }
     articulateArms(girl);
   }
-  function lastTouch(t: number, dt: number) {
-    thief.root.visible = false;
-    const reach = step(t, 9, 10.3), drop = step(t, 11.08, HAND_TIME) ** 2;
-    const follow = step(t, 11.33, 12.27);
-    dad.faceOverride = t < 11.24 ? 'soft' : 'hurt';
-    girl.faceOverride = 'hurt';
-    dad.home.set(0, 0, 0); dad.yaw = 0; dad.update(dt);
-    dad.body.rotation.x = -Math.PI / 2; dad.body.position.set(0, .19, -.04);
-    const b = dad.bones;
-    b.spine.rotation.x = .025; b.chest.rotation.set(.01, -.11, 0);
-    b.head.rotation.set(.035, -.78 + .19 * drop, -.07);
-    b.armL.rotation.set(.09, 0, .43); b.foreL.rotation.set(-.18, .03, -.06);
-    b.legL.rotation.z = .16; b.legR.rotation.z = -.09;
-    const y = .34 + .17 * reach - .425 * drop;
-    grip(dad, 'R', toWorld(-.85 - .065 * reach, y, -1.25 - .1 * reach + .11 * drop));
-    const hand = dad.bonePos('handR', 0, -.06, 0);
-    girl.home.set(-1.25, 0, -1.36); girl.yaw = 1.03;
-    Object.assign(childPose(girl), { kneel: 1, sob: 0, bow: 0 });
-    childSnap(girl); girl.update(dt);
-    const c = girl.bones, breath = Math.sin(5.5 * t);
-    c.spine.rotation.set(.14 + .12 * reach + .39 * follow + .02 * breath, -.12, -.08);
-    c.chest.rotation.x = .095 + .085 * follow;
-    c.head.rotation.set(.25 + .16 * reach - .06 * follow, -.08, -.12);
-    grip(girl, 'L', girl.bonePos('head', .1, .105, .217));
-    grip(girl, 'R', hand.add(V(-.055, .068 + .18 * (drop - follow) + .13 * (1 - reach), .09)));
-    articulateArms(girl);
-  }
   return {
     pose(t: number, dt: number) {
       if (t < 8.95) atBlock(t, dt);
-      else lastTouch(t, dt);
+      else { thief.root.visible = false; lastTouch(t, dt); }
       chips.update(t);
     },
     dispose() { chips.dispose(); tools.dispose(); stage.removeFromParent(); },

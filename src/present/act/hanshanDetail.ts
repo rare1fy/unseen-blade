@@ -11,6 +11,16 @@ export function childDetail(v: V, hair: number, lock: number) {
     .symBox(5, 42, 2, 6, 43, 2, 0xb62625).symBox(5, 43, 2, 6, 43, 2, 0xdc4833);
   v.part('bfA1').box(7, 39, -1, 7, 41, -1, 0xb62625);
   v.part('bfB1').box(-8, 40, -1, -8, 41, -1, 0xac2222);
+  // 侧面与背面是伏在父亲身边时的主轮廓。发根用宽绺托起双髻，耳前留两束垂发。
+  v.part('head').symBox(4, 37, -6, 5, 41, -3, hair)
+    .symBox(5, 38, -4, 6, 40, 0, lock).symBox(5, 32, 1, 5, 37, 3, hair)
+    .symBox(5, 31, 2, 5, 34, 2, lock).symBox(4, 32, -6, 5, 36, -3, hair)
+    .symBox(3, 30, -6, 4, 32, -4, lock).symBox(5, 40, -3, 6, 42, -3, hair)
+    .symBox(6, 42, -3, 7, 43, -1, 0x8e1c24).symBox(7, 42, -2, 7, 42, -1, 0xe24b35);
+  v.part('bfA1').box(7, 38, -2, 7, 39, -1, 0x9a1b21);
+  v.part('bfB1').box(-8, 38, -2, -8, 39, -1, 0x9a1b21);
+  v.part('bfA2').box(7, 34, -2, 7, 37, -1, 0xcf3128).set(7, 33, -2, 0x97151a);
+  v.part('bfB2').box(-8, 35, -2, -8, 37, -1, 0xc62e27).set(-8, 34, -1, 0x97151a);
   // 短褐的里襟与外襟分层。肩线不抬高，以便蹲伏时露出下巴。
   v.part('chest').box(-3, 26, 3, -2, 27, 3, fold).box(-2, 25, 3, 0, 26, 3, light)
     .box(1, 24, 3, 2, 27, 3, linen).box(0, 23, 3, 1, 24, 3, fold)
@@ -26,6 +36,14 @@ export function childDetail(v: V, hair: number, lock: number) {
     cbox2(v, 'shin' + l, i, 5, -2, j, 8, 2, 0x9e8d70, 1);
     cbox2(v, 'shin' + l, i, 4, -2, j, 4, 1, 0x715a46, 1);
   }
+  // 肘部补片与袖口收边，右腕的一根旧红线和阿爹手上的是同色。
+  v.part('armR').box(-9, 23, -1, -9, 25, 0, 0x967555).box(-9, 25, -1, -9, 25, 0, 0xb59168);
+  v.part('armL').box(6, 26, -2, 7, 27, -2, light);
+  cbox2(v, 'foreR', -9, 18, -2, -6, 18, 1, 0x912625, 1);
+  v.part('foreR').box(-9, 18, -1, -9, 18, 0, 0xc24634);
+  v.part('spine').box(-5, 19, -4, -3, 20, -4, 0x856749)
+    .box(-5, 20, -4, -3, 20, -4, 0xa98258).box(-4, 19, -5, -3, 20, -5, 0x63432f);
+  v.part('hips').box(-4, 16, -5, -3, 18, -4, 0x826346);
   for (const [k,c] of v.cells) {
     if (c.part.startsWith('leg') && c.y <= 11 && Math.abs(c.x + 0.5) > 4 && (c.z === -3 || c.z === 2)) v.cells.delete(k);
     if (c.part.startsWith('foot') && c.z === 3 && Math.abs(c.x + 0.5) > 3) v.cells.delete(k);
@@ -78,6 +96,17 @@ export function cloakDetail(v: V, big: boolean) {
         .box(i, 22, 5, j, 22, 5, 0x6e5a48);
     }
   } else {
+    // 撤离时镜头主要拍到背影。缝在旧披风上的暗赭领片、短铜扣与下摆黑边顺着大块布面走。
+    v.part('chest').box(-8, 34, -7, 7, 36, -7, 0x582b2a)
+      .box(-6, 36, -7, 5, 37, -7, 0x73342d).box(-2, 34, -8, 1, 36, -8, 0x392226)
+      .box(-1, 35, -8, 0, 36, -8, 0xa37642);
+    v.part('cape').symBox(6, 11, -8, 7, 19, -8, 0x452528)
+      .symBox(6, 20, -7, 7, 33, -7, 0x582b2a)
+      .box(-10, 9, -8, 9, 10, -8, 0x602b29).box(-9, 10, -8, 8, 10, -8, 0x73342d);
+    for (const [l,s] of SIDES) {
+      const [a,b] = MX(s, 11, 14);
+      v.part('arm'+l).box(a, 34, -3, b, 34, -3, 0x612c2a).box(a, 35, -3, b, 35, -3, 0x38313a);
+    }
     v.part('head').box(-3, 43, 5, 2, 44, 5, 0x3e3336).box(-2, 42, 5, 2, 42, 5, 0x1f1923);
     v.part('chest').box(-7, 34, 6, -5, 36, 6, 0x857059).set(-6, 35, 6, 0x282128);
   }
@@ -203,7 +232,10 @@ export function familyDetail(v: V, id: string, p: FamilyPalette) {
     limb('hand', a + 1, a + 1, low + 1, 22, -1, 0, p.SKIN, 0);
   }
   if (elder) {
-    // 低银髻、骨簪、枣红长袖和并拢的裙褶。
+    // 低银髻、骨簪、枣红长袖和并拢的裙褶。侧襟、袖端用同一条褪色包边。
+    v.part('chest').box(-6, 32, 3, -6, 37, 3, 0x946153).box(-6, 35, 4, -5, 36, 4, 0xa77958);
+    v.part('spine').box(-6, 28, 3, -6, 31, 3, 0x946153);
+    v.part('foreR').box(-12, 26, 3, -10, 26, 3, 0x996550);
     cbox2(v, 'head', -5, 46, -6, 4, 51, -2, p.HAIR, 2);
     cbox2(v, 'head', -4, 43, -9, 3, 49, -4, 0x908789, 2);
     v.part('head').box(-3, 47, -9, 2, 48, -9, 0xb7a7a2)
@@ -214,6 +246,8 @@ export function familyDetail(v: V, id: string, p: FamilyPalette) {
     v.part('hips').box(-5, 22, 4, -4, 25, 4, p.JK_L).box(-3, 23, 4, -3, 25, 4, p.JK_D);
   } else if (young) {
     // 学徒的青灰短褐和洗旧头巾，右肩垫有补布。
+    v.part('chest').box(3, 33, 4, 5, 35, 4, 0x434857).box(3, 35, 4, 5, 35, 4, 0x81909b);
+    v.part('armL').box(8, 32, 3, 11, 32, 3, 0x989c9e);
     cbox2(v, 'head', -6, 50, -6, 5, 52, 5, 0x45566b, 2);
     cbox2(v, 'head', -5, 53, -5, 4, 54, 4, 0x657990, 2);
     v.part('head').box(-4, 50, 5, 3, 50, 5, 0x324252).box(3, 48, -6, 5, 51, -5, 0x556575)
@@ -227,6 +261,8 @@ export function familyDetail(v: V, id: string, p: FamilyPalette) {
       .box(3, 24, 7, 4, 24, 7, 0xb58955);
   } else if (guard) {
     // 抹额、双肩护片、护腕与分片下摆，共同形成较宽的警戒轮廓。
+    v.part('chest').symBox(5, 34, 6, 6, 35, 6, 0x774332);
+    v.part('armL').box(12, 35, 3, 15, 36, 3, 0x722822).box(13, 36, 3, 14, 36, 3, 0x9c5336);
     cbox2(v, 'head', -6, 50, -6, 5, 51, 5, 0x8d2d26, 2);
     v.part('head').box(-2, 50, -7, 1, 51, -6, 0x5c231f).box(0, 44, -7, 1, 49, -7, 0x742622);
     v.part('chest').box(-8, 32, 5, 7, 35, 5, 0x302c33).symBox(4, 36, 5, 6, 38, 5, 0x503b34)
@@ -240,6 +276,15 @@ export function familyDetail(v: V, id: string, p: FamilyPalette) {
     v.part('hips').box(-7, 22, 5, -5, 25, 5, 0x862e26);
   } else {
     // 阿爹保留黑髻与短须。前有旧皮围裙、黄铜扣，背后两根深褐背带在腰间相遇。
+    // 仰卧后镜头能看到鬓角和握住女儿的手。鬓发用两段灰褐，保留动态面部原有净空。
+    v.part('head').symBox(4, 46, 1, 4, 49, 2, 0x3e3331)
+      .symBox(4, 48, 1, 4, 49, 1, 0x73605a).symBox(4, 43, 2, 4, 45, 2, 0x392e2c)
+      .box(-3, 54, -3, 2, 54, 0, 0x593131).box(-2, 55, -3, 0, 55, -3, 0x463434);
+    cbox2(v, 'foreR', -15, 26, -2, -12, 26, 1, 0x912625, 1);
+    v.part('foreR').box(-15, 26, -1, -15, 26, 0, 0xc24634)
+      .box(-15, 29, -2, -12, 29, -2, 0x9e704f);
+    v.part('handR').box(-14, 23, -2, -12, 23, -2, 0xcc996e)
+      .box(-14, 21, -1, -14, 22, 0, 0x986647);
     v.part('head').symBox(4, 47, -3, 4, 49, 1, 0x272126)
       .box(-2, 56, -3, 1, 57, -2, 0x373137).box(-1, 53, -6, 1, 54, -5, p.BAND)
       .box(-1, 48, -6, -1, 52, -6, 0x413530);
@@ -252,5 +297,7 @@ export function familyDetail(v: V, id: string, p: FamilyPalette) {
       .box(-5, 26, 7, -3, 27, 7, 0x95653e).box(-4, 26, 8, -4, 27, 8, p.APRON_D);
     v.part('hips').box(-7, 22, 5, 6, 25, 5, p.APRON).box(1, 23, 6, 5, 25, 6, p.APRON_L)
       .box(1, 25, 7, 5, 25, 7, 0x7f5338);
+    v.part('chest').box(-4, 32, 5, -4, 34, 5, 0x6c4933).sym(3, 36, 6, 0xd49a56);
+    v.part('spine').box(-5, 28, 5, -5, 31, 5, 0x6c4933).box(3, 28, 5, 5, 29, 5, 0x4e382b);
   }
 }

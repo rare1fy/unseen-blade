@@ -43,7 +43,7 @@ import { XIAPI_LOCALES } from '../asm/xiapi';
 import { NORTH_LOCALES } from '../asm/north';
 import './hanshan_people';   // act-37: 寒山坞 cold open — 文皎 at eleven, the two torch-bearer looks, 杜五's cart (ROSTER)
 import { assemble, mirrorLayout, stageLayout } from '../asm/assemble';
-import { arenaPlan, bigStage, SOUTH_WALL_H, styleOf, wallHOf, type ArenaPlan } from '../asm/arena';
+import { arenaPlan, bigStage, styleOf, wallHOf, type ArenaPlan } from '../asm/arena';
 import { FloorGrid, FLOOR, OUT, PIT, PLAT_H, makeShape, pickShape, SHAPE_K, SHAPE_CN, type ShapeId, type PitKind } from '../asm/roomShape';
 import { Solids, SLAM, slamSpeed, type Push } from './solids';
 import { Breakables } from './breakables';
@@ -98,6 +98,7 @@ import {
   type RealEntryWay,
   type VaultTiming,
 } from './entryPaths';
+import { AMBUSH_WIDE, AMBUSH_CLOSE, sentryPaths, advanceSentry, poseSentryVault, type SentryPath } from './prologueEntry';
 import { poseTempleRiderRise, type RiderRisePhase } from './templeP2Riders';
 import { approachAngle, wrapAngle } from './templeShiftMotion';
 import { ChapterArrival, roomMotif } from './chapterArrival';
@@ -1077,7 +1078,7 @@ export class ActShow {
     shot('act', () => this.camPose(), { cut: true, speed: 8 });
     this.phase = was; this.hud.on = true; return skipped;
   }
-  /** 从寒山坞父女的最后一击接到七年后的第一步。 */
+  /** 从寒山坞的雪夜接到七年后的第一步。 */
   async startNewGame(onReady?: () => void, screening = false) {
     if (!screening) newGame();
     // a new game: 刘白 in her default look again, the white-haired one (the costume the browser remembered goes)
@@ -1205,51 +1206,22 @@ export class ActShow {
     while (WALK > 3 && !(this.solids.free(p0.x, p0.z - WALK, 1.0, 0.3) && (!this.grid || this.grid.clear(p0.x, p0.z - WALK, 1.0)))) WALK -= 0.25;
     let stopZ = p0.z - WALK;   // (the black walk: where she actually stops, set when she gets there)
     this.proSpec0 = this.spec ?? null; this.proAt0 = { x: p0.x, z: stopZ };
-    // (the black walk: they come from the left, the right and ahead — in that order, where the camera behind her can see them,
-    //  and far enough up the yard that the walls they stand behind have not been heard yet; the one ahead beside the gate, not in it)
-    const FRONT = [Math.PI + 0.70, Math.PI - 0.70, Math.PI + 0.33, Math.PI + 0.42, Math.PI - 0.45];
-    const ring = (this.plan?.waves[0] ?? []).map((k, i, all) => ({ k, a: heardMode ? FRONT[i % FRONT.length] : Math.PI * 0.15 + (i / all.length) * Math.PI * 2 + 0.35, d: 3.4 + (i % 2) * 0.7 }));
-    const jumpers: Array<{ f: Foe; from: THREE.Vector3; crest: THREE.Vector3; land: THREE.Vector3; to: THREE.Vector3; wall: number; t0: number; perched: boolean; landed: boolean }> = [];
+    const jumpers: Array<SentryPath & { f: Foe; perched: boolean; landed: boolean }> = [];
     const snowRing = (x: number, z: number, r = 1.4) => fxRing(V3(x, 0.05, z), 0xdfe8ff, r, { life: 0.9 } as never);
     const stand = () => { h.pos.z = stopZ; motionOf(h.a).run = 0; };
     const cam = (dx: number, y: number, dz: number, lz: number, fov: number) => (): CamKey => ({ pos: [p0.x + dx, y, stopZ + dz] as V, look: [p0.x, 0.9, stopZ + lz] as V, fov });
     const ambushSound = () => { cue('roar', 0.35); this.musicHold = null; void audio.playMusic(this.musicName(), 2.5); };
     const spawnAmbushers = (quiet = false) => {
       if (jumpers.length) return;
-      const b = this.grid ? this.grid.sp.box : { x0: PLAY.x0, x1: PLAY.x1, z0: PLAY.z0, z1: PLAY.z1 };
-      for (const [i, r] of ring.entries()) {
-        // (where each lands: round her at its own angle, turned a little at a time until the spot is clear of the props, the cover
-        //  and the walls — none lands in a post or a crate)
-        const clearAt = (x: number, z: number, rr: number) => this.solids.free(x, z, rr, 0.3) && (!this.grid || this.grid.clear(x, z, rr));
-        let a = r.a, dd = r.d; const ok = (x: number, z: number) => clearAt(x, z, 0.9) && jumpers.every(j => j.to.distanceTo(V3(x, 0, z)) > 1.3);
-        for (let tt = 0; tt < 24 && !ok(p0.x + Math.sin(a) * dd, stopZ + Math.cos(a) * dd); tt++) { a += (tt % 2 ? -1 : 1) * 0.22 * (tt + 1); if (tt === 12) dd += 0.6; }
-        const ko = kindOr(r.k), to = V3(p0.x + Math.sin(a) * dd, 0, stopZ + Math.cos(a) * dd);
-        // act-135 / act-137: opening ambushers start just behind the village perimeter wall, vault cleanly onto a realistic landing spot
-        // 1.8–2.4m inside the wall, absorb the landing in a crouch, then sprint across the snow into encirclement around Liu Bai!
-        let dx = Math.sin(a), dz = Math.cos(a);
-        let sEdge = 1e9, hitFront = false;
-        if (dx > 1e-4) { const s = (b.x1 - to.x) / dx; if (s > 0 && s < sEdge) { sEdge = s; hitFront = false; } }
-        else if (dx < -1e-4) { const s = (b.x0 - to.x) / dx; if (s > 0 && s < sEdge) { sEdge = s; hitFront = false; } }
-        if (dz > 1e-4) { const s = (b.z1 - to.z) / dz; if (s > 0 && s < sEdge) { sEdge = s; hitFront = true; } }
-        else if (dz < -1e-4) { const s = (b.z0 - to.z) / dz; if (s > 0 && s < sEdge) { sEdge = s; hitFront = false; } }
-        // (the black walk: where each comes over is set, not found — the west wall, the east wall, the north wall beside the gate,
-        //  all further up the yard than she has heard: HEARD_AHEAD)
-        if (heardMode) {
-          const sz = Math.max(b.z0 + 1.4, stopZ - HEARD_AHEAD - 2.6);
-          const c = i === 0 ? V3(b.x0, 0, sz) : i === 1 ? V3(b.x1, 0, sz) : V3(Math.max(b.x0 + 2, Math.min(b.x1 - 2, p0.x + (i % 2 ? 4.6 : -4.6))), 0, b.z0);
-          sEdge = Math.hypot(c.x - to.x, c.z - to.z); dx = (c.x - to.x) / sEdge; dz = (c.z - to.z) / sEdge; hitFront = false;
-        }
-        const edgeDist = heardMode ? sEdge : Math.min(12, Math.max(2.2, sEdge));
-        const crest = V3(to.x + dx * edgeDist, 0, to.z + dz * edgeDist);
-        const from = V3(crest.x + dx * 0.9, 0, crest.z + dz * 0.9);
-        const leapSpan = Math.min(2.2, edgeDist);
-        const land = edgeDist <= 2.4 ? to.clone() : V3(crest.x - dx * leapSpan, 0, crest.z - dz * leapSpan);
-        if (this.grid && this.grid.at(land.x, land.z) !== FLOOR) { const q = this.grid.nearestFloor(land.x, land.z); land.set(q[0], 0, q[1]); }
-        const wall = hitFront ? (this.arena?.openFront ? 1.05 : SOUTH_WALL_H + 0.14) : wallHOf(styleOf(this.locale)) + 0.18;
-        const f = spawnFoe(ko.kind, from, h.pos.clone(), ko.elite); f.st = 'enter'; f.cd = 2.5;
-        f.a.root.visible = false;
+      const stop = V3(p0.x, 0, stopZ);
+      const paths = sentryPaths(this.entryCtx(), stop, HEARD_AHEAD);
+      for (const [i, k] of (this.plan?.waves[0] ?? []).entries()) {
+        const path = paths[i];
+        if (!path) continue;
+        const ko = kindOr(k), f = spawnFoe(ko.kind, path.from, stop, ko.elite);
+        f.st = 'enter'; f.cd = 2.5; f.a.root.visible = false;
         this.foes.push(f);
-        jumpers.push({ f, from, crest, land, to, wall, t0: 0.08 + i * 0.28, perched: false, landed: false });
+        jumpers.push({ ...path, f, perched: false, landed: false });
       }
       if (!quiet) ambushSound();
     };
@@ -1300,90 +1272,29 @@ export class ActShow {
         at: [[0, () => { GRADE.memory = 0; dropPov(); }], [0.22, () => snowRing(p0.x - 3.2, stopZ - 1.8)], [0.65, () => snowRing(p0.x + 3.6, stopZ + 0.6)], [1.08, () => snowRing(p0.x - 1.0, stopZ - 3.8)], [1.5, () => snowRing(p0.x + 1.8, stopZ + 3.2)], [0.85, () => cue('foeSwing', 0.25)]],
         tick: (t, dt) => { stand(); h.a.update(dt); const hd = h.a.bones.head; if (hd) hd.rotation.y += 0.35 * Math.sin(Math.min(1, t / 1.35) * Math.PI); } },
     ];
-    // the ambush (both ways in): over the walls, then the ring closed round her
+    // One continuous movement through both shots. Only skipping / resuming may
+    // place a sentry straight at his final mark.
+    const advanceAmbush = (t: number, dt: number) => {
+      stand(); h.a.update(dt);
+      for (const j of jumpers) {
+        const f = j.f, el = t - j.t0;
+        if (el < 0) { f.a.root.visible = false; continue; }
+        const ev = advanceSentry(f, j, h.pos, el, dt);
+        if (!j.perched && ev.perchedNow) {
+          j.perched = true;
+          fxSmoke(j.crest, 0xdce4f0, 4, { r: .3, spd: .7, up: .25, s: .23, life: .4, alpha: .5 });
+        }
+        if (!j.landed && ev.landedNow) {
+          j.landed = true; cue('land', .42);
+          fxSmoke(j.land.clone().setY(.08), 0xe8eef8, 8, { r: .6, spd: 1.1, up: .48, s: .38, life: .55, alpha: .63 });
+        }
+      }
+    };
     const ambush: CineShot[] = [
-      // Shot 4A (2.35s): High-wide ambush cut as sentries vault cleanly over the snowy village walls
-      { dur: 2.35, ease: 'out', from: cam(0.6, 7.2, 8.6, -0.8, 40), to: cam(0.4, 6.4, 7.6, -0.6, 40),
-        at: [[0, () => spawnAmbushers()]],
-        tick: (t, dt) => {
-          stand(); h.a.update(dt);
-          for (const j of jumpers) {
-            const f = j.f, el = t - j.t0;
-            if (el < 0) { f.a.root.visible = false; continue; }
-            f.a.root.visible = true;
-            const runDist = j.land.distanceTo(j.to), runDur = runDist > 0.3 ? Math.max(0.25, runDist / 4.8) : 0;
-            let pPhase: VaultPhase | null = null, pU = 0;
-            if (j.wall > 1.2) {
-              const CLIMB = 0.28, PERCH = 0.12, LEAP = 0.44, LAND = 0.18;
-              const tP = CLIMB, tL = tP + PERCH, tD = tL + LEAP, tR = tD + LAND;
-              if (el < tP) {
-                const u = el / CLIMB; pPhase = 'climb'; pU = u;
-                f.pos.lerpVectors(j.from, j.crest, u * 0.85); f.pos.y = 0; f.a.home.copy(f.pos);
-                f.a.off.y = j.wall * (1 - (1 - u) * (1 - u));
-                f.yaw = Math.atan2(j.crest.x - j.from.x, j.crest.z - j.from.z); f.a.setRunning(false);
-              } else if (el < tL) {
-                const u = (el - tP) / PERCH; pPhase = 'perch'; pU = u;
-                if (!j.perched) { j.perched = true; fxSmoke(j.crest.clone().setY(j.wall), 0xdce4f0, 4, { r: 0.35, spd: 0.7, up: 0.25, s: 0.26, life: 0.42, alpha: 0.5 }); }
-                f.pos.lerpVectors(j.from, j.crest, 0.85 + 0.15 * (1 - (1 - u) ** 2)); f.pos.y = 0; f.a.home.copy(f.pos);
-                f.a.off.y = j.wall;
-                f.yaw = Math.atan2(j.land.x - j.crest.x, j.land.z - j.crest.z); f.a.setRunning(false);
-              } else if (el < tD) {
-                const u = (el - tL) / LEAP; pPhase = 'leap'; pU = u;
-                f.pos.lerpVectors(j.crest, j.land, u); f.pos.y = 0; f.a.home.copy(f.pos);
-                f.a.off.y = j.wall * (1 - u * u) + 0.62 * 4 * u * (1 - u);
-                f.yaw = Math.atan2(j.land.x - j.crest.x, j.land.z - j.crest.z); f.a.setRunning(false);
-              } else if (el < tR) {
-                const u = (el - tD) / LAND; pPhase = 'land'; pU = u;
-                if (!j.landed) { j.landed = true; cue('land', 0.42); fxSmoke(j.land.clone().setY(0.1), 0xe8eef8, 8, { r: 0.65, spd: 1.0, up: 0.45, s: 0.42, life: 0.65, alpha: 0.65 }); }
-                f.pos.copy(j.land); f.pos.y = 0; f.a.home.copy(f.pos); f.a.off.y = 0;
-                f.yaw = Math.atan2(h.pos.x - f.pos.x, h.pos.z - f.pos.z); f.a.setRunning(false);
-              } else if (runDur > 0 && el < tR + runDur) {
-                const u = (el - tR) / runDur;
-                f.pos.lerpVectors(j.land, j.to, u); f.pos.y = 0; f.a.home.copy(f.pos); f.a.off.y = 0; f.a.body.rotation.set(0, 0, 0);
-                f.yaw = Math.atan2(j.to.x - j.land.x, j.to.z - j.land.z); f.a.setRunning(true, 4.8, f.yaw);
-              } else {
-                if (!j.landed) { j.landed = true; cue('land', 0.42); }
-                f.pos.copy(j.to); f.pos.y = 0; f.a.home.copy(f.pos); f.a.off.y = 0; f.a.body.rotation.set(0, 0, 0);
-                f.yaw = Math.atan2(h.pos.x - f.pos.x, h.pos.z - f.pos.z); f.a.setRunning(false);
-              }
-            } else {
-              // Open front road: agile low hurdle + sprint straight in (zero invisible wall climb!)
-              const HURDLE = 0.36, LAND = 0.14;
-              const tD = HURDLE, tR = tD + LAND;
-              if (el < tD) {
-                const u = el / HURDLE; pPhase = 'hurdle'; pU = u;
-                f.pos.lerpVectors(j.from, j.land, u); f.pos.y = 0; f.a.home.copy(f.pos);
-                f.a.off.y = 0.55 * 4 * u * (1 - u);
-                f.yaw = Math.atan2(j.land.x - j.from.x, j.land.z - j.from.z); f.a.setRunning(false);
-              } else if (el < tR) {
-                const u = (el - tD) / LAND; pPhase = 'land'; pU = u;
-                if (!j.landed) { j.landed = true; cue('land', 0.36); fxSmoke(j.land.clone().setY(0.1), 0xe8eef8, 6, { r: 0.55, spd: 0.9, up: 0.35, s: 0.36, life: 0.55, alpha: 0.6 }); }
-                f.pos.copy(j.land); f.pos.y = 0; f.a.home.copy(f.pos); f.a.off.y = 0;
-                f.yaw = Math.atan2(h.pos.x - f.pos.x, h.pos.z - f.pos.z); f.a.setRunning(false);
-              } else if (runDur > 0 && el < tR + runDur) {
-                const u = (el - tR) / runDur;
-                f.pos.lerpVectors(j.land, j.to, u); f.pos.y = 0; f.a.home.copy(f.pos); f.a.off.y = 0; f.a.body.rotation.set(0, 0, 0);
-                f.yaw = Math.atan2(j.to.x - j.land.x, j.to.z - j.land.z); f.a.setRunning(true, 4.8, f.yaw);
-              } else {
-                if (!j.landed) { j.landed = true; cue('land', 0.36); }
-                f.pos.copy(j.to); f.pos.y = 0; f.a.home.copy(f.pos); f.a.off.y = 0; f.a.body.rotation.set(0, 0, 0);
-                f.yaw = Math.atan2(h.pos.x - f.pos.x, h.pos.z - f.pos.z); f.a.setRunning(false);
-              }
-            }
-            f.a.yaw = f.yaw;
-            f.a.update(dt);
-            if (pPhase) poseWallVault(f.a, pPhase, pU);
-          }
-        } },
-      // Shot 4B: HARD CUT dramatic low angle inside the closing ring — Liu Bai heroic center framed by the 4 ambushers!
-      { dur: 1.55, ease: 'out', from: cam(4.4, 2.75, 5.4, -0.4, 37), to: cam(3.9, 2.55, 4.9, -0.3, 35),
-        at: [[0, () => {
-          for (const j of jumpers) {
-            j.landed = true; j.f.a.root.visible = true; j.f.pos.copy(j.to); j.f.pos.y = 0; j.f.a.home.copy(j.to); j.f.a.off.y = 0; j.f.a.body.rotation.set(0, 0, 0); j.f.a.setRunning(false);
-            j.f.yaw = Math.atan2(h.pos.x - j.f.pos.x, h.pos.z - j.f.pos.z); j.f.a.yaw = j.f.yaw;
-          }
-        }]],
-        tick: (_t, dt) => { stand(); h.a.update(dt); for (const j of jumpers) j.f.a.update(dt); } },
+      { dur: AMBUSH_WIDE, ease: 'out', from: cam(.6, 7.2, 11.6, -5, 48), to: cam(.4, 6.4, 9.6, -4, 46),
+        at: [[0, () => spawnAmbushers()]], tick: (t, dt) => advanceAmbush(Math.min(t, AMBUSH_WIDE), dt) },
+      { dur: AMBUSH_CLOSE, ease: 'out', from: cam(1.32, 2.78, 6.4, -2.6, 41), to: cam(.96, 2.45, 5.65, -2.55, 38),
+        tick: (t, dt) => advanceAmbush(AMBUSH_WIDE + t, dt) },
     ];
     const landed = () => {
       GRADE.memory = 0; dropPov();
@@ -1583,7 +1494,7 @@ export class ActShow {
         }
       } catch (e) { console.warn('[heard] no lanterns beyond the wall', e); }
     }
-    const ho = this.heard = new HeardOpening({ root: this.stage!.root, lights: scene, pos: () => h.pos, cx: rcx, cz: rcz, lures, moonRimZ: ng ? ng.z + 1.1 : -11.5, extraGlows });
+    const ho = this.heard = new HeardOpening({ root: this.stage!.root, lights: scene, pos: () => h.pos, actor: h.a, cx: rcx, cz: rcz, lures, moonRimZ: ng ? ng.z + 1.1 : -11.5, extraGlows });
     this.heardWalk = true; this.heardGoalZ = stopZ;
     shot('act', () => this.camPose(), { cut: true, speed: 8 });
     this.timeline.card({ text: '七年后 · 许都冬', at: 0.6, hold: 2.4 });   // (bottom right: she is in the lower middle of this frame)
@@ -1595,7 +1506,7 @@ export class ActShow {
       h.vel.set(0, 0, 0); this.inp.move.x = this.inp.move.y = 0; motionOf(h.a).run = 0;
       spawnAmbushers(true);
       // 0.9 s of nothing, then a heartbeat a man (the ring's order: left, right, ahead)
-      ho.listen(jumpers.map(j => ({ x: j.from.x, z: j.from.z, yaw: Math.atan2(h.pos.x - j.from.x, h.pos.z - j.from.z) })), 0.9);
+      ho.listen(jumpers.map(j => ({ actor: j.f.a, x: j.from.x, z: j.from.z, yaw: Math.atan2(h.pos.x - j.from.x, h.pos.z - j.from.z) })), 0.9);
       // the listening frame: still low behind her, back just far enough that every one of them is inside the letterbox
       const back = (D: number): CamKey => ({ pos: [p0.x, 5.6 + 0.16 * (D - 10.4), stopZ + D] as V, look: [p0.x, 1.6 + 0.03 * (D - 10.4), stopZ - 6 - 0.45 * (D - 10.4)] as V, fov: 54 });
       const probe = camera.clone() as THREE.PerspectiveCamera; probe.fov = 54; probe.updateProjectionMatrix();
@@ -1608,12 +1519,20 @@ export class ActShow {
       // rise clearly into the upper half while all four yard braziers and Liu Bai frame cleanly below; then closes in as they vault
       const estab = (k: number): CamKey => heardRevealCamera(rcx, rcz, PLAY.z1, k);
       // she stands, comes round to face up the lane, and her head turns to each of them as he is heard
-      let headYaw = 0;
+      let headYaw = 0, shoulderYaw = 0;
       const hark = (_t: number, dt: number) => {
         stand(); let dy = Math.PI - h.a.yaw; while (dy > Math.PI) dy -= Math.PI * 2; while (dy < -Math.PI) dy += Math.PI * 2;
         h.a.yaw += dy * Math.min(1, dt * 5); h.a.update(dt);
-        const fi = ho.heardFig; headYaw += ((fi === 0 ? 0.55 : fi === 1 ? -0.55 : 0) - headYaw) * Math.min(1, dt * 6);
-        const hd = h.a.bones.head; if (hd) hd.rotation.y += headYaw;
+        const source = jumpers[ho.heardFig]?.from;
+        const turn = source ? Math.atan2(h.pos.x - source.x, h.pos.z - source.z) : 0;
+        headYaw += (THREE.MathUtils.clamp(turn, -.62, .62) - headYaw) * (1 - Math.exp(-dt * 9));
+        shoulderYaw += (headYaw * .25 - shoulderYaw) * (1 - Math.exp(-dt * 5));
+        const { head, chest } = h.a.bones;
+        if (chest) chest.rotation.y += shoulderYaw;
+        if (head) {
+          head.rotation.y = headYaw - shoulderYaw;
+          head.rotation.z = -.16 * headYaw;
+        }
       };
       void this.cine([
         // she stops; the camera eases back a little; nothing sounds
@@ -17853,7 +17772,11 @@ export class ActShow {
         nearHeroRay(camera.position, h.a.root.position, f.a.root.position, f.d.r, f.a.height * f.a.root.scale.y));
       setActorOcc(h.a.root, (h.alive || this.proFalling) && (crowded || checkPos(h.pos)) ? 1 : 0);
     }
-    for (const f of this.foes) setActorOcc(f.a.root, f.st !== 'dead' && !f.mem.hidden && checkPos(f.pos) ? 2 : 0);
+    for (const f of this.foes) {
+      // 雪村伏兵先由声音定位，翻上墙头才露面。交还战斗后重启实战遮挡轮廓。
+      const behindWall = this.prologue === 1 && f.st === 'enter';
+      setActorOcc(f.a.root, !behindWall && f.st !== 'dead' && !f.mem.hidden && checkPos(f.pos) ? 2 : 0);
+    }
     if (this.allyGen) setActorOcc(this.allyGen.a.root, this.allyGen.active && checkPos(this.allyGen.a.root.position) ? 1 : 0);
     for (const n of this.npcs) setActorOcc(n.a.root, on && this.mayBeOccluded(n.x, 0, n.z) ? 1 : 0);
     // act-129 / act-132: route boards now use crisp GreaterDepth see-through plaque face (no messy wireframe silhouettes!)
@@ -18390,6 +18313,7 @@ export class ActShow {
         if (ent) {
           f.a.update(dt);
           if (ent.riderRise) poseTempleRiderRise(f.a, ent.riderRise.phase, ent.riderRise.u, ent.riderRise.headLookBossYaw);
+          else if (ent.posePhase && this.prologue === 1) poseSentryVault(f.a, ent.posePhase, ent.poseU);
           else if (ent.posePhase) poseWallVault(f.a, ent.posePhase, ent.poseU);
         }
         continue;
