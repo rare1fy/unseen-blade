@@ -171,14 +171,21 @@ POSE_HOOKS.child_wenjiao = (b: Bones, t: number, _a, _off, self) => {
   // ---- act-37 the cold open (用户的分镜：伏在爹的尸体前哭 → 正面掩面哭): kneeling in the snow (on both knees, thighs a little forward,
   // the shins back flat, sitting back toward the heels); bowed over him (the back bent, hands down on his chest); sobbing with both
   // hands over the face (elbows in front of the chest, the head down into the hands, the shoulders heaving)
-  const kn = c.kneel, bw = c.bow, sb = c.sob, heave = (0.5 + 0.5 * Math.sin(t * 6.2)) * Math.max(bw, sb);
+  // 猛吸一口，紧跟一声较轻的抽噎，停半拍，再慢慢吐气。
+  const kn = c.kneel, bw = c.bow, sb = c.sob;
+  const catchBreath = (time: number) => {
+    const u = ((time + 2.9) % 2.9);
+    return Math.exp(-(((u - 0.46) / 0.18) ** 2)) + 0.66 * Math.exp(-(((u - 0.93) / 0.24) ** 2))
+      + 0.25 * Math.exp(-(((u - 1.68) / 0.45) ** 2));
+  };
+  const heave = (bw || sb) ? catchBreath(t) * Math.max(bw, sb) : 0;
   if (kn > 0.001) {
     mov(b.hips, 0, -0.3 * kn, -0.05 * kn);
     rot(b.legL, -0.35 * kn, 0, 0.05 * kn); rot(b.shinL, 1.78 * kn, 0, 0); rot(b.footL, 1.6 * kn, 0, 0);
     rot(b.legR, -0.35 * kn, 0, -0.05 * kn); rot(b.shinR, 1.78 * kn, 0, 0); rot(b.footR, 1.6 * kn, 0, 0);
   }
   if (bw > 0.001) {
-    const sobW = 0.5 + 0.5 * Math.sin(t * 5.6);
+    const sobW = catchBreath(t);
     rot(b.spine, (0.68 + 0.075 * sobW) * bw, 0, 0); rot(b.chest, (0.26 - 0.08 * sobW) * bw, Math.sin(t * 2.8) * 0.025 * bw, 0); rot(b.neck, 0.18 * bw, 0, 0); rot(b.head, (0.42 + 0.04 * sobW) * bw, 0, 0);
     rot(b.armL, -1.05 * bw, 0, -0.14 * bw); rot(b.foreL, -0.35 * bw, 0, 0);
     rot(b.armR, -1.05 * bw, 0, 0.14 * bw); rot(b.foreR, -0.35 * bw, 0, 0);
@@ -187,7 +194,8 @@ POSE_HOOKS.child_wenjiao = (b: Bones, t: number, _a, _off, self) => {
   if (sb > 0.001) {
     // (the upper arms raised forward and swung in toward the middle, the forearms up and a little forward: the palms over the eyes)
     rot(b.spine, (0.12 + 0.05 * heave) * sb + 0.62 * bw * (1 - sb), 0, 0); rot(b.chest, (0.04 - 0.05 * heave) * sb, Math.sin(t * 3.1) * 0.03 * sb, 0);
-    rot(b.neck, 0.1 * sb, 0, 0); rot(b.head, (0.2 + 0.04 * Math.sin(t * 6.2)) * sb, 0, 0);
+    rot(b.neck, 0.1 * sb, 0, 0); rot(b.head, (0.22 - 0.09 * catchBreath(t - 0.09)) * sb, 0, -0.048 * sb);
+    mov(b.shL, 0, heave * 0.026, 0); mov(b.shR, 0, heave * 0.019, 0);
     rot(b.armL, -1.4 * sb, -0.72 * sb, 0); rot(b.foreL, -1.3 * sb, 0, 0);
     rot(b.armR, -1.4 * sb, 0.72 * sb, 0); rot(b.foreR, -1.3 * sb, 0, 0);
     mov(b.chest, 0, 0.008 * heave * sb, 0);
@@ -347,7 +355,10 @@ const killerHook = (big: boolean): PoseFn => (b: Bones, t, _a, _off, self) => {
   const kL = (0.08 + (0.85 + 0.6 * rk) * Math.max(0, co)) * w, kR = (0.08 + (0.85 + 0.6 * rk) * Math.max(0, -co)) * w;
   rot(b.legL, -A * s, 0, 0.05 * (1 - w)); rot(b.shinL, kL, 0, 0); rot(b.footL, -0.45 * (-A * s + kL) + 0.1 * w, 0, 0);
   rot(b.legR, A * s, 0, -0.05 * (1 - w)); rot(b.shinR, kR, 0, 0); rot(b.footR, -0.45 * (A * s + kR) + 0.1 * w, 0, 0);
-  mov(b.hips, 0, -0.03 * w * Math.abs(s) + br * 0.006 * (1 - w), 0); rot(b.hips, 0, -0.06 * s * w, 0);
+  const land = s * s * w;
+  mov(b.hips, (big ? 0.029 : 0.017) * co * w, -(big ? 0.063 : 0.046) * land + br * 0.006 * (1 - w), 0);
+  rot(b.hips, 0, -0.06 * s * w, (big ? -0.028 : -0.013) * co * w);
+  rot(b.head, (big ? 0.038 : 0.017) * land, -0.026 * s * w, 0);
   // ---- body: a little forward into the walk, the shoulders countering the hips; the breath when still; leaning in to reach / look down
   const sx = 0.05 + 0.06 * w + 0.26 * rk + br * 0.01 * (1 - w) + 0.1 * c.down + 0.35 * rc - 0.18 * c.laugh - 0.2 * c.kick, cx = 0.02 + 0.08 * rc;
   rot(b.spine, sx, 0.05 * s * w, 0); rot(b.chest, cx, 0.03 * s * w, 0);
@@ -371,7 +382,7 @@ const killerHook = (big: boolean): PoseFn => (b: Bones, t, _a, _off, self) => {
   }
   const la = c.laugh;
   if (la > 0.001) {
-    const shake = Math.sin(t * 15) * 0.035 * la;
+    const shake = Math.sin(t * 15) * (big ? 0.051 : 0.032) * la * (0.75 + 0.25 * Math.sin(t * 4.1));
     // (his face is in the hood's shadow: the laugh has to read in the body — the head and chest thrown back, the arms flung wide,
     //  the torch high, the shoulders shaking)
     rot(b.neck, -0.35 * la, 0, 0); rot(b.head, -0.45 * la + shake, 0, 0); rot(b.chest, cx - 0.12 * la + shake, 0, 0);
@@ -383,7 +394,9 @@ const killerHook = (big: boolean): PoseFn => (b: Bones, t, _a, _off, self) => {
   const kk = c.kick;
   if (kk > 0.001) { rot(b.legR, -1.35 * kk, 0, -0.05); rot(b.shinR, 0.2 * kk, 0, 0); rot(b.footR, -0.3 * kk, 0, 0); rot(b.legL, 0.15 * kk, 0, 0.05); rot(b.shinL, 0.15 * kk, 0, 0); }
   // ---- the cloak's back panel lifts back off the legs as he walks
-  rot(b.cape, 0.05 + 0.16 * w + 0.05 * Math.abs(co) * w + Math.sin(t * 1.1) * 0.02, 0, Math.sin(t * 0.8) * 0.02);
+  const lag = Math.sin(st.ph - (big ? 0.74 : 0.45)) * w;
+  rot(b.cape, 0.05 + (big ? 0.14 : 0.21) * w + 0.095 * rk + 0.08 * lag * lag + Math.sin(t * 1.1) * 0.02,
+    0.045 * lag, Math.sin(t * 0.8) * 0.02 - 0.055 * lag);
   // ---- the flame: flickers in length and width
   if (b.flame) b.flame.scale.set(1 + Math.sin(t * 17 + st.ph) * 0.1, 1 + Math.sin(t * 21) * 0.1, 1 + Math.sin(t * 13) * 0.16 + Math.sin(t * 31) * 0.08);
 };
@@ -507,13 +520,23 @@ function buildCart(): V {
   }
   return v;
 }
-const CART_LAST = new WeakMap<object, { x: number; z: number; ang: number }>();
-POSE_HOOKS.cart = (b: Bones, _t, _a, _off, self) => {
+const CART_LAST = new WeakMap<object, { x: number; z: number; ang: number; t: number; roll: number }>();
+POSE_HOOKS.cart = (b: Bones, t, _a, _off, self) => {
   const a = self as BattleActor | undefined; if (!a?.home) return;
-  let m = CART_LAST.get(a); if (!m) { m = { x: a.home.x, z: a.home.z, ang: 0 }; CART_LAST.set(a, m); }
+  let m = CART_LAST.get(a);
+  if (!m) { m = { x: a.home.x, z: a.home.z, ang: 0, t, roll: 0 }; CART_LAST.set(a, m); }
   const dx = a.home.x - m.x, dz = a.home.z - m.z, along = dx * Math.sin(a.yaw) + dz * Math.cos(a.yaw);
-  m.x = a.home.x; m.z = a.home.z; if (Math.abs(along) < 2) m.ang += along / (6 * CELL);
-  rot(b.wheelL, m.ang, 0, 0); rot(b.wheelR, m.ang, 0, 0);
+  const dt = Math.max(0, Math.min(0.1, t - m.t));
+  m.x = a.home.x; m.z = a.home.z; m.t = t;
+  if (Math.hypot(dx, dz) < 2) {
+    m.ang += along / (6 * CELL);
+    const speed = Math.min(1, Math.abs(along) / Math.max(dt, 0.001));
+    m.roll += (speed - m.roll) * (1 - Math.exp(-dt * 9));
+  } else m.roll = 0;
+  // 轴心上的轻颠只传给车板。轮子减去车板俯仰，转角严格跟随走过的距离。
+  const pitch = m.roll * (0.009 * Math.sin(4 * m.ang) + 0.006 * Math.sin(7.5 * m.ang));
+  rot(b.body, pitch);
+  rot(b.wheelL, m.ang - pitch); rot(b.wheelR, m.ang - pitch);
 };
 export const CART_DEF: ModelDef = { id: 'cart', name: '驴板车', group: '普通', role: '', line: '', kind: 'quad', attack: 'bite', build: buildCart };
 

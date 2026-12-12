@@ -222,26 +222,72 @@ function burstVoxels(pos: THREE.Vector3, colA: number, colB: number, count = 14)
 
 // ------------------------------------------------------------------ 3D Voxel Models for Event Set-Pieces
 
-function buildVillagerModel(variant: number): THREE.Group {
-  return makeVoxGroup(w => {
-    const coat = variant === 0 ? 0x6b5a46 : variant === 1 ? 0x526470 : variant === 2 ? 0x745848 : 0x5c6852;
-    const cloth = 0xdcd2be;
-    // Standing / evacuating villager with travel bundle slung on back
-    w.box(-2, 0, -1, -1, 4, 1, 0x3b322a);
-    w.box(1, 0, -1, 2, 4, 1, 0x3b322a);
-    w.box(-3, 5, -2, 3, 11, 2, coat);
-    // Bundle slung on back (clearly reads as fleeing villagers!)
-    w.box(-2, 6, -4, 2, 10, -3, variant % 2 === 0 ? 0x9c8664 : 0x7a6a54);
-    w.box(-2, 8, -4, 2, 8, -2, cloth);
-    // Head + bamboo hat or kerchief
-    w.box(-2, 12, -2, 2, 15, 2, 0xe2b898);
-    if (variant === 1) {
-      w.box(-4, 16, -4, 4, 16, 4, 0xc8a45e);
-      w.box(-2, 17, -2, 2, 17, 2, 0xd8b66e);
-    } else {
-      w.box(-2, 16, -2, 2, 16, 2, variant === 0 ? 0x484440 : variant === 2 ? 0x64483a : 0x847e74);
+/** 胯下分两足，包袱的惯性落后于胸口。步相由本帧实际位移推动，不改变疏散路线。 */
+function buildVillagerModel(variant: number) {
+  const mesh = new THREE.Group();
+  const coat = [0x6b5a46, 0x526470, 0x745848, 0x5c6852][variant];
+  const cloth = 0xdcd2be, skin = 0xe2b898;
+  const torso = makeVoxGroup(w => {
+    w.box(-3, 0, -2, 3, 6, 2, coat);
+    w.box(-3, 1, -2, 3, 1, 2, 0x44332b);
+    for (const s of [-1, 1]) {
+      w.box(2*s, 4, 2, 2*s, 6, 2, cloth);
+      w.box(4*s, 2, -1, 4*s, 5, 2, coat);
+      w.box(Math.min(2*s,4*s), 3, 3, Math.max(2*s,4*s), 4, 3, coat);
+      w.box(2*s, 4, 3, 2*s, 5, 3, skin);
     }
   });
+  const head = makeVoxGroup(w => {
+    w.box(-2, 0, -2, 2, 3, 2, skin);
+    w.box(-2, 1, -2, 2, 3, -1, 0x39312c);
+    for (const s of [-1, 1]) w.box(s, 2, 2, s, 2, 2, 0x372723);
+    if (variant === 1) {
+      w.box(-4, 4, -4, 4, 4, 4, 0xc8a45e);
+      w.box(-2, 5, -2, 2, 5, 2, 0xd8b66e);
+    } else w.box(-2, 4, -2, 2, 4, 2, variant === 0 ? 0x484440 : variant === 2 ? 0x64483a : 0x847e74);
+  });
+  const pack = makeVoxGroup(w => {
+    w.box(-2, -4, -2, 2, 0, -1, variant % 2 === 0 ? 0x9c8664 : 0x7a6a54);
+    w.box(-2, -2, -2, 2, -2, -1, cloth);
+    w.box(0, -4, -2, 0, 0, -1, cloth);
+  });
+  const legs = [-1, 1].map(s => {
+    const leg = makeVoxGroup(w => {
+      w.box(-1, -5, -1, 0, -1, 1, 0x3b322a);
+      w.box(-1, -5, -1, 0, -5, 2, 0x251f1d);
+    });
+    leg.position.x = (s * 1.5 + 0.5) * CELL;
+    return leg;
+  });
+  mesh.add(torso, ...legs);
+  torso.add(head, pack);
+  head.position.y = 7 * CELL;
+  pack.position.set(0, 5 * CELL, -2 * CELL);
+  let phase = variant * 1.7, pace = 0, fear = 0;
+  function pose(dt: number, t: number, moved: number, danger: boolean, hurt: number) {
+    phase += moved * Math.PI * 2 / (1.14 + 0.055 * variant);
+    pace += ((moved > 0 ? 1 : 0) - pace) * (1 - Math.exp(-dt * 14));
+    fear += (Number(danger) - fear) * (1 - Math.exp(-dt * 9));
+    const step = Math.sin(phase) * pace, br = Math.sin(3.4 * t + variant * 2.1);
+    const recoil = Math.min(1, Math.max(0, (hurt - 0.78) / 0.42));
+    const trem = fear * Math.sin(23 * t + variant);
+    const look = Math.max(0, Math.sin(t * 1.45 + variant * 2.5)) ** 5 * (variant % 2 ? -1 : 1);
+    torso.position.y = 5 * CELL - 0.056 * step * step;
+    torso.rotation.set(0.08 + 0.24*pace + 0.21*fear + 0.03*br, -0.1*step, 0.04*trem + 0.09*recoil);
+    head.rotation.set(-0.08 - 0.18*pace + 0.2*recoil, look * (0.44 + 0.3*pace) + 0.06*trem, -0.045*step);
+    pack.rotation.x = 0.05 + pace * (0.08 + 0.08*Math.cos(2*phase - 0.8));
+    pack.position.y = 5 * CELL + 0.024 * pace * Math.sin(2*phase - 0.65);
+    for (let i = 0; i < 2; i++) {
+      const side = i === 0 ? 1 : -1;
+      const advance = side * step;
+      const lift = pace * Math.max(0, side * Math.cos(phase)) ** 2;
+      const leg = legs[i];
+      leg.rotation.x = -0.64 * advance;
+      leg.position.y = CELL * (5 * Math.cos(leg.rotation.x) + (advance > 0 ? 1 : 3) * Math.abs(Math.sin(leg.rotation.x))) + 0.08 * lift;
+    }
+  }
+  pose(0, 0, 0, false, 0);
+  return { mesh, pose };
 }
 
 /** Pure 3D voxel village chokepoint palisade + sandbags + cheval-de-frise spikes (grounded at y = 0) */
@@ -487,6 +533,7 @@ export class GeneralEventRunner {
     x: number; z: number; hp: number; maxHp: number;
     state: 'wait' | 'flee' | 'safe' | 'hurt_out';
     evacAt: number; mesh: THREE.Group; bar: THREE.Mesh; hurtCd: number; cryCd: number;
+    pose: ReturnType<typeof buildVillagerModel>['pose'];
   }> = [];
   private defElapsed = 0;
   private defSpawnIdx = 0;
@@ -604,7 +651,7 @@ export class GeneralEventRunner {
       [0.9, ZHAO_BARRICADE_Z - 3.4, 20.4],
     ];
     spots.forEach(([x, z, evacAt], i) => {
-      const mesh = buildVillagerModel(i);
+      const { mesh, pose } = buildVillagerModel(i);
       mesh.position.set(x, 0, z);
       mesh.rotation.y = Math.PI * 0.08 * (i % 2 ? -1 : 1);
       this.root.add(mesh);
@@ -615,7 +662,7 @@ export class GeneralEventRunner {
       bar.position.set(x, 1.78, z);
       bar.visible = false; // only show overhead bar when injured/threatened so scene stays clean!
       this.root.add(bar);
-      this.villagers.push({ x, z, hp: 100, maxHp: 100, state: 'wait', evacAt, mesh, bar, hurtCd: 0, cryCd: 0 });
+      this.villagers.push({ x, z, hp: 100, maxHp: 100, state: 'wait', evacAt, mesh, pose, bar, hurtCd: 0, cryCd: 0 });
     });
   }
 
@@ -1306,16 +1353,20 @@ export class GeneralEventRunner {
 
         if (v.state === 'wait' && (this.defElapsed >= v.evacAt || hurry)) {
           v.state = 'flee';
-          v.mesh.rotation.y = Math.PI; // face north toward village exit
         }
+        if (v.state === 'flee') {
+          // 先回身跟向出口。只转模型，保留原来的疏散时刻、速度和碰撞位置。
+          const target = v.mesh.rotation.y < 0 ? -Math.PI : Math.PI;
+          v.mesh.rotation.y += (target - v.mesh.rotation.y) * (1 - Math.exp(-dt * 15));
+        }
+        const x0 = v.x, z0 = v.z;
         if (v.state === 'flee' && !dangerClose) {
           const spd = hurry ? 4.4 : 2.15;
           const dx = -v.x * 0.45;
           v.x += Math.max(-1.2, Math.min(1.2, dx)) * dt;
           v.z -= spd * dt;
-          const bob = Math.abs(Math.sin(this.t * 11 + v.evacAt)) * 0.14;
-          v.mesh.position.set(v.x, bob, v.z);
-          v.bar.position.set(v.x, 1.78 + bob, v.z);
+          v.mesh.position.set(v.x, 0, v.z);
+          v.bar.position.set(v.x, 1.78, v.z);
           if (v.z <= ZHAO_SAFE_Z) {
             v.state = 'safe';
             v.mesh.visible = false;
@@ -1328,10 +1379,10 @@ export class GeneralEventRunner {
             this.host.pop(txt, V3(v.x, 1.8, Math.max(v.z, PLAY.z0 + 1.4)), '#90ffb8', '#48c880');
           }
         } else {
-          // Slight anxious tremble while waiting or cornered
-          v.mesh.position.set(v.x + (dangerClose ? Math.sin(this.t * 28) * 0.05 : 0), 0, v.z);
+          v.mesh.position.set(v.x, 0, v.z);
           v.bar.position.set(v.x, 1.78, v.z);
         }
+        v.pose(dt, this.t, Math.hypot(v.x - x0, v.z - z0), dangerClose, v.hurtCd);
       }
 
       // Complete once all villagers have left the refuge AND all scheduled raiders are cleared

@@ -2,6 +2,7 @@ import { Euler, Mesh, Quaternion, Vector3 } from 'three';
 import { curve, mov, rot, snap, type Action, type Bone } from '../../actors/rig';
 import type { BattleActor } from '../../bestiary/battle';
 import { MOTION_TUNE } from '../motionTune';
+import { troopStep } from './troopPerformance';
 /** the long-robed (a skirt to the ground on the hips): they walk in short, low steps under the hem */
 export const ROBED = new Set(['hj_taoist', 'hj_taoist_e', 'xp_frost', 'xp_frost_e', 'cx_zhu', 'cx_zhu_e', 'cx_boss', 'wl_boss', 'xp_boss']);
 
@@ -65,7 +66,7 @@ export class FoeGait {
   constructor(a: BattleActor) {
     this.phase = wrap(a.t * 0.731);
     this.speed = a.moveSpeed ?? 0;
-    this.tempo = mix(0.92, 1.08, wrap(a.t * 1.357));
+    this.tempo = mix(0.92, 1.08, wrap(a.t * 1.357)) * (troopStep(a.def.id)?.stride ?? 1);
     this.lastX = a.home.x;
     this.lastZ = a.home.z;
     this.heading = this.lastYaw = a.yaw;
@@ -123,7 +124,8 @@ export class FoeGait {
     const robe = ROBED.has(a.def.id) ? 1 : 0;
     const stride = stand * mix(1.6, 2.4, run) * this.tempo * mix(1, 0.7, robe), reach = stride * mix(1, 0.18, robe);
     this.phase = wrap(this.phase + speed * dt / (stride * scale));
-    const lift = stand * mix(0.035, 0.14, run) * mix(1, 0.25, robe);
+    const step = troopStep(a.def.id);
+    const lift = stand * mix(0.035, 0.14, run) * mix(1, 0.25, robe) * (step?.lift ?? 1);
     const left = strideFoot(this.phase, duty, reach, lift);
     const right = strideFoot(wrap(this.phase + 0.5), duty, reach, lift);
     const flight = duty < 0.5 ? 0.018 * run * Math.sin(Math.PI * clamp((this.phase % 0.5 - duty) / (0.5 - duty))) : 0;
@@ -153,7 +155,7 @@ export class FoeGait {
     }
     const crouch = a.act?.name === 'stalk' ? 0.06 : a.act?.name === 'flee' ? 0.026 : 0;
     hips.position.x = mix(hips.position.x, hips.rest!.p.x + robe * 0.006 * stepLat * weight, weight);
-    hips.position.y = mix(hips.position.y, hipY - 0.025 * settle - crouch, weight);
+    hips.position.y = mix(hips.position.y, hipY - 0.025 * settle - crouch - (step?.sink ?? 0), weight);
     pelvisInverse.copy(hips.quaternion).invert();
     aimLeg(b, 'L', b.legL.rest!.p.x + across * left.travel, stand - length + b.legL.rest!.p.y + left.lift, left.travel * forward, left.pitch, weight);
     aimLeg(b, 'R', b.legR.rest!.p.x + across * right.travel, stand - length + b.legR.rest!.p.y + right.lift, right.travel * forward, right.pitch, weight);
@@ -281,16 +283,35 @@ export function poseFoeHurt(b: Bones, off: Vector3, a: Action, from: number, var
   rot(b.legR, 0.38 * z * step * legK, 0, -0.22 * x * step * legK); rot(b.shinR, (0.26 * step - 0.12 * stumble) * legK, 0, 0);
 }
 
-export function poseFoeFall(b: Bones, off: Vector3, kind: string, from: number, k: number, collapse: boolean) {
-  const buckle = curve(k, [[0, 0], [0.19, 1], [0.45, 0.85], [0.82, 0.43], [1, 0.36]]);
-  const tip = curve(k, [[0, 0], [0.21, 0.06], [0.64, 1], [1, 1]]);
-  const bounce = curve(k, [[0.64, 0], [0.71, 1], [0.79, 0], [0.86, 0.24], [0.93, 0], [1, 0]]);
-  const settle = curve(k, [[0.27, 0], [0.65, 1], [0.75, 0.73], [0.9, 0.86], [1, 0.84]]);
+const buckleKeys: Array<[number, number]> = [[0, 0], [0.19, 1], [0.45, 0.85], [0.82, 0.43], [1, 0.36]];
+const tipKeys: Array<[number, number]> = [[0, 0], [0.21, 0.06], [0.64, 1], [1, 1]];
+const bounceKeys: Array<[number, number]> = [[0.64, 0], [0.71, 1], [0.79, 0], [0.86, 0.24], [0.93, 0], [1, 0]];
+const settleKeys: Array<[number, number]> = [[0.27, 0], [0.65, 1], [0.75, 0.73], [0.9, 0.86], [1, 0.84]];
+
+// Weight affects the fall and the rebound, never the action clock. The hands
+// protect the body first, then yield on the side that reaches the ground.
+export function poseFoeFall(b: Bones, off: Vector3, kind: string, from: number, k: number, collapse: boolean, id: string) {
+  const style = troopStep(id)?.style;
+  const heavy = id === 'nr3_boss' || id === 'ly_boss' || id === 'hj_boss' ||
+    style === 'press' || style === 'braced' || style === 'rider';
+  const light = kind === 'quad' || style === 'creep' || style === 'skirmish' ||
+    id === 'xp_boss' || id === 'nr2_boss';
+  const phase = k + k * (1 - k) * (heavy ? -.22 : light ? .21 : 0);
+  const buckle = curve(phase, buckleKeys);
+  const tip = curve(phase, tipKeys);
+  const bounce = curve(phase, bounceKeys) * (heavy ? .38 : light ? 1.15 : 1);
+  const settle = curve(phase, settleKeys);
   const x = -Math.sin(from), z = -Math.cos(from);
   const quad = kind === 'quad', ground = b.hips?.rest?.p.y ?? 0.6;
   off.x += 0.29 * tip * x; off.z += 0.29 * tip * z;
-  mov(b.hips, 0, -(quad ? 0.55 : 0.66) * ground * tip - ground * 0.16 * buckle + 0.06 * bounce, 0);
-  rot(b.hips, (quad ? 0.4 : 1.43) * z * tip, 0.15 * x * tip, (quad ? (x >= 0 ? -1.42 : 1.42) : -1.43 * x) * tip);
+  // Roll a mount onto its flank. A biped pitches around the perpendicular
+  // to the impulse, with no compound Euler twist on diagonal hits.
+  const flank = x >= 0 ? -1 : 1;
+  const base = quad ? .45 : b.horse ? .35 : .365 + .065 * Math.abs(x);
+  mov(b.hips, 0, -(1 - base) * ground * tip - ground * .16 * buckle + .06 * bounce, 0);
+  if (quad) rot(b.hips, .4 * z * tip, .15 * x * tip, flank * 1.42 * tip);
+  else if (b.horse) rot(b.hips, .035 * z * tip, .22 * x * tip, flank * 1.53 * tip);
+  else b.hips.quaternion.setFromAxisAngle(target.set(z, 0, -x), 1.49 * tip);
   rot(b.spine, (collapse ? 0.42 : 0.19) * buckle + 0.14 * z * settle, 0, -0.18 * x * buckle);
   rot(b.chest, 0.12 * buckle + 0.11 * bounce, 0.19 * x * settle, 0);
   rot(b.neck, -0.23 * buckle + 0.28 * z * settle, 0, -0.18 * x * settle); rot(b.jaw, 0.31 * settle, 0, 0);
@@ -300,6 +321,33 @@ export function poseFoeFall(b: Bones, off: Vector3, kind: string, from: number, 
   rot(b.armR, -0.25 * buckle - 0.17 * settle, 0, -0.75 * settle);
   rot(b.legFL, -0.68 * buckle, 0, 0); rot(b.legFR, -0.60 * buckle, 0, 0);
   rot(b.legBL, 0.55 * buckle, 0, 0); rot(b.legBR, 0.64 * buckle, 0, 0);
+  const brace = smooth(phase / .22) * (1 - smooth((phase - .27) / .37));
+  const slack = smooth((phase - .61) / .31);
+  if (quad) {
+    rot(b.neck, .24 * brace - .12 * slack, .13 * x * settle);
+    rot(b.tail, -.46 * brace + .24 * slack);
+    rot(b.tail2, -.28 * brace, -.32 * slack);
+  } else if (b.horse) {
+    const fold = .75 * buckle + .55 * settle;
+    for (const side of SIDES) {
+      const stagger = side === 'L' ? fold : .69 * fold;
+      rot(b['horseLegF'+side], -.52 * stagger);
+      rot(b['horseShinF'+side], 1.23 * stagger);
+      rot(b['horseLegB'+side], -.68 * stagger);
+      rot(b['horseShinB'+side], .92 * stagger);
+    }
+    rot(b.horseNeck, .34 * brace, .19 * x * tip);
+    rot(b.horseHead, .12 * slack - .16 * bounce);
+    rot(b.saddleSeat, .24 * brace, 0, -.24 * x * tip);
+    rot(b.foreL, -.49 * brace);
+  } else {
+    const catchArm = (heavy ? .44 : .72) * brace;
+    rot(b.foreL, -catchArm * (1 - .53 * x) - .16 * slack);
+    rot(b.foreR, -catchArm * (1 + .53 * x) - .11 * slack);
+    rot(b.handL, .17 * bounce - .15 * slack);
+    rot(b.handR, .12 * bounce - .20 * slack);
+    rot(b.neck, .12 * brace - .075 * bounce, -.17 * x * slack);
+  }
 }
 
 export function poseFoeIdle(a: BattleActor, speed: number) {
@@ -466,8 +514,10 @@ export class FoeAccessories {
     if (!twoHanded && (a.def.tip ?? 0) >= 25 && !b.blade) this.rigidTip = b.weapon;
   }
 
-  pose(a: BattleActor, dt: number) {
+  pose(a: BattleActor, dt: number, deathPhase = 0) {
     const b = a.bones;
+    // Once the back meets the floor its cloak can no longer stream through it.
+    const free = 1 - smooth((deathPhase - .37) / .27);
     const hdt = Math.min(0.05, Math.max(0, dt));
     const hipPitch = clamp(b.hips?.rotation.x ?? 0, -0.6, 0.6);
     const pitch = clamp((b.spine?.rotation.x ?? 0) + (b.chest?.rotation.x ?? 0) + 0.6 * a.off.z, -0.7, 0.7);
@@ -492,6 +542,11 @@ export class FoeAccessories {
     // Soft cloth plumes/ribbons already ride their own spring-physics chains (scA/scB, clA, zpA, plL/R).
     rot(b.hat, 0.015 * cloth, 0, 0);
     if (b.cape) {
+      if (free < 1 && b.cape.rest) {
+        // The underlying breathing pose has a breeze of its own.
+        const r = b.cape.rotation, rest = b.cape.rest.r;
+        r.set(mix(rest.x, r.x, free), mix(rest.y, r.y, free), mix(rest.z, r.z, free));
+      }
       if (this.hasCapeMesh && !a.def.id.startsWith('ly_looter')) {
         // Elastic 2nd-order war-cape / officer cloak: streams back on movement & attack bursts, whips laterally on turns/twists,
         // strictly clamped >= 0.02 so capes NEVER clip forward into armored backs!
@@ -504,9 +559,9 @@ export class FoeAccessories {
         const targetZ = clamp((-0.42 * roll - 0.10 * clamp(yawRate * 0.14, -1, 1) + Math.sin(t * (2.6 + 2.0 * sp) + 1.1) * (0.025 + 0.055 * sp)) * rs, -0.52, 0.52);
         const cx = this.capeX.spring(targetX, hdt, 44, 0.54);
         const cz = this.capeZ.spring(targetZ, hdt, 38, 0.52);
-        rot(b.cape, Math.max(0.02, cx), -0.26 * roll * rs, cz);
+        rot(b.cape, Math.max(0.02, cx) * free, -0.26 * roll * rs * free, cz * free);
       } else {
-        rot(b.cape, -0.47 * cloth + 0.28 * sp * rs, -0.34 * roll * rs, 0.20 * roll * rs);
+        rot(b.cape, (-0.47 * cloth + 0.28 * sp * rs) * free, -0.34 * roll * rs * free, 0.20 * roll * rs * free);
       }
     }
     // Articulated heavy lamellar war-skirt (e.g. ly_boss armorSkirt): opens dynamically ahead of striding/kicking thighs + twist lag!
@@ -632,7 +687,7 @@ export class FoeAccessories {
           const stiff = Math.max(24, 62 - i * 15);
           const sx = link.x.spring(targetX, hdt, stiff, 0.58);
           const sz = link.z.spring(targetZ, hdt, stiff * 0.86, 0.56);
-          rot(link.bone, i === 0 ? Math.max(0, sx) : sx, 0, sz);
+          rot(link.bone, (i === 0 ? Math.max(0, sx) : sx) * free, 0, sz * free);
           prevX = sx;
           prevZ = sz;
         }

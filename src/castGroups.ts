@@ -38,9 +38,10 @@ export function castPages():CastPage[] {
   page('刘白 · 行头','fine_white fine_snow fine_obsidian fine_crimson',['残锋素发','雪夜白蓑','玄铁短氅','朱缨赤客']);
   page('刘白 · 旧款','fine_hat_classic fine_white_classic',['竹笠青衫','素发蓝袍']);
   for(const [prefix,area] of Object.entries({hj:'黄巾',ly:'西凉',xp:'下邳',wl:'水寨',cx:'崔府',nr:'北道'})) {
-    const line=ROSTER.filter(d=>d.id.startsWith(prefix+'_')&&d.group!=='首领'&&!d.id.endsWith('_boss'));
+    const line=ROSTER.filter(d=>d.id.startsWith(prefix+'_')&&!d.id.startsWith('nr_captive_')&&d.group!=='首领'&&!d.id.endsWith('_boss'));
     for(let i=0;i<line.length;i+=4) page(area+' · 兵将 '+(i/4+1),line.slice(i,i+4));
   }
+  page('北道 · 被俘民夫','nr_captive_a nr_captive_b nr_captive_c');
   const revisions: [string,string,ModelDef['build']][]=[
     ['gen_lubu','吕布',()=>previousGeneral('gen_lubu')],
     ['gen_zhaoyun','赵云',()=>previousGeneral('gen_zhaoyun')],

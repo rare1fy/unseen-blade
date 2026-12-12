@@ -4,6 +4,7 @@
 // - 他起身迈步压前，三名被链住的民夫惊惧缩步退回北墙根蹲紧；名牌亮起、进入对白/开打；
 // - 首次 4.20s / 重进 1.60s，纯前向 FK + 零倒走 + 零硬切平滑跟拍；二阶段望楼倒塌/滚木冲场时由 hiddenForShift 整体收起。
 import { plantStance } from '../foes/stageRig';
+import { poseCaptiveCrouch, poseCaptiveFlee } from '../captivePose';
 import * as THREE from 'three';
 import { V3 } from '../../engine/world';
 import { PADD } from '../../engine/particles';
@@ -49,49 +50,6 @@ interface CaptiveSlot {
 }
 
 const CAPTIVE_KINDS = ['nr_captive_a', 'nr_captive_b', 'nr_captive_c'] as const;
-
-/** 3.5cm 细体素被俘民夫纯 FK 蹲伏瑟缩姿态（双脚稳踩地面、微躬身抬眼惊惶张望、双腕带铐聚于胸前） */
-function poseCaptiveCrouch(a: BattleActor, t: number, seed: number, terrified: number) {
-  const b = a.bones;
-  resetPose(b);
-  const trem = Math.sin(t * (5.2 + seed * 0.7) + seed * 2.1) * (0.02 + 0.045 * terrified);
-  a.body.rotation.set(0, 0, trem * 0.45);
-  mov(b.hips, 0, -0.27, 0);
-  rot(b.spine, 0.22 + 0.06 * terrified, trem * 0.5, 0);
-  rot(b.chest, 0.14 + 0.04 * terrified, -trem * 0.35, 0);
-  rot(b.head, 0.06 + 0.06 * terrified, Math.sin(t * 1.4 + seed * 1.9) * 0.16, trem * 0.6);
-  rot(b.legL, -1.22, 0.18, 0.10); rot(b.shinL, 1.80); rot(b.footL, -0.58);
-  rot(b.legR, -1.22, -0.18, -0.10); rot(b.shinR, 1.80); rot(b.footR, -0.58);
-  // 双腕被铁铐锁在一起，抱于身前微抖
-  rot(b.armL, -0.74, -0.28, -0.14); rot(b.foreL, -0.82 + trem, -0.24, 0);
-  rot(b.armR, -0.74, 0.28, 0.14); rot(b.foreR, -0.82 - trem, 0.24, 0);
-  plantStance(a, .055, .035);
-}
-
-/** 3.5cm 细体素被俘民夫带铐惊惶前奔姿态（纯前向 FK、双腕仍被铁铐束于胸前、零倒走） */
-function poseCaptiveFlee(a: BattleActor, phase: number, weight: number, seed: number) {
-  const b = a.bones;
-  resetPose(b);
-  const s = Math.sin(phase) * weight;
-  a.body.rotation.set(0, 0, s * 0.05);
-  mov(b.hips, 0, lerp(-.27, Math.abs(Math.cos(phase)) * .045 - .08, weight), 0);
-  rot(b.spine, 0.28, -s * 0.10, 0);
-  rot(b.chest, 0.16, s * 0.08, 0);
-  // 被铁链扯起，最后一人回望，跑到墙边后腿先收再伏低。
-  const glance = seed === 2 ? smooth((phase - 4) / 3) * smooth((14 - phase) / 4) : 0;
-  rot(b.head, lerp(.12, -.10, weight), -.67 * glance, .08 * s);
-  for (const side of ['L', 'R'] as const) {
-    const sign = side === 'L' ? 1 : -1;
-    const stride = s * sign;
-    const flex = Math.max(0, -Math.cos(phase) * sign) * weight;
-    rot(b['leg'+side], stride * .62 + lerp(-1.22, -.16, weight), .08 * sign, .06 * sign);
-    rot(b['shin'+side], .89 * flex + lerp(1.8, .25, weight));
-    rot(b['foot'+side], lerp(-.58, -.13, weight) - .2 * flex);
-  }
-  // 双腕戴铐抱于胸前随奔跑微晃
-  rot(b.armL, -0.88 + s * 0.14, -0.30, -0.14); rot(b.foreL, -0.86, -0.24, 0);
-  rot(b.armR, -0.88 - s * 0.14, 0.30, 0.14); rot(b.foreR, -0.86, 0.24, 0);
-}
 
 /** 粗木驿站条凳 + 栓链铁桩 + 荒驿残灯柱（横平竖直体素） */
 function buildPostBenchStage(): {

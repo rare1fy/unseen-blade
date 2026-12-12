@@ -262,11 +262,14 @@ function poseDuWuBound(a: BattleActor, t: number) {
   const b = a.bones;
   resetPose(b);
   a.body.rotation.set(0, 0, 0);
-  const sh = Math.sin(t * 5.2) * 0.03;
+  // 反绑下只能用胸口喘气。抬眼求助先于背脊挺起，气泄后歪向一边。
+  const breath = Math.sin(t * 3.8) + 0.24 * Math.sin(t * 7.6);
+  const look = Math.max(0, Math.sin(t * 1.35 + 0.8)) ** 3;
+  const strain = Math.max(0, Math.sin(t * 1.35 + 0.49)) ** 3;
   mov(b.hips, 0, -0.36, 0);
-  rot(b.spine, 0.18, sh, 0);
-  rot(b.chest, 0.14, -sh * 0.8, 0);
-  rot(b.head, 0.22 + 0.06 * Math.sin(t * 2.1), Math.sin(t * 1.4) * 0.14, 0);
+  rot(b.spine, 0.22 - 0.13 * strain, 0.035 * breath, -0.045 * (1 - strain));
+  rot(b.chest, 0.14 + 0.04 * breath, -0.02 * breath, 0);
+  rot(b.head, 0.31 - 0.48 * look + 0.034 * breath, 0.16 * look, -0.08 * (1 - look));
   // 双臂反绑于石柱后
   rot(b.armL, 0.65, -0.42, 0.18); rot(b.foreL, -0.92, 0, 0);
   rot(b.armR, 0.65, 0.42, -0.18); rot(b.foreR, -0.92, 0, 0);

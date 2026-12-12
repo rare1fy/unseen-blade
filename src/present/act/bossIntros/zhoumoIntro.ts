@@ -5,6 +5,7 @@
 // - 首次 4.55s / 重进 1.70s，纯前向 FK + 零倒走 + 零硬切平滑跟拍；二阶段沉船时由 hiddenForShift 整体退场绝不悬空。
 import { reachForProp } from './propContact';
 import { plantStance } from '../foes/stageRig';
+import { supportStride } from '../captivePose';
 import * as THREE from 'three';
 import { V3 } from '../../engine/world';
 import { PADD } from '../../engine/particles';
@@ -233,12 +234,11 @@ function poseGuardShieldWall(a: BattleActor, walking: boolean, phase: number, br
   a.body.rotation.set(0, 0, 0);
   if (walking) {
     const s = Math.sin(phase);
-    mov(b.hips, 0, Math.abs(Math.cos(phase)) * 0.03, 0);
+    supportStride(a, phase, 1, 0.45);
     rot(b.spine, 0.12, -s * 0.10, 0);
+    rot(b.head, -0.06, s * 0.065, 0);
     rot(b.armL, -0.95, 0.35, 0.15); rot(b.foreL, -0.75);
     rot(b.armR, 0.28 - s * 0.32, -0.15, -0.18); rot(b.foreR, -0.52);
-    rot(b.legL, s * 0.55); rot(b.shinL, Math.max(0, -s) * 0.65);
-    rot(b.legR, -s * 0.55); rot(b.shinR, Math.max(0, s) * 0.65);
   } else {
     const k = smooth(clamp(braced, 0, 1));
     mov(b.hips, 0, -0.14 * k, 0);

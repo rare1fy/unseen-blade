@@ -10,7 +10,7 @@ import * as THREE from 'three';
 import { V3 } from '../engine/world';
 import { VoxWorld } from '../look/voxkit';
 import { BattleActor } from '../bestiary/battle';
-import { resetPose } from '../actors/rig';
+import { poseCaptiveCrouch as poseYardCaptiveCrouch, poseCaptiveFlee } from './captivePose';
 import { FloorGrid, FLOOR, type ShapePlan } from '../asm/roomShape';
 import { YARD_TOWER_POS, YARD_PILE_POS } from '../asm/north/nr1_yard_vista';
 import { Blaze } from './title';
@@ -372,50 +372,6 @@ function buildSmashedWreckage(): THREE.Group {
 }
 
 const YARD_CAPTIVE_KINDS = ['nr_captive_a', 'nr_captive_b', 'nr_captive_c'] as const;
-
-/** 3.5cm 细体素囚笼民夫蹲伏姿态（纯 FK，微躬身抬眼张望、双腕戴铐缩在囚笼木栏后瑟缩） */
-function poseYardCaptiveCrouch(a: BattleActor, t: number, seed: number) {
-  const b = a.bones;
-  resetPose(b);
-  const trem = Math.sin(t * (4.6 + (seed % 3) * 0.6) + seed * 1.9) * 0.025;
-  a.body.rotation.set(0, 0, trem * 0.45);
-  if (b.hips) b.hips.position.y -= 0.27;
-  if (b.spine) b.spine.rotation.set(0.22, trem * 0.45, 0);
-  if (b.chest) b.chest.rotation.set(0.14, -trem * 0.35, 0);
-  if (b.head) b.head.rotation.set(0.06, Math.sin(t * 1.2 + seed * 2.3) * 0.16, trem * 0.5);
-  if (b.legL) b.legL.rotation.set(-1.22, 0.18, 0.10);
-  if (b.shinL) b.shinL.rotation.set(1.80, 0, 0);
-  if (b.footL) b.footL.rotation.set(-0.58, 0, 0);
-  if (b.legR) b.legR.rotation.set(-1.22, -0.18, -0.10);
-  if (b.shinR) b.shinR.rotation.set(1.80, 0, 0);
-  if (b.footR) b.footR.rotation.set(-0.58, 0, 0);
-  if (b.armL) b.armL.rotation.set(-0.74, -0.28, -0.14);
-  if (b.foreL) b.foreL.rotation.set(-0.82, -0.22, 0);
-  if (b.armR) b.armR.rotation.set(-0.74, 0.28, 0.14);
-  if (b.foreR) b.foreR.rotation.set(-0.82, 0.22, 0);
-}
-
-/** 3.5cm 细体素逃生民夫前奔跃栅姿态（纯 FK 真跑姿） */
-function poseYardCaptiveSprint(a: BattleActor, phase: number) {
-  const b = a.bones;
-  resetPose(b);
-  const s = Math.sin(phase);
-  a.body.rotation.set(0, 0, s * 0.06);
-  if (b.hips) b.hips.position.y += Math.abs(Math.cos(phase)) * 0.06 - 0.06;
-  if (b.spine) b.spine.rotation.set(0.30, -s * 0.12, 0);
-  if (b.chest) b.chest.rotation.set(0.16, s * 0.10, 0);
-  if (b.head) b.head.rotation.set(-0.14, 0, 0);
-  if (b.legL) b.legL.rotation.set(s * 0.84 - 0.16, 0.06, 0.04);
-  if (b.shinL) b.shinL.rotation.set(Math.max(0, -s) * 0.96 + 0.24, 0, 0);
-  if (b.footL) b.footL.rotation.set(-0.14, 0, 0);
-  if (b.legR) b.legR.rotation.set(-s * 0.84 - 0.16, -0.06, -0.04);
-  if (b.shinR) b.shinR.rotation.set(Math.max(0, s) * 0.96 + 0.24, 0, 0);
-  if (b.footR) b.footR.rotation.set(-0.14, 0, 0);
-  if (b.armL) b.armL.rotation.set(-0.76 + s * 0.26, -0.24, -0.12);
-  if (b.foreL) b.foreL.rotation.set(-0.84, -0.18, 0);
-  if (b.armR) b.armR.rotation.set(-0.76 - s * 0.26, 0.24, 0.12);
-  if (b.foreR) b.foreR.rotation.set(-0.84, 0.18, 0);
-}
 
 /** Build a bright glowing orange-gold orthogonal warning strip (matches Li Feng's rolling-log fire lanes!). */
 function buildWarnStrip(width: number, length: number, col = 0xff8c24): THREE.Mesh {
@@ -922,22 +878,25 @@ export class YardSetpiece {
             continue;
           }
           let runYaw = Math.PI;
+          const approach = f.start.distanceTo(f.gatePt);
+          let distance: number;
           if (u < 0.35) {
             const p = u / 0.35;
             f.mesh.position.lerpVectors(f.start, f.gatePt, p);
-            f.mesh.position.y = Math.abs(Math.sin(p * Math.PI * 4)) * 0.18;
+            distance = p * approach;
             runYaw = Math.atan2(f.gatePt.x - f.start.x, f.gatePt.z - f.start.z);
           } else {
             const p = (u - 0.35) / 0.65;
             f.mesh.position.lerpVectors(f.gatePt, f.endPt, p);
-            f.mesh.position.y += Math.abs(Math.sin(p * Math.PI * 6)) * 0.14;
+            distance = approach + p * f.gatePt.distanceTo(f.endPt);
             runYaw = Math.atan2(f.endPt.x - f.gatePt.x, f.endPt.z - f.gatePt.z);
           }
           f.actor.home.copy(f.mesh.position);
           f.actor.off.set(0, 0, 0);
           f.actor.yaw = runYaw;
           f.actor.update(dt);
-          poseYardCaptiveSprint(f.actor, u * Math.PI * 14 + f.seed * 1.3);
+          const rise = Math.min(1, u / 0.12);
+          poseCaptiveFlee(f.actor, distance * Math.PI / 0.65, rise * rise * (3 - 2 * rise), f.seed);
           f.actor.root.position.copy(f.actor.home);
           f.actor.root.rotation.y = runYaw;
         }

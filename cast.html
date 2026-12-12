@@ -41,7 +41,15 @@ footer{min-height:76px;flex-wrap:wrap;border-top:1px solid var(--rule);padding:1
 #cast button{min-width:34px;padding:6px 9px}
 #prev,#next{font-size:22px}
 .mono{filter:brightness(0)}
-#motion[hidden]{display:none}
+#motion[hidden],#play[hidden]{display:none}
+#play{justify-content:center;gap:6px}
+#play button{font-size:13px;min-width:48px;padding:5px 9px}
+#play button[aria-pressed=true]{background:var(--seal)}
+#play button:disabled{cursor:default;opacity:.45}
+@media(max-width:1250px){footer{justify-content:center;gap:6px 16px}footer button{padding:6px 9px}}
+@media(max-width:970px){footer{row-gap:3px}#motion{justify-content:center}footer button{padding:4px 6px}}
+@media(max-width:450px){footer{column-gap:0}#motion{flex-basis:100%}#play button{padding:3px 7px}}
+
 .label b{font-size:clamp(15px,1.6vw,21px)}
 @media(max-width:640px){header{gap:2px;margin:0 2vw}#cast{gap:0}#roster{font-size:13px}#cast button{min-width:28px;padding:4px 6px}.label b{letter-spacing:0;font-size:14px}#hint{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}h1{font-size:19px}.brand{gap:0}}
 @media(max-width:360px){.brand{display:none}header{justify-content:center}}
@@ -63,6 +71,11 @@ footer{min-height:76px;flex-wrap:wrap;border-top:1px solid var(--rule);padding:1
 <div id="looks" class="group" role="group" aria-label="款式"></div>
 <div id="angle" class="group" role="group" aria-label="视角"></div>
 <div id="motion" class="group" role="group" aria-label="动作"></div>
+<div id="play" class="group" role="group" aria-label="播放控制">
+<button id="slow" aria-pressed="false" title="四分之一速度">慢放</button>
+<button id="pause" aria-pressed="false" title="空格键">暂停</button>
+<button id="step" title="前进 1/60 秒">单帧</button>
+</div>
 </footer>
 <small id="hint"></small>
 <script type="module" src="./src/castStudy.ts"></script>

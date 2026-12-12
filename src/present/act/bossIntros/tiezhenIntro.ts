@@ -5,6 +5,7 @@
 // - 铁镇踏抵桥头重顿虎头巨盾，号角与名牌齐出、衔接战前对白/开打；首次 4.35s / 重进 1.65s，纯前向 FK + 零倒走 + 零硬切。
 import { plantStance } from '../foes/stageRig';
 import * as THREE from 'three';
+import { supportStride } from '../captivePose';
 import { V3 } from '../../engine/world';
 import { PADD } from '../../engine/particles';
 import { VoxWorld } from '../../look/voxkit';
@@ -222,10 +223,11 @@ function poseDrummerBeat(a: BattleActor, beatPulse: number, alt: number) {
   resetPose(b);
   a.body.rotation.set(0, 0, 0);
   const hit = smooth(clamp(beatPulse, 0, 1));
-  mov(b.hips, 0, -0.06 * hit, 0);
-  rot(b.spine, 0.12 * hit, .12 * alt * hit, 0);
+  const compress = hit * hit;
+  mov(b.hips, .024 * alt * hit, -.04 * compress, 0);
+  rot(b.spine, .08 * hit + .065 * compress, .12 * alt * hit, -.045 * alt * hit);
   rot(b.chest, .14 * hit, -.07 * alt * hit, 0);
-  rot(b.head, .1 - .14 * hit, 0, 0);
+  rot(b.head, .1 - .16 * compress, -.05 * alt * hit, 0);
   plantStance(a, .06, .065);
   rot(b.handR, -.22 * (1-hit), 0, 0);
   rot(b.handL, -.22 * (1-hit), 0, 0);
@@ -240,10 +242,9 @@ function poseTigerGuard(a: BattleActor, marching: boolean, phase: number) {
   a.body.rotation.set(0, 0, 0);
   if (marching) {
     const s = Math.sin(phase);
-    mov(b.hips, 0, Math.abs(Math.cos(phase)) * 0.035, 0);
+    supportStride(a, phase, 1, 0.52);
     rot(b.spine, 0.08, -s * 0.08, 0);
-    rot(b.legL, s * 0.50); rot(b.shinL, Math.max(0, -s) * 0.58);
-    rot(b.legR, -s * 0.50); rot(b.shinR, Math.max(0, s) * 0.58);
+    rot(b.head, -0.05, s * 0.06, 0);
     rot(b.armL, -s * 0.28 + 0.18, 0.12, 0.14); rot(b.foreL, -0.55);
     rot(b.armR, -0.35, -0.16, -0.18); rot(b.foreR, -0.72);
   } else {

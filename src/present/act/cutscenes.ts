@@ -608,6 +608,7 @@ export function steleStrikeShots(h: CineHost, stelePos: { x: number; z: number }
 export type FieldNpcActor = BattleActor & {
   field?: boolean;
   walkPh?: number;
+  walkStride?: number;
   walkW?: number;
   stand?: boolean;
   tap?: { w: number; lift: number; hit: number; reb: number };
@@ -663,6 +664,7 @@ function stepFieldNpc(
   actor.off.set(0, 0, 0);
   actor.root.position.set(x, y, z);
   actor.walkW = w;
+  actor.walkStride = strideM;
   const moved = Math.hypot(x - prevX, z - prevZ);
   if (moved > 1e-4) {
     // True 2-step full-cycle stride length + hard human cadence ceiling (<= 1.85 cycles/sec) so NO NPC can ever scurry frantically!

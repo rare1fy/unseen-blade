@@ -3,6 +3,27 @@
 // 另列紧接着出手的冲阵和装填；晕、落马、勒马、斧头卡地不列。敌人的 AI 改了招式，这张表要重录。
 export interface FoeMove { name: string; atk: string; at: number; dur: number }
 export const FOE_MOVES: Record<string, FoeMove[]> = {
+  // 北道常态招式，按 north_ai 的第一阶段和默认前摇系数记录。黑白棋卫各自保留独立招式。
+  nr_jailer: [{ name: 'attack', atk: 'thrust', at: 0.52, dur: 1.13 }],
+  nr_jailer_e: [{ name: 'attack', atk: 'thrust', at: 0.52, dur: 1.02 }],
+  nr_lasso: [{ name: 'attack', atk: 'thrust', at: 0.55, dur: 1.42 }, { name: 'attack', atk: '', at: 0.5, dur: 1.01 }],
+  nr_lasso_e: [{ name: 'attack', atk: 'thrust', at: 0.55, dur: 1.27 }, { name: 'attack', atk: '', at: 0.5, dur: 0.91 }],
+  nr_potter: [{ name: 'attack', atk: 'slam', at: 0.55, dur: 1.19 }],
+  nr_potter_e: [{ name: 'attack', atk: 'slam', at: 0.55, dur: 1.07 }],
+  nr_blowdart: [{ name: 'attack', atk: '', at: 0.55, dur: 1.26 }],
+  nr_blowdart_e: [{ name: 'attack', atk: '', at: 0.55, dur: 1.14 }],
+  nr_baipi: [{ name: 'attack', atk: 'sweep', at: 0.56, dur: 1.28 }, { name: 'attack', atk: '', at: 0.52, dur: 1.01 }],
+  nr_baipi_e: [{ name: 'attack', atk: 'sweep', at: 0.56, dur: 1.15 }, { name: 'attack', atk: '', at: 0.52, dur: 0.91 }],
+  nr_halberd: [{ name: 'attack', atk: 'sweep', at: 0.54, dur: 1.21 }, { name: 'attack', atk: 'slam', at: 0.56, dur: 0.96 }],
+  nr_halberd_e: [{ name: 'attack', atk: 'sweep', at: 0.54, dur: 1.09 }, { name: 'attack', atk: 'slam', at: 0.56, dur: 0.96 }],
+  nr_chess_w: [{ name: 'attack', atk: 'thrust', at: 0.52, dur: 0.89 }],
+  nr_chess_w_e: [{ name: 'attack', atk: 'thrust', at: 0.52, dur: 0.80 }],
+  nr_chess_b: [{ name: 'attack', atk: 'slam', at: 0.58, dur: 1.34 }],
+  nr_chess_b_e: [{ name: 'attack', atk: 'slam', at: 0.58, dur: 1.21 }],
+  nr1_boss: [{ name: 'attack', atk: 'thrust', at: 0.56, dur: 1.28 }, { name: 'attack', atk: 'sweep', at: 0.54, dur: 1.09 }, { name: 'attack', atk: 'whirl', at: 0.56, dur: 1.20 }, { name: 'attack', atk: 'slam', at: 0.58, dur: 1.31 }, { name: 'cast', atk: '', at: 0.55, dur: 1.19 }],
+  nr2_boss: [{ name: 'cast', atk: '', at: 0.55, dur: 1.22 }, { name: 'attack', atk: 'sweep', at: 0.54, dur: 1.00 }, { name: 'attack', atk: 'slam', at: 0.55, dur: 1.11 }, { name: 'attack', atk: '', at: 0.54, dur: 1.17 }],
+  nr3_boss: [{ name: 'attack', atk: 'cleave', at: 0.56, dur: 1.24 }, { name: 'attack', atk: 'thrust', at: 0.56, dur: 1.47 }, { name: 'attack', atk: 'sweep', at: 0.54, dur: 1.09 }, { name: 'attack', atk: 'slam', at: 0.58, dur: 1.31 }],
+  nr4_boss: [{ name: 'cast', atk: '', at: 0.55, dur: 1.19 }, { name: 'attack', atk: 'thrust', at: 0.54, dur: 1.13 }, { name: 'attack', atk: 'sweep', at: 0.52, dur: 1.05 }],
   hj_archer: [{ name: 'attack', atk: '', at: 0.5, dur: 2.12 }],
   hj_archer_e: [{ name: 'attack', atk: '', at: 0.5, dur: 1.8 }],
   hj_blade: [{ name: 'hjCut', atk: '', at: 0.57, dur: 1.28 }],

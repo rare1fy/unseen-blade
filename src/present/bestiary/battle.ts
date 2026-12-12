@@ -14,6 +14,8 @@ import { poseShow } from './showPose';
 import { poseIai } from '../ronin/iaiPose';
 import { POSE_AFTER, POSE_HOOKS } from './poseHooks';
 import { poseSignal } from '../act/foes/bossSignal';
+import { poseBossPerformance } from '../act/foes/bossPerformance';
+import { poseTroop } from '../act/foes/troopPerformance';
 import { posePrincipalIdle } from '../act/foes/principalIdle';
 import { FoeAccessories, FoeGait, ROBED, poseFoeFall, poseFoeHurt, poseFoeIdle } from '../act/foes/foe_motion';
 
@@ -28,6 +30,7 @@ export class BattleActor extends BActor {
   private projectileOrigin?: { point: THREE.Vector3; lift: number };
   get strideSwing() { return this.gait?.armSwing ?? 0; }
   get stridePhase() { return this.gait?.phase ?? 0; }
+  get runBlend() { return this.runK; }
   get gaitSpeed() { return this.gait?.speed ?? 0; }
   /** a roster id ('rogue' follows ?rogue=m, models.ts modelDef) or a ready model */
   constructor(id: string | ModelDef) { super(typeof id === 'string' ? modelDef(id) : id); }
@@ -56,7 +59,10 @@ export class BattleActor extends BActor {
   fall(fromAngle?: number) {
     this.dead = true;
     const isHeroHook = !this.foe && !!POSE_HOOKS[this.hid];
-    return this.play(new Action('fall', isHeroHook ? 1.65 : 1.2, 0.6, fromAngle === undefined ? {} : { fromAngle }));
+    // Boss scenes pass a world angle. Store it in the actor's frame once so
+    // the final pose stays put, even when turning the model in the gallery.
+    const data = fromAngle === undefined ? {} : { fromAngle: this.foe ? fromAngle - this.yaw : fromAngle };
+    return this.play(new Action('fall', isHeroHook ? 1.65 : 1.2, 0.6, data));
   }
   /** act-139 C2: stand cleanly back up after 残息未绝 revive */
   revive() {
@@ -131,11 +137,23 @@ export class BattleActor extends BActor {
     if (!a && !this.dead && !this.def.previousLook && this.def.group === '首领') {
       posePrincipalIdle(this, Math.max(this.runK, this.walkK, (this.gait?.speed ?? 0) / .95));
     }
-    if (!this.foe) return;
+    if (!this.foe) {
+      // Allied generals and the physician have their own hooks, outside the enemy gait path.
+      if (this.def.id.startsWith('gen_') && !this.def.previousLook) poseBossPerformance(this, dt);
+      return;
+    }
     if (a?.name === 'bossSignal') poseSignal(this, a);
     if (a?.name === 'hurt') poseFoeHurt(b, this.off, a, this.hitFrom, this.hurtVariant, ROBED.has(this.def.id));
-    if (this.deathAction) poseFoeFall(b, this.off, this.def.kind, this.hitFrom, this.deathAction.k, this.deathAction.name === 'collapse');
-    (this.accessories ??= new FoeAccessories(this)).pose(this, dt);
+    if (this.deathAction) {
+      const death = this.deathAction;
+      const from = typeof death.data.fromAngle === 'number' ? death.data.fromAngle : this.hitFrom;
+      poseFoeFall(b, this.off, this.def.kind, from, death.k, death.name === 'collapse', this.def.id);
+    }
+    if (!this.def.previousLook) {
+      if (this.def.group === '首领' || this.def.id.startsWith('gen_')) poseBossPerformance(this, dt);
+      else poseTroop(this, dt);
+    }
+    (this.accessories ??= new FoeAccessories(this)).pose(this, dt, this.deathAction?.k);
   }
   /** the run cycle, the low-HP sag and the named actions over the base pose (pose() runs this, then any POSE_AFTER layer) */
   private poseRest(dt: number) {
