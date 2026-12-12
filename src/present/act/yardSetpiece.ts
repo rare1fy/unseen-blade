@@ -9,6 +9,8 @@
 import * as THREE from 'three';
 import { V3 } from '../engine/world';
 import { VoxWorld } from '../look/voxkit';
+import { BattleActor } from '../bestiary/battle';
+import { resetPose } from '../actors/rig';
 import { FloorGrid, FLOOR, type ShapePlan } from '../asm/roomShape';
 import { YARD_TOWER_POS, YARD_PILE_POS } from '../asm/north/nr1_yard_vista';
 import { Blaze } from './title';
@@ -92,7 +94,8 @@ interface RollingLog {
 }
 
 interface FleeingConscript {
-  mesh: THREE.Group;
+  actor: BattleActor;
+  mesh: THREE.Object3D;
   cageIdx: number;
   start: THREE.Vector3;
   gatePt: THREE.Vector3;
@@ -101,6 +104,8 @@ interface FleeingConscript {
   dur: number;
   freed: boolean;
   gone: boolean;
+  idleYaw: number;
+  seed: number;
 }
 
 function smooth(t: number): number {
@@ -366,17 +371,50 @@ function buildSmashedWreckage(): THREE.Group {
   return g;
 }
 
-/** Build a crisp voxel conscript figure (captive -> flees over broken fence down the plateau!). */
-function buildConscriptFigure(variant: number): THREE.Group {
-  const w = new VoxWorld(0.08, true);
-  // Legs, hunched dark weathered tunic, head, straw hat
-  w.box(-2, 0, -1, -1, 7, 1, WD.deep);
-  w.box( 1, 0, -1,  2, 7, 1, WD.deep);
-  w.box(-3, 7, -2,  3, 15, 2, variant % 2 === 0 ? WD.cloth : WD.clothL);
-  w.box(-2, 15, -2, 2, 19, 2, WD.skin);
-  w.box(-4, 19, -4, 4, 20, 4, WD.hat);
-  w.box(-2, 21, -2, 2, 21, 2, WD.cutEnd);
-  return finishVox(w, 1.0, true);
+const YARD_CAPTIVE_KINDS = ['nr_captive_a', 'nr_captive_b', 'nr_captive_c'] as const;
+
+/** 3.5cm 细体素囚笼民夫蹲伏姿态（纯 FK，微躬身抬眼张望、双腕戴铐缩在囚笼木栏后瑟缩） */
+function poseYardCaptiveCrouch(a: BattleActor, t: number, seed: number) {
+  const b = a.bones;
+  resetPose(b);
+  const trem = Math.sin(t * (4.6 + (seed % 3) * 0.6) + seed * 1.9) * 0.025;
+  a.body.rotation.set(0, 0, trem * 0.45);
+  if (b.hips) b.hips.position.y -= 0.27;
+  if (b.spine) b.spine.rotation.set(0.22, trem * 0.45, 0);
+  if (b.chest) b.chest.rotation.set(0.14, -trem * 0.35, 0);
+  if (b.head) b.head.rotation.set(0.06, Math.sin(t * 1.2 + seed * 2.3) * 0.16, trem * 0.5);
+  if (b.legL) b.legL.rotation.set(-1.22, 0.18, 0.10);
+  if (b.shinL) b.shinL.rotation.set(1.80, 0, 0);
+  if (b.footL) b.footL.rotation.set(-0.58, 0, 0);
+  if (b.legR) b.legR.rotation.set(-1.22, -0.18, -0.10);
+  if (b.shinR) b.shinR.rotation.set(1.80, 0, 0);
+  if (b.footR) b.footR.rotation.set(-0.58, 0, 0);
+  if (b.armL) b.armL.rotation.set(-0.74, -0.28, -0.14);
+  if (b.foreL) b.foreL.rotation.set(-0.82, -0.22, 0);
+  if (b.armR) b.armR.rotation.set(-0.74, 0.28, 0.14);
+  if (b.foreR) b.foreR.rotation.set(-0.82, 0.22, 0);
+}
+
+/** 3.5cm 细体素逃生民夫前奔跃栅姿态（纯 FK 真跑姿） */
+function poseYardCaptiveSprint(a: BattleActor, phase: number) {
+  const b = a.bones;
+  resetPose(b);
+  const s = Math.sin(phase);
+  a.body.rotation.set(0, 0, s * 0.06);
+  if (b.hips) b.hips.position.y += Math.abs(Math.cos(phase)) * 0.06 - 0.06;
+  if (b.spine) b.spine.rotation.set(0.30, -s * 0.12, 0);
+  if (b.chest) b.chest.rotation.set(0.16, s * 0.10, 0);
+  if (b.head) b.head.rotation.set(-0.14, 0, 0);
+  if (b.legL) b.legL.rotation.set(s * 0.84 - 0.16, 0.06, 0.04);
+  if (b.shinL) b.shinL.rotation.set(Math.max(0, -s) * 0.96 + 0.24, 0, 0);
+  if (b.footL) b.footL.rotation.set(-0.14, 0, 0);
+  if (b.legR) b.legR.rotation.set(-s * 0.84 - 0.16, -0.06, -0.04);
+  if (b.shinR) b.shinR.rotation.set(Math.max(0, s) * 0.96 + 0.24, 0, 0);
+  if (b.footR) b.footR.rotation.set(-0.14, 0, 0);
+  if (b.armL) b.armL.rotation.set(-0.76 + s * 0.26, -0.24, -0.12);
+  if (b.foreL) b.foreL.rotation.set(-0.84, -0.18, 0);
+  if (b.armR) b.armR.rotation.set(-0.76 - s * 0.26, 0.24, 0.12);
+  if (b.foreR) b.foreR.rotation.set(-0.84, 0.18, 0);
 }
 
 /** Build a bright glowing orange-gold orthogonal warning strip (matches Li Feng's rolling-log fire lanes!). */
@@ -473,7 +511,7 @@ export class YardSetpiece {
     this.smashedWreckage = buildSmashedWreckage();
     this.group.add(this.palisade, this.smashedWreckage);
 
-    // 6 voxel conscripts inside the 2 cages (3 per cage) who sprint out over the broken fence when cages shatter!
+    // 6 articulated 3.5cm fine_kit conscripts inside the 2 cages (3 per cage) who sprint out over the broken fence when cages shatter!
     const conscriptOffsets: ReadonlyArray<readonly [number, number, number, number]> = [
       [0, -0.65, -0.35, 0.05], [0, 0.05, 0.35, 0.18], [0, 0.65, -0.20, 0.30],
       [1, -0.60,  0.25, 0.08], [1, 0.10, -0.35, 0.22], [1, 0.68,  0.20, 0.34],
@@ -481,12 +519,21 @@ export class YardSetpiece {
     for (let i = 0; i < conscriptOffsets.length; i++) {
       const [ci, ox, oz, delay] = conscriptOffsets[i];
       const [cx, cz] = cageSpots[ci];
-      const fig = buildConscriptFigure(i);
+      const actor = new BattleActor(YARD_CAPTIVE_KINDS[i % YARD_CAPTIVE_KINDS.length]);
+      actor.root.name = `yardCageCaptive_${i}`;
       const start = V3(cx + ox, 0, cz + oz);
-      fig.position.copy(start);
-      this.group.add(fig);
+      const idleYaw = ((i % 3) - 1) * 0.26;
+      actor.home.copy(start);
+      actor.off.set(0, 0, 0);
+      actor.yaw = idleYaw;
+      actor.root.position.copy(start);
+      actor.root.rotation.y = idleYaw;
+      actor.setRunning(false);
+      poseYardCaptiveCrouch(actor, 0, i);
+      this.group.add(actor.root);
       this.conscripts.push({
-        mesh: fig,
+        actor,
+        mesh: actor.root,
         cageIdx: ci,
         start,
         gatePt: V3(cx + ox * 0.6, 0.1, -14.6),
@@ -495,6 +542,8 @@ export class YardSetpiece {
         dur: 1.55 + (i % 3) * 0.18,
         freed: false,
         gone: false,
+        idleYaw,
+        seed: i,
       });
     }
 
@@ -749,6 +798,19 @@ export class YardSetpiece {
   update(dt: number, skipPressed: boolean) {
     this.timeAcc += dt;
 
+    // Keep caged 3.5cm fine_kit captives visibly alive & shivering before the rolling logs smash the cages
+    if (!this.cagesSmashed) {
+      for (const f of this.conscripts) {
+        if (f.gone || !f.mesh.visible) continue;
+        f.actor.home.copy(f.start);
+        f.actor.off.set(0, 0, 0);
+        f.actor.update(dt);
+        poseYardCaptiveCrouch(f.actor, this.timeAcc, f.seed);
+        f.actor.root.position.copy(f.start);
+        f.actor.root.rotation.y = f.idleYaw;
+      }
+    }
+
     // Update Blaze flames & warm fire lights on stationary burning logs
     let blazeLvl = 0;
     for (const rl of this.rollingLogs) {
@@ -837,22 +899,37 @@ export class YardSetpiece {
         for (const f of this.conscripts) {
           if (f.gone) continue;
           const u = (tSince - f.delay) / f.dur;
-          if (u <= 0) continue;
+          if (u <= 0) {
+            f.actor.update(dt);
+            poseYardCaptiveCrouch(f.actor, this.timeAcc, f.seed);
+            f.actor.root.position.copy(f.start);
+            f.actor.root.rotation.y = f.idleYaw;
+            continue;
+          }
           if (u >= 1) {
             f.gone = true;
             f.mesh.visible = false;
             continue;
           }
+          let runYaw = Math.PI;
           if (u < 0.35) {
             const p = u / 0.35;
             f.mesh.position.lerpVectors(f.start, f.gatePt, p);
-            f.mesh.position.y = Math.abs(Math.sin(p * Math.PI * 4)) * 0.24;
+            f.mesh.position.y = Math.abs(Math.sin(p * Math.PI * 4)) * 0.18;
+            runYaw = Math.atan2(f.gatePt.x - f.start.x, f.gatePt.z - f.start.z);
           } else {
             const p = (u - 0.35) / 0.65;
             f.mesh.position.lerpVectors(f.gatePt, f.endPt, p);
-            f.mesh.position.y += Math.abs(Math.sin(p * Math.PI * 6)) * 0.20;
+            f.mesh.position.y += Math.abs(Math.sin(p * Math.PI * 6)) * 0.14;
+            runYaw = Math.atan2(f.endPt.x - f.gatePt.x, f.endPt.z - f.gatePt.z);
           }
-          f.mesh.rotation.y = Math.PI;
+          f.actor.home.copy(f.mesh.position);
+          f.actor.off.set(0, 0, 0);
+          f.actor.yaw = runYaw;
+          f.actor.update(dt);
+          poseYardCaptiveSprint(f.actor, u * Math.PI * 14 + f.seed * 1.3);
+          f.actor.root.position.copy(f.actor.home);
+          f.actor.root.rotation.y = runYaw;
         }
       }
 
@@ -967,6 +1044,11 @@ export class YardSetpiece {
     this.cageSolidsP1.length = 0;
     for (const s of this.fallenTowerSolids) s.on = false;
     this.fallenTowerSolids.length = 0;
+    for (const f of this.conscripts) {
+      f.actor.root.parent?.remove(f.actor.root);
+      f.actor.dispose();
+    }
+    this.conscripts.length = 0;
     this.group.traverse(o => {
       const m = o as THREE.Mesh;
       if (m.isMesh) {

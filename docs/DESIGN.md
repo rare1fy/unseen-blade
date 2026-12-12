@@ -4160,3 +4160,7 @@ agy 一轮自验通过（`d1edb91`…`9b37c8d`）；Claude 重验：类型检查
 ### 12-11 晚补修：根除小怪落地后鬼畜直冲随机点与单帧瞬移
 - **根因**：`entryPaths.ts` 将 `way.to` 设为远离墙/门 10–16m 的随机 `target`，`show.ts` `enterStep` 落地后按 `Math.min(0.85, runDist / 4.8)` 上限硬插值直冲 `e.to`（实速高达 12–16 m/s 且穿箱/跨河），`runDist <= 0.35m` 时直接 `f.pos.copy(e.to)` 单帧瞬移。
 - **修法**：`entryPaths.ts` 全模式（`vault` / `low_vault` / `door` / `opening` / `gangway`）统一令 `to = hit.land.clone()`，门洞/跳板按 `from → land` 真实距离以 `4.2 m/s` 正常步速跑入（不再封顶提速）；`show.ts` `enterStep` 取消 `0.85s` 速度封顶与 `<= 0.35m` 瞬移，落地缓冲期用 `approachAngle` 平滑转向主角并在落定帧即刻将 `f.st = 'move'` 与 `f.a.home` 同步交回正常避障寻路；`tests/entryPaths.test.ts` 新增硬断言锁死 `way.to === way.land` 与进场步速不超标。
+
+## 12-12：演出与场景近中景人物一律采用 3.5cm 细体素骨架（严禁粗块假人）
+- **起因**：用户指出「后面几关的囚犯什么的模型也太水了吧！」——核查为 `lifengIntro.ts`（`0.065m`）与 `yardSetpiece.ts`（`0.08m`）的捉夫民夫用了无五官、无骨骼的静态粗体素方块。
+- **做法**：在 `src/present/act/foes/north_models.ts` 按 `fine_kit`（`3.5cm`）新增三套差异化完整骨骼囚犯/民夫模型（`nr_captive_a` 破草笠+铁项圈手铐、`nr_captive_b` 粗布包头短须+木枷手铐、`nr_captive_c` 乱发麻巾+补丁短褐铁镣），全部改由 `BattleActor` 挂载并配纯前向 FK 蹲伏颤抖/起身奔逃步态，同时替换 `lifengIntro.ts` 与 `yardSetpiece.ts` 里的旧粗块民夫。今后一切近中景演出人物均执行同标准。

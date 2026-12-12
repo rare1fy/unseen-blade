@@ -37,10 +37,48 @@ export const LIFENG_BENCH_POS: readonly [number, number, number] = [0.0, 0.0, -6
 export const LIFENG_STAND_POS: readonly [number, number, number] = [0.0, 0.0, -4.45];
 
 interface CaptiveSlot {
-  mesh: THREE.Group;
+  actor: BattleActor;
   startPos: [number, number];
   wallPos: [number, number];
   pos: THREE.Vector3;
+  yaw: number;
+  baseYaw: number;
+}
+
+const CAPTIVE_KINDS = ['nr_captive_a', 'nr_captive_b', 'nr_captive_c'] as const;
+
+/** 3.5cm 细体素被俘民夫纯 FK 蹲伏瑟缩姿态（双脚稳踩地面、微躬身抬眼惊惶张望、双腕带铐聚于胸前） */
+function poseCaptiveCrouch(a: BattleActor, t: number, seed: number, terrified: number) {
+  const b = a.bones;
+  resetPose(b);
+  const trem = Math.sin(t * (5.2 + seed * 0.7) + seed * 2.1) * (0.02 + 0.045 * terrified);
+  a.body.rotation.set(0, 0, trem * 0.45);
+  mov(b.hips, 0, -0.27, 0);
+  rot(b.spine, 0.22 + 0.06 * terrified, trem * 0.5, 0);
+  rot(b.chest, 0.14 + 0.04 * terrified, -trem * 0.35, 0);
+  rot(b.head, 0.06 + 0.06 * terrified, Math.sin(t * 1.4 + seed * 1.9) * 0.16, trem * 0.6);
+  rot(b.legL, -1.22, 0.18, 0.10); rot(b.shinL, 1.80); rot(b.footL, -0.58);
+  rot(b.legR, -1.22, -0.18, -0.10); rot(b.shinR, 1.80); rot(b.footR, -0.58);
+  // 双腕被铁铐锁在一起，抱于身前微抖
+  rot(b.armL, -0.74, -0.28, -0.14); rot(b.foreL, -0.82 + trem, -0.24, 0);
+  rot(b.armR, -0.74, 0.28, 0.14); rot(b.foreR, -0.82 - trem, 0.24, 0);
+}
+
+/** 3.5cm 细体素被俘民夫带铐惊惶前奔姿态（纯前向 FK、双腕仍被铁铐束于胸前、零倒走） */
+function poseCaptiveFlee(a: BattleActor, phase: number) {
+  const b = a.bones;
+  resetPose(b);
+  const s = Math.sin(phase);
+  a.body.rotation.set(0, 0, s * 0.05);
+  mov(b.hips, 0, Math.abs(Math.cos(phase)) * 0.055 - 0.08, 0);
+  rot(b.spine, 0.28, -s * 0.10, 0);
+  rot(b.chest, 0.16, s * 0.08, 0);
+  rot(b.head, -0.10, 0, 0);
+  rot(b.legL, s * 0.74 - 0.14, 0.06, 0.04); rot(b.shinL, Math.max(0, -s) * 0.90 + 0.22); rot(b.footL, -0.12);
+  rot(b.legR, -s * 0.74 - 0.14, -0.06, -0.04); rot(b.shinR, Math.max(0, s) * 0.90 + 0.22); rot(b.footR, -0.12);
+  // 双腕戴铐抱于胸前随奔跑微晃
+  rot(b.armL, -0.88 + s * 0.14, -0.30, -0.14); rot(b.foreL, -0.86, -0.24, 0);
+  rot(b.armR, -0.88 - s * 0.14, 0.30, 0.14); rot(b.foreR, -0.86, 0.24, 0);
 }
 
 /** 粗木驿站条凳 + 栓链铁桩 + 荒驿残灯柱（横平竖直体素） */
@@ -88,49 +126,27 @@ function buildPostBenchStage(): {
   benchMesh.position.set(LIFENG_BENCH_POS[0], 0, LIFENG_BENCH_POS[2]);
   group.add(benchMesh);
 
-  // 2. 三名被铁索串连的蹲伏民夫（粗麻衣 + 斗笠/头巾 + 冷灰手铐脚镣）
-  const buildPeasant = (variant: number): THREE.Group => {
-    const wp = new VoxWorld(0.065, true);
-    const cloth = variant === 1 ? 0x4e463e : variant === 2 ? 0x3b3530 : 0x5c5042;
-    const clothD = 0x2c2724;
-    const skin = 0x9c7c5e;
-    const hat = 0xa88f62;
-    // 蹲屈双腿与草鞋
-    wp.box(-3, 0, -2, -1, 5, 2, clothD);
-    wp.box(1, 0, -2, 3, 5, 2, clothD);
-    // 佝偻躯干（粗麻衣）
-    wp.box(-4, 5, -2, 4, 13, 3, cloth);
-    wp.box(-4, 5, -2, 4, 6, 3, clothD);
-    // 抱膝垂头双臂与冷灰铁手铐！
-    wp.box(-5, 6, 1, -3, 12, 4, cloth);
-    wp.box(3, 6, 1, 5, 12, 4, cloth);
-    wp.box(-3, 7, 4, 3, 8, 5, IRON_L); // 醒目冷灰手铐
-    // 低垂头部 + 破旧斗笠/布巾
-    wp.box(-2, 14, -1, 2, 18, 3, skin);
-    if (variant !== 1) {
-      wp.box(-5, 18, -4, 5, 19, 4, hat);
-      wp.box(-3, 20, -2, 3, 20, 2, hat);
-    } else {
-      wp.box(-3, 18, -2, 3, 19, 3, 0x766c5c);
-    }
-    const g = buildVoxGroup(wp, true);
-    g.name = `lifengCaptive_${variant}`;
-    return g;
-  };
-
-  // 三名铁索民夫蹲在厉锋左前脚边（让出东侧平拍视线，确保条凳上的厉锋与一串民夫 100% 同框无遮挡！）
+  // 2. 三名被铁索串连的 3.5cm 细体素带骨骼民夫（粗麻补丁短褐 + 破草笠/汉代木枷/束发抹额 + 锻铁手铐）
+  // 蹲在条凳西侧左前脚边（x <= -1.48，跑向北墙根时完全绕开条凳 x∈[-1.25,+1.25] 与厉锋，绝不穿凳穿人！）
   const pSpecs: Array<{ start: [number, number]; wall: [number, number] }> = [
-    { start: [-2.55, -5.35], wall: [-2.85, -10.35] },
-    { start: [-1.55, -5.05], wall: [-1.35, -10.60] },
-    { start: [-0.55, -5.25], wall: [0.35, -10.35] },
+    { start: [-3.35, -5.55], wall: [-3.55, -9.85] },
+    { start: [-2.40, -5.20], wall: [-2.45, -10.15] },
+    { start: [-1.52, -5.50], wall: [-1.48, -9.80] },
   ];
   const peasants: CaptiveSlot[] = pSpecs.map((sp, i) => {
-    const mesh = buildPeasant(i);
+    const actor = new BattleActor(CAPTIVE_KINDS[i % CAPTIVE_KINDS.length]);
+    actor.root.name = `lifengCaptive_${i}`;
     const pos = V3(sp.start[0], 0, sp.start[1]);
-    mesh.position.copy(pos);
-    mesh.rotation.y = 0.15 * (i - 1);
-    group.add(mesh);
-    return { mesh, startPos: sp.start, wallPos: sp.wall, pos };
+    const baseYaw = 0.18 * (i - 1);
+    actor.home.copy(pos);
+    actor.off.set(0, 0, 0);
+    actor.yaw = baseYaw;
+    actor.root.position.copy(pos);
+    actor.root.rotation.y = baseYaw;
+    actor.setRunning(false);
+    poseCaptiveCrouch(actor, 0, i, 0.25);
+    group.add(actor.root);
+    return { actor, startPos: sp.start, wallPos: sp.wall, pos, yaw: baseYaw, baseYaw };
   });
 
   // 3. 动态粗铁链（厉锋手中甩起的 14 节重铁链 + 民夫之间串连的 12 节冷灰铁链）
@@ -247,7 +263,7 @@ class LiFengBossIntro implements BossIntroChoreo {
   private stompSfxFired = false;
   private bannerFired = false;
 
-  /** 沿折线把铁链各节均匀串在三名民夫之间 */
+  /** 沿折线把铁链各节均匀串在三名民夫胸前的铁手铐之间 */
   private layoutPeasantChain() {
     if (!this.stage) return;
     const ps = this.stage.peasants;
@@ -256,13 +272,16 @@ class LiFengBossIntro implements BossIntroChoreo {
     for (let i = 0; i < links.length; i++) {
       const seg = i < half ? 0 : 1;
       const frac = ((seg === 0 ? i : i - half) + 0.5) / (seg === 0 ? half : links.length - half);
-      const a = ps[seg].pos;
-      const b = ps[seg + 1].pos;
-      const x = lerp(a.x, b.x, frac);
-      const z = lerp(a.z, b.z, frac);
-      const y = 0.52 - Math.sin(frac * Math.PI) * 0.26;
+      const pa = ps[seg], pb = ps[seg + 1];
+      const ax = pa.pos.x + Math.sin(pa.yaw) * 0.26;
+      const az = pa.pos.z + Math.cos(pa.yaw) * 0.26;
+      const bx = pb.pos.x + Math.sin(pb.yaw) * 0.26;
+      const bz = pb.pos.z + Math.cos(pb.yaw) * 0.26;
+      const x = lerp(ax, bx, frac);
+      const z = lerp(az, bz, frac);
+      const y = 0.56 - Math.sin(frac * Math.PI) * 0.24;
       links[i].position.set(x, y, z);
-      links[i].rotation.set(0, Math.atan2(b.x - a.x, b.z - a.z), (i % 2) * (Math.PI / 2));
+      links[i].rotation.set(0, Math.atan2(bx - ax, bz - az), (i % 2) * (Math.PI / 2));
     }
   }
 
@@ -347,10 +366,15 @@ class LiFengBossIntro implements BossIntroChoreo {
     if (hiddenForShift) return;
     this.watcherT += dt;
     if (this.stage) {
-      // 民夫微微发抖
+      // 3.5cm 细体素民夫在条凳旁蹲伏发抖（纯 FK 实时呼吸微颤）
       for (let i = 0; i < this.stage.peasants.length; i++) {
         const p = this.stage.peasants[i];
-        p.mesh.rotation.z = Math.sin(this.watcherT * 4.5 + i * 1.7) * 0.03;
+        p.actor.home.copy(p.pos);
+        p.actor.off.set(0, 0, 0);
+        p.actor.update(dt);
+        poseCaptiveCrouch(p.actor, this.watcherT, i, 0.30);
+        p.actor.root.position.copy(p.pos);
+        p.actor.root.rotation.y = p.yaw;
       }
     }
     const w = this.watcher;
@@ -374,10 +398,17 @@ class LiFengBossIntro implements BossIntroChoreo {
 
     if (this.watcher) this.watcher.root.visible = false;
     if (this.stage) {
-      for (const p of this.stage.peasants) {
+      for (let i = 0; i < this.stage.peasants.length; i++) {
+        const p = this.stage.peasants[i];
         p.pos.set(p.startPos[0], 0, p.startPos[1]);
-        p.mesh.position.copy(p.pos);
-        p.mesh.visible = true;
+        p.yaw = p.baseYaw;
+        p.actor.home.copy(p.pos);
+        p.actor.off.set(0, 0, 0);
+        p.actor.yaw = p.yaw;
+        p.actor.root.position.copy(p.pos);
+        p.actor.root.rotation.y = p.yaw;
+        p.actor.root.visible = true;
+        poseCaptiveCrouch(p.actor, this.watcherT, i, 0.35);
       }
       this.layoutPeasantChain();
     }
@@ -433,7 +464,7 @@ class LiFengBossIntro implements BossIntroChoreo {
     ba.setRunning(false);
     let phase = 'bench_lounge';
 
-    // 驱动民夫退缩到北墙根（从厉锋抖开铁索那一刻起，三名民夫惊恐退往墙根蹲紧！）
+    // 驱动三名 3.5cm 民夫转身前奔至北墙根并抱膝蹲紧（纯前向 FK，零倒走！）
     if (this.stage) {
       const fleeStart = tLoungeEnd + (rep ? 0.08 : 0.35);
       const fleeEnd = tWalkEnd;
@@ -445,10 +476,22 @@ class LiFengBossIntro implements BossIntroChoreo {
           0,
           lerp(p.startPos[1], p.wallPos[1], fu),
         );
-        const hop = fu > 0.02 && fu < 0.98 ? Math.abs(Math.sin(fu * Math.PI * 5 + i)) * 0.14 : 0;
-        p.mesh.position.set(p.pos.x, hop, p.pos.z);
-        p.mesh.rotation.y = fu > 0.05 && fu < 0.92 ? Math.PI : 0.15 * (i - 1);
-        p.mesh.rotation.z = Math.sin((this.watcherT + t) * 7.5 + i) * (fu >= 0.92 ? 0.05 : 0.02);
+        const isFleeing = fu > 0.02 && fu < 0.96;
+        const targetYaw = isFleeing
+          ? Math.atan2(p.wallPos[0] - p.startPos[0], p.wallPos[1] - p.startPos[1])
+          : p.baseYaw;
+        p.yaw = approachAngle(p.yaw, targetYaw, dt * 11.0);
+        p.actor.home.copy(p.pos);
+        p.actor.off.set(0, 0, 0);
+        p.actor.yaw = p.yaw;
+        p.actor.update(dt);
+        if (isFleeing) {
+          poseCaptiveFlee(p.actor, fu * Math.PI * 10 + i * 1.4);
+        } else {
+          poseCaptiveCrouch(p.actor, this.watcherT + t, i, fu >= 0.96 ? 1.0 : 0.45);
+        }
+        p.actor.root.position.copy(p.pos);
+        p.actor.root.rotation.y = p.yaw;
       }
       this.layoutPeasantChain();
     }
@@ -542,14 +585,14 @@ class LiFengBossIntro implements BossIntroChoreo {
     if (!s) return null;
 
     // 关键帧 0（东侧偏低平拍）：条凳上大马金刀坐着的厉锋 + 脚边一串铁索民夫 + 驿站灯柱全入画
-    const k0Base = V3(3.15, 2.25, -1.65);
-    const k0Look = V3(-0.35, 1.05, -5.85);
-    const k0Fov = 44;
+    const k0Base = V3(3.25, 2.20, -1.45);
+    const k0Look = V3(-0.90, 1.05, -5.85);
+    const k0Fov = 46;
 
-    // 关键帧 1（抖链甩上肩近中景）：看清粗铁链飞甩上肩与民夫惊缩后退
-    const k1Base = V3(2.85, 2.15, -0.65);
-    const k1Look = V3(-0.15, 1.25, -5.55);
-    const k1Fov = 42;
+    // 关键帧 1（抖链甩上肩近中景）：看清粗铁链飞甩上肩与民夫惊缩绕开条凳逃往墙根
+    const k1Base = V3(2.90, 2.15, -0.55);
+    const k1Look = V3(-0.55, 1.25, -5.60);
+    const k1Fov = 44;
 
     // 关键帧 2（迈步立势 + 民夫已缩至后景墙根 + 名牌定格）
     const k2Base = V3(2.45, 2.55, 1.15);
@@ -592,10 +635,16 @@ class LiFengBossIntro implements BossIntroChoreo {
     if (this.stage) {
       this.stage.shoulderChain.visible = false;
       for (const m of this.stage.whipChainLinks) m.visible = false;
-      for (const p of this.stage.peasants) {
+      for (let i = 0; i < this.stage.peasants.length; i++) {
+        const p = this.stage.peasants[i];
         p.pos.set(p.wallPos[0], 0, p.wallPos[1]);
-        p.mesh.position.copy(p.pos);
-        p.mesh.rotation.y = 0;
+        p.yaw = p.baseYaw;
+        p.actor.home.copy(p.pos);
+        p.actor.off.set(0, 0, 0);
+        p.actor.yaw = p.yaw;
+        poseCaptiveCrouch(p.actor, this.watcherT, i, 1.0);
+        p.actor.root.position.copy(p.pos);
+        p.actor.root.rotation.y = p.yaw;
       }
       this.layoutPeasantChain();
     }
@@ -622,6 +671,12 @@ class LiFengBossIntro implements BossIntroChoreo {
       this.watcher.root.parent?.remove(this.watcher.root);
       this.watcher.dispose();
       this.watcher = null;
+    }
+    if (this.stage) {
+      for (const p of this.stage.peasants) {
+        p.actor.root.parent?.remove(p.actor.root);
+        p.actor.dispose();
+      }
     }
     disposeThreeGroup(this.stage?.group);
     this.stage = null;
