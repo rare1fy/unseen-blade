@@ -43,9 +43,28 @@ describe('战役试映与首遇', () => {
     expect(accents.size).toBe(9);
   });
 
+  it('黄巾残村六间首入都保留镜头和落音标记，地面不再画金色虚线', () => {
+    for (let visit = 0; visit < 6; visit++) {
+      const root = new Group(), mark = vi.fn(), plan = chapterRoom('south', 0, visit);
+      const part = roomMotif('south', 0, visit, plan)!;
+      const m = MAP_BY_ID[plan.map!];
+      mapStage(m);
+      const shot = new ChapterArrival(part, root, new FloorGrid(mapShape(m)), V3(), mark);
+      const camera = {base: V3(0, 8, 7), look: V3(), fov: 54};
+      for (let i = 0; i < 60; i++) {
+        shot.update(1/60);
+        expect(root.children).toHaveLength(0);
+      }
+      shot.frame(camera);
+      expect(camera.fov).toBeLessThan(54);
+      expect(mark).toHaveBeenCalledTimes(1);
+      shot.dispose();
+    }
+  });
+
   it('场面可被中止，接手时镜头归位，首次落音才记已见', () => {
-    const root = new Group(), mark = vi.fn(), plan = chapterRoom('south', 0, 0);
-    const part = roomMotif('south', 0, 0, plan)!;
+    const root = new Group(), mark = vi.fn(), plan = chapterRoom('south', 1, 0);
+    const part = roomMotif('south', 1, 0, plan)!;
     const m = MAP_BY_ID[plan.map!];
     mapStage(m);
     const grid = new FloorGrid(mapShape(m));

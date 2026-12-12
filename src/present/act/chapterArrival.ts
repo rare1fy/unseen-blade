@@ -35,25 +35,57 @@ type Camera = { base: THREE.Vector3; look: THREE.Vector3; fov: number };
 const sat = (n: number) => Math.max(0, Math.min(1, n));
 const ease = (n: number) => sat(n) ** 2 * (3 - 2 * sat(n));
 
-// A single indexed mesh, also on WebGL 1. No separate lights, shadows, shader
-// permutations, tick registrations or per-voxel allocations in the frame loop.
 const N = 192;
 const corners = [-1,-1,-1, 1,-1,-1, 1,1,-1, -1,1,-1, -1,-1,1, 1,-1,1, 1,1,1, -1,1,1];
 const faces = [0,2,1,0,3,2,4,5,6,4,6,7,0,1,5,0,5,4,2,3,7,2,7,6,1,2,6,1,6,5,0,4,7,0,7,3];
 
 export class ChapterArrival {
+  private time = 0;
+  private sounded = 0;
+  private readonly voxels: ArrivalVoxels | null;
+
+  constructor(readonly part: Motif, root: THREE.Object3D, grid: FloorGrid,
+      at: THREE.Vector3, private readonly mark: () => void) {
+    // 黄巾残村只留环境声和镜头，不创建地面声纹。
+    this.voxels = part.accent === 'bell' ? null : new ArrivalVoxels(part, root, grid, at);
+  }
+  // No camera takeover. Feather out the lateral move as soon as the first
+  // movement is accepted. In a room with its own establishing shot we wait.
+  frame(cam: Camera) {
+    const k = Math.sin(Math.PI*sat(this.time/this.part.duration)) ** 2;
+    cam.base.x += this.part.sweep*k;
+    cam.base.z -= .5*k; cam.look.z -= .3*k; cam.fov -= .85*k;
+  }
+  update(dt: number) {
+    const { accent, duration, tracks, quiet } = this.part;
+    this.time += Math.min(.08, dt);
+    const t = this.time / duration;
+    if (t >= 1) { this.dispose(); return true; }
+    if (!this.sounded && t > .08) {
+      this.mark(); this.sounded = 1;
+      cue(this.part.sound, quiet ? .21 : .41);
+    }
+    if (accent === 'march' && !quiet && this.sounded < Math.min(3, tracks) && t > .08 + this.sounded * .26) {
+      cue('armor', .41); this.sounded++;
+    }
+    this.voxels?.draw(t);
+    return false;
+  }
+  dispose() { this.voxels?.dispose(); }
+}
+
+// A single indexed mesh, also on WebGL 1. No separate lights, shadows, shader
+// permutations, tick registrations or per-voxel allocations in the frame loop.
+class ArrivalVoxels {
   private readonly xyz = new THREE.BufferAttribute(new Float32Array(24 * N), 3).setUsage(THREE.DynamicDrawUsage);
   private readonly rgb = new THREE.BufferAttribute(new Float32Array(24 * N), 3).setUsage(THREE.DynamicDrawUsage);
   private readonly mesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({vertexColors:true}));
   private readonly a: THREE.Color;
   private readonly b: THREE.Color;
   private count = 0;
-  private time = 0;
-  private sounded = 0;
   private size = 1;
   private handed: number;
-  constructor(readonly part: Motif, root: THREE.Object3D, private grid: FloorGrid,
-      at: THREE.Vector3, private readonly mark: () => void) {
+  constructor(private readonly part: Motif, root: THREE.Object3D, private grid: FloorGrid, at: THREE.Vector3) {
     this.a = new THREE.Color(part.color); this.b = new THREE.Color(part.light);
     this.handed = Math.sign(part.sweep);
     const m = this.mesh, geo = m.geometry;
@@ -78,25 +110,8 @@ export class ChapterArrival {
     }
     this.count++;
   }
-  // No camera takeover. Feather out the lateral move as soon as the first
-  // movement is accepted. In a room with its own establishing shot we wait.
-  frame(cam: Camera) {
-    const k = Math.sin(Math.PI*sat(this.time/this.part.duration)) ** 2;
-    cam.base.x += this.part.sweep*k;
-    cam.base.z -= .5*k; cam.look.z -= .3*k; cam.fov -= .85*k;
-  }
-  update(dt: number) {
-    const { accent, duration, tracks, quiet, visit } = this.part;
-    this.time += Math.min(.08, dt);
-    const t = this.time / duration;
-    if (t >= 1) { this.dispose(); return true; }
-    if (!this.sounded && t > .08) {
-      this.mark(); this.sounded = 1;
-      cue(this.part.sound, quiet ? .21 : .41);
-    }
-    if (accent === 'march' && !quiet && this.sounded < Math.min(3, tracks) && t > .08 + this.sounded * .26) {
-      cue('armor', .41); this.sounded++;
-    }
+  draw(t: number) {
+    const { accent, tracks, quiet, visit } = this.part;
     const strength = quiet ? .68 : 1;
     this.size = ease(t*8)*ease((1-t)*4)*strength;
     this.count = 0;
@@ -109,18 +124,6 @@ export class ChapterArrival {
       const fade = ease((1-u)*4) * ease(u*8);
       const z = -1.85 - i*1.52;
       switch (accent) {
-        case 'bell': {
-          // A struck brass note travels across puddles in nested square arcs.
-          const r = .42 + Math.sqrt(u)*span, zz = -3.3-i*.72;
-          for (let j=0;j<6;j++) {
-            const offset = (j-2.5)*r/3;
-            for (const s of [-1,1]) {
-              this.voxel(side+offset,.01,zz+s*r, r*.31,.024,.08*fade,1-u*.75);
-              this.voxel(side+s*r,.01,zz+offset, .08*fade,.024,r*.31,1-u*.75);
-            }
-          }
-          break;
-        }
         case 'cinder': case 'bamboo': case 'herbs': {
           // Hot updraft, snow stripped from branches, herbs caught in a low eddy.
           for(let j=0;j<22;j++) {
@@ -190,7 +193,6 @@ export class ChapterArrival {
     }
     this.mesh.geometry.setDrawRange(0, this.count * faces.length);
     this.xyz.needsUpdate = this.rgb.needsUpdate = true;
-    return false;
   }
   dispose() {
     this.mesh.removeFromParent(); this.mesh.geometry.dispose(); this.mesh.material.dispose();
