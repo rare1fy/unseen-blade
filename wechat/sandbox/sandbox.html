@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>pxui no-DOM sandbox</title>
+<style>html,body{margin:0;background:#000;overflow:hidden}canvas{display:block;image-rendering:pixelated}</style></head>
+<body><canvas id="view"></canvas>
+<script>
+// Host page: shows what the worker's OffscreenCanvas rendered; relays touches and evals. The game itself never sees this DOM.
+let worker = null, seq = 0; const pending = new Map();
+const call = (msg) => new Promise(res => { const id = ++seq; pending.set(id, res); worker.postMessage({ ...msg, id }); });
+window.sb = {
+  boot(o) { return new Promise(res => { worker = new Worker('worker.js'); worker.onmessage = e => { const m = e.data; if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); return; } if ('booted' in m) res(m); }; worker.onerror = e => res({ booted: false, err: 'worker error ' + e.message }); worker.postMessage({ boot: o }); }); },
+  eval: expr => call({ eval: expr }).then(m => m.err ? Promise.reject(new Error(m.err)) : m.value),
+  touch: (type, x, y) => call({ touch: { type, x, y } }),
+  async tap(x, y) { await sb.touch('start', x, y); await new Promise(r => setTimeout(r, 60)); await sb.touch('end', x, y); await new Promise(r => setTimeout(r, 60)); },
+  async show(w, h) { const m = await call({ snapshot: 1 }); const bmp = await createImageBitmap(m.blob); const c = document.getElementById('view'); c.width = bmp.width; c.height = bmp.height; c.style.width = w + 'px'; c.style.height = h + 'px'; const g = c.getContext('2d'); g.drawImage(bmp, 0, 0); return { w: bmp.width, h: bmp.height }; },
+  async pixels() { const m = await call({ snapshot: 1 }); const bmp = await createImageBitmap(m.blob); const c = new OffscreenCanvas(bmp.width, bmp.height), g = c.getContext('2d'); g.drawImage(bmp, 0, 0); return g.getImageData(0, 0, bmp.width, bmp.height); },
+};
+</script></body></html>
