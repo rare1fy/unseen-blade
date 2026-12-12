@@ -165,6 +165,8 @@ export interface CineClothEnv {
   airborne?: boolean;
   /** Disable gravity ceiling completely (e.g. violent blast/freefall). */
   freeAir?: boolean;
+  /** Sustain the silhouette through fast rear-tracking shots during a landing. */
+  trailUnderBrim?: boolean;
 }
 
 const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);
@@ -1252,6 +1254,17 @@ export class CineClothSim {
               _segDir.subVectors(ch.pos[i], ch.pos[i - 1]);
               const d2 = _segDir.length();
               if (d2 > 1e-5) {
+                if (env.trailUnderBrim && prof.hatGuard && hasHeroHat && _segDir.y > d2 * .20) {
+                  // Redirect the upwards impulse into the wake. Keep the segment
+                  // length and horizontal sway instead of snapping its tip flat.
+                  const tilt = _segDir.y / d2;
+                  const limit = .20 + .085 * Math.tanh((tilt - .20) / .085);
+                  const spill = (tilt - limit) * d2;
+                  _segDir.x += backX * spill;
+                  _segDir.z += backZ * spill;
+                  const scale = d2 * Math.sqrt(1-limit*limit) / Math.max(1e-6, Math.hypot(_segDir.x, _segDir.z));
+                  _segDir.set(_segDir.x * scale, limit * d2, _segDir.z * scale);
+                }
                 ch.pos[i].copy(ch.pos[i - 1]).addScaledVector(_segDir, ch.segLen[i - 1] / d2);
               }
             }

@@ -137,6 +137,12 @@ export function profileProgressScore(p: Record<string, unknown> | null): number 
   if (p.proStage === 'done') score += 50;
   else if (p.proStage === 'wake') score += 30;
   else if (p.proStage === 'boss') score += 15;
+  // A mid-prologue save must not be mistaken for an untouched new slot.
+  else if (p.proStage === 'outer') score += 12;
+  else if (p.proStage === 'bridge') score += 9;
+  else if (p.proStage === 'ambushed') score += 6;
+  else if (p.proStage === 'landed') score += 4;
+  else if (p.proStage === 'revealed') score += 2;
   return score;
 }
 

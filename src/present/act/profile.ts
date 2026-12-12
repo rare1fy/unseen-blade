@@ -74,7 +74,8 @@ export interface Profile {
   /** act-132: 营地竹溪药圃种田状态（6 块药畦、种子库存、单局丹药增益与每日赠种记录） */
   garden?: GardenState;
   /** act-127 prologue checkpoint so quitting mid-prologue resumes at the right beat instead of restarting from the village */
-  proStage?: 'village' | 'boss' | 'wake' | 'done';
+  proStage?: 'village' | 'revealed' | 'landed' | 'ambushed' | 'bridge' | 'outer' | 'boss' | 'wake' | 'done';
+  proKit?: { perks: import('./boons').Perks; coins: number; hp: number };
   /** D4: monotonically persisted Steam achievement unlock flags & clash mastery counter */
   ach?: Record<string, number>;
   clashWins?: number;

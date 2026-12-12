@@ -100,6 +100,7 @@ import {
 } from './entryPaths';
 import { poseTempleRiderRise, type RiderRisePhase } from './templeP2Riders';
 import { approachAngle, wrapAngle } from './templeShiftMotion';
+import { ChapterArrival, roomMotif } from './chapterArrival';
 import { EstablishShotController } from './establishShot';
 import { bootBusy } from '../scenes/bootScreen';
 import { ridgeBeaconTopPos } from '../asm/hanmo/hj_ridge_set';
@@ -123,7 +124,8 @@ import { measureFight, meterLabel, toggleMeter } from '../engine/frameMeter';
 import { QUALITY, setQuality, type Tier, qualityLabel, cycleQuality, isTapMini } from '../look/quality';   // wp/regB: 第四关 · 锁江、第五关 · 许都雪 (their places, foes, bosses, __dh.region)
 /** act-40 (用户：「现在开场太墨迹了，把那段timeline先搞成黑幕快速交代背景吧」): the cold open as black cards for now (false = the 寒山坞 cutscene) */
 const COLD_AS_CARDS = true;
-import { newGame, profile, save as saveProfile, seeOnce, hasSave, godModeDr, type Profile } from './profile';
+import { reviewControls, reviewQuery } from './cinemaReview';
+import { fresh, newGame, profile, save as saveProfile, seeOnce, hasSave, godModeDr, type Profile } from './profile';
 import { loadRunSave, prepareRunResume, prepareYardProfile, saveRunState, clearRunSave, runSaveLabel, type RunSave } from './runSave';
 import {
   runMods, runReward, bank, META, MIRROR, level, nextCost, buy, hasAffordable,
@@ -207,7 +209,7 @@ import { MANUALS } from './manuals';
 import { fillVals } from './cards';
 import { Hero, QI_LINK, type HeroWorld } from './hero';
 import { Tutorial, type LessonId } from './tutorial';
-import { HeardOpening, heardOpeningOn, HEARD_AHEAD, HEARD_PROPS, setHeardOpening, HEARD_WALK_SPEED, HEARD_WALK_DIST, type Lure } from './heardOpening';
+import { HeardOpening, heardWalkCamera, heardRevealCamera, heardOpeningOn, HEARD_AHEAD, HEARD_PROPS, setHeardOpening, HEARD_WALK_SPEED, HEARD_WALK_DIST, type Lure } from './heardOpening';
 import { GiantHandSequence, GiantHandRig, giantHandOn, setGiantHand } from './giantHand';
 import { MintSetpiece } from './mintSetpiece';
 import { TempleSetpiece } from './templeSetpiece';
@@ -735,6 +737,7 @@ export class ActShow {
   private encState: EncounterRuntime | null = null;
   /** 标杆图首次进场一镜到底定场镜头控制器（无 establish 字段的图恒不启动） */
   private establishShot = new EstablishShotController();
+  private arrival: ChapterArrival | null = null;
   /** 水车麦渠可反复开闸放水运行时状态（无干渠 u 的图恒为 null） */
   private floodCanal: FloodCanalSession | null = null;
   private floodRoomCleared = false;
@@ -816,7 +819,15 @@ export class ActShow {
   private setpieceSkipPtrId: number | null = null;
   private setpieceSkipKey = false;
   private padSetpieceSkip = false;
-  private templeShiftAnySkip = false;
+  private transitionHold = 0;
+  private get passiveTransition() {
+    return !!(this.flagshipSetpiece?.shiftActive || this.cxHallSetpiece?.shiftActive ||
+      this.kilnSetpiece?.shiftActive || this.yardSetpiece?.shiftActive);
+  }
+  private get acceptsSkip() {
+    return this.passiveTransition || this.templeSetpiece?.shiftActive || this.mintSetpiece?.shiftActive ||
+      this.baimenSetpiece?.shiftActive || this.cxHallSetpiece?.finaleActive;
+  }
   private demoFireRig: { front: AdvancingFireFront; sparks: BuoyantSparks; smoke: SmokePlumeField; acc: number } | null = null;
   private baimenSetpiece: BaimenSetpiece | null = null;
   private baimenQteMode: SetpieceQteMode = null;
@@ -1066,9 +1077,9 @@ export class ActShow {
     shot('act', () => this.camPose(), { cut: true, speed: 8 });
     this.phase = was; this.hud.on = true; return skipped;
   }
-  /** 开始游戏: seamless Opening CG inside the expanded Title Snow Burning Manor (4 wide/crane memory shots, zero close-ups) → smooth memory-to-normal awakening into Prologue Room 1 */
-  async startNewGame(onReady?: () => void) {
-    newGame();
+  /** 从寒山坞父女的最后一击接到七年后的第一步。 */
+  async startNewGame(onReady?: () => void, screening = false) {
+    if (!screening) newGame();
     // a new game: 刘白 in her default look again, the white-haired one (the costume the browser remembered goes)
     { const d = HEROES.find(x => x.id === DEFAULT_HERO); if (d) { this.wearing = d; if (this.hud.flask instanceof IronHp) this.hud.flask.setFace(d.id); else HP_FACE.id = d.id; try { localStorage.setItem('act.hero7', d.id); } catch { /* storage blocked */ } } }
     let pov: BlindPOV | null = null;
@@ -1085,9 +1096,7 @@ export class ActShow {
       onReady?.();
     }
   }
-  /** act-222 Opening CG: stages the expanded `compound-snow` Burning Hanshan Manor,
-   *  plays 4 zero-close-up memory-rendered shots (burning manor → courtyard casualties → wide father/daughter → dark snow rings),
-   *  and hands `pov` + `GRADE.memory = 1` smoothly into `startPrologue` for the memory-to-normal render awakening! */
+  /** The title compound and the first playable step share a single blindness overlay. */
   private async coldOpen(onReady?: () => void): Promise<BlindPOV | null> {
     stopTitle(); audio.setWeatherSound('none', 0.3);
     this.hud.on = false; this.blob.visible = false; this.ring.visible = false;
@@ -1134,7 +1143,7 @@ export class ActShow {
     try {
       const cineDone = this.cine(co.shots, undefined, { noResolve: true });
       onReady?.();
-      // Silently build Prologue Room 1 (`pro-village`) in background while the 14.8s Opening CG plays!
+      // Silently build Prologue Room 1 (`pro-village`) in background while the memory plays.
       if (isSteamEdition()) this.queuePro('village');
       skipped = await cineDone;
     } finally {
@@ -1157,7 +1166,7 @@ export class ActShow {
     return { ...PRO_ROOM_IN, forceSpec: { ...PRO_ROOM.spec }, seed: heardOpeningOn() ? this.forceSeed ?? HEARD_PROPS : this.forceSeed };
   }
   /** the prologue's first room: the snowy village at night, a few sentries; then the temple (leave() moves prologue to 2) */
-  async startPrologue(pov?: BlindPOV | null, onReady?: () => void) {
+  async startPrologue(pov?: BlindPOV | null, onReady?: () => void, resume: 'village' | 'revealed' | 'landed' | 'ambushed' = 'village') {
     this.prologue = 1; this.proFalling = false; this.proFightT = 0; this.proUltDone = false; this.proSecondWind = false; this.runMode = 'chapter'; this.chaseDepth = 0; this.forceMap = null; this.forceShape = null; this.tut.reset();
     warmVoicePacks(); warmLines(PRO_AMBUSH); warmLines(PRO_CUIXUAN);
     this.intent = 0; this.intentVal = 0; this.hud.intent = 0; this.perks = newPerks(); this.room = 0; this.kills = 0; this.recent = []; this.visited = []; this.coins = 0;
@@ -1230,7 +1239,7 @@ export class ActShow {
           const c = i === 0 ? V3(b.x0, 0, sz) : i === 1 ? V3(b.x1, 0, sz) : V3(Math.max(b.x0 + 2, Math.min(b.x1 - 2, p0.x + (i % 2 ? 4.6 : -4.6))), 0, b.z0);
           sEdge = Math.hypot(c.x - to.x, c.z - to.z); dx = (c.x - to.x) / sEdge; dz = (c.z - to.z) / sEdge; hitFront = false;
         }
-        const edgeDist = Math.min(heardMode ? 16 : 12, Math.max(2.2, sEdge));
+        const edgeDist = heardMode ? sEdge : Math.min(12, Math.max(2.2, sEdge));
         const crest = V3(to.x + dx * edgeDist, 0, to.z + dz * edgeDist);
         const from = V3(crest.x + dx * 0.9, 0, crest.z + dz * 0.9);
         const leapSpan = Math.min(2.2, edgeDist);
@@ -1309,13 +1318,13 @@ export class ActShow {
               const tP = CLIMB, tL = tP + PERCH, tD = tL + LEAP, tR = tD + LAND;
               if (el < tP) {
                 const u = el / CLIMB; pPhase = 'climb'; pU = u;
-                f.pos.lerpVectors(j.from, j.crest, u * 0.38); f.pos.y = 0; f.a.home.copy(f.pos);
-                f.a.off.y = (j.wall - 0.12) * (1 - (1 - u) * (1 - u));
+                f.pos.lerpVectors(j.from, j.crest, u * 0.85); f.pos.y = 0; f.a.home.copy(f.pos);
+                f.a.off.y = j.wall * (1 - (1 - u) * (1 - u));
                 f.yaw = Math.atan2(j.crest.x - j.from.x, j.crest.z - j.from.z); f.a.setRunning(false);
               } else if (el < tL) {
                 const u = (el - tP) / PERCH; pPhase = 'perch'; pU = u;
                 if (!j.perched) { j.perched = true; fxSmoke(j.crest.clone().setY(j.wall), 0xdce4f0, 4, { r: 0.35, spd: 0.7, up: 0.25, s: 0.26, life: 0.42, alpha: 0.5 }); }
-                f.pos.lerpVectors(j.from, j.crest, 0.38 + 0.62 * u); f.pos.y = 0; f.a.home.copy(f.pos);
+                f.pos.lerpVectors(j.from, j.crest, 0.85 + 0.15 * (1 - (1 - u) ** 2)); f.pos.y = 0; f.a.home.copy(f.pos);
                 f.a.off.y = j.wall;
                 f.yaw = Math.atan2(j.land.x - j.crest.x, j.land.z - j.crest.z); f.a.setRunning(false);
               } else if (el < tD) {
@@ -1389,6 +1398,7 @@ export class ActShow {
     };
     const afterIntro = async () => {
       if (this.phase !== 'intro' || this.hero !== h) return;
+      this.savePrologueStep('landed');
       for (const j of jumpers) { j.f.a.root.visible = true; j.f.pos.copy(j.to); j.f.a.home.copy(j.to); j.f.a.off.y = 0; j.f.a.body.rotation.set(0, 0, 0); j.f.a.setRunning(false); }
       const clashFoe = jumpers.find(j => j.f.kind === 'hj_blade')?.f ?? jumpers[1]?.f ?? jumpers[0]?.f ?? null;
       let ambT = 0, hiltPose = false, drawCoil = 0, coilSparked = false, rivalStepped = false, rivalStepT = -1;
@@ -1512,10 +1522,24 @@ export class ActShow {
         j.f.st = 'move';
         j.f.cd = j.f === clashFoe ? 0.85 : 0.6 + Math.random() * 0.8;
       }
-      // (the ambushers ARE the first wave: the fight starts with them on the floor; cutting them down brings the second as usual)
+      this.savePrologueStep('ambushed');
       this.phase = 'fight'; this.wave = 0; this.hud.on = true;
       this.inp.latch(false);
     };
+    if (resume === 'landed' || resume === 'ambushed') {
+      spawnAmbushers(true);
+      landed();
+      if (resume === 'landed') void afterIntro();
+      else {
+        for (const j of jumpers) { j.f.st = 'move'; j.f.cd = 0.85 + j.t0; }
+        this.phase = 'fight'; this.wave = 0; this.hud.on = true; this.inp.latch(false);
+      }
+      onReady?.(); return;
+    }
+    if (resume === 'revealed') {
+      h.pos.set(p0.x, 0, stopZ); h.a.home.copy(h.pos); h.a.root.position.copy(h.pos); h.a.yaw = Math.PI;
+      void this.cine(ambush, landed).then(afterIntro); onReady?.(); return;
+    }
     if (!heardMode) { void this.cine([...walkIn, ...ambush], landed).then(afterIntro); onReady?.(); return; }
     // ---- 12-05 A1 开场「黑屏走路搭世界」 (heardOpening.ts): no scene yet — black, her on one block of ground, the camera low
     //  behind her; the player walks her up the lane and each step builds more of the village against the dark. Where she used
@@ -1582,7 +1606,7 @@ export class ActShow {
       }
       // the whole village, for when it stands there: lower & slightly closer so the north gatehouse and layered village roofs beyond
       // rise clearly into the upper half while all four yard braziers and Liu Bai frame cleanly below; then closes in as they vault
-      const estab = (k: number): CamKey => ({ pos: [rcx, 6.35 - 0.65 * k, PLAY.z1 + 11.9 - 4.2 * k] as V, look: [rcx, 1.72 - 0.15 * k, rcz - 8.0] as V, fov: 47 });
+      const estab = (k: number): CamKey => heardRevealCamera(rcx, rcz, PLAY.z1, k);
       // she stands, comes round to face up the lane, and her head turns to each of them as he is heard
       let headYaw = 0;
       const hark = (_t: number, dt: number) => {
@@ -1599,7 +1623,7 @@ export class ActShow {
         // the great ring from her feet; the camera lifts from behind her to where the whole village can be seen going up
         { dur: 2.85, ease: 'inOut', from: back(D - 0.4), to: estab(0), at: [[0, () => { ho.complete(h.pos.x, h.pos.z); cue('snowWind', 0.6); }]], tick: hark },
         // …and it stands there: the lamps lit, the moon on the snow
-        { dur: 0.8, ease: 'out', from: estab(0), to: estab(0.1), at: [[0, () => ho.finish()]], tick: hark },
+        { dur: 0.8, ease: 'out', from: estab(0), to: estab(0.1), at: [[0, () => { ho.finish(); this.savePrologueStep('revealed'); }]], tick: hark },
         // over the walls, where the red figures were — seen from the same place, closing in a little
         { ...ambush[0], from: estab(0.1), to: estab(1), at: [[0, () => ambushSound()]] },
         ambush[1],
@@ -1610,7 +1634,7 @@ export class ActShow {
   /** 12-05 the black walk's camera: low behind her (18° down, her whole back in the lower part of the frame), black ahead; it
    *  eases back, levels a little (to 14°) and widens as the heard world grows, until the walls either side are well inside the
    *  frame and stand up against the black */
-  private heardPose() { const ho = this.heard!, f = ho.follow, k = ho.wide; return { base: V3(f.x, 4.5 + 1.1 * k, f.z + 7.0 + 3.4 * k), look: V3(f.x, 1.4 + 0.2 * k, f.z - 2.6 - 3.4 * k), fov: 42 + 12 * k }; }
+  private heardPose() { return heardWalkCamera(this.heard!); }
   /** 12-05 the black walk, each frame: the player walks her (no faster than a walk; the bot and the debug story-skip walk her up
    *  the lane themselves); at the listening spot the ambush begins */
   private heardWalkFrame(dt: number) {
@@ -2104,21 +2128,42 @@ export class ActShow {
     this.proKneel.stop();
     for (const a of this.proPeople) a.dispose(); this.proPeople = [];
     // Checkpoint: survived Cui Xuan & carried to the kiln -> if the player quits now, Continue resumes cleanly at kiln wake-up
-    profile().proStage = 'wake'; saveProfile();
+    delete profile().proKit; profile().proStage = 'wake'; saveProfile();
     await this.playKilnWake();
   }
-  /** act-127 checkpoint resume: jump straight back to Cui Xuan's forecourt duel (skipping earlier prologue rooms) */
-  private async resumePrologueBoss(onReady?: () => void) {
-    this.prologue = 4; this.proFalling = false; this.proFightT = 0; this.proUltDone = false; this.proSecondWind = false; this.forceMap = null; this.forceShape = null; this.tut.stop();
+  private savePrologueStep(stage: NonNullable<Profile['proStage']>, door = false) {
+    if (previewProfile || this.viewSpec || !this.prologue) return;
+    const p = profile();
+    if (p.proStage === stage) return;
+    if (door) p.proKit = { coins: this.coins, hp: this.hero.hp,
+      perks: { moves: { ...this.perks.moves }, owned: { ...this.perks.owned } } };
+    p.proStage = stage;
+    saveProfile();
+  }
+  /** Keep the earned moves and boons when continuing on the bridge or outside the court. */
+  private async resumePrologueRoom(step: 2 | 3 | 4, onReady?: () => void) {
+    const kit = profile().proKit;
+    this.runMode = 'chapter'; this.route = 'south'; this.chaseDepth = 0;
+    this.prologue = step; this.proFalling = false; this.proFightT = 0; this.proUltDone = false; this.proSecondWind = false;
+    this.forceMap = step === 2 ? 'pro_bridge' : null; this.forceShape = null;
+    if (step === 4) this.tut.stop(); else this.tut.reset();
     this.intent = 0; this.intentVal = 0; this.hud.intent = 0; this.perks = newPerks(); this.room = 3; this.kills = 0; this.recent = []; this.visited = []; this.coins = 0;
     this.mods = runMods(profile()); this.defy = 0; this.eliteKills = 0; this.bossKilled = false; this.wine = false;
     TUNE.heroHp = 100 + this.mods.hpBonus; TUNE.dartCharges = 3 + this.mods.dartBonus;
     TUNE.enemyHp = 0.85; TUNE.enemyDmg = 0.72; TUNE.aggression = 0.78 / this.mods.windupMul; TUNE.atkCalm = 1.65; TUNE.maxAttackers = 1;
     this.baseFoe.aggression = TUNE.aggression;
-    this.plan = PRO_BOSS; this.locale = PRO_BOSS.locale; this.forceSpec = { ...PRO_BOSS_SPEC };
+    this.room = step - 1;
+    if (kit) {
+      this.perks = { moves: { ...kit.perks.moves }, owned: { ...kit.perks.owned } };
+      this.coins = kit.coins;
+    }
+    this.plan = step === 2 ? PRO_BRIDGE : step === 3 ? PRO_OUTER : PRO_BOSS;
+    this.locale = this.plan.locale;
+    this.forceSpec = { ...(step === 2 ? PRO_BRIDGE_SPEC : step === 3 ? PRO_OUTER_SPEC : PRO_BOSS_SPEC) };
     const loading = this.buildRoom(true); if (loading) await loading;
+    if (kit) this.hero.hp = Math.max(1, Math.min(kit.hp, this.hero.maxHp));
     onReady?.();
-    this.queuePro('dawn');
+    if (step === 4) this.queuePro('dawn');
   }
   /** act-127 shared kiln wake-up sequence (used both at the end of prologueFall and when resuming from the 'wake' checkpoint) */
   private async playKilnWake(onReady?: () => void) {
@@ -5223,8 +5268,9 @@ export class ActShow {
   continueGame(onReady?: () => void) {
     this.dropPreCompound();
     const p = profile();
-    if (p.proStage === 'village') return this.startPrologue(null, onReady);
-    if (p.proStage === 'boss') return this.resumePrologueBoss(onReady);
+    if (p.proStage === 'village' || p.proStage === 'revealed' || p.proStage === 'landed' || p.proStage === 'ambushed') return this.startPrologue(null, onReady, p.proStage);
+    if (p.proStage === 'bridge' || p.proStage === 'outer' || p.proStage === 'boss')
+      return this.resumePrologueRoom(p.proStage === 'bridge' ? 2 : p.proStage === 'outer' ? 3 : 4, onReady);
     if (p.proStage === 'wake') return this.playKilnWake(onReady);
     const saved = loadRunSave();
     if (saved) return this.resumeRun(saved);
@@ -6396,7 +6442,7 @@ export class ActShow {
         void startInCourt();
         return true;
       },
-      prologue: (n = 1) => { this.startPrologue(); if (n >= 2) { after(0.3, () => { this.prologue = 2; this.proFightT = 0; this.plan = { ...PRO_BOSS }; this.locale = PRO_BOSS.locale; this.room = 1; this.buildRoom(false); }); } },
+      prologue: (n = 1) => { if (!previewProfile) beginStoryPreview(profile()); if (n >= 2) void this.resumePrologueRoom(4); else void this.startPrologue(); },
       sfx: () => ({ ready: audio.ready, all: audio.buf.size, loaded: [...audio.buf.keys()].filter(k => /^ub_(hit|vo|sw)_/.test(k)), muted: audio.muted, ctx: audio.ctx ? audio.ctx.state : 'none', recent: audio.recent.slice() }), unlockAudio: () => audio.unlock().then(() => audio.loading).then(() => audio.ready),
       cam: (b: number[] | null, l?: number[], fov = 30) => { this.camOverride = b ? { base: V3(b[0], b[1], b[2]), look: V3(l![0], l![1], l![2]), fov } : null; },
       press: (n: 'attack' | 'dash' | 'special' | 'jump', ms = 80) => { this.inp.hold(n, ms / 1000); },
@@ -6700,10 +6746,90 @@ export class ActShow {
     void Promise.resolve(ready).then(() => this.unlockAudio());
     return ready;
   }
+  private screeningDelay = 0;
+  private screeningFollowup: 'gate' | 'last' | null = null;
+  private async screenTake(take: NonNullable<ReturnType<typeof reviewQuery>>) {
+    if (!__DEBUG_UI__) return;
+    beginStoryPreview(fresh());
+    reviewControls(take, !take.n ? [] : Array.from({length: 6}, (_, i) => {
+      const room = chapterRoom(take.route, take.region, i);
+      return MAP_BY_ID[room.map!].name;
+    }));
+    this.god = true;
+    if (!take.n) {
+      // Release the loading cover when the first shot is ready. Waiting for
+      // the film to finish before starting the frame clock would deadlock it.
+      await new Promise<void>((resolve, reject) => {
+        void (take.shift ? this.startPrologue(null, resolve) : this.startNewGame(resolve, true))
+          .then(() => resolve(), reject);
+      });
+      return;
+    }
+    const { route, region } = take;
+    const p = profile();
+    if (take.shift && !take.road) {
+      // Skip already-staged beats in THIS throwaway profile only. The normal
+      // phase gates, reinforcements and the boss AI remain in charge.
+      const kind = chapterRoom(route, region, 6).waves[0][0];
+      p.seen[sceneKey(kind, 'room')] = p.seen[sceneKey(kind, 'intro')] = 1;
+      p.seen[route === 'north' ? 'north_boss_' + (region + 1) : 'ch' + (region + 1) + '_boss'] = 1;
+      if (route === 'north' && region === 1) p.seen.duwu_die_north = 1;
+      this.screeningDelay = .82;
+      this.screeningFollowup = take.last ? 'last' : null;
+    }
+    this.startRun(false, route, region, 'chapter');
+    this.room = take.road ? take.room : 6;
+    this.plan = chapterRoom(route, region, this.room);
+    this.locale = this.plan.locale;
+    this.regionIn = take.road;
+    await this.buildRoom(true);
+  }
+
+  private stageReviewPhase(dt: number) {
+    if (!__DEBUG_UI__ || !previewProfile) { this.screeningDelay = 0; return; }
+    if (this.phase !== 'fight' || this.bossIntroActive || this.isSetpieceActive() || bladeBusy() || bootBusy()) return;
+    const f = this.foes.find(foe => isBoss(foe) && foe.st !== 'dead');
+    if (!f) return;
+    this.screeningDelay -= dt;
+    if (this.screeningDelay > 0) return;
+    this.screeningDelay = 0;
+    if (f.kind === 'hj_boss') { this.debugTempleJump('shift'); return; }
+    if (this.screeningFollowup === 'gate') {
+      this.screeningFollowup = null;
+      if (f.mem.barrier > 0) f.mem.barMaxT = Math.min(f.mem.barMaxT ?? 24, 2.6);
+      return;
+    }
+    if (this.screeningFollowup === 'last') {
+      if (f.kind === 'cx_boss' && this.cxHallSetpiece) {
+        this.screeningFollowup = null;
+        this.cxHallSetpiece.startShift(true);
+        this.cxHallSetpiece.enterPhase3SnowFog(true);
+        f.phase = 3;
+        this.startCxHallFinale(f);
+        return;
+      }
+      if (f.kind === 'nr4_boss' && f.phase >= 2) {
+        this.screeningFollowup = null;
+        f.hp = Math.min(f.hp, Math.floor(f.maxHp * .31));
+        return;
+      }
+      this.screeningDelay = 4.6;
+    }
+    f.hp = Math.min(f.hp, Math.floor(f.maxHp * .585));
+    if (f.kind === 'nr1_boss' || f.kind === 'nr2_boss') {
+      this.screeningFollowup = 'gate';
+      this.screeningDelay = .55;
+    }
+  }
+
   start() {
     dh.add({ opening: () => this.opening(), title: (n = 1) => this.title(n) });
     dh.add({ rack: (n = 30) => { if (this.stage) this.stage.root.add(rackBlades(n)); return n; } });   // captures: the hideout's rack with n blades   // captures: the old opening / a title variant again
     if (!__DEBUG_UI__) return this.title(1);   // (the packages: no URL switches — the title the player gets)
+    if (HAS_DOM && typeof location !== 'undefined') {
+      const take = reviewQuery(location.search);
+      if (take) return this.screenTake(take);
+    }
     // ?lab, or the desktop model page (window.__LAB): the model viewer (lab.ts, act-21)
     if (typeof window !== 'undefined' && ((window as unknown as { __LAB?: number }).__LAB || /[?&#]lab\b/.test(location.href))) { this.lab(); return; }
     // 11-18 ?anim, or the desktop page (window.__ANIM): every character's moves side by side (animPreview.ts)
@@ -7525,11 +7651,11 @@ export class ActShow {
     this.setpieceSkipPtrId = null;
     this.setpieceSkipKey = false;
     this.padSetpieceSkip = false;
-    this.templeShiftAnySkip = false;
     this.hud.setSetpieceQte(null);
     if (this.demoFireRig) { this.demoFireRig.front.dispose(); this.demoFireRig.sparks.dispose(); this.demoFireRig.smoke.dispose(); this.demoFireRig = null; }
     this.baimenSetpiece?.dispose(); this.baimenSetpiece = null;
     this.flagshipSetpiece?.dispose(); this.flagshipSetpiece = null;
+    this.arrival?.dispose(); this.arrival = null;
     this.cxHallSetpiece?.dispose(); this.cxHallSetpiece = null;
     this.pendingCxHallPoiseBreak = false;
     this.cxFinaleBoss = null;
@@ -7998,7 +8124,6 @@ export class ActShow {
         onShiftStart: () => {
           this.duel.abort();
           this.iaiHeld = false;
-          this.templeShiftAnySkip = false;
           this.setpieceSkipKey = false;
           this.setpieceSkipPtrId = null;
           this.padSetpieceSkip = false;
@@ -8077,7 +8202,7 @@ export class ActShow {
       }, playRoomShot('hj_boss'), this.runMode === 'chapter' && !isYard && !this.viewSpec && !this.skipRoomIntro && !this.poolBossRoom && !watched(profile().seen, 'hj_boss', 'intro') && (this.plan?.waves ?? []).some(w => w.some(k => kindOr(k).kind === 'hj_boss')));
       this.templeSetpiece.setQteMode(this.templeQteMode);
     }
-    // Task 5 #2 · 下邳白门楼首领场（全城墙顶真操作决堤逃洪、水淹五岛与浮冰、中央汉代战鼓声波破雾、周期余浪、零QTE零切场）
+    // 下邳从冰闸出发，经古街与断桥到达河心。
     if (this.arena?.shape?.fixed?.id === 'baimen' && this.stage && this.grid) {
       this.baimenSetpiece = new BaimenSetpiece({
         root: this.stage.root,
@@ -8230,7 +8355,7 @@ export class ActShow {
             if (f.st === 'windup' || f.st === 'strike' || f.st === 'recover') {
               setFoeState(f, 'move', 0);
             }
-            // Brief 0.75s handoff grace before ambush needles fire during the 7.50s playable flood escape!
+            // Brief handoff grace before the first interception.
             f.cd = Math.max(f.cd, isBoss(f) ? 0.75 : 2.2);
             if (f.kind === 'xp_boss') {
               f.mem.sowCd = Math.max(f.mem.sowCd ?? 0, 2.8);
@@ -8240,13 +8365,24 @@ export class ActShow {
           if (this.hero) {
             this.hero.inv = Math.max(this.hero.inv, 1.0);
             this.hud.flask.set({ hp: this.hero.hp, maxHp: this.hero.maxHp });
+            this.cam.set(this.hero.pos.x, 0, this.hero.pos.z - .90);
           }
         },
       }, playRoomShot('xp_boss'));
+      yield* this.baimenSetpiece.prepare(this.runMode === 'gauntlet' || watched(profile().seen, 'xp_boss', 'shift'));
     }
     // 乌林楼船首领场（双船连环铁索阵 + 像素火 Blaze 燃烧远景 + 进场亮相镜头 + 二阶段火烧沉船、倒桅、断舷、落跳板）
     if (this.arena?.shape?.fixed?.id === 'wl_flagship' && this.stage && this.grid) {
       this.flagshipSetpiece = new FlagshipSetpiece({
+        bossActor: () => this.foes.find(f => f.kind === 'wl_boss' && f.st !== 'dead')?.a ?? null,
+        heroGrounded: () => !this.hero.airborne && this.hero.y <= .12,
+        onBoarded: () => {
+          const captain = this.foes.find(f => f.kind === 'wl_boss' && f.st !== 'dead');
+          if (!captain || captain.mem.barrier !== 1) return false;
+          captain.mem.boarded = true;
+          captain.mem.fleeT = 0;
+          return true;
+        },
         root: this.stage.root,
         sp: this.arena.shape,
         grid: this.grid,
@@ -8507,6 +8643,13 @@ export class ActShow {
     if (this.arena?.shape?.fixed?.id === 'nr1_boss_yard' && this.stage && this.grid) {
       const playYardIntro = playRoomShot('nr1_boss');
       this.yardSetpiece = new YardSetpiece({
+        onRescue: count => {
+          const f = this.foes.find(o => o.kind === 'nr1_boss' && o.st !== 'dead');
+          if (!f) return;
+          f.mem.rescuedCages = count;
+          if (f.mem.barrier) f.mem.barMaxT = Math.max(0, f.mem.barMaxT - 8);
+          f.poise = Math.max(1, f.poise - 24);
+        },
         root: this.stage.root,
         sp: this.arena.shape,
         grid: this.grid,
@@ -8574,6 +8717,18 @@ export class ActShow {
     if (this.viewSpec) { this.phase = 'yard'; this.log.push(`view ${spec.locale} ${spec.layout} ${spec.time}`); return; }
     if (this.skipRoomIntro) { this.skipRoomIntro = false; this.phase = 'doors'; this.log.push(`story-room ${this.room} ${spec.locale}`); return; }
     this.phase = 'intro'; this.wave = 0;
+    if (this.stage && this.grid && !isYard && this.plan && this.runMode === 'chapter'
+      && !this.viewSpec && !this.prologue && !this.skipRoomIntro && !res?.cleared) {
+      const part = roomMotif(this.route, this.region, this.room, this.plan);
+      const p = profile();
+      if (part && !p.seen[part.key]) {
+        this.arrival = new ChapterArrival(part, this.stage.root, this.grid, this.hero.pos, () => {
+          if (profile() !== p) return;
+          p.seen[part.key] = 1;
+          saveProfile();
+        });
+      }
+    }
     if (this.mods.startIntent > 0 && this.intent < this.mods.startIntent) { this.intent = this.mods.startIntent; this.intentVal = Math.max(this.intentVal, this.intent); this.hud.intent = this.intent; }
     // act-118 聚财 (碑铭潜能) — act-161: paid once on stepping into a new region (10 / 18 / 25% of her purse, 80 / 140 / 200 at most);
     // it used to compound every room with no cap (25%: hundreds of thousands by the last region)
@@ -9743,6 +9898,8 @@ export class ActShow {
       this.baimenSetpiece?.active ||
       this.flagshipSetpiece?.active ||
       this.cxHallSetpiece?.active ||
+      this.yardSetpiece?.active ||
+      this.kilnSetpiece?.active ||
       this.giantHand?.active
     );
   }
@@ -11639,6 +11796,7 @@ export class ActShow {
       }
     }
     if (this.props) this.applyProps(this.props.hitArc(o.from, o.yaw, o.range, o.half, { src: 'hero', heavy: true }, this.targets()));
+    this.yardSetpiece?.breakLocks(o.from, o.range, o.yaw, o.half);
     this.baimenSetpiece?.tryHitDrumArc(o.from, o.yaw, o.range, o.half);
     this.leaves?.blast(o.from.x + fx, o.from.z + fz, 1.6, 4);
     slashArc.swing({ kind: 'launch', from: o.from, follow: this.hero.pos, yaw: o.yaw, range: o.range, half: o.half });
@@ -11658,6 +11816,7 @@ export class ActShow {
     const at = o.from.clone().addScaledVector(o.dir, 0.9).setY(0.9);
     // act-138 穿心腿 signature: dry kinetic wind-ring & ground dust kick (even on whiff so the martial kick reads distinctly from a blade swing!)
     fxRing(at.clone().setY(0.85), 0xeadcc4, 0.95, { life: 0.20, width: 0.12 } as never);
+    this.yardSetpiece?.breakLocks(at, 1.15);
     this.baimenSetpiece?.tryHitDrumPoint(at.x, at.z, 1.15);
     dustBlocks(o.from.clone().addScaledVector(o.dir, 0.6), 6, o.dir.clone());
     if (this.props) this.applyProps(this.props.hitCircle(at.x, at.z, 0.75, { src: 'hero', heavy: true, slide: true, dir: [o.dir.x, o.dir.z] }, this.targets()));
@@ -12869,6 +13028,7 @@ export class ActShow {
       }
     }
     if (this.props) this.applyProps(this.props.hitArc(o.from, o.yaw, o.range, o.half, { src: 'hero', heavy: o.heavy }, this.targets()));   // act-19
+    this.yardSetpiece?.breakLocks(o.from, o.range, o.yaw, o.half);
     this.baimenSetpiece?.tryHitDrumArc(o.from, o.yaw, o.range, o.half);
     if (o.kind === 'k5' && o.heavy) this.blocks.scar(o.from.x + fx * 1.2, o.from.z + fz * 1.2, 'line', { dir: [fx, fz], len: 1.5 });   // (12-05 重招留痕)
     if (this.generalEvent) {
@@ -14404,6 +14564,7 @@ export class ActShow {
       n++;
     }
     if (this.props) this.applyProps(this.props.hitCircle(o.at.x, o.at.z, o.r, { src: 'hero', heavy: true, slide: true, dir: [Math.sin(o.yaw), Math.cos(o.yaw)] }, this.targets()));   // act-19
+    this.yardSetpiece?.breakLocks(o.at, o.r);
     this.baimenSetpiece?.tryHitDrumPoint(o.at.x, o.at.z, o.r);
     this.blocks.scar(o.at.x, o.at.z, 'slam', { r: Math.min(1.6, o.r * 0.62) });   // (12-05 重招留痕)
     const slammedPlates = this.pieces?.hitSlam(o.at.x, o.at.z, o.r, o.at.y) ?? 0;
@@ -15620,13 +15781,15 @@ export class ActShow {
     if (chosen) this.ahead.push(chosen);
     this.plan = next; const fromLocale = this.locale; this.locale = next.locale;
     if (this.prologue === 1) {
+      this.savePrologueStep('bridge', true);
       this.prologue = 2; this.forceMap = 'pro_bridge'; this.forceShape = null; this.forceSpec = { ...PRO_BRIDGE_SPEC };
     } else if (this.prologue === 2) {
+      this.savePrologueStep('outer', true);
       this.prologue = 3; this.forceMap = null; this.forceShape = null; this.forceSpec = { ...PRO_OUTER_SPEC };
     } else if (this.prologue === 3) {
       // Door #3: enter Cui Xuan's snowy forecourt (prologue === 4) fully armed with 2 Boons + 1 Manual!
       this.prologue = 4; this.proFightT = 0; this.forceMap = null; this.forceShape = null; this.forceSpec = { ...PRO_BOSS_SPEC };
-      profile().proStage = 'boss'; saveProfile();
+      this.savePrologueStep('boss', true);
     }
     // 11-18 一局五关: the road out of a boss room goes into the next region — its rooms count from one again, its own kinds of room,
     // its foes stronger (the run's TUNE scaled by flow.ts regionScale)
@@ -16483,7 +16646,6 @@ export class ActShow {
     this.setpieceSkipPtrId = null;
     this.setpieceSkipKey = false;
     this.padSetpieceSkip = false;
-    this.templeShiftAnySkip = false;
     this.inp.latch(false);
 
     if (outcome === 'b') {
@@ -17623,6 +17785,11 @@ export class ActShow {
     if (this.cxHallSetpiece?.active) return this.cxHallSetpiece.camPose(framed) ?? framed;
     if (this.kilnSetpiece?.active) return this.kilnSetpiece.camPose(framed) ?? framed;
     if (this.yardSetpiece?.active) return this.yardSetpiece.camPose(framed) ?? framed;
+    if (!this.duel.locks && !this.ultOn && this.menuCamK <= .001) {
+      this.arrival?.frame(framed);
+      this.mintSetpiece?.impactFrame(framed);
+      if (this.flagshipSetpiece?.shifted) return this.flagshipSetpiece.crossingCamera(framed);
+    }
     return framed;
   }
   /** act-50 debug: fast-forward the story (FX.speed up, every line advanced at once, voices hushed) until play resumes */
@@ -17943,6 +18110,7 @@ export class ActShow {
         }
       },
     }, busy || this.duel.locks || this.botOn);
+    if (__DEBUG_UI__ && this.screeningDelay > 0) this.stageReviewPhase(rdt);
     this.duel.frame(rdt);   // 11-18 拼刀 / 连环破势: reads the attack button before it is cleared below
     this.hud.duelTapActive = this.duel.locks;
     const qteSnap: SetpieceQteInputSnap | undefined = (this.templeSetpiece?.shiftActive || this.mintSetpiece?.shiftActive || this.baimenSetpiece?.shiftActive || this.cxHallSetpiece?.finaleActive) ? {
@@ -17956,22 +18124,12 @@ export class ActShow {
       move: { x: this.inp.move.x, y: this.inp.move.y },
       skipHeld: this.setpieceSkipKey || this.setpieceSkipPtrId !== null || this.padSetpieceSkip,
     } : undefined;
-    const templeAnyPressed = !!this.templeSetpiece?.shiftActive && (
-      this.templeShiftAnySkip ||
-      (!this.botOn && (
-        this.inp.b.attack.pressed ||
-        this.inp.b.dash.pressed ||
-        this.inp.b.jump.pressed ||
-        this.inp.b.special.pressed ||
-        this.inp.b.ult.pressed ||
-        this.inp.interact.pressed
-      ))
-    );
-    this.templeShiftAnySkip = false;
-    const templeQteSnap = this.templeSetpiece?.shiftActive ? {
-      ...qteSnap!,
-      skipHeld: !!(qteSnap?.skipHeld || templeAnyPressed),
-    } : undefined;
+    // A buffered attack from the hit which triggered the phase cannot skip it.
+    const holding = this.setpieceSkipKey || this.setpieceSkipPtrId !== null || this.padSetpieceSkip;
+    this.transitionHold = this.passiveTransition && holding ? this.transitionHold + Math.min(.06,rdt) : 0;
+    const skipTransition = this.transitionHold >= .36;
+    if (!this.acceptsSkip) { this.setpieceSkipPtrId = null; this.setpieceSkipKey = false; }
+    const templeQteSnap = this.templeSetpiece?.shiftActive ? qteSnap : undefined;
     const mintQteSnap = this.mintSetpiece?.shiftActive ? qteSnap : undefined;
     const baimenQteSnap = this.baimenSetpiece?.shiftActive ? qteSnap : undefined;
     const cxHallQteSnap = this.cxHallSetpiece?.finaleActive ? qteSnap : undefined;
@@ -18531,7 +18689,7 @@ export class ActShow {
       if (this.templeSetpiece.consumeCameraCut()) {
         shot('act', () => this.camPose(), { cut: true, speed: this.templeSetpiece.shiftActive ? 45 : 8 });
       } else if (!wasShift && this.templeSetpiece.shiftActive) {
-        // 28i: 零硬切进转阶段，仅平滑拉高跟拍速率（cut: false），保证 9 秒连续运镜无拖滞也无跳切
+        // 28i: 零硬切进转阶段，仅平滑拉高跟拍速率（cut: false），保证连续运镜无拖滞也无跳切
         shot('act', () => this.camPose(), { cut: false, speed: 34 });
       } else if (wasShift && !this.templeSetpiece.shiftActive) {
         shot('act', () => this.camPose(), { cut: false, speed: 8 });
@@ -18592,7 +18750,7 @@ export class ActShow {
       const wasShift = this.baimenSetpiece.shiftActive;
       const skipIntro = !bladeBusy() && wasIntro && scenePressed;
       if (!bladeBusy() || this.baimenSetpiece.shiftActive) this.baimenSetpiece.update(rdt, skipIntro, baimenQteSnap);
-      if (this.baimenSetpiece.consumeCameraCut()) shot('act', () => this.camPose(), { cut: true, speed: 8 });
+      if (this.baimenSetpiece.consumeCameraCut()) shot('act', () => this.camPose(), { cut: true, speed: this.baimenSetpiece.shiftActive ? 45 : 8 });
       if (wasIntro && !this.baimenSetpiece.introActive) this.rememberBeat('xp_boss', 'room');
       if (wasShift && !this.baimenSetpiece.shiftActive && this.baimenSetpiece.shifted) this.rememberBeat('xp_boss', 'shift');
       if (this.baimenSetpiece.introActive) {
@@ -18619,7 +18777,7 @@ export class ActShow {
     if (this.flagshipSetpiece) {
       const wasIntro = this.flagshipSetpiece.introActive;
       const wasShift = this.flagshipSetpiece.shiftActive;
-      const skip = !bladeBusy() && scenePressed;
+      const skip = !bladeBusy() && (wasShift ? skipTransition : scenePressed);
       if (!bladeBusy() || this.flagshipSetpiece.shiftActive) this.flagshipSetpiece.update(rdt, skip);
       if (wasIntro && !this.flagshipSetpiece.introActive) this.rememberBeat('wl_boss', 'room');
       if (wasShift && !this.flagshipSetpiece.shiftActive && this.flagshipSetpiece.shifted) this.rememberBeat('wl_boss', 'shift');
@@ -18644,6 +18802,7 @@ export class ActShow {
       const wasShift = this.cxHallSetpiece.shiftActive;
       const wasFinale = this.cxHallSetpiece.finaleActive;
       const skipIntro = !bladeBusy() && wasIntro && scenePressed;
+      if (wasShift && skipTransition) this.cxHallSetpiece.skipShift();
       if (this.cxHallSetpiece.finaleActive && this.cxFinaleBoss) {
         this.cxFinaleBoss.a.update(rdt);
       }
@@ -18721,7 +18880,7 @@ export class ActShow {
     if (this.kilnSetpiece) {
       const wasIntro = this.kilnSetpiece.introActive;
       const wasShift = this.kilnSetpiece.shiftActive;
-      const skip = !bladeBusy() && scenePressed;
+      const skip = !bladeBusy() && (wasShift ? skipTransition : scenePressed);
       if (!bladeBusy() || this.kilnSetpiece.shiftActive) this.kilnSetpiece.update(rdt, skip);
       if (this.kilnIntroBoss) this.kilnIntroBoss.update(rdt);
       if (wasIntro && !this.kilnSetpiece.introActive) this.rememberBeat('nr2_boss', 'room');
@@ -18746,7 +18905,7 @@ export class ActShow {
     if (this.yardSetpiece) {
       const wasIntro = this.yardSetpiece.introActive;
       const wasShift = this.yardSetpiece.shiftActive;
-      const skip = !bladeBusy() && scenePressed;
+      const skip = !bladeBusy() && (wasShift ? skipTransition : scenePressed);
       if (!bladeBusy() || this.yardSetpiece.shiftActive) this.yardSetpiece.update(rdt, skip);
       if (this.yardIntroBoss) this.yardIntroBoss.update(rdt);
       if (wasIntro && !this.yardSetpiece.introActive) this.rememberBeat('nr1_boss', 'room');
@@ -19349,6 +19508,9 @@ export class ActShow {
     const lookNorthStairs = yardOut && h.pos.x < -15.0 && h.pos.z < -6.0;
     const xr = (PLAY.x1 - PLAY.x0) / 2 - (yardOut ? 1.0 : 2.7) + 1.0 * nr;
     want.z -= lookNorthStairs ? 2.6 : yardOut ? 0.35 : 0.9 * (1 - nr); want.x = Math.max(xc - xr, Math.min(xc + xr, want.x)); want.z = Math.max(PLAY.z0 + (lookNorthStairs ? -2.2 : yardOut ? 0.8 : 2.0), Math.min(yardOut ? PLAY.z1 - 0.6 : this.room < 0 ? PLAY.z1 - 3.2 : camSouthLimit(this.grid, PLAY.z1, h.pos.z), want.z)); want.y = 0;
+    if (this.arrival && !this.establishShot.active && !bladeBusy() && !bootBusy() &&
+        !this.timeline.on && !this.dialogue.on && !this.cards.on && !this.pause.on &&
+        this.arrival.update(rdt)) this.arrival = null;
     // 标杆图首次进场定场镜头（与开场滑镜互斥；转场帘幕或启动黑幕未开时不消耗时长）
     if (this.establishShot.active) {
       this.hud.on = false;
@@ -19770,7 +19932,10 @@ export class ActShow {
       return;
     }
     if (!this.hud.on) {
-      if (this.templeSetpiece?.shiftActive && type === 'down') this.templeShiftAnySkip = true;
+      if (this.acceptsSkip) {
+        if (type === 'down' && this.setpieceSkipPtrId === null) this.setpieceSkipPtrId = id;
+        if (this.setpieceSkipPtrId === id && (type === 'up' || type === 'cancel')) this.setpieceSkipPtrId = null;
+      }
       lift();
       return;
     }
@@ -19824,11 +19989,7 @@ export class ActShow {
     if (bladeBusy()) return;
     if (this.demo.on && !this.pause.on) return;   // (11-19: the demonstration plays to the end)
     if (this.timeline.on && e.key === 'Escape') { e.preventDefault(); this.timeline.key(true); return; }
-    if (this.templeSetpiece?.shiftActive) {
-      if (!e.repeat) this.templeShiftAnySkip = true;
-      if (e.key === 'Escape') { e.preventDefault(); this.setpieceSkipKey = true; return; }
-    }
-    if ((this.mintSetpiece?.shiftActive || this.baimenSetpiece?.shiftActive || this.cxHallSetpiece?.finaleActive) && e.key === 'Escape') { e.preventDefault(); this.setpieceSkipKey = true; return; }
+    if (this.acceptsSkip && e.key === 'Escape') { e.preventDefault(); this.setpieceSkipKey = true; return; }
     if (e.key === 'Escape' && !e.repeat && this.canPause()) { e.preventDefault(); this.pauseGame(); e.stopImmediatePropagation(); return; }   // (the menu must not take the same Esc as its 返回)
     if (e.key === 'Tab' && !e.repeat && !this.dialogue.on && (this.canPause() || (this.cards.on && this.phase === 'pick' && this.room >= 0 && !this.pause.on)) && this.room >= -1) { e.preventDefault(); this.openOwnedQuick(); e.stopImmediatePropagation(); return; }
     if (this.dialogue.on) {
@@ -19900,10 +20061,7 @@ export class ActShow {
       if (n.back) { this.padSkip = true; this.dialogue.holdSkip(true); }
       else if (this.padSkip && !n.backHeld) { this.padSkip = false; this.dialogue.holdSkip(false); }
     } else this.padSkip = false;
-    if (this.templeSetpiece?.shiftActive) {
-      if (n.any) this.templeShiftAnySkip = true;
-    }
-    if (this.templeSetpiece?.shiftActive || this.mintSetpiece?.shiftActive || this.baimenSetpiece?.shiftActive || this.cxHallSetpiece?.finaleActive) {
+    if (this.acceptsSkip) {
       const gp = activePad();
       // Hold Start (9) or Select/View (8) on gamepad to skip QTE setpiece (never B/1 which is Jump!)
       this.padSetpieceSkip = !!(gp && (gp.buttons[9]?.pressed || gp.buttons[8]?.pressed));

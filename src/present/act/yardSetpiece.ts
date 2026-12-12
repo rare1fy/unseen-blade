@@ -66,6 +66,7 @@ export interface YardHost {
   ensureFoesSafe: () => void;
   hurtHero: (dmg: number, from: THREE.Vector3) => void;
   setHeroInv: (s: number) => void;
+  onRescue: (count: number) => void;
 }
 
 export interface YardCam {
@@ -102,7 +103,7 @@ interface FleeingConscript {
   endPt: THREE.Vector3;
   delay: number;
   dur: number;
-  freed: boolean;
+  releasedAt: number;
   gone: boolean;
   idleYaw: number;
   seed: number;
@@ -314,15 +315,20 @@ function buildPrisonCage(): THREE.Group {
   // Top timber frame + iron shackles & lock
   w.box(-11, 16, -9, 11, 17, 9, WD.mid);
   w.box(-9, 16, -7, 9, 17, 7, null);
-  w.box(-2, 7, 8, 2, 10, 9, WD.ironHi); // heavy iron padlock plate on front!
+  // Brass hasp and a dark keyhole stand out against the narrow bars.
+  w.box(-10, 8, 9, 10, 9, 9, WD.iron);
+  w.box(-2, 6, 9, 2, 11, 10, WD.gong);
+  w.box(-2, 10, 11, 2, 11, 11, WD.gongHi);
+  w.box(0, 7, 11, 0, 9, 11, WD.deep);
   return finishVox(w, 1.0, true);
 }
 
 /** Build the smashable west-north wooden palisade section (x = -11.2 .. -0.6, z = -14.35). */
-function buildBreakablePalisade(): THREE.Group {
+function buildBreakablePalisade(index: number): THREE.Group {
   const w = new VoxWorld(Y_VOX, true);
-  const x0 = Math.round(-11.0 / Y_VOX);
-  const x1 = Math.round(-0.8 / Y_VOX);
+  const split = Math.round(-6.2 / Y_VOX);
+  const x0 = index ? split : Math.round(-11.0 / Y_VOX);
+  const x1 = index ? Math.round(-0.8 / Y_VOX) : split - 1;
   // Horizontal top & bottom palisade rails + spaced vertical sharpened timber stakes (max y = 10 => ~1.4m, low enough to see road!)
   w.box(x0, 3, -1, x1, 4, 1, WD.mid);
   w.box(x0, 7, -1, x1, 8, 1, WD.light);
@@ -400,7 +406,8 @@ export class YardSetpiece {
   private towerWarn: THREE.Mesh;
   private logMountain: THREE.Group;
   private cages: THREE.Group[] = [];
-  private palisade: THREE.Group;
+  private palisades: THREE.Group[];
+  private breachTimes = [Infinity, Infinity];
   private smashedWreckage: THREE.Group;
   private rollingLogs: RollingLog[] = [];
   private conscripts: FleeingConscript[] = [];
@@ -421,6 +428,7 @@ export class YardSetpiece {
   private _shifted = false;
   private pileReleased = false;
   private cagesSmashed = false;
+  private rescued = 0;
   private towerFallStarted = false;
   private towerLanded = false;
   private timeAcc = 0;
@@ -463,9 +471,9 @@ export class YardSetpiece {
       this.cageSolidsP1.push(host.solids.add({ kind: 'cover', shape: 'box', x: cx, z: cz, hx: 1.45, hz: 1.15, maxY: 2.3, baseY: 0, slam: true }));
     }
 
-    this.palisade = buildBreakablePalisade();
+    this.palisades = [0, 1].map(buildBreakablePalisade);
     this.smashedWreckage = buildSmashedWreckage();
-    this.group.add(this.palisade, this.smashedWreckage);
+    this.group.add(...this.palisades, this.smashedWreckage);
 
     // 6 articulated 3.5cm fine_kit conscripts inside the 2 cages (3 per cage) who sprint out over the broken fence when cages shatter!
     const conscriptOffsets: ReadonlyArray<readonly [number, number, number, number]> = [
@@ -495,8 +503,8 @@ export class YardSetpiece {
         gatePt: V3(cx + ox * 0.6, 0.1, -14.6),
         endPt: V3(-5.2 + (i - 2.5) * 1.1, -7.2, -24.5 - (i % 3) * 1.8),
         delay,
-        dur: 1.55 + (i % 3) * 0.18,
-        freed: false,
+        dur: 3.16 + (i % 3) * 0.15,
+        releasedAt: Infinity,
         gone: false,
         idleYaw,
         seed: i,
@@ -599,6 +607,7 @@ export class YardSetpiece {
       shiftT: +this.shiftT.toFixed(2),
       shifted: this._shifted,
       cagesSmashed: this.cagesSmashed,
+      rescued: this.rescued,
       towerLanded: this.towerLanded,
       burningLogs: this.rollingLogs.filter(l => l.burns && l.stopped).length,
       conscriptsGone: this.conscripts.filter(c => c.gone).length,
@@ -636,22 +645,87 @@ export class YardSetpiece {
     shake(0.36 * TUNE.shake);
   }
 
+  /** Each physical lock is independent. A wide hit can free both groups. */
+  breakLocks(from: THREE.Vector3, reach: number, yaw = 0, half = Math.PI) {
+    if (this._shiftActive || this._shifted || this._introActive) return;
+    let changed = false;
+    for (let i = 0; i < this.cages.length; i++) {
+      const g = this.cages[i];
+      if (!g.visible) continue;
+      const dx = g.position.x - from.x, dz = g.position.z + 1.4 - from.z;
+      const d = Math.hypot(dx, dz);
+      if (d > reach + 0.45 || dx * Math.sin(yaw) + dz * Math.cos(yaw) < d * Math.cos(half) - 0.18) continue;
+      this.releaseCage(i, false);
+      this.rescued++;
+      changed = true;
+    }
+    if (!changed) return;
+    this.host.refreshNav();
+    this.host.onRescue(this.rescued);
+    cue('parry', 0.82);
+    shake(0.14 * TUNE.shake);
+  }
+
+  private releaseCage(index: number, quiet: boolean) {
+    const cage = this.cages[index];
+    if (!cage.visible) return;
+    cage.visible = false;
+    this.cageSolidsP1[index].on = false;
+    this.breachTimes[index] = this.timeAcc;
+    for (const f of this.conscripts) if (f.cageIdx === index) f.releasedAt = this.timeAcc;
+    if (quiet) return;
+    const p = cage.position.clone().setY(1.15);
+    fxSparks(p.clone().add(V3(0, 0, 1.4)), WD.gongHi, 10, 3.6);
+    fxChips(p, WOOD_CHIPS, effectLimit(20), { speed: 5.4, up: 4.6, size: 0.16 });
+    fxSmoke(p, 0x7a684e, 7, { r: 1.1, spd: 1.8, up: 1.9, s: 0.65, life: 0.84 });
+  }
+
   private smashCagesAndFence(quiet = false) {
     if (this.cagesSmashed) return;
     this.cagesSmashed = true;
-    for (const cg of this.cages) cg.visible = false;
-    for (const s of this.cageSolidsP1) s.on = false;
-    this.cageSolidsP1.length = 0;
-    this.palisade.visible = false;
+    for (let i = 0; i < this.cages.length; i++) this.releaseCage(i, quiet);
+    for (const section of this.palisades) section.visible = false;
     this.smashedWreckage.visible = true;
-    for (const f of this.conscripts) f.freed = true;
-    if (quiet) return;
-    for (const pt of [V3(-4.0, 1.2, -11.4), V3(-8.4, 1.2, -11.4), V3(-6.0, 1.0, -14.2)]) {
-      fxChips(pt, WOOD_CHIPS, effectLimit(22), { speed: 8.5, up: 6.2, size: 0.18 });
-      fxSmoke(pt, 0x7a684e, 10, { r: 1.4, spd: 2.0, up: 2.2, s: 0.85, life: 1.0 });
-    }
+    if (quiet || this.rescued === 2) return;
+    fxChips(V3(-6, 1, -14.2), WOOD_CHIPS, effectLimit(20), { speed: 7, up: 5, size: 0.17 });
     cue('wallSlam', 0.95);
-    shake(0.42 * TUNE.shake);
+    shake(0.32 * TUNE.shake);
+  }
+
+  // Feet stay planted as the captives uncoil and turn. A short vault, then the
+  // downhill run. This clock keeps running when a rescue precedes the phase cut.
+  private moveCaptives(dt: number) {
+    for (const f of this.conscripts) {
+      if (f.gone) continue;
+      const age = this.timeAcc - f.releasedAt - f.delay;
+      const run = (age - 0.3) / f.dur;
+      if (run >= 1) { f.gone = true; f.mesh.visible = false; continue; }
+      const a = f.actor;
+      const firstYaw = Math.atan2(f.gatePt.x - f.start.x, f.gatePt.z - f.start.z);
+      const nextYaw = Math.atan2(f.endPt.x - f.gatePt.x, f.endPt.z - f.gatePt.z);
+      const turn = (to: number, from: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
+      const rise = smooth(Math.max(0, Math.min(1, age / 0.30)));
+      const bend = smooth(Math.max(0, Math.min(1, (run - 0.23) / 0.21)));
+      a.yaw = f.idleYaw + turn(firstYaw, f.idleYaw) * rise + turn(nextYaw, firstYaw) * bend;
+      // A short step over the fallen rails, then the downhill stride. Let
+      // gait follow horizontal travel rather than the steep drop in height.
+      const u = Math.max(0, run);
+      const approach = Math.hypot(f.gatePt.x - f.start.x, f.gatePt.z - f.start.z);
+      const descent = Math.hypot(f.endPt.x - f.gatePt.x, f.endPt.z - f.gatePt.z);
+      const distance = approach * Math.min(1,u/.35) + descent * Math.max(0,(u-.35)/.65);
+      if (u < 0.35) {
+        a.home.lerpVectors(f.start, f.gatePt, u / 0.35);
+        const v = Math.max(0, (u - 0.12) / 0.23);
+        a.home.y += 1.68 * v * (1 - v);
+      } else a.home.lerpVectors(f.gatePt, f.endPt, (u - 0.35) / 0.65);
+      a.off.set(0, 0, 0); a.update(dt);
+      if (age <= 0) poseYardCaptiveCrouch(a, this.timeAcc, f.seed);
+      else {
+        poseCaptiveFlee(a, distance * Math.PI / .93, rise, f.seed);
+        if (a.bones.head) a.bones.head.rotation.y += .38 * Math.sin(rise * Math.PI);
+      }
+      a.root.position.copy(a.home); a.root.rotation.y = a.yaw;
+    }
   }
 
   private stopLog(rl: RollingLog, quiet = false) {
@@ -732,7 +806,7 @@ export class YardSetpiece {
     this.releasePile(quiet);
     this.smashCagesAndFence(quiet);
     for (const rl of this.rollingLogs) this.stopLog(rl, quiet);
-    for (const f of this.conscripts) { f.freed = true; f.gone = true; f.mesh.visible = false; }
+    for (const f of this.conscripts) { f.gone = true; f.mesh.visible = false; }
     this.landWatchtower(quiet);
     for (const pl of this.fireLights) pl.intensity = 4.2;
     this._shiftActive = false;
@@ -763,19 +837,14 @@ export class YardSetpiece {
 
   update(dt: number, skipPressed: boolean) {
     this.timeAcc += dt;
-
-    // Keep caged 3.5cm fine_kit captives visibly alive & shivering before the rolling logs smash the cages
-    if (!this.cagesSmashed) {
-      for (const f of this.conscripts) {
-        if (f.gone || !f.mesh.visible) continue;
-        f.actor.home.copy(f.start);
-        f.actor.off.set(0, 0, 0);
-        f.actor.update(dt);
-        poseYardCaptiveCrouch(f.actor, this.timeAcc, f.seed);
-        f.actor.root.position.copy(f.start);
-        f.actor.root.rotation.y = f.idleYaw;
-      }
+    // Only the timbers behind the opened cage give way. The first runner
+    // clears the rail just after it has fallen across the trench.
+    if (!this.cagesSmashed) for (let i = 0; i < this.palisades.length; i++) {
+      const t = (this.timeAcc - this.breachTimes[i] - .18) / .48;
+      if (t > 0) this.palisades[i].rotation.x = -1.55 * Math.min(1, t * t);
     }
+
+    this.moveCaptives(dt);
 
     // Update Blaze flames & warm fire lights on stationary burning logs
     let blazeLvl = 0;
@@ -859,49 +928,6 @@ export class YardSetpiece {
         }
       }
 
-      // Animate freed conscripts vaulting over broken north palisade & sprinting down the loess slope out of sight!
-      if (this.cagesSmashed) {
-        const tSince = this.shiftT - 0.86;
-        for (const f of this.conscripts) {
-          if (f.gone) continue;
-          const u = (tSince - f.delay) / f.dur;
-          if (u <= 0) {
-            f.actor.update(dt);
-            poseYardCaptiveCrouch(f.actor, this.timeAcc, f.seed);
-            f.actor.root.position.copy(f.start);
-            f.actor.root.rotation.y = f.idleYaw;
-            continue;
-          }
-          if (u >= 1) {
-            f.gone = true;
-            f.mesh.visible = false;
-            continue;
-          }
-          let runYaw = Math.PI;
-          const approach = f.start.distanceTo(f.gatePt);
-          let distance: number;
-          if (u < 0.35) {
-            const p = u / 0.35;
-            f.mesh.position.lerpVectors(f.start, f.gatePt, p);
-            distance = p * approach;
-            runYaw = Math.atan2(f.gatePt.x - f.start.x, f.gatePt.z - f.start.z);
-          } else {
-            const p = (u - 0.35) / 0.65;
-            f.mesh.position.lerpVectors(f.gatePt, f.endPt, p);
-            distance = approach + p * f.gatePt.distanceTo(f.endPt);
-            runYaw = Math.atan2(f.endPt.x - f.gatePt.x, f.endPt.z - f.gatePt.z);
-          }
-          f.actor.home.copy(f.mesh.position);
-          f.actor.off.set(0, 0, 0);
-          f.actor.yaw = runYaw;
-          f.actor.update(dt);
-          const rise = Math.min(1, u / 0.12);
-          poseCaptiveFlee(f.actor, distance * Math.PI / 0.65, rise * rise * (3 - 2 * rise), f.seed);
-          f.actor.root.position.copy(f.actor.home);
-          f.actor.root.rotation.y = runYaw;
-        }
-      }
-
       // 1.45s: Show Watchtower diagonal landing warning rectangle!
       if (this.shiftT >= 1.45 && !this.towerLanded) {
         this.towerWarn.visible = true;
@@ -926,7 +952,6 @@ export class YardSetpiece {
       }
 
       if (this.shiftT >= this.shiftDur) {
-        for (const f of this.conscripts) { f.gone = true; f.mesh.visible = false; }
         this._shiftActive = false;
         this._shifted = true;
         this.ensureHeroSafe();

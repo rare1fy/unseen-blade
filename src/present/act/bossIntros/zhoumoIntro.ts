@@ -160,12 +160,15 @@ function buildFlagshipPavilionStage(): {
 }
 
 // ------------------------------------------------------------------ 纯 FK 姿态：抱匣观望 → 船歪稳身 → 沿舷梯步步走下 → 亲卫盾后探头
-function poseZhouMoHoldBox(a: BattleActor, t: number, sway = 0) {
+function poseZhouMoHoldBox(a: BattleActor, t: number, sway = 0, walk = 0) {
   const b = a.bones;
   resetPose(b);
   a.body.rotation.set(0, 0, sway * 0.45);
   const br = Math.sin(t * 2.4) * 0.02;
-  mov(b.hips, 0, -0.02 + br, 0);
+  const stride = smooth(walk / .2) * smooth((1 - walk) / .2);
+  const phase = walk * Math.PI * 2;
+  const weight = Math.sin(phase) * stride;
+  mov(b.hips, .036 * weight, -.02 + br - .026 * Math.abs(weight), 0);
   rot(b.spine, 0.08, sway * 0.3, 0);
   rot(b.chest, 0.06, -sway * 0.2, 0);
   rot(b.head, 0.14, Math.sin(t * 1.1) * 0.14, 0); // 微微探头往下张望
@@ -174,9 +177,9 @@ function poseZhouMoHoldBox(a: BattleActor, t: number, sway = 0) {
   rot(b.foreL, -0.95, 0, 0);
   rot(b.armR, -0.82, -0.48, -0.24);
   rot(b.foreR, -0.95, 0, 0);
-  rot(b.legL, -0.08, 0.08, 0.06); rot(b.shinL, 0.16);
-  rot(b.legR, -0.06, -0.08, -0.06); rot(b.shinR, 0.14);
-  plantStance(a, .075, -.05);
+  rot(b.legL, -.08 + .42 * weight, .08, .06); rot(b.shinL, .16 + .48 * stride * Math.max(0, -Math.cos(phase)));
+  rot(b.legR, -.06 - .42 * weight, -.08, -.06); rot(b.shinR, .14 + .48 * stride * Math.max(0, Math.cos(phase)));
+  plantStance(a, .075, -.05, 1 - stride);
 }
 
 function poseZhouMoDescendStairs(a: BattleActor, stepPhase: number, sway: number) {
@@ -185,7 +188,7 @@ function poseZhouMoDescendStairs(a: BattleActor, stepPhase: number, sway: number
   const s = Math.sin(stepPhase);
   const c = Math.cos(stepPhase);
   a.body.rotation.set(0.08, 0, sway * 0.55);
-  mov(b.hips, 0, -0.06 + Math.abs(c) * 0.04, 0);
+  mov(b.hips, .036 * s, -0.06 + Math.abs(c) * 0.04, 0);
   rot(b.spine, 0.12, -s * 0.08, sway * 0.25);
   rot(b.chest, 0.08, s * 0.06, 0);
   rot(b.head, 0.20, -s * 0.08, 0); // 边下梯边盯着脚下与刘白
@@ -212,10 +215,10 @@ function poseZhouMoBehindShields(a: BattleActor, u: number, t: number) {
   const k = smooth(clamp(u, 0, 1));
   const peek = Math.sin(t * 2.8) * 0.06;
   // 略微缩肩弓背藏在盾墙之后，左手仍死护铁匣，右手前指呼喝亲卫护驾！
-  mov(b.hips, 0, -0.14 * k, 0);
-  rot(b.spine, 0.18 * k, -0.14 * k + peek, 0);
-  rot(b.chest, 0.10 * k, 0.10 * k, 0);
-  rot(b.head, -0.06 * k, 0.16 * k - peek, 0);
+  mov(b.hips, 0, -.02 - .12 * k, 0);
+  rot(b.spine, .12 + .06 * k, (-.14 + peek) * k, 0);
+  rot(b.chest, .08 + .02 * k, 0.10 * k, 0);
+  rot(b.head, .20 - .26 * k, (.16 - peek) * k, 0);
   rot(b.armL, -0.88, 0.54, 0.24);
   rot(b.foreL, -1.02, 0, 0);
   // 右臂前伸指向前方指挥盾阵
@@ -224,35 +227,27 @@ function poseZhouMoBehindShields(a: BattleActor, u: number, t: number) {
   rot(b.foreR, lerp(-0.98, -0.28, smooth(cmd)), 0, 0);
   rot(b.legL, -0.28 * k, 0.12, 0.10); rot(b.shinL, 0.50 * k);
   rot(b.legR, -0.22 * k, -0.12, -0.10); rot(b.shinR, 0.42 * k);
-  plantStance(a, .06, -.09, k);
+  plantStance(a, .06, -.09);
 }
 
 /** 亲卫执楯手：列阵待命 → 迈步合围 → 沉肩立盾结成铁壁 */
-function poseGuardShieldWall(a: BattleActor, walking: boolean, phase: number, braced: number) {
+function poseGuardShieldWall(a: BattleActor, stride: number, phase: number, braced: number) {
   const b = a.bones;
   resetPose(b);
   a.body.rotation.set(0, 0, 0);
-  if (walking) {
-    const s = Math.sin(phase);
-    supportStride(a, phase, 1, 0.45);
-    rot(b.spine, 0.12, -s * 0.10, 0);
-    rot(b.head, -0.06, s * 0.065, 0);
-    rot(b.armL, -0.95, 0.35, 0.15); rot(b.foreL, -0.75);
-    rot(b.armR, 0.28 - s * 0.32, -0.15, -0.18); rot(b.foreR, -0.52);
-  } else {
-    const k = smooth(clamp(braced, 0, 1));
-    mov(b.hips, 0, -0.14 * k, 0);
-    rot(b.spine, 0.18 * k, 0.14 * k, 0);
-    rot(b.head, -0.08 * k, -0.10 * k, 0);
-    // 左臂擎重盾挡在正前，右臂握刀斜架
-    rot(b.armL, -1.18 * k - 0.55 * (1 - k), 0.48 * k + 0.18, 0.16);
-    rot(b.foreL, -0.82 * k - 0.42 * (1 - k), 0, 0);
-    rot(b.armR, 0.24, -0.25, -0.35 * k - 0.16);
-    rot(b.foreR, -0.88, 0, 0);
-    rot(b.legL, -0.34 * k, 0.12, 0.12); rot(b.shinL, 0.62 * k);
-    rot(b.legR, 0.18 * k, -0.12, -0.12); rot(b.shinR, 0.32 * k);
-    plantStance(a, .085, .12, k);
-  }
+  // 行进中的最后一步跟着盾面一起收住，避免停步时整个人跳回站姿。
+  const s = Math.sin(phase) * stride;
+  const k = smooth(braced);
+  const planted = 1 - stride;
+  supportStride(a, phase, stride, .45);
+  mov(b.hips, 0, -.14 * k * planted, 0);
+  plantStance(a, .085, .12, planted);
+  rot(b.spine, lerp(.18 * k, .12, stride), .14 * k * planted - .1 * s, 0);
+  rot(b.head, lerp(-.08 * k, -.06, stride), -.1 * k * planted + .065 * s, 0);
+  rot(b.armL, lerp(-.55 - .63 * k, -.95, stride), lerp(.18 + .48 * k, .35, stride), .16);
+  rot(b.foreL, lerp(-.42 - .4 * k, -.75, stride));
+  rot(b.armR, .24 + .04 * stride - .32 * s, -.25 + .1 * stride, lerp(-.16 - .35 * k, -.18, stride));
+  rot(b.foreR, lerp(-.88, -.52, stride));
 }
 
 class ZhouMoBossIntro implements BossIntroChoreo {
@@ -324,7 +319,7 @@ class ZhouMoBossIntro implements BossIntroChoreo {
       a.root.position.copy(a.home);
       a.root.rotation.y = a.yaw;
       a.setRunning(false);
-      poseGuardShieldWall(a, false, 0, 0.25);
+      poseGuardShieldWall(a, 0, 0, 0.25);
       this.stage!.group.add(a.root);
       return {
         actor: a,
@@ -378,7 +373,7 @@ class ZhouMoBossIntro implements BossIntroChoreo {
     for (const g of this.guards) {
       if (!g.actor.root.visible) continue;
       g.actor.update(dt);
-      poseGuardShieldWall(g.actor, false, 0, 0.25);
+      poseGuardShieldWall(g.actor, 0, 0, 0.25);
       g.actor.root.position.copy(g.pos);
       g.actor.root.rotation.y = g.idleYaw;
     }
@@ -477,12 +472,13 @@ class ZhouMoBossIntro implements BossIntroChoreo {
       const u = clamp(t / Math.max(0.05, tRollEnd), 0, 1);
       // 顺着船倾迈步到舷梯口（纯前向推进）
       const z = lerp(rep ? ZHOUMO_STAIR_TOP[2] : ZHOUMO_PAVILION_POS[2], ZHOUMO_STAIR_TOP[2], smooth(u));
-      bp.set(ZHOUMO_PAVILION_POS[0], ZHOUMO_PAVILION_POS[1], z);
+      const y = ZHOUMO_PAVILION_POS[1];
+      bp.set(ZHOUMO_PAVILION_POS[0] - Math.sin(this.rollAngle) * y, Math.cos(this.rollAngle) * y, z);
       ba.yaw = 0;
       ba.home.copy(bp);
       ba.off.set(0, 0, 0);
       ba.update(dt);
-      poseZhouMoHoldBox(ba, this.watcherT + t, this.rollAngle * 2.2);
+      poseZhouMoHoldBox(ba, this.watcherT + t, this.rollAngle * 2.2, rep ? 0 : smooth(u));
       ba.root.position.copy(bp);
       ba.root.rotation.y = ba.yaw;
     } else if (t < tStairsEnd) {
@@ -493,7 +489,7 @@ class ZhouMoBossIntro implements BossIntroChoreo {
       // 紧贴 8 级倾斜木舷梯逐级走下，零悬空跳变
       const stairFrac = clamp((z - ZHOUMO_STAIR_TOP[2]) / (-9.54 - ZHOUMO_STAIR_TOP[2]), 0, 1);
       const y = lerp(ZHOUMO_STAIR_TOP[1], 0.0, stairFrac);
-      bp.set(ZHOUMO_DECK_POS[0] + Math.sin(this.rollAngle) * y * 0.45, y, z);
+      bp.set(ZHOUMO_DECK_POS[0] - Math.sin(this.rollAngle) * y, Math.cos(this.rollAngle) * y, z);
       ba.yaw = approachAngle(ba.yaw, Math.atan2(s.heroPos.x - bp.x, s.heroPos.z - bp.z), dt * 3.5);
       ba.home.copy(bp);
       ba.off.set(0, 0, 0);
@@ -541,13 +537,14 @@ class ZhouMoBossIntro implements BossIntroChoreo {
     const guardEnd = tShieldLock;
     for (let i = 0; i < this.guards.length; i++) {
       const g = this.guards[i];
-      if (t < guardStart) {
+      const depart = guardStart + (rep || i === 1 || i === 2 ? 0 : .09);
+      if (t < depart) {
         g.pos.set(g.idlePos[0], 0, g.idlePos[1]);
         g.actor.yaw = g.idleYaw;
         g.actor.update(dt);
-        poseGuardShieldWall(g.actor, false, 0, 0.30);
+        poseGuardShieldWall(g.actor, 0, 0, 0.30);
       } else if (t < guardEnd) {
-        const gu = smooth(clamp((t - guardStart) / Math.max(0.05, guardEnd - guardStart), 0, 1));
+        const gu = smooth(clamp((t - depart) / Math.max(0.05, guardEnd - depart), 0, 1));
         const nx = lerp(g.idlePos[0], g.ringPos[0], gu);
         const nz = lerp(g.idlePos[1], g.ringPos[1], gu);
         const wantYaw = Math.atan2(g.ringPos[0] - g.idlePos[0], g.ringPos[1] - g.idlePos[1]);
@@ -556,14 +553,15 @@ class ZhouMoBossIntro implements BossIntroChoreo {
         g.actor.update(dt);
         const travel = Math.hypot(nx - g.idlePos[0], nz - g.idlePos[1]);
         const brace = smooth((gu - .73) / .27);
-        poseGuardShieldWall(g.actor, brace < .02, travel * Math.PI / .60 + (i % 2) * Math.PI, .52 + .48 * brace);
-        rot(g.actor.bones.handL, .80 + .65 * brace, 0, 0);
+        const stride = smooth(gu / .11) * smooth((1 - gu) / .13);
+        poseGuardShieldWall(g.actor, stride, travel * Math.PI / .60 + (i % 2) * Math.PI, .30 + .70 * brace);
+        rot(g.actor.bones.handL, .80 * smooth(gu / .1) + .65 * brace, 0, 0);
       } else {
         const bu = clamp((t - guardEnd) / Math.max(0.05, dur - guardEnd), 0, 1);
         g.pos.set(g.ringPos[0], 0, g.ringPos[1]);
         g.actor.yaw = approachAngle(g.actor.yaw, g.ringYaw, dt * 7.0);
         g.actor.update(dt);
-        poseGuardShieldWall(g.actor, false, 0, 1.0);
+        poseGuardShieldWall(g.actor, 0, 0, 1.0);
         const catchWeight = Math.sin(Math.min(1, bu * 4) * Math.PI);
         rot(g.actor.bones.handL, 1.45 - .12 * catchWeight, 0, 0);
         mov(g.actor.bones.hips, 0, -.04 * catchWeight, 0);

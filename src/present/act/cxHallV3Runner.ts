@@ -2684,11 +2684,13 @@ export class CxHallV3Runner {
       const u = smooth(t / T_VAST_IN);
       const wantLook = V3(midX, 0.9, midZ);
       const wantBase = V3(midX, Math.max(normal.base.y, 10.2), midZ + Math.max(12.2, span * 1.22));
-      const k = 0.55 + 0.45 * u;
+      // Carry the last playable framing into the standoff. A zero start
+      // derivative avoids a half-frame snap at the end of the last strike.
+      const k = u;
       return {
         base: normal.base.clone().lerp(wantBase, k),
         look: normal.look.clone().lerp(wantLook, k),
-        fov: Math.max(normal.fov, 45),
+        fov: normal.fov + (Math.max(normal.fov, 45) - normal.fov) * k,
       };
     }
     return this.computeCamPose(t);

@@ -210,7 +210,12 @@ function poseXieYuanStudyBoard(a: BattleActor, t: number, dropU: number) {
   const tap = smooth((dropU - .46) / .22) * (1 - smooth((dropU - .78) / .22));
   rot(b.spine, 0.08 + 0.49 * tap, 0, 0);
   rot(b.chest, 0.04, 0, 0);
-  rot(b.head, 0.24 + 0.06 * tap, 0, 0);
+  // 目光先落、腕指点下、肘肩收回，落子后视线沿灯阵抬起。
+  const release = smooth((dropU - .72) / .28);
+  rot(b.head, .24 + .09 * lift - .16 * release, .11 * lift - .17 * release, .04 * lift);
+  rot(b.shL, -.16 * lift, .1 * tap, .06 * lift);
+  rot(b.handL, -.14 * lift + .32 * tap, .12 * lift, -.16 * tap);
+  rot(b.handR, .08 * tap, -.11 * tap, 0);
   // 左手（offhand 捏黑子！）优雅抬起 → 精准轻叩棋盘落子
   rot(b.armL, lerp(-0.28, -1.08, lift) + 0.24 * tap, lerp(0.14, 0.24, lift), 0.16);
   rot(b.foreL, lerp(-0.55, -0.35, lift) - 0.15 * tap, 0, 0);
@@ -235,6 +240,9 @@ function poseXieYuanCalmDescend(a: BattleActor, walkPhase: number, walkWeight: n
   rot(b.head, 0.04 - 0.06 * p, 0, 0);
   rot(b.legL, s * 0.42); rot(b.shinL, Math.max(0, -s) * 0.48);
   rot(b.legR, -s * 0.42); rot(b.shinR, Math.max(0, s) * 0.48);
+  rot(b.footL, -.31 * Math.max(0, -s)); rot(b.footR, -.31 * Math.max(0, s));
+  rot(b.handR, .12 * p, -.06 * s, .13 * p);
+  rot(b.handL, -.15 * p, .18 * p, -.08 * p);
   // 左手轻捻黑子收于胸前，右手斜提玄铁太尉棋令长剑
   rot(b.armL, lerp(-0.22, -0.68, p) - s * 0.14, 0.22, 0.18);
   rot(b.foreL, lerp(-0.52, -0.88, p), 0, 0);
@@ -244,7 +252,8 @@ function poseXieYuanCalmDescend(a: BattleActor, walkPhase: number, walkWeight: n
   plantStance(a, .025, .045, (1 - w) * smooth((p - .55) / .45));
 }
 
-class XieYuanBossIntro implements BossIntroChoreo {
+export class XieYuanBossIntro implements BossIntroChoreo {
+  static readonly stages = new WeakMap<THREE.Object3D, XieYuanBossIntro>();
   readonly bossKind = 'nr4_boss' as const;
   readonly roomId = 'nr4_boss_board';
   readonly firstDur = 4.55;
@@ -284,7 +293,23 @@ class XieYuanBossIntro implements BossIntroChoreo {
     this.stage.warmLightS.intensity = frac * 5.2;
   }
 
-  mount(mctx: BossIntroMountCtx) {
+  get lampCount() { return this.stage?.lamps.length ?? 0; }
+  get litLamps() { return this.stage?.lamps.filter(l => l.lit).length ?? 0; }
+  snuff(idx: number, audible: boolean) {
+    const lamp = this.stage?.lamps[idx];
+    if (!lamp?.lit) return;
+    this.setLampLit(idx, false, false);
+    if (!audible) return;
+    cue('clack', .28 + .04 * idx);
+    if (PADD) {
+      const p = V3(lamp.pos[0], 1.98, lamp.pos[1]);
+      fxRing(p, 0x91b7e8, 1.4, { life: .36, width: .06 });
+      fxEmbers(p, 0xffb850, 5, { r: .23, up: 1.5, life: .5 });
+    }
+  }
+
+  mount(mctx: BossIntroMountCtx, battleOnly = false) {
+    XieYuanBossIntro.stages.set(mctx.root, this);
     this.stage = buildHanguChessStage();
     mctx.root.add(this.stage.group);
 
@@ -299,6 +324,13 @@ class XieYuanBossIntro implements BossIntroChoreo {
       baseY: 0,
       slam: false,
     });
+
+    if (battleOnly) {
+      this.stage.placedStone.visible = true;
+      this.stage.placedStone.position.set(XIEYUAN_BOARD_POS[0], XIEYUAN_BOARD_POS[1] + .848, XIEYUAN_BOARD_POS[2]);
+      for (let i = 0; i < this.lampCount; i++) this.setLampLit(i, true, false);
+      return;
+    }
 
     // Frame 0: 谢渊背对刘白立于玄台高处棋盘前，四周八盏青铜宫灯全部未点亮！
     const w = new BattleActor('nr4_boss');
@@ -594,6 +626,7 @@ class XieYuanBossIntro implements BossIntroChoreo {
   }
 
   dispose() {
+    if (this.stage?.group.parent) XieYuanBossIntro.stages.delete(this.stage.group.parent);
     if (this.daisSolid) {
       this.daisSolid.on = false;
       this.daisSolid = null;

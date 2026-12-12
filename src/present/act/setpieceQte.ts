@@ -92,6 +92,8 @@ export interface SetpieceQteBeat {
 }
 
 export interface SetpieceQteHudState {
+  /** Free running on touch devices keeps the joystick and normal action positions. */
+  freeMove?: boolean;
   active: boolean;
   /** True when the skill bar should rise up (0.30s before a beat prompt through prompt end); false = retracted/hidden. */
   barShow: boolean;

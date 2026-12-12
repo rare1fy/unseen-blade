@@ -169,8 +169,8 @@ function poseLiFengBenchLounge(a: BattleActor, t: number) {
   a.body.rotation.set(0, 0, 0);
   const br = Math.sin(t * 2.1) * 0.02;
   // 大马金刀坐于条凳上（双腿大开、身微前倾、左手抓着脚边铁索、右手按戟）
-  mov(b.hips, 0, -0.31 + br, 0);
-  rot(b.spine, 0.16, -0.06, 0);
+  mov(b.hips, 0, -.217 + br * .3, 0);
+  rot(b.spine, .16 + br, -.06, 0);
   rot(b.chest, 0.08, 0.06, 0);
   rot(b.head, 0.06, Math.sin(t * 0.9) * 0.10, 0);
   rot(b.legL, -1.28, 0.34, 0.24); rot(b.shinL, 1.38); rot(b.footL, -0.08);
@@ -191,21 +191,24 @@ function poseLiFengWhipChain(a: BattleActor, u: number) {
   const swing = k < 0.40 ? smooth(k / 0.40) : 1 - smooth((k - 0.40) / 0.45);
   const overShoulder = k < 0.42 ? 0 : smooth((k - 0.42) / 0.38);
 
-  mov(b.hips, 0, lerp(-0.31, -0.14, riseK), 0);
-  rot(b.spine, lerp(0.24, -0.08, overShoulder), lerp(0.22, -0.28, overShoulder), 0);
-  rot(b.chest, 0.08 * swing, lerp(0.16, -0.22, overShoulder), 0);
-  rot(b.head, -0.06, lerp(-0.14, 0.12, overShoulder), 0);
+  const settle = smooth((k - .79) / .21);
+  mov(b.hips, -.05 * swing, lerp(-.217, -.04, riseK), .07 * swing);
+  rot(b.spine, .16 + .13 * swing - .22 * overShoulder + .14 * settle,
+    -.06 + .28 * swing - .22 * overShoulder + .28 * settle, -.08 * swing);
+  rot(b.chest, .08 + .04 * swing - .08 * overShoulder + .04 * settle, .06 + .1 * swing - .28 * overShoulder + .22 * settle, 0);
+  rot(b.head, .06 - .12 * swing - .06 * overShoulder, -.14 * swing + .12 * overShoulder, 0);
 
   rot(b.legL, lerp(-1.28, -0.42, riseK), 0.24, 0.18); rot(b.shinL, lerp(1.38, 0.68, riseK));
   rot(b.legR, lerp(-1.24, -0.36, riseK), -0.24, -0.18); rot(b.shinR, lerp(1.34, 0.58, riseK));
 
   // 左臂猛甩铁链：由低猛挥向高空再搭落左肩！
-  rot(b.armL, lerp(-0.35, -2.55, overShoulder) + 0.45 * swing, lerp(0.10, 0.42, overShoulder), lerp(0.22, 0.55, overShoulder));
+  rot(b.armL, lerp(-.45, -2.36, overShoulder) + .41 * swing + .81 * settle, lerp(0.10, 0.42, overShoulder), lerp(0.22, 0.55, overShoulder));
   rot(b.foreL, lerp(-0.25, -1.25, overShoulder), 0, 0);
   // 右手提铁戟借势撑起
   rot(b.armR, lerp(-0.52, -0.28, riseK), -0.12, lerp(-0.56, -0.32, riseK));
   rot(b.foreR, -0.82, 0, 0);
   clearLiFengSightline(a, 1 - riseK);
+  plantStance(a, .08, .095, riseK);
 }
 
 function poseLiFengStepForward(a: BattleActor, phase: number, walkWeight: number, tauntU: number) {
@@ -215,12 +218,12 @@ function poseLiFengStepForward(a: BattleActor, phase: number, walkWeight: number
   const w = clamp(walkWeight, 0, 1);
   const s = Math.sin(phase) * w;
   const tU = smooth(clamp(tauntU, 0, 1));
-  mov(b.hips, 0, Math.abs(Math.cos(phase)) * 0.045 * w - 0.08 * tU, 0);
+  mov(b.hips, .044 * s, -.04 - .032 * Math.abs(s) - .055 * tU, 0);
   rot(b.spine, 0.08 + 0.06 * tU, -s * 0.12 - 0.14 * tU, 0);
   rot(b.chest, 0.04, s * 0.08 + 0.12 * tU, 0);
   rot(b.head, -0.06 * tU, 0, 0);
-  rot(b.legL, s * 0.54 - 0.16 * tU, 0.10, 0.08); rot(b.shinL, Math.max(0, -s) * 0.62 + 0.24 * tU);
-  rot(b.legR, -s * 0.54 + 0.12 * tU, -0.10, -0.08); rot(b.shinR, Math.max(0, s) * 0.62 + 0.18 * tU);
+  rot(b.legL, s * .44 - .12 * w - .16 * tU, .1, .08); rot(b.shinL, Math.max(0, -Math.cos(phase)) * .7 * w + .24 * tU);
+  rot(b.legR, -s * .44 - .12 * w + .12 * tU, -.1, -.08); rot(b.shinR, Math.max(0, Math.cos(phase)) * .7 * w + .18 * tU);
   // 左手稳攥甩在左肩上的重铁索，右手横挺钩镰铁戟指向刘白
   rot(b.armL, -1.55 + 0.15 * Math.sin(tU * Math.PI), 0.35, 0.32);
   rot(b.foreL, -1.35, 0, 0);
@@ -304,10 +307,9 @@ class LiFengBossIntro implements BossIntroChoreo {
       const f = (i + 0.5) / links.length;
       const m = links[i];
       m.visible = true;
-      const sag = mode === 'slack'
-        ? -Math.sin(f * Math.PI) * 0.42
-        : Math.sin(f * Math.PI) * (0.95 * Math.sin(clamp(u, 0, 1) * Math.PI));
-      const x = lerp(handPt.x, tailPt.x, f) + (mode === 'whip' ? Math.sin(f * Math.PI * 2 + u * 6) * 0.22 * (1 - u) : 0);
+      const slack = mode === 'slack' ? 1 : 1 - smooth(u / .27);
+      const sag = Math.sin(f * Math.PI) * (-.42 * slack + .95 * Math.sin(clamp(u, 0, 1) * Math.PI));
+      const x = lerp(handPt.x, tailPt.x, f) + (mode === 'whip' ? Math.sin(f * Math.PI * 2 + u * 6) * .22 * (1 - u) * (1 - slack) : 0);
       const y = Math.max(0.08, lerp(handPt.y, tailPt.y, f) + sag);
       const z = lerp(handPt.z, tailPt.z, f);
       m.position.set(x, y, z);
@@ -462,7 +464,10 @@ class LiFengBossIntro implements BossIntroChoreo {
         const p = this.stage.peasants[i];
         const delay = rep ? 0 : .065 * i;
         const run = clamp((t - fleeStart - delay) / Math.max(.1, fleeEnd - fleeStart - delay), 0, 1);
-        const fu = smooth(run);
+        // The bound men turn first. A staggered push-off lets the chain
+        // tighten before the next man moves, without dragging anyone backwards.
+        const turn = rep ? .13 : .18;
+        const fu = smooth((run - turn) / (1 - turn));
         p.pos.set(
           lerp(p.startPos[0], p.wallPos[0], fu),
           0,
@@ -479,7 +484,7 @@ class LiFengBossIntro implements BossIntroChoreo {
         p.actor.update(dt);
         if (isFleeing) {
           const distance = Math.hypot(p.pos.x - p.startPos[0], p.pos.z - p.startPos[1]);
-          poseCaptiveFlee(p.actor, distance * Math.PI / .65, smooth(run / .19) * smooth((1-run) / .22), i);
+          poseCaptiveFlee(p.actor, distance * Math.PI / .65, smooth((run - turn * .65) / .19) * smooth((1-run) / .22), i);
         } else {
           poseCaptiveCrouch(p.actor, this.watcherT + t, i, fu >= 0.96 ? 1.0 : 0.45);
         }
@@ -537,7 +542,7 @@ class LiFengBossIntro implements BossIntroChoreo {
       ba.home.copy(bp);
       ba.off.set(0, 0, 0);
       ba.update(dt);
-      poseLiFengStepForward(ba, ease * Math.PI * 3.2, u < 0.90 ? 1.0 : (1 - u) / 0.10, 0);
+      poseLiFengStepForward(ba, ease * Math.PI * 3, smooth(u / .19) * smooth((1-u) / .2), 0);
       ba.root.position.copy(bp);
       ba.root.rotation.y = ba.yaw;
       this.layoutBossChain('shoulder', 1, bp, ba.yaw);

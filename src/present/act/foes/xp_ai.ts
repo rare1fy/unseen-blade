@@ -454,25 +454,9 @@ const fengzhen: RoleAI = {
     if (f.mem.barrier > 0) return 'busy';
     const d = k.dist, p2 = f.phase >= 2, p3 = f.phase >= 3;
     if (f.mem.mist) return 'busy';
-    // During the 7.5s playable walltop flood escape: hold dry high ground & fire ambush silver-needle fans on the run!
-    if (w.baimenEscapeActive?.()) {
-      // Keep his real entry position. Retreat on foot to the nearest solid part of
-      // the central dais if caught over a sluice, instead of popping into the shot.
-      const dx = Math.max(-5.4, Math.min(1.2, f.pos.x)) - f.pos.x;
-      const dz = Math.max(-1.65, Math.min(5.7, f.pos.z)) - f.pos.z;
-      if (Math.hypot(dx, dz) > 0.65 && (f.mem.escapeFanCd ?? 0) > 0) {
-        return { want: V3(dx, 0, dz).normalize(), sp: 1.26, aim: false };
-      }
-      if (k.can && d < 16 && (f.mem.escapeFanCd ?? 0) <= 0) {
-        f.mem.escapeFanCd = 2.0;
-        const len = Math.min(15, d + 3.5);
-        const extra = [-0.28, -0.14, 0.14, 0.28].map(dy => ({ s: { k: 'line' as const, len }, dy }));
-        AI.startAttack(f, w, { k: 'line', len }, 0.65, 5, k.yawTo, { atk: 'fan', extra, act: { name: 'needleFan', imp: 0.78 } });
-        f.cd = 0.55;
-        return 'busy';
-      }
-      return d > 15 ? { want: k.dir, aim: true } : { want: V3(), aim: true };
-    }
+    // On the pavilion the returning bore is part of the fight. Avoid opening
+    // with a frost ring on top of it, but allow the normal fan, mist and melee.
+    const incoming = !!w.baimenEscapeActive?.();
     // close in on him for 2 s, or three cuts: into the mist (unless locked by War-Drum sonar or Flood Soak!)
     if (d < 2.4) f.mem.closeT = (f.mem.closeT ?? 0) + k.dt; else f.mem.closeT = Math.max(0, (f.mem.closeT ?? 0) - k.dt);
     const canVanish = (f.mem.vanishLockT ?? 0) <= 0;
@@ -488,30 +472,30 @@ const fengzhen: RoleAI = {
     // up close: fast finger-severing scalpel cut (parryable -> 1.6s stagger!)
     if (d < 2.2) { AI.startAttack(f, w, { k: 'cone', r: 2.0, half: 0.85 }, p3 ? 0.42 : 0.48, 16, k.yawTo, { atk: 'snip', act: { name: 'snip', imp: 0.6 } }); return 'busy'; }
     // hollow-ring frost burst (Phase 2/3: safe inner eye rewards stepping in!)
-    if (p2 && d < FENG.burstR1 && (f.mem.burstCd ?? 0) <= 0) { f.mem.burstCd = p3 ? R(5.0, 6.8) : R(7, 9); AI.startAttack(f, w, { k: 'ring', r0: FENG.burstR0, r1: FENG.burstR1 }, p3 ? 1.25 : 1.4, 18, k.yawTo, { atk: 'burst', act: { name: 'burst', imp: 0.85 } }); return 'busy'; }
-    if (d > 3.2 && (f.mem.sowCd ?? 0) <= 0) { f.mem.sowCd = p3 ? R(3.2, 4.4) : p2 ? R(4.2, 5.2) : R(5, 6.5); AI.startAttack(f, w, { k: 'circle', r: 0.7, ahead: 0 }, 0.9, 8, k.yawTo, { atk: 'sow', act: { name: 'sow', imp: 0.7 } }); return 'busy'; }
+    if (!incoming && p2 && d < FENG.burstR1 && (f.mem.burstCd ?? 0) <= 0) { f.mem.burstCd = p3 ? R(5.0, 6.8) : R(7, 9); AI.startAttack(f, w, { k: 'ring', r0: FENG.burstR0, r1: FENG.burstR1 }, p3 ? 1.25 : 1.4, 18, k.yawTo, { atk: 'burst', act: { name: 'burst', imp: 0.85 } }); return 'busy'; }
+    if (!incoming && d > 3.2 && (f.mem.sowCd ?? 0) <= 0) { f.mem.sowCd = p3 ? R(3.2, 4.4) : p2 ? R(4.2, 5.2) : R(5, 6.5); AI.startAttack(f, w, { k: 'circle', r: 0.7, ahead: 0 }, 0.9, 8, k.yawTo, { atk: 'sow', act: { name: 'sow', imp: 0.7 } }); return 'busy'; }
     if (d > 2.6 && d <= FENG.fanReach) { startFan(f, w, d, k.yawTo); return 'busy'; }
     return { want: d < 6 ? away(k, 1).addScaledVector(k.side, 0.4) : k.side.clone().multiplyScalar(0.7), sp: p3 ? 1.15 : 1.0, aim: true };
   },
   tick(f, w, dt) {
-    for (const key of ['burstCd', 'sowCd', 'vanishLockT', 'frostOffT', 'escapeFanCd']) {
+    for (const key of ['burstCd', 'sowCd', 'vanishLockT', 'frostOffT']) {
       f.mem[key] = Math.max(0, (f.mem[key] ?? 0) - dt);
     }
     if (!f.mem.init) { f.mem.init = true; setFengFrostCoat(f, false); f.mem.caulCd = 16; }
     if (f.phase >= 2 && (f.mem.frostOffT ?? 0) <= 0) setFengFrostCoat(f, true);
 
-    // Task 5 #2 · 65% 转阶段：曹军决泗水破东北冰闸（2.5s 起手 + 7.5s 真操作追洪逃命，彻底去掉旧无敌双鼎门！）
+    // 决堤后穿城追击。重试在同一座河心亭直接交战。
     if (f.phase === 1 && f.hp <= f.maxHp * 0.65 && !f.mem.mist) {
       dropTeles(f); f.attacking = false; f.lunge = null; f.phase = 2; f.mem.barrier = 0; f.inv = 0;
       setFengFrostCoat(f, true);
       AI.setSt(f, 'roar', 1.15);
       f.a.play(new Action('breachBrace', 1.15, 0.5));
-      cue('roar', 0.85);
-      w.say?.(f, '水声里，听得清针吗？');
       w.onBossPhase2?.(f);
       f.mem.caulCd = 9.0;
       f.mem.burstCd = 3.5;
-      f.mem.escapeFanCd = 1.2;
+      f.mem.hits = 0;
+      f.mem.closeT = 0;
+      f.mem.vanishNext = false;
       f.summonT = 14;
       return;
     }
@@ -532,10 +516,10 @@ const fengzhen: RoleAI = {
       return;
     }
 
-    if (f.phase >= 2 && f.st !== 'dead' && !w.baimenEscapeActive?.()) {
+    if (f.phase >= 2 && f.st !== 'dead') {
       // Keep at most 1 non-impervious Frost-Mist Cauldron on the field (smashing it clears mist!)
       const liveCaul = w.foes.filter(o => o.kind === 'totem_cauldron' && o.st !== 'dead').length;
-      if (liveCaul === 0 && f.st !== 'roar' && !f.mem.mist) {
+      if (liveCaul === 0 && f.st !== 'roar' && !f.mem.mist && !w.baimenEscapeActive?.()) {
         f.mem.caulCd = (f.mem.caulCd ?? 20) - dt;
         if (f.mem.caulCd <= 0) { f.mem.caulCd = 22; spawnCauldrons(f, w, 1); }
       }

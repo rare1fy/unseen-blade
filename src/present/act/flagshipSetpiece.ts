@@ -12,6 +12,7 @@
 //      - 所有火势均压在焦黑残骸龙骨与烧船船体上，绝无空水漂火。
 import * as THREE from 'three';
 import { V3 } from '../engine/world';
+import type { BattleActor } from '../bestiary/battle';
 import { VoxWorld } from '../look/voxkit';
 import { toon } from '../look/toon';
 import { MAP_CELL } from '../asm/roomMaps';
@@ -44,6 +45,9 @@ export interface FlagshipHost {
   placeHeroSafe: (x: number, z: number) => void;
   ensureFoesDry: () => void;
   bossPos: () => THREE.Vector3 | null;
+  bossActor: () => BattleActor | null;
+  heroGrounded: () => boolean;
+  onBoarded: () => boolean;
   setHeroInv: (s: number) => void;
 }
 
@@ -538,6 +542,12 @@ export class FlagshipSetpiece {
   shifted = false;
   shiftT = 0;
   private readonly shiftDur = 3.95;
+  private transfer: { start: THREE.Vector3; end: THREE.Vector3; yaw: number } | null = null;
+  private rope: THREE.Mesh | null = null;
+  private landingWindow = 0;
+  private guide = 0;
+  private seenWest = false;
+  private boardPulse = 0;
   private bowIgnited = false;
   private slabsStarted = false;
   private mastToppled = false;
@@ -658,6 +668,11 @@ export class FlagshipSetpiece {
     this.sailSpreadShown = false;
     this.gunwaleBroken = false;
     this.gangplankSlammed = false;
+    const bp = this.host.bossPos();
+    if (bp && bp.x < this.L.eastX0 + 0.5) {
+      const a = this.host.bossActor();
+      this.transfer = { start: bp.clone(), end: V3(this.L.eastCX, 0, this.L.sternZ0 + 3.2), yaw: a?.yaw ?? 0 };
+    }
     if (repeat) return this.skipShift();
     this.host.setHeroInv(25);
     cue('roar', 0.95);
@@ -746,8 +761,10 @@ export class FlagshipSetpiece {
     if (!this.gangplankSlammed) this.slamGangplank(true);
     for (let i = 1; i < this.fireLights.length; i++) this.fireLights[i].intensity = 6.5;
     this.host.refreshNav();
+    this.swingAcross(0, true);
     this.ensureHeroSafe();
     this.host.ensureFoesDry();
+    this.beginBoarding();
     this.shiftActive = false;
     this.shifted = true;
     this.host.setHeroInv(0.75);
@@ -881,6 +898,89 @@ export class FlagshipSetpiece {
     }
   }
 
+  /** The flag captain grabs the rigging as the deck breaks, then lands on the escort ship.
+   * Anchor the line to his real hand, including the new cast's shoulder and sleeve offsets. */
+  private swingAcross(dt: number, finish = false) {
+    const leg = this.transfer, a = this.host.bossActor(), pos = this.host.bossPos();
+    if (!leg || !a || !pos) return;
+    const t = finish ? this.shiftDur : this.shiftT;
+    const ease = (start: number, end: number) => smooth(Math.max(0, Math.min(1, (t - start) / (end - start))));
+    const wind = ease(0.05, 0.44), lift = ease(0.44, 1.02);
+    const s = ease(0.46, 3.05), fly = Math.sin(Math.PI * s);
+    const settle = ease(3.03, 3.21) * (1 - ease(3.21, 3.65));
+    pos.lerpVectors(leg.start, leg.end, s);
+    pos.y += fly * Math.min(4.1, 1.2 + leg.start.distanceTo(leg.end) * .15);
+    const face = Math.atan2(leg.end.x - leg.start.x, leg.end.z - leg.start.z);
+    const turn = (v: number) => Math.atan2(Math.sin(v), Math.cos(v));
+    const hp = this.host.heroPos();
+    const back = Math.atan2(hp.x - leg.end.x, hp.z - leg.end.z);
+    a.yaw = leg.yaw + turn(face - leg.yaw) * wind + turn(back - face) * ease(2.28, 3.38);
+    a.home.copy(pos); a.setRunning(false); a.update(dt);
+    const b = a.bones;
+    const grip = wind * (1 - ease(2.68, 3.22));
+    const bend = 0.18 * (wind - lift) + 0.24 * settle;
+    const acting = wind * (1 - ease(3.42, 3.92));
+    if (acting > 0) {
+      // Blend from the live order pose, never hold the legs rigid above the water.
+      const pose = (joint: THREE.Object3D | undefined, x: number, y = 0, z = 0) => {
+        if (joint) joint.quaternion.slerp(new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z)), acting);
+      };
+      pose(b.spine, 0.12 - 0.29 * fly + bend * 1.4, -0.27 * grip);
+      pose(b.armL, -2.83 * grip - 0.18, -0.16, -0.24 * grip);
+      pose(b.foreL, -0.4 * grip); pose(b.armR, -0.34 + 0.4 * fly, 0, 0.32 * fly);
+      pose(b.legR, -0.95 * fly - bend * 3.5); pose(b.shinR, 0.85 * fly + bend * 5.2);
+      pose(b.legL, 0.34 * fly - bend * 2.7); pose(b.shinL, 0.76 * fly + bend * 4.4);
+      if (b.hips) b.hips.position.y -= bend;
+    }
+    if (grip > .16 && b.handL) {
+      if (!this.rope) {
+        this.rope = new THREE.Mesh(new THREE.BoxGeometry(.073, 1, .073), new THREE.MeshBasicMaterial({ color: 0xc18c55 }));
+        this.group.add(this.rope);
+      }
+      const hand = b.handL.getWorldPosition(V3()), anchor = V3(this.L.eastMastX, 14.2, this.L.eastMastZ);
+      const dir = anchor.sub(hand);
+      this.rope.position.copy(hand).addScaledVector(dir, .5);
+      this.rope.scale.y = dir.length();
+      this.rope.quaternion.setFromUnitVectors(V3(0, 1, 0), dir.normalize());
+      this.rope.visible = true;
+    } else if (this.rope) this.rope.visible = false;
+    if (t >= 3.05 && t - dt < 3.05 && !finish) {
+      fxChips(pos, WOOD_CHIPS, 7, { up: 2.1, speed: 2.6, size: .09 }); cue('land', .62);
+    }
+    if (finish || t >= this.shiftDur) this.transfer = null;
+  }
+
+  private beginBoarding() {
+    this.landingWindow = 6;
+    this.guide = this.shiftT >= this.shiftDur ? 1 : 0;
+    this.seenWest = this.host.heroPos().x < this.L.chanCX;
+  }
+
+  private updateBoarding(dt: number) {
+    const target = Math.min(1, Math.max(0, (this.landingWindow - 1.4) / 1.5));
+    this.guide += Math.max(-dt * 2.2, Math.min(dt * 2.2, target - this.guide));
+    if (this.landingWindow <= 0) return;
+    this.landingWindow -= dt;
+    const p = this.host.heroPos(), L = this.L;
+    if (p.x <= L.mainX1) this.seenWest = true;
+    if (!this.seenWest) return;
+    if (p.x >= L.eastX0 + .32 && this.host.heroGrounded() && this.host.grid.at(p.x, p.z) === FLOOR) {
+      this.landingWindow = 0;
+      if (this.host.onBoarded()) {
+        cue('land', .78);
+        fxChips(p, WOOD_CHIPS, 10, { speed: 3, up: 2.4, size: .09 });
+      }
+      return;
+    }
+    // A spark travels along the fallen plank toward the opening. No QTE or follow-up camera lock.
+    this.boardPulse -= dt;
+    if (this.boardPulse <= 0 && p.x < L.chanX1) {
+      this.boardPulse = .11;
+      const u = ((6 - this.landingWindow) % 1.15) / 1.15;
+      for (const side of [-1, 1]) fxSparks(V3(L.mainX1 - 1.2 + u * (L.C + 2.4), .18, L.plankZ + side * 1.52), 0xffcb70, 2, .65);
+    }
+  }
+
   /** Guarantee hero never finishes Phase-2 shift inside the sunken bow, river channel, or fallen Watchtower Mast! */
   private ensureHeroSafe() {
     const hp = this.host.heroPos();
@@ -905,6 +1005,7 @@ export class FlagshipSetpiece {
 
   update(dt: number, skipPressed: boolean) {
     this.animT += dt;
+    if (this.shifted) this.updateBoarding(dt);
     this.blaze.update(dt, this.animT);
 
     // Organic warm-orange firelight flicker casting orange rim light on characters, rails & fallen mast!
@@ -944,6 +1045,7 @@ export class FlagshipSetpiece {
         return;
       }
 
+      this.swingAcross(dt);
       // Beat A (0.04..1.05s): 18 bright long-tailed voxel fire-arrows streak from BOTH flanking warships onto our bow!
       for (const fa of this.fireArrows) {
         if (fa.hit) continue;
@@ -1016,11 +1118,24 @@ export class FlagshipSetpiece {
         this.host.refreshNav();
         this.ensureHeroSafe();
         this.host.ensureFoesDry();
+        this.beginBoarding();
         this.shiftActive = false;
         this.shifted = true;
         this.host.setHeroInv(0.75);
       }
     }
+  }
+
+  // Share the last shot's line of sight with gameplay. Leave both feet in
+  // frame, relax the lead as she reaches the plank, never take the stick.
+  crossingCamera(normal: FlagshipCam, amount = this.guide): FlagshipCam {
+    if (amount <= 0) return normal;
+    const hp = this.host.heroPos(), L = this.L;
+    const k = smooth(amount) * Math.min(1, Math.max(0, (L.eastX0 - hp.x) / 5));
+    const dx = Math.min(4.4, Math.max(0, (L.chanCX + 1.2 - hp.x) * .49)) * k;
+    const dz = Math.max(-2, Math.min(2, (L.plankZ - hp.z) * .35)) * k;
+    return { base: normal.base.clone().add(V3(dx, 2.6*k, 3.6*k + dz)),
+      look: normal.look.clone().add(V3(dx, 0, dz)), fov: normal.fov + 2*k };
   }
 
   /** Compute blended camera framing during intro reveal or Phase-2 fire breakup; returns null during normal combat. */
@@ -1069,8 +1184,11 @@ export class FlagshipSetpiece {
       const bowLook = V3(-4.5, 0.8, -8.5);
       const mastBase = V3(L.mastX + 4.8, 12.2, L.mastZ + 14.5);
       const mastLook = V3(L.mastX + 2.8, 1.4, L.mastZ - 0.5);
-      const holdBase = V3(-2.4, 19.2, 25.2);
-      const holdLook = V3(-1.8, -0.2, -1.6);
+      // The prow and mast stay screen-left. Carry the eye right with the captain,
+      // landing on the lit plank before easing back behind Liu Bai.
+      const track = smooth(Math.min(1, Math.max(0, (this.shiftT - 2.24) / 1.08)));
+      const holdBase = V3(-2.4 + 5.6 * track, 15.4 - 1.2 * track, 22.8);
+      const holdLook = V3(-1.8 + 7.2 * track, 1.2, 1.5 + 2.6 * track);
       const wideFov = 54;
 
       if (this.shiftT < 0.30) {
@@ -1107,10 +1225,11 @@ export class FlagshipSetpiece {
         return { base: holdBase.clone(), look: holdLook.clone(), fov: wideFov };
       }
       const p = smooth((this.shiftT - 3.40) / (this.shiftDur - 3.40));
+      const out = this.crossingCamera(normal, 1);
       return {
-        base: holdBase.clone().lerp(normal.base, p),
-        look: holdLook.clone().lerp(normal.look, p),
-        fov: wideFov + (normal.fov - wideFov) * p,
+        base: holdBase.clone().lerp(out.base, p),
+        look: holdLook.clone().lerp(out.look, p),
+        fov: wideFov + (out.fov - wideFov) * p,
       };
     }
 

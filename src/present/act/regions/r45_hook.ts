@@ -27,6 +27,9 @@ import { wulinMood } from '../../asm/wulin/wl_kit';
 import { CUI_LOCALES } from '../../asm/cui';
 import { Barks } from '../barks';
 import { LightsOutReversal, type LightsOutTheme } from '../lightsOut';
+import { NorthBattle } from '../northBattle';
+import { profile } from '../profile';
+import { watched } from '../bossScenes';
 
 addLocales(WULIN_LOCALES); addLocales(CUI_LOCALES);
 
@@ -53,6 +56,20 @@ export function installR45(show: unknown) {
   const S = show as ShowAny, fw: FoeWorld = S.foeWorld, all = S.foes as Foe[];
   // ---- the wave's shouts in the region's own voice (a line given by the caller — a boss's — stays as it is)
   let lastBark = -1;
+  let north: NorthBattle | null = null;
+  let chessBoss: Foe | undefined;
+  const skip = () => {
+    const b = S.inp?.b;
+    return !!(b?.attack.pressed || b?.dash.pressed || b?.jump.pressed || b?.special.pressed || S.inp?.interact?.pressed);
+  };
+  const cam0 = S.camPose.bind(S);
+  S.camPose = () => {
+    const pose = cam0();
+    if (north?.walls?.breached && S.phase === 'fight' && !S.camOverride && !S.ultCamK && !S.bossIntroSys.active) {
+      north.walls.camera(pose, skip());
+    }
+    return pose;
+  };
   const say0 = Barks.prototype.say;
   Barks.prototype.say = function (this: Barks, head: () => THREE.Vector3, line?: string) {
     const loc = S.locale as string;
@@ -80,6 +97,12 @@ export function installR45(show: unknown) {
         return;
       }
       const theme: LightsOutTheme | null = boss?.kind === 'nr4_boss' ? 'chess' : boss?.kind === 'nr2_boss' ? 'venom' : null;
+      if (theme === 'chess' && north?.chess) {
+        chessBoss = boss;
+        north.chess.extinguish();
+        darkK = 0;
+        return;
+      }
       if (theme && S.stage?.root && S.hero) {
         if (!lightsOut) lightsOut = new LightsOutReversal(S.stage.root, scene, theme, S.hero.pos);
         darkK = 0;
@@ -130,6 +153,7 @@ export function installR45(show: unknown) {
   const pushed0 = S.pushed.bind(S);
   S.pushed = (f: Foe, dx: number, dz: number) => {
     if (f.kind === 'nr3_boss' && f.atk === 'tigerCharge' && f.st === 'strike' && Math.hypot(dx, dz) > 0.04) {
+      north?.walls?.impact(f, dx, dz);
       f.mem.wallSlam = 1;
       return;
     }
@@ -174,9 +198,19 @@ export function installR45(show: unknown) {
     const sh = S.shadows as THREE.Mesh[]; if (sh?.length) for (const m of sh) if (m.visible) for (const f of all) if (hiddenFoe(f) && Math.abs(m.position.x - f.pos.x) < 1e-3 && Math.abs(m.position.z - f.pos.z) < 1e-3) m.visible = false;
     // 崔玄's dark: the frame sinks and the vignette closes in (eased); lifted when he dies, enters a cutscene, or the room changes
     const boss = all.find(f => isBoss(f) && f.st !== 'dead');
-    // 12-05 T6 灭灯反转 (N4 谢渊 / N2 殷毒 scripted ~9.5s reversal into her Heard World)
+    // 过血线只触发一次。全程保留玩家输入，战斗按钮也能提前结束逐灯熄灭和破墙镜头。
+    north?.update(dt, boss, skip());
+    if (north?.chess && chessBoss && !S.proFalling && h.alive) {
+      if (chessBoss.st === 'dead' || chessBoss.hp <= 0) {
+        lightsOut?.dispose(); lightsOut = null;
+        north.chess.victory();
+        chessBoss = undefined;
+      } else if (north.chess.dark && !lightsOut && S.phase === 'fight') {
+        lightsOut = new LightsOutReversal(S.stage.root, scene, 'chess', h.pos, north.chess.reentry);
+      }
+    }
     if (lightsOut) {
-      if (!boss || S.proFalling || S.phase === 'cine' || S.phase === 'talk') {
+      if (!boss || !h.alive || S.proFalling || (!north?.chess && (S.phase === 'cine' || S.phase === 'talk'))) {
         lightsOut.dispose(); lightsOut = null;
       } else {
         lightsOut.update(dt, h.pos, all, S.arrows);
@@ -197,9 +231,21 @@ export function installR45(show: unknown) {
   S.buildRoom = (first: boolean) => {
     r45Clear(); undark(); darkK = 0; darkNow = 0; fireOn = 0; fires.length = 0; pullTo = null;
     if (lightsOut) { lightsOut.dispose(); lightsOut = null; }
+    north?.dispose(); north = null; chessBoss = undefined;
     const loading = build0(first);
     const apply = () => {
       const loc = S.locale as string;
+      const id = S.arena?.shape?.fixed?.id;
+      if ((id === 'nr3_boss_forge' || id === 'nr4_boss_board') && S.stage && !S.viewSpec && !S.poolBossRoom && !S.prologue) {
+        const kind = id === 'nr3_boss_forge' ? 'nr3_boss' : 'nr4_boss';
+        north = new NorthBattle({
+          root: S.stage.root, roomId: id, bossKind: kind, grid: S.grid, solids: S.solids,
+        }, S.stage.def.mood, beat => {
+          if (S.runMode !== 'chapter' || watched(profile().seen, kind, beat)) return false;
+          S.rememberBeat(kind, beat);
+          return true;
+        }, () => S.refreshGridBlocks());
+      }
       const verb = ROOM_VERB[loc]; if (verb) audio.setRoom(verb);
       if (loc.startsWith('wl_')) {
         const wlKind = loc === 'wl_camp' ? 'camp' : loc === 'wl_tower' ? 'tower' : 'dock';
@@ -259,6 +305,10 @@ export function installR45(show: unknown) {
       const boss = all.find(f => isBoss(f) && f.st !== 'dead');
       return {
         active: !!lightsOut?.active,
+        lamps: north?.chess?.lamps.litLamps,
+        dawn: north?.chess?.dawnProgress,
+        breached: north?.walls?.breached,
+        chargeTarget: north?.walls?.chargingAt?.id ?? null,
         stage: lightsOut?.stage ?? 'off',
         t: lightsOut ? +lightsOut.t.toFixed(2) : 0,
         theme: lightsOut?.theme ?? null,

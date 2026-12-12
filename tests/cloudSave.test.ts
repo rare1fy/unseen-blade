@@ -9,6 +9,7 @@ import {
   markCloudNewGameEpoch,
   notifyLocalSaveMutated,
   PROFILE_KEY,
+  profileProgressScore,
   QTE_KEY,
   reconcileCloudSave,
   RUN_SAVE_KEY,
@@ -129,6 +130,13 @@ function sampleRunSave(overrides: Record<string, unknown> = {}) {
 }
 
 describe('cloudSave reconcile rules', () => {
+  it('distinguishes each saved prologue crossing from a fresh install', () => {
+    const steps = ['village', 'revealed', 'landed', 'ambushed', 'bridge', 'outer', 'boss', 'wake', 'done'];
+    const scores = steps.map(proStage => profileProgressScore({ proStage }));
+    expect(scores[0]).toBe(0);
+    for (let i = 1; i < scores.length; i++) expect(scores[i]).toBeGreaterThan(scores[i-1]);
+  });
+
   it('restores cloud save when local storage is empty (new phone / cleared cache)', () => {
     const decision = reconcileCloudSave(
       { profile: null, runSave: null, qte: null, meta: { rev: 0, epoch: '', dirty: false, lastSyncAt: 0 } },

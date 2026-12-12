@@ -369,10 +369,12 @@ describe('combat wave 2: poise break & staggered cadence (act-113)', () => {
     expect(SRC['src/present/act/show.ts']).toContain("popPix('识破'");
     expect(SRC['src/present/act/show.ts']).not.toContain("popPix('见切'");
     expect(SRC['src/present/act/show.ts']).toContain('revealFoe(boss)');
-    expect(SRC['src/present/act/show.ts']).toContain("profile().proStage = 'boss'");
+    for (const stage of ['bridge', 'outer', 'boss']) {
+      expect(SRC['src/present/act/show.ts']).toContain(`this.savePrologueStep('${stage}', true)`);
+    }
     expect(SRC['src/present/act/show.ts']).toContain("profile().proStage = 'wake'");
     expect(SRC['src/present/act/show.ts']).toContain("profile().proStage = 'done'");
-    expect(SRC['src/present/act/show.ts']).toContain('resumePrologueBoss');
+    expect(SRC['src/present/act/show.ts']).toContain("this.resumePrologueRoom(p.proStage === 'bridge' ? 2 : p.proStage === 'outer' ? 3 : 4");
     expect(SRC['src/present/act/scripts.ts']).toContain('摸他怀里！肯定藏着干粮！');
     expect(SRC['src/present/act/scripts.ts']).not.toContain('摸她怀里！肯定藏着干粮！');
     expect(SRC['src/present/act/scripts.ts']).toContain("L('sentry2'");

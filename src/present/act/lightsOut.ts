@@ -1,17 +1,10 @@
-// 12-05 美术专项 T6：灭灯反转桥段（仅两处写好的首领桥段，不改任何数值，非常驻机制）
-//   1. 北四 · 谢渊「灭灯暗棋」（33% 血暗棋劫争阶段）
-//   2. 北二 · 殷毒「漫谷毒雾」（30% 血翻倒丹炉漫谷毒潮阶段）
-// 流程（约 9.5 秒）：
-//   0.00–0.42 s：灯灭 / 雾起，画面真正黑掉（heardBegin 全黑 + 熄灭主光与场景火灯）
-//   0.42–8.70 s：切进她听到的世界——脚下一圈与有声音处显出体素地块，所有敌人化作极高对比的亮色体素人形
-//               （哪怕隐入毒雾也一览无余），所有预警（棋线剑阵、落子、毒潮、震波、飞箭）化作比平时更清晰的亮色方块线，
-//               她脚下带清亮金白声纹方环：传达「别人看不见，她听得见，这一段她更强」。
-//   8.70–9.50 s：大方环扫回全场地，天光、主光、场景灯火分四级恢复，平滑回到正常画面。
+// 谢渊的暗棋从合围一直持续到战败。保留实时骨骼、装备和受击动作，
+// 只揭示听到的局部地面。毒雾沿用定时消散的规则。
 import * as THREE from 'three';
 import { V3 } from '../engine/world';
 import {
   HEARD, HEARDU,
-  heardBegin, heardPing, heardSnuffOutside, heardAll, heardUpdate, heardEnd,
+  heardBegin, heardPing, heardKeepVisible, heardSnuffOutside, heardAll, heardUpdate, heardEnd,
 } from '../look/heardWorld';
 import { brazierFlames } from './prologue';
 import { PLAY } from '../scenes/props';
@@ -27,104 +20,9 @@ const BLACKOUT_DUR = 0.42;
 const RETURN_AT = 8.70;
 const TOTAL_DUR = 9.55;
 
-type BoxSpec = [number, number, number, number, number, number, 0 | 1 | 2]; // x0 y0 z0 x1 y1 z1, role (0=body, 1=accent/head/weapon, 2=limb)
-
-// Chunky orthogonal voxel warrior/boss silhouette (strictly axis-aligned, hard dark outline shell + blazing bright core)
-const FOE_BOXES: BoxSpec[] = [
-  // Legs
-  [-0.22, 0.00, -0.11, -0.04, 0.72, 0.11, 2],
-  [ 0.04, 0.00, -0.11,  0.22, 0.72, 0.11, 2],
-  // Torso / Robe
-  [-0.32, 0.70, -0.16,  0.32, 1.34, 0.16, 0],
-  // Broad shoulders
-  [-0.44, 1.16, -0.14,  0.44, 1.36, 0.14, 1],
-  // Arms
-  [-0.50, 0.66, -0.11, -0.32, 1.24, 0.11, 2],
-  [ 0.32, 0.66, -0.11,  0.50, 1.24, 0.11, 2],
-  // Head
-  [-0.18, 1.38, -0.18,  0.18, 1.72, 0.18, 1],
-  // Weapon held forward (+Z)
-  [ 0.34, 0.88,  0.08,  0.44, 0.98, 1.12, 1],
-];
-
-const BOSS_EXTRA: BoxSpec[] = [
-  // Wide ceremonial robe hem
-  [-0.42, 0.08, -0.22,  0.42, 0.72, 0.22, 0],
-  // Tall aristocratic crown / hat
-  [-0.14, 1.72, -0.16,  0.14, 2.02, 0.16, 1],
-  [-0.24, 1.72, -0.22,  0.24, 1.78, 0.22, 1],
-];
-
-function buildHeardFoeMesh(boss: boolean, theme: LightsOutTheme): { mesh: THREE.Mesh; mat: THREE.ShaderMaterial } {
-  const pos: number[] = [], col: number[] = [], idx: number[] = [];
-  const boxes = boss ? [...FOE_BOXES, ...BOSS_EXTRA] : FOE_BOXES;
-  const E = 0.048;
-
-  const bodyHex = theme === 'chess' ? 0xff4230 : 0x38ff82;
-  const limbHex = theme === 'chess' ? 0xe62e20 : 0x22d868;
-  const accHex  = theme === 'chess' ? 0xfff098 : 0xf4ffa0;
-  const cBody = new THREE.Color(bodyHex);
-  const cLimb = new THREE.Color(limbHex);
-  const cAcc  = new THREE.Color(accHex);
-  const cOut  = new THREE.Color(0x090b12);
-
-  const put = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, c: THREE.Color, flip = false) => {
-    const b = pos.length / 3;
-    for (let i = 0; i < 8; i++) {
-      pos.push(i & 1 ? x1 : x0, i & 2 ? y1 : y0, i & 4 ? z1 : z0);
-      col.push(c.r, c.g, c.b);
-    }
-    // Outward-facing CCW faces; `flip = true` turns the dark shell inside-out so FrontSide culling draws ONLY its crisp silhouette outline!
-    for (const q of [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]]) {
-      if (flip) idx.push(b + q[0], b + q[2], b + q[1], b + q[0], b + q[3], b + q[2]);
-      else idx.push(b + q[0], b + q[1], b + q[2], b + q[0], b + q[2], b + q[3]);
-    }
-  };
-
-  // Inverted back-face dark outline shell + crisp outward luminous voxel core (normal depth testing, zero occlusion!)
-  for (const [x0, y0, z0, x1, y1, z1, role] of boxes) {
-    put(x0 - E, Math.max(0, y0 - E), z0 - E, x1 + E, y1 + E, z1 + E, cOut, true);
-    put(x0, y0, z0, x1, y1, z1, role === 1 ? cAcc : role === 2 ? cLimb : cBody, false);
-  }
-
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  geo.setIndex(idx);
-
-  // Alpha = 0.91 -> exempt from heardWorld darkness mask (stays razor-bright even outside hero's foot ring!)
-  const mat = new THREE.ShaderMaterial({
-    vertexShader: 'varying vec3 vC; void main(){ vC = color; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `
-      uniform float uFlash;
-      uniform float uGain;
-      varying vec3 vC;
-      void main() {
-        float lum = max(vC.r, max(vC.g, vC.b));
-        vec3 c = vC * uGain;
-        // Windup flash brightens core cleanly while keeping two-tone body/accent contrast & hard dark outline crisp!
-        if (lum > 0.12) c = mix(c, vec3(1.12, 1.08, 0.88), uFlash * 0.38);
-        gl_FragColor = vec4(c, 0.91);
-      }`,
-    uniforms: {
-      uFlash: { value: 0 },
-      uGain: { value: 1.15 },
-    },
-    vertexColors: true,
-    side: THREE.FrontSide,
-    toneMapped: false,
-  });
-
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.frustumCulled = false;
-  mesh.userData.noBatch = true;
-  mesh.scale.setScalar(boss ? 1.24 : 1.05);
-  return { mesh, mat };
-}
-
 // ================================================================== Single-draw Voxel Square-Line Warning Layer (WebGL1-safe)
 
-const MAX_QUADS = 320;
+const MAX_QUADS = 1024;
 class VoxelWarnLayer {
   readonly mesh: THREE.Mesh;
   private pos: Float32Array;
@@ -225,7 +123,18 @@ class VoxelWarnLayer {
     }
   }
 
-  /** Draw a TeleShape as razor-sharp bright orthogonal voxel square/rect lines */
+  /** 棋线、扇面、落子与可跳的低波分别保持真实形状，不能把圆的四角误报成危险区域。 */
+  arc(x: number, z: number, radius: number, width: number, color: number, yaw = 0, half = Math.PI) {
+    if (radius < .08) return;
+    const r = Math.max(0, radius - width), n = Math.ceil(32 * half / Math.PI);
+    for (let i = 0; i < n; i++) {
+      const a = yaw - half + 2 * half * (i / n), b = yaw - half + 2 * half * ((i + 1) / n);
+      const ax = Math.sin(a), az = Math.cos(a), bx = Math.sin(b), bz = Math.cos(b);
+      this.quad(x + r * ax, z + r * az, x + radius * ax, z + radius * az,
+        x + radius * bx, z + radius * bz, x + r * bx, z + r * bz, .083, color);
+    }
+  }
+
   drawShape(s: TeleShape, x: number, z: number, yaw: number, p: number, hot: boolean, low: boolean, theme: LightsOutTheme) {
     const outerCol = hot ? 0xffffff : low ? (theme === 'venom' ? 0x62ff9e : 0xffe678) : 0xff6a3c;
     const innerCol = hot ? 0xfff8dc : 0xffe484;
@@ -235,16 +144,16 @@ class VoxelWarnLayer {
       this.rectFrame(x, z, yaw, s.len, w, bw, outerCol, p, innerCol);
     } else if (s.k === 'circle') {
       const cx = x + Math.sin(yaw) * s.ahead, cz = z + Math.cos(yaw) * s.ahead;
-      this.squareFrame(cx, cz, s.r, bw, outerCol);
+      this.arc(cx, cz, s.r, bw, outerCol);
       const stepP = Math.floor(Math.max(0.05, Math.min(0.99, p)) * 6) / 6;
-      this.squareFrame(cx, cz, s.r * stepP, 0.09, innerCol, 0.09);
+      this.arc(cx, cz, s.r * stepP, .08, innerCol);
     } else if (s.k === 'ring') {
-      this.squareFrame(x, z, s.r1, bw, outerCol);
-      this.squareFrame(x, z, s.r0, 0.10, innerCol, 0.09);
+      this.arc(x, z, s.r1, bw, outerCol);
+      this.arc(x, z, s.r0, .10, innerCol);
     } else if (s.k === 'cone') {
-      // Represent cone cleanly with an oriented bounding rect & stepped front bar
-      const w = Math.min(s.r * 1.85, Math.max(1.8, s.r * Math.sin(s.half) * 2));
-      this.rectFrame(x, z, yaw, s.r, w, bw, outerCol, p, innerCol);
+      this.arc(x, z, s.r, bw, outerCol, yaw, s.half);
+      this.arc(x, z, s.r * p, .08, innerCol, yaw, s.half);
+      for (const sign of [-1, 1]) this.rectFrame(x, z, yaw + sign * s.half, s.r, bw, bw * .5, outerCol);
     }
   }
 
@@ -278,12 +187,6 @@ interface SavedLight {
   fire: THREE.Mesh[];
 }
 
-interface TrackedFig {
-  foe: Foe;
-  mesh: THREE.Mesh;
-  mat: THREE.ShaderMaterial;
-}
-
 export class LightsOutReversal {
   active = true;
   t = 0;
@@ -292,7 +195,6 @@ export class LightsOutReversal {
   private rcx: number;
   private rcz: number;
   private savedLights: SavedLight[] = [];
-  private figs = new Map<Foe, TrackedFig>();
   private warns: VoxelWarnLayer;
   private phase: 'blackout' | 'heard' | 'returning' = 'blackout';
   private lastFootPos = V3();
@@ -301,20 +203,22 @@ export class LightsOutReversal {
   private disposed = false;
 
   constructor(
-    private root: THREE.Object3D,
-    private lights: THREE.Object3D,
+    root: THREE.Object3D,
+    lights: THREE.Object3D,
     theme: LightsOutTheme,
     heroPos: THREE.Vector3,
+    private readonly repeat = false,
   ) {
     this.theme = theme;
     this.rcx = (PLAY.x0 + PLAY.x1) * 0.5;
     this.rcz = (PLAY.z0 + PLAY.z1) * 0.5;
     this.lastFootPos.copy(heroPos);
 
-    // 1. TRUE BLACKOUT: everything starts pitch black!
+    // 暗棋仍可操作，首帧即点亮刘白和正在出招的敌人。
     heardBegin(this.rcx, this.rcz, false);
     HEARD.rise = 16;
     HEARDU.uHeardGlow.value = 0.75;
+    if (theme === 'chess') HEARDU.uHeardAmbience.value = .16;
     HEARDU.uHeardSky.value = 0;
     HEARDU.uHeardFar.value = -1;
     HEARDU.uHeardHero.value.set(0, 0, 0);
@@ -341,9 +245,10 @@ export class LightsOutReversal {
     this.warns = new VoxelWarnLayer();
     root.add(this.warns.mesh);
 
-    // Crisp blackout audio snap
-    cue('snowWind', 0.95);
-    audio.tone(52, 0.35, { to: 24, gain: 0.70 });
+    if (!repeat) {
+      cue('snowWind', 0.95);
+      audio.tone(52, 0.35, { to: 24, gain: 0.70 });
+    }
   }
 
   get stage(): 'blackout' | 'heard' | 'returning' { return this.phase; }
@@ -354,7 +259,7 @@ export class LightsOutReversal {
     const t = this.t;
 
     // 1. Phase A: True Blackout (0.00 - 0.42 s)
-    if (t < BLACKOUT_DUR) {
+    if (this.theme === 'venom' && t < BLACKOUT_DUR) {
       this.phase = 'blackout';
       HEARDU.uHeardHero.value.set(0, 0, 0);
       this.warns.begin();
@@ -369,16 +274,15 @@ export class LightsOutReversal {
       HEARDU.uHeardHero.value.set(heroPos.x, heroPos.z, 1.45);
       // Crisp confident sound-ring sweeps out from her feet + sharp blade resonance
       heardPing(heroPos.x, heroPos.z, { max: 4.4, speed: 26, line: 1.0, bold: true, late: 0 });
-      cue('bladeRing', 0.78);
+      if (!this.repeat) cue('bladeRing', 0.78);
       this.lastFootPos.copy(heroPos);
       this.footPingT = 0.32;
       this.soundPingT = 0.05;
     }
 
     // Enter Phase C: Sweeping back to normal vision (8.70 - 9.55 s)
-    if (t >= RETURN_AT && this.phase === 'heard') {
+    if (this.theme === 'venom' && t >= RETURN_AT && this.phase === 'heard') {
       this.phase = 'returning';
-      this.restoreFoes();
       this.warns.begin();
       this.warns.flush();
       HEARD.rise = 28;
@@ -424,38 +328,15 @@ export class LightsOutReversal {
     const doSoundPing = this.soundPingT <= 0;
     if (doSoundPing) this.soundPingT = 0.48;
 
-    // Sync bright luminous voxel figures for every live foe (even hidden/stealthed ones — she HEARS them!)
-    const aliveSet = new Set<Foe>();
+    // Footsteps and casting hands make separate sound fronts. Their real actor
+    // meshes keep the original pose, equipment, hit tint and visibility state.
     for (const f of foes) {
       if (f.st === 'dead') continue;
-      aliveSet.add(f);
-      let tf = this.figs.get(f);
-      if (!tf) {
-        const built = buildHeardFoeMesh(isBoss(f), this.theme);
-        this.root.add(built.mesh);
-        tf = { foe: f, mesh: built.mesh, mat: built.mat };
-        this.figs.set(f, tf);
-      }
-      // Hide dark original mesh so luminous voxel figure reads with zero double-image
-      f.a.root.visible = false;
-      const strideBob = Math.hypot(f.vel.x, f.vel.z) > 0.35 ? Math.abs(Math.sin(t * 10 + f.uid)) * 0.10 : Math.sin(t * 3 + f.uid) * 0.03;
-      const windup = f.st === 'windup' || f.st === 'roar';
-      tf.mesh.position.set(f.pos.x, f.pos.y + strideBob, f.pos.z);
-      tf.mesh.rotation.set(windup ? -0.10 : f.st === 'strike' ? 0.16 : 0, f.yaw, 0);
-      tf.mat.uniforms.uFlash.value = windup ? 0.55 + 0.45 * Math.sin(t * 28) : f.st === 'strike' ? 1.0 : 0;
-      tf.mat.uniforms.uGain.value = isBoss(f) ? 1.22 : 1.08;
       if (doSoundPing) {
-        heardPing(f.pos.x, f.pos.z, { max: isBoss(f) ? 2.4 : 1.7, speed: 20, line: 0.85, late: 0 });
-      }
-    }
-    // Remove figures for dead/removed foes
-    for (const [f, tf] of this.figs) {
-      if (!aliveSet.has(f)) {
-        f.a.root.visible = true;
-        tf.mesh.removeFromParent();
-        tf.mesh.geometry.dispose();
-        tf.mat.dispose();
-        this.figs.delete(f);
+        const windup = f.st === 'windup';
+        heardPing(f.pos.x, f.pos.z, {
+          max: isBoss(f) ? 3.1 : 2.15, speed: windup ? 29 : 19, line: windup ? 1 : .65, late: 0, bold: windup,
+        });
       }
     }
 
@@ -467,10 +348,16 @@ export class LightsOutReversal {
     this.warns.squareFrame(heroPos.x, heroPos.z, heroPulseR, 0.085, this.theme === 'chess' ? 0xc8e4ff : 0xffe896, 0.07);
 
     // 1. Enemy melee/cast telegraphs
-    for (const f of aliveSet) {
+    for (const f of foes) {
+      if (f.st === 'dead') continue;
       if (f.tele && !f.tele.done && f.st === 'windup') {
         const p = f.dur > 0 ? Math.max(0, Math.min(1, f.t / f.dur)) : 0.5;
         this.warns.drawShape(f.tele.s, f.telePos.x, f.telePos.z, f.teleYaw, p, f.tele.hot > 0.3, false, this.theme);
+      }
+      for (const extra of f.extra) {
+        if (!extra.t.done && f.st === 'windup') {
+          this.warns.drawShape(extra.t.s, f.telePos.x, f.telePos.z, f.teleYaw + extra.dy, f.t / Math.max(.01, f.dur), extra.t.hot > .3, false, this.theme);
+        }
       }
       // Subtle bright square base marker under each boss/foe
       this.warns.squareFrame(f.pos.x, f.pos.z, isBoss(f) ? 0.92 : 0.62, 0.08, this.theme === 'chess' ? 0xff7852 : 0x62ff9e, 0.065);
@@ -494,8 +381,8 @@ export class LightsOutReversal {
         const k = Math.max(0, Math.min(1, ring.t / Math.max(0.01, ring.dur)));
         const rr = ring.r0 + (ring.r1 - ring.r0) * k;
         const ringCol = this.theme === 'venom' ? 0x6effa6 : 0xffe880;
-        this.warns.squareFrame(ring.p.x, ring.p.z, rr, 0.18, ringCol, 0.09);
-        this.warns.squareFrame(ring.p.x, ring.p.z, Math.max(0.3, rr - 0.35), 0.07, 0xffffff, 0.095);
+        this.warns.arc(ring.p.x, ring.p.z, rr + .35, .16, ringCol);
+        this.warns.arc(ring.p.x, ring.p.z, rr - .35, .07, 0xffffff);
         continue;
       }
       // Hostile flying projectiles (VenomOrb, GoPieceBolt, Arrows)
@@ -505,24 +392,19 @@ export class LightsOutReversal {
     }
 
     this.warns.flush();
-    if (HEARD.on) heardUpdate(dt);
-  }
-
-  private restoreFoes() {
-    for (const [f, tf] of this.figs) {
-      f.a.root.visible = true;
-      tf.mesh.removeFromParent();
-      tf.mesh.geometry.dispose();
-      tf.mat.dispose();
+    if (HEARD.on) {
+      heardUpdate(dt);
+      heardKeepVisible(heroPos.x, heroPos.z, 1.55);
+      for (const f of foes) if (f.st !== 'dead') {
+        heardKeepVisible(f.pos.x, f.pos.z, isBoss(f) ? 1.8 : 1.35);
+      }
     }
-    this.figs.clear();
   }
 
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
     this.active = false;
-    this.restoreFoes();
     this.warns.dispose();
     for (const s of this.savedLights) {
       s.l.intensity = s.i;

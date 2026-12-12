@@ -851,6 +851,15 @@ export class BaimenQteChoreo {
   private slideSprayT = 0;
   private breachGeyserT = 0;
   private lastStepIdx = -1;
+  private jumpAge = 1;
+  private dashAge = 1;
+  private slashAge = 1;
+
+  setRunningActions(jumpAge: number, dashAge: number, slashAge: number) {
+    this.jumpAge = jumpAge;
+    this.dashAge = dashAge;
+    this.slashAge = slashAge;
+  }
 
   readonly outcomes: BaimenBeatTelemetry = {
     beat1Hit: null,
@@ -891,6 +900,7 @@ export class BaimenQteChoreo {
     this.slideSprayT = 0;
     this.breachGeyserT = 0;
     this.lastStepIdx = -1;
+    this.setRunningActions(1, 1, 1);
     this.outcomes.beat1Hit = null;
     this.outcomes.beat2Hit = null;
     this.outcomes.beat3Hit = null;
@@ -1169,7 +1179,7 @@ export class BaimenQteChoreo {
       && !(t >= 12.28 && t < 12.78)
       && !(t >= 14.18 && t < 15.80)
       && !(t >= 16.02 && t < 16.88);
-    if (inGroundedSprint && !opts.frozen) {
+    if (inGroundedSprint && !heroRoute.airborne && !opts.frozen) {
       const stepIdx = Math.floor(dist / 1.14);
       if (stepIdx > this.lastStepIdx && this.lastStepIdx >= 0) {
         this.waterSplash.emitSplash(V3(heroRoute.x, 0.05, heroRoute.z), {
@@ -1253,11 +1263,13 @@ export class BaimenQteChoreo {
         this.waterSplash.emitSplash(heroWorldPos.clone().setY(0.12), { count: 8, speed: 3.2, up: 2.8, spread: 0.40, waterY: 0.02 });
       }
     }
-    // Overturned War-Cart Vault spark (6.98s)
-    if (t >= 6.98 && t < 10.40 && hz) this.fireOnce(6, () => {
+    // Contact occurs on the rising edge, before the centre of mass clears.
+    if (t >= 6.92 && t < 10.40 && hz) this.fireOnce(6, () => {
       const ct = hz.s2Cart;
-      fxSparks(V3(ct.x, 0.96, ct.z), 0xffd078, 9, 3.4, { life: 0.28 });
-      cue('boom', 0.68);
+      if (Math.abs(heroRoute.x - ct.x) < .56) {
+        fxSparks(V3(ct.x + .86, .86, ct.z + .10), 0xffd078, 6, 2.6, { life: .19 });
+        cue('clack', .44);
+      }
     });
     // Collapsing Left (+X) Inn Balcony slam (7.75s)
     if (t >= 7.75 && t < 10.40 && hz) this.fireOnce(7, () => {
@@ -1294,16 +1306,17 @@ export class BaimenQteChoreo {
       fxRing(V3(fl.x, 0.04, fl.z), 0xc4f4ff, 2.4, { life: 0.46, width: 0.24, fill: 0.07 });
       cue('splash', 0.94);
     });
-    // Fallen Bridge Stone Crossbeam slam (12.10s) + palm vault spark (12.50s)
-    if (t >= 12.10 && t < 15.80 && hz) this.fireOnce(12, () => {
+    // Stone strikes only once, on the actual drop. The dust trails the
+    // slab. Her palm catches the capstone before her legs clear the gap.
+    if (t >= 12.42 && t < 15.80 && hz) this.fireOnce(12, () => {
       const bb = hz.s3BridgeBeam;
-      dustBlocks(V3(bb.x, 0.12, bb.z), 9);
-      cue('boom', 0.68);
-      shake(0.26 * TUNE.shake);
+      dustBlocks(V3(bb.x, .12, bb.z), 9);
     });
-    if (t >= 12.50 && t < 15.80 && hz) this.fireOnce(13, () => {
+    if (t >= 12.44 && t < 15.80 && hz) this.fireOnce(13, () => {
       const bb = hz.s3BridgeBeam;
-      fxSparks(V3(bb.x, 0.94, bb.z), 0xc8f4ff, 8, 3.2, { life: 0.26 });
+      if (Math.abs(heroRoute.x - bb.x) < .56) {
+        fxSparks(V3(bb.x + .86, .88, bb.z + .10), 0xc8f4ff, 6, 2.6, { life: .19 });
+      }
     });
     // ★ Beat 3 SLASH: Feng Han lands dead-center on bridge & unleashes 7-blade frost storm North toward Liu Bai (12.66s!)
     if (t >= 12.66 && t < 15.80) this.fireOnce(14, () => {
@@ -1531,6 +1544,26 @@ export class BaimenQteChoreo {
       sampleCineTrack(hero, HERO_SPLIT_IAI_TRACK, clamp01((t - 17.60) / 1.15), this.workHeroPose);
     }
 
+    // Blend live input back to the authored contacts. Keep both hands on the
+    // cart and the low silhouette underneath the tavern lintel.
+    if (clipId === 'chase_sprint') {
+      if (this.jumpAge < 0.74) {
+        clipId = 'running_jump';
+        airborne = true;
+        sampleCineTrack(hero, CHASE_PARAPET_LEAP_TRACK, this.jumpAge / 0.74, this.workHeroPose);
+      } else if (this.dashAge < 0.48) {
+        clipId = 'running_dash';
+        sampleCineTrack(hero, HERO_DASH_TRACK, this.dashAge / 0.48, this.workHeroPose);
+      }
+    }
+    if (this.slashAge < 0.38 && t > 1.18 && t < 16.85 && clipId !== 'beat1_slide' && !clipId.includes('vault')) {
+      overlayRunningSlash(this.workHeroPose, this.slashAge / 0.38);
+    }
+    // The path already supplies the ballistic arc. Keep the small vertical
+    // accent from the supporting hand without adding a second whole jump.
+    if (clipId === 's2_cart_vault' || clipId === 's3_bridge_vault') {
+      this.workHeroPose.bodyPos[1] *= .28;
+    }
     this.workHeroPose.bodyPos[1] += r.y;
     this.workHeroPose.yaw = r.yaw;
 
@@ -1554,7 +1587,8 @@ export class BaimenQteChoreo {
         wind: V3(windX, 0.24 + Math.min(0.48, spd * 0.055), windZ),
         updraft: airborne ? 1.8 : (t >= 17.55 && t <= 18.45 ? 2.6 : 0.25),
         airborne,
-        gustAmp: gust + spd * 0.14,
+        gustAmp: Math.min(1.15, gust * .52 + spd * .032),
+        trailUnderBrim: true,
       },
     });
   }

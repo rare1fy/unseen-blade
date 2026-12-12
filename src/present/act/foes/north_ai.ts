@@ -24,7 +24,7 @@
 //        - 严格对齐脚下黑白大理石棋盘的「纵横天元棋线剑阵」（只留棋格中心气眼！）
 //        - 「白子落局（阳·天雷柱→闪避气眼）」与「黑子落局（阴·贴地低波+冲击波→起跳凌空）」双色连环手！
 //        - 执扇回风推离（w.pull）+ 3 枚可弹反玄金飞棋（GoPieceBolt，弹回命中直接破韧打断！）
-//        - 66% 黑白棋卫掩护，33% 灭灯听声。先封纵线，再回击起手时的旧落点
+//        - 66% 黑白棋卫掩护并灭灯听声，33% 进入劫争。先封纵线，再回击起手时的旧落点
 import { signal, type Signal } from './bossSignal';
 import * as THREE from 'three';
 import { V3, R, scene } from '../../engine/world';
@@ -47,6 +47,7 @@ import { GroundBlow } from './r45_ai';
 import { leadStep, observeStride } from './stride';
 import { fade } from './fade';
 import './north_models';
+import './north_poses';
 
 // 仅独立弹体与地形伤害手动缩放。startAttack 已按章节和精英倍率统一结算。
 const dmgOf = (n: number) => Math.round(n * TUNE.enemyDmg);
@@ -564,7 +565,7 @@ FOE_AI.nr1_boss = {
     if (x.init == null) { x.init = 1; x.fireCd = 5.5; x.chainCd = 2.2; }
     x.fireCd = Math.max(0, (x.fireCd ?? 0) - dt);
     x.chainCd = Math.max(0, (x.chainCd ?? 0) - dt);
-    // 60% 捉夫铁阵：诱使滚木砸中押差可提早破阵。
+    // 60% 捉夫铁阵：清掉押差或救出两笼人都能提早破阵。
     if (f.mem.barrier > 0) {
       bossBarrierFx(f, dt, 0xe85a32);
       f.vel.multiplyScalar(Math.exp(-dt * 8)); f.a.setRunning(false);
@@ -576,7 +577,7 @@ FOE_AI.nr1_boss = {
         lifengFireLane(f, w, false);
         f.a.play(new Action('cast', 0.55, 0.45));
       }
-      if (liveBossAdds(f, w) === 0 || f.mem.barMaxT <= 0) {
+      if (liveBossAdds(f, w) === 0 || f.mem.barMaxT <= 0 || (f.mem.rescuedCages ?? 0) >= 2) {
         shatterBossBarrier(f, w, 0xe85a32, '废物！还得老子亲手拿人！');
         f.phase = 2; f.poise = f.d.poise;
         w.onBossPhase2?.(f);
@@ -907,11 +908,11 @@ FOE_AI.nr3_boss = {
       f.poise = Math.max(0, f.poise - 58);
       x.exposed = 2.8;
       setFoeState(f, 'stagger', 2.4);
-      f.a.play(new Action('hurt', 1.2, 0.1, { power: 1.8 }));
+      f.a.play(new Action('tigerReel', f.dur, .1));
       fxShock(f.pos.clone().setY(0.2), 0xffdc68, 3.4, { life: 0.55 });
       fxChips(f.a.chest(), [0xf2c248, 0x5a6070, 0xffffff], 14, { speed: 5.5, up: 3.4, size: 0.1, glow: 0.8 });
       cue('wallSlam', 1.0); cue('guardBreak', 0.9); shake(0.36 * TUNE.shake);
-      w.say?.(f, '唔……好硬的墙！');
+      w.say?.(f, '盾……裂了！');
       return true;
     }
 
@@ -919,7 +920,7 @@ FOE_AI.nr3_boss = {
     if (!f.mem.gate1 && f.hp <= f.maxHp * 0.62) {
       f.mem.gate1 = true; f.phase = 2; x.chargeCd = 0;
       cue('warHorn', 0.9); shake(0.35 * TUNE.shake);
-      w.say?.(f, '虎贲百辟卫，结方阵！');
+      w.say?.(f, '三鼓齐，撞阵！');
       summonAdd(w, 'nr_baipi', f.pos.clone().add(V3(-3.4, 0, 1.2)), 0xd8a83c, 0);
       summonAdd(w, 'nr_baipi', f.pos.clone().add(V3(3.4, 0, 1.2)), 0xd8a83c, 1);
     }
@@ -961,7 +962,7 @@ FOE_AI.nr3_boss = {
     approach(f, w, dt, dist, dir, yawTo, 1.9, 3.8, p2 ? 1.12 : 1.0);
     if (!canStrike(f, w)) return;
     // 1. 虎贲铁骑冲锋（长距离真实高速突进，撞墙自我晕眩！）
-    if (x.chargeCd <= 0 && (dist >= 3.2 || f.phase >= 3) && dist < 9.5) {
+    if (x.chargeCd <= 0 && (dist >= 3.2 || p2) && dist < 9.5) {
       x.chargeCd = f.phase >= 3 ? 4.8 : p2 ? 5.6 : 7.2;
       fxAfterimage(f.pos.clone(), 2.2, 0xe8b842, { life: 0.4, glow: 0.65 });
       startAttack(f, w, { k: 'rect', len: 9.45, w: 2.0 }, p2 ? 0.94 : 0.78, 21, yawTo, {
@@ -1134,15 +1135,16 @@ FOE_AI.nr4_boss = {
     if (!f.mem.gate1 && f.hp <= f.maxHp * 0.66) {
       f.mem.gate1 = true; f.phase = 2; x.gridCd = 0;
       cue('roar', 0.85); shake(0.32 * TUNE.shake);
-      w.say?.(f, '黑白二子，合围收官！');
+      w.say?.(f, '熄灯。黑白二子，合围！');
+      w.dark?.(1); x.darkOn = 1;
       summonAdd(w, 'nr_chess_w', f.pos.clone().add(V3(-3.8, 0, 1.4)), 0xd8e8ff, 0);
       summonAdd(w, 'nr_chess_b', f.pos.clone().add(V3(3.8, 0, 1.4)), 0x2a2438, 1);
     }
     if (!f.mem.gate2 && f.hp <= f.maxHp * 0.33) {
       f.mem.gate2 = true; f.phase = 3; x.gridCd = 0;
-      w.dark?.(1); x.darkOn = 1;
+      if (!x.darkOn) { w.dark?.(1); x.darkOn = 1; }
       cue('snowWind', 1.0); cue('thunder', 0.75); shake(0.42 * TUNE.shake);
-      w.say?.(f, '灭灯！乱世无光，你且在黑夜走完这盘死棋！');
+      w.say?.(f, '劫尽。你还听得出这最后一手么？');
     }
     return false;
   },

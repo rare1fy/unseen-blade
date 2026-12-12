@@ -762,7 +762,7 @@ export function installActTune(
         storyBar.style.top = `${tEdge}px`;
       }
       const open = pane.style.display !== 'none';
-      const hideDbgBar = (PAUSE.on || UI_LOOK.modalDim > 0.12) && !open;
+      const hideDbgBar = (PAUSE.on || UI_LOOK.modalDim > 0.12 || !!document.getElementById('ub-screening')) && !open;
       btn.style.display = hideDbgBar ? 'none' : 'block';
       // Keep the top-right enemy and dialogue area clear during normal play.
       // Opening 调 or following a selected story node retains the transport controls.
