@@ -19,7 +19,7 @@ import { fxShock } from '../../fx/skillFx';
 import { TUNE } from '../tune';
 import { PLAY } from '../../scenes/props';
 import { Tele, inside } from '../tele';
-import { addFoes, AI, Arrow, Shockwave, spawnFoe, LOW_CLEAR, dropTeles, bossBarrierFx, shatterBossBarrier, liveBossAdds, type Foe, type FoeWorld } from '../enemy';
+import { addFoes, AI, Arrow, spawnFoe, LOW_CLEAR, dropTeles, type Foe, type FoeWorld } from '../enemy';
 import { ROLE_AI, type RoleAI, type ThinkCtx } from './roles';
 import { fade, fadeTo } from './fade';
 
@@ -331,28 +331,31 @@ function startFan(f: Foe, w: FoeWorld, dist: number, yaw: number, follow = false
 /** into the mist: gone (unhittable) for a beat, a white mist rising first where he will come out */
 function vanish(f: Foe, w: FoeWorld) {
   const p2 = f.phase > 1, at = spotNear(w.heroPos, 6.5, 9.5, w), warn = p2 ? FENG.mistWarn2 : FENG.mistWarn;
+  const gen = (f.mem.mistGen ?? 0) + 1;
+  f.mem.mistGen = gen;
   dropTeles(f); f.attacking = false; f.lunge = null; f.mem.mist = true; f.inv = warn + 0.5; f.mem.hits = 0; f.mem.closeT = 0;
   f.a.play(new Action('vanish', 0.5, 0.5)); AI.setSt(f, 'stagger', warn + 0.45);
   fxSmoke(f.pos.clone().setY(0.6), 0xe6eef4, 14, { r: 0.6, spd: 1.4, up: 0.8, s: 0.5, life: 0.8 }); cue('whoosh', 0.7);
-  after(0.3, () => { if (f.st === 'dead') return; fade(f, 0); f.pos.copy(at); f.vel.set(0, 0, 0);
+  after(0.3, () => { if (f.st === 'dead' || !f.mem.mist || f.mem.mistGen !== gen) return; fade(f, 0); f.pos.copy(at); f.vel.set(0, 0, 0);
     // the mist where he will stand: rising for the warning's length (run there and he comes out onto the blade)
     const ring = new Tele({ k: 'circle', r: 0.9, ahead: 0 }), t0 = clock.time;
-    const tick = () => { if (f.st === 'dead') { ring.dispose(); return; } const k = (clock.time - t0) / warn; ring.set(at.x, at.z, 0, k, Math.max(0, warn - (clock.time - t0))); ring.update(1 / 60); fxSmoke(at.clone().setY(0.2), 0xeef4f8, 1, { r: 0.5, spd: 0.6, up: 0.7, s: 0.35, life: 0.6 }); if (k < 1) after(1 / 30, tick); else { ring.flash(); after(0.2, () => ring.dispose()); appear(f, w); } };
+    const tick = () => { if (f.st === 'dead' || !f.mem.mist || f.mem.mistGen !== gen) { ring.dispose(); return; } const k = (clock.time - t0) / warn; ring.set(at.x, at.z, 0, k, Math.max(0, warn - (clock.time - t0))); ring.update(1 / 60); fxSmoke(at.clone().setY(0.2), 0xeef4f8, 1, { r: 0.5, spd: 0.6, up: 0.7, s: 0.35, life: 0.6 }); if (k < 1) after(1 / 30, tick); else { ring.flash(); after(0.2, () => ring.dispose()); appear(f, w); } };
     tick(); });
 }
 function appear(f: Foe, w: FoeWorld) {
+  if (!f.mem.mist) return;
   f.mem.mist = false; f.inv = 0; fade(f, 1); f.yaw = Math.atan2(w.heroPos.x - f.pos.x, w.heroPos.z - f.pos.z);
   f.a.play(new Action('appear', 0.5, 0.5)); fxRing(f.pos.clone().setY(0.06), 0xdff4ff, 1.2, { life: 0.4 } as never); cue('draw', 0.5);
   AI.setSt(f, 'move', 0); f.cd = 0.5;
 }
-/** Spawn up to 2 Frost-Venom Cauldrons at arena flanks (heal 封寒 3%/2s & radiate chill until smashed!) */
-function spawnCauldrons(f: Foe, w: FoeWorld) {
+/** Spawn 1 non-impervious Frost-Mist Cauldron on a flanking island (radiates mist & slow heal until smashed; zero boss invuln!). */
+function spawnCauldrons(f: Foe, w: FoeWorld, maxCount = 1) {
   const existing = w.foes.filter(o => o.kind === 'totem_cauldron' && o.st !== 'dead').length;
-  const need = Math.max(0, 2 - existing);
+  const need = Math.max(0, maxCount - existing);
   for (let i = 0; i < need; i++) {
     const p = spotNear(w.heroPos, 5.5, 8.5, w);
     const c = spawnFoe('totem_cauldron', p, w.heroPos.clone());
-    c.mem.tick = 1.6 + i * 0.9;
+    c.mem.tick = 2.0 + i * 0.9;
     w.foes.push(c);
     fxRing(p.clone().setY(0.1), 0x58e0b0, 1.6, { life: 0.5 } as never);
     fxSmoke(p.clone().setY(0.3), 0xb8f0f4, 8, { r: 0.6, spd: 1.2, up: 0.7, s: 0.4, life: 0.7 });
@@ -360,117 +363,187 @@ function spawnCauldrons(f: Foe, w: FoeWorld) {
   if (need > 0) cue('magic', 0.7);
   void f;
 }
+
+function setFengFrostCoat(f: Foe, visible: boolean) {
+  for (const bn of ['frost', 'frostAL', 'frostAR', 'frostFL', 'frostFR']) {
+    const bone = f.a.bones[bn];
+    if (bone) bone.visible = visible;
+  }
+}
+
+/** Task 5 #2: 敲响中央战鼓的金色声波震散封寒隐雾与死士隐身，并封锁雾遁 5.5 秒！ */
+export function revealFengHanByDrum(f: Foe, w?: FoeWorld) {
+  if (f.st === 'dead') return;
+  const wasMist = !!f.mem.mist;
+  f.mem.mistGen = (f.mem.mistGen ?? 0) + 1;
+  f.mem.mist = false;
+  f.inv = 0;
+  f.mem.vanishLockT = 5.5;
+  f.mem.hits = 0;
+  f.mem.closeT = 0;
+  fade(f, 1);
+  f.a.root.visible = true;
+  f.poise = Math.max(0, f.poise - 38);
+  fxShock(f.pos.clone().setY(0.12), 0xffe696, 2.8, { life: 0.45 });
+  fxSparks(f.a.chest(), 0xfff0a8, 22, 6.4);
+  if (wasMist || f.poise <= 0) {
+    dropTeles(f);
+    f.attacking = false;
+    f.lunge = null;
+    f.vel.set(0, 0, 0);
+    AI.setSt(f, 'stagger', 1.45);
+    f.a.play(new Action('drumReel', 1.45, 0.2));
+    w?.say?.(f, '我的雾……');
+  } else {
+    w?.say?.(f, '好耳力！');
+  }
+  // Reveal any stealthed xp_assassin allies too!
+  if (w) {
+    for (const o of w.foes) {
+      if (o.st !== 'dead' && o.role === 'xp_assassin') {
+        o.mem.revealT = Math.max(o.mem.revealT ?? 0, 5.0);
+        fade(o, 1);
+      }
+    }
+  }
+}
+
+/** Task 5 #2: 封寒踩裂浮冰落水或吃高潮余浪——冲散寒壳与雾遁、扣 10% 血、清架势并大硬直 2.5 秒！ */
+export function soakFengHanByFlood(f: Foe, w?: FoeWorld, drySpot?: THREE.Vector3) {
+  if (f.st === 'dead') return;
+  f.mem.mistGen = (f.mem.mistGen ?? 0) + 1;
+  f.mem.mist = false;
+  f.inv = 0;
+  f.mem.vanishLockT = 6.0;
+  f.mem.frostOffT = 6.0;
+  setFengFrostCoat(f, false);
+  fade(f, 1);
+  f.a.root.visible = true;
+  dropTeles(f);
+  f.attacking = false;
+  f.lunge = null;
+  f.vel.set(0, 0, 0);
+  if (drySpot) {
+    f.pos.set(drySpot.x, 0, drySpot.z);
+    f.a.place(f.pos, f.yaw);
+  }
+  const dmg = Math.round(f.maxHp * 0.10);
+  f.hp = Math.max(1, f.hp - dmg);
+  f.poise = 0;
+  f.brokenT = 2.5;
+  f.brokenStags = 0;
+  AI.setSt(f, 'stagger', 2.5);
+  f.a.play(new Action('floodReel', 2.5, 0.25));
+  fxShock(f.pos.clone().setY(0.12), 0x8ce8ff, 3.4, { life: 0.50 });
+  fxSparks(f.a.chest(), 0xe4faff, 28, 7.6);
+  cue('guardBreak', 0.95);
+  cue('splash', 0.95);
+  w?.say?.(f, '寒壳……碎了！');
+}
+
 const fengzhen: RoleAI = {
   think(f, w, k) {
     if (f.mem.barrier > 0) return 'busy';
-    const d = k.dist, p2 = f.phase > 1;
+    const d = k.dist, p2 = f.phase >= 2, p3 = f.phase >= 3;
     if (f.mem.mist) return 'busy';
-    // close in on him for 2 s, or three cuts: into the mist
+    // During the 7.5s playable walltop flood escape: hold dry high ground & fire ambush silver-needle fans on the run!
+    if (w.baimenEscapeActive?.()) {
+      // Keep his real entry position. Retreat on foot to the nearest solid part of
+      // the central dais if caught over a sluice, instead of popping into the shot.
+      const dx = Math.max(-5.4, Math.min(1.2, f.pos.x)) - f.pos.x;
+      const dz = Math.max(-1.65, Math.min(5.7, f.pos.z)) - f.pos.z;
+      if (Math.hypot(dx, dz) > 0.65 && (f.mem.escapeFanCd ?? 0) > 0) {
+        return { want: V3(dx, 0, dz).normalize(), sp: 1.26, aim: false };
+      }
+      if (k.can && d < 16 && (f.mem.escapeFanCd ?? 0) <= 0) {
+        f.mem.escapeFanCd = 2.0;
+        const len = Math.min(15, d + 3.5);
+        const extra = [-0.28, -0.14, 0.14, 0.28].map(dy => ({ s: { k: 'line' as const, len }, dy }));
+        AI.startAttack(f, w, { k: 'line', len }, 0.65, 5, k.yawTo, { atk: 'fan', extra, act: { name: 'needleFan', imp: 0.78 } });
+        f.cd = 0.55;
+        return 'busy';
+      }
+      return d > 15 ? { want: k.dir, aim: true } : { want: V3(), aim: true };
+    }
+    // close in on him for 2 s, or three cuts: into the mist (unless locked by War-Drum sonar or Flood Soak!)
     if (d < 2.4) f.mem.closeT = (f.mem.closeT ?? 0) + k.dt; else f.mem.closeT = Math.max(0, (f.mem.closeT ?? 0) - k.dt);
-    if ((f.mem.hits ?? 0) >= 3 || f.mem.closeT > 2 || f.mem.vanishNext) { f.mem.vanishNext = false; vanish(f, w); return 'busy'; }
+    const canVanish = (f.mem.vanishLockT ?? 0) <= 0;
+    if (canVanish && ((f.mem.hits ?? 0) >= 3 || f.mem.closeT > 2 || f.mem.vanishNext)) {
+      f.mem.vanishNext = false;
+      vanish(f, w);
+      return 'busy';
+    }
     if ((w.sees && !w.sees(f)) || (d > FENG.fanReach && (!k.can || f.mem.sowCd > 0))) {
       return { want: k.dir.clone().addScaledVector(k.side, 0.2), sp: 1.5, aim: true };
     }
-    if (!k.can) return d < 4 ? { want: away(k, 1).addScaledVector(k.side, 0.5), sp: 1.0, aim: true } : { want: k.side.clone().multiplyScalar(0.6), aim: true };
-    // up close: the quick cut (and then always away into the mist)
-    if (d < 2.1) { AI.startAttack(f, w, { k: 'cone', r: 1.9, half: 0.8 }, 0.45, 16, k.yawTo, { atk: 'snip', act: { name: 'snip', imp: 0.6 } }); return 'busy'; }
-    // the burst (second phase): when she is within it
-    if (p2 && d < FENG.burstR1 && (f.mem.burstCd ?? 0) <= 0) { f.mem.burstCd = R(7, 9); AI.startAttack(f, w, { k: 'ring', r0: FENG.burstR0, r1: FENG.burstR1 }, 1.4, 18, k.yawTo, { atk: 'burst', act: { name: 'burst', imp: 0.85 } }); return 'busy'; }
-    if (d > 3.2 && (f.mem.sowCd ?? 0) <= 0) { f.mem.sowCd = p2 ? R(4, 5) : R(5, 6.5); AI.startAttack(f, w, { k: 'circle', r: 0.7, ahead: 0 }, 0.9, 8, k.yawTo, { atk: 'sow', act: { name: 'sow', imp: 0.7 } }); return 'busy'; }
+    if (!k.can) return d < 4 ? { want: away(k, 1).addScaledVector(k.side, 0.5), sp: p3 ? 1.15 : 1.0, aim: true } : { want: k.side.clone().multiplyScalar(0.6), aim: true };
+    // up close: fast finger-severing scalpel cut (parryable -> 1.6s stagger!)
+    if (d < 2.2) { AI.startAttack(f, w, { k: 'cone', r: 2.0, half: 0.85 }, p3 ? 0.42 : 0.48, 16, k.yawTo, { atk: 'snip', act: { name: 'snip', imp: 0.6 } }); return 'busy'; }
+    // hollow-ring frost burst (Phase 2/3: safe inner eye rewards stepping in!)
+    if (p2 && d < FENG.burstR1 && (f.mem.burstCd ?? 0) <= 0) { f.mem.burstCd = p3 ? R(5.0, 6.8) : R(7, 9); AI.startAttack(f, w, { k: 'ring', r0: FENG.burstR0, r1: FENG.burstR1 }, p3 ? 1.25 : 1.4, 18, k.yawTo, { atk: 'burst', act: { name: 'burst', imp: 0.85 } }); return 'busy'; }
+    if (d > 3.2 && (f.mem.sowCd ?? 0) <= 0) { f.mem.sowCd = p3 ? R(3.2, 4.4) : p2 ? R(4.2, 5.2) : R(5, 6.5); AI.startAttack(f, w, { k: 'circle', r: 0.7, ahead: 0 }, 0.9, 8, k.yawTo, { atk: 'sow', act: { name: 'sow', imp: 0.7 } }); return 'busy'; }
     if (d > 2.6 && d <= FENG.fanReach) { startFan(f, w, d, k.yawTo); return 'busy'; }
-    return { want: d < 6 ? away(k, 1).addScaledVector(k.side, 0.4) : k.side.clone().multiplyScalar(0.7), sp: 1.0, aim: true };
+    return { want: d < 6 ? away(k, 1).addScaledVector(k.side, 0.4) : k.side.clone().multiplyScalar(0.7), sp: p3 ? 1.15 : 1.0, aim: true };
   },
   tick(f, w, dt) {
-    for (const key of ['burstCd', 'sowCd']) f.mem[key] = (f.mem[key] ?? 0) - dt;
-    if (!f.mem.init) { f.mem.init = true; const fr = f.a.bones.frost; if (fr) fr.visible = false; f.mem.caulCd = 20; }
-    // act-138 Hades-2 Boss Impervious Phase Gates (65% Cauldron + Assassin clear; 32% 6s Absolute Zero flee)
-    if (f.mem.barrier > 0) {
-      bossBarrierFx(f, dt, 0x76e8ff);
-      f.vel.set(0, 0, 0);
-      f.mem.barPulseT = (f.mem.barPulseT ?? 0.8) - dt;
-      f.mem.barMaxT = (f.mem.barMaxT ?? 24) - dt;
-      if (f.mem.barrier === 1) {
-        f.mem.barrierLabel = '无敌 · 拆寒鼎诛死士';
-        if (f.mem.barPulseT <= 0 && w.heroAlive) {
-          f.mem.barPulseT = 2.4;
-          const h = w.heroPos.clone().setY(0), a0 = Math.random() * Math.PI * 2;
-          w.arrows.push(new FrostMark(h, Math.round(10 * TUNE.enemyDmg), 0, 0.95));
-          for (let i = 0; i < 2; i++) { const p = h.clone().add(V3(Math.sin(a0 + i * Math.PI) * 2.2, 0, Math.cos(a0 + i * Math.PI) * 2.2)); w.clamp(p, 0.3); w.arrows.push(new FrostMark(p, Math.round(10 * TUNE.enemyDmg), 0.18 * (i + 1), 0.95)); }
-          const toH = h.clone().sub(f.pos).setY(0), yaw = Math.atan2(toH.x, toH.z);
-          for (const dy of [-0.32, -0.16, 0, 0.16, 0.32]) w.arrows.push(new Needle(f.pos.clone().add(V3(0, 1.3, 0)), yaw + dy, f.dmg));
-          cue('arrow', 0.7);
-        }
-        if (liveBossAdds(f, w) === 0 || f.mem.barMaxT <= 0) {
-          shatterBossBarrier(f, w, 0x76e8ff, '寒鼎竟毁？！那就饮下至寒！');
-          f.phase = 2; f.poise = f.d.poise;
-          const fr = f.a.bones.frost; if (fr) fr.visible = true;
-          fxShock(f.pos.clone().setY(0.08), 0xdff4ff, 3.0, { life: 0.5 });
-          f.summonT = 8; f.mem.burstCd = 2.5; f.mem.caulCd = 20;
-        }
-      } else {
-        f.mem.fleeT = Math.max(0, (f.mem.fleeT ?? 0) - dt);
-        f.mem.barrierLabel = '无敌 · 躲避寒潮';
-        if (f.mem.barPulseT <= 0 && w.heroAlive) {
-          f.mem.barPulseT = 1.6;
-          const dmg = Math.round(13 * TUNE.enemyDmg), h = w.heroPos.clone().setY(0);
-          w.arrows.push(new Shockwave(f.pos.clone(), dmg, 1.0, 12.0, 1.5));
-          for (const [ox, oz] of [[0, 0], [2.2, 0], [-2.2, 0], [0, 2.2], [0, -2.2]]) {
-            const p = V3(h.x + ox, 0, h.z + oz); w.clamp(p, 0.3);
-            w.arrows.push(new FrostMark(p, dmg, 0.12, 0.9));
-          }
-          cue('magic', 0.75); shake(0.2 * TUNE.shake);
-        }
-        if (f.mem.fleeT <= 0) {
-          shatterBossBarrier(f, w, 0x76e8ff);
-        }
-      }
-      return;
+    for (const key of ['burstCd', 'sowCd', 'vanishLockT', 'frostOffT', 'escapeFanCd']) {
+      f.mem[key] = Math.max(0, (f.mem[key] ?? 0) - dt);
     }
-    // Gate 1 at 65% HP: Impervious Frost-Mist Cauldron Barrier!
-    if (!f.mem.gate1 && f.hp <= f.maxHp * 0.65 && !f.mem.mist) {
-      f.mem.gate1 = true; dropTeles(f); f.attacking = false; f.lunge = null; f.inv = 99;
-      f.mem.barrier = 1; f.mem.barPulseT = 1.4; f.mem.barMaxT = 24; f.mem.barrierLabel = '无敌 · 拆寒鼎诛死士';
-      AI.setSt(f, 'roar', 99); f.a.play(new Action('drink', 1.6, 0.5)); cue('roar', 0.8);
-      w.say?.(f, '寒鼎毒阵起！破不了鼎，休想近老夫身！');
-      spawnCauldrons(f, w);
-      for (let i = 0; i < 2; i++) {
-        const p = spotNear(w.heroPos, 5, 8, w), m = spawnFoe('xp_assassin', p, w.heroPos.clone()); m.cd = R(0.8, 1.5); w.foes.push(m);
-        fxSmoke(p.clone().setY(0.3), 0x8a98a4, 8, { r: 0.6, spd: 1.2, up: 0.6, s: 0.4, life: 0.7 });
-      }
-      cue('summon', 0.6);
+    if (!f.mem.init) { f.mem.init = true; setFengFrostCoat(f, false); f.mem.caulCd = 16; }
+    if (f.phase >= 2 && (f.mem.frostOffT ?? 0) <= 0) setFengFrostCoat(f, true);
+
+    // Task 5 #2 · 65% 转阶段：曹军决泗水破东北冰闸（2.5s 起手 + 7.5s 真操作追洪逃命，彻底去掉旧无敌双鼎门！）
+    if (f.phase === 1 && f.hp <= f.maxHp * 0.65 && !f.mem.mist) {
+      dropTeles(f); f.attacking = false; f.lunge = null; f.phase = 2; f.mem.barrier = 0; f.inv = 0;
+      setFengFrostCoat(f, true);
+      AI.setSt(f, 'roar', 1.15);
+      f.a.play(new Action('breachBrace', 1.15, 0.5));
+      cue('roar', 0.85);
+      w.say?.(f, '水声里，听得清针吗？');
       w.onBossPhase2?.(f);
+      f.mem.caulCd = 9.0;
+      f.mem.burstCd = 3.5;
+      f.mem.escapeFanCd = 1.2;
+      f.summonT = 14;
       return;
     }
-    // Gate 2 at 32% HP: 6.0s Absolute Zero survival barrage!
-    if (!f.mem.gate2 && f.hp <= f.maxHp * 0.32 && !f.mem.mist) {
-      f.mem.gate2 = true; f.phase = 2; dropTeles(f); f.attacking = false; f.lunge = null; f.inv = 99;
-      const fr = f.a.bones.frost; if (fr) fr.visible = true;
-      f.mem.barrier = 2; f.mem.fleeT = 6.0; f.mem.barPulseT = 0.6; f.mem.barrierLabel = '无敌 · 躲避寒潮';
-      AI.setSt(f, 'roar', 99); f.a.play(new Action('drink', 1.6, 0.5)); cue('roar', 0.9); shake(0.4 * TUNE.shake);
-      w.say?.(f, '冰封千里，寸步难行！');
+
+    // Task 5 #2 · 30% 三阶段：去掉旧 6.0s 无敌罚站寒潮门，直接触发一波场内猛浪拍垛 + 进入快节奏决战！
+    if (f.phase === 2 && f.hp <= f.maxHp * 0.30 && !f.mem.mist) {
+      dropTeles(f); f.attacking = false; f.lunge = null;
+      f.phase = 3; f.mem.barrier = 0; f.inv = 0;
+      AI.setSt(f, 'roar', 0.85);
+      f.a.play(new Action('breachBrace', 0.85, 0.5));
+      setFengFrostCoat(f, true);
+      fxShock(f.pos.clone().setY(0.10), 0x8ce8ff, 3.6, { life: 0.55 });
+      cue('roar', 0.92); shake(0.38 * TUNE.shake);
+      w.say?.(f, '寒浪漫楼——今天把你的手指留在白门楼！');
+      w.onBaimenSurge?.();
+      f.mem.burstCd = 1.8;
+      f.mem.sowCd = 2.0;
       return;
     }
-    if (f.phase > 1 && f.st !== 'dead') {
-      // respawn cauldrons every 20s if cleared
+
+    if (f.phase >= 2 && f.st !== 'dead' && !w.baimenEscapeActive?.()) {
+      // Keep at most 1 non-impervious Frost-Mist Cauldron on the field (smashing it clears mist!)
       const liveCaul = w.foes.filter(o => o.kind === 'totem_cauldron' && o.st !== 'dead').length;
       if (liveCaul === 0 && f.st !== 'roar' && !f.mem.mist) {
         f.mem.caulCd = (f.mem.caulCd ?? 20) - dt;
-        if (f.mem.caulCd <= 0) { f.mem.caulCd = 20; spawnCauldrons(f, w); }
+        if (f.mem.caulCd <= 0) { f.mem.caulCd = 22; spawnCauldrons(f, w, 1); }
       }
-      // frost where he walks
-      if (!f.mem.mist && f.vel.lengthSq() > 0.4 && (f.mem.trailT = (f.mem.trailT ?? 0) - dt) <= 0) { f.mem.trailT = 0.55; w.arrows.push(new FrostPatch(f.pos.clone(), 0.85, 3)); }
+      // frost where he walks (when frost coat is intact)
+      if (!f.mem.mist && (f.mem.frostOffT ?? 0) <= 0 && f.vel.lengthSq() > 0.4 && (f.mem.trailT = (f.mem.trailT ?? 0) - dt) <= 0) {
+        f.mem.trailT = 0.65;
+        w.arrows.push(new FrostPatch(f.pos.clone(), 0.85, 3));
+      }
+      // At most 1 stealthed assassin reinforcement (enters via perimeter wall-vault, instantly revealed by War-Drum sonar!)
       f.summonT -= dt;
       if (f.summonT <= 0 && w.heroAlive && f.st !== 'roar') {
-        f.summonT = 14;
-        if (w.foes.filter(o => o.role === 'xp_assassin' && o.st !== 'dead').length < 3) for (let i = 0; i < 2; i++) {
-          if (w.spawnReinforce) {
-            w.spawnReinforce('xp_assassin', i);
-          } else {
-            const p = spotNear(w.heroPos, 5, 8, w), m = spawnFoe('xp_assassin', p, w.heroPos.clone()); m.cd = R(1.0, 2.0); w.foes.push(m);
-            fxSmoke(p.clone().setY(0.3), 0x8a98a4, 8, { r: 0.6, spd: 1.2, up: 0.6, s: 0.4, life: 0.7 }); fxRing(p.clone().setY(0.05), 0x9ab8c8, 1.0, { life: 0.4 } as never);
-          }
+        f.summonT = 18;
+        if (w.foes.filter(o => o.role === 'xp_assassin' && o.st !== 'dead').length < 1 && w.spawnReinforce) {
+          w.spawnReinforce('xp_assassin', 0);
+          cue('summon', 0.5);
         }
-        cue('summon', 0.5);
       }
     }
   },

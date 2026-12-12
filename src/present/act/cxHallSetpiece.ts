@@ -1688,11 +1688,19 @@ export class CxHallSetpiece {
   }
 
   /** Trigger Cui Xuan's 66% Phase-2 transition (3.60s non-interactive blade-drop + north wall breach + half candles out). */
-  startShift() {
+  startShift(repeat = false) {
     if (this.shifted || this.shiftActive) return;
     this.introActive = false;
     this.shiftActive = true;
     this.shiftT = 0;
+    if (repeat) {
+      // Build the second-phase arena around the fighters' live positions.
+      // Keep combat cleanup and collision checks, skip the staged drawing pose.
+      this.host.onShiftStart?.();
+      this.ensureSafeBladeTargets();
+      this.finalizePhase2World();
+      return;
+    }
     this.p2CamFreezeT = null;
     this.collapseTriggered = false;
     this.breachOpened = false;

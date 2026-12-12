@@ -7,6 +7,7 @@ import { isSteamEdition } from '../../platform/edition';
 import { steamCloudRead, steamCloudWrite, steamCloudDelete, syncSteamAchievements } from '../../platform/steam';
 import type { GardenState } from './garden';
 import { RUN_SAVE_KEY } from './runSave';
+import { endStoryPreview, previewProfile } from './storyPreview';
 
 export interface AdProfileState {
   /** Total rewarded ads watched across ALL placements (powers 古窑长明灯 milestones) */
@@ -86,6 +87,7 @@ let cur: Profile | null = null;
 export function hasSave(): boolean { try { return !!profileStorage.getItem(KEY); } catch { return false; } }
 /** the current profile (loaded from the device the first time; a fresh one if there is none or it can't be read) */
 export function profile(): Profile {
+  if (previewProfile) return previewProfile;
   if (cur) return cur;
   try { const raw = profileStorage.getItem(KEY); if (raw) { const p = JSON.parse(raw) as Partial<Profile> & { scraps?: number }; if (p && p.v === 1) { const { scraps, ...saved } = p; const legacyDone = !saved.proStage && ((saved.runs ?? 0) > 0 || (saved.iron ?? scraps ?? 0) > 0 || (saved.herb ?? 0) > 0 || Object.keys(saved.seen ?? {}).length > 0); cur = { ...fresh(), ...saved, iron: p.iron ?? scraps ?? 0, herb: p.herb ?? 0, proStage: saved.proStage ?? (legacyDone ? 'done' : 'done') }; return cur; } } } catch { /* blocked / broken: start fresh */ }
   cur = fresh(); return cur;
@@ -94,6 +96,7 @@ export function profile(): Profile {
 export function resetProfileCache() { cur = null; }
 /** write the current profile to the device (and mirror to Steam Cloud + sync Steam achievements on Steam desktop) */
 export function save() {
+  if (previewProfile) return;
   const p = profile(); p.at = Date.now();
   const json = JSON.stringify(p);
   try { profileStorage.setItem(KEY, json); } catch { /* private mode: keep it in memory */ }
@@ -157,6 +160,7 @@ export async function hydrateSteamCloud(): Promise<boolean> {
 }
 /** a new game: a fresh profile, saved at once (also clears any in-progress run checkpoint) */
 export function newGame() {
+  endStoryPreview();
   cur = fresh();
   try { profileStorage.removeItem(RUN_SAVE_KEY); } catch { /* ignore */ }
   if (isSteamEdition()) void steamCloudDelete('run_save.json');

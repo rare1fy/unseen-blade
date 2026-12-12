@@ -361,12 +361,61 @@ function buildNrChessB(elite = false): V {
   return v;
 }
 
+// ================================================================== 4. 北一捉夫囚营 3.5cm 细体素民夫/囚犯（替代旧 6.5~8cm 粗方块假人）
+function buildNrCaptive(variant: 0 | 1 | 2): V {
+  const v = fine();
+  const cfg = variant === 0
+    ? { coat: 0x6b5d4c, coatD: 0x483d32, trim: 0x8a7962, trou: 0x3b332b, sash: 0x9c8256, skin: 0xc6946c }
+    : variant === 1
+      ? { coat: 0x4c5258, coatD: 0x32373c, trim: 0x6b7076, trou: 0x2c2928, sash: 0x866e46, skin: 0xb8845c }
+      : { coat: 0x7c6852, coatD: 0x564636, trim: 0x9c8870, trou: 0x3c342e, sash: 0x765e3a, skin: 0xcda078 };
+  baseHuman(v, { ...cfg, headStyle: 'heroic' });
+  // 衣肩补丁块（细体素农村短褐补丁，显沧桑感）
+  B(v, 'chest', variant === 1 ? -8 : 3, 31, 4, variant === 1 ? -4 : 7, 35, 5, cfg.coatD);
+  // 双腕醒目锻铁手铐（贴合左右小臂下端）
+  for (const [L, s] of SIDES) {
+    const [fa, fb] = MX(s, 9, 14);
+    cbox2(v, 'fore' + L, fa, 21, -3, fb, 23, 3, IRON, 1);
+    B(v, 'fore' + L, fa, 22, 3, fb, 22, 3, IRON_L);
+  }
+  if (variant === 0) {
+    // 0 号民夫：粗编破草笠 + 颈间铁项圈
+    cbox2(v, 'hat', -12, 49, -12, 11, 50, 11, 0x9e824c, 3);
+    cbox2(v, 'hat', -8, 51, -8, 7, 52, 7, 0xb89a60, 2);
+    cbox2(v, 'hat', -4, 53, -4, 3, 54, 3, 0x866c3c, 1);
+    cbox2(v, 'neck', -4, 38, -4, 3, 39, 4, IRON, 1);
+    B(v, 'neck', -1, 38, 4, 0, 39, 5, IRON_L);
+  } else if (variant === 1) {
+    // 1 号民夫：褪色靛布包头幘 + 短胡茬 + 厚重汉代木枷（架于双肩之上，零共面穿模）
+    cbox2(v, 'hat', -7, 48, -7, 6, 52, 6, 0x3e4c5c, 2);
+    B(v, 'hat', -7, 49, 5, 6, 50, 6, 0x58687a);
+    B(v, 'hat', 4, 43, -7, 6, 49, -5, 0x3e4c5c);
+    B(v, 'head', -3, 40, 5, 2, 41, 6, 0x3a2e26); // 沧桑短胡茬
+    // 颈间厚木枷（y=38..39 压在肩面 y=37 上方，中缝+双铁栓）
+    B(v, 'chest', -11, 38, -5, 10, 39, 7, 0x7c5c38);
+    B(v, 'chest', -11, 39, -5, 10, 39, 7, 0x98744c);
+    B(v, 'chest', -11, 38, 0, 10, 39, 0, 0x4c3620); // 木枷对开合缝
+    B(v, 'chest', -9, 38, 6, -7, 39, 7, IRON_L).box(6, 38, 6, 8, 39, 7, IRON_L);
+  } else {
+    // 2 号民夫：粗麻抹额束发髻 + 完整顶发 + 颈间铁项圈
+    cbox2(v, 'hat', -7, 47, -7, 6, 49, 6, 0x9e9278, 2);
+    cbox2(v, 'hat', -6, 50, -6, 5, 51, 5, HAIR, 2);
+    cbox2(v, 'hat', -3, 52, -4, 2, 55, 1, HAIR, 1);
+    B(v, 'hat', -3, 50, -6, 2, 52, -5, 0x9e9278);
+    cbox2(v, 'neck', -4, 38, -4, 3, 39, 4, IRON, 1);
+  }
+  return v;
+}
+
 def({ id: 'gen_huatuo',    name: '华佗',       group: '首领', role: '神医华佗',     line: '', kind: 'biped', attack: 'swing', tip: 28, scale: 1.04, build: buildHuaTuo });
 def({ id: 'gen_zhangliao', name: '张辽',       group: '首领', role: '雁门张文远',   line: '', kind: 'biped', attack: 'swing', tip: 48, scale: 1.12, build: buildZhangLiao });
 def({ id: 'nr1_boss',      name: '厉锋',       group: '首领', role: '镇驿百夫长',   line: '', kind: 'biped', attack: 'swing', tip: 50, scale: 1.18, build: buildLiFeng });
 def({ id: 'nr2_boss',      name: '殷毒',       group: '首领', role: '毒雾药主',     line: '', kind: 'biped', attack: 'swing', tip: 40, scale: 1.12, build: buildYinDu });
 def({ id: 'nr3_boss',      name: '铁镇',       group: '首领', role: '虎贲校尉',     line: '', kind: 'biped', attack: 'swing', tip: 42, scale: 1.22, build: buildTieZhen });
 def({ id: 'nr4_boss',      name: '谢渊',       group: '首领', role: '监军太尉',     line: '', kind: 'biped', attack: 'swing', tip: 38, scale: 1.15, build: buildXieYuan });
+def({ id: 'nr_captive_a',  name: '被俘民夫',   group: '普通', role: '民夫',         line: '', kind: 'biped', attack: 'swing', tip: 16, scale: 0.94, build: () => buildNrCaptive(0) });
+def({ id: 'nr_captive_b',  name: '戴枷民夫',   group: '普通', role: '民夫',         line: '', kind: 'biped', attack: 'swing', tip: 16, scale: 0.96, build: () => buildNrCaptive(1) });
+def({ id: 'nr_captive_c',  name: '流亡农夫',   group: '普通', role: '民夫',         line: '', kind: 'biped', attack: 'swing', tip: 16, scale: 0.92, build: () => buildNrCaptive(2) });
 def({ id: 'nr_jailer',     name: '捉夫押差',   group: '普通', role: '铁叉押差',     line: '', kind: 'biped', attack: 'swing', tip: 40, build: () => buildNrJailer(false) });
 def({ id: 'nr_jailer_e',   name: '押差头目',   group: '精英', role: '铁叉押差',     line: '', kind: 'biped', attack: 'swing', tip: 40, build: () => buildNrJailer(true) });
 def({ id: 'nr_lasso',      name: '官驿套索手', group: '普通', role: '套索手',       line: '', kind: 'biped', attack: 'swing', tip: 24, build: () => buildNrLasso(false) });

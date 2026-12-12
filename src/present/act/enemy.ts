@@ -169,6 +169,12 @@ export interface FoeWorld {
   clampAir?(p: THREE.Vector3, r: number): void;
   /** 12-05 首领场转阶段回调（如铸钱场阎虎半血触发断链滚首与地面陷落） */
   onBossPhase2?(f: Foe): void;
+  /** Task 5 #2: 铸钱场阎虎挥劈/冲阵判定钩子（一阶段轻震铁链埋伏笔；二阶段引斧斩断烤红铁链、加快石板震塌） */
+  onMintBossStrike?(atk: string, origin: THREE.Vector3, yaw: number, reach: number, f: Foe): void;
+  /** Task 5 #2: 白门楼封寒三阶段（30%）触发场内猛浪拍垛（零无敌罚站）或通知场地状态 */
+  onBaimenSurge?(): void;
+  /** True while White Gate Tower's 7.5s playable flood escape is active (boss fires ambush needles from high dais). */
+  baimenEscapeActive?(): boolean;
   /** Optional hook when a Thunder bolt strikes (x, z) — used by hj_boss_temple's great bronze bell. */
   onThunder?(x: number, z: number): void;
   /** 28a: Resolve "雷认铜" (lightning seeks copper) before a Thunder bolt lands. Returns true if deflected to a copper object. */
@@ -374,6 +380,8 @@ function attackPoint(f: Foe) {
 
 export function updateFoe(f: Foe, w: FoeWorld, dt: number) {
   if (f.st === 'dead') return;
+  // show 在 AI 之后用未受敌人减速影响的帧长推进骨骼，发令动作须与蓄力计时对齐。
+  const actorDt = dt;
   // B5 暗绊 (darkSnare): slowed foes advance movement/AI/windup slower while tinted violet
   if ((f.mem?.slowT ?? 0) > 0) {
     f.mem.slowT = Math.max(0, f.mem.slowT - dt);
@@ -527,6 +535,7 @@ export function updateFoe(f: Foe, w: FoeWorld, dt: number) {
     if (f.t >= f.dur) {
       const action = f.a.act;
       if (action?.name.startsWith('hj')) action.t = action.at * action.dur - dt;
+      if (action?.name === 'bossSignal') action.t = action.at * action.dur - actorDt;
       if (!ai?.strike?.(f, w)) strike(f, w);
     }
   } else if (f.st === 'strike') {
@@ -581,6 +590,7 @@ export function updateFoe(f: Foe, w: FoeWorld, dt: number) {
   else if (f.st !== 'windup' && f.st !== 'strike') f.a.setRunning(false, f.st === 'stagger' ? undefined : Math.hypot(f.vel.x, f.vel.z), yawTo, f.vel);
   // The actor advances once after the AI. Sample the same wind-up clock so the blade crosses center on the hit frame.
   if (f.st === 'windup' && f.a.act?.name.startsWith('hj')) f.a.act.t = f.t - dt;
+  if (f.st === 'windup' && f.a.act?.name === 'bossSignal') f.a.act.t = f.t - actorDt;
   teleStep(f, dt); ai?.post?.(f, w, dt);
   integrate(f, w, dt);
 }
@@ -776,11 +786,11 @@ export function bossGateFloor(f: Foe): number {
     if (f.phase === 1) return Math.floor(f.maxHp * 0.66);
     if (f.phase === 2) return Math.floor(f.maxHp * 0.33);
   } else if (f.kind === 'ly_boss') {
-    if (f.phase === 1) return Math.floor(f.maxHp * 0.60);
-    if (f.phase === 2 && !f.mem.gate2) return Math.floor(f.maxHp * 0.30);
+    if (f.phase === 1) return Math.floor(f.maxHp * 0.66);
+    if (f.phase === 2 && !f.mem.armorBroken) return Math.floor(f.maxHp * 0.32);
   } else if (f.kind === 'xp_boss') {
-    if (!f.mem.gate1) return Math.floor(f.maxHp * 0.65);
-    if (!f.mem.gate2) return Math.floor(f.maxHp * 0.32);
+    if (f.phase === 1) return Math.floor(f.maxHp * 0.65);
+    if (f.phase === 2) return Math.floor(f.maxHp * 0.30);
   } else if (f.kind === 'wl_boss') {
     if (!f.mem.gate1) return Math.floor(f.maxHp * 0.65);
     if (!f.mem.gate2) return Math.floor(f.maxHp * 0.33);

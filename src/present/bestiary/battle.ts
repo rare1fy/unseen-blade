@@ -13,6 +13,7 @@ import { isGripHero } from './heroPose';
 import { poseShow } from './showPose';
 import { poseIai } from '../ronin/iaiPose';
 import { POSE_AFTER, POSE_HOOKS } from './poseHooks';
+import { poseSignal } from '../act/foes/bossSignal';
 import { FoeAccessories, FoeGait, ROBED, poseFoeFall, poseFoeHurt, poseFoeIdle } from '../act/foes/foe_motion';
 
 const TIP: Record<string, [number, number]> = { warrior: [17, -3], boss_lich_forest: [29, 0], lego_warrior: [9, -3], lego_lich: [19, 0], fig_warrior: [19, -3], fig_lich: [29, 0] };
@@ -127,6 +128,7 @@ export class BattleActor extends BActor {
     }
     POSE_AFTER[this.def.id]?.(b, this.t, a ?? this.deathAction ?? null, this.off, this);
     if (!this.foe) return;
+    if (a?.name === 'bossSignal') poseSignal(this, a);
     if (a?.name === 'hurt') poseFoeHurt(b, this.off, a, this.hitFrom, this.hurtVariant, ROBED.has(this.def.id));
     if (this.deathAction) poseFoeFall(b, this.off, this.def.kind, this.hitFrom, this.deathAction.k, this.deathAction.name === 'collapse');
     (this.accessories ??= new FoeAccessories(this)).pose(this, dt);

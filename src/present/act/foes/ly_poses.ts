@@ -403,6 +403,44 @@ POSE_AFTER.ly_boss = (b, t, a, off, self) => {
     supportGrip(b, -0.33, pitch, yaw, brace);
     return;
   }
+  if (n === 'mintStomp') {
+    // Gather weight over the right leg, raise the left knee, drive the heel
+    // into the deck on the fracture beat, then let the axe and head follow.
+    const lift = curve(k, [[0, 0], [0.15, 0.12], [0.40, 1], [0.525, 0]]);
+    const land = curve(k, [[0, 0], [0.49, 0], [0.57, 1], [0.70, 0.55], [1, 0]]);
+    const sway = curve(k, [[0, 0], [0.19, 1], [0.43, 1], [0.58, -0.28], [1, 0]]);
+    mov(b.hips, -0.12 * sway, -0.115 * land, 0);
+    legs(b, 0.57 * land, 0);
+    if (lift > 0) {
+      put(b.legL, -1.23 * lift); put(b.shinL, 1.35 * lift); put(b.footL, 0.13 * lift);
+    }
+    rot(b.spine, -0.22 * lift + 0.39 * land, -0.17 * sway, 0.12 * sway);
+    rot(b.neck, -0.18 * lift - 0.19 * land, 0.15 * sway, -0.08 * sway);
+    rot(b.jaw, 0.45 * land, 0, 0);
+    put(b.armL, -0.39 - 0.60 * lift, 0, 0.3 + 0.91 * lift);
+    put(b.foreL, -0.67 + 0.43 * lift);
+    hold(b, -0.38 - 0.23 * lift, 1.20 + 0.36 * lift - 0.25 * land, 0.42,
+      -1.15 - 0.42 * lift + 0.75 * land, -0.76 - 0.50 * lift, 0.18);
+    return;
+  }
+  if (n === 'mintBrace' || n === 'mintCrush') {
+    // Look up and shield the face. On contact the shoulder recoils first,
+    // knees buckle, weight settles onto the planted axe and the head dips.
+    const brace = n === 'mintBrace' ? curve(k, [[0, 0], [0.22, 1], [0.85, 1], [1, 0]]) :
+      curve(k, [[0, 1], [0.08, 0]]);
+    const recoil = n === 'mintCrush' ? snap(k, [[0, 0], [0.045, 1], [0.16, 0]]) : 0;
+    const sink = n === 'mintCrush' ? curve(k, [[0, 0], [0.04, 0.12], [0.15, 1], [0.24, 0.88], [0.74, 0.78], [1, 0]]) : 0;
+    const heave = Math.sin(t * 6.8) * sink;
+    legs(b, 0.34 * brace + 1.24 * sink, 0.24 * recoil + 0.25 * sink);
+    rot(b.spine, -0.12 * brace - 0.52 * recoil + 0.64 * sink + 0.044 * heave, 0.33 * recoil, -0.17 * sink);
+    rot(b.neck, -0.38 * brace - 0.19 * recoil - 0.15 * sink - 0.03 * heave, 0, 0.12 * sink);
+    rot(b.jaw, 0.62 * recoil + 0.19 * sink, 0, 0);
+    put(b.armL, -0.30 - 1.40 * brace - 0.80 * sink, -0.40 * brace, 0.23 + 0.51 * recoil);
+    put(b.foreL, -0.64 - 0.74 * brace - 0.84 * sink);
+    hold(b, -0.38 - 0.19 * recoil, 1.20 - 0.22 * sink + 0.12 * recoil, 0.42 + 0.19 * sink,
+      -1.15 + 1.17 * sink, -0.76 + 0.28 * sink, 0.18);
+    return;
+  }
   if (n === 'dazed') {
     // Heavy, realistic staggered exhaustion (braced knees, stooped shoulders, slow labored breathing — zero cartoonish pendulum flopping!)
     const stun = curve(k, [[0, 1], [0.15, 0.88], [0.74, 0.72], [1, 0]]);

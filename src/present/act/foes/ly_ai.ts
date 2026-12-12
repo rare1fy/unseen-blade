@@ -19,7 +19,7 @@ import { fxShock } from '../../fx/skillFx';
 import { addBlock } from '../../fx/blocks';
 import { TUNE } from '../tune';
 import { Tele, inside } from '../tele';
-import { EDEFS, addFoes, AI, Arrow, Shockwave, spawnFoe, LOW_CLEAR, dropTeles, applyAllySpread, bossBarrierFx, shatterBossBarrier, liveBossAdds, type Foe, type FoeWorld } from '../enemy';
+import { EDEFS, addFoes, AI, Arrow, LOW_CLEAR, dropTeles, applyAllySpread, type Foe, type FoeWorld } from '../enemy';
 import { ROLE_AI, type RoleAI, type ThinkCtx } from './roles';
 
 // ------------------------------------------------------------------ the roster (names: agy)
@@ -376,11 +376,53 @@ class FlyingAxe extends Arrow {
 /** the axe in his hands while it flies (the whole axe hangs on the weapon joint): his hands empty, then back */
 const showAxe = (f: Foe, on: boolean) => { const b = f.a.bones.weapon; if (b) b.visible = on; };
 /** the armour plates thrown off at the turn: glowing blocks bouncing out across the floor */
-function throwArmour(f: Foe) {
+function throwArmour(f: Foe, emit: boolean) {
   const c = f.a.chest();
-  for (let i = 0; i < 18; i++) { const a = Math.random() * Math.PI * 2, s = 2.2 + Math.random() * 3; addBlock(c.clone().add(V3(Math.cos(a) * 0.3, Math.random() * 0.5, Math.sin(a) * 0.3)), { size: 0.1 + Math.random() * 0.1, v: V3(Math.cos(a) * s, 2.5 + Math.random() * 3, Math.sin(a) * s), col: i % 3 ? 0x5a5250 : 0xd86a2a, glow: i % 3 === 0, grav: 14, floor: 0.03, spin: 7, life: 3.5, shrink: 0.3 }); }
+  if (emit) for (let i = 0; i < 18; i++) { const a = Math.random() * Math.PI * 2, s = 2.2 + Math.random() * 3; addBlock(c.clone().add(V3(Math.cos(a) * 0.3, Math.random() * 0.5, Math.sin(a) * 0.3)), { size: 0.1 + Math.random() * 0.1, v: V3(Math.cos(a) * s, 2.5 + Math.random() * 3, Math.sin(a) * s), col: i % 3 ? 0x5a5250 : 0xd86a2a, glow: i % 3 === 0, grav: 14, floor: 0.03, spin: 7, life: 3.5, shrink: 0.3 }); }
   for (const n of ['armorChest', 'armorShL', 'armorShR', 'armorSkirt']) { const b = f.a.bones[n]; if (b) b.visible = false; }
 }
+/** Task 5 #2: 阎虎灼热重甲被青铜巨首撞碎（或硬破甲）——甲片炸飞、进入赤膊三阶段狂暴，巨首撞中额外扣 18% 血并给 3.5 秒大破防硬直！ */
+export function shatterYanHuArmor(f: Foe, w?: FoeWorld, fromBronzeHead = false) {
+  if (f.mem.armorBroken || f.st === 'dead') return;
+  f.mem.armorBroken = 1;
+  f.phase = 3;
+  f.inv = 0;
+  f.mem.barrier = 0;
+  f.mem.axeOut = false;
+  showAxe(f, true);
+  dropTeles(f);
+  f.attacking = false;
+  f.lunge = null;
+  f.vel.set(0, 0, 0);
+  // MintSetpiece owns the physical debris and impact sound on a direct hit.
+  throwArmour(f, !fromBronzeHead);
+  if (!fromBronzeHead) {
+    fxShock(f.pos.clone().setY(0.08), 0xff8a40, 3.8, { life: 0.55 });
+    fxSparks(f.a.chest(), 0xffd268, 34, 8.2);
+    cue('boom', 0.85);
+    cue('guardBreak', 1.0);
+  }
+  f.d = { ...f.d, poise: Math.max(96, Math.round(f.d.poise * 0.80)) };
+  if (fromBronzeHead) {
+    // 巨首滚砸破甲高光奖励：直扣 18% 最大血量（保留至少 1 血由玩家亲手收割）+ 清空架势 + 3.5s 大硬直！
+    const dmg = Math.round(f.maxHp * 0.18);
+    f.hp = Math.max(1, f.hp - dmg);
+    f.poise = 0;
+    f.brokenT = 3.5;
+    f.brokenStags = 0;
+    AI.setSt(f, 'stagger', 3.5);
+    f.a.play(new Action('mintCrush', 3.5, 0.045));
+  } else {
+    f.poise = f.d.poise;
+    AI.setSt(f, 'roar', 1.15);
+    f.a.play(new Action('rip', 1.15, 0.4));
+    w?.say?.(f, '甲碎了更好，赤膊剁了你！');
+  }
+  f.mem.throwCd = 2.6;
+  f.mem.ironCd = 3.2;
+  f.mem.ramCd = 2.4;
+}
+
 const YAN = { sweepR: 3.6, sweepHalf: 1.22, chopLen: 5.0, chopW: 1.4, ramW: 1.8, ironR: 4.8, ironHalf: 0.92 };
 function startChop(f: Foe, w: FoeWorld, yaw: number, follow = false) {
   AI.startAttack(f, w, { k: 'rect', len: YAN.chopLen, w: YAN.chopW }, follow ? 1.1 : 1.0, 20, yaw, { atk: 'chop', act: { name: 'axeChop', imp: 0.55 } });
@@ -389,111 +431,55 @@ function startChop(f: Foe, w: FoeWorld, yaw: number, follow = false) {
 const yanhu: RoleAI = {
   think(f, w, k) {
     if (f.mem.barrier > 0) return 'busy';
-    const d = k.dist, p2 = f.phase > 1;
+    const d = k.dist, p2 = f.phase > 1, p3 = f.phase >= 3;
     if (f.mem.axeOut) { return { want: k.dir.clone().addScaledVector(k.side, 0.4), sp: 0.9 }; }   // empty-handed, walking at her (the moment)
-    const approach = { want: k.dir.clone().addScaledVector(k.side, 0.2), sp: d > 8 ? 1.45 : p2 ? 1.2 : 1 };
+    const approach = { want: k.dir.clone().addScaledVector(k.side, 0.2), sp: d > 8 ? 1.45 : p3 ? 1.28 : p2 ? 1.2 : 1 };
     if (w.sees && !w.sees(f)) return approach;
     if (!k.can) return d > 2.6 ? approach : { want: side(k, 0.6), aim: true };
-    // the second phase's two: the thrown axe from range, the kicked trough when she is in front at middle range
-    if (p2 && d > 4.5 && d < 13.5 && (f.mem.throwCd ?? 0) <= 0) {
-      f.mem.throwCd = R(6, 8);
+    // 第二段优先向烧红的锁桩重劈或冲撞。远离平台仍会被追击，破甲后扩大飞斧区间。
+    if (p2 && !p3 && d >= 2.3 && d <= YAN.chopLen && (f.mem.chopCd ?? 0) <= 0) {
+      f.mem.chopCd = R(2.6, 3.8);
+      startChop(f, w, k.yawTo);
+      return 'busy';
+    }
+    if (p2 && d > (p3 ? 4.5 : 10) && d < 13.5 && (f.mem.throwCd ?? 0) <= 0) {
+      f.mem.throwCd = p3 ? R(5.5, 7.5) : R(6, 8);
       const len = Math.min(14, Math.max(9, d + 1));
       AI.startAttack(f, w, { k: 'rect', len, w: 1.8 }, 0.9, 14, k.yawTo, { atk: 'axeThrow', act: { name: 'axeThrow', imp: 0.7 } });
       return 'busy';
     }
-    if (p2 && d > 2.0 && d < YAN.ironR && (f.mem.ironCd ?? 0) <= 0) { f.mem.ironCd = R(7, 9); AI.startAttack(f, w, { k: 'cone', r: YAN.ironR, half: YAN.ironHalf }, 1.2, 12, k.yawTo, { atk: 'iron', act: { name: 'kick', imp: 0.7 } }); return 'busy'; }
+    if (p3 && d > 2.0 && d < YAN.ironR && (f.mem.ironCd ?? 0) <= 0) { f.mem.ironCd = R(7, 9); AI.startAttack(f, w, { k: 'cone', r: YAN.ironR, half: YAN.ironHalf }, 1.2, 12, k.yawTo, { atk: 'iron', act: { name: 'kick', imp: 0.7 } }); return 'busy'; }
     // the charge: from 5 m out along a clear lane past her (player can still dodge behind a wall/pillar during windup to bait crash!)
     if (d > 4.8 && d < 14 && (f.mem.ramCd ?? 0) <= 0 && (!w.canCharge || w.canCharge(f))) { f.mem.ramCd = R(5, 7); AI.startAttack(f, w, { k: 'rect', len: Math.min(15.5, d + 3), w: YAN.ramW }, 1.0, 18, k.yawTo, { atk: 'ram', act: { name: 'ram', imp: 0.9 } }); return 'busy'; }
-    if (d < 3.4) { AI.startAttack(f, w, { k: 'cone', r: YAN.sweepR, half: YAN.sweepHalf }, 0.9, 16, k.yawTo, { atk: 'sweep', act: { name: 'axeSweep', imp: 0.62, data: { dist: 0.4 } } }); f.cd = p2 ? 0.2 : 0.5; return 'busy'; }
+    if (d < 3.4) { AI.startAttack(f, w, { k: 'cone', r: YAN.sweepR, half: YAN.sweepHalf }, p3 ? 0.8 : 0.9, 16, k.yawTo, { atk: 'sweep', act: { name: 'axeSweep', imp: 0.62, data: { dist: 0.4 } } }); f.cd = p2 ? 0.2 : 0.5; return 'busy'; }
     if (d <= YAN.chopLen) { startChop(f, w, k.yawTo); return 'busy'; }
     return approach;
   },
   tick(f, w, dt) {
-    for (const key of ['throwCd', 'ironCd', 'ramCd']) f.mem[key] = (f.mem[key] ?? 0) - dt;
-    // act-138 Hades-2 Boss Impervious Phase Gates (60% 6.2s Furnace Rampage flee; 30% Flying Bear add-clear shield)
-    if (f.mem.barrier > 0) {
-      bossBarrierFx(f, dt, 0xff7a2a);
-      f.mem.barPulseT = (f.mem.barPulseT ?? 0.6) - dt;
-      f.mem.barMaxT = (f.mem.barMaxT ?? 24) - dt;
-      if (f.mem.barrier === 1) {
-        f.mem.fleeT = Math.max(0, (f.mem.fleeT ?? 0) - dt);
-        f.mem.barrierLabel = '无敌 · 躲避狂飙冲阵';
-        if (f.mem.barPulseT <= 0 && w.heroAlive) {
-          f.mem.barPulseT = 1.85;
-          const toH = w.heroPos.clone().sub(f.pos).setY(0), yaw = Math.atan2(toH.x, toH.z);
-          f.yaw = yaw;
-          w.arrows.push(new Shockwave(f.pos.clone(), Math.round(14 * TUNE.enemyDmg), 1.0, 12.0, 1.45));
-          w.arrows.push(new MoltenPool(f.pos.clone(), yaw, 4.6, 0.88, Math.round(8 * TUNE.enemyDmg), 6.5, f));
-          f.vel.copy(fwd(yaw)).multiplyScalar(11);
-          cue('foeCry', 1, 2); cue('fire', 0.9); shake(0.3 * TUNE.shake);
-        }
-        if (f.mem.fleeT <= 0) {
-          shatterBossBarrier(f, w, 0xff8a30, '呼……老子的甲都烧熔了！');
-          f.mem.ramCd = 1.8; f.mem.ironCd = 2.5; f.mem.throwCd = 3.5;
-        }
-      } else {
-        f.mem.barrierLabel = '无敌 · 清飞熊亲卫';
-        f.vel.multiplyScalar(Math.exp(-dt * 8));
-        if (f.mem.barPulseT <= 0 && w.heroAlive) {
-          f.mem.barPulseT = 2.8;
-          const toH = w.heroPos.clone().sub(f.pos).setY(0), yaw = Math.atan2(toH.x, toH.z);
-          f.yaw = yaw;
-          w.arrows.push(new Shockwave(f.pos.clone(), Math.round(13 * TUNE.enemyDmg), 1.0, 11.5, 1.5));
-          if (!f.mem.axeOut) { f.mem.axeOut = true; showAxe(f, false); w.arrows.push(new FlyingAxe(f, yaw, 10, f.dmg)); cue('whoosh', 1); }
-          cue('fire', 0.7);
-        }
-        if (liveBossAdds(f, w) === 0 || f.mem.barMaxT <= 0) {
-          shatterBossBarrier(f, w, 0xff8a30, '废柴！全死绝了！');
-        }
-      }
-      return;
-    }
-    // Gate 1 at 60% HP: tears off red-hot armor -> 6.2s Impervious Furnace Rampage!
-    if (f.phase === 1 && f.hp <= f.maxHp * 0.60) {
-      dropTeles(f); f.attacking = false; f.lunge = null; f.phase = 2; f.inv = 99; f.mem.axeOut = false;
-      f.mem.barrier = 1; f.mem.fleeT = 6.2; f.mem.barPulseT = 0.7; f.mem.barrierLabel = '无敌 · 躲避狂飙冲阵';
-      AI.setSt(f, 'roar', 99); f.a.play(new Action('rip', 1.6, 0.45)); cue('roar', 1); shake(0.45 * TUNE.shake);
-      after(0.6, () => { if (f.st !== 'dead') { throwArmour(f); fxShock(f.pos.clone().setY(0.08), 0xff8a40, 3.2, { life: 0.5 }); fxSparks(f.a.chest(), 0xffb060, 30, 7); cue('boom', 0.6); } });
-      w.say?.(f, '烫煞老子！炉火狂飙，给老子滚开！');
+    for (const key of ['throwCd', 'ironCd', 'ramCd', 'chopCd']) f.mem[key] = (f.mem[key] ?? 0) - dt;
+    // Task 5 #2 · 66% 转阶段：原地重踏塌台（3.2s 只看不按，保留灼热重甲，不设 6.2s 无敌乱跑门，也不设 30% 小兵无敌盾！）
+    if (f.phase === 1 && f.hp <= f.maxHp * 0.66) {
+      dropTeles(f); f.attacking = false; f.lunge = null; f.phase = 2; f.mem.axeOut = false; f.mem.barrier = 0;
+      AI.setSt(f, 'roar', 1.25); f.a.roar(); cue('roar', 1); shake(0.45 * TUNE.shake);
+      w.say?.(f, '铸台都要塌了，看你往哪儿逃！');
       w.onBossPhase2?.(f);
-      f.d = { ...f.d, poise: Math.max(100, Math.round(f.d.poise * 0.8)) }; f.poise = f.d.poise;
-      f.summonT = 8;
+      f.mem.chopCd = 0.8;
       return;
     }
-    // Gate 2 at 30% HP: Impervious Furnace Shield + Flying Bear squad clear!
-    if (f.phase === 2 && !f.mem.gate2 && f.hp <= f.maxHp * 0.30) {
-      f.mem.gate2 = true; dropTeles(f); f.attacking = false; f.lunge = null; f.inv = 99;
-      f.mem.barrier = 2; f.mem.barPulseT = 1.6; f.mem.barMaxT = 24; f.mem.barrierLabel = '无敌 · 清飞熊亲卫';
-      AI.setSt(f, 'roar', 99); f.a.roar(); cue('roar', 1); shake(0.45 * TUNE.shake);
-      w.say?.(f, '飞熊合围！看你先死还是先破阵！');
-      (['ly_shield', 'ly_torch', 'ly_xbow'] as const).forEach((kd, i) => {
-        const a = (i / 3) * Math.PI * 2 + 0.4, p = V3(f.pos.x + Math.cos(a) * 5.0, 0, f.pos.z + Math.sin(a) * 4.5);
-        w.clamp(p, 0.6); const m = spawnFoe(kd, p, w.heroPos.clone()); m.cd = R(0.6, 1.2); w.foes.push(m);
-        fxSmoke(p.clone().add(V3(0, 0.3, 0)), 0x5a524c, 8, { r: 0.6, spd: 1.2, up: 0.6, s: 0.4, life: 0.7 });
-      });
-      cue('summon', 0.75);
+    // Backup hard-way armor shatter (never softlocks if player ignores chains: drops below 32% HP or breaks poise twice in Phase 2!)
+    if (f.phase === 2 && !f.mem.armorBroken && (f.hp <= f.maxHp * 0.32 || ((f.poiseBreaks ?? 0) >= 2 && f.brokenT > 0))) {
+      shatterYanHuArmor(f, w, false);
       return;
     }
-    if (f.phase > 1 && f.st !== 'dead') {
-      f.auraT -= dt; if (f.auraT <= 0) { f.auraT = 0.1; fxEmbers(f.pos.clone().setY(0.5), 0xff8a3a, 2, { r: 0.6, up: 1.6, life: 0.7 }); }
-      f.summonT -= dt;
-      if (f.summonT <= 0 && w.heroAlive && f.st !== 'roar') {
-        f.summonT = 13;
-        const n = w.foes.filter(o => o.st !== 'dead' && o !== f).length;
-        const kinds = n < 3 ? ['ly_xbow', 'ly_torch'] : ['ly_looter'];
-        kinds.forEach((kd, i) => {
-          if (w.spawnReinforce) {
-            w.spawnReinforce(kd, i);
-          } else {
-            const s = Math.random() < 0.5 ? -1 : 1, p = V3(s * 30, 0, R(-6, 2)); w.clamp(p, 0.5);
-            const m = spawnFoe(kd, p, w.heroPos.clone()); m.cd = R(0.6, 1.4); w.foes.push(m);
-            fxSmoke(p.clone().add(V3(0, 0.3, 0)), 0x5a524c, 8, { r: 0.6, spd: 1.2, up: 0.6, s: 0.4, life: 0.7 });
-          }
-        });
-        cue('summon', 0.6);
+    // Enraged bare-chested Phase 3 ember aura (zero periodic minion spawns interrupting the 1v1 duel!)
+    if ((f.phase >= 3 || f.mem.armorBroken) && f.st !== 'dead') {
+      f.auraT -= dt;
+      if (f.auraT <= 0) {
+        f.auraT = 0.09;
+        fxEmbers(f.pos.clone().setY(0.65), 0xff8a3a, 2, { r: 0.6, up: 1.8, life: 0.7 });
       }
     }
-    // stuck in the floor (破势 caught the chop) / dazed (the charge into a wall): the timers
+    // stuck in the floor (破势 caught the chop) / dazed (charge into wall or bronze head): the timers
     if ((f.mem.stuckT ?? 0) > 0) f.mem.stuckT -= dt;
   },
   windup(f, _w, _dt, p, yawTo) {
@@ -510,6 +496,7 @@ const yanhu: RoleAI = {
       AI.setSt(f, 'strike', duration);
       // The wind-up clip only lasts through the first stride; keep the axe braced for the whole run.
       f.a.play(new Action('ramRun', f.dur + 0.28));
+      // The ram only severs a chain upon reaching it. Notify in striking/bumped.
       cue('foeCry', 1, 2); cue('dash', 0.8); return true;
     }
     if (f.atk === 'axeThrow' && s.k === 'rect') { f.mem.axeOut = true; showAxe(f, false); w.arrows.push(new FlyingAxe(f, f.teleYaw, s.len, f.dmg)); cue('whoosh', 1); AI.setSt(f, 'strike', 0.3); return true; }
@@ -519,18 +506,23 @@ const yanhu: RoleAI = {
       fxSmoke(f.pos.clone().add(fwd(f.teleYaw).multiplyScalar(1.8)).setY(0.4), 0x4a3a30, 10, { r: 1.2, spd: 1.6, up: 0.8, s: 0.5, life: 0.9 });
       AI.setSt(f, 'strike', 0.3); return true;
     }
-    // the sweep and the chop: the area under the warning
+    // the sweep and the chop: the area under the warning + notify MintSetpiece for chain-cut / slab-quake!
     areaHit(f, w); cue('foeHeavy', 1);
     if (f.atk === 'chop') {
       const c = f.pos.clone().add(fwd(f.teleYaw).multiplyScalar(YAN.chopLen * 0.75)).setY(0.05);
       fxSmoke(c, 0x7a6a5a, 10, { r: 1.0, spd: 2, up: 0.6, s: 0.5, life: 0.8 }); fxSparks(c.clone().setY(0.3), 0xffc080, 14, 5); shake(0.25 * TUNE.shake);
-      AI.setSt(f, 'strike', 0.2); f.mem.chopStuck = 0.9; return true;
+      AI.setSt(f, 'strike', 0.2); f.mem.chopStuck = 0.9;
+      w.onMintBossStrike?.('chop', f.pos.clone(), f.teleYaw, YAN.chopLen, f);
+      return true;
     }
-    AI.setSt(f, 'strike', 0.2); return true;
+    AI.setSt(f, 'strike', 0.2);
+    if (f.atk === 'sweep') w.onMintBossStrike?.('sweep', f.pos.clone(), f.teleYaw, YAN.sweepR, f);
+    return true;
   },
   striking(f, w) {
     if (f.atk === 'ram' && f.lunge) {
-      // contact: knocked back and down (her blood), once
+      w.onMintBossStrike?.('ram', f.pos.clone(), f.yaw, 0.55, f);
+      if (!f.lunge) return; // Severing the last chain can end a charge.
       const dd = f.pos.distanceTo(w.heroPos);
       if (!f.hitHero && w.heroAlive && dd < f.d.r + w.heroR + 0.2) { f.hitHero = true; if (w.heroDodge) w.dodged(f.pos.clone()); else w.hurtHero(f.dmg, f.pos.clone(), f); }
       else if (!f.hitHero && w.heroAlive && w.heroDodge && dd < f.d.r + w.heroR + 0.65) { f.hitHero = true; w.dodged(f.pos.clone()); }
@@ -543,11 +535,13 @@ const yanhu: RoleAI = {
       if (Math.hypot(dx, dz) <= YAN.chopLen) { startChop(f, w, Math.atan2(dx, dz), true); return; }
     }
     if (f.atk === 'chop') { recover(f, f.mem.chopStuck ?? 0.9); f.a.play(new Action('axeStuck', f.mem.chopStuck ?? 0.9, 0.5)); return; }
-    recover(f, f.atk === 'sweep' ? 0.85 : f.atk === 'ram' ? 0.6 : 0.5);
+    recover(f, f.atk === 'sweep' ? (f.phase >= 3 ? 0.48 : 0.85) : f.atk === 'ram' ? 0.6 : 0.5);
   },
-  // head-on charge into a wall / cover / pillar: dazed 2.2 s — the best opening of the fight
-  bumped(f, _w, dx, dz) {
+  // head-on charge into a wall / cover / pillar: dazed 2.2 s — great Phase-1 opening
+  bumped(f, w, dx, dz) {
     if (f.atk !== 'ram' || !f.lunge || f.mem.rammed) return;
+    w.onMintBossStrike?.('ram', f.pos.clone(), f.yaw, 0.55, f);
+    if (!f.lunge) return; // Severing the last chain can end a charge.
     const pushLen = Math.hypot(dx, dz), lungeLen = Math.hypot(f.lunge.x, f.lunge.z);
     if (pushLen < 0.025 || lungeLen < 1e-3 || (dx * f.lunge.x + dz * f.lunge.z) / (pushLen * lungeLen) > -0.55) return;
     f.mem.rammed = true; f.lunge = null; f.vel.set(0, 0, 0); f.attacking = false; dropTeles(f);
@@ -556,19 +550,19 @@ const yanhu: RoleAI = {
     fxSmoke(f.pos.clone().setY(0.6), 0x8a7a6a, 14, { r: 1.0, spd: 2, up: 1, s: 0.55, life: 0.9 });
     for (let i = 0; i < 3; i++) fxRing(f.a.head().add(V3(0, 0.3 + i * 0.12, 0)), 0xfff0b0, 0.4, { life: 0.5 } as never);
   },
-  // act-138 Phase 1 灼热重甲: frontal light/dart attacks deal only 45% dmg & zero poise — flank behind, lure ram into wall, or parry chop!
+  // 灼热重甲贯穿一阶段与二阶段前半（直到被青铜巨首撞碎或硬破甲！）：正面轻砍与飞镖只吃 45% 伤且弹火星
   guard(f, dmg, from, kind) {
     f.mem.armoredHit = 0;
-    if (f.phase !== 1 || f.st === 'stagger' || f.brokenT > 0 || (f.mem.stuckT ?? 0) > 0 || (f.st === 'recover' && f.atk === 'chop')) return undefined;
+    if (f.mem.armorBroken || f.phase >= 3 || f.st === 'stagger' || f.brokenT > 0 || (f.mem.stuckT ?? 0) > 0 || (f.st === 'recover' && f.atk === 'chop')) return undefined;
     if (kind === 'parry' || kind === 'clash' || kind === 'plunge' || kind === 'rel' || kind === 'ult' || kind === 'ultTick' || kind === 'school' || kind === 'k5') return undefined;
     if (angleTo(f, from) > 1.15) return undefined;
     f.mem.armoredHit = 1;
     fxSparks(f.a.chest(), 0xffd080, 8, 4); cue('parry', 0.45);
     return Math.max(1, Math.round(dmg * 0.45));
   },
-  // 破势 caught the chop: the axe bites the floor and stays there 1.5 s, he bent over it
+  // 破势 caught the chop: the axe bites the floor and stays there 1.5 s
   interrupted(f) { if (f.mem.intFrom === 'windup' && f.atk === 'chop') { f.mem.stuckT = 1.5; AI.setSt(f, 'stagger', 1.5); f.a.play(new Action('axeStuck', 1.5, 0.5)); cue('guardBreak', 1); } },
-  recover: f => (f.atk === 'sweep' ? 0.8 : 0.6),
+  recover: f => (f.atk === 'sweep' ? (f.phase >= 3 ? 0.5 : 0.8) : 0.6),
 };
 
 Object.assign(ROLE_AI, { ly_halberd: halberd, ly_rider: rider, ly_shield: shield, ly_xbow: xbow, ly_torch: torch, ly_looter: looter, ly_boss: yanhu });

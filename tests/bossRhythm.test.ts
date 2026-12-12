@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Vector3 } from 'three';
-import { EDEFS, FOE_AI, Shockwave, Thunder, bossGateFloor, damageFoe, dropTeles, fx_, spawnFoe, updateFoe, type FoeWorld } from '../src/present/act/enemy';
+import { EDEFS, FOE_AI, Shockwave, Thunder, bossGateFloor, canStrike, damageFoe, dropTeles, fx_, spawnFoe, updateFoe, type FoeWorld } from '../src/present/act/enemy';
+import { clock } from '../src/present/engine/clock';
+import { TUNE } from '../src/present/act/tune';
 import { NORTH_REGIONS, REGIONS } from '../src/present/act/regions';
 import { BOSS_POOL_IDS, resolveBossRoomWaves } from '../src/present/act/bossPool';
 import { GroundBlow } from '../src/present/act/foes/r45_ai';
@@ -26,11 +28,13 @@ const dispose: Array<() => void> = [];
 afterEach(() => { while (dispose.length) dispose.pop()!(); });
 
 const gates = {
-  hj_boss: [0.66, 0.33], ly_boss: [0.60, 0.30], xp_boss: [0.65, 0.32],
+  hj_boss: [0.66, 0.33], ly_boss: [0.66, 0.32], xp_boss: [0.65, 0.30],
   wl_boss: [0.65, 0.33], cx_boss: [0.66, 0.33],
   nr1_boss: [0.60], nr2_boss: [0.65, 0.30], nr3_boss: [0.62, 0.30], nr4_boss: [0.66, 0.33],
 };
 function setup(kind: keyof typeof gates) {
+  // 攻击名额的错峰和收招间隔读全局游戏时间。新房间让上一场的间隔自然走完。
+  clock.time += 2;
   const heroPos = new Vector3(0, 0, 6);
   const boss = spawnFoe(kind, new Vector3(), heroPos);
   boss.st = 'move'; boss.inv = 0; boss.cd = 0; boss.yaw = 0;
@@ -45,9 +49,13 @@ function setup(kind: keyof typeof gates) {
     for (const a of world.arrows) a.kill();
     for (const f of world.foes) { dropTeles(f); f.a.dispose(); }
   });
-  const tick = (dt = 1 / 60) => updateFoe(boss, world, dt);
+  const tick = (dt = 1 / 60) => {
+    clock.time += dt;
+    updateFoe(boss, world, dt);
+  };
   const phase = (ratio: number) => {
     boss.hp = Math.floor(boss.maxHp * ratio);
+    clock.time += 1 / 60;
     ai.tick!(boss, world, 1 / 60);
   };
   return { boss, ai, world, tick, phase, onBossPhase2, hurtHero, dark, dodged };
@@ -96,6 +104,9 @@ describe('乌林和藏刀阁的追击与反制', () => {
 
   it('崔玄拔刀后追击远端，近身才转向回切，序章不追击', () => {
     const { boss, world, ai } = setup('cx_boss');
+    const aggression = TUNE.aggression;
+    dispose.push(() => { TUNE.aggression = aggression; });
+    TUNE.aggression = 2;
     boss.phase = 2; world.heroPos.z = 10;
     const think = () => ai.think!(boss, world, .016, 10, new Vector3(0, 0, 1), 0);
     boss.mem.prologueBoss = true;
@@ -104,6 +115,7 @@ describe('乌林和藏刀阁的追击与反制', () => {
     boss.mem.prologueBoss = false;
     think();
     expect(boss.atk).toBe('lunge');
+    expect(boss.dur).toBeGreaterThanOrEqual(.8);
     expect(ai.follow!(boss, world, Math.PI)).toBe(false);
     world.heroPos.z = -2;
     expect(ai.follow!(boss, world, Math.PI)).toBe(true);
@@ -118,6 +130,8 @@ describe('乌林和藏刀阁的追击与反制', () => {
     boss.mem.hidden = true; boss.a.root.visible = false;
     ai.tick!(boss, world, .016);
     expect(boss.atk).toBe('lunge');
+    expect(boss.dur).toBeGreaterThanOrEqual(1.02);
+    expect(boss.tele!.g.visible).toBe(false);
     const yaw = boss.teleYaw;
     world.heroPos.x = 4; boss.t = .55;
     ai.tick!(boss, world, .016);
@@ -133,6 +147,22 @@ describe('乌林和藏刀阁的追击与反制', () => {
 });
 
 describe('剧情关底的起手节奏', () => {
+  it('有空余攻击名额时，亲卫先等首领起手，再于错峰间隔结束后出招', () => {
+    const { boss, world, tick } = setup('nr3_boss');
+    const guard = spawnFoe('nr_baipi', new Vector3(2, 0, 0), world.heroPos);
+    guard.cd = 0; guard.st = 'move';
+    world.foes.push(guard);
+    const slots = TUNE.maxAttackers;
+    dispose.push(() => { TUNE.maxAttackers = slots; });
+    TUNE.maxAttackers = 2;
+    tick();
+    expect(boss.st).toBe('windup');
+    tick(.33);
+    expect(canStrike(guard, world)).toBe(false);
+    tick(.02);
+    expect(canStrike(guard, world)).toBe(true);
+  });
+
   it('九场都保留唯一的末波首领，区分单挑、带亲卫和前哨三种开局', () => {
     const all = [...REGIONS, ...NORTH_REGIONS];
     for (const r of all) {
@@ -147,7 +177,7 @@ describe('剧情关底的起手节奏', () => {
 
 describe('剧情首领的连续爆发伤害', () => {
   it.each(Object.keys(gates) as (keyof typeof gates)[])('%s 精确锁住每次同帧连击，转阶段后能继续扣血并击杀', kind => {
-    const { boss, world, tick } = setup(kind);
+    const { boss, world, tick, onBossPhase2 } = setup(kind);
     const hit = (n: number, dot = false) => damageFoe(boss, n, world.heroPos, { quiet: true, poiseDmg: 0, dot });
     for (const [i, ratio] of gates[kind].entries()) {
       const floor = Math.floor(boss.maxHp * ratio);
@@ -159,6 +189,11 @@ describe('剧情首领的连续爆发伤害', () => {
       expect(boss.lastDmg).toBe(0);
       expect(boss.hp).toBe(floor);
       tick();
+      if (kind === 'ly_boss' || kind === 'xp_boss') {
+        expect(boss.phase).toBe(i + 2);
+        expect(onBossPhase2).toHaveBeenCalledOnce();
+        expect(boss.mem.barrier ?? 0).toBe(0);
+      }
       // 无敌阶段走实际计时和清场判定，只模拟玩家清掉护卫或机关。
       for (let frame = 0; frame < 30 * 10 && (boss.inv > 0 || boss.mem.barrier > 0); frame++) {
         for (const f of world.foes) if (f !== boss) f.st = 'dead';
@@ -176,6 +211,31 @@ describe('剧情首领的连续爆发伤害', () => {
 });
 
 describe('北道的阶段、反击与中断', () => {
+  it.each([
+    ['nr3_boss', 'shieldWall'], ['nr4_boss', 'pincer'],
+  ] as const)('%s 方阵手势与蓄力共用命中帧，即使减速也不抢先结束', (kind, gesture) => {
+    const { boss, tick, phase } = setup(kind);
+    phase(gates[kind][0]);
+    boss.mem.slowT = 4; boss.mem.slowPct = .55;
+    const dt = 1 / 30;
+    tick(dt);
+    boss.a.update(dt);
+    expect(boss.st).toBe('windup');
+    const order = boss.a.act!;
+    expect(order.name).toBe('bossSignal');
+    expect(order.data.kind).toBe(gesture);
+    expect(order.at * order.dur).toBeCloseTo(boss.dur);
+    for (let i = 0; i < 100 && boss.st === 'windup'; i++) {
+      expect(boss.a.act).toBe(order);
+      expect(order.t).toBeCloseTo(boss.t);
+      expect(boss.inv).toBe(0);
+      tick(dt);
+      boss.a.update(dt);
+    }
+    expect(boss.st).toBe('strike');
+    expect(order.t).toBeCloseTo(order.at * order.dur);
+  });
+
   it('厉锋在射程外追人，二阶段滚木封路后出钩，格挡让他自己失衡', () => {
     const { boss, ai, world, hurtHero } = setup('nr1_boss');
     const dir = new Vector3(0, 0, 1);
@@ -191,6 +251,8 @@ describe('北道的阶段、反击与中断', () => {
     expect(world.arrows).toHaveLength(2);
     expect(ai.follow!(boss, world, 0)).toBe(true);
     expect(boss.atk).toBe('chainYank');
+    ai.windup!(boss, world, 1 / 60, .1, .7);
+    expect(boss.teleYaw).toBe(0);
     world.heroParry = true;
     ai.strike!(boss, world);
     expect(boss.st).toBe('stagger');
@@ -217,6 +279,7 @@ describe('北道的阶段、反击与中断', () => {
     boss.st = 'move'; boss.cd = 0;
     ai.think(boss, world, 1 / 60, 6, new Vector3(0, 0, 1), 0);
     expect(boss.atk).toBe('venomTide');
+    expect(boss.a.act?.data.kind).toBe('spillVenom');
     ai.strike!(boss, world);
     world.heroY = 1;
     for (let i = 0; i < 100; i++) world.arrows[0].update(1 / 60, world);
@@ -237,6 +300,9 @@ describe('北道的阶段、反击与中断', () => {
     phase(0.30);
     tick();
     expect(boss.atk).toBe('tigerCharge');
+    expect(boss.a.act?.data.kind).toBe('bladeRain');
+    expect(boss.shape).toMatchObject({ k: 'rect', len: 9.45 });
+    expect(boss.dur).toBeGreaterThanOrEqual(.54);
     const dir = boss.teleYaw;
     world.heroPos.x = 4;
     ai.windup!(boss, world, 1 / 60, 0.85, 1.1);
@@ -246,7 +312,9 @@ describe('北道的阶段、反击与中断', () => {
     boss.lunge = null;
     expect(ai.follow!(boss, world, Math.PI / 4)).toBe(true);
     expect(boss.atk).toBe('tigerReturn');
+    ai.windup!(boss, world, 1 / 60, .1, Math.PI / 4);
     expect(boss.teleYaw).toBeCloseTo(dir + Math.PI);
+    expect(boss.yaw).toBeCloseTo(boss.teleYaw);
     expect(boss.lowAtk).toBe(true);
     ai.strike!(boss, world);
     expect(world.arrows.filter(a => a instanceof GroundBlow)).toHaveLength(2);
@@ -281,6 +349,9 @@ describe('北道的阶段、反击与中断', () => {
     world.heroPos.set(12, 0, -11);
     tick();
     expect(boss.atk).toBe('gridCall');
+    expect(boss.a.act?.data.kind).toBe('snuffLamps');
+    expect(boss.tele).toBeNull();
+    expect(boss.dmg).toBe(0);
     ai.strike!(boss, world);
     const lanes = world.arrows.filter((a): a is GroundBlow => a instanceof GroundBlow);
     expect(lanes.some(a => Math.abs(a.area.z + 11) < 1.15)).toBe(true);

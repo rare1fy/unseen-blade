@@ -25,6 +25,7 @@
 //        - 「白子落局（阳·天雷柱→闪避气眼）」与「黑子落局（阴·贴地低波+冲击波→起跳凌空）」双色连环手！
 //        - 执扇回风推离（w.pull）+ 3 枚可弹反玄金飞棋（GoPieceBolt，弹回命中直接破韧打断！）
 //        - 66% 黑白棋卫掩护，33% 灭灯听声。先封纵线，再回击起手时的旧落点
+import { signal, type Signal } from './bossSignal';
 import * as THREE from 'three';
 import { V3, R, scene } from '../../engine/world';
 import { PLAY } from '../../scenes/props';
@@ -236,6 +237,14 @@ function endStrike(f: Foe, dur = 0.18) {
   f.tele?.flash();
   for (const e of f.extra) e.t.flash();
   setFoeState(f, 'strike', dur);
+}
+
+// 可受击阶段只在第一招蓄力时发令。沿用该招的预警、命中帧与收招，跨血线不打断硬直或已经亮出的招式。
+function phaseOrder(f: Foe, kind: Signal, normal: NonNullable<Parameters<typeof startAttack>[6]>['act']) {
+  const x = fx_(f);
+  if (f.phase < 2 || x.orderPhase === f.phase) return normal;
+  x.orderPhase = f.phase;
+  return { ...normal, name: 'bossSignal', data: { kind } };
 }
 
 function approach(f: Foe, w: FoeWorld, dt: number, dist: number, dir: THREE.Vector3, yawTo: number, wantMin: number, wantMax: number, spdMul = 1) {
@@ -560,7 +569,7 @@ FOE_AI.nr1_boss = {
     if (!f.mem.gate1 && f.hp <= f.maxHp * 0.60) {
       f.mem.gate1 = true; dropTeles(f); f.attacking = false; f.lunge = null; f.inv = 99;
       f.mem.barrier = 1; f.mem.barPulseT = 1.4; f.mem.barMaxT = 24; f.mem.barrierLabel = '无敌 · 破捉夫铁阵';
-      setFoeState(f, 'roar', 99); f.a.roar(); cue('warHorn', 0.85); shake(0.35 * TUNE.shake);
+      setFoeState(f, 'roar', 99); f.a.play(signal('encircle', 1.6)); cue('warHorn', 0.85); shake(0.35 * TUNE.shake);
       w.say?.(f, '吹号！捉夫队结阵，围死这瞎子！');
       summonAdd(w, 'nr_jailer', f.pos.clone().add(V3(-3.6, 0, 1.4)), 0x5a524c, 0);
       summonAdd(w, 'nr_lasso',  f.pos.clone().add(V3(3.6, 0, 1.4)), 0x5a524c, 1);
@@ -759,7 +768,7 @@ FOE_AI.nr2_boss = {
     if (!f.mem.gate1 && f.hp <= f.maxHp * 0.65) {
       f.mem.gate1 = true; dropTeles(f); f.attacking = false; f.inv = 99;
       f.mem.barrier = 1; f.mem.barPulseT = 1.1; f.mem.barMaxT = 24; f.mem.barrierLabel = '无敌 · 击碎毒炉断毒源';
-      setFoeState(f, 'roar', 99); f.a.play(new Action('cast', 1.2, 0.5)); cue('roar', 0.85);
+      setFoeState(f, 'roar', 99); f.a.play(signal('raiseVessel', 1.2)); cue('roar', 0.85);
       w.say?.(f, '百草丹炉起！尝尝替那傻小子配的新毒！');
       spawnYinDuCauldrons(f, w);
       summonAdd(w, 'nr_potter', f.pos.clone().add(V3(0, 0, 3.2)), 0x2ec862, 0);
@@ -769,6 +778,7 @@ FOE_AI.nr2_boss = {
       f.mem.gate2 = true;
       f.phase = 3;
       x.tideCd = 0;
+      cue('roar', 0.92); shake(0.38 * TUNE.shake);
       w.say?.(f, '翻倒丹炉！漫谷毒潮，看你往哪躲！');
     }
     if (f.phase >= 3) x.tideCd = Math.max(0, (x.tideCd ?? 0) - dt);
@@ -792,7 +802,7 @@ FOE_AI.nr2_boss = {
       x.tideCd = 6.2;
       x.orbCd = 3.5;
       startAttack(f, w, { k: 'circle', r: 2.0, ahead: 0 }, 1.08, 16, yawTo,
-        { atk: 'venomTide', low: true, act: { name: 'cast', imp: 0.58 } });
+        { atk: 'venomTide', low: true, act: phaseOrder(f, 'spillVenom', { name: 'cast', imp: 0.58 }) });
       cue('magic', 0.75);
       return;
     }
@@ -890,14 +900,14 @@ FOE_AI.nr3_boss = {
     // 援军夹击时仍可直接伤害铁镇。保留撞墙、破势的完整硬直。
     if (!f.mem.gate1 && f.hp <= f.maxHp * 0.62) {
       f.mem.gate1 = true; f.phase = 2; x.chargeCd = 0;
-      cue('warHorn', 0.9);
+      cue('warHorn', 0.9); shake(0.35 * TUNE.shake);
       w.say?.(f, '虎贲百辟卫，结方阵！');
       summonAdd(w, 'nr_baipi', f.pos.clone().add(V3(-3.4, 0, 1.2)), 0xd8a83c, 0);
       summonAdd(w, 'nr_baipi', f.pos.clone().add(V3(3.4, 0, 1.2)), 0xd8a83c, 1);
     }
     if (!f.mem.gate2 && f.hp <= f.maxHp * 0.30) {
       f.mem.gate2 = true; f.phase = 3; x.chargeCd = 0;
-      cue('warHorn', 0.95);
+      cue('warHorn', 0.95); shake(0.42 * TUNE.shake);
       w.say?.(f, '寒山百辟，十方斩阵！');
     }
     return false;
@@ -936,7 +946,10 @@ FOE_AI.nr3_boss = {
     if (x.chargeCd <= 0 && (dist >= 3.2 || f.phase >= 3) && dist < 9.5) {
       x.chargeCd = f.phase >= 3 ? 4.8 : p2 ? 5.6 : 7.2;
       fxAfterimage(f.pos.clone(), 2.2, 0xe8b842, { life: 0.4, glow: 0.65 });
-      startAttack(f, w, { k: 'rect', len: 9.45, w: 2.0 }, p2 ? 0.94 : 0.78, 21, yawTo, { atk: 'tigerCharge', act: { name: 'attack', imp: 0.56, tail: 0.45, data: { atk: 'thrust' } } });
+      startAttack(f, w, { k: 'rect', len: 9.45, w: 2.0 }, p2 ? 0.94 : 0.78, 21, yawTo, {
+        atk: 'tigerCharge', act: phaseOrder(f, f.phase >= 3 ? 'bladeRain' : 'shieldWall',
+          { name: 'attack', imp: 0.56, tail: 0.45, data: { atk: 'thrust' } }),
+      });
       return;
     }
     if (dist < 3.6) {
@@ -1091,7 +1104,9 @@ FOE_AI.nr4_boss = {
     if (x.gridCd <= 0) {
       x.gridCd = p3 ? 5.2 : 6.8;
       // 真正的危险来自落地棋线，起手不额外画一个无伤害的近身扇区。
-      startAttack(f, w, null, 0.64, 0, yawTo, { atk: 'gridCall', act: { name: 'cast', imp: 0.55, tail: 0.34 } });
+      startAttack(f, w, null, 0.64, 0, yawTo, {
+        atk: 'gridCall', act: phaseOrder(f, p3 ? 'snuffLamps' : 'pincer', { name: 'cast', imp: 0.55, tail: 0.34 }),
+      });
       return;
     }
     // 2. 近身执扇回风推离 + 三连可弹反玄金飞棋！

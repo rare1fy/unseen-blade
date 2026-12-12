@@ -98,7 +98,7 @@ describe('头目', () => {
   it('阎虎、封鸩是头目，有横幅副标题和登场一句', () => {
     for (const k of ['ly_boss', 'xp_boss']) { const d = EDEFS[k]; expect(d.boss).toBe(true); expect(d.tag).toBeTruthy(); expect(d.intro).toBeTruthy(); }
   });
-  it('第二关阎虎 30% 门与第三关封寒 65% 门召兵全部写入实时 w.foes，且 show.ts 永不重绑 this.foes 引用导致孤儿死兵跨图残留', () => {
+  it('阎虎破甲单挑，封寒追洪结束后只召一鼎，跨房间保留实时 w.foes 引用', () => {
     const mkWorld = (foes: Foe[]): FoeWorld => ({
       heroPos: V(0, 4), heroR: 0.38, heroAlive: true, heroY: 0, heroDodge: false,
       foes, arrows: [], clamp: () => {}, hurtHero: () => {}, dodged: () => {},
@@ -109,17 +109,31 @@ describe('头目', () => {
     const lyFoes: Foe[] = [ly];
     const lyW = mkWorld(lyFoes);
     ROLE_AI.ly_boss.tick!(ly, lyW, 0.016);
-    expect(lyFoes.map(o => o.kind)).toEqual(['ly_boss', 'ly_shield', 'ly_torch', 'ly_xbow']);
-    expect(liveBossAdds(ly, lyW)).toBe(3);
-    for (const m of lyFoes.slice(1)) { expect(m.hp).toBeGreaterThan(0); expect(m.st).not.toBe('dead'); }
+    expect(ly.phase).toBe(3);
+    expect(ly.mem.armorBroken).toBeTruthy();
+    expect(lyW.foes).toBe(lyFoes);
+    expect(liveBossAdds(ly, lyW)).toBe(0);
 
     const xp = foe('xp_boss', { phase: 1, hp: 400, maxHp: 1000, mem: {} });
     const xpFoes: Foe[] = [xp];
     const xpW = mkWorld(xpFoes);
     ROLE_AI.xp_boss.tick!(xp, xpW, 0.016);
-    expect(xpFoes.filter(o => o.kind === 'totem_cauldron')).toHaveLength(2);
-    expect(xpFoes.filter(o => o.kind === 'xp_assassin')).toHaveLength(2);
-    expect(liveBossAdds(xp, xpW)).toBe(4);
+    expect(xp.phase).toBe(2);
+    expect(xp.mem.barrier).toBe(0);
+    expect(xp.inv).toBe(0);
+    expect(liveBossAdds(xp, xpW)).toBe(0);
+    xp.st = 'move';
+    xp.mem.caulCd = 0;
+    xpW.baimenEscapeActive = () => true;
+    ROLE_AI.xp_boss.tick!(xp, xpW, 0.016);
+    expect(liveBossAdds(xp, xpW)).toBe(0);
+    xpW.baimenEscapeActive = () => false;
+    ROLE_AI.xp_boss.tick!(xp, xpW, 0.016);
+    xp.mem.caulCd = 0;
+    ROLE_AI.xp_boss.tick!(xp, xpW, 0.016);
+    expect(xpW.foes).toBe(xpFoes);
+    expect(xpFoes.map(o => o.kind)).toEqual(['xp_boss', 'totem_cauldron']);
+    expect(liveBossAdds(xp, xpW)).toBe(1);
     for (const m of xpFoes.slice(1)) { expect(m.hp).toBeGreaterThan(0); expect(m.st).not.toBe('dead'); }
 
     // Hard architectural invariant: show.ts must NEVER reassign this.foes (which detaches this.foeWorld.foes!)
@@ -271,7 +285,10 @@ describe('南线前三章首领 · 出招、追击与反制', () => {
       think(); expect(f.st).toBe('windup');
       f.hp = bossGateFloor(f);
       ai.tick!(f, w, 1 / 60);
-      expect(f.mem.barrier).toBe(phase); expect(f.st).toBe('roar');
+      expect(f.phase).toBe(phase + 1);
+      expect(f.mem.barrier).toBe(0);
+      expect(f.st).toBe('roar');
+      if (phase === 2 && kind === 'ly_boss') expect(f.mem.armorBroken).toBe(1);
       expect(f.attacking).toBe(false); expect(f.tele).toBeNull();
     }
   });

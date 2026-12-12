@@ -3,6 +3,7 @@
 // follow（连招）、tick / post（每帧：潜水、隐身、头目的机关和阶段）。起手 → 出手 → 收招的状态机、近战判定、冲撞照旧是 enemy.ts 的。
 // 远处的机关（床弩、拍竿、连环索、火油、棋子）是挂在 w.arrows 里的「地面预警」（同落雷：friendly = true，刀不会去砍它们）。
 // 主角是瞎子：水鬼在水下、死士在烟里时看不见（hiddenFoe），只看得见水纹 / 脚步声纹；文家刀出鞘前先亮一圈金色声纹（她听得见）。
+import { signal } from './bossSignal';
 import * as THREE from 'three';
 import { V3, R, scene } from '../../engine/world';
 import { shake } from '../../engine/clock';
@@ -544,7 +545,7 @@ FOE_AI.wl_boss = {
     if (!f.mem.gate1 && f.hp <= f.maxHp * 0.65) {
       f.mem.gate1 = true; dropTeles(f); f.attacking = false; f.phase = 2; f.inv = 99; f.poise = f.d.poise;
       f.mem.barrier = 1; f.mem.fleeT = 6.0; f.mem.barPulseT = 0.5; f.mem.barStep = 0; f.mem.barrierLabel = '无敌 · 躲避全舰齐射';
-      setFoeState(f, 'roar', 99); f.a.roar(); cue('roar', 1); shake(0.5 * TUNE.shake);
+      setFoeState(f, 'roar', 99); f.a.play(signal('volley', 1.6)); cue('roar', 1); shake(0.5 * TUNE.shake);
       w.say?.(f, '全舰齐射！把她轰下江去！'); w.burnStage?.(1); w.onBossPhase2?.(f);
       const c = f.pos.clone().setY(0.08); fxRing(c, 0xff8a30, 4, { life: 0.6 } as never); fxShock(c, 0xff9a40, 3.5, { life: 0.55 });
       x.fire = 8; return true;
@@ -553,7 +554,7 @@ FOE_AI.wl_boss = {
     if (!f.mem.gate2 && f.hp <= f.maxHp * 0.33) {
       f.mem.gate2 = true; dropTeles(f); f.attacking = false; f.inv = 99; f.poise = f.d.poise;
       f.mem.barrier = 2; f.mem.barPulseT = 1.6; f.mem.barMaxT = 24; f.mem.barStep = 0; f.mem.barrierLabel = '无敌 · 清执楯亲卫';
-      setFoeState(f, 'roar', 99); f.a.roar(); cue('roar', 1); shake(0.45 * TUNE.shake);
+      setFoeState(f, 'roar', 99); f.a.play(signal('closeRanks', 1.6)); cue('roar', 1); shake(0.45 * TUNE.shake);
       w.say?.(f, '铁楯死守！护住中军，放箭！');
       callIn(w, ['wl_shield', 'wl_shield', 'wl_oil', 'wl_xbow'], f);
       return true;
@@ -716,7 +717,7 @@ FOE_AI.cx_boss = {
     if (f.phase === 2 && f.hp <= f.maxHp * .33 && !f.mem.noHide) {
       dropTeles(f); f.attacking = false; f.phase = 3; f.inv = 99; f.poise = f.d.poise;
       f.mem.barrier = 2; f.mem.barPulseT = 1.6; f.mem.barMaxT = 26; f.mem.barrierLabel = '无敌 · 诛击筑与影卫';
-      setFoeState(f, 'roar', 99); f.a.play(new Action('cast', 1.0, 0.5));
+      setFoeState(f, 'roar', 99); f.a.play(signal('extinguish', 1.0));
       w.dark?.(1); x.dark = 1; x.cuts = 0; x.hid = 0;
       cue('snowWind', 1); cue('boom', 0.5); shake(0.45 * TUNE.shake);
       w.say?.(f, '灭灯！影卫与击筑齐发，看你听得清谁！');

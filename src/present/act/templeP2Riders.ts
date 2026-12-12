@@ -1,6 +1,7 @@
 // 28o · 破庙二阶段小怪跟着院子一起升上来（藏身倒梁/碎块/石灯后 → 随院子同升 → 逐波撑地起身看石雷冲出 → 石雷死后跪地投降）
 // 独立模块，供 templeSetpiece.ts 与 show.ts 清晰协作，不改动一阶段玩法与转阶段主流程物理。
 import * as THREE from 'three';
+import { plantStance, articulateArms, StageContinuity } from './foes/stageRig';
 import { V3 } from '../engine/world';
 import { VoxWorld } from '../look/voxkit';
 import { HC } from '../asm/hanmo/hj_temple_kit';
@@ -221,6 +222,8 @@ export function poseTempleRiderCrouch(
     rot(b.shinR, 1.56, 0, 0);
     rot(b.footR, -0.42);
   }
+  plantStance(a, 0.06, 0.08);
+  articulateArms(a);
   if (b.robe1) {
     mov(b.robe1, 0, 0.08, 0);
     rot(b.robe1, 0.24);
@@ -283,6 +286,8 @@ export function poseTempleRiderRise(
     rot(b.shinR, 0.26, 0, 0);
     rot(b.footR, -0.08);
   }
+  plantStance(a, 0.06, 0.08);
+  articulateArms(a);
   if (b.robe1) {
     const rk = phase === 'push_up' ? (1 - k) : 0.12;
     mov(b.robe1, 0, 0.08 * rk, 0);
@@ -327,6 +332,7 @@ interface RiderRuntime {
   actor: BattleActor;
   pos: THREE.Vector3;
   yaw: number;
+  kneel?: { target: number; motion: StageContinuity; time: number };
   state: 'hiding' | 'emerged' | 'surrendered';
 }
 
@@ -441,7 +447,15 @@ export class TempleP2RiderSystem {
       r.actor.yaw = r.yaw;
       r.actor.root.rotation.y = r.yaw;
       if (r.state === 'surrendered') {
+        const kneel = r.kneel;
+        if (kneel) {
+          const delta = kneel.target - r.yaw;
+          r.yaw += Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-dt * 5.2));
+          r.actor.yaw = r.actor.root.rotation.y = r.yaw;
+          kneel.time += dt;
+        }
         poseTempleRiderSurrender(r.actor, tPose, r.spec.slotId);
+        if (kneel && kneel.time < 0.45) kneel.motion.apply(r.actor, dt);
       } else {
         poseTempleRiderCrouch(r.actor, tPose, r.spec.crouchStyle, tremor, r.spec.slotId);
       }
@@ -528,12 +542,9 @@ export class TempleP2RiderSystem {
     for (const r of this.riders) {
       if (r.state !== 'hiding') continue;
       r.state = 'surrendered';
-      if (heroPos) {
-        r.yaw = Math.atan2(heroPos.x - r.pos.x, heroPos.z - r.pos.z);
-        r.actor.yaw = r.yaw;
-        r.actor.root.rotation.y = r.yaw;
-      }
-      poseTempleRiderSurrender(r.actor, this.elapsedT, r.spec.slotId);
+      const motion = new StageContinuity();
+      motion.apply(r.actor, 0);
+      r.kneel = { target: heroPos ? Math.atan2(heroPos.x - r.pos.x, heroPos.z - r.pos.z) : r.yaw, motion, time: 0 };
       if (heads.length < 2) {
         const a = r.actor;
         heads.push(() => a.head());

@@ -765,7 +765,7 @@ export class KilnSetpiece {
     };
   }
 
-  startShift() {
+  startShift(repeat = false) {
     if (this._shifted || this._shiftActive) return;
     this._introActive = false;
     this._shiftActive = true;
@@ -773,13 +773,14 @@ export class KilnSetpiece {
     this.blastDone = false;
     this.sinkStarted = false;
     this.fogCleared = false;
+    if (repeat) return this.finishShiftImmediate(true);
     this.host.setHeroInv(this.shiftDur + 1.0);
     this.blastCracks.visible = true;
     cue('roar', 0.95);
     shake(0.32 * TUNE.shake);
   }
 
-  private triggerBlast() {
+  private triggerBlast(quiet = false) {
     if (this.blastDone) return;
     this.blastDone = true;
     this.furnaceUpper.visible = false;
@@ -788,6 +789,7 @@ export class KilnSetpiece {
     this.furnaceFireP1.g.visible = false;
     this.furnaceFireP2.g.visible = true;
     if (this.furnaceSolid) this.furnaceSolid.maxY = 2.6;
+    if (quiet) return;
 
     const top = V3(FURNACE_X, 3.6, FURNACE_Z);
     fxFlare(top, 0x68ff9e, 5.5, 0.55);
@@ -853,7 +855,7 @@ export class KilnSetpiece {
     shake(0.30 * TUNE.shake);
   }
 
-  private landChunk(ch: DebrisChunk) {
+  private landChunk(ch: DebrisChunk, quiet = false) {
     if (ch.landed) return;
     ch.landed = true;
     ch.warnMesh.visible = false;
@@ -863,6 +865,7 @@ export class KilnSetpiece {
 
     const s = this.host.solids.add({ kind: 'cover', shape: 'box', x: ch.endPos.x, z: ch.endPos.z, hx: ch.hx, hz: ch.hz, maxY: ch.height, baseY: 0, slam: true });
     this.wreckSolids.push(s);
+    if (quiet) return;
 
     fxRing(ch.endPos.clone().setY(0.12), 0x4ef686, 2.8, { life: 0.42 } as never);
     fxChips(ch.endPos.clone().setY(0.5), BRONZE_CHIPS, effectLimit(14), { speed: 5.5, up: 4.0, size: 0.14 });
@@ -883,8 +886,12 @@ export class KilnSetpiece {
     this.poolLightS.intensity = 3.6 * t;
   }
 
-  private finishShiftImmediate() {
-    this.triggerBlast();
+  skipShift() {
+    if (this._shiftActive) this.finishShiftImmediate();
+  }
+
+  private finishShiftImmediate(quiet = false) {
+    this.triggerBlast(quiet);
     if (!this.sinkStarted) {
       this.sinkStarted = true;
       if (this.staticFloor) this.staticFloor.visible = false;
@@ -894,7 +901,7 @@ export class KilnSetpiece {
     this.elixirPool.visible = true;
     this.elixirPool.position.y = -0.18;
     this.rimSplatter.visible = true;
-    for (const ch of this.chunks) this.landChunk(ch);
+    for (const ch of this.chunks) this.landChunk(ch, quiet);
     for (const sr of this.shockRings) sr.visible = false;
     this.applyClearedFog(1);
     this.fogCleared = true;
