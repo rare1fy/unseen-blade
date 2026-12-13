@@ -345,6 +345,11 @@ export class ActHud {
       b.special.x = W - 126 * tk - rInset; b.special.y = H - 288 * tk - bInset;
       // Dedicated non-overlapping slot left of Dash/Jump so direct-cast 不见刀 stays cleanly reachable during live combat
       b.ult.size = 108 * tk; b.ult.x = W - 392 * tk - rInset; b.ult.y = H - 178 * tk - bInset;
+      // 窄横屏上原弧线会穿过角色脚下。沿底排靠近闪避，保留原键径和摇杆空间。
+      if (b.ult.x - b.ult.size / 2 < W * 0.6) {
+        b.ult.x = b.dash.x - 122 * tk;
+        b.ult.y = b.dash.y - 6 * tk;
+      }
     } else {
       // Console / PC mode: NO virtual joystick, 4-medallion forged-iron horizontal skill dock centered at bottom; 不见刀 pops cleanly above when 杀意=3
       const cx = safe.left + (W - safe.left - safe.right) * 0.5, dockY = H - 80 * k - bInset, step = 96 * k;
