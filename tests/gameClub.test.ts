@@ -50,6 +50,36 @@ afterEach(() => {
 });
 
 describe('WeChat Game Club integration', () => {
+  it('uses a transparent, tappable text overlay only for the custom badge in DevTools', () => {
+    const { created, mockWx } = installMockWx();
+    mockWx.getDeviceInfo = vi.fn(() => ({ platform: 'devtools' }));
+    const rect = { left: 55, top: 320, width: 84, height: 40 }, tap = vi.fn();
+    syncGameClubButton(rect);
+    syncGameClubButton(null);
+    syncGameClubButton(rect, tap);
+    expect(created).toHaveLength(1);
+    expect(mockWx.getDeviceInfo).toHaveBeenCalledTimes(1);
+    const b = created[0];
+    expect(b.opts).toMatchObject({ type: 'text', text: ' ', style: { ...rect, backgroundColor: 'rgba(0,0,0,0)', borderWidth: 0 } });
+    expect(b.opts.image).toBeUndefined();
+    expect([b.shows, b.hides]).toEqual([2, 1]);
+    b.tapCbs.forEach(cb => cb());
+    expect(tap).toHaveBeenCalledTimes(1);
+    GAME_CLUB_CONFIG.useNativeIcon = true;
+    syncGameClubButton(rect);
+    expect(created[1].opts).toMatchObject({ type: 'image', icon: GAME_CLUB_CONFIG.nativeIcon });
+  });
+
+  it.each(['android', 'ios', 'unknown'])('keeps the custom image hot area on %s', platform => {
+    const { created, mockWx } = installMockWx();
+    mockWx.getDeviceInfo = () => {
+      if (platform === 'unknown') throw Error('unavailable');
+      return { platform };
+    };
+    syncGameClubButton({ left: 0, top: 0, width: 84, height: 40 });
+    expect(created[0].opts).toMatchObject({ type: 'image', image: GAME_CLUB_CONFIG.transparentImage });
+  });
+
   it('shares native metrics across yard frames and refreshes them on resize and resume', () => {
     const { mockWx } = installMockWx();
     const info = vi.spyOn(mockWx, 'getWindowInfo');

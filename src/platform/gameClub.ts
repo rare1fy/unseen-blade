@@ -2,8 +2,8 @@
 // 关键实战要点：
 //   1. 游戏圈仅能通过原生浮层 wx.createGameClubButton() 响应真实用户点击唤起，且不支持动态 setStyle，
 //      位置/尺寸变更必须先 destroy() 再重建；平时切换显隐仅调用 hide()/show() 零开销。
-//   2. Android 部分微信基础库对 type:'text' + rgba(0,0,0,0) 会渲染黑/白块，因此自定义像素牌匾模式统一用
-//      type:'image' + 1×1 全透明 PNG（assets/px_blank.png，67 字节）覆盖在游戏自绘 UiLayer 牌匾热区上，iOS/Android 100% 稳定。
+//   2. 部分 Android 基础库会把透明文字按钮画成黑白块，手机上继续用 1×1 透明 PNG 覆盖自绘牌匾。
+//      开发者工具的自定义图片按钮在创建时会报 updateImageView:fail，模拟器单独使用透明文字热区。
 //   3. 严格避让微信右上角胶囊（wx.getMenuButtonBoundingClientRect）与刘海屏安全区（safeArea），并在进入战斗、
 //      打开选牌/对话/典藏阁/暂停二级页/转场竹帘时立即 hide()，绝不挡住游戏 UI 或操作。
 
@@ -219,8 +219,15 @@ export function syncGameClubButton(rect: GameClubRect | null, onTap?: () => void
         height: nr.height,
       },
     };
+    let devtools = false;
+    try { devtools = w.getDeviceInfo?.()?.platform === 'devtools'; } catch { /* 保留旧基础库的图片按钮 */ }
     if (cfg.useNativeIcon) {
       opts.icon = cfg.nativeIcon;
+    } else if (devtools) {
+      opts.type = 'text';
+      opts.text = ' ';
+      opts.style = { ...nr, lineHeight: nr.height, backgroundColor: 'rgba(0,0,0,0)',
+        color: 'rgba(0,0,0,0)', fontSize: 10, borderWidth: 0 };
     } else {
       opts.image = cfg.transparentImage;
     }
