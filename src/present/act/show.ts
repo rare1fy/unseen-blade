@@ -2134,6 +2134,7 @@ export class ActShow {
     const p = profile();
     if (p.proStage === stage) return;
     if (door != null) p.proKit = { coins: this.earnedCoins, hp: this.hero.hp,
+      qi: this.hero.qi, intentVal: this.intentVal,
       door: stage !== 'boss' && (door === 0 || door === 1) ? door : undefined,
       perks: { moves: { ...this.perks.moves }, owned: { ...this.perks.owned } } };
     p.proStage = stage;
@@ -2146,7 +2147,10 @@ export class ActShow {
     this.prologue = step; this.proFalling = false; this.proFightT = 0; this.proUltDone = false; this.proSecondWind = false;
     this.forceMap = step === 2 ? 'pro_bridge' : null; this.forceShape = null;
     if (step === 4) this.tut.stop(); else this.tut.reset();
-    this.intent = 0; this.intentVal = 0; this.hud.intent = 0; this.perks = newPerks(); this.room = 3; this.kills = 0; this.recent = []; this.visited = []; this.coins = 0;
+    const intent = kit?.intentVal ?? 0;
+    this.intentVal = Number.isFinite(intent) ? Math.max(0, Math.min(3, intent)) : 0;
+    this.hud.intent = this.intent = Math.floor(this.intentVal);
+    this.perks = newPerks(); this.room = 3; this.kills = 0; this.recent = []; this.visited = []; this.coins = 0;
     this.mods = runMods(profile()); this.defy = 0; this.eliteKills = 0; this.bossKilled = false; this.wine = false;
     TUNE.heroHp = 100 + this.mods.hpBonus; TUNE.dartCharges = 3 + this.mods.dartBonus;
     TUNE.enemyHp = 0.85; TUNE.enemyDmg = 0.72; TUNE.aggression = 0.78 / this.mods.windupMul; TUNE.atkCalm = 1.65; TUNE.maxAttackers = 1;
@@ -2164,7 +2168,11 @@ export class ActShow {
     this.locale = this.plan.locale;
     this.forceSpec = { ...(step === 2 ? PRO_BRIDGE_SPEC : step === 3 ? PRO_OUTER_SPEC : PRO_BOSS_SPEC) };
     const loading = this.buildRoom(true); if (loading) await loading;
-    if (kit) this.hero.hp = Math.max(1, Math.min(kit.hp, this.hero.maxHp));
+    if (kit) {
+      this.hero.hp = Math.max(1, Math.min(kit.hp, this.hero.maxHp));
+      // buildRoom(true) already applied the same minimum qi as a normal crossing.
+      if (kit.qi != null && Number.isFinite(kit.qi)) this.hero.qi = Math.min(Hero.QI_MAX, Math.max(this.hero.qi, kit.qi));
+    }
     onReady?.();
     if (step === 4) this.queuePro('dawn');
   }
