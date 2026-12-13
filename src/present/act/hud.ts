@@ -393,11 +393,18 @@ export class ActHud {
     return false;
   }
   /** a finger let go (whatever screen took the touch): its button, the stick, the portrait are freed */
-  lift(id: number, inp: Input) {
+  lift(id: number, inp: Input, cancel = false) {
     if (this.pausePid === id) { this.setBadgeDown(false); this.pausePid = null; }
     if (this.buildPid === id) this.buildPid = null;
     for (const b of Object.values(this.btns)) if (b.pid === id) { b.down = false; b.pid = null; }
+    if (cancel) return inp.cancelPointer(id);
     inp.releaseAll(id);
+  }
+  cancelTouches(inp: Input) {
+    if (this.pausePid !== null) this.setBadgeDown(false);
+    this.pausePid = this.buildPid = null;
+    for (const b of Object.values(this.btns)) { b.down = false; b.pid = null; }
+    inp.cancelAll();
   }
   /** touch / mouse: the portrait, the buttons, else (on touch) the bottom-left area is the stick. Returns true if used */
   pointer(type: string, id: number, x: number, y: number, inp: Input, touch = true): boolean {
@@ -427,6 +434,7 @@ export class ActHud {
         if (d < bestD) { best = b; bestD = d; }
       }
       if (best) {
+        if (best.pid !== null) return true;
         best.down = true; best.pid = id; inp.press(best.name, id, touch);
         if (best.name === 'special') inp.aimBegin(id, best.x, best.y, x, y);
         return true;
@@ -439,6 +447,7 @@ export class ActHud {
       }
       // the virtual joystick only responds on actual touch input or when touch layout is explicitly active (never on desktop mouse clicks)
       if (!touch && !this.layoutTouch) return false;
+      if (inp.stick.id !== null) return false;
       inp.stick.r = this.stickSize * 0.42;
       if (TUNE.stickFixed >= 0.5) {
         if (Math.hypot(x - this.stickHome.x, y - this.stickHome.y) < this.stickSize * 0.95) { inp.stickDown(id, this.stickHome.x, this.stickHome.y, touch); inp.stickMove(id, x, y); return true; }
@@ -449,7 +458,7 @@ export class ActHud {
       return false;
     }
     if (type === 'move') { if (inp.aimMove(id, x, y)) return true; inp.stickMove(id, x, y); return inp.stick.id === id; }
-    if (type === 'up' || type === 'cancel') { for (const b of Object.values(this.btns)) if (b.pid === id) { b.down = false; b.pid = null; } inp.releaseAll(id); return true; }
+    if (type === 'up' || type === 'cancel') { this.lift(id, inp, type === 'cancel'); return true; }
     return false;
   }
   /** 不见刀满杀意就绪态：直接亮起绝技按钮供随时施放，不再弹出慢放收圈 QTE */

@@ -15,7 +15,7 @@ import { addBlock } from '../fx/blocks';
 import { cue, type Cue } from '../../audio/cues';
 import { ACT_NINJA, motionOf, resetBladeSpan, type WarpKey } from './ninjaAct';
 import { TUNE } from './tune';
-import type { Input } from './input';
+import type { BtnName, Input } from './input';
 import { trimShadows, lowAttack, isBoss, isRangedFoe, canTargetFoe, type Foe } from './enemy';
 import { newPerks, type Perks } from './boons';
 import { weaponDef, buildHeroBladeMesh, buildHeroHiltMesh, buildHeroTasselMesh, type WeaponId, type WeaponCut } from './weapons';
@@ -253,6 +253,22 @@ export class Hero {
   clearInput() {
     this.buf.atk = this.buf.press = this.buf.dash = this.buf.jump = this.buf.sp = this.dartBuffer = 0;
     this.next = null; this.atkEaten = this.spUsed = true; this.pendT = 0;
+  }
+  /** 中断只撤去未完成的输入。已离手或已扣弹药的镖照常飞出，已挥出的刀也不打断。 */
+  cancelInput(n?: BtnName) {
+    if (!n || n === 'attack') {
+      this.buf.atk = this.buf.press = this.coilT = this.pendT = 0;
+      this.next = null; this.atkEaten = true;
+      if (this.st === 'charge') {
+        this.chargeK = this.heldFull = this.fullT = motionOf(this.a).charge = 0;
+        this.set('free', 0);
+      }
+    }
+    if (!n || n === 'special') {
+      this.buf.sp = this.dartBuffer = 0; this.aiming = false; this.spUsed = true; this.tutDartTarget = null;
+    }
+    if (!n || n === 'dash') this.buf.dash = 0;
+    if (!n || n === 'jump') this.buf.jump = 0;
   }
   /** stop whatever the hero is doing (the 一刀 sequence moves it by hand) */
   forceFree() { this.set('free', 0); this.vel.set(0, 0, 0); this.y = 0; this.vy = 0; this.airDashed = false; this.airStomped = false; motionOf(this.a).charge = 0; }

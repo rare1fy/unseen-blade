@@ -793,6 +793,7 @@ export class Dialogue {
         } else if (type === 'up' || type === 'cancel') {
           const drag = this.swipeDrag;
           this.swipeDrag = null;
+          if (type === 'cancel') { this.setSwipeFrac(0); return true; }
           if (drag?.active) {
             if (this.swipeFrac >= (isTouchLayout(PAD.device) ? 0.52 : 0.58)) {
               this.finishAction();

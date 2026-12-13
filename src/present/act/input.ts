@@ -83,6 +83,26 @@ export class Input {
   press(n: BtnName, id: number, touch = true) { this.touchBtn[n] = id; this.tapped[n] = true; if (touch) this.lastDevice = 'touch'; }
   release(n: BtnName, id: number) { if (this.touchBtn[n] === id) this.touchBtn[n] = null; }
   releaseAll(id: number) { for (const n of Object.keys(this.touchBtn) as BtnName[]) this.release(n, id); if (this.stick.id === id) this.stick.id = null; if (this.aimDrag.id === id) this.aimDrag.id = null; }
+  /** 系统取消不是松手。只撤销该指占用的按键，包括两帧之间尚未被采样的短按。 */
+  cancelPointer(id: number) {
+    const n = NAMES.find(name => this.touchBtn[name] === id);
+    if (n) {
+      this.tapped[n] = this.raw[n] = this.latched[n] = false;
+      Object.assign(this.b[n], btn());
+    }
+    if (this.stick.id === id) { this.move.x = this.move.y = 0; this.latchMove = false; }
+    this.releaseAll(id);
+    return n;
+  }
+  /** 切后台可能收不到抬手或键盘弹起。恢复后的新触摸无需等待一帧空输入。 */
+  cancelAll() {
+    this.keys.clear();
+    this.stick.id = this.aimDrag.id = null;
+    this.latch();
+    for (const n of NAMES) { this.touchBtn[n] = null; this.latched[n] = this.pad[n]; }
+    this.interactLatched = this.padInteract;
+    this.latchMove = false;
+  }
   stickDown(id: number, x: number, y: number, touch = true) { this.stick.id = id; this.stick.ox = x; this.stick.oy = y; this.stick.x = x; this.stick.y = y; if (touch) this.lastDevice = 'touch'; }
   stickMove(id: number, x: number, y: number) { if (this.stick.id === id) { this.stick.x = x; this.stick.y = y; } }
   /** act-27 (user: 「按住可以通过技能按钮指定方向」): the finger that pressed the dart button, dragged off it, aims the throw */

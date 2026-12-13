@@ -86,6 +86,13 @@ export class Tutorial {
   notifyPlungePlate() { this.done.add('jump'); }
   /** true while the player is holding 藏锋 right between the stance prompt and the imminent parry release prompt */
   get awaitingParry() { return this.enabled && this.done.has('stance') && !this.done.has('parry'); }
+  /** 系统取消蓄力时退回长按教学，不能把取消当成一次识破。 */
+  cancelStance() {
+    if (!this.awaitingParry && this.cur !== 'parry') return;
+    this.done.delete('stance');
+    if (this.cur === 'parry') this.cur = 'stance';
+    this.stanceLeftT = 0;
+  }
   /** if the player releases 藏锋 slightly ahead of the parry freeze while the locked attacker is already mid-windup in reach, still award a clean non-whiff parry! */
   consumePendingParryTarget(h: Hero): Foe | null {
     if (!this.awaitingParry && this.cur !== 'parry') return null;

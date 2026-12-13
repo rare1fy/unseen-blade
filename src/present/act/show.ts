@@ -5719,10 +5719,11 @@ export class ActShow {
     RUMBLE.fn = padRumble;
     if (typeof window !== 'undefined') {
       window.addEventListener('gamepaddisconnected', () => { if (PAD.device === 'pad') this.pauseGame(); });
-      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { this.flushRunSave(); void flushCloudSave(); this.pauseGame(); } });
+      window.addEventListener('blur', () => this.cancelActiveInput());
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { this.cancelActiveInput(); this.flushRunSave(); void flushCloudSave(); this.pauseGame(); } });
     }
     const wxg = (globalThis as unknown as { wx?: { onHide?: (cb: () => void) => void } }).wx;
-    wxg?.onHide?.(() => { this.flushRunSave(); void flushCloudSave(); });
+    wxg?.onHide?.(() => { this.cancelActiveInput(); this.flushRunSave(); void flushCloudSave(); });
     if (__DEBUG_UI__ && typeof window !== 'undefined') window.addEventListener('keydown', e => { if ((e.key === 'u' || e.key === 'U') && !this.cards.on) this.cycleSkin(); });
     dh.add({ voxCompare: (id: string, only = -1, x?: number, z?: number) => {
         // before (the code model) on the left, the edited file on the right, beside the hero (captures of a model edit);
@@ -20036,12 +20037,30 @@ export class ActShow {
     }
   }
 
+  /** 收回触点和未执行的按键，不改变暂停、存档或已出手的动作。 */
+  private cancelActiveInput() {
+    this.worldTap = null;
+    this.setpieceSkipPtrId = null;
+    this.setpieceSkipKey = this.padSetpieceSkip = false;
+    this.transitionHold = 0;
+    this.hud.cancelTouches(this.inp);
+    this.hero?.cancelInput();
+    this.tut.cancelStance();
+  }
   private pointer(type: string, id: number, x: number, y: number, touch = false) {
     if (!touch) this.inp.setMousePos(x, y);
+    if (type === 'cancel') {
+      const n = this.hud.lift(id, this.inp, true);
+      if (n) this.hero?.cancelInput(n);
+      if (n === 'attack') this.tut.cancelStance();
+      if (this.worldTap?.id === id) this.worldTap = null;
+      if (this.setpieceSkipPtrId === id) this.setpieceSkipPtrId = null;
+      if (!touch) this.inp.mouseRelease(0);
+    }
     // (11-20 用户：「切场景过后上个场景的移动输入事件没结束，角色会自动跑」: a finger let go during a transition / a scene / a dialogue
     //  never reached the HUD, so the stick stayed held into the next room — free it on any intercepting branch, while letting normal
     //  HUD up events reach hud.pointer() first so portrait tap → onPause still fires!)
-    const lift = () => { if (type === 'up' || type === 'cancel') { this.worldTap = null; this.hud.lift(id, this.inp); if (!touch) this.inp.mouseRelease(0); } };
+    const lift = () => { if (type === 'up') { if (this.worldTap?.id === id) this.worldTap = null; this.hud.lift(id, this.inp); if (!touch) this.inp.mouseRelease(0); } };
     if (this.adModal?.on) { lift(); this.adModal.pointer(type, x, y); return; }
     if (bladeBusy()) { lift(); return; }
     if (this.pause.on) { lift(); this.pause.pointer(type, x, y, touch); return; }
@@ -20054,6 +20073,7 @@ export class ActShow {
       return;
     }
     if (this.cards.on) { lift(); if (touch && type === 'down') PAD.device = 'touch'; this.cards.pointer(type, x, y); return; }
+    if (type === 'cancel') return; // 已撤销对战输入，上层界面也已收到取消。
     // the demonstration: a tap anywhere skips it
     if (this.demo.on) { lift(); return; }   // (11-19: the demonstration plays to the end — no skipping)
     if (this.establishShot.active) { lift(); if (type === 'down') this.establishShot.requestSkip(); return; }
@@ -20069,7 +20089,7 @@ export class ActShow {
     if (this.acceptsSkip) {
       const atSkip = x >= this.L.w * .55 && y <= Math.max(48, this.L.h * .22);
       if (this.setpieceSkipPtrId === id) {
-        if (type === 'up' || type === 'cancel' || !atSkip) this.setpieceSkipPtrId = null;
+        if (type === 'up' || !atSkip) this.setpieceSkipPtrId = null;
         return;
       }
       if (type === 'down' && atSkip && this.setpieceSkipPtrId === null && (!this.hud.on || touch)) {
@@ -20081,10 +20101,10 @@ export class ActShow {
       const used = this.hud.pointer(type, id, x, y, this.inp, touch);
       if (!used && !touch && !isTouchLayout()) {
         if (type === 'down') this.inp.mousePress(0);
-        else if (type === 'up' || type === 'cancel') this.inp.mouseRelease(0);
-      } else if (!touch && (type === 'up' || type === 'cancel')) {
+        else if (type === 'up') this.inp.mouseRelease(0);
+      } else if (!touch && type === 'up') {
         this.inp.mouseRelease(0);
-      } else if (!used && (type === 'up' || type === 'cancel')) this.inp.releaseAll(id);
+      } else if (!used && type === 'up') this.inp.releaseAll(id);
       return;
     }
     if (!this.hud.on) {
@@ -20115,18 +20135,14 @@ export class ActShow {
         this.triggerWorldInteract(wt.target);
         return;
       }
-      if (type === 'cancel') {
-        this.worldTap = null;
-        return;
-      }
     }
     if (type === 'down' && this.ultHud && this.ultFree) this.ultHudBack();   // (A19: the closing shot hides the HUD; this touch gets its button)
     const used = this.hud.pointer(type, id, x, y, this.inp, touch);
     // Desktop mouse playfield click -> LMB (`mouse0`) drives attack / hold-charge 藏锋 seamlessly!
     if (!used && !touch && !isTouchLayout()) {
       if (type === 'down') this.inp.mousePress(0);
-      else if (type === 'up' || type === 'cancel') this.inp.mouseRelease(0);
-    } else if (!touch && (type === 'up' || type === 'cancel')) {
+      else if (type === 'up') this.inp.mouseRelease(0);
+    } else if (!touch && type === 'up') {
       this.inp.mouseRelease(0);
     }
   }
@@ -20300,6 +20316,9 @@ export class ActShow {
       this.pauseSavedYaw = null;
     }
     if (this.pauseHud == null) return;   // the menu was over the start screen
+    // latch 会使按键回到未按状态，先撤去未完成的蓄力，避免恢复第一帧被当成松手出刀。
+    this.hero?.cancelInput();
+    this.tut.cancelStance();
     this.hud.on = this.pauseHud; this.pauseHud = null; this.inp.latch();
   }
   /** 回据点 from the pause menu: out on a run (not the yard, not the prologue's scripted fights) */
