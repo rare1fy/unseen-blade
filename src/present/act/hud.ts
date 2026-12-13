@@ -140,6 +140,7 @@ export class ActHud {
   intent = 0;
   /** console/PC horizontal iron dock backing rail (hidden in mobile touch mode) */
   private dockRail: THREE.Group; private dockGeom = { x: 640, y: 658, w: 340, h: 48 };
+  private ultBesideDock = false;
   /** tracks whether current button layout is touch (mobile thumb-arc + stick) or console/PC (compact dock, no stick) */
   private layoutTouch: boolean | null = null;
   /** console/PC top-right pause badge (clickable with mouse too) */
@@ -332,6 +333,7 @@ export class ActHud {
     const rInset = safe.right * 0.72, bInset = safe.bottom * 0.42;
     this.stickHome = { x: 142 * tk + safe.left * 0.68, y: H - 118 * tk - bInset }; this.stickSize = 174 * tk;
     const b = this.btns;
+    this.ultBesideDock = false;
     if (touch) {
       // Mobile touch mode: Qi pips on UPPER-LEFT outer rim of Attack (clear of right thumb & nestled between Jump and Dart)
       if (b.attack instanceof IronBtn) { b.attack.badgeSide = 1; b.attack.pipArc = [-0.94, 0.36]; b.attack.pipR = 0.62; }
@@ -353,7 +355,10 @@ export class ActHud {
       b.dash.x = cx - 0.5 * step; b.dash.y = dockY;
       b.jump.x = cx + 0.5 * step; b.jump.y = dockY;
       b.special.x = cx + 1.5 * step; b.special.y = dockY;
-      b.ult.x = cx; b.ult.y = dockY - 88 * k;
+      // 矮窗口的控件已达最小尺寸。把满格提示放到远程键外侧，避免遮住角色和脚下预警。
+      this.ultBesideDock = H < 450 && W - safe.left - safe.right >= 6.6 * step;
+      b.ult.x = this.ultBesideDock ? cx + 2.65 * step : cx;
+      b.ult.y = dockY - (this.ultBesideDock ? 8 : 88) * k;
       this.dockGeom = { x: cx, y: dockY + 2 * k, w: step * 3.85, h: 52 * k };
     }
     // (the laid-out places: the 不见刀 button's coming in moves the others from here, see makeWay)
@@ -487,7 +492,7 @@ export class ActHud {
       const h = this.home[n], b = this.btns[n]; if (!h) continue;
       if (n === 'ult') {
         b.x = h.x;
-        b.y = h.y + (this.layoutTouch ? 18 : 20) * this.k * (1 - e);
+        b.y = h.y + (this.layoutTouch ? 18 : this.ultBesideDock ? 0 : 20) * this.k * (1 - e);
         b.size = h.size * (0.65 + 0.35 * e);
         continue;
       }
@@ -767,10 +772,11 @@ export class ActHud {
           this.L.text.hide('act.btn.' + n);
         } else {
           const barLift = this.cinemaBarH > 0 ? this.cinemaBarH + 6 : 0;
-          const rawLy = n === 'ult'
+          const above = n === 'ult' && !this.ultBesideDock;
+          const rawLy = above
             ? b.y - b.size * 0.55 - lh * 0.55
             : (this.dockGeom.y - barLift) + this.dockGeom.h * 0.5 + lh * 0.55 + 6 * this.k;
-          const ly = n === 'ult' ? rawLy : Math.min(this.H - this.cinemaBarH - lh * 0.55 - 4, rawLy);
+          const ly = above ? rawLy : Math.min(this.H - this.cinemaBarH - lh * 0.55 - 4, rawLy);
           this.L.text.set('act.btn.' + n, { text: word, x: b.x, y: ly, pix: pk, bold: uni, botCol: lblBot, color: lblCol, outline: '#140c0a', align: 'center', visible: true });
         }
         if (n === 'attack') this.L.text.hide('act.btn.attackSub');
