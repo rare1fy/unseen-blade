@@ -63,6 +63,8 @@ export interface RunSave {
   spentStations?: string[];
   treasureRoll?: number;
   claimedChests?: number[];
+  /** Positions of smashed pots in this cleared room, including empty pots. */
+  brokenPots?: [number, number][];
   /** drawn room map id & seed so layout stays consistent on resume */
   mapId?: string | null;
   roomSeed?: number | null;
@@ -167,6 +169,8 @@ export function loadRunSave(): RunSave | null {
       spentStations: Array.isArray(d.spentStations) ? d.spentStations.filter((x): x is string => typeof x === 'string') : [],
       treasureRoll: Number.isSafeInteger(d.treasureRoll) ? d.treasureRoll : undefined,
       claimedChests: Array.isArray(d.claimedChests) ? d.claimedChests.filter(i => Number.isSafeInteger(i) && i >= 0) : [],
+      brokenPots: cleared && Array.isArray(d.brokenPots)
+        ? d.brokenPots.filter(p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite)) : undefined,
       mapId: typeof d.mapId === 'string' ? d.mapId : null,
       roomSeed: typeof d.roomSeed === 'number' && Number.isFinite(d.roomSeed) ? d.roomSeed : null,
       hp: Math.max(1, Math.min(d.maxHp, Math.round(d.hp))),

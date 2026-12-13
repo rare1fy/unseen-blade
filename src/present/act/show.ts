@@ -5172,6 +5172,11 @@ export class ActShow {
   private pendingResume: RunSave | null = null;
   /** The wallet stays spendable on arrival. Only cleared checkpoints carry unfinished auto-pickups. */
   private get earnedCoins() { return this.coins + (this.coinsFx?.pendingValue ?? 0); }
+  private get roomSeed() { return this.arena?.propSeed ?? this.spec?.seed ?? null; }
+  private restoreBrokenPots(saved: RunSave | null) {
+    if (saved?.cleared && saved.brokenPots?.length && saved.roomSeed === this.roomSeed &&
+        saved.mapId === (this.arena?.shape?.fixed?.id ?? null)) this.props?.restoreBrokenPots(saved.brokenPots);
+  }
   private snapshotRun(cleared: boolean): RunSave | null {
     if (this.prologue || this.botOn || this.labOn || this.viewSpec || this.room < 0 || !this.plan || !this.hero) return null;
     if (this.phase === 'dead' || this.phase === 'end' || this.phase === 'leaving') return null;
@@ -5184,6 +5189,7 @@ export class ActShow {
       rewardBag: [...this.rewardBag], northBuffs: [...this.northBuffs], huatuoPoisonSave: this.huatuoPoisonSave,
       fragileShield: this.fragileShield, wardShield: this.wardShield,
       treasureRoll: this.pieces?.treasureRoll, claimedChests: [...this.claimedChests],
+      brokenPots: cleared ? this.props?.brokenPots : undefined,
       chaseDepth: this.chaseDepth,
       clearedFloorIron: this.clearedFloorIron,
       clearedFloorHerb: this.clearedFloorHerb,
@@ -5200,7 +5206,7 @@ export class ActShow {
       shopSpecial: this.currentShopSpecial,
       spentStations: this.stations ? this.stations.list.filter(s => s.done).map(s => s.id) : [],
       mapId: this.arena?.shape?.fixed?.id ?? null,
-      roomSeed: this.spec?.seed ?? null,
+      roomSeed: this.roomSeed,
       hp: Math.max(1, Math.round(this.hero.hp)),
       maxHp: Math.max(1, Math.round(this.hero.maxHp)),
       qi: this.hero.qi,
@@ -7882,6 +7888,7 @@ export class ActShow {
         yield* this.props.buildSteps(this.arena.props, this.arena.covers);
       }
       if (this.props) {
+        this.restoreBrokenPots(res);
         this.props.blocks = this.blocks;
         this.props.groundAt = this.grid ? (x, z) => this.grid!.groundAt(x, z) : null;
         this.props.slideBlocked = (x, z, rr) => {
@@ -12327,6 +12334,7 @@ export class ActShow {
       if (e.drop.kind === 'coins') this.coinsFx.drop(V3(e.p.x, 0.3, e.p.z), e.drop.n, 1);
       else { const mul = eqKid === 'sunao' ? 2 : 1; const was = this.hero.hp; this.hero.hp = Math.min(this.hero.maxHp, this.hero.hp + e.drop.n * mul); this.healFeed(was); this.hud.flask.heal({ hp: this.hero.hp, maxHp: this.hero.maxHp }); fxSparks(this.hero.a.chest(), 0x9aff9a, 10, 2); }
     }
+    if (this.phase === 'doors' && r.events.some(e => e.k === 'break' && e.p.kind === 'pot')) this.saveRunCheckpoint(true);
     // Hades-2 Steam-Cube tactical trap rule: oil blasts punish lured enemies (2.2x dmg + heavy poise shatter) while keeping self-damage mild (0.5x)!
     const envMul = (eqKid === 'luxun' ? 1.5 : 1) * (this.genBlessings.has('luxun') ? 2 : 1);
     for (const d of r.damage) {

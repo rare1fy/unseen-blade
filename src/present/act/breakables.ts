@@ -257,6 +257,16 @@ export class Breakables {
   /** Active bomb currently showing an aim preview (and whether it is magnetically locked onto a sealed barricade). */
   aimedBomb: { prop: BProp; lockedBarricade: boolean; dir: [number, number] } | null = null;
   constructor(parent: THREE.Object3D, private solids: Solids) { parent.add(this.root); }
+  /** Pots never move. Position survives changes to the order of the other props. */
+  get brokenPots(): [number, number][] {
+    return this.logic.props.filter(p => p.kind === 'pot' && p.state === 'gone').map(p => [p.x, p.z]);
+  }
+  restoreBrokenPots(spots: [number, number][]) {
+    for (const { p, solid, g } of this.vis.values()) {
+      if (p.kind !== 'pot' || !spots.some(([x, z]) => p.x === x && p.z === z)) continue;
+      p.hp = 0; p.state = 'gone'; solid.on = false; this.root.remove(g);
+    }
+  }
   /** act-125: spawn an extra breakable prop at runtime (e.g. 陆逊江东火折 extra oil jars) */
   add(kind: PropKind, x: number, z: number) {
     const baseY = this.groundAt ? this.groundAt(x, z) : 0;

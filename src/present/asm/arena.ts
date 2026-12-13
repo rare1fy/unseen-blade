@@ -43,6 +43,8 @@ export const LOCALE_STYLE: Record<string, WallStyle> = {};
 export interface Gate { id: ExitId | 'path'; x: number; z: number; along: 'x' | 'z'; w: number; open: boolean; out: [number, number] }
 export interface Cover { kind: CoverKind; x: number; z: number; hx: number; hz: number; rot: 0 | 1 }
 export interface ArenaPlan { style: WallStyle; gates: Gate[]; covers: Cover[]; props: Array<{ kind: PropKind; x: number; z: number; rot?: 0 | 1; model?: 'palaceColumn' | 'bambooSnow' }>;
+  /** Prop placement can use a different seed from the fixed architecture. */
+  propSeed?: number;
   /** the wall's inner face sits this far outside PLAY (m) and it is this thick / tall */ wall: { gap: number; thick: number; h: number };
   /** 11-18 屋子形态: the room's shape (asm/roomShape.ts) — its walls follow the floor's outline, its pits and bridges; absent = the
    *  act-19 rectangle (the title screens) */
@@ -239,7 +241,7 @@ export function arenaPlan(layout: Layout, exits: ExitId[], seed: number, locale:
   const nFence = look?.fences ?? (kind === 'calm' ? 1 : 2);
   for (let i = 0; i < nFence; i++) { const a = takeAnchor(4.8); if (a) putWall(a, 'fence', 0, a.along === 'z' ? 1 : 0); }
   cutRows(locale, kind, takeAnchor, putWall, (shape?.box ?? PLAY).z1 - 5.2, props);
-  return { style, gates, covers, props, wall: { ...WALL, ...(shape ? { gap: 0 } : {}) }, banners: wantBanners, ...(shape ? { shape } : {}) };
+  return { style, gates, covers, props, propSeed: seed, wall: { ...WALL, ...(shape ? { gap: 0 } : {}) }, banners: wantBanners, ...(shape ? { shape } : {}) };
 }
 
 /** 11-18 定死的屋子 (asm/roomMaps.ts): the plan of a drawn room — every gate, cover piece and breakable where the map puts it (the
@@ -335,7 +337,7 @@ function drawnPlan(layout: Layout, exits: ExitId[], seed: number, locale: string
     }
     cutRows(locale, kind, takeAnchor, putWall, shape.box.z1 - 5.2, props);
   }
-  return { style, gates, covers, props, wall: { ...WALL, gap: 0 }, banners: wantBanners, shape };
+  return { style, gates, covers, props, propSeed: seed, wall: { ...WALL, gap: 0 }, banners: wantBanners, shape };
 }
 
 // ================================================================== voxels: walls, gates, cover
