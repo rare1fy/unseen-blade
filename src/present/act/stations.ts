@@ -248,7 +248,7 @@ export class Stations {
       const tm = s.track.material as THREE.MeshBasicMaterial;
       tm.opacity = 0.20 + 0.36 * s.nearK;
       const dm = s.disc.material as THREE.MeshBasicMaterial;
-      dm.color.setHex(s.poor ? 0xff4a38 : s.id === 'rest_heal' ? 0x7effa8 : ok ? 0xffdc78 : 0x7a746c);
+      dm.color.setHex(s.poor ? 0xff4a38 : !ok ? 0x7a746c : s.id === 'rest_heal' ? 0x7effa8 : 0xffdc78);
       dm.opacity = (0.06 + 0.06 * Math.sin(this.t * 3.5 + s.at.x)) * (0.5 + 1.2 * s.nearK) + (s.onMat ? 0.14 : 0);
       if (s.ware) { s.ware.position.y = s.wareY + s.nearK * (0.14 + 0.028 * Math.sin(this.t * 2.6)); s.ware.rotation.y = Math.sin(this.t * 0.9 + s.at.x) * 0.65 * s.nearK; }
     }

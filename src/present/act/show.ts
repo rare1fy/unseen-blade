@@ -307,6 +307,7 @@ addLocales(NINJA_LOCALES); addLocales(HANMO_LOCALES); addLocales(HANSHAN_LOCALES
 /** prices at the 行商 (copper coins) */
 /** 11-28 balance overhaul: de-inflated shop prices paired with tighter per-region coin income & gentle 1.0→1.6× ramp */
 const PRICES = { boon: 80, heal: 35, sharpen: 60, vigor: 65, satchel: 45 };
+const STATION_FULL_HP = '气血充盈';
 const SHOP_SPECIALS: ShopSpecial[] = ['vigor', 'satchel'];
 /** act-253: Per-character fitting emotional BGM for the 3 newcomer field cutscenes & veteran hideout arrivals */
 const FIELD_NEWCOMER_BGM = {
@@ -15716,10 +15717,22 @@ export class ActShow {
     this.banner.show(msg`砺刃升阶 · ${b.name}`, msg`${TIER_NAMES[oldT]} → ${TIER_NAMES[newT]}`, 1.8, '#86e8b0');
     this.feed.push('boon', () => msg`${b.name} · ${TIER_NAMES[newT]}`, 0, 'sharpen:' + b.id);
   }
-  /** a station's ring filled: pay, then do its thing */
+  /** Only pure heals are wasted at full HP. Tiger-bone wine still raises max HP. */
+  private stationBlock(s: Station) {
+    if ((s.id === 'buy_heal' || s.id === 'rest_heal') && this.hero.hp >= this.hero.maxHp) return 'fullHp';
+    if (s.id.endsWith('sharpen') && !this.sharpenable().length) return 'noSharp';
+    return s.price > this.coins ? 'poor' : null;
+  }
+  /** Recheck on confirmation, including a selection made from the merchant overview. */
   private async useStation(s: Station) {
-    if (!this.stations) return;
-    if (s.price > this.coins) return;
+    if (!this.stations || s.done || !this.stations.list.includes(s)) return;
+    const blocked = this.stationBlock(s);
+    if (blocked) {
+      cue('deny', 0.45);
+      const reason = blocked === 'fullHp' ? STATION_FULL_HP : blocked === 'noSharp' ? '暂无可精进的已得秘传' : msg`铜钱不足 · 需 ${s.price} 钱`;
+      this.banner.show(s.label, reason, 1.2, '#ff9884');
+      return;
+    }
     this.coins -= s.price; cue(s.price ? 'coin' : 'reveal', 0.6); this.log.push(`station ${s.id}`);
     if (s.id.startsWith('buy_') && this.stations.merchant) {
       const line = sayMerchant('buy');
@@ -15775,9 +15788,9 @@ export class ActShow {
           return;
         }
         const cards: BoonPick[] = avail.map(st => {
-          const noSharp = st.id.endsWith('sharpen') && !this.sharpenable().length;
-          const poor = st.price > this.coins;
-          const locked = poor || noSharp;
+          const blocked = this.stationBlock(st);
+          const note = blocked === 'fullHp' ? STATION_FULL_HP : blocked === 'noSharp' ? '暂无秘传' : undefined;
+          const locked = !!blocked;
           const shortEff = st.id === 'buy_heal' ? '当场回复 30% 气血'
             : st.id === 'buy_vigor' ? '本局生命上限+15'
               : st.id === 'buy_boon' ? '三选一习得秘传'
@@ -15795,9 +15808,9 @@ export class ActShow {
                 name: st.label,
                 effect: shortEff,
                 price: st.price,
-                poor,
-                disabled: noSharp,
-                note: noSharp ? '暂无秘传' : undefined,
+                poor: blocked === 'poor',
+                disabled: !!note,
+                note,
               },
             } as CardBoon,
             tier: locked ? 0 : 1,
@@ -15812,10 +15825,7 @@ export class ActShow {
         });
         this.phase = was; this.hud.on = true;
         if (i < 0 || i >= avail.length) return;
-        const chosen = avail[i];
-        const noSharp = chosen.id.endsWith('sharpen') && !this.sharpenable().length;
-        if (chosen.price > this.coins || noSharp) { cue('deny', 0.45); instant = true; continue; }
-        await this.useStation(chosen);
+        await this.useStation(avail[i]);
         instant = true;
       }
     } finally {
@@ -18306,13 +18316,7 @@ export class ActShow {
         this.inp.interact.pressed = false;
         if (isTouchLayout()) this.inp.b.attack.pressed = false;
         this.inp.latch(true);
-        const noSharp = ns.id.endsWith('sharpen') && !this.sharpenable().length;
-        if (ns.price > this.coins || noSharp) {
-          cue('deny', 0.45);
-          this.banner.show(ns.label, noSharp ? '暂无可精进的已得秘传' : msg`铜钱不足 · 需 ${ns.price} 钱`, 1.2, '#ff9884');
-        } else {
-          void this.useStation(ns);
-        }
+        void this.useStation(ns);
       } else if (nearM) {
         this.inp.interact.pressed = false;
         if (isTouchLayout()) this.inp.b.attack.pressed = false;
@@ -19173,8 +19177,7 @@ export class ActShow {
     this.L.text.hide('act.station.hint');
     if (this.stations && this.phase === 'doors' && worldUiClear) {
       const moving = Math.hypot(h.vel.x, h.vel.z) > 0.8;
-      const canPay = (st: Station) => st.price <= this.coins && (!st.id.endsWith('sharpen') || this.sharpenable().length > 0);
-      this.stations.update(dt, h.pos, moving, canPay);
+      this.stations.update(dt, h.pos, moving, st => !this.stationBlock(st));
       this.stations.setPurse(this.coins);
       let ns = this.stations.near(h.pos);
       const nearMerch = !ns && this.stations.nearMerchant(h.pos);
@@ -19218,10 +19221,12 @@ export class ActShow {
           this.worldPlates.hide('st.tag.' + st.id);
           continue;
         }
-        const poor = st.price > this.coins;
+        const blocked = this.stationBlock(st);
+        const poor = blocked === 'poor';
         this.worldPlates.setTag('st.tag.' + st.id, {
           text: st.label, price: st.price, poor, icon: st.icon,
-          color: poor ? '#ffb4a4' : '#f4ecd8', accent: poor ? '#b83c32' : '#c8984e',
+          color: poor ? '#ffb4a4' : blocked ? '#b0a8a0' : '#f4ecd8',
+          accent: poor ? '#b83c32' : blocked ? '#5c5a64' : '#c8984e',
           x: pt.x, y: pt.y, minY: minPlateY, visible: true,
         });
         stPlaced.push({ x: pt.x, y: pt.y });
@@ -19243,11 +19248,12 @@ export class ActShow {
       }
       if (ns) {
         const pt = worldToUi(V3(ns.at.x, 2.2, ns.at.z));
-        const noSharp = ns.id.endsWith('sharpen') && !this.sharpenable().length;
-        const action = noSharp ? '暂无可升阶秘传' : ns.poor ? '铜钱不足' : ns.id.startsWith('buy_') ? '购买' : ns.id === 'scroll' ? '研读' : '择取';
+        const blocked = this.stationBlock(ns);
+        const action = blocked === 'fullHp' ? STATION_FULL_HP : blocked === 'noSharp' ? '暂无可升阶秘传' : blocked === 'poor' ? '铜钱不足'
+          : ns.id.startsWith('buy_') ? '购买' : ns.id === 'scroll' ? '研读' : '择取';
         const acc = ns.id.startsWith('rest_') ? '#ff9e4a' : ns.id === 'scroll' ? '#88e8c0' : '#e0b058';
         this.worldPlates.setInteract('st.active', {
-          title: ns.label, sub: ns.desc, price: ns.price, poor: ns.poor, disabled: noSharp,
+          title: ns.label, sub: ns.desc, price: ns.price, poor: blocked === 'poor', disabled: !!blocked && blocked !== 'poor',
           action, icon: ns.icon, accent: acc, x: pt.x, y: pt.y, minY: minPlateY, visible: pt.z < 1,
         });
         this.worldPlates.hide('st.merchant');
@@ -19958,13 +19964,7 @@ export class ActShow {
     }
     const st = this.stations.list.find(s => s.id === target.id && !s.done);
     if (!st) return;
-    const noSharp = st.id.endsWith('sharpen') && !this.sharpenable().length;
-    if (st.price > this.coins || noSharp) {
-      cue('deny', 0.45);
-      this.banner.show(st.label, noSharp ? '暂无可精进的已得秘传' : msg`铜钱不足 · 需 ${st.price} 钱`, 1.2, '#ff9884');
-    } else {
-      void this.useStation(st);
-    }
+    void this.useStation(st);
   }
 
   private triggerWorldInteract(target: { kind: 'hideout'; id: string } | { kind: 'station'; id: string } | { kind: 'merchant' } | { kind: 'roadDuwu' }) {
