@@ -17,6 +17,8 @@ const COIN_MAT = toon(0xd09040);
 interface Coin { m: THREE.Mesh; p: THREE.Vector3; v: THREE.Vector3; t: number; value: number }
 export class Coins {
   private list: Coin[] = [];
+  /** Outstanding auto-pickups only. Arrived coins have already left the list. */
+  get pendingValue() { return this.list.reduce((sum, c) => sum + c.value, 0); }
   /** n coins worth `value` each burst from p */
   drop(p: THREE.Vector3, n: number, value = 1) {
     for (let i = 0; i < n; i++) {

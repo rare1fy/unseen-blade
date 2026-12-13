@@ -2133,7 +2133,7 @@ export class ActShow {
     if (previewProfile || this.viewSpec || !this.prologue) return;
     const p = profile();
     if (p.proStage === stage) return;
-    if (door != null) p.proKit = { coins: this.coins, hp: this.hero.hp,
+    if (door != null) p.proKit = { coins: this.earnedCoins, hp: this.hero.hp,
       door: stage !== 'boss' && (door === 0 || door === 1) ? door : undefined,
       perks: { moves: { ...this.perks.moves }, owned: { ...this.perks.owned } } };
     p.proStage = stage;
@@ -5162,6 +5162,8 @@ export class ActShow {
   private currentShopSpecial: ShopSpecial | null = null;
   private startManualDone = false;
   private pendingResume: RunSave | null = null;
+  /** The wallet stays spendable on arrival. Only cleared checkpoints carry unfinished auto-pickups. */
+  private get earnedCoins() { return this.coins + (this.coinsFx?.pendingValue ?? 0); }
   private snapshotRun(cleared: boolean): RunSave | null {
     if (this.prologue || this.botOn || this.labOn || this.viewSpec || this.room < 0 || !this.plan || !this.hero) return null;
     if (this.phase === 'dead' || this.phase === 'end' || this.phase === 'leaving') return null;
@@ -5196,7 +5198,7 @@ export class ActShow {
       qi: this.hero.qi,
       intent: this.intent,
       intentVal: this.intentVal,
-      coins: this.coins,
+      coins: cleared ? this.earnedCoins : this.coins,
       perks: { moves: { ...this.perks.moves }, owned: { ...this.perks.owned } },
       kills: this.kills,
       eliteKills: this.eliteKills,
@@ -15931,6 +15933,8 @@ export class ActShow {
   }
   private leave(i: number) {
     if (this.phase !== 'doors' || this.campScenePending || !this.nextRooms[i]) return;
+    // A late drop can postdate the opening of the doors. Background saves stop during the wipe.
+    if (!this.prologue && this.coinsFx.pendingValue) this.saveRunCheckpoint(true);
     this.hideWorldPlates();
     this.musicHold = null;
     this.phase = 'leaving'; audio.stopSting(1.2); const d = this.doors[i], next = this.nextRooms[i];
@@ -15957,6 +15961,9 @@ export class ActShow {
     after(0.35, () => { void wipeTransit(() => {
       if (nextRegion) { this.region = next.region!; this.room = 0; this.visited = []; this.regionIn = true; this.scaleFoes(this.region); this.log.push(`region ${this.route}:${this.region} ${regionsFor(this.route)[this.region]?.id}`); }
       else this.room++;
+      // Settle only a real crossing, never a fresh run or a restored wallet.
+      this.coins = this.earnedCoins;
+      this.coinsFx.clear();
       const r = this.buildRoom(false);
       // (11-19: 崔府 is up — the village at dawn starts building behind its cutscenes)
       const q = () => { if (this.prologue === 4) this.queuePro('dawn'); };
