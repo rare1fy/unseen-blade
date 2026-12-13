@@ -206,7 +206,7 @@ import { entryOfManual, entryOfBoon, entryOfOwnedBoon, entryOfBase, type Attache
 import type { Section } from './skillList';
 import { BASE_SKILLS, baseSkillsForWeapon, UI_WORDS, boonEffect, manualOf } from './skillInfo';
 import type { Mark } from './hud';
-import { MANUALS } from './manuals';
+import { MANUALS, PRO_MANUALS } from './manuals';
 import { fillVals } from './cards';
 import { Hero, QI_LINK, type HeroWorld } from './hero';
 import { Tutorial, type LessonId } from './tutorial';
@@ -276,7 +276,7 @@ import { blackOpens } from './battleGround';
 import type { RouteId } from './regionDef';
 import { isBossRoom, nextAfterBoss, pursuitStreakMul, roomsIn, roomsWorth, regionScale, regionBanner, shopPriceMul } from './flow';
 import { campRoomIndex, chapterRoom } from './campaign';
-import { canStartRun, hasSouthWin, chapterState, currentTargetChapter, claimChapterClear, isGauntletUnlocked, type ChapterState, type RunMode } from './chapters';
+import { canStartRun, isNorthUnlocked, hasSouthWin, chapterState, currentTargetChapter, claimChapterClear, isGauntletUnlocked, type ChapterState, type RunMode } from './chapters';
 import { HIDEOUT_TRAILS, HideoutTrailAtmosphere, TrailMistVeil, buildTrailStateMesh, hideoutMistExclusions, hideoutTrailLockSolids, type HideoutTrail, type TrailWing } from './hideoutTrails';
 import { GROUND_FOG } from '../look/groundFog';
 import { Stations, type Station, type ShopSpecial } from './stations';
@@ -395,13 +395,12 @@ export const HIDEOUT_ATMOS: ReadonlyArray<{ time: HideoutTime; weather: HideoutW
 type UltFrameOpts = { foes: THREE.Vector3[]; rel: number; off?: number; dist?: number; lookY?: number; lead?: number; yawLock?: number; rels?: number[] };
 interface Fixtures { props: Breakables; solids: Solids; gates: Gates; grid: FloorGrid | null; pieces: RoomPieces | null }
 interface Room { fixtures?: Fixtures; spec: Spec; big: boolean; layout: Layout; arena: ArenaPlan | null; report: Report | null; prep: PreparedStage; k: { x: number; z: number } }
-/** the prologue's first room (act-29) and its one way on */
 /** act-44: where her hips lie on 孙媪's mat when she first wakes (the mat runs along z; her head toward the wall, a metre clear) */
 const WAKE_MAT: [number, number] = [6.42, -6.2];   // (her neck on the headrest at the wall end, her heels short of the folded quilt)
 const PRO_ROOM = { locale: 'hj_village', waves: [['hj_mob', 'hj_blade', 'hj_archer'], ['hj_blade', 'hj_mob', 'hj_archer']] as EKind[][],
   // act-169: deterministic canonical village architecture (axis street + village elder tree, mirror: false, fixed seed 107) — zero random building/gate shifts!
   spec: { layout: 'axis', mirror: false, landmark: 'huaishu', season: 'winter', weather: 'snow', time: 'night', seed: 107, noFarHorizon: true } as Partial<Spec> };
-// 雪夜追至断桥，清场后直接三选一。
+// 序章前两次过门选择下一间的奖励，沿途战斗、机关和剧情共用。单门旧档保留通用池。
 const PRO_BRIDGE_WAVES: EKind[][] = [['hj_mob', 'hj_blade*', 'hj_archer']];
 const PRO_BRIDGE_SPEC: Partial<Spec> = { layout: 'axis', mirror: false, landmark: null, season: 'winter', weather: 'snow', time: 'night', seed: 199, noFarHorizon: true };
 const PRO_BRIDGE: RoomPlan = { type: 'fight', locale: 'hj_village', reward: { k: 'boon' }, waves: PRO_BRIDGE_WAVES };
@@ -415,11 +414,17 @@ const PRO_BOSS_SPEC: Partial<Spec> = { layout: 'axis', mirror: false, landmark: 
 export const PRO_ROOM_IN: RoomIn = {
   isYard: false, room: 0, recent: [], locale: PRO_ROOM.locale,
   plan: { type: 'fight', locale: PRO_ROOM.locale, reward: null, waves: PRO_ROOM.waves },
-  nextRooms: [PRO_BRIDGE], viewSpec: null, forceSpec: { ...PRO_ROOM.spec }, noArena: false, pack: 'pro-village', openFront: true,
+  nextRooms: [
+    { ...PRO_BRIDGE, reward: { k: 'boon', arch: 'blood' } },
+    { ...PRO_BRIDGE, reward: { k: 'boon', arch: 'poise' } },
+  ], viewSpec: null, forceSpec: { ...PRO_ROOM.spec }, noArena: false, pack: 'pro-village', openFront: true,
 };
 export const PRO_BRIDGE_IN: RoomIn = {
   isYard: false, room: 1, recent: [], locale: PRO_BRIDGE.locale,
-  plan: PRO_BRIDGE, nextRooms: [PRO_OUTER], viewSpec: null,
+  plan: PRO_BRIDGE, nextRooms: [
+    { ...PRO_OUTER, reward: { k: 'manual', pair: 'wave' } },
+    { ...PRO_OUTER, reward: { k: 'manual', pair: 'twin' } },
+  ], viewSpec: null,
   forceSpec: { ...PRO_BRIDGE_SPEC }, noArena: false, map: 'pro_bridge', pack: 'pro-bridge',
 };
 export const PRO_OUTER_IN: RoomIn = {
@@ -805,7 +810,7 @@ export class ActShow {
   }
   // ------------------------------------------------------------ act-20: story — portrait dialogue, timeline cutscenes, puppets
   dialogue: Dialogue; timeline: Timeline; pause!: PauseMenu; private pauseHud: boolean | null = null; private padSkip = false; private puppets: Foe[] = []; private wasPhase: Phase = 'yard'; private justDied = false;
-  /** act-218 三道门序章: 1 = 雪夜残村, 2 = 荒村断桥哨卡(假选路①秘传 + 跳闪断桥 + 镇石下劈), 3 = 崔府雪庭(假选路②刀谱 + 见切/拼刀/不见刀高光), 0 = off */
+  /** 序章依次为雪夜残村、荒村断桥、崔府外廊和雪庭决战。前两间分路，外廊合流。 */
   prologue = 0; private forceSpec: Partial<Spec> | null = null; private proFightT = 0; private proFalling = false; private proPeople: BattleActor[] = [];
   private proUltDone = false; private proSecondWind = false;
   /** 11-19 剧情改版: the snowy village and the spot she stood ringed in — dawn is there (the ditch outside 崔府's back gate) */
@@ -2122,11 +2127,12 @@ export class ActShow {
     delete profile().proKit; profile().proStage = 'wake'; saveProfile();
     await this.playKilnWake();
   }
-  private savePrologueStep(stage: NonNullable<Profile['proStage']>, door = false) {
+  private savePrologueStep(stage: NonNullable<Profile['proStage']>, door?: number) {
     if (previewProfile || this.viewSpec || !this.prologue) return;
     const p = profile();
     if (p.proStage === stage) return;
-    if (door) p.proKit = { coins: this.coins, hp: this.hero.hp,
+    if (door != null) p.proKit = { coins: this.coins, hp: this.hero.hp,
+      door: stage !== 'boss' && (door === 0 || door === 1) ? door : undefined,
       perks: { moves: { ...this.perks.moves }, owned: { ...this.perks.owned } } };
     p.proStage = stage;
     saveProfile();
@@ -2148,7 +2154,11 @@ export class ActShow {
       this.perks = { moves: { ...kit.perks.moves }, owned: { ...kit.perks.owned } };
       this.coins = kit.coins;
     }
-    this.plan = step === 2 ? PRO_BRIDGE : step === 3 ? PRO_OUTER : PRO_BOSS;
+    const door = kit?.door;
+    const previous = step === 2 ? PRO_ROOM_IN : PRO_BRIDGE_IN;
+    this.plan = step === 4 ? PRO_BOSS : door === 0 || door === 1
+      ? { ...previous.nextRooms[door] }
+      : step === 2 ? PRO_BRIDGE : PRO_OUTER;
     this.locale = this.plan.locale;
     this.forceSpec = { ...(step === 2 ? PRO_BRIDGE_SPEC : step === 3 ? PRO_OUTER_SPEC : PRO_BOSS_SPEC) };
     const loading = this.buildRoom(true); if (loading) await loading;
@@ -7785,10 +7795,11 @@ export class ActShow {
         this.poolBossRoom = true;
       }
     }
-    if (this.prologue === 1 && !this.viewSpec) this.nextRooms = [PRO_BRIDGE];
-    else if (this.prologue === 2 && !this.viewSpec) this.nextRooms = [PRO_OUTER];
-    else if (this.prologue === 3 && !this.viewSpec) this.nextRooms = [PRO_BOSS];
-    else if (this.prologue === 4) this.nextRooms = [];
+    if (this.prologue && !this.viewSpec) {
+      // settleDoors can replace rewards, so never mutate the shared preload plans.
+      const room = [PRO_ROOM_IN, PRO_BRIDGE_IN, PRO_OUTER_IN, PRO_BOSS_IN][this.prologue - 1];
+      this.nextRooms = room.nextRooms.map(plan => ({ ...plan }));
+    }
     // act-34: the place itself — built ahead of time when it can be (the title builds a new game's first room while it loads), else now
     // (11-18: a region's own look — 下邳 is always winter — unless the prologue or a view asks otherwise)
     const rspec = !isYard && !this.prologue ? regionsFor(this.route)[this.region]?.spec ?? null : null;
@@ -9376,7 +9387,7 @@ export class ActShow {
    *  stride to chained West-North stone pass → live 「斩断铁链」 swipe → bespoke 3D chain-shatter climax + closing vow! */
   private async playDuwuMissingEvent(force = false) {
     const p = profile();
-    if (!force && (p.seen['north_unlocked'] || isDuwuDead(p))) return;
+    if (!force && isNorthUnlocked(p)) return;
     if (this.phase !== 'yard' || !this.hero) return;
     const h = this.hero;
     this.noTalk = true;
@@ -9661,14 +9672,14 @@ export class ActShow {
         await this.talk([{ who: 'jiangjin', text: STELE_TALK.strike[down - 1] ?? STELE_TALK.strike[0] }]);
       }
       if (!isDuwuDead(prof) || prof.seen['duwu_memorial_intro']) {
-        if (isNorthReady(prof) && !prof.seen['north_unlocked'] && !isDuwuDead(prof)) {
+        if (isNorthReady(prof) && !isNorthUnlocked(prof)) {
           await this.playDuwuMissingEvent();
         }
         return;
       }
     }
     // Act II Inciting Event: once South progress & Du Wu bond are ready, trigger "Empty Donkey Cart" & unseal West-North Gate!
-    if (isNorthReady(prof) && !prof.seen['north_unlocked'] && !isDuwuDead(prof) && this.hero === h && this.phase === 'yard' && !this.inCombat()) {
+    if (isNorthReady(prof) && !isNorthUnlocked(prof) && this.hero === h && this.phase === 'yard' && !this.inCombat()) {
       this.pendingDeathTalk = false;
       await this.playDuwuMissingEvent();
       return;
@@ -9775,7 +9786,7 @@ export class ActShow {
     // the stele of names: a cut down each name she has killed; unified hideout arrival queue handles fresh cuts & defeat talks cleanly
     { const p = profile(), down = bossesDown(p.seen), cut = struckOnStele(p.seen);
       this.stele = new Stele(cut); this.stele.g.position.set(HIDEOUT.stele.x, 0, HIDEOUT.stele.z); this.stele.g.rotation.y = HIDEOUT.stele.yaw; this.stage!.root.add(this.stele.g);
-      const needNorthUnlock = isNorthReady(p) && !p.seen['north_unlocked'] && !isDuwuDead(p);
+      const needNorthUnlock = isNorthReady(p) && !isNorthUnlocked(p);
       if (cut < down || needNorthUnlock || this.pendingDeathTalk || (isDuwuDead(p) && !p.seen['duwu_memorial_intro'])) after(0.85, () => { void this.hideoutArrive(cut, down); }); }
     // act-37: the rack of thirty blades — one hangs for each taken back (a boss each; ending C hangs them all)
     { const p = profile(); this.stage!.root.add(rackBlades(p.seen['ending_c'] ? 30 : bossesDown(p.seen))); }
@@ -15417,8 +15428,16 @@ export class ActShow {
       this.banner.show(g.name, '并肩破阵 · 气血尽复', 1.5, '#ffe2a0');
     }
     if (this.prologue) {
-      if (this.prologue === 3) await this.manualPick();
-      else await this.boonPick();
+      const reward = this.plan?.reward;
+      if (this.prologue === 3) {
+        const pair = reward?.k === 'manual' && reward.pair ? PRO_MANUALS[reward.pair] : null;
+        const options = pair ? manualsForWeapon(this.hero.weaponId).filter(m =>
+          pair.moves.some(id => id === m.id) && !this.perks.moves[m.id]) : [];
+        if (options.length) await this.pickManuals(options);
+        else await this.manualPick();
+      } else {
+        await this.boonPick(undefined, reward?.k === 'boon' ? reward.arch : undefined);
+      }
       this.openDoors();
       if (this.prologue === 2) this.banner.show('镇石锁门', '跳起下劈砸沉镇石 · 推开前门', 2.4, '#ffe6a8');
       return;
@@ -15909,15 +15928,15 @@ export class ActShow {
     if (chosen) this.ahead.push(chosen);
     this.plan = next; const fromLocale = this.locale; this.locale = next.locale;
     if (this.prologue === 1) {
-      this.savePrologueStep('bridge', true);
+      this.savePrologueStep('bridge', i);
       this.prologue = 2; this.forceMap = 'pro_bridge'; this.forceShape = null; this.forceSpec = { ...PRO_BRIDGE_SPEC };
     } else if (this.prologue === 2) {
-      this.savePrologueStep('outer', true);
+      this.savePrologueStep('outer', i);
       this.prologue = 3; this.forceMap = null; this.forceShape = null; this.forceSpec = { ...PRO_OUTER_SPEC };
     } else if (this.prologue === 3) {
       // Door #3: enter Cui Xuan's snowy forecourt (prologue === 4) fully armed with 2 Boons + 1 Manual!
       this.prologue = 4; this.proFightT = 0; this.forceMap = null; this.forceShape = null; this.forceSpec = { ...PRO_BOSS_SPEC };
-      this.savePrologueStep('boss', true);
+      this.savePrologueStep('boss', i);
     }
     // 11-18 一局五关: the road out of a boss room goes into the next region — its rooms count from one again, its own kinds of room,
     // its foes stronger (the run's TUNE scaled by flow.ts regionScale)
@@ -19530,10 +19549,11 @@ export class ActShow {
           let sub = '';
           let ico: MiniIcon = 'door';
           let acc = '#d6a856';
-          if (this.prologue === 2 && rw?.k === 'manual') {
-            title = i === 0 ? '刀谱 · 刀芒裂地' : '刀谱 · 追步断云';
-            sub = i === 0 ? '习得刀光横扫与地裂剑气' : '习得二段居合与升龙断云';
-            ico = 'blade'; acc = i === 0 ? '#74e0c4' : '#f0c458';
+          if (rw?.k === 'manual' && rw.pair) {
+            const pair = PRO_MANUALS[rw.pair];
+            title = msg`刀谱 · ${localize(pair.label)}`;
+            if (this.L.w >= 960) sub = pair.moves.map(id => localize(MANUALS.find(m => m.id === id)!.name)).join(' / ');
+            ico = 'blade'; acc = pair.color;
           } else if (this.prologue === 3 && plan.type === 'boss') {
             title = '崔府正庭'; sub = '直面崔玄 · 雪夜决战'; ico = 'boss'; acc = '#e84838';
           } else if (plan.type === 'boss') {
@@ -19587,15 +19607,17 @@ export class ActShow {
       });
       if (doorTags.length) {
         doorTags.sort((a, b) => a.x - b.x);
+        // Keep prologue signs below the top controls and aligned when projected off screen.
         let prevRight = 0;
         for (const dtg of doorTags) {
           // A projected left gate can land directly behind the just-awarded loot.
           // Keep the two choices readable while the feed is visible on a small screen.
           let gateTop = minPlateY;
-          if (dtg.x < this.L.w / 2) {
-            gateTop = Math.max(gateTop, this.hud.feedAt.y);
+          const leftX = this.prologue ? doorTags[0].x : dtg.x;
+          if (this.prologue || leftX < this.L.w / 2) {
+            gateTop = Math.max(gateTop, this.prologue ? this.L.h * 0.2 : this.hud.feedAt.y);
             for (const b of this.feed.bounds) {
-              if (dtg.x < b.x + b.halfW + 110 * this.hud.k) gateTop = Math.max(gateTop, b.y + b.halfH + 5);
+              if (leftX < b.x + b.halfW + 110 * this.hud.k) gateTop = Math.max(gateTop, b.y + b.halfH + 5);
             }
             gateTop = Math.min(gateTop, this.L.h * 0.66);
           }

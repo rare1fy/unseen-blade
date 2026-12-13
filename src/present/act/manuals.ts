@@ -11,6 +11,12 @@ export type MoveId =
   | 'fr_fan' | 'fr_return' | 'fr_mirage' | 'fr_chase'
   | 'bl_quake' | 'bl_flash2' | 'bl_shadow' | 'bl_cleave';
 
+/** 两条路都经过崔府外廊，路牌和清场候选取自同一组刀谱。 */
+export const PRO_MANUALS = {
+  wave: { label: '刀芒裂地', moves: ['hs_wave', 'hs_rift'], color: '#74e0c4' },
+  twin: { label: '追步断云', moves: ['hs_twin', 'hs_cloud'], color: '#f0c458' },
+} satisfies Record<string, { label: string; moves: MoveId[]; color: string }>;
+
 export type MoveKey = 'attack' | 'dash' | 'jump' | 'dart' | 'hold';
 export type LinkCue = 'dartHit' | 'nearFoe';
 export type MoveRel = 'new' | 'alt';

@@ -9,6 +9,7 @@ import { VoxWorld } from '../look/voxkit';
 import { CELL } from '../bestiary/kit';
 import type { Profile } from './profile';
 import { bossesDown } from './scripts';
+import { isChapterCleared, isNorthUnlocked } from './chapters';
 
 export type HideoutZoneId = 'forge' | 'garden' | 'rack';
 export const HIDEOUT_ZONE_ORDER: HideoutZoneId[] = ['forge', 'garden', 'rack'];
@@ -134,13 +135,14 @@ export function isDuwuAbsent(p: Profile): boolean {
   return isDuwuMissing(p) || isDuwuDead(p);
 }
 
-/** Whether the player has built enough bond & South Route progress to trigger the North Route inciting event */
-export function isNorthReady(p: Profile): boolean {
-  if (p.seen?.['north_unlocked'] || isDuwuDead(p)) return true;
-  const down = bossesDown(p.seen ?? {});
-  const southReached = (p.bestRegion ?? 0) >= 2 || down >= 2 || p.wins > 0;
+/** Earning the cart scene does not open the gate until the chain is cut. */
+function canTriggerNorthOpening(p: Profile): boolean {
   const bond = (p.bonds?.['duwu'] ?? 0) + (p.seen?.['duwu_road_1'] ? 1 : 0) + (p.seen?.['duwu_road_2'] ? 1 : 0);
-  return southReached && bond >= 2;
+  return bond >= 2 && isChapterCleared(p, 'south', 0) && isChapterCleared(p, 'south', 1);
+}
+
+export function isNorthReady(p: Profile): boolean {
+  return isNorthUnlocked(p) || canTriggerNorthOpening(p);
 }
 
 /** Record furthest stage progress reached (monotonic watermark per route) */
@@ -189,8 +191,8 @@ export function hideoutProgress(p: Profile, allWeapons = false): HideoutProgress
   const gardenReady = gardenBuilt || (bestReg >= 1 && bestRoom >= 3) || bestReg >= 2 || down >= 2 || p.wins > 0;
   const lanternReady = allWeapons || forgeBuilt || (p.ads?.total ?? 0) > 0 || Object.keys(p.collectorUnlocks ?? {}).length > 0;
 
-  const northReady = allWeapons || isNorthReady(p);
-  const northUnlocked = allWeapons || !!p.seen?.['north_unlocked'] || isDuwuDead(p);
+  const northUnlocked = allWeapons || isNorthUnlocked(p);
+  const northReady = northUnlocked || canTriggerNorthOpening(p);
 
   const visibleNpcs: HideoutProgressState['visibleNpcs'] = isDuwuAbsent(p) ? ['sunao'] : ['duwu', 'sunao'];
   if (forgeBuilt) visibleNpcs.push('fengtiebi');

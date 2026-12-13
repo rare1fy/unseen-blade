@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { audio } from '../src/audio/audio';
 import * as cues from '../src/audio/cues';
 import * as time from '../src/present/engine/clock';
-import { ActShow } from '../src/present/act/show';
+import { ActShow, PRO_ROOM_IN, PRO_BRIDGE_IN, PRO_OUTER_IN, PRO_BOSS_IN, roomDefinition } from '../src/present/act/show';
 import { chapterRoom } from '../src/present/act/campaign';
 import { firstClearBonus } from '../src/present/act/chapters';
 import { drawBoons, newPerks } from '../src/present/act/boons';
@@ -53,6 +53,58 @@ function combat(entry?: RunSave) {
   show['saveRunCheckpoint'](false, true);
   return show;
 }
+
+describe('序章的两次分路', () => {
+  it('残村与断桥实开左右两门，遭遇相同，外廊合流赴雪庭', () => {
+    const route = [PRO_ROOM_IN, PRO_BRIDGE_IN, PRO_OUTER_IN, PRO_BOSS_IN];
+    expect(route.map(input => input.nextRooms.length)).toEqual([2, 2, 1, 0]);
+    for (const input of route.slice(0, 2)) {
+      const { spec, arena } = roomDefinition(input);
+      expect(spec.exits).toEqual(['left', 'right']);
+      expect(arena!.gates.filter(g => g.open).map(g => g.id).sort()).toEqual(['left', 'right']);
+      expect(input.nextRooms[0].waves).toEqual(input.nextRooms[1].waves);
+    }
+  });
+
+  it.each([0, 1])('从第 %i 扇门进入后，直接清场与读档清场得到同一方向的奖励', async door => {
+    for (const step of [2, 3] as const) {
+      const plan = (step === 2 ? PRO_ROOM_IN : PRO_BRIDGE_IN).nextRooms[door];
+      const show = combat();
+      Object.assign(show, { prologue: step, plan, nextRooms: [], tut: { reset() {} }, buildRoom: vi.fn(),
+        pickManuals: vi.fn(), manualPick: vi.fn(), hero: { hp: 67, maxHp: 100, weaponId: 'hanshan' } });
+      show['savePrologueStep'](step === 2 ? 'bridge' : 'outer', door);
+      resetProfileCache();
+      for (const reload of [false, true]) {
+        if (reload) {
+          Object.assign(show, { plan: null, phase: 'fight' });
+          await show['resumePrologueRoom'](step);
+          expect(show.hero.hp).toBe(67);
+        }
+        await show['roomClear']();
+        if (step === 2) {
+          expect(show['boonPick']).toHaveBeenLastCalledWith(undefined, door === 0 ? 'blood' : 'poise');
+        } else {
+          const cards = vi.mocked(show['pickManuals']).mock.lastCall![0];
+          expect(cards.map(m => m.id)).toEqual(door === 0 ? ['hs_wave', 'hs_rift'] : ['hs_twin', 'hs_cloud']);
+        }
+        expect(show['openDoors']).toHaveBeenCalledTimes(reload ? 2 : 1);
+      }
+    }
+  });
+  it('单门旧档沿用通用池，不替玩家选左路', async () => {
+    const show = combat();
+    Object.assign(show, { tut: { reset() {} }, buildRoom: vi.fn(), manualPick: vi.fn() });
+    profile().proKit = { coins: 24, hp: 62, perks: newPerks() };
+    for (const step of [2, 3] as const) {
+      await show['resumePrologueRoom'](step);
+      show.phase = 'fight';
+      await show['roomClear']();
+      expect(show.coins).toBe(24);
+    }
+    expect(show['boonPick']).toHaveBeenCalledWith(undefined, undefined);
+    expect(show['manualPick']).toHaveBeenCalledOnce();
+  });
+});
 
 describe('room recovery and permanent progression', () => {
   it.each([0.01, 0.99])('replaying after a disconnect grants the local choice again, but advances the garden and keepsake once (roll %f)', async roll => {

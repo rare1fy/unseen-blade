@@ -4,11 +4,13 @@ import type { VaultPhase } from './prologue';
 import type { Foe } from './enemy';
 import { articulateArms, plantStance } from './foes/stageRig';
 import { PLAY } from '../scenes/props';
-import { collectRealEntryCandidates, computeVaultTiming, evalVaultStep, type RealEntryCtx, type RealEntryWay, type VaultTiming } from './entryPaths';
+import { wallHOf } from '../asm/arena';
+import { collectRealEntryCandidates, computeVaultTiming, evalVaultStep, queryRealGroundY, type RealEntryCtx, type RealEntryWay, type VaultTiming } from './entryPaths';
 import { wrapAngle } from './templeShiftMotion';
 
 export const AMBUSH_WIDE = 2.35, AMBUSH_CLOSE = 1.55;
 const SPRINT = 5.4, BRAKE = .22, DRIVE = .14;
+const RUN_RAMP = (DRIVE + BRAKE) / 2;
 const smooth = (u: number) => u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u);
 
 export interface SentryPath extends RealEntryWay {
@@ -17,11 +19,38 @@ export interface SentryPath extends RealEntryWay {
   runTime: number;
 }
 
+// The two exits replace the old flank vaults. The short walls between the gate
+// roofs and north corners fall between the general 1.6 m samples. Jump past
+// the corner braziers so the actors can turn inwards on clear snow.
+function cornerVaults(ctx: RealEntryCtx, ways: RealEntryWay[]) {
+  const height = ctx.stage?.entryWallHeightAt;
+  if (!height || !ctx.arena?.openFront || ctx.grid) return;
+  const wallH = ctx.arena.wallH ?? wallHOf(ctx.arena.style);
+  for (const side of ['left', 'right'] as const) {
+    const ref = ways.find(w => w.side === side);
+    const gate = ctx.arena.gates.find(g => g.id === side && g.open);
+    const z = PLAY.z0 + .75;
+    if (!ref || !gate || z >= gate.z - gate.w / 2 - .55) continue;
+    const x = ref.crest.x, outer = ref.from.x;
+    const wallTopY = height(x + (outer - x) * .25, z);
+    const fromGroundY = queryRealGroundY(ctx, outer, z);
+    const lx = x + (side === 'left' ? 3 : -3);
+    const ly = queryRealGroundY(ctx, lx, z);
+    if (fromGroundY == null || ly == null || height(outer, z) > .4 ||
+        wallTopY > wallH + .42 || wallTopY < Math.max(ly, fromGroundY) + 1.2 ||
+        !ctx.solids.free(lx, z, .74)) continue;
+    const from = new Vector3(outer, fromGroundY, z), land = new Vector3(lx, ly, z);
+    ways.push({ ...ref, from, wallBase: from.clone(), crest: new Vector3(x, wallTopY, z),
+      land, to: land.clone(), wallTopY, fromGroundY, wall: wallTopY - fromGroundY });
+  }
+}
+
 /** Left, right, then beside the north gate. The third sentry keeps his distance.
  *  Test the whole lane, including the short step the second sentry takes in the dialogue.
  *  If the player listened at the very edge of the yard, stop short on clear snow. */
 export function sentryPaths(ctx: RealEntryCtx, hero: Vector3, ahead: number): SentryPath[] {
   const ways = collectRealEntryCandidates(ctx, hero, -1, 0).filter(w => !w.rush);
+  cornerVaults(ctx, ways);
   const paths: SentryPath[] = [];
   const vault = (w: RealEntryWay) => computeVaultTiming(w.wall, w.fromGroundY, w.wallTopY, w.land.y,
     Math.hypot(w.land.x - w.crest.x, w.land.z - w.crest.z));
@@ -37,7 +66,9 @@ export function sentryPaths(ctx: RealEntryCtx, hero: Vector3, ahead: number): Se
       if (ctx.solids.sweep(w.crest.x, w.crest.z, w.land.x, w.land.z, .54, 1.1)) continue;
       const timing = vault(w);
       const budget = AMBUSH_WIDE + AMBUSH_CLOSE - t0 - timing.totalBeforeRun - .08;
-      const reach = (budget - (DRIVE + BRAKE) / 2) * SPRINT;
+      // Only the longer run from a corner needs a faster approach to the same mark.
+      const speedLimit = w.side !== 'back' && w.crest.z < hero.z - ahead ? 7.6 : SPRINT;
+      const reach = (budget - RUN_RAMP) * speedLimit;
       const d = side === 'back' ? 5.45 : side === 'left' ? 3.6 : 3.95;
       const angle = side === 'back' ? -.1 : side === 'left' ? -.67 : .74;
       for (const turn of [0, .22, -.22, .44, -.44, .68, -.68, 1, -1]) {
@@ -52,7 +83,7 @@ export function sentryPaths(ctx: RealEntryCtx, hero: Vector3, ahead: number): Se
             to.distanceTo(hero) < 2.7 || paths.some(p => p.to.distanceTo(to) < 1.75)) continue;
         if (!ctx.solids.free(to.x, to.z, .82) || ctx.solids.sweep(w.land.x, w.land.z, to.x, to.z, .56)) continue;
         if (side === 'right' && ctx.solids.sweep(to.x, to.z, hero.x, hero.z, .45)) continue;
-        const runTime = to.distanceTo(w.land) / SPRINT + (DRIVE + BRAKE) / 2;
+        const runTime = Math.min(budget, to.distanceTo(w.land) / SPRINT + RUN_RAMP);
         best = { ...w, to, t0, timing, runTime };
         score = penalty;
       }
@@ -89,11 +120,12 @@ export function advanceSentry(f: Foe, p: SentryPath, hero: Vector3, t: number, d
     if (p.runTime) ev.yaw = heading;
   } else if (run >= 0) {
     const distance = p.land.distanceTo(p.to);
+    const sprint = p.runTime > RUN_RAMP ? distance / (p.runTime - RUN_RAMP) : 0;
     const moved = left <= 0 ? distance
-      : run < DRIVE ? SPRINT * run * run / (2 * DRIVE)
-      : left < BRAKE ? distance - SPRINT * left * left / (2 * BRAKE)
-      : SPRINT * (run - DRIVE / 2);
-    speed = SPRINT * Math.max(0, Math.min(1, run / DRIVE, left / BRAKE));
+      : run < DRIVE ? sprint * run * run / (2 * DRIVE)
+      : left < BRAKE ? distance - sprint * left * left / (2 * BRAKE)
+      : sprint * (run - DRIVE / 2);
+    speed = sprint * Math.max(0, Math.min(1, run / DRIVE, left / BRAKE));
     const u = distance ? moved / distance : 1;
     ev.x = p.land.x + u * (p.to.x - p.land.x);
     ev.z = p.land.z + u * (p.to.z - p.land.z);

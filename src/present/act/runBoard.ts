@@ -9,7 +9,7 @@ import { bodyText, bodyW, onBodyFontChange } from '../ui3d/bodyFont';
 import type { RouteId } from './regionDef';
 import { roomInfo, type RoomPlan } from './run';
 import { ARCH_INFO } from './boons';
-import { SCROLL_GLYPH } from './manuals';
+import { PRO_MANUALS, SCROLL_GLYPH } from './manuals';
 
 const GLYPH: Record<string, string[]> = {
   fight: ['........##', '.......##.', '......##..', '.....##...', '#...##....', '##.##.....', '.###......', '.##.......', '#.##......', '...#......'],
@@ -70,7 +70,7 @@ export function mapClueLine(id: string, name: string) {
 
 export function boardSub(p: RoomPlan, place: string, scrollKind?: 'manual' | 'boon' | 'up'): string {
   const r = p.reward;
-  if (r?.k === 'manual') return '刀谱';
+  if (r?.k === 'manual') return r.pair ? PRO_MANUALS[r.pair].label : '刀谱';
   if (p.type === 'elite') return r?.k === 'meta' ? '残铁药引' : r?.k === 'coins' ? msg`铜钱 ${r.n}` : r?.k === 'boon' && r.arch ? msg`${ARCH_INFO[r.arch].name}·珍绝` : '珍绝秘传';
   if (p.type === 'boss') return '终战';
   if (p.type === 'event') return '信物·加护';

@@ -48,7 +48,8 @@ import {
 import { bank } from '../src/present/act/meta';
 import { shopPriceMul, roomsIn } from '../src/present/act/flow';
 import { doorsFrom, firstRoom, freshRewardBag, onward, RUN_ROOMS, type RoomType } from '../src/present/act/run';
-import { recordStageProgress } from '../src/present/act/hideoutProgress';
+import { hideoutProgress, recordStageProgress } from '../src/present/act/hideoutProgress';
+import { beginStoryPreview, endStoryPreview, previewProfile } from '../src/present/act/storyPreview';
 import { HIDEOUT, hideoutScene, hideoutSolids } from '../src/present/act/hideout';
 import {
   HIDEOUT_TRAILS, HideoutTrailAtmosphere, TrailMistVeil, buildTrailStateMesh, hideoutTrailLockSolids, isOnHideoutTrail,
@@ -131,6 +132,74 @@ describe('主线分章进度与通关后的千里独行（chapters.ts）', () =>
     const pNorthWin = freshProfile({ northWins: 1 });
     for (let i = 0; i < NORTH_REGIONS.length; i++) expect(isChapterCleared(pNorthWin, 'north', i)).toBe(true);
     expect(isGauntletUnlocked(pNorthWin, 'north')).toBe(true);
+  });
+
+  it('北道老档缺少斩链标记时，古窑铁锁和出发条件认同一份通关进度', () => {
+    const proofs: Partial<Profile>[] = [
+      { northCleared: [0] }, { seen: { north_after_1: 1 } }, { northBestRegion: 1 },
+      { northCleared: [0, 1, 2, 3] }, { seen: { north_win: 1 } }, { wins: 1, northWins: 1 },
+    ];
+    for (const proof of proofs) {
+      const p = freshProfile(proof);
+      expect(hideoutProgress(p)).toMatchObject({ northReady: true, northUnlocked: true });
+      expect(canStartRun(p, 'north', 0, 'chapter')).toBe(true);
+      expect(canStartRun(p, 'north', 1, 'chapter')).toBe(true);
+      expect(canStartRun(p, 'north', 0, 'gauntlet')).toBe(isChapterCleared(p, 'north', 3));
+      expect(canStartRun(p, 'south', 1, 'chapter')).toBe(false);
+      expect(p.seen.north_unlocked).toBeUndefined();
+    }
+  });
+
+  it('新档要先完成杜五的空车剧情，尝试次数和无效进度不能代替斩链', () => {
+    const p = freshProfile({ northRuns: 5, northCleared: [-1, 99], northBestRegion: 99 });
+    expect(hideoutProgress(p)).toMatchObject({ northReady: false, northUnlocked: false });
+    p.bestRegion = 2;
+    p.bonds.duwu = 1;
+    expect(hideoutProgress(p).northReady).toBe(false);
+    p.seen.duwu_road_1 = 1;
+    expect(hideoutProgress(p)).toMatchObject({ northReady: true, northUnlocked: false });
+    expect(canStartRun(p, 'north', 0, 'chapter')).toBe(false);
+    for (const flag of ['north_unlocked', 'duwu_dead']) {
+      const after = freshProfile({ seen: { [flag]: 1, duwu_missing: 1 } });
+      expect(hideoutProgress(after).northUnlocked).toBe(true);
+      expect(hideoutProgress(after).visibleNpcs).not.toContain('duwu');
+      expect(canStartRun(after, 'north', 0, 'chapter')).toBe(true);
+    }
+  });
+
+  it('南道旧档只保留前两章通关记录时仍需羁绊并等斩链', () => {
+    const p = freshProfile({ southCleared: [0, 1] });
+    expect(hideoutProgress(p).northReady).toBe(false);
+    p.bonds.duwu = 2;
+    expect(hideoutProgress(p)).toMatchObject({ northReady: true, northUnlocked: false });
+    expect(canStartRun(p, 'north', 0, 'chapter')).toBe(false);
+    p.southCleared = [1];
+    expect(hideoutProgress(p).northReady).toBe(false);
+  });
+
+  it('北道旧档缺失分线胜场计数时不把总胜场算作南道胜场', () => {
+    for (const old of [
+      freshProfile({ wins: 1, seen: { north_win: 1 } }),
+      freshProfile({ wins: 2, northCleared: [0, 1, 2, 3] }),
+    ]) {
+      expect(isGauntletUnlocked(old, 'north')).toBe(true);
+      expect(isGauntletUnlocked(old, 'south')).toBe(false);
+      expect(isGauntletUnlocked({ ...old, seen: { ...old.seen, ending_b: 1 } }, 'south')).toBe(true);
+    }
+  });
+
+  it('剧情试映可以在已通北道的副本里回看斩链，同时保留玩家原档的通路', () => {
+    const real = freshProfile({ northCleared: [0], bestRegion: 2, bonds: { duwu: 2 } });
+    beginStoryPreview(real);
+    try {
+      expect(hideoutProgress(previewProfile!)).toMatchObject({ northReady: true, northUnlocked: false });
+      previewProfile!.seen.north_unlocked = 1;
+      expect(hideoutProgress(previewProfile!).northUnlocked).toBe(true);
+      expect(hideoutProgress(real).northUnlocked).toBe(true);
+      expect(real.seen.north_unlocked).toBeUndefined();
+    } finally {
+      endStoryPreview();
+    }
   });
 
   it('各路线只有全通后才可从第一章开始千里独行，失败或重打不改变门禁', () => {

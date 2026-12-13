@@ -3,6 +3,7 @@ import type { Profile } from './profile';
 import type { RouteId } from './regionDef';
 import { regionsFor } from './regions';
 import { BOSS_AFTER } from './scripts';
+import { previewProfile } from './storyPreview';
 
 export type RunMode = 'chapter' | 'gauntlet';
 export type ChapterState = 'locked' | 'active' | 'cleared';
@@ -13,7 +14,11 @@ function hasClearedIndex(arr: number[] | undefined, idx: number): boolean {
 
 /** wins counts both routes. Legacy solo runs may only have the counter or an ending flag. */
 export function hasSouthWin(p: Profile): boolean {
-  return p.wins > (p.northWins ?? 0)
+  // A missing route counter makes the total ambiguous once a northern finale is recorded.
+  const byCount = p.northWins != null ? p.wins > p.northWins : p.wins > 0
+    && !p.seen?.north_win && !p.seen?.north_after_4
+    && !regionsFor('north').every((_, i) => hasClearedIndex(p.northCleared, i));
+  return byCount
     || !!(p.seen?.cuixuan_dead || p.seen?.ch5_boss_after || p.seen?.ending_a || p.seen?.ending_b || p.seen?.ending_c)
     || regionsFor('south').every((_, i) => hasClearedIndex(p.southCleared, i));
 }
@@ -67,11 +72,17 @@ export function isGauntletUnlocked(p: Profile, route: RouteId, allUnlocked = fal
   return clearedChapterCount(p, route) >= list.length;
 }
 
+/** Older saves can prove the gate was opened by clearing the first northern chapter.
+ *  Rehearsals deliberately reset the chain without erasing the player's chapter history. */
+export function isNorthUnlocked(p: Profile): boolean {
+  return !!p.seen?.north_unlocked || !!p.seen?.duwu_dead
+    || (p !== previewProfile && isChapterCleared(p, 'north', 0));
+}
+
 /** Check a fresh departure before consuming any provisions or changing the current scene. */
 export function canStartRun(p: Profile, route: RouteId, region: number, mode: RunMode, allUnlocked = false): boolean {
+  if (route === 'north' && !allUnlocked && !isNorthUnlocked(p)) return false;
   if (mode === 'gauntlet') return region === 0 && isGauntletUnlocked(p, route, allUnlocked);
-  if (route === 'north' && !allUnlocked && !p.seen?.north_unlocked && !p.seen?.duwu_dead
-    && !isChapterCleared(p, 'north', 0)) return false;
   return isChapterUnlocked(p, route, region, allUnlocked);
 }
 

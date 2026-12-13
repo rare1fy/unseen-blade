@@ -370,7 +370,7 @@ describe('combat wave 2: poise break & staggered cadence (act-113)', () => {
     expect(SRC['src/present/act/show.ts']).not.toContain("popPix('见切'");
     expect(SRC['src/present/act/show.ts']).toContain('revealFoe(boss)');
     for (const stage of ['bridge', 'outer', 'boss']) {
-      expect(SRC['src/present/act/show.ts']).toContain(`this.savePrologueStep('${stage}', true)`);
+      expect(SRC['src/present/act/show.ts']).toContain(`this.savePrologueStep('${stage}', i)`);
     }
     expect(SRC['src/present/act/show.ts']).toContain("profile().proStage = 'wake'");
     expect(SRC['src/present/act/show.ts']).toContain("profile().proStage = 'done'");
@@ -663,7 +663,7 @@ describe('combat wave 2: poise break & staggered cadence (act-113)', () => {
     expect(showSrc).toContain("if (isControlled && hasBoon(this.perks, 'exploit'))");
   });
 
-  it('linear prologue, dart interrupt/detonate, heavy slam plates & broken bridges, interactive dialogue, early manual & terse voiced smith', async () => {
+  it('branching prologue, dart interrupt/detonate, heavy slam plates & broken bridges, interactive dialogue, early manual & terse voiced smith', async () => {
     const showSrc = SRC['src/present/act/show.ts'];
     const dlgSrc = SRC['src/present/act/dialogue.ts'];
     const puzSrc = SRC['src/present/act/puzzles.ts'];
@@ -678,9 +678,8 @@ describe('combat wave 2: poise break & staggered cadence (act-113)', () => {
     expect(showSrc).toContain('this.pieces?.hitSlam(');
     expect(showSrc).toContain("this.worldPlates.setTag('pz.gap'");
 
-    // 3. Follow a single route through the bridge and corridor to Cui Xuan.
+    // 3. The first two gates choose the next reward. Both paths meet before Cui Xuan.
     expect(showSrc).toContain("this.forceMap = 'pro_bridge'");
-    for (const next of ['PRO_BRIDGE', 'PRO_OUTER', 'PRO_BOSS']) expect(showSrc).toContain(`nextRooms: [${next}]`);
     expect(showSrc).toContain('this.proUltDone');
     expect(showSrc).toContain("seeOnce('wake_starter_herb')");
 

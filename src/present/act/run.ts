@@ -7,6 +7,7 @@ import { regionsFor } from './regions';
 import type { RegionDef, RouteId } from './regionDef';
 import { BOON_CAP, type Archetype } from './boons';
 import type { RunMode } from './chapters';
+import type { PRO_MANUALS } from './manuals';
 import type { RoomMap } from '../asm/roomMaps';
 import { chapterRoom } from './campaign';
 import { nextAfterBoss, isBossRoom } from './flow';
@@ -14,7 +15,7 @@ import { nextAfterBoss, isBossRoom } from './flow';
 const ARCHS: readonly Archetype[] = ['blood', 'poise', 'shadow', 'gale'];
 
 export type RoomType = 'fight' | 'elite' | 'shop' | 'rest' | 'boon' | 'event' | 'boss';
-export type Reward = { k: 'boon'; arch?: Archetype } | { k: 'coins'; n: number } | { k: 'heal' } | { k: 'manual' } | { k: 'maxHp'; n: number } | { k: 'meta'; iron: number; herb: number } | null;
+export type Reward = { k: 'boon'; arch?: Archetype } | { k: 'coins'; n: number } | { k: 'heal' } | { k: 'manual'; pair?: keyof typeof PRO_MANUALS } | { k: 'maxHp'; n: number } | { k: 'meta'; iron: number; herb: number } | null;
 /** one room of the run: what it is, where, what clearing it gives, the waves ('kind*' = the elite of that kind); region = which 关 (0 起) */
 /** Guaranteed rewards never spend a random draw. */
 export type BagRewardKind = 'boon' | 'coins' | 'maxHp' | 'meta' | 'heal';

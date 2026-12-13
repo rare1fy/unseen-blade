@@ -78,7 +78,7 @@ export interface Profile {
   garden?: GardenState;
   /** act-127 prologue checkpoint so quitting mid-prologue resumes at the right beat instead of restarting from the village */
   proStage?: 'village' | 'revealed' | 'landed' | 'ambushed' | 'bridge' | 'outer' | 'boss' | 'wake' | 'done';
-  proKit?: { perks: import('./boons').Perks; coins: number; hp: number };
+  proKit?: { perks: import('./boons').Perks; coins: number; hp: number; door?: 0 | 1 };
   /** D4: monotonically persisted Steam achievement unlock flags & clash mastery counter */
   ach?: Record<string, number>;
   clashWins?: number;
