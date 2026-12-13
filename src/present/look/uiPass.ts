@@ -74,6 +74,17 @@ void main(){
   gl_FragColor = vec4(col + bl, a + (1.0 - a) * shade);
 }`;
 
+// Both passes read the same live targets. ShaderMaterial.clone() would try to clone
+// their textures, discard them and warn before we could reassign the uniforms.
+function compositeMaterial(uniforms: THREE.ShaderMaterial['uniforms'], rects = false) {
+  return new THREE.ShaderMaterial({
+    vertexShader: VS, fragmentShader: FS, uniforms, transparent: true,
+    depthTest: rects, depthWrite: rects, depthFunc: rects ? THREE.LessDepth : THREE.LessEqualDepth,
+    blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+    blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
+  });
+}
+
 /** most screen rectangles the UI composite is cut into (more top-level UI groups than this: the whole screen) */
 const RMAX = 48;
 export class UiPass {
@@ -93,11 +104,11 @@ export class UiPass {
     const rtType = hdr && !mobileTargets() ? THREE.HalfFloatType : THREE.UnsignedByteType;
     this.rt = new THREE.WebGLRenderTarget(4, 4, { type: rtType, depthTexture: new THREE.DepthTexture(4, 4), samples: msaa });
     this.rt.depthTexture.type = THREE.UnsignedIntType;
-    this.mat = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, depthTest: false, depthWrite: false, transparent: true,
-      blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
-      uniforms: { tColor: { value: this.rt.texture }, tDepth: { value: this.rt.depthTexture }, tBloom: { value: null as THREE.Texture | null }, uRes: { value: new THREE.Vector2(4, 4) },
-        uExposure: { value: 1 }, uInk: { value: 0 }, uInkW: { value: 1 }, uBloom: { value: 1 }, uInkCol: { value: new THREE.Color(0.03, 0.02, 0.05) },
-        uShadowOffset: { value: new THREE.Vector2() }, uShadowBlur: { value: 0 }, uShadowStrength: { value: 0 }, uSeparate: { value: 1 }, uFastUi: { value: 0 } } });
+    this.mat = compositeMaterial({
+      tColor: { value: this.rt.texture }, tDepth: { value: this.rt.depthTexture }, tBloom: { value: null }, uRes: { value: new THREE.Vector2(4, 4) },
+      uExposure: { value: 1 }, uInk: { value: 0 }, uInkW: { value: 1 }, uBloom: { value: 1 }, uInkCol: { value: new THREE.Color(0.03, 0.02, 0.05) },
+      uShadowOffset: { value: new THREE.Vector2() }, uShadowBlur: { value: 0 }, uShadowStrength: { value: 0 }, uSeparate: { value: 1 }, uFastUi: { value: 0 },
+    });
     const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.mat); q.frustumCulled = false; this.qs.add(q);
   }
   setSize(W: number, H: number, samples = this.rt.samples) {
@@ -154,7 +165,7 @@ export class UiPass {
   private initRects() {
     const idx = new Uint16Array(RMAX * 6); for (let i = 0; i < RMAX; i++) idx.set([0, 1, 2, 0, 2, 3].map(k => k + i * 4), i * 6);
     this.rg.setAttribute('position', new THREE.BufferAttribute(this.rp, 3)); this.rg.setAttribute('uv', new THREE.BufferAttribute(this.ru, 2)); this.rg.setIndex(new THREE.BufferAttribute(idx, 1));
-    const m = this.mat.clone(); m.uniforms = this.mat.uniforms; m.depthTest = true; m.depthWrite = true; m.depthFunc = THREE.LessDepth;
+    const m = compositeMaterial(this.mat.uniforms, true);
     const q = new THREE.Mesh(this.rg, m); q.frustumCulled = false; this.rs.add(q);
   }
   /** fill the rectangles' mesh with what the UI covers now; returns how many (−1 = draw the whole screen) */
