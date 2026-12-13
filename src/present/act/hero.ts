@@ -135,6 +135,8 @@ export interface HeroWorld {
   foes: Foe[];
   /** act-27: the aim of a held dart in the world (the dart button dragged, or the stick), or null */
   aimWorld?(): THREE.Vector3 | null;
+  /** 自动甩镖只考虑实际能穿过的路径。from 是出镖高度，手动瞄准不受限制。 */
+  clearDartShot?(from: THREE.Vector3, target: Foe): boolean;
   /** Scene puzzle dart targets (far-shore drawbridge ropes, unsolved bells, undrained sluice wheels) for fallback auto-aim when no foe is targeted. */
   puzzleDartTargets?(): Array<{ x: number; y: number; z: number }>;
   /** act-19 挑空斩: a rising cut — the light foes in the arc go up into the air */
@@ -237,6 +239,12 @@ export class Hero {
   fullT = 0;
   /** 完美闪避赢得的反击在第一刀触敌时才花掉。 */
   counterT = 0; private counterCut = false;
+  private counterSource: Foe | undefined;
+  private dashStickHeld = false;
+  readyCounter(source?: Foe) {
+    this.counterT = TUNE.counterTime;
+    this.counterSource = source;
+  }
   /** 居合 · 见切: for TUNE.iaiWin after the draw from the stance, a blow landing on the hero is parried (show.ts); the parried draw
    *  cuts for double */
   parryT = 0; iaiBonus = false;
@@ -409,13 +417,20 @@ export class Hero {
   /** face the best target near the stick direction (or the stick direction itself) */
   private aim(w: HeroWorld, reach = 4.2, counter = false) {
     const s = w.stickWorld(), has = s.lengthSq() > 0.04; let best: Foe | null = null, bd = 1e9;
+    let source: Foe | null = null, steered: Foe | null = null, bestAngle = Math.PI;
     for (const f of w.foes) {
       if (!canTargetFoe(f) || Math.abs(f.pos.y - this.pos.y - this.y) > 0.88) continue;
       const d = f.pos.clone().sub(this.pos).setY(0), l = d.length(); if (l > reach) continue;
-      // 闪过对方后摇杆还指着来路，回锋允许自动转身追身后的近敌。
-      if (has && !counter) { const ang = Math.acos(Math.max(-1, Math.min(1, d.dot(s) / (l * s.length() || 1)))); if (ang > 1.25) continue; }
+      if (counter && f === this.counterSource) source = f;
+      // 穿过敌人时持续推杆仍回身。松开再推或转向才接管回锋，指空时保留自动反击。
+      if (has && (!counter || !this.dashStickHeld)) {
+        const ang = Math.acos(Math.max(-1, Math.min(1, d.dot(s) / (l * s.length() || 1))));
+        if (!counter && ang > 1.25) continue;
+        if (counter && ang < Math.PI / 4 && ang < bestAngle) { bestAngle = ang; steered = f; }
+      }
       if (l < bd) { bd = l; best = f; }
     }
+    if (counter) best = steered ?? source ?? best;
     if (best) this.a.yaw = Math.atan2(best.pos.x - this.pos.x, best.pos.z - this.pos.z);
     else if (has) this.a.yaw = Math.atan2(s.x, s.z);
     return best;
@@ -449,6 +464,7 @@ export class Hero {
   private startDash(w: HeroWorld) {
     if (this.airborne) this.airDashed = true;
     const s = w.stickWorld(); this.dashDir.copy(s.lengthSq() > 0.04 ? s.normalize() : this.a.fwd());
+    this.dashStickHeld = s.lengthSq() > 0.04;
     this.a.yaw = Math.atan2(this.dashDir.x, this.dashDir.z); this.dashStartYaw = this.a.yaw;
     this.set('dash', TUNE.dashTime); this.dashCd = TUNE.dashCd * Math.max(0.72, this.dashCdMul); this.dashN++; this.dashFrom.copy(this.pos); this.ghostT = 0; this.dashDarted = false; this.dashTailT = 0; this.linkT = 0;
     this.vy = 0;   // an air dash holds its height
@@ -554,6 +570,8 @@ export class Hero {
     this.a.root.visible = this.st === 'dead' || !this.hurtBlink || !!this.a.act?.name.startsWith('ultEnd_') || Math.floor(this.inv * 18) % 2 === 0;
     if (this.st === 'dead') { this.vel.multiplyScalar(Math.exp(-dt * 6)); this.fall(dt); this.move(dt, w); m.run = 0; m.air = this.y; return; }
     const stick = w.stickWorld(), sl = Math.min(1, stick.length());
+    if (this.counterT <= 0) this.counterSource = undefined;
+    if (this.dashStickHeld && (sl <= 0.2 || stick.dot(this.dashDir) < sl * Math.cos(Math.PI / 6))) this.dashStickHeld = false;
     const canDash = this.dashCd <= 0 && this.buf.dash > 0, canJump = this.buf.jump > 0 && !this.airborne;
     const steer = (accel: number) => {
       const want = stick.clone().multiplyScalar(TUNE.heroSpeed * (this.galeBuffT > 0 ? 1.10 : 1) * this.speedMul);
@@ -1070,12 +1088,7 @@ export class Hero {
   /** a held dart volley's id (迎面镖 / 回身镖): its first strike fills 气 */
   private volley = 0;
   private dartTarget: Foe | null = null;
-  /** 飞镖战术索敌 (act-219):
-   *  - 手动瞄准(aim != null): 严守瞄准锥角(±0.22 rad)
-   *  - 自动索敌(aim == null): 严格分层优先——
-   *    T0: 正在蓄力前摇且可断招的非首领敌兵(尤其距身 >2.2m 或远程兵种)
-   *    T1: 中远距离(>2.6m)的远程/施法兵种，或近身蓄力敌兵
-   *    T2: 普通近战杂兵(若场上有中远距目标且未刻意朝贴脸杂兵推摇杆，给贴脸杂兵加惩罚，避免飞镖总砸在眼前杂兵身上) */
+  /** 手动瞄准只吸附到 ±0.22 弧度内。自动索敌先排除遮挡，再优先能赶上断招的目标。 */
   private dartPick(w: HeroWorld, from: THREE.Vector3, aim: THREE.Vector3 | null = null): { dir: THREE.Vector3; target: Foe | null } {
     if (!aim && this.tutDartTarget && this.tutDartTarget.st !== 'dead') {
       const t = this.tutDartTarget;
@@ -1092,15 +1105,15 @@ export class Hero {
     if (ropePost) {
       return { dir: V3(ropePost[0] - from.x, ropePost[1] - from.y, ropePost[2] - from.z).normalize(), target: null };
     }
-    let hasMidFar = false;
-    for (const f of w.foes) {
-      if (!canTargetFoe(f)) continue;
+    const candidates = aim ? w.foes : w.foes.filter(f => {
+      if (!canTargetFoe(f)) return false;
       const l = Math.hypot(f.pos.x - this.pos.x, f.pos.z - this.pos.z);
-      if (l >= 2.2 && l <= TUNE.dartRange) { hasMidFar = true; break; }
-    }
+      return l >= 1e-3 && l <= TUNE.dartRange && (w.clearDartShot?.(from, f) ?? true);
+    });
+    const hasMidFar = !aim && candidates.some(f => Math.hypot(f.pos.x - this.pos.x, f.pos.z - this.pos.z) >= 2.2);
     let best: Foe | null = null, bd = 1e9;
-    for (const f of w.foes) {
-      if (!canTargetFoe(f)) continue;
+    for (const f of candidates) {
+      if (aim && !canTargetFoe(f)) continue;
       const d = f.pos.clone().sub(this.pos).setY(0), l = d.length(); if (l > TUNE.dartRange || l < 1e-3) continue;
       const ang = Math.acos(Math.max(-1, Math.min(1, d.dot(want) / l)));
       if (aim) {
@@ -1113,7 +1126,10 @@ export class Hero {
       const ranged = isRangedFoe(f);
       const midFar = l >= 2.2;
       let score: number;
-      if (windup && (midFar || ranged)) {
+      // 算上抬手和飞行时间。抢不下这一招时优先选别的目标，单敌仍可命中、挂镖。
+      if (windup && f.dur - f.t <= DART_REL + l / TUNE.dartSpeed) {
+        score = 150 + ang * 2.2 + l * 0.3;
+      } else if (windup && (midFar || ranged)) {
         // Tier 0: winding-up interruptible foe beyond face-hug range (or any ranged windup)
         score = (ranged ? 0 : 2.5) + ang * 2.2 + l * 0.3;
       } else if (windup || (ranged && l >= 2.4)) {
@@ -1293,7 +1309,7 @@ export class Hero {
   get canStomp() { return this.st === 'air' && !this.airStomped && !!this.stompTgt; }
   /** act-19 / act-138 游身斩: the cut out of the dodge comes from the side — restrained ink-silver sidestep silhouette aimed at the nearest foe */
   private sideCut(w: HeroWorld) {
-    const f = this.aim(w); fxAfterimage(this.pos.clone(), 1.9, 0xd8e6e2, { life: 0.28, glow: 0.34 }); cue('draw', 0.48); cue('swish', 0.55);
+    const f = this.aim(w, 4.2, this.counterCut); fxAfterimage(this.pos.clone(), 1.9, 0xd8e6e2, { life: 0.28, glow: 0.34 }); cue('draw', 0.48); cue('swish', 0.55);
     if (f) { const d = f.pos.clone().sub(this.pos).setY(0); if (d.lengthSq() > 1e-4) this.a.yaw = Math.atan2(d.x, d.z); }
   }
   private get cutting() { return this.st === 'k1' || this.st === 'k2' || this.st === 'k3' || this.st === 'k4' || this.st === 'k5'; }

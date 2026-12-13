@@ -244,13 +244,15 @@ export function hasRunSave(): boolean {
   return !!loadRunSave();
 }
 
-export function saveRunState(state: RunSave): void {
-  if (previewProfile) return;
+/** Whether a new local checkpoint exists, so a revive can retire its fallback payout. */
+export function saveRunState(state: RunSave): boolean {
+  if (previewProfile) return false;
   try {
     const json = JSON.stringify({ ...state, v: 1, at: Date.now() });
     profileStorage.setItem(RUN_SAVE_KEY, json);
     if (isSteamEdition()) void steamCloudWrite('run_save.json', json);
-  } catch { /* storage blocked / full */ }
+    return true;
+  } catch { return false; }
 }
 
 // A scene may use the hideout as its set. Only returning to playable HQ

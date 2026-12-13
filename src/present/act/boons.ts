@@ -14,7 +14,7 @@ export const ARCH_INFO: Record<Archetype, { name: string; col: string; hex: numb
   blood:  { name: '血刃', col: '#ff6e64', hex: 0xff5a50, b2: '流血与血爆伤害 +50%', b3: '血爆回血且下刀必暴' },
   poise:  { name: '破势', col: '#ffd268', hex: 0xffc448, b2: '全招削架势 +35%', b3: '破甲后所有攻击必暴且增伤' },
   shadow: { name: '影脉', col: '#a4b4ff', hex: 0x8ea0ff, b2: '点穴更久 · 飞镖加伤', b3: '点穴或影爆时追加大影刃' },
-  gale:   { name: '化劲', col: '#76e8c4', hex: 0x56d8b0, b2: '护盾更厚 · 移速冲刺加快', b3: '破势或完美闪避后短时攻速暴涨' },
+  gale:   { name: '化劲', col: '#76e8c4', hex: 0x56d8b0, b2: '护盾更厚 · 移速冲刺加快', b3: '识破或完美闪避后短时攻速暴涨' },
 };
 export interface Boon {
   id: string;
@@ -149,7 +149,7 @@ const DEFS: BoonDef[] = [
   },
   {
     id: 'focusQi', school: 'sr', slot: null, arch: 'poise', name: '蓄锐',
-    eff: '破势弹反成功，多回真气与杀意',
+    eff: '识破或破势，多回真气与杀意',
     note: '回真气 +{v} · 攒杀意 +{v2}',
     vals: [35, 55, 80], unit: '%', vals2: [25, 40, 60], unit2: '%', col: '#ffe090',
     glyph: ['....##....', '...####...', '..######..', '.##oooo##.', '##oo##oo##', '.##oooo##.', '..######..', '...####...', '....##....', '..........'],
@@ -279,7 +279,7 @@ const DEFS: BoonDef[] = [
   },
   {
     id: 'counterEdge', school: 'sr', slot: null, arch: 'gale', name: '借力',
-    eff: '完美闪避或破势后，下击必暴重创',
+    eff: '完美闪避或识破后，下击必暴重创',
     note: '下击必暴且增伤 +{v}',
     vals: [40, 65, 95], unit: '%', col: '#92f0d4',
     glyph: ['....##....', '...####...', '..##..##..', '####..####', '..######..', '....##....', '...####...', '..##..##..', '.##....##.', '..........'],
@@ -442,12 +442,44 @@ export function upgradeBoon(p: Perks, id: string): boolean {
   p.owned[id]++;
   return true;
 }
-// 空手进流派门时先去掉还无法触发的秘传。已有构筑后，恢复完整的联动与升阶抽取。
+// 开局仍按原有精选池抽。后续允许提前拿联动牌，但三选一至少留一张现有构筑能触发的牌。
 const NEEDS_SETUP = new Set<BoonId>([
   'bloodlust', 'bloodMist', 'clotBurst', 'crimsonStep', 'bloodWard', 'windShield',
   'shadowEcho', 'darkSnare', 'shadowBreak', 'galeBleed', 'thunderMark', 'crimsonShade',
 ]);
 const OPENERS: BoonId[] = ['bleed', 'sunder', 'pin', 'swiftWind', 'wardQi', 'shadowMark', 'counterEdge', 'heavyEdge'];
+
+/** 只看拿到这一张后的构筑，不能把同屏其余两张当作前置。 */
+export function boonReady(p: Perks, id: BoonId): boolean {
+  const has = (key: BoonId) => key === id || hasBoon(p, key);
+  // 疾风饮露能靠六连击起手，但单靠它只流血，不血爆。血影交锋须先有一种爆发来源。
+  const burst = has('bleed') || has('arteryCut') || has('shatterBleed') || (has('galeBleed') && has('crimsonShade'));
+  const marked = has('shadowMark') || has('backStab');
+  const canMark = marked || has('phantomStep') || (burst && has('crimsonShade'));
+  const shadowBurst = marked || (canMark && has('thunderMark'));
+  const bloodBurst = burst || (shadowBurst && has('crimsonShade'));
+  switch (id) {
+    case 'bloodlust': case 'clotBurst': case 'crimsonStep': return bloodBurst || has('galeBleed');
+    case 'bloodMist': return bloodBurst;
+    case 'crimsonShade': return bloodBurst || shadowBurst;
+    case 'bloodWard': return has('drink') || has('galeBleed') ||
+      (bloodBurst && archCounts(p).blood + (hasBoon(p, id) ? 0 : 1) >= 3);
+    case 'shadowBreak': return has('pin');
+    case 'darkSnare': return has('pin') || shadowBurst;
+    case 'thunderMark': return canMark;
+    // 碎风自带护盾，追影也可由普通暴击触发。
+    default: return true;
+  }
+}
+
+function weightedPick<T extends { weight: number }>(pool: T[], roll: number) {
+  let r = roll * pool.reduce((sum, c) => sum + c.weight, 0);
+  for (const c of pool) {
+    r -= c.weight;
+    if (r <= 0) return { item: c, fraction: 1 + r / c.weight };
+  }
+  return { item: pool[pool.length - 1], fraction: 1 };
+}
 
 export function drawBoons(
   pool: 'any',
@@ -474,7 +506,7 @@ export function drawBoons(
   const ownedCounts = archCounts(p);
   const ownedArches = (Object.keys(ownedCounts) as Archetype[]).filter(a => ownedCounts[a] > 0);
   const convergeArches = ownedArches.length >= 2 ? new Set(ownedArches) : null;
-  let pickedUpCount = 0;
+  let pickedUpCount = 0, hasReady = false;
   for (let i = 0; i < want; i++) {
     const doorMatches = doorArch ? poolCands.filter(c => c.boon.arch === doorArch || c.boon.arch2 === doorArch) : [];
     const baseChoices = doorMatches.length ? doorMatches : poolCands;
@@ -485,8 +517,7 @@ export function drawBoons(
       const starters = choices.filter(c => OPENERS.includes(c.boon.id));
       if (starters.length) choices = starters;
     }
-    let ix = 0;
-    const ws = choices.map(c => {
+    const weighted = choices.map(c => {
       let w = c.isUp ? (heldCount >= 4 ? 1.15 : 0.75) : 1;
       if (c.isUp && pickedUpCount >= 1 && choices.some(x => !x.isUp)) w *= 0.35;
       if (archBias && !doorMatches.length && (c.boon.arch === archBias || c.boon.arch2 === archBias)) w *= 3.5;
@@ -498,13 +529,19 @@ export function drawBoons(
       } else if (!doorMatches.length && !c.isUp && convergeArches && convergeArches.has(c.boon.arch)) {
         w *= 1.85;
       }
-      return w;
+      return { card: c, weight: w };
     });
-    const tw = ws.reduce((a, b) => a + b, 0);
-    let r = rnd() * tw;
-    ix = choices.length - 1;
-    for (let k = 0; k < choices.length; k++) { r -= ws[k]; if (r <= 0) { ix = k; break; } }
-    const chosen = choices[ix];
+    const { item, fraction } = weightedPick(weighted, rnd());
+    let chosen = item.card;
+    if (want <= 3 && !hasReady) {
+      hasReady = boonReady(p, chosen.boon.id);
+      if (!hasReady && i === want - 1) {
+        // 只有整手落空才重分最后一张的权重区间。沿用本次随机数，优先保留新牌/升阶类型。
+        const ready = weighted.filter(c => boonReady(p, c.card.boon.id));
+        const sameKind = ready.filter(c => c.card.isUp === chosen.isUp);
+        if (ready.length) chosen = weightedPick(sameKind.length ? sameKind : ready, fraction).item.card;
+      }
+    }
     const rmIdx = poolCands.indexOf(chosen);
     if (rmIdx >= 0) poolCands.splice(rmIdx, 1);
     if (chosen.isUp) {

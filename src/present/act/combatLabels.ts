@@ -1,6 +1,7 @@
 /** Projected bounds in logical screen pixels, kept near each combatant's head. */
 export interface LabelBox { x: number; y: number; halfW: number; halfH: number }
 export interface LabelFrame {
+  hero?: LabelBox;
   width: number;
   height: number;
   /** Screen-space right and bottom edges of the top-left HUD pieces. */

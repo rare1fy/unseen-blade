@@ -12,6 +12,7 @@ import { richLine, TIER_TXT } from './cardBoard';
 import { MiniShield, btnShield } from './btnBadge';
 import { isLinkIcon } from './skillIcons';
 import { fillVals, fillUpgradeVals } from './cards';
+import { msg, t as localize } from './i18n';
 import { ARCH_INFO, BOONS, SLOT_NAMES, TIER_NAMES, boonTier, type Archetype, type Boon, type BoonId, type SkillBoon } from './boons';
 import { MANUALS, type Manual } from './manuals';
 import { KEY_BTN, LINK_COLORS, MANUAL_HINT, STANCE_COLORS, UI_WORDS, boonSteps, boonTarget, isPress, manualSteps, manualTarget, type BaseIcon, type BaseSkill, type MarkTarget, type Step } from './skillInfo';
@@ -62,23 +63,39 @@ export function entryOfManual(m: Manual): SkillEntry {
   const badge = m.rel === 'new' ? { text: '新招', col: '#7ef0c0' } : { text: '变招', col: '#ffd27a' };
   return { id: m.id, kind: 'manual', name: m.name, tag: '新招式', badge, tier: 0, icon, steps: manualSteps(m), effect: m.desc[0], num: m.desc[1], col, target: manualTarget(m), lit: col };
 }
+/** 详情底栏只容一条效果，合璧优先显示已达到的更高一档。 */
+function ownedResonance(b: SkillBoon, counts?: Partial<Record<Archetype, number>>) {
+  const arch = b.arch2 && (counts?.[b.arch2] ?? 0) > (counts?.[b.arch] ?? 0) ? b.arch2 : b.arch;
+  const ai = ARCH_INFO[arch], n = counts?.[arch] ?? 0;
+  if (n >= 3) return { label: msg`${ai.name} · 叁重极势`, note: msg`极势 · ${ai.b3}` };
+  if (n >= 2) return { label: msg`${ai.name} · 贰重成势`, note: msg`成势 · ${ai.b2}` };
+}
+export function entryOfOwnedBoon(b: SkillBoon, tier: number, counts: Record<Archetype, number>): SkillEntry {
+  const entry = entryOfBoon(b, tier), active = ownedResonance(b, counts);
+  if (active) {
+    entry.badge = { text: active.label, col: '#ffe878', hot: true };
+    entry.resNote = active.note;
+  } else if (!b.arch2) {
+    const ai = ARCH_INFO[b.arch];
+    entry.badge = { text: msg`${ai.name} · 再得一门成势：${ai.b2}`, col: ai.col, hot: false };
+  }
+  return entry;
+}
 export function entryOfBoon(b: SkillBoon, tier: number, archHave?: Partial<Record<Archetype, number>>, fromTier?: number): SkillEntry {
   const t = boonTier(tier), ai = ARCH_INFO[b.arch], ai2 = b.arch2 ? ARCH_INFO[b.arch2] : null;
-  const schoolLabel = ai && ai2 ? `${ai.name}×${ai2.name}` : ai?.name;
+  const schoolLabel = ai && ai2 ? `${localize(ai.name)}×${localize(ai2.name)}` : ai?.name;
   const slotBtn: BtnName | null = b.slot === 'attack' || b.slot === 'stance' ? 'attack' : b.slot === 'dash' ? 'dash' : b.slot === 'dart' ? 'special' : b.slot === 'jump' ? 'jump' : null;
   if (fromTier != null) {
     const f = boonTier(fromTier);
     const upTag = f === 0 ? '凡→珍' : '珍→绝';
     const slotLabel = b.slot ? `强化·${SLOT_NAMES[b.slot]}` : ai2 ? '合璧秘传' : '全招通用';
-    const curArchCnt = archHave?.[b.arch] ?? 0;
-    const activeSyn = ai && curArchCnt >= 3 ? `${ai.name} · 叁重极势` : ai && curArchCnt >= 2 ? `${ai.name} · 贰重成势` : undefined;
-    const activeResNote = ai && curArchCnt >= 3 ? `极势 · ${ai.b3}` : ai && curArchCnt >= 2 ? `成势 · ${ai.b2}` : undefined;
+    const active = ownedResonance(b, archHave);
     return {
       id: b.id, kind: 'boon', name: b.name, tag: upTag,
       badge: { text: '品阶精进', col: '#86f6b8', hot: true },
-      archName: activeSyn ?? schoolLabel,
+      archName: active?.label ?? schoolLabel,
       slotBtn,
-      resNote: activeResNote,
+      resNote: active?.note,
       accentHex: ai?.hex ?? TIER_GLOW[t], tier: t, icon: b.id,
       upgrade: { fromTier: f, toTier: t, diff: fillUpgradeVals(b.note, b, f, t), slotLabel },
       steps: null, effect: b.eff, num: '', col: TIER_GLOW[t], target: boonTarget(b), lit: null,
@@ -95,7 +112,7 @@ export function entryOfBoon(b: SkillBoon, tier: number, archHave?: Partial<Recor
         hot: resLv >= 2 || !!ai2,
       }
     : undefined;
-  const resNote = resAi && resLv === 3 ? `极势 · ${resAi.b3}` : resAi && resLv === 2 ? `成势 · ${resAi.b2}` : ai2 ? `合璧 · 兼计${ai.name}与${ai2.name}` : undefined;
+  const resNote = resAi && resLv === 3 ? msg`极势 · ${resAi.b3}` : resAi && resLv === 2 ? msg`成势 · ${resAi.b2}` : ai2 ? msg`合璧 · 兼计${ai.name}与${ai2.name}` : undefined;
   const tierShort = t === 0 ? '强化·凡' : t === 1 ? '强化·珍' : '强化·绝';
   return { id: b.id, kind: 'boon', name: b.name, tag: tierShort, badge, archName: schoolLabel, slotBtn, resNote, accentHex: ai?.hex, tier: t, icon: b.id, steps: boonSteps(b), effect: b.eff, num: fillVals(b.note, b, t), col: TIER_GLOW[t], target: boonTarget(b), lit: null };
 }

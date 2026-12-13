@@ -181,7 +181,7 @@ export class MoveDemo {
     const m = manualOf(id);
     if (!m) return Promise.resolve();
     const sc = SCRIPTS[m.id];
-    const baseKeys = manualSteps(m).filter(isPress);
+    const baseKeys = manualSteps(m).filter((key): key is MoveKey => key !== 'ult' && isPress(key));
     this.keys = sc.steps.map((st, idx) => st.key ?? baseKeys[idx] ?? baseKeys[baseKeys.length - 1] ?? 'attack');
     this.moveId = m.id;
     this.readyAt = 0; this.prone = 0; this.passHitN = -1; this.mockFlashed = false;

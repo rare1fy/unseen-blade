@@ -6,6 +6,7 @@ import { markCloudNewGameEpoch } from '../../platform/cloudSave';
 import { isSteamEdition } from '../../platform/edition';
 import { steamCloudRead, steamCloudWrite, steamCloudDelete, syncSteamAchievements } from '../../platform/steam';
 import type { GardenState } from './garden';
+import type { RouteId } from './regionDef';
 import { RUN_SAVE_KEY } from './runSave';
 import { endStoryPreview, previewProfile } from './storyPreview';
 
@@ -44,6 +45,8 @@ export interface Profile {
   /** act-139 C2: runs cleared without using ad-revive (「孤刃独行」) */ soloWins?: number;
   /** the two currencies carried home from runs and purchased upgrade levels */
   iron: number; herb: number; perks: Record<string, number>;
+  /** Stored with the wallet so the payout and removal of its receipt are one write. */
+  pendingDefeat?: { route: RouteId; region: number; room: number; iron: number; herb: number; assisted: boolean };
   /** act-118: 碑铭潜能 (Hades Mirror of Night-style dual-aspect permanent talents, free to flip between 阳/阴) */
   mirror?: Record<string, { lv: number; side: 0 | 1 }>;
   /** act-149: 孙媪药炉冥想 · 悟性牌阵 (Hades 2 Altar of Ashes-style 3×3 meditation card grid with Grasp cap) */
@@ -97,14 +100,16 @@ export function profile(): Profile {
 export function resetProfileCache() { cur = null; }
 /** write the current profile to the device (and mirror to Steam Cloud + sync Steam achievements on Steam desktop) */
 export function save() {
-  if (previewProfile) return;
+  if (previewProfile) return false;
   const p = profile(); p.at = Date.now();
   const json = JSON.stringify(p);
-  try { profileStorage.setItem(KEY, json); } catch { /* private mode: keep it in memory */ }
+  let stored = true;
+  try { profileStorage.setItem(KEY, json); } catch { stored = false; }
   if (isSteamEdition()) {
     void steamCloudWrite('profile.json', json);
     syncSteamAchievements(p);
   }
+  return stored;
 }
 /** Hydrate local profile & in-progress run checkpoint from Steam Cloud if the cloud snapshot is newer (called once at boot in Steam desktop). */
 export async function hydrateSteamCloud(): Promise<boolean> {

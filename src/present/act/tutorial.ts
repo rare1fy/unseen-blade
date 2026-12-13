@@ -1,7 +1,7 @@
 // 新手引导（精简克制 + 100% 必中不扑空）：
 // - 普通攻击与闪避不专门停顿打断战斗，只在真正有机制深度的 2 个节点停顿引导：
 //   1. 飞镖断招（dart）：仅在前方存在无遮挡、可远程打断的非首领蓄力敌人时触发，出手即锁定必断招；
-//   2. 藏锋待敌 → 敌至松手·破势（stance → parry）：仅在敌方已起手朝主角挥招且在拔刀射程内时触发，绝不在敌人后撤/空距时放慢扑空；
+//   2. 藏锋待敌 → 敌至松手·识破（stance → parry）：仅在敌方已起手朝主角挥招且在拔刀射程内时触发，绝不在敌人后撤/空距时放慢扑空；
 // - 首次触发各类 QTE 时由 qte.ts / show.ts 负责教学减速，与本模块互斥不重叠。
 import * as THREE from 'three';
 import type { UiLayer } from '../ui3d/layer';
@@ -28,7 +28,7 @@ const COPY: Record<LessonId, { title: string; touch: string; hold?: 'hold' | 're
   dart: { title: '甩镖断招', touch: '点飞镖' },
   jump: { title: '跃起', touch: '点跳跃' },
   stance: { title: '藏锋待敌', touch: '长按攻击', hold: 'hold' },
-  parry: { title: '敌至松手 · 破势', touch: '松开攻击', hold: 'release' },
+  parry: { title: '敌至松手 · 识破', touch: '松开攻击', hold: 'release' },
 };
 const PREF = 'ub.tutorial';
 
@@ -80,7 +80,7 @@ export class Tutorial {
   reset() { this.done.clear(); this.stop(); this.fightT = 0; this.sinceDone = 0; this.doneBurst.t = 0; }
   /** debug: start one lesson now */
   force(id: LessonId) { this.done.delete(id); this.cur = id; this.lockedTarget = null; this.forced = true; this.sinceDone = 99; }
-  /** 破势 landed */
+  /** 识破 landed */
   parried() { this.done.add('parry'); this.done.add('stance'); this.lockedTarget = null; this.forced = false; if (this.cur === 'parry' || this.cur === 'stance') this.finish(); }
   /** Heavy Slam Plate smashed in prologue */
   notifyPlungePlate() { this.done.add('jump'); }
@@ -128,7 +128,7 @@ export class Tutorial {
     return best;
   }
 
-  /** strict filter: enemy ALREADY committed to a telegraphed melee windup aimed at the hero and within guaranteed 藏锋/破势 reach */
+  /** strict filter: enemy ALREADY committed to a telegraphed melee windup aimed at the hero and within guaranteed 藏锋/识破 reach */
   private pickStanceTarget(c: TutCtx, minRemain: number, maxRemain = 99): Foe | null {
     const h = c.hero, maxD = STANCE_MAX_DIST();
     let best: Foe | null = null, bestScore = 1e9;
@@ -233,7 +233,7 @@ export class Tutorial {
   }
   private pick(c: TutCtx, rdt: number) {
     const h = c.hero, d = this.done, gap = this.sinceDone > 1.8;
-    // Basic attack & dash are NOT freeze-taught: keep onboarding breathable and focused on core signature mechanics (飞镖断招 + 藏锋破势).
+    // Basic attack & dash are NOT freeze-taught: keep onboarding breathable and focused on core signature mechanics (飞镖断招 + 藏锋识破).
     // 1. 飞镖断招 (Rooms 1–3): ONLY when a non-boss enemy is actively winding up at ranged distance with a clear unobstructed shot!
     if (c.prologue >= 1 && c.prologue <= 3 && !d.has('dart') && this.fightT > 0.6 && gap) {
       const dartReady = h.dartAmmo > 0 && h.dartCd <= 0 && !h.airborne && (h.st === 'free' || /^k[1-4]$/.test(h.st)) && c.threats(0.28) === 0;
@@ -242,7 +242,7 @@ export class Tutorial {
         if (tgt) { this.lockedTarget = tgt; this.cur = 'dart'; return; }
       }
     }
-    // 2. 藏锋待敌 → 敌至松手·破势 (Rooms 2–4): ONLY when an attacker is ALREADY mid-windup aimed right at Liu Bai within guaranteed draw reach!
+    // 2. 藏锋待敌 → 敌至松手·识破 (Rooms 2–4): ONLY when an attacker is ALREADY mid-windup aimed right at Liu Bai within guaranteed draw reach!
     if (c.prologue < 2 || c.prologue > 4) return;
     if (!d.has('stance')) {
       if (gap && h.st === 'free' && !h.airborne && c.threats(0.28) === 0) {

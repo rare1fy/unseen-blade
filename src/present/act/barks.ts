@@ -50,13 +50,21 @@ function wrapBark(msg: string, maxW: number, fpx: number): string[] {
   return rows;
 }
 
-interface Bubble { mesh: THREE.Mesh; tex: THREE.CanvasTexture; w: number; h: number; head: () => THREE.Vector3; t: number; life: number }
+interface Bubble { mesh: THREE.Mesh; tex: THREE.CanvasTexture; w: number; h: number; head: () => THREE.Vector3; t: number; life: number; chatter: boolean }
 export class Barks {
   private list: Bubble[] = []; private last = -1;
   private occupied: LabelBox[] = [];
   constructor(private L: UiLayer) {}
   /** a foe or NPC calls out; head() = where its head is now (world) */
-  say(head: () => THREE.Vector3, line?: string) {
+  say(head: () => THREE.Vector3, line?: string, chatter = false) {
+    const compact = this.L.h <= 540 || this.L.w <= 900;
+    if (compact) {
+      // 小屏只留一句杂兵闲话，首领、机关和剧情喊话随时可以替换它。
+      if (chatter && this.list.length) return;
+      for (let i = this.list.length - 1; i >= 0; i--) {
+        if (this.list[i].chatter) { this.drop(this.list[i]); this.list.splice(i, 1); }
+      }
+    }
     if (this.list.length >= 3) return;
     let i = Math.floor(Math.random() * BARK_LINES.length); if (i === this.last) i = (i + 1) % BARK_LINES.length; this.last = i;
     const msg = line ?? BARK_LINES[i];
@@ -111,10 +119,11 @@ export class Barks {
     tex.generateMipmaps = false; tex.colorSpace = THREE.SRGBColorSpace;
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
     mesh.renderOrder = 50; this.L.text.scene.add(mesh);
-    this.list.push({ mesh, tex, w: c.width / dpr, h: c.height / dpr, head, t: 0, life: 2.5 });
+    this.list.push({ mesh, tex, w: c.width / dpr, h: c.height / dpr, head, t: 0, life: compact && chatter ? 2 : 2.5, chatter });
   }
   update(dt: number, hidden: boolean, bannerBottom = 0, frame?: LabelFrame) {
     this.occupied.length = 0;
+    if (frame?.hero) this.occupied.push(frame.hero);
     for (let i = this.list.length - 1; i >= 0; i--) {
       const b = this.list[i]; b.t += dt;
       if (b.t >= b.life) { this.drop(b); this.list.splice(i, 1); continue; }

@@ -68,7 +68,7 @@ export function installR45(show: unknown) {
     return pose;
   };
   const say0 = Barks.prototype.say;
-  Barks.prototype.say = function (this: Barks, head: () => THREE.Vector3, line?: string) {
+  Barks.prototype.say = function (this: Barks, head: () => THREE.Vector3, line?: string, chatter = false) {
     const loc = S.locale as string;
     const list = loc.startsWith('wl_') ? BARKS_R4
       : loc.startsWith('cx_') ? BARKS_R5
@@ -78,7 +78,7 @@ export function installR45(show: unknown) {
       : loc.startsWith('nr4_') ? BARKS_N4
       : null;
     if (!line && list) { let i = Math.floor(Math.random() * list.length); if (i === lastBark) i = (i + 1) % list.length; lastBark = i; line = list[i]; }
-    return say0.call(this, head, line);
+    return say0.call(this, head, line, chatter);
   };
   // ---- the hooks the foes call
   let pullTo: THREE.Vector3 | null = null, pullT = 0;

@@ -167,7 +167,7 @@ export const KEEPSAKES: Record<KeepsakeId, KeepsakeDef> = {
     source: '第三关雾巷听弦追影破夏侯惇隐身获赠',
     arch: 'shadow',
     vals: [30, 50, 75],
-    effect: s => `更易遇到「影脉」秘传，弹箭与破势反击伤害 +${[30, 50, 75][s - 1]}%`,
+    effect: s => `更易遇到「影脉」秘传，弹箭与识破反击伤害 +${[30, 50, 75][s - 1]}%`,
     col: '#b0beff',
     glyph: [
       '..........',

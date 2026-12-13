@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Vector3 } from 'three';
 import { ActShow } from '../src/present/act/show';
 import { TUNE } from '../src/present/act/tune';
+import { clock } from '../src/present/engine/clock';
 import { Barks } from '../src/present/act/barks';
 import { applyBoon, newPerks } from '../src/present/act/boons';
 import { bossGateFloor, dropTeles, spawnFoe } from '../src/present/act/enemy';
@@ -76,7 +77,74 @@ function setup(kind: 'nr4_boss' | 'hj_boss' | 'cx_boss') {
   return { show, boss, tally, killFoe, perks, hit };
 }
 
+it('地区喊话换词后仍能区分杂兵闲话和首领提示', () => {
+  const speak = vi.fn();
+  Barks.prototype.say = speak;
+  const { show } = setup('hj_boss');
+  Object.assign(show, { locale: 'nr1_yard' });
+  const head = () => new Vector3();
+  const barks = Object.create(Barks.prototype) as Barks;
+  barks.say(head, undefined, true);
+  barks.say(head, '提示');
+  expect(speak).toHaveBeenNthCalledWith(1, head, expect.any(String), true);
+  expect(speak).toHaveBeenNthCalledWith(2, head, '提示', false);
+});
+
 describe('首领战斗结算', () => {
+  it.each([
+    ['寒山', [5, 5, 5, 5, 5, 5, 5, 5, 33]],
+    ['惊雷', [18, 18, 45]],
+    ['霜鳞', [11, 11, 11, 36]],
+    ['无锋', [93]],
+  ] as const)('%s在首领转阶段前只剩一点可扣时返还杀意，不重复计入尾刀', (_, hits) => {
+    const { show, boss, hit } = setup('hj_boss');
+    const floor = bossGateFloor(boss);
+    boss.hp = floor + 1;
+    Object.assign(show, { intent: 0, intentVal: 0, ultDamage: { landed: 0, blocked: 0 } });
+    let actual = 0;
+    for (const [i, n] of hits.entries()) actual += hit(n, i === hits.length - 1 ? actual : undefined);
+    expect(actual).toBe(1);
+    expect(boss.hp).toBe(floor);
+    expect(show['ultTarget'](boss, show.hero)).toBe(false);
+    show['settleUltDamage']();
+    const total = hits.reduce<number>((a, b) => a + b, 0);
+    expect(show['intentVal']).toBeCloseTo(3 * (total - 1) / total);
+    expect(show.hud.intent).toBe(2);
+    show['settleUltDamage']();
+    expect(show.intent).toBe(2);
+  });
+
+  it('正常命中不退，群伤按整招折算，已有积攒保留且不受锻刀加成', () => {
+    const { show, boss, hit } = setup('hj_boss');
+    Object.assign(show, { intent: 0, intentVal: 0, ultDamage: { landed: 0, blocked: 0 } });
+    hit(73, 0);
+    show['settleUltDamage']();
+    expect(show['intentVal']).toBe(0);
+    Object.assign(show.hero, { weaponId: 'hanshan', weaponLv: 3 });
+    Object.assign(show, { intentVal: 0.5, ultDamage: { landed: 27, blocked: 0 } });
+    boss.hp = bossGateFloor(boss) + 23;
+    hit(73, 0);
+    show['settleUltDamage']();
+    expect(show['intentVal']).toBeCloseTo(2);
+    expect(show.hud.intent).toBe(2);
+  });
+
+  it('识破、破势和完闪养气共用六秒冷却，同击不重复治疗', () => {
+    const { show } = setup('hj_boss');
+    const healHero = vi.fn();
+    Object.assign(show, { healHero, poiseHealAt: clock.time - 9 });
+    show['triggerPoiseHeal']();
+    expect(healHero).not.toHaveBeenCalled();
+    show['mods'].poiseHeal = 5;
+    show['triggerPoiseHeal']();
+    show['triggerPoiseHeal']();
+    expect(healHero).toHaveBeenCalledTimes(1);
+    expect(healHero).toHaveBeenCalledWith(5);
+    show['poiseHealAt'] = clock.time - 6;
+    show['triggerPoiseHeal']();
+    expect(healHero).toHaveBeenCalledTimes(2);
+  });
+
   it('大招连续多段只累计实际扣血，锁血后的收招仍能显示已累计的伤害', () => {
     const { boss, hit, tally } = setup('nr4_boss');
     const limit = bossGateFloor(boss);

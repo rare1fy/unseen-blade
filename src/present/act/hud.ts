@@ -13,7 +13,7 @@ import { setGrid } from '../ui3d/pixelGrid';
 import { UiSparks } from '../ui3d/vox';
 import { cue } from '../../audio/cues';
 import type { Input, BtnName } from './input';
-import { isBoss, POISE_BREAK_DUR, poiseCap, type Foe } from './enemy';   // wp/foes: isBoss (the boss bar for hj_boss too)
+import { bossGateFloor, isBoss, POISE_BREAK_DUR, poiseCap, type Foe } from './enemy';
 import { V3 } from '../engine/world';
 import { TUNE } from './tune';
 import { SKIN, PALETTE, SkinBtn, SkinStick, SkinHp, type SkinId } from './skin';
@@ -36,6 +36,7 @@ type AnyBtn = SkinBtn | IronBtn; type AnyHp = SkinHp | IronHp;
 export interface Mark { id: string; target: MarkTarget; kind: 'manual' | 'boon'; tier: number; col: number }
 
 interface Bar {
+  gate?: THREE.Mesh;
   g: THREE.Group; back: THREE.Mesh; lag: THREE.Mesh; fill: THREE.Mesh; shown: number; lagV: number; hold: number;
   /** act-135: distinct forged-gold elite overhead HP bar ornaments (outer gold bezel, top sheen, left diamond emblem, right stud) */
   elite: boolean; rim?: THREE.Mesh; sheen?: THREE.Mesh; gemBg?: THREE.Mesh; gem?: THREE.Mesh; stud?: THREE.Mesh;
@@ -546,7 +547,7 @@ export class ActHud {
   denyAttack() { (this.btns.attack as { deny?: () => void }).deny?.(); }
   /** act-214: dart throw refused while quiver is empty — the dart button shakes & empty dart pips flash crimson */
   denyDart() { (this.btns.special as { deny?: () => void }).deny?.(); }
-  private newBar(elite = false): Bar {
+  private newBar(elite = false, boss = false): Bar {
     // act-73 反馈 (用户：「我要的是所有血条都符合这个逻辑……垫在后面的我感觉白色效果会更好点」): the lost piece is white on every bar
     // (it was a muted copper, too close to the red to read)
     const p = PALETTE[this.skin], g = new THREE.Group();
@@ -567,8 +568,10 @@ export class ActHud {
     } else {
       g.add(back, lag, fill, pBack, pLag, pFill);
     }
+    const gate = boss ? flat(ELITE_BACK) : undefined;
+    if (gate) { gate.renderOrder = 46; g.add(gate); }
     this.L.scene.add(g); batchUi(g, true);
-    return { g, back, lag, fill, shown: 1, lagV: 1, hold: 0, elite, rim, sheen, gemBg, gem, stud, pBack, pLag, pFill, pShown: 1, pLagV: 1, pHold: 0 };
+    return { g, back, lag, fill, gate, shown: 1, lagV: 1, hold: 0, elite, rim, sheen, gemBg, gem, stud, pBack, pLag, pFill, pShown: 1, pLagV: 1, pHold: 0 };
   }
   private drawBar(b: Bar, x: number, y: number, w: number, h: number, frac: number, dt: number, poise?: { frac: number; broken: boolean; h: number } | null) {
     // the lost piece holds still a moment after each drop (a flurry piles into one piece), then closes in — the same as her own bar
@@ -855,13 +858,14 @@ export class ActHud {
     if (this.on) for (const reward of this.rewardBounds) occupied.push(reward);
     // Use the real per-skin bar anchor, layout scale, and safe insets. Keep the
     // narrow purse / build panel independent from the longer HP bar above it.
-    const frame = this.labelFrame = { width: this.L.w, height: this.L.h, corner: [
+    const frame: LabelFrame = this.labelFrame = { width: this.L.w, height: this.L.h, corner: [
       { right: bar.x + (this.flask.W / 2 + 26) * fk, bottom: bar.y + 43 * fk },
       { right: Math.max(leftX + 128 * fk, this.buildStripRect.x + this.buildStripRect.w), bottom: this.feedAt.y },
     ] };
     const hpUi = worldToUi(this.heroAt.clone().add(V3(0, 1, 0)));
     if (this.on && !this.inDuel && hpUi.z < 1) {
-      occupied.push({ x: hpUi.x, y: hpUi.y, halfW: 17 * this.k, halfH: 26 * this.k });
+      frame.hero = { x: hpUi.x, y: hpUi.y, halfW: 17 * this.k, halfH: 26 * this.k };
+      occupied.push(frame.hero);
     }
     const elPk = Math.max(1, Math.round(Math.max(11, 12 * this.k) * dprH / PIX_H));
     for (const f of foes) {
@@ -942,22 +946,32 @@ export class ActHud {
     for (let i = nm; i < this.marks.length; i++) this.marks[i].visible = false;
     const chief = foes.find(f => isBoss(f) && f.st !== 'dead');   // wp/foes: isBoss
     if (chief) {
-      if (!this.boss) this.boss = this.newBar(true);
+      if (!this.boss) this.boss = this.newBar(true, true);
       const bPoise = chief.d.poise > 0 ? { frac: chief.brokenT > 0 ? chief.brokenT / POISE_BREAK_DUR : chief.poise / Math.max(1, poiseCap(chief)), broken: chief.brokenT > 0, h: Math.max(4, 6 * this.k) } : null;
       const bossCx = safe.left + (this.L.w - safe.left - safe.topRight) * 0.5;
-      const bossY = 42 * this.k + safe.top * 0.6;
+      const bossY = Math.max(29, 42 * this.k) + safe.top * 0.6;
       const bossMaxW = Math.max(180, (this.L.w - safe.left - safe.topRight) * 0.44);
-      this.boss.g.visible = this.on; this.drawBar(this.boss, bossCx, bossY, Math.min(560 * this.k, bossMaxW), 13 * this.k, chief.hp / chief.maxHp, dt, bPoise);
+      const w = Math.min(560 * this.k, bossMaxW), h = 13 * this.k;
+      this.boss.g.visible = this.on; this.drawBar(this.boss, bossCx, bossY, w, h, chief.hp / chief.maxHp, dt, bPoise);
+      // 只标当前能打到的血线，破甲、跳过阶段或进入末段时与实际伤害判定同步。
+      const mark = this.boss.gate, floor = bossGateFloor(chief);
+      if (mark) {
+        mark.visible = floor > 0;
+        mark.position.x = this.L.px(w) * (floor / chief.maxHp - 0.5);
+        mark.scale.set(this.L.px(Math.max(2, 4 * this.k)), this.L.px(h + 4), 1);
+      }
       if (this.bossName !== chief.d.name) { this.bossName = chief.d.name; }
-      const bLbl = chief.inv > 0 && typeof chief.mem?.barrierLabel === 'string' && chief.mem.barrierLabel
-        ? `${localize(chief.d.name)} · ${localize(chief.mem.barrierLabel)}`
-        : chief.d.name;
-      const bCol = chief.inv > 0 && chief.mem?.barrierLabel ? '#fff2a0' : '#fff0c8';
-      const bBot = chief.inv > 0 && chief.mem?.barrierLabel ? '#e0a838' : '#d8b478';
+      const hint = chief.inv > 0 && typeof chief.mem?.barrierLabel === 'string' ? localize(chief.mem.barrierLabel) : '';
+      const name = localize(chief.d.name);
+      const bCol = hint ? '#fff2a0' : '#fff0c8';
+      const bBot = hint ? '#e0a838' : '#d8b478';
       const bossPk = Math.max(1, Math.round(Math.max(14, 17 * this.k) * dprH / PIX_H));
+      // 旧式 cell 字库只有数字。首领名和破阵提示始终用完整字库，窄屏优先保留提示。
+      const full = hint ? `${name} · ${hint}` : name;
+      const bLbl = hint && pixTextW(full, bossPk, dprH) > w ? hint : full;
       this.L.text.set('act.boss', {
         text: bLbl, x: bossCx, y: 18 * this.k + safe.top * 0.6,
-        ...(uni ? { pix: bossPk, bold: true, botCol: bBot } : language === 'en' ? { bodyPx: Math.max(14, 18 * this.k) } : { cell: Math.max(1, Math.round(2 * this.k)) }),
+        pix: bossPk, bold: true, botCol: bBot, scale: Math.min(1, w / pixTextW(bLbl, bossPk, dprH)),
         color: bCol, outline: '#140c0a', align: 'center', visible: this.on,
       });
     } else { if (this.boss) { this.boss.g.parent?.remove(this.boss.g); this.boss = null; } this.L.text.hide('act.boss'); }

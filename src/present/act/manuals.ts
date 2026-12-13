@@ -99,7 +99,7 @@ export const MANUALS: Manual[] = [
   {
     id: 'bl_quake', name: '崩劲震岳', rel: 'alt', weapons: ['blunt'],
     how: ['hold'],
-    desc: ['破势成功爆出巨型水墨震波，清箭震敌阵', '半径 4.8 米 · 180% 伤 · 清弹幕 + 重破势'],
+    desc: ['识破成功爆出巨型水墨震波，清箭震敌阵', '半径 4.8 米 · 180% 伤 · 清弹幕 + 重破势'],
   },
   {
     id: 'bl_flash2', name: '一闪连环', rel: 'alt', weapons: ['blunt'],

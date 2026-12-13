@@ -2144,7 +2144,7 @@ function paintEventSlabFace(c: Card, focused: boolean, w: number, h: number, raw
   const l2 = lines[1] ?? '';
   const maxEffW = W - Math.round((focused ? 28 : 20) * s * dpr);
 
-  const drawWrappedCenter = (txt: string, topY: number, basePx: number, col: string, numC: string) => {
+  const drawWrappedCenter = (txt: string, topY: number, basePx: number, col: string, numC: string, boxHeight = 0) => {
     const loc = localize(txt);
     const chipAllow = pickChipTerms([loc], language === 'en', 2);
     const chipped = new Set<TermId>();
@@ -2152,17 +2152,21 @@ function paintEventSlabFace(c: Card, focused: boolean, w: number, h: number, raw
     let ep = basePx;
     const minEp = Math.max(Math.round(11 * dpr), Math.round(12.5 * ts * dpr));
     if (richLine(null, loc, 0, 0, ep, col, numC, !c.locked, false, 'left', lOpts) > maxEffW) {
-      const splitIdx = loc.search(/[：:，·、 ]/);
+      // 以居中的分隔点为先，避免把「连战收益 +25%」中的数值挤到下一行。
+      const dot = loc.indexOf('·');
+      const splitIdx = dot > 1 && dot < loc.length - 1 ? dot : loc.search(/[：:，、 ]/);
       if (splitIdx > 1 && splitIdx < loc.length - 1) {
         const p1 = loc.slice(0, splitIdx + (/[：:，]/.test(loc[splitIdx]) ? 1 : 0)).trim();
         const p2 = loc.slice(splitIdx + 1).trim();
         while (ep > minEp && (richLine(null, p1, 0, 0, ep, col, numC, !c.locked, false, 'left', lOpts) > maxEffW || richLine(null, p2, 0, 0, ep, col, numC, !c.locked, false, 'left', lOpts) > maxEffW)) ep--;
+        if (boxHeight) topY += Math.round((boxHeight - ep * 2.49) / 2);
         richLine(g, p1, Math.round(W / 2), topY, ep, col, numC, !c.locked, false, 'center', lOpts);
         richLine(g, p2, Math.round(W / 2), topY + Math.round(ep * 1.34), ep, col, numC, !c.locked, false, 'center', lOpts);
         return;
       }
     }
     while (ep > minEp && richLine(null, loc, 0, 0, ep, col, numC, !c.locked, false, 'left', lOpts) > maxEffW) ep--;
+    if (boxHeight) topY += Math.round((boxHeight - ep * 1.15) / 2);
     richLine(g, loc, Math.round(W / 2), topY, ep, col, numC, !c.locked, false, 'center', lOpts);
   };
 
@@ -2173,7 +2177,8 @@ function paintEventSlabFace(c: Card, focused: boolean, w: number, h: number, raw
 
   if (focused) {
     const boxX = Math.max(Math.round(10 * dpr), Math.round(24 * s * dpr)), boxW = W - boxX * 2;
-    const boxH = Math.max(Math.round(32 * dpr), Math.round(52 * s * dpr));
+    const dp = Math.max(Math.round(12.5 * dpr), Math.round(15.5 * ts * dpr));
+    const boxH = Math.max(Math.round(dp * 2.88), Math.round(52 * s * dpr));
     const boxY = Math.round(H * 0.774);
     g.fillStyle = 'rgba(9, 11, 17, 0.82)';
     g.fillRect(boxX, boxY, boxW, boxH);
@@ -2182,8 +2187,7 @@ function paintEventSlabFace(c: Card, focused: boolean, w: number, h: number, raw
     g.strokeRect(boxX, boxY, boxW, boxH);
 
     const detailTxt = l2 || (isMeal ? '本趟出征全程随身 · 归窑即散' : '点选即定');
-    const dp = Math.max(Math.round(12.5 * dpr), Math.round(15.5 * ts * dpr));
-    drawWrappedCenter(detailTxt, Math.round(boxY + (boxH - dp * 1.15) * 0.45), dp, '#e6dac4', minCol);
+    drawWrappedCenter(detailTxt, boxY, dp, '#e6dac4', minCol, boxH);
   }
   if (outHits) for (const h of devHits) outHits.push({ termId: h.termId, x: h.x / dpr, y: h.y / dpr, w: h.w / dpr, h: h.h / dpr });
 

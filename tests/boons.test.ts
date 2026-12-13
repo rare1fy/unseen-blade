@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Object3D, Vector3 } from 'three';
-import { ARCH_INFO, BOONS, BOON_CAP, TIER_NAMES, applyBoon, boonFits, boonTag, drawBoons, hasBoon, isBladeHit, migrateOwnedBoons, newPerks, tierOf, upgradeBoon, v, v2 } from '../src/present/act/boons';
+import { ARCH_INFO, BOONS, BOON_CAP, TIER_NAMES, applyBoon, archCounts, boonFits, boonReady, boonTag, drawBoons, hasBoon, isBladeHit, migrateOwnedBoons, newPerks, tierOf, upgradeBoon, v, v2 } from '../src/present/act/boons';
 import { fillVals, fillUpgradeVals } from '../src/present/act/cards';
-import { entryOfBoon, entryOfManual } from '../src/present/act/skillFace';
+import { entryOfBoon, entryOfManual, entryOfOwnedBoon } from '../src/present/act/skillFace';
 import { MANUALS } from '../src/present/act/manuals';
 import { WEAPON_ORDER } from '../src/present/act/weapons';
 import FONT from '../ui/font.js';
@@ -180,6 +180,86 @@ describe('秘传：零操作耦合纯构筑词条（四流派 × 四张）', () 
 });
 
 describe('哈迪斯2强化节奏与可见门奖励', () => {
+  it('只带碎甲进血刃门，不能同时只给嗜血、血雾、凝煞。保留原有品阶和抽取次数', () => {
+    const p = newPerks();
+    applyBoon(p, 'sunder');
+    const rolls = [0.35, 0.07, 0.35, 0.88, 0.51, 0.96];
+    const picks = drawBoons('any', 3, () => rolls.shift()!, p, undefined, null, 'blood');
+    expect(rolls).toHaveLength(0);
+    expect(picks.map(c => c.tier)).toEqual([0, 1, 2]);
+    expect(picks.slice(0, 2).map(c => c.boon.id)).toEqual(['bloodlust', 'bloodMist']);
+    expect(['bleed', 'arteryCut', 'behead', 'drink', 'scarVow', 'shatterBleed', 'galeBleed']).toContain(picks[2].boon.id);
+  });
+  it('已有流血来源时保留整手联动，换门不靠流派计数猜前置', () => {
+    const p = newPerks();
+    applyBoon(p, 'bleed', 2);
+    const rolls = [0.20, 0.07, 0.22, 0.88, 0.35, 0.96];
+    const picks = drawBoons('any', 3, () => rolls.shift()!, p, undefined, null, 'blood');
+    expect(picks.map(c => c.boon.id)).toEqual(['bloodlust', 'bloodMist', 'clotBurst']);
+    expect(boonReady(p, 'bloodWard')).toBe(false);
+    applyBoon(p, 'bloodlust');
+    expect(boonReady(p, 'bloodWard')).toBe(true);
+    expect(boonReady(p, 'crimsonShade')).toBe(true);
+  });
+
+  it('辨别流血与血爆、挂印与影爆，不能让缺少来源的两张合璧互相充当前置', () => {
+    const p = newPerks();
+    for (const id of ['shadowEcho', 'windShield', 'galeBleed'] as const) expect(boonReady(p, id)).toBe(true);
+    applyBoon(p, 'galeBleed');
+    expect(boonReady(p, 'bloodlust')).toBe(true);
+    expect(boonReady(p, 'bloodMist')).toBe(false);
+    applyBoon(p, 'crimsonShade');
+    expect(boonReady(p, 'bloodMist')).toBe(true);
+    const s = newPerks();
+    applyBoon(s, 'crimsonShade');
+    expect(boonReady(s, 'thunderMark')).toBe(false);
+    applyBoon(s, 'phantomStep');
+    expect(boonReady(s, 'thunderMark')).toBe(true);
+    expect(boonReady(s, 'darkSnare')).toBe(false);
+    applyBoon(s, 'thunderMark');
+    expect(boonReady(s, 'darkSnare')).toBe(true);
+    expect(boonReady(s, 'shadowBreak')).toBe(false);
+    applyBoon(s, 'pin');
+    expect(boonReady(s, 'shadowBreak')).toBe(true);
+  });
+
+  it('已有一门重抽或转入任意流派都能选到当下可用的牌，不挤掉流派和品质保底', () => {
+    let seed = 72191;
+    const random = () => (seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296;
+    const p = newPerks();
+    applyBoon(p, 'sunder');
+    const dormant = ['bloodlust', 'bloodMist', 'clotBurst', 'crimsonStep', 'bloodWard', 'darkSnare', 'shadowBreak', 'thunderMark', 'crimsonShade'];
+    for (const arch of ['blood', 'poise', 'shadow', 'gale', null] as const) {
+      for (let i = 0; i < 128; i++) {
+        const cards = drawBoons('any', 3, random, p, [0, 0.72, 0.28], 'shadow', arch);
+        expect(new Set(cards.map(c => c.boon.id)).size).toBe(3);
+        expect(cards.every(c => !arch || c.boon.arch === arch || c.boon.arch2 === arch)).toBe(true);
+        expect(cards.every(c => c.tier >= 1)).toBe(true);
+        expect(cards.some(c => !dormant.includes(c.boon.id))).toBe(true);
+      }
+    }
+  });
+
+  it('裂甲见血兼计两派，秘传页及升阶都显示血刃已成势，不多算升阶为第三张', () => {
+    const p = newPerks();
+    const duo = BOONS.find(b => b.id === 'shatterBleed')!;
+    const first = BOONS.find(b => b.id === 'bleed')!;
+    applyBoon(p, first.id);
+    applyBoon(p, duo.id);
+    const counts = archCounts(p);
+    expect(counts).toMatchObject({ blood: 2, poise: 1 });
+    for (const b of [first, duo]) {
+      const entry = entryOfOwnedBoon(b, 0, counts);
+      expect(entry.badge?.text).toBe('血刃 · 贰重成势');
+      expect(entry.resNote).toBe('成势 · ' + ARCH_INFO.blood.b2);
+    }
+    expect(entryOfBoon(duo, 1, counts, 0).resNote).toBe('成势 · ' + ARCH_INFO.blood.b2);
+    applyBoon(p, 'sunder');
+    applyBoon(p, 'drink');
+    const entry = entryOfOwnedBoon(duo, 0, archCounts(p));
+    expect(entry.archName).toBe('破势×血刃');
+    expect(entry.resNote).toBe('极势 · ' + ARCH_INFO.blood.b3);
+  });
   it('已有构筑后，随机三选一可以继续联动、转向或升阶，无固定升阶位', () => {
     const p = newPerks();
     applyBoon(p, 'bleed');

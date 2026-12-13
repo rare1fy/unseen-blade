@@ -69,7 +69,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     special: '藏锋蓄势出箭步斩，迎敌可借势破招',
     ult: { name: '不见刀', seal: '寒山', summary: '烟身残影穿梭群敌，收刀八段齐爆' },
     forgeCosts: [25, 50, 85],
-    forgeDesc: ['末刀自带窄月牙刀光', '破势成功额外回半格真气', '全招积攒杀意 +20%'],
+    forgeDesc: ['末刀自带窄月牙刀光', '识破成功额外回半格真气', '全招积攒杀意 +20%'],
     col: '#e8e0d0',
     hex: 0xd8d0c0,
     glyph: [
@@ -180,10 +180,10 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     unlockBoss: 'ch3_boss_after',
     unlockHint: '斩第三关封寒夺回',
     summary: '两段厚重劈斩，冲刺不断连且出刀随时可藏锋',
-    special: '破势判定加宽 40%，破势或闪避立得赤金「听声一闪」',
+    special: '识破判定加宽 40%，识破或完美闪避立得赤金「听声一闪」',
     ult: { name: '听声 · 一念斩', seal: '无锋', summary: '黑白水墨凝滞一瞬，心眼锁定满倍一字居合' },
     forgeCosts: [30, 60, 100],
-    forgeDesc: ['破势成功震慑周身敌兵失衡', '一闪斩杀立续下一次一闪', '绝技伤害 +25%'],
+    forgeDesc: ['识破成功震慑周身敌兵失衡', '一闪斩杀立续下一次一闪', '绝技伤害 +25%'],
     col: '#ff9668',
     hex: 0xf2683c,
     glyph: [

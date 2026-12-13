@@ -14,9 +14,9 @@ export const META: MetaUp[] = [
   { id: 'darts', who: 'forge', cur: 'iron', name: '镖匣', desc: ['增加飞镖上限并加快自动装填', '每级 +1 枚 · 装填缩短 12%'], costs: [25, 55] },
   { id: 'manual', who: 'forge', cur: 'iron', name: '旧谱', desc: ['每局开局先选一本刀谱', '开局先挑一本刀谱'], costs: [75] },
   { id: 'vigor', who: 'medic', cur: 'herb', name: '筋骨', desc: ['气血上限永久提高', '每级 +12 气血上限'], costs: [10, 22, 38] },
-  { id: 'ear', who: 'medic', cur: 'herb', name: '听宫', desc: ['敌人出招变慢，更易闪避与破势', '每级敌招变慢 6%'], costs: [14, 30] },
+  { id: 'ear', who: 'medic', cur: 'herb', name: '听宫', desc: ['敌人出招变慢，更易闪避与识破', '每级敌招变慢 6%'], costs: [14, 30] },
   { id: 'intent', who: 'medic', cur: 'herb', name: '杀气', desc: ['每战开场自带杀意与半格真气', '自带 1 格杀意与半格真气'], costs: [20] },
-  { id: 'leech', who: 'medic', cur: 'herb', name: '养气', desc: ['破势或完美闪避时回复气血', '每级回复 3 点气血'], costs: [24, 48] },
+  { id: 'leech', who: 'medic', cur: 'herb', name: '养气', desc: ['识破、破势或完美闪避回血，每6秒触发一次', '每级回复 3 点气血'], costs: [24, 48] },
   { id: 'breath', who: 'medic', cur: 'herb', name: '闭息', desc: ['每局一次，受致命伤免死续战', '保留 25% 气血'], costs: [35] },
 ];
 
@@ -58,7 +58,7 @@ export const MIRROR: MirrorDef[] = [
   ] },
   { id: 'step', group: '身法', cur: 'herb', costs: [8, 18, 32], sides: [
     { name: '追风', desc: '冲刺冷却缩短更灵动', vals: [8, 14, 20], unit: '%' },
-    { name: '铁骨', desc: '破势或完美闪避后反击增伤', vals: [15, 28, 40], unit: '%' },
+    { name: '铁骨', desc: '识破或完美闪避后反击增伤', vals: [15, 28, 40], unit: '%' },
   ] },
   { id: 'arms', group: '兵械', cur: 'iron', costs: [12, 26, 44], sides: [
     { name: '暗影', desc: '对中镖敌人斩击额外增伤', vals: [12, 22, 32], unit: '%' },
@@ -139,7 +139,7 @@ export const ARCANA: ArcanaDef[] = [
   },
   {
     id: 'ear', name: '贯耳听宫', short: '听宫', grasp: 2, unlockCost: 0, upgradeCosts: [25, 50],
-    vals: [6, 12, 18], unit: '%', statLabel: '敌招变慢', desc: '敌人出招动作变慢，更易看清与破势', col: '#90e4ff',
+    vals: [6, 12, 18], unit: '%', statLabel: '敌招变慢', desc: '敌人出招动作变慢，更易看清与识破', col: '#90e4ff',
     glyph: ['..###..', '.#...#.', '#..o..#', '#.ooo.#', '#..o..#', '.#...#.', '..###..'],
   },
   {
@@ -163,7 +163,7 @@ export const ARCANA: ArcanaDef[] = [
   },
   {
     id: 'leech', name: '破势养气', short: '养气', grasp: 2, unlockCost: 28, upgradeCosts: [34, 64],
-    vals: [3, 5, 7], unit: '点', statLabel: '反击回血', desc: '成功破势弹反或完美闪避时立刻回复气血', col: '#84f6b8',
+    vals: [3, 5, 7], unit: '点', statLabel: '反击回血', desc: '识破、破势或完美闪避回血，每6秒触发一次', col: '#84f6b8',
     glyph: ['...#...', '..###..', '.##o##.', '##ooo##', '.##o##.', '..###..', '...#...'],
   },
   {
@@ -451,7 +451,11 @@ export function runReward(s: RunStats, opts: RunRewardOpts = {}): { iron: number
 }
 
 export function bank(p: Profile, s: RunStats, opts: RunRewardOpts = {}): { iron: number; herb: number } {
-  const reward = runReward(s, opts);
+  return bankReward(p, s, runReward(s, opts));
+}
+
+/** A defeat recovered after restart pays the exact amounts shown at the time of death. */
+export function bankReward(p: Profile, s: Pick<RunStats, 'route' | 'won' | 'finalWin'>, reward: { iron: number; herb: number }) {
   p.iron += reward.iron;
   p.herb += reward.herb;
   p.runs += 1;

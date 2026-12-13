@@ -86,7 +86,7 @@ export const UP_LINES: Record<string, string[]> = {"sunao": ["沸血药引备好
 /** not enough to pay */
 export const POOR_LINES: Record<string, string> = {"sunao": "药引不够，老身总不能拿白水给你熬命。", "fengtiebi": "铁不够，下趟多带点。"};
 /** the upgrades' names and two lines (meta.ts ids) */
-export const UP_COPY: Record<string, [string, string, string]> = {"blade": ["百辟刀身", "残铁重打，刀口更狠", "每级伤害 +5% · 暴击 +2%"], "haste": ["极锋开刃", "薄刃轻磨，挥刀更疾", "每级出刀速度 +5%"], "charge": ["淬柄纳气", "握柄通脉，藏锋聚气更快", "加快藏锋蓄力与攻击回气"], "darts": ["袖底镖匣", "匣槽改宽，暗器趁手", "每级 +1 枚飞镖 · 装填缩短 12%"], "reroll": ["重铸炉火", "回炉再炼，换牌重挑", "每级每局多 1 次重选机会"], "manual": ["寒山旧谱", "每局动身出窑之前", "可先挑一本旧刀谱"], "vigor": ["沸血筋骨", "烈药行针，身子骨硬", "每级气血上限 +12"], "breath": ["绝处闭息", "每局抵挡一次致命伤", "免死并保留 25% 气血"], "intent": ["出鞘杀意", "每间开战前自动蓄势", "自带 1 格杀意与半格真气"], "leech": ["破势养气", "破势或完美闪避回复气血", "每级回复 3 点气血"], "ear": ["贯耳听宫", "长针刺穴，耳力更尖", "敌人出招变慢，更易闪避与破势"]};
+export const UP_COPY: Record<string, [string, string, string]> = {"blade": ["百辟刀身", "残铁重打，刀口更狠", "每级伤害 +5% · 暴击 +2%"], "haste": ["极锋开刃", "薄刃轻磨，挥刀更疾", "每级出刀速度 +5%"], "charge": ["淬柄纳气", "握柄通脉，藏锋聚气更快", "加快藏锋蓄力与攻击回气"], "darts": ["袖底镖匣", "匣槽改宽，暗器趁手", "每级 +1 枚飞镖 · 装填缩短 12%"], "reroll": ["重铸炉火", "回炉再炼，换牌重挑", "每级每局多 1 次重选机会"], "manual": ["寒山旧谱", "每局动身出窑之前", "可先挑一本旧刀谱"], "vigor": ["沸血筋骨", "烈药行针，身子骨硬", "每级气血上限 +12"], "breath": ["绝处闭息", "每局抵挡一次致命伤", "免死并保留 25% 气血"], "intent": ["出鞘杀意", "每间开战前自动蓄势", "自带 1 格杀意与半格真气"], "leech": ["破势养气", "识破、破势或完美闪避回血，每6秒触发一次", "每级回复 3 点气血"], "ear": ["贯耳听宫", "长针刺穴，耳力更尖", "敌人出招变慢，更易闪避与识破"]};
 /** the haul on the way home: alive / dragged back ({iron}, {herb}) */
 const HAUL_BODY = "百辟残铁 {iron} · 沸血药引 {herb}";
 export const HAUL = [["活着带回", HAUL_BODY], ["血里捞回", HAUL_BODY]] as const;

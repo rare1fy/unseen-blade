@@ -129,7 +129,7 @@ import { reviewControls, reviewQuery } from './cinemaReview';
 import { fresh, newGame, profile, save as saveProfile, seeOnce, hasSave, godModeDr, type Profile } from './profile';
 import { loadRunSave, prepareRunResume, prepareYardProfile, saveRunState, clearRunSave, runSaveLabel, type RunSave } from './runSave';
 import {
-  runMods, runReward, bank, META, MIRROR, level, nextCost, buy, hasAffordable,
+  runMods, runReward, bank, bankReward, META, MIRROR, level, nextCost, buy, hasAffordable,
   mirrorState, mirrorNextCost, canBuyMirror, hasMirrorAffordable, buyMirror, flipMirror,
   ARCANA, ensureArcana, arcanaRank, arcanaCap, arcanaNextCapCost, arcanaUsed, arcanaActiveCount,
   isArcanaActive, arcanaUpgradeCost, unlockArcana, toggleArcana, upgradeArcana, expandArcanaCap, hasArcanaActionable,
@@ -168,7 +168,7 @@ import { sayLine } from '../../audio/voice';
 import { GeneralEventRunner, GENERAL_EVENTS, type GeneralBlessingId, type GeneralEventMeta, type EventOutcome } from './generalEvents';
 import { NPC_LINES, UP_LINES, POOR_LINES, HAUL, MEALS, MEAL_LINES, STELE_LINES } from './hideoutLines';
 import { Leaves } from './leaves';
-import type { BTarget, BEvent, BDamage } from './breakLogic';
+import { BTUNE, type BProp, type BTarget, type BEvent, type BDamage } from './breakLogic';
 import type { Solid } from './solids';
 /** the floor's edge as a solid (the clamp's push): a slam surface */
 const WALL_SOLID: Solid = { id: 0, kind: 'wall', shape: 'box', x: 0, z: 0, hx: 0, hz: 0, r: 0, maxY: 99, baseY: 0, on: true, slam: true };
@@ -202,7 +202,7 @@ import { ActHud } from './hud';
 import { CardPick3D as CardPick, type CardBoon } from './cards3d';   // act-36 / act-143: the pick cards as iron boards
 import { UiPlatePool, type MiniIcon, type TagSpec, type WorkbenchStatRow } from './uiPlate';
 import { MoveDemo } from './moveDemo';
-import { entryOfManual, entryOfBoon, entryOfBase, type AttachedBoon, type SkillEntry } from './skillFace';
+import { entryOfManual, entryOfBoon, entryOfOwnedBoon, entryOfBase, type AttachedBoon, type SkillEntry } from './skillFace';
 import type { Section } from './skillList';
 import { BASE_SKILLS, baseSkillsForWeapon, UI_WORDS, boonEffect, manualOf } from './skillInfo';
 import type { Mark } from './hud';
@@ -2320,6 +2320,32 @@ export class ActShow {
     baseReward.iron += this.clearedFirstIron + (this.firstChapterClearBonus?.iron ?? 0);
     baseReward.herb += this.clearedFirstHerb + (this.firstChapterClearBonus?.herb ?? 0);
     this.banked = baseReward;
+    this.saveSettlement(p);
+  }
+  /** Live return and a cold continue consume the same receipt. Any older room
+   * checkpoint left by an interrupted write must never resurrect the run. */
+  private settleDefeat() {
+    const p = profile(), receipt = p.pendingDefeat;
+    if (!receipt) return false;
+    delete p.pendingDefeat;
+    const { route, region, room, iron, herb, assisted } = receipt;
+    if ((route !== 'south' && route !== 'north') || !Number.isInteger(region) || region < 0 || region >= regionsFor(route).length
+      || !Number.isInteger(room) || room < 0 || room >= roomsIn(region, route)
+      || !Number.isSafeInteger(iron) || iron < 0 || !Number.isSafeInteger(herb) || herb < 0) {
+      saveProfile();
+      return false;
+    }
+    clearRunSave(); this.runEntrySave = null;
+    this.lastWon = false; this.justDied = true;
+    if (assisted) p.godModeDeaths = (p.godModeDeaths ?? 0) + 1;
+    recordStageProgress(p, region, room, route);
+    this.banked = bankReward(p, { route, won: false }, { iron, herb });
+    this.saveSettlement(p);
+    return true;
+  }
+  private saveSettlement(p: Profile) {
+    // A win can supersede a fallback left by a revive whose checkpoint never got written.
+    delete p.pendingDefeat;
     clearRunAdBuffs(p);
     saveProfile();
     void flushCloudSave();
@@ -5180,12 +5206,21 @@ export class ActShow {
       startManualDone: this.startManualDone,
     };
   }
+  /** A failed revive write leaves the receipt intact even across unrelated
+   * wallet writes. Retire it on the first successful post-revive checkpoint. */
+  private persistRunCheckpoint(snap: RunSave) {
+    if (this.phase === 'dead' || !saveRunState(snap) || !snap.usedRevive) return;
+    const p = profile(), receipt = p.pendingDefeat;
+    if (!receipt) return;
+    delete p.pendingDefeat;
+    if (!saveProfile()) p.pendingDefeat = receipt;
+  }
   private saveRunCheckpoint(cleared: boolean, updateEntry = false) {
     const snap = this.snapshotRun(cleared);
     if (!snap) return;
     if (updateEntry) this.runEntrySave = snap;
     else if (cleared) this.runEntrySave = null;
-    saveRunState(snap);
+    this.persistRunCheckpoint(snap);
   }
   private flushRunSave() {
     if (this.prologue || this.botOn || this.labOn || this.viewSpec || this.room < 0 || !this.plan || !this.hero) return;
@@ -5197,7 +5232,7 @@ export class ActShow {
     } else if (this.runEntrySave) {
       this.runEntrySave.usedRevive = this.runEntrySave.usedRevive || this.usedRevive;
       this.runEntrySave.defy = Math.min(this.runEntrySave.defy, this.defy);
-      saveRunState(this.runEntrySave);
+      this.persistRunCheckpoint(this.runEntrySave);
     }
   }
   private syncSynergies() {
@@ -5262,6 +5297,7 @@ export class ActShow {
   continueGame(onReady?: () => void) {
     this.dropPreCompound();
     const p = profile();
+    if (!previewProfile && this.settleDefeat()) return this.enterYard();
     if (p.proStage === 'village' || p.proStage === 'revealed' || p.proStage === 'landed' || p.proStage === 'ambushed') return this.startPrologue(null, onReady, p.proStage);
     if (p.proStage === 'bridge' || p.proStage === 'outer' || p.proStage === 'boss')
       return this.resumePrologueRoom(p.proStage === 'bridge' ? 2 : p.proStage === 'outer' ? 3 : 4, onReady);
@@ -5341,7 +5377,7 @@ export class ActShow {
     const entry = this.runEntrySave;
     if (beat === 'shift' && entry?.plan.type === 'boss' && !this.restoreBossShift(kind)) {
       entry.bossShiftSeen = kind;
-      saveRunState(entry);
+      this.persistRunCheckpoint(entry);
     }
     const seen = profile().seen;
     const key = sceneKey(kind, beat);
@@ -9941,7 +9977,7 @@ export class ActShow {
       const can = this.foes.filter(f => f.st !== 'dead' && !isBoss(f) && f.kind !== 'dummy' && f.role !== 'totem' && !String(f.kind).includes('hound') && (!!f.d.barks || !/^(ly|xp|wl|cx)_/.test(String(f.kind))));
       for (let n = Math.min(can.length, Math.random() < 0.5 ? 1 : 2), k = 0; k < n; k++) {
         const f = can.splice(Math.floor(Math.random() * can.length), 1)[0];
-        after(k * 0.7, () => { if (f.st !== 'dead' && this.phase === 'fight' && !this.isSetpieceActive()) { const ls = f.d.barks; this.barks?.say(() => f.a.head(), ls?.length ? ls[Math.floor(Math.random() * ls.length)] : undefined); } });
+        after(k * 0.7, () => { if (f.st !== 'dead' && this.phase === 'fight' && !this.isSetpieceActive()) { const ls = f.d.barks; this.barks?.say(() => f.a.head(), ls?.length ? ls[Math.floor(Math.random() * ls.length)] : undefined, !f.elite && !isBoss(f)); } });
       }
     });
   }
@@ -10030,7 +10066,7 @@ export class ActShow {
       drainWaveQueue: (dt) => this.drainWaveQueue(dt),
       showWaveBanner: (w) => this.banner.show(msg`第 ${w + 1} 波`, '', 0.9),
       snapRevealCam: () => shot('act', () => this.camPose(), { cut: true, speed: 8 }),
-      barkFoe: (f) => { const ls = f.d.barks; this.barks?.say(() => f.a.head(), ls?.length ? ls[Math.floor(Math.random() * ls.length)] : undefined); },
+      barkFoe: (f) => { const ls = f.d.barks; this.barks?.say(() => f.a.head(), ls?.length ? ls[Math.floor(Math.random() * ls.length)] : undefined, !f.elite && !isBoss(f)); },
       onWave2Beacon: () => this.flareRidgeBeacon(),
       onFloodRevealStart: (gf, wp) => startFloodEntryReveal(this.floodCanal, gf, wp),
       onFloodRevealFinish: () => finishFloodEntryReveal(this.floodCanal),
@@ -10998,6 +11034,7 @@ export class ActShow {
       return out;
     },
     chaseTarget: () => this.chaseTarget(), chase: o => this.chaseFx(o),
+    clearDartShot: (from, target) => this.hasClearDartShot(from, target.a.chest(), target),
     stickWorld: () => V3(this.inp.move.x, 0, -this.inp.move.y),
     // act-27: the dart's aim — the finger dragged off the dart button, else the stick (keys / pad)
     aimWorld: () => {
@@ -11559,12 +11596,11 @@ export class ActShow {
     const wid = equippedWeapon(p, this.dbgAllWeapons), wlv = weaponLevel(p, wid), wdef = WEAPONS[wid];
     // Gather owned boons by slot for inline attachment onto weapon base moves
     const slotBoons: Record<string, AttachedBoon[]> = {};
-    const archCounts: Partial<Record<Archetype, number>> = {};
+    const counts = archCounts(this.perks);
     const ownedBoons: SkillEntry[] = [];
     for (const b of BOONS) {
       const tr = tierOf(this.perks, b.id);
       if (tr < 0) continue;
-      archCounts[b.arch] = (archCounts[b.arch] ?? 0) + 1;
       const ai = ARCH_INFO[b.arch];
       if (b.slot) {
         (slotBoons[b.slot] ??= []).push({
@@ -11575,7 +11611,7 @@ export class ActShow {
           num: fillVals(b.note, b, tr),
         });
       }
-      ownedBoons.push(entryOfBoon(b, tr));
+      ownedBoons.push(entryOfOwnedBoon(b, tr, counts));
     }
     const signatureIds = new Set(['lianhuan', 'iai', 'parry', 'dcut', 'plunge']);
     const baseEntries = baseSkillsForWeapon(wid, wlv)
@@ -11700,35 +11736,18 @@ export class ActShow {
     ensureArcana(p);
     const wid = equippedWeapon(p, this.dbgAllWeapons), wlv = weaponLevel(p, wid), wdef = WEAPONS[wid];
     const slotBoons: Record<string, AttachedBoon[]> = {};
-    const archCountsMap: Partial<Record<Archetype, number>> = {};
+    const counts = archCounts(this.perks);
     const ownedBoons: SkillEntry[] = [];
-    const ownedRaw: Array<{ b: typeof BOONS[number]; tr: number }> = [];
     for (const b of BOONS) {
       const tr = tierOf(this.perks, b.id);
       if (tr < 0) continue;
-      archCountsMap[b.arch] = (archCountsMap[b.arch] ?? 0) + 1;
       const ai = ARCH_INFO[b.arch];
       if (b.slot) {
         (slotBoons[b.slot] ??= []).push({
           name: b.name, col: ai?.col ?? '#ffd878', tier: tr, eff: b.eff, num: fillVals(b.note, b, tr),
         });
       }
-      ownedRaw.push({ b, tr });
-    }
-    for (const { b, tr } of ownedRaw) {
-      const eb = entryOfBoon(b, tr);
-      const ai = ARCH_INFO[b.arch];
-      const curN = archCountsMap[b.arch] ?? 0;
-      if (ai && curN >= 3) {
-        eb.badge = { text: msg`${ai.name} · 叁重极势`, col: '#ffe878', hot: true };
-        eb.resNote = msg`极势 · ${ai.b3}`;
-      } else if (ai && curN >= 2) {
-        eb.badge = { text: msg`${ai.name} · 贰重成势`, col: '#ffe878', hot: true };
-        eb.resNote = msg`成势 · ${ai.b2}`;
-      } else if (ai) {
-        eb.badge = { text: msg`${ai.name} · 再得一门成势：${ai.b2}`, col: ai.col, hot: false };
-      }
-      ownedBoons.push(eb);
+      ownedBoons.push(entryOfOwnedBoon(b, tr, counts));
     }
     const signatureIds = new Set(['lianhuan', 'iai', 'parry', 'dcut', 'plunge']);
     const baseEntries = baseSkillsForWeapon(wid, wlv)
@@ -12460,11 +12479,14 @@ export class ActShow {
     if (this.hero.hp > was) { this.healFeed(was); this.hud.flask.heal({ hp: this.hero.hp, maxHp: this.hero.maxHp }); this.syncHeroMods(); fxSparks(this.hero.a.chest(), 0x8effa8, 8, 2.5); }
     if (overflow > 0) this.grantBloodWardOverflow(overflow);
   }
-  private hitFoe(f: Foe, dmg: number, from: THREE.Vector3, o: { knock: number; heavy: boolean; kind: string; stagger?: number; counter?: boolean; poiseMul?: number; silentPop?: boolean; popAdd?: number }): number {
+  private hitFoe(f: Foe, dmg: number, from: THREE.Vector3, o: { knock: number; heavy: boolean; kind: string; stagger?: number; counter?: boolean; poiseMul?: number; silentPop?: boolean; popAdd?: number; ultPart?: boolean }): number {
     if (f.st === 'dead' || f.mem.staged) return 0;
+    const cast = o.kind === 'ult' || o.kind === 'ultTick' || o.ultPart ? this.ultDamage : null;
     // 同帧连击已经触及转阶段血线。终结段仍应显示之前各段实际扣掉的总量。
     const gate = bossGateFloor(f);
     if (gate > 0 && f.hp <= gate) {
+      // 此次绝技前段已打到血线。后续段数不再进伤害结算，按原本段值计入截断量。
+      if (cast && !f.inv) cast.blocked += dmg;
       f.lastDmg = 0;
       if (o.popAdd) this.ultPopMerged(f, o.popAdd, from);
       return 0;
@@ -12657,6 +12679,11 @@ export class ActShow {
     }
     const hpBefore = f.hp;
     let died = damageFoe(f, d, from, { knock, stagger, poiseDmg: isAmbushBreak ? 0 : poiseDmg, heavy: o.heavy });
+    if (cast) {
+      const paid = Math.max(0, hpBefore - Math.max(0, f.hp));
+      cast.landed += paid;
+      if (gate > 0 && f.hp === gate) cast.blocked += Math.max(0, d - paid);
+    }
     if (isBoss(f)) d = hpBefore - f.hp;
     if (isAmbushBreak && !died) {
       const stagDur = o.stagger ?? AMBUSH_STUN_SEC;
@@ -12682,7 +12709,7 @@ export class ActShow {
       hitstop(0.085 * TUNE.hitstop); this.shakeAt(0.32 * TUNE.shake, f.pos, 7.5);
       this.splitScreen(0.55); this.impactScreen(0.75); this.camPunch(0.055); this.platform.vibrate('heavy');
       this.hero?.gainQi(0.55 * style.qiMul + (hasBoon(this.perks, 'focusQi') ? 0.55 * v(this.perks, 'focusQi') / 100 : 0));
-      if (this.mods.poiseHeal > 0 && clock.time - this.poiseHealAt >= 6.0) { this.poiseHealAt = clock.time; this.healHero(this.mods.poiseHeal); }
+      this.triggerPoiseHeal();
       const intentAdd = 0.60 + (hasBoon(this.perks, 'focusQi') ? 0.35 * v2(this.perks, 'focusQi') / 100 : 0);
       if ((this.phase === 'fight' || this.phase === 'yard') && !this.duel.on) this.addIntent(intentAdd);
       this.generalEvent?.onFoePoiseBreak(f);
@@ -13201,9 +13228,9 @@ export class ActShow {
     }
   }
   private dodgeCd = 0;
-  private perfectDodge(from: THREE.Vector3) {
+  private perfectDodge(from: THREE.Vector3, attacker?: Foe) {
     if (this.dodgeCd > 0 || !this.hero.alive) return;
-    this.dodgeCd = 0.8; void from; this.hud.btnKick('dash', 1.2, 0xffd060);   // act-29: the dodge button flares gold
+    this.dodgeCd = 0.8; this.hud.btnKick('dash', 1.2, 0xffd060);   // act-29: the dodge button flares gold
     const h = this.hero, at = h.pos.clone();
     const origin = h.st === 'dash' ? h.dashFrom.clone().setY(h.y) : at.clone().setY(h.y);
     const originYaw = h.st === 'dash' ? h.dashStartYaw : h.a.yaw;
@@ -13213,9 +13240,11 @@ export class ActShow {
     fxSparks(h.a.chest(), 0xeeece4, 16, 4.8); h.a.tint(0xe6e4dc, 0.55);
     popPix('闪', h.a.head().add(V3(0, 0.45, 0)), { tier: 'highlight', color: '#f6f4ec', accent: '#dcdad0', h: 0.9, life: 0.95 });
     cue('dodgeOk', 1); this.platform.vibrate('medium');
-    h.counterT = TUNE.counterTime; h.dashCd = Math.max(0, h.dashCd * 0.55); h.gainQi(0.45);
+    // 近战擦身、跳过横扫只传敌人位置的副本。飞矢、落雷的落点不吸附附近无关敌人。
+    h.readyCounter(attacker ?? this.foes.find(f => f.pos.equals(from)));
+    h.dashCd = Math.max(0, h.dashCd * 0.55); h.gainQi(0.45);
     if (h.weaponId === 'blunt') { h.freeFlash = true; popPix('一闪就绪', h.a.head().add(V3(0, 0.78, 0)), { tier: 'highlight', color: '#ffe0b8', accent: '#ff522c', h: 0.72, life: 0.85 }); }
-    if (this.mods.poiseHeal > 0 && clock.time - this.poiseHealAt >= 6.0) { this.poiseHealAt = clock.time; this.healHero(this.mods.poiseHeal); }
+    this.triggerPoiseHeal();
     this.grantSwiftStack();
     if (hasBoon(this.perks, 'counterEdge')) this.counterEdgeReady = true;
     if (archTier(this.perks, 'gale') >= 3) h.galeBuffT = 3.2;
@@ -13327,36 +13356,44 @@ export class ActShow {
     if (this.dimK > 0.003) { if (this.vigBase < 0) this.vigBase = GRADE.vig; GRADE.vig = this.vigBase + 0.5 * this.dimK; GRADE.desat = 0.22 * this.dimK; }
     else if (this.vigBase >= 0) { GRADE.vig = this.vigBase; GRADE.desat = 0; this.vigBase = -1; this.dimK = 0; }
   }
-  /** true when a dart flying at chest height from `from` to `to` has a clear path free of walls, props, or blocking non-winding mobs */
+  private dartHitsPropHeight(hit: BProp, y: number) {
+    const base = this.grid?.groundAt(hit.x, hit.z) ?? 0;
+    const top = hit.kind === 'pillar' ? (hit.state === 'fallen' ? 0.68 : 2.8) : 1.35;
+    return y >= base - 0.15 && y < base + top;
+  }
+  /** 序章和实战共用出镖点到目标胸口的通路。沟壑可飞越，墙、柱与中途会接镖的敌人会拦住。 */
   private hasClearDartShot(from: THREE.Vector3, to: THREE.Vector3, target: Foe): boolean {
     const dx = to.x - from.x, dz = to.z - from.z, len2 = dx * dx + dz * dz;
-    if (len2 < 1e-4) return false;
+    if (len2 < 1e-4 || (this.grid && !this.grid.sightOpen(from.x, from.z, to.x, to.z))) return false;
     const len = Math.sqrt(len2), invLen2 = 1 / len2;
-    const dartY = from.y + 1.25;
+    const height = (t: number) => from.y + (to.y - from.y) * t;
     for (const s of this.solids.list) {
       if (!s.on) continue;
-      if ((s.baseY ?? 0) + (s.maxY ?? 99) < dartY - 0.1) continue;
       const t = ((s.x - from.x) * dx + (s.z - from.z) * dz) * invLen2;
       if (t <= 0.04 || t >= 0.96) continue;
+      if ((s.baseY ?? 0) + (s.maxY ?? 99) < Math.max(1.5, height(t))) continue;
       const px = from.x + dx * t - s.x, pz = from.z + dz * t - s.z;
       const pad = 0.28;
       if (s.shape === 'circle') { if (px * px + pz * pz <= (s.r + pad) ** 2) return false; }
       else if (Math.abs(px) <= s.hx + pad && Math.abs(pz) <= s.hz + pad) return false;
     }
-    if (this.props) {
-      const steps = Math.max(4, Math.ceil(len / 0.55));
-      for (let i = 1; i < steps; i++) {
-        const u = i / steps, qx = from.x + dx * u, qz = from.z + dz * u;
-        const hit = this.props.logic.near(qx, qz, 0.24).find(pp => pp.state === 'idle' || (pp.kind === 'pillar' && pp.state !== 'fallen'));
-        if (hit) return false;
-      }
+    // 一次投影检查每个物件，避免对每个候选目标沿线反复扫描整张地图。
+    if (this.props) for (const p of this.props.logic.props) {
+      if (p.state === 'gone' || (p.state !== 'idle' && p.kind !== 'pillar')) continue;
+      const x = p.x - from.x, z = p.z - from.z, t = (x * dx + z * dz) * invLen2;
+      if (t <= 0 || t >= 1) continue;
+      const r = 0.18 + (p.state === 'fallen' ? BTUNE.stumpR : p.r);
+      if ((x - dx * t) ** 2 + (z - dz * t) ** 2 <= r * r && this.dartHitsPropHeight(p, height(t))) return false;
     }
     for (const o of this.foes) {
-      if (o === target || o.st === 'dead' || o.st === 'enter' || o.st === 'windup') continue;
+      if (o === target || o.st === 'dead') continue;
       const t = ((o.pos.x - from.x) * dx + (o.pos.z - from.z) * dz) * invLen2;
       if (t <= 0.05 || t >= 0.92) continue;
+      // 与实际命中判定一致，断招镖越过普通前排，另一名正在蓄力的敌人仍会截镖。
+      if (o.st !== 'windup' && (target.st === 'windup' || len * t < 2.5)) continue;
+      if (height(t) > o.pos.y + 2.4 || height(t) < o.pos.y - 0.2) continue;
       const qx = from.x + dx * t, qz = from.z + dz * t;
-      if (Math.hypot(o.pos.x - qx, o.pos.z - qz) < o.d.r + 0.26) return false;
+      if (Math.hypot(o.pos.x - qx, o.pos.z - qz) < o.d.r + 0.2) return false;
     }
     return true;
   }
@@ -13390,10 +13427,18 @@ export class ActShow {
   }
   /** 居合 · 见切: a blow landed just after the draw from the stance — super armour (no damage, no knock), the attacker thrown off
    *  and hurt, arrows sent back the way they came, the draw cuts for double, a freeze and a white-gold flash; 杀意 +1 (or the QTE) */
+  /** 识破也可能在同一击打空架势。养气的三种触发共用一次冷却。 */
+  private triggerPoiseHeal() {
+    if (this.mods.poiseHeal > 0 && clock.time - this.poiseHealAt >= 6) {
+      this.poiseHealAt = clock.time;
+      this.healHero(this.mods.poiseHeal);
+    }
+  }
   private parryCd = 0;
   private iaiParry(from: THREE.Vector3, forcedTarget: Foe | null = null) {
     if (this.parryCd > 0 || !this.hero.alive) return;
     this.parryCd = 0.3;
+    this.triggerPoiseHeal();
     const h = this.hero; h.iaiBonus = true; h.inv = Math.max(h.inv, 0.35);
     let atk: Foe | null = forcedTarget && forcedTarget.st !== 'dead' && forcedTarget.kind !== 'dummy' ? forcedTarget : null;
     if (!atk) {
@@ -13510,13 +13555,23 @@ export class ActShow {
   }
   /** 不见刀直出大招：满 3 格杀意时直接亮起绝技按钮供随时释放，彻底取消慢放收圈 QTE 打断 */
   private ultOn = false;
+  private ultDamage: { landed: number; blocked: number } | null = null;
+  /** 按整招实际生效与被锁血截断的比例退还。群攻只算一次，回补不吃寒山积攒加成。 */
+  private settleUltDamage() {
+    const cast = this.ultDamage;
+    this.ultDamage = null;
+    if (!cast || cast.blocked <= 0) return;
+    const returned = 3 * cast.blocked / (cast.blocked + cast.landed);
+    this.intentVal = Math.min(3, this.intentVal + returned);
+    this.hud.intent = this.intent = Math.floor(this.intentVal);
+  }
   private cancelQte() {
     this.hud?.setUltReady(false);
   }
   /** 按钮和四种绝技使用同一个选敌条件，转阶段、援军未落地和空场不消耗杀意。 */
   private ultTarget(f: Foe, h: Hero) {
     const reach = h.weaponId === 'hanshan' ? 9 : 13.5;
-    return canTargetFoe(f) && f.pos.distanceToSquared(h.pos) < reach * reach;
+    return canTargetFoe(f) && f.pos.distanceToSquared(h.pos) < reach * reach && (!isBoss(f) || f.hp > bossGateFloor(f));
   }
   private ultReadyFrame() {
     const ready = this.intent >= 3 && !this.ultOn && !this.proFalling && !this.duel.on
@@ -13535,6 +13590,7 @@ export class ActShow {
   private async ult() {
     if (this.ultOn || this.proFalling || !this.hero?.alive) { FX.slowmo = 0; return; }
     const h = this.hero; this.ultOn = true; this.intent = 0; this.intentVal = 0; this.hud.intent = 0; FX.slowmo = 0; FX.hitstop = 0; FX.hold = 1;
+    this.ultDamage = { landed: 0, blocked: 0 };
     this.ultCloseStop(); this.ultFree = false; this.ultHudBack();   // (A19: a closing pose still easing out from the one before)
     const G0 = { vig: GRADE.vig, desat: GRADE.desat, exp: GRADE.exposure, cinemaInk: GRADE.cinemaInk, gain: GRADE.gain.clone() };
     const restoreGrade = () => {
@@ -13559,6 +13615,7 @@ export class ActShow {
       } else {
         finishedOk = await this.ultHanshan(h, G0, restoreGrade, aborted, budgetOf);
       }
+      if (finishedOk && !aborted()) this.settleUltDamage();
       if (finishedOk && !this.proFalling) h.inv = 0.5;
       if (finishedOk && this.prologue === 4 && !this.proFalling) {
         // Never force-kill the player right after landing their 1st Ult! Let them keep fighting to Cui Xuan's 25% HP climax (or a 2nd Ult).
@@ -13569,6 +13626,7 @@ export class ActShow {
         }
       }
     } finally {
+      this.ultDamage = null;
       this.ultOn = false; this.ultFree = false; this.ultPopSide = 0; this.ultHudBack(); h.a.body.visible = true; h.a.root.visible = true; h.y = 0; h.vy = 0;
       if (!finishedOk) { h.inv = 0.3; restoreGrade(); FX.slowmo = 0; FX.hitstop = 0; this.ultCloseStop(); if (this.ultShotAnim) { this.ultShotAnim.dead = true; this.ultShotAnim = null; } this.ultShotK = 0; this.ultShotPush = 0; this.ultShot = null; }
     }
@@ -14201,7 +14259,7 @@ export class ActShow {
             popped.add(f);
           } else {
             const dmg = Math.max(1, Math.round(tot * 0.22));
-            dealt.set(f, prev + this.hitFoe(f, dmg, bp.clone(), { knock: 1.4, heavy: true, kind: 'rel', poiseMul: 3.2, silentPop: true }));
+            dealt.set(f, prev + this.hitFoe(f, dmg, bp.clone(), { knock: 1.4, heavy: true, kind: 'rel', ultPart: true, poiseMul: 3.2, silentPop: true }));
           }
           if ((f.st as string) !== 'dead' && !isBoss(f)) f.airV = Math.max(f.airV ?? 0, isLast ? 5.2 : 2.6);
           if (!struck.includes(f)) struck.push(f);
@@ -15032,7 +15090,7 @@ export class ActShow {
     if ((this.phase === 'yard' || this.god) && !this.hero.iframe && this.hero.hp - dmg <= 0) { this.hero.hp = this.hero.maxHp; this.hud.flask.heal({ hp: this.hero.hp, maxHp: this.hero.maxHp }); }
     // a blow that lands in the dash's invulnerable moment: a perfect dodge
     if (this.hero.parrying && !fromHazard) { this.iaiParry(from, attacker); return; }
-    if (this.hero.dodging) { this.perfectDodge(from); return; }
+    if (this.hero.dodging) { this.perfectDodge(from, attacker); return; }
     if (!this.hero.alive || this.hero.iframe || dmg <= 0) return;
     // C5 北道名将护持：徐晃河东皮护腕受击 -20%；华佗青囊辟毒散对毒雾/环境毒伤 -60% 并提供 1 次毒伤护心免死
     if (dmg > 0 && this.northBuffs.has('xuhuang')) dmg = Math.max(1, Math.round(dmg * 0.8));
@@ -15103,7 +15161,7 @@ export class ActShow {
       this.huatuoPoisonSave = false;
       if (this.runEntrySave) {
         this.runEntrySave.huatuoPoisonSave = false;
-        saveRunState(this.runEntrySave);
+        this.persistRunCheckpoint(this.runEntrySave);
       }
       this.hero.hp = Math.max(15, Math.round(this.hero.maxHp * 0.18));
       this.hero.inv = Math.max(this.hero.inv, 1.2);
@@ -15276,11 +15334,11 @@ export class ActShow {
       ], {
         header: {
           title: '首领伏诛 · 前路抉择',
-          sub: msg`可携当前构筑乘胜追击「${nextReg?.name ?? ''}」，或落袋归窑`,
+          sub: '敌更强、货更贵、秘传更稀，败北不失已开章节',
           col: '#ffd884',
           seal: '追',
         },
-        footer: '追击越远收益越高，战败亦不回退章节进度',
+        footer: PAD.device === 'touch' ? '点选石牌展开 · 再点选定' : undefined,
       });
       this.hud.on = true; this.phase = wasPhase;
       if (ch === 1) { this.end(true); return; }
@@ -15323,7 +15381,7 @@ export class ActShow {
     saveProfile();
     if (this.runEntrySave) {
       this.runEntrySave.roomProgressPaid = true;
-      saveRunState(this.runEntrySave);
+      this.persistRunCheckpoint(this.runEntrySave);
     }
     return true;
   }
@@ -15880,14 +15938,25 @@ export class ActShow {
     if (this.phase === 'dead') return;
     const seq = ++this.deadSeq;
     this.cancelQte(); GRADE.bloodVig = 0;
-    // Defeat ends the run. A one-time revive can restore the in-memory checkpoint.
-    clearRunSave();
-    this.phase = 'dead'; audio.stopMusic(1.4); cue('stingLose', 1); slowmo(1.2, 0.3); this.banner.show('败北', '', 1.6, '#ff6a5a');
+    const premium = isPremiumEdition(), pDead = profile();
+    const usedThirst = premium && thirstWeapon(pDead, this.dbgAllWeapons) === this.currentWeaponId(pDead);
     if (!this.prologue && !this.botOn) {
-      const pDead = profile();
+      // Keep the previous room until its replacement is durable. First clears
+      // were already deposited, except for unpaid amounts from legacy runs.
+      const rooms = roomsWorth(this.region, this.room, false, this.route, this.scaleMode, this.startRegion) + Math.max(0, this.bosses - 1) * 2;
+      const base = runReward(
+        { rooms, elites: this.eliteKills, boss: this.bossKilled, won: false, kills: this.kills, chaseDepth: this.chaseDepth, floorIron: this.clearedFloorIron, floorHerb: this.clearedFloorHerb },
+        { premium, thirst: usedThirst },
+      );
+      pDead.pendingDefeat = {
+        route: this.route, region: this.region, room: this.room, assisted: !!pDead.godMode,
+        iron: base.iron + this.clearedFirstIron, herb: base.herb + this.clearedFirstHerb,
+      };
       if (this.room === 0) recordAchievement(pDead, 'ACH_DEATH_ROOM1');
       if (this.lastHurtHazard) recordAchievement(pDead, 'ACH_DEATH_HAZARD');
+      if (saveProfile()) clearRunSave();
     }
+    this.phase = 'dead'; audio.stopMusic(1.4); cue('stingLose', 1); slowmo(1.2, 0.3); this.banner.show('败北', '', 1.6, '#ff6a5a');
     // (act-50: the user's lose sound opens on a second of near silence and lands its heavy blow at 2–3 s — the card waits for it)
     after(2.8, async () => {
       if (this.phase !== 'dead' || this.deadSeq !== seq) return;
@@ -15903,15 +15972,9 @@ export class ActShow {
         return;
       }
 
-      const premium = isPremiumEdition();
       const profNow = profile();
-      const usedThirst = premium && thirstWeapon(profNow, this.dbgAllWeapons) === this.currentWeaponId(profNow);
-      const rooms = roomsWorth(this.region, this.room, false, this.route, this.scaleMode, this.startRegion) + Math.max(0, this.bosses - 1) * 2;
-      const previewBase = runReward(
-        { rooms, elites: this.eliteKills, boss: this.bossKilled, won: false, kills: this.kills, chaseDepth: this.chaseDepth, floorIron: this.clearedFloorIron, floorHerb: this.clearedFloorHerb },
-        { premium, thirst: usedThirst },
-      );
-      const preview = { iron: previewBase.iron + this.clearedFirstIron, herb: previewBase.herb + this.clearedFirstHerb };
+      const preview = profNow.pendingDefeat;
+      if (!preview) return;
       const hasHaul = preview.iron > 0 || preview.herb > 0;
       const exIron = Math.ceil(preview.iron * 0.5), exHerb = Math.ceil(preview.herb * 0.5);
       const pAfter = { ...profNow, iron: profNow.iron + preview.iron, herb: profNow.herb + preview.herb };
@@ -15935,7 +15998,7 @@ export class ActShow {
           },
         },
       ];
-      if (this.runMode === 'chapter' && !premium && !this.usedRevive) {
+      if (this.runMode === 'chapter' && !premium && !this.usedRevive && this.runEntrySave) {
         choices.push({
           kind: 'revive',
           card: {
@@ -15970,15 +16033,18 @@ export class ActShow {
           sub: hasHaul ? msg`本趟带回 残铁 ${preview.iron} · 药引 ${preview.herb}` : '留得青山在，回古窑淬刀再战',
           col: '#ff9080',
         },
-        footer: premium ? '点选回断碑古窑结算' : '从容抉择，不催时限',
+        footer: PAD.device === 'touch' ? (choices.length === 1 ? '点选回断碑古窑结算' : '点选石牌展开 · 再点选定') : undefined,
       });
       const picked = choices[ch]?.kind ?? 'home';
+      if (this.deadSeq !== seq || this.phase !== 'dead' || profile().pendingDefeat !== preview) return;
       if (picked === 'revive') {
         const ok = await this.watchAd('revive', '残息未绝 · 借真气再战', '原地半血起身并短暂无敌震退周身敌兵');
-        if (ok && this.hero) {
+        if (this.deadSeq !== seq || this.phase !== 'dead' || profile().pendingDefeat !== preview) return;
+        if (ok && this.hero && this.runEntrySave) {
           this.usedRevive = true;
-          if (this.runEntrySave) { this.runEntrySave.usedRevive = true; saveRunState(this.runEntrySave); }
+          this.runEntrySave.usedRevive = true;
           this.phase = 'fight';
+          this.persistRunCheckpoint(this.runEntrySave);
           this.hero.revive(Math.max(1, Math.round(this.hero.maxHp * 0.5)), 2.2);
           this.hud.flask.heal({ hp: this.hero.hp, maxHp: this.hero.maxHp });
           this.hud.on = true;
@@ -15996,10 +16062,11 @@ export class ActShow {
         }
       }
 
-      this.justDied = true;
-      this.bankRun(false);
+      this.finishRoomFightLog();
+      if (!this.settleDefeat()) return;
       if (picked === 'bonus' && this.banked) {
         const ok = await this.watchAd('haul_bonus', '归窑结算 · 沿途拾遗', msg`本趟带回残铁 +${exIron}、药引 +${exHerb}`);
+        if (this.deadSeq !== seq || this.phase !== 'dead' || profile() !== profNow) return;
         if (ok) {
           const prof = profile();
           prof.iron += exIron; prof.herb += exHerb;
@@ -18140,7 +18207,7 @@ export class ActShow {
     this.tut.frame(rdt, {
       phase: this.phase, prologue: this.prologue, hero: h, inp: this.inp, foes: this.foes,
       threats: w => { const t = this.threats(w); return t.foes.length + t.arrows.length; },
-      hasClearShot: (from, to, target) => this.hasClearDartShot(from, to, target),
+      hasClearShot: (from, _to, target) => this.hasClearDartShot(from.clone().add(V3(0, 1.3 + h.y, 0)), target.a.chest(), target),
       inThreat: (f, slack = 0.45) => f.st === 'windup' && !!f.shape && inside(f.shape, f.telePos.x, f.telePos.z, f.teleYaw, h.pos.x, h.pos.z, h.r + slack),
       onGuarantee: (id, target) => {
         if (id === 'attack' && target) {
@@ -18541,9 +18608,7 @@ export class ActShow {
       if (d.returning && (d.p.distanceTo(hand) < 0.6 || d.life <= 0 || !h.alive)) { if (h.alive) { fxSparks(hand, 0xe8f0ff, 4, 1.5); cue('dartThrow', 0.25); } d.stop(false); continue; }
       if (this.props && !d.returning) {
         const q = d.p, hit = this.props.logic.near(q.x, q.z, 0.18).find(pp => pp.state === 'idle' || pp.kind === 'pillar');
-        const hitBaseY = hit && this.grid ? this.grid.groundAt(hit.x, hit.z) : 0;
-        const hitH = hit ? (hit.kind === 'pillar' ? (hit.state === 'fallen' ? 0.68 : 2.8) : 1.35) : 0;
-        if (hit && q.y >= hitBaseY - 0.15 && q.y < hitBaseY + hitH) {
+        if (hit && this.dartHitsPropHeight(hit, q.y)) {
           if (hit.state === 'idle') this.applyProps(this.props.logic.hit(hit, { src: 'dart', dir: [d.p.x - p0.x, d.p.z - p0.z] }, this.targets()));
           if (d.back > 0) d.turnBack(); else d.stop();
           continue;

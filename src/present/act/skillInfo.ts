@@ -4,9 +4,9 @@ import type { Boon, BoonSlot, SkillBoon } from './boons';
 import { MANUALS, type LinkCue, type Manual, type MoveId, type MoveKey } from './manuals';
 import { WEAPONS, type WeaponId } from './weapons';
 
-export type Step = MoveKey | LinkCue | 'wait' | 'more' | 'air' | 'cue' | 'full' | 'release' | 'intent' | 'ring';
-export const isPress = (s: Step): s is MoveKey => s === 'attack' || s === 'hold' || s === 'dash' || s === 'jump' || s === 'dart';
-export const KEY_BTN: Record<MoveKey, BtnName> = { attack: 'attack', hold: 'attack', dash: 'dash', jump: 'jump', dart: 'special' };
+export type Step = MoveKey | LinkCue | 'wait' | 'more' | 'air' | 'cue' | 'full' | 'release' | 'intent' | 'ring' | 'ult';
+export const isPress = (s: Step): s is MoveKey | 'ult' => s === 'ult' || s === 'attack' || s === 'hold' || s === 'dash' || s === 'jump' || s === 'dart';
+export const KEY_BTN: Record<MoveKey | 'ult', BtnName> = { ult: 'ult', attack: 'attack', hold: 'attack', dash: 'dash', jump: 'jump', dart: 'special' };
 const SLOT_KEY: Record<Exclude<BoonSlot, null>, MoveKey> = { attack: 'attack', stance: 'hold', dash: 'dash', jump: 'jump', dart: 'dart' };
 export type MarkTarget = BtnName | 'hp';
 
@@ -49,7 +49,7 @@ export const boonTarget = (b: SkillBoon): MarkTarget => b.slot ? KEY_BTN[SLOT_KE
 export type BaseIcon = `btn:${BtnName}` | LinkIcon | 'stance' | 'parry' | 'ult';
 export interface BaseSkill { id: string; name: string; steps: Step[]; effect: string; num?: string; icon: BaseIcon; slot?: Exclude<BoonSlot, null>; weaponId?: WeaponId }
 
-/** Weapon-aware base moveset: adapts primary combo, 藏锋 stance art, and 破势 notes to the currently equipped blade & forge tier. */
+/** Weapon-aware base moveset: adapts primary combo, 藏锋 stance art, and 识破 notes to the currently equipped blade & forge tier. */
 export function baseSkillsForWeapon(wid: WeaponId = 'hanshan', lv = 0): BaseSkill[] {
   const combo: Record<WeaponId, { name: string; effect: string; num?: string }> = {
     hanshan: { name: '连环刀', effect: '五段连环斩，收尾跃起一记重劈', num: lv >= 1 ? '末刀带月牙刀光' : '五段均衡连招' },
@@ -61,7 +61,7 @@ export function baseSkillsForWeapon(wid: WeaponId = 'hanshan', lv = 0): BaseSkil
     hanshan: { name: '藏锋 · 箭步斩', effect: '拔刀冲过一排人，停步后齐齐中刀', num: '用一格气' },
     thunder: { name: '藏锋 · 裂阵斩', effect: '原地劈出六米雷裂冲击波强力破盾', num: lv >= 2 ? '用一格气 · 命中召天雷' : '用一格气 · 破盾冲击' },
     frost:   { name: '藏锋 · 追霜',   effect: '拔刀瞬穿引爆沿途所有影针与飞镖', num: lv >= 2 ? '用一格气 · 引爆附寒气' : '用一格气 · 引爆影针' },
-    blunt:   { name: '藏锋 · 听声一闪', effect: '破势或闪避立得赤金一闪，拔刀瞬斩', num: lv >= 2 ? '斩杀立续下一次一闪' : '破势或闪避立得一闪' },
+    blunt:   { name: '藏锋 · 听声一闪', effect: '识破或完美闪避立得赤金一闪，拔刀瞬斩', num: lv >= 2 ? '斩杀立续下一次一闪' : '识破或完美闪避立得一闪' },
   };
   const dashEff = wid === 'frost' || wid === 'blunt'
     ? '贴地疾冲避开来招，冲后仍可续接连环刀'
@@ -70,8 +70,8 @@ export function baseSkillsForWeapon(wid: WeaponId = 'hanshan', lv = 0): BaseSkil
     ? '蹬地跳起并自带空中二段跳，躲过贴地扫招'
     : '蹬地跃起躲过贴地扫招，可接空中劈山';
   const parryNum = wid === 'blunt'
-    ? (lv >= 1 ? '破势窗口 +40% · 震慑周身' : '破势判定加宽 40%')
-    : wid === 'hanshan' && lv >= 2 ? '用 1 格真气 · 破势回半格真气'
+    ? (lv >= 1 ? '识破窗口 +40% · 震慑周身' : '识破判定加宽 40%')
+    : wid === 'hanshan' && lv >= 2 ? '用 1 格真气 · 识破回半格真气'
     : wid === 'thunder' && lv >= 3 ? '用 1 格真气 · 蓄力减伤 40%'
     : '用 1 格真气';
   const ultInfo = WEAPONS[wid].ult;
@@ -79,14 +79,14 @@ export function baseSkillsForWeapon(wid: WeaponId = 'hanshan', lv = 0): BaseSkil
   return [
     { id: 'lianhuan', name: combo[wid].name, steps: ['attack', 'attack', 'more'], effect: combo[wid].effect, num: combo[wid].num, icon: 'btn:attack', slot: 'attack', weaponId: wid },
     { id: 'iai', name: stance[wid].name, steps: ['hold', 'full', 'release'], effect: stance[wid].effect, num: stance[wid].num, icon: 'stance', slot: 'stance', weaponId: wid },
-    { id: 'parry', name: '破势', steps: ['hold', 'cue', 'release'], effect: '架开来招，震退近敌，把箭弹回去', num: parryNum, icon: 'parry', weaponId: wid },
+    { id: 'parry', name: '识破', steps: ['hold', 'cue', 'release'], effect: '架开来招，震退近敌，把箭弹回去', num: parryNum, icon: 'parry', weaponId: wid },
     { id: 'dash', name: '冲刺', steps: ['dash'], effect: dashEff, icon: 'btn:dash', slot: 'dash', weaponId: wid },
     { id: 'dcut', name: '穿风斩', steps: ['dash', 'attack'], effect: '带刀冲到敌后，沿路每人挨一刀', icon: 'dcut', weaponId: wid },
-    { id: 'counter', name: '回锋斩', steps: ['dash', 'cue', 'attack'], effect: '完美闪避来招，回手一刀劈退敌人', num: '伤害翻倍', icon: 'counter', weaponId: wid },
+    { id: 'counter', name: '回锋斩', steps: ['dash', 'cue', 'attack'], effect: '完美闪避来招，回手一刀劈退敌人', num: '伤害 +60%', icon: 'counter', weaponId: wid },
     { id: 'jump', name: '跳', steps: ['jump'], effect: jumpEff, icon: 'btn:jump', slot: 'jump', weaponId: wid },
     { id: 'plunge', name: '劈山', steps: ['jump', 'air', 'attack'], effect: '空中挥刀砸地，震开周围的人', icon: 'plunge', weaponId: wid },
     { id: 'dart', name: '柳叶镖', steps: ['dart'], effect: '飞镖直奔敌人，命中蓄力中的普通敌人可打断出招', num: '备三枚，用完自动补', icon: 'btn:special', slot: 'dart', weaponId: wid },
-    { id: 'ult', name: ultInfo.name, steps: ['intent', 'cue', 'ring', 'attack'], effect: ultInfo.summary, num: ultNum, icon: 'ult', weaponId: wid },
+    { id: 'ult', name: ultInfo.name, steps: ['intent', 'ult'], effect: ultInfo.summary, num: ultNum, icon: 'ult', weaponId: wid },
   ];
 }
 export const BASE_SKILLS: BaseSkill[] = baseSkillsForWeapon('hanshan', 0);
