@@ -42,8 +42,9 @@ describe('assembled scenes', () => {
   // ASM_LOCALE=<id> checks just one place (the agent building it); unset = all
   const only = (globalThis as unknown as { process?: { env: Record<string, string | undefined> } }).process?.env.ASM_LOCALE;
   // Authored rooms such as 崔府 also need checking when their landmarks are built with the room instead of picked from slots.
-  const locales = Object.values(LOCALES).filter(l => (l.groups.length || l.landmarks.length || l.far) && (!only || l.id === only));
-  it('has locales to test', () => { expect(Object.keys(LOCALES).length).toBeGreaterThan(0); });
+  const allLocales = Object.values(LOCALES).filter(l => l.groups.length || l.landmarks.length || l.far);
+  const locales = only ? allLocales.filter(l => l.id === only) : allLocales;
+  it('has locales to test', () => { expect(locales.length).toBeGreaterThan(0); });
   for (const loc of locales) {
     it(`${loc.name}: every layout builds clean`, () => {
       const placedBy = new Map<string, number>(), rejectedBy = new Map<string, Map<string, number>>(), emptyBy = new Map<string, number>(), problems: string[] = [];
@@ -69,7 +70,8 @@ describe('assembled scenes', () => {
     });
   }
   it('a chapter of 10 picks has no near-repeats', () => {
-    const pickable = locales.filter(l => l.id !== 'hs_forge');
+    // ASM_LOCALE limits assembly only. A single location such as the night-only Cui court cannot vary time of day.
+    const pickable = allLocales.filter(l => l.id !== 'hs_forge');
     if (!pickable.length) return;
     const recent: Spec[] = [];
     for (let i = 0; i < 10; i++) recent.push(pickSpec(77 + i, pickable, REGISTRY.layouts, recent));
