@@ -548,6 +548,8 @@ export class IronHp {
   private lagHold = 0;
   private shakeT = 0; private flashT = 0; private healT = 0; private tt = 0; private lastIntent = 0; readonly W = 276; private X0 = 52;
   private ingotMesh: THREE.Mesh[] = []; private ingotPop = 0; private popIdx = -1; private fullT = 0;
+  intentPart = 0;
+  private partialIngot: THREE.Mesh;
   /** act-34 (用户：「血量的字号也再大点。」「血量的文字也要跟着血条有斜度。」): the number is a plane on the bar itself (it tilts with
    *  the piece), its digits drawn at twice the screen's pixels and filtered down (no dropped rows where the tilt resamples them) */
   private num: THREE.Mesh; private numKey = '';
@@ -628,6 +630,12 @@ export class IronHp {
     this.herbNum.position.set(104, -65, 7); this.herbNum.renderOrder = 31; this.purse.add(this.herbNum);
     // three 杀意 ingots tucked cleanly right under the HP trough (clear 14-unit breathing space above the currency bar!)
     for (let i = 0; i < 3; i++) { const m = new THREE.Mesh(new THREE.BoxGeometry(24, 11, 8), lam(th.ingotOff)); m.position.set(this.X0 + 22 + i * 32, -27.5, 2); this.root.add(m); this.ingots.push(m.material as THREE.MeshLambertMaterial); this.ingotMesh.push(m); }
+    // 三格共用一条内嵌的余量，保留暗边。只有整格充满才亮起整块和火花。
+    const partial = lam(th.ingotOn);
+    partial.emissive.setHex(th.ember); partial.emissiveIntensity = 0.32;
+    this.partialIngot = new THREE.Mesh(new THREE.BoxGeometry(1, 7, 1), partial);
+    this.partialIngot.visible = false;
+    this.root.add(this.partialIngot);
     this.num = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
     this.num.position.set(this.X0 + this.W / 2, 0.5, 10.2); this.num.renderOrder = 31; this.root.add(this.num);
     this.root.userData.noTilt = true; this.root.rotation.set(-0.20, 0.16, 0);
@@ -752,6 +760,13 @@ export class IronHp {
     this.ingotPop = Math.max(0, this.ingotPop - dt * 4); this.fullT = Math.max(0, this.fullT - dt);
     this.lastIntent = this.intent;
     const fullBreathe = this.intent >= 3 ? 0.5 + 0.5 * Math.sin(this.tt * 4.2) : 0;
+    const next = this.ingotMesh[this.intent];
+    this.partialIngot.visible = !!next && this.intentPart > 0;
+    if (this.partialIngot.visible) {
+      const width = Math.max(1, Math.min(20, 20 * this.intentPart));
+      this.partialIngot.scale.x = width;
+      this.partialIngot.position.set(next.position.x - 10 + width / 2, next.position.y, 6.6);
+    }
     this.ingots.forEach((m, i) => {
       const on = i < this.intent;
       m.color.setHex(on ? (this.intent >= 3 ? 0xf6de98 : this.th.ingotOn) : this.th.ingotOff);

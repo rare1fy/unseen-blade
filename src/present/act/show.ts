@@ -1563,6 +1563,7 @@ export class ActShow {
     onReady?.();
   }
   private updatePlayHud(rdt: number, visibleFoes: Foe[]) {
+    if (this.hud.flask instanceof IronHp) this.hud.flask.intentPart = this.intentVal - this.intent;
     this.hud.update(rdt, this.inp, visibleFoes);
     if (this.heardWalk && this.heard && !this.botOn && !this.storySkip) {
       // Match the active finger and the prompt even when a desktop button layout was selected.
