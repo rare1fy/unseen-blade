@@ -7,7 +7,8 @@ import { isSteamEdition, mobileMemorySaverEnabled } from '../platform/edition';
 import { setCueHandler, recordSetpieceAudio, type Cue } from './cues';
 import { firstSoundsIn } from './firstSounds';
 
-const files = import.meta.glob('../assets/audio/*.mp3', { eager: true, query: '?inline', import: 'default' }) as Record<string, string>;
+// Keep the long third draw available to the standalone model previews only.
+const files = import.meta.glob(['../assets/audio/*.mp3', '!../assets/audio/ub_draw_3.mp3'], { eager: true, query: '?inline', import: 'default' }) as Record<string, string>;
 const byName: Record<string, string> = {};
 for (const [p, url] of Object.entries(files)) byName[p.split('/').pop()!.replace('.mp3', '')] = url;
 const variants = (prefix: string) => Object.keys(byName).filter(n => n.startsWith(prefix));
@@ -1181,7 +1182,8 @@ function foeVoice(kind: 'pain' | 'death' | 'cry', who: number, k: number) {
 /** 11-18: the same sound twice within this (s) is played once (default 0.05) */
 const COOLDOWN: Partial<Record<Cue, number>> = {
   flurry: 0.03, count: 0, coin: 0.03, tick: 0, swingLight: 0.04, hitLight: 0.04, hitStab: 0.03, bodyFall: 0.08, dartHit: 0.04, foeSwing: 0.08, foeHeavy: 0.1, arrow: 0.06, dangerOff: 0.48, bloodBurst: 0.08, guardBreak: 0.12,
-  courtDraw: 0, courtSweep: 0, courtRing: 0,
+  // The longer short take lasts 0.496 s, up to 0.517 s at the slowest pitch.
+  draw: .53, courtDraw: 0, courtSweep: 0, courtRing: 0,
   spThunderFar: 0, spThunderMid: 0, spThunderNear: 0, spArcZap: 0, spRockTear: 0, spRumbleLoop: 0, spRoofCrash: 0, spBeamSweep: 0, spWindRise: 0, spCloudIn: 0, spCloudOut: 0, spBrake: 0, spFireseaLoop: 0, spHighWindLoop: 0, spBoltSplit: 0, spSlashGiant: 0, spQteCue: 0, spRockDescend: 0, spBellShatter: 0,
 };
 const lastCue: Partial<Record<Cue, number>> = {};
@@ -1273,7 +1275,12 @@ const H: Partial<Record<Cue, (k: number, x?: number) => void>> = {
     audio.tone(110, 0.26, { to: 42, gain: 0.32 * v });
     audio.hitDuck(1);
   },
-  draw: k => ub('draw', { gain: 0.6 + 0.4 * k, jitter: 0.04, bus: 'hero', pri: 2 }),
+  draw: k => {
+    // The first take ships in the WeChat main package. Don't queue a late
+    // replay from a cold subpackage over the next attack.
+    const second = audio.buf.has('ub_draw_2') && (!audio.buf.has('ub_draw_1') || Math.random() < .5);
+    audio.play(second ? 'ub_draw_2' : 'ub_draw_1', { gain: 0.6 + 0.4 * k, jitter: 0.04, bus: 'hero', pri: 2 });
+  },
   sheathe: k => ub('sheathe', { gain: 0.55 + 0.4 * k, jitter: 0.03, bus: 'hero', pri: 2 }),
   parry: k => ub('parry', { gain: 0.8 + 0.3 * k, jitter: 0.03, bus: 'hero', pri: 3 }),
   dash: k => ub('dash', { gain: 0.4 + 0.4 * k, jitter: 0.05, bus: 'hero', pri: 2 }),
