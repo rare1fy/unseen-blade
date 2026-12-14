@@ -19,6 +19,11 @@ export function afterBoss(ri: number, route: RouteId = 'south', mode: RunMode = 
 
 /** 连战每跨一章，通关结算的残铁与药引加成提高 25 个百分点。 */
 export const pursuitStreakMul = (chaseDepth = 0) => 1 + Math.max(0, Math.floor(chaseDepth)) * 0.25;
+/** 按将要进入的连战深度算。第一次跨章保留原缓冲，第二、三次各少回五个百分点。 */
+export function pursuitHealPct(nextDepth: number, mode: RunMode) {
+  const steps = Math.max(0, Math.min(2, Math.floor(nextDepth) - 1));
+  return (mode === 'chapter' ? 30 : 25) - 5 * steps;
+}
 /** B1 追击途中战败保底比例：已通章节基础收益保底带走 75%（首斩重赏另行 100% 保留） */
 export const PURSUIT_FLOOR_RATIO = 0.75;
 

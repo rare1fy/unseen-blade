@@ -259,7 +259,7 @@ import { inside, setTeleGround, setTeleHighContrast } from './tele';
 import { spawnFoe, updateFoe, damageFoe, bossGateFloor, type Foe, type FoeWorld, type EKind, Arrow } from './enemy';
 import { EDEFS, isBoss, isRangedFoe, canTargetFoe, lowAttack, trimShadows, dropTeles, UNSTICK } from './enemy';   // wp/foes: the boss bar / banner / death and the bot's jump read these
 import { BOONS, ARCH_INFO, archCounts, archTier, applyBoon, drawBoons, upgradeBoon, boonCount, upgradableBoons, freshBoons, BOON_CAP, boonCapFor, returnCard, TIER_NAMES, newPerks, tierOf, hasBoon, v, v2, isBladeHit, type Archetype, type Perks, type Boon, type BoonPick } from './boons';
-import { TUNE, foeBaseline, ultimateBudget } from './tune';
+import { TUNE, foeBaseline, streakDamageBonus, ultimateBudget } from './tune';
 import { installActTune, type TuneStoryNode } from './tunePanel';
 import { BODY_FONT, BODY_FONT_NAME, setBodyFont, type BodyFont } from '../ui3d/bodyFont';
 import { HEROES, RACK, motionOf, ULT_DEBUG } from './ninjaAct';
@@ -274,7 +274,7 @@ import { REGIONS, NORTH_REGIONS, regionsFor } from './regions';
 import { NORTH_BOSS_ORDER, PoisonPatch, burstPotter } from './regions/northFoes';
 import { blackOpens } from './battleGround';
 import type { RouteId } from './regionDef';
-import { isBossRoom, nextAfterBoss, pursuitStreakMul, roomsIn, roomsWorth, regionScale, regionBanner, shopPriceMul } from './flow';
+import { isBossRoom, nextAfterBoss, pursuitHealPct, pursuitStreakMul, roomsIn, roomsWorth, regionScale, regionBanner, shopPriceMul } from './flow';
 import { campRoomIndex, chapterRoom } from './campaign';
 import { canStartRun, isNorthUnlocked, hasSouthWin, chapterState, currentTargetChapter, claimChapterClear, isGauntletUnlocked, type ChapterState, type RunMode } from './chapters';
 import { HIDEOUT_TRAILS, HideoutTrailAtmosphere, TrailMistVeil, buildTrailStateMesh, hideoutMistExclusions, hideoutTrailLockSolids, type HideoutTrail, type TrailWing } from './hideoutTrails';
@@ -12513,7 +12513,9 @@ export class ActShow {
   }
   private hitFoe(f: Foe, dmg: number, from: THREE.Vector3, o: { knock: number; heavy: boolean; kind: string; stagger?: number; counter?: boolean; poiseMul?: number; silentPop?: boolean; popAdd?: number; ultPart?: boolean }): number {
     if (f.st === 'dead' || f.mem.staged) return 0;
-    const cast = o.kind === 'ult' || o.kind === 'ultTick' || o.ultPart ? this.ultDamage : null;
+    // 天雷裂岳前两击沿用裂阵斩的削势与反馈，但伤害和转阶段返还同属本次绝技。
+    const isUltHit = o.kind === 'ult' || o.kind === 'ultTick' || !!o.ultPart;
+    const cast = isUltHit ? this.ultDamage : null;
     // 同帧连击已经触及转阶段血线。终结段仍应显示之前各段实际扣掉的总量。
     const gate = bossGateFloor(f);
     if (gate > 0 && f.hp <= gate) {
@@ -12561,7 +12563,7 @@ export class ActShow {
     const shad2 = archTier(this.perks, 'shadow') >= 2 && (o.kind === 'dart' || o.kind === 'echo');
     const prof = profile(), kid = equippedKeepsake(prof, this.dbgAllWeapons), kStar = kid ? keepsakeStar(prof, kid) : 1;
     const isAmbushBreak = o.kind === 'ambushBreak';
-    const isFixedBurst = isAmbushBreak || o.kind === 'ult' || o.kind === 'ultTick' || o.kind === 'clash';
+    const isFixedBurst = isAmbushBreak || isUltHit || o.kind === 'clash';
     // Zero-input pure-build additive damage pool
     let addPct = (this.mods.dmgMul - 1) + style.dmgPct / 100 + (this.fragileShield > 0 ? 0.30 : 0);
     if (this.wardShield > 0 && hasBoon(this.perks, 'wardQi')) addPct += v2(this.perks, 'wardQi') / 100;
@@ -12613,6 +12615,9 @@ export class ActShow {
     if (this.northBuffs.has('xuhuang') && (o.kind === 'parry' || o.kind === 'clash' || o.counter)) addPct += 0.30;
     if (this.northBuffs.has('zhangliao') && (f.brokenT > 0 || f.poise > 0)) addPct += 0.25;
     if (this.northBuffs.has('xiahoudun') && (o.kind === 'parry' || o.kind === 'arrow' || f.brokenT > 0)) addPct += 0.25;
+    if (!isFixedBurst && !o.counter && o.kind !== 'parry' && o.kind !== 'arrow' && o.kind !== 'chase') {
+      addPct = streakDamageBonus(addPct, this.chaseDepth);
+    }
     let mul = isFixedBurst
       ? (1 + (this.mods.dmgMul - 1) * 0.5)
       : (1 + addPct) * (o.kind === 'school' ? 1 : 0.90 + Math.random() * 0.20);
@@ -13631,7 +13636,7 @@ export class ActShow {
     };
     const aborted = () => this.proFalling || this.hero !== h || !h.alive || this.phase === 'cine' || this.phase === 'talk' || this.phase === 'dead' || this.phase === 'leaving' || this.phase === 'title' || this.phase === 'opening';
     const wdef = weaponDef(h.weaponId);
-    const budgetOf = (f: Foe, mul = 1) => ultimateBudget(this.region, f.maxHp, isBoss(f), !!f.elite, mul);
+    const budgetOf = (f: Foe, mul = 1) => ultimateBudget(this.region, f.maxHp, isBoss(f), !!f.elite, mul, this.chaseDepth);
     const ultBannerCol = h.weaponId === 'thunder' ? '#ffe078' : h.weaponId === 'frost' ? '#a6f4ff' : h.weaponId === 'blunt' ? '#fff6ec' : '#fff0c8';
     this.banner.show(wdef.ult.name, '', 0.82, ultBannerCol, 'ult', wdef.ult.seal);
     let finishedOk = false;
@@ -15327,6 +15332,7 @@ export class ActShow {
     this.clearedFloorHerb = Math.max(this.clearedFloorHerb, baseNoStreak.herb);
     const nextChase = this.chaseDepth + 1;
     const nextCap = boonCapFor(nextChase);
+    const nextHeal = pursuitHealPct(nextChase, this.runMode);
     const nextStreakPct = Math.round((pursuitStreakMul(nextChase) - 1) * 100);
     const pursuing = this.runMode === 'chapter';
     if (pursuing) {
@@ -15342,7 +15348,7 @@ export class ActShow {
             id: 'pursuit_next', school: 'sr',
             name: msg`乘胜追击 · ${nextReg?.name ?? '下一章'}`,
             desc: [
-              msg`携全套秘传刀谱直奔下一章 · 回血三成 · 秘传上限 ${nextCap}`,
+              msg`携全套秘传刀谱直奔下一章 · 回血 ${nextHeal}% · 秘传上限 ${nextCap}`,
               msg`连战收益 +${nextStreakPct}% · 途中战败仍保底七成五与章节进度`,
             ],
             col: '#ffd068', glyph: BOONS.find(x => x.id === 'behead')!.glyph,
@@ -15380,7 +15386,7 @@ export class ActShow {
     }
     this.chaseDepth = nextChase;
     const was = this.hero.hp;
-    this.hero.hp = Math.min(this.hero.maxHp, was + Math.round(this.hero.maxHp * (pursuing ? 0.30 : 0.25)));
+    this.hero.hp = Math.min(this.hero.maxHp, was + Math.round(this.hero.maxHp * nextHeal / 100));
     this.healFeed(was);
     this.hud.flask.heal({ hp: this.hero.hp, maxHp: this.hero.maxHp });
     this.syncHeroMods();

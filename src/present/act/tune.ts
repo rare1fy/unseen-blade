@@ -87,12 +87,24 @@ export const TUNE = {
 };
 export type TuneKey = keyof typeof TUNE;
 
+// 第二次携构筑跨章开始收束，第三次达到全值。古窑直开、首次追击都保留原曲线。
+const lateStreak = (depth: number) => Math.min(1, Math.max(0, depth - 1) / 2);
+
+/** 增伤合计超过 +100% 后，仅让超出部分递减。破势倍率和必暴仍完整结算。 */
+export function streakDamageBonus(bonus: number, depth = 0) {
+  return bonus - Math.max(0, bonus - 1) * .5 * lateStreak(depth);
+}
+
 /** 先按目标血量和身份分配威力，再用章节上限约束连战中不断增长的血量收益。 */
-export function ultimateBudget(region: number, maxHp: number, boss: boolean, elite: boolean, mul = 1) {
+export function ultimateBudget(region: number, maxHp: number, boss: boolean, elite: boolean, mul = 1, depth = 0) {
   const base = Math.round(TUNE.ultDmg * (1 + 0.35 * region) * mul);
   if (boss) return Math.min(base * 2, Math.max(30, Math.round(maxHp * 0.13 * mul)));
-  if (elite) return Math.min(base * 1.4, Math.max(24, Math.round(maxHp * 0.40 * mul)));
-  return Math.min(base, Math.max(18, Math.round(maxHp * 0.80 * mul)));
+  const damage = elite ? Math.min(base * 1.4, Math.max(24, Math.round(maxHp * 0.40 * mul)))
+    : Math.min(base, Math.max(18, Math.round(maxHp * 0.80 * mul)));
+  if (depth < 2) return damage;
+  // 轻兵留足收割伤害。重兵血量越高，绝技从其血量中白拿的威力越少，锻刀倍率照常生效。
+  const threshold = 16 + maxHp * (elite ? .32 : .45);
+  return Math.round(damage - Math.max(0, damage - threshold) * .9 * lateStreak(depth));
 }
 /** 面板里显示的范围和中文名 */
 export const TUNE_UI: Array<[TuneKey, string, number, number, number]> = [

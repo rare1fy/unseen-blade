@@ -1,11 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Vector3 } from 'three';
 import { ActShow } from '../src/present/act/show';
-import { TUNE } from '../src/present/act/tune';
+import { TUNE, streakDamageBonus, ultimateBudget } from '../src/present/act/tune';
+import { pursuitHealPct, regionScale } from '../src/present/act/flow';
+import { wavesFor } from '../src/present/act/run';
 import { clock } from '../src/present/engine/clock';
 import { Barks } from '../src/present/act/barks';
 import { applyBoon, newPerks } from '../src/present/act/boons';
-import { bossGateFloor, dropTeles, spawnFoe } from '../src/present/act/enemy';
+import { bossGateFloor, dropTeles, spawnFoe, type EKind } from '../src/present/act/enemy';
 import { installR45 } from '../src/present/act/regions/r45_hook';
 import { popPix } from '../src/present/v2/pix';
 
@@ -13,7 +15,7 @@ vi.mock('../src/present/v2/pix', async original => ({
   ...await original<typeof import('../src/present/v2/pix')>(), popPix: vi.fn(),
 }));
 vi.mock('../src/present/fx/fx', async original => ({
-  ...await original<typeof import('../src/present/fx/fx')>(), fxImpact: vi.fn(), fxChips: vi.fn(),
+  ...await original<typeof import('../src/present/fx/fx')>(), fxImpact: vi.fn(), fxChips: vi.fn(), fxSparks: vi.fn(),
 }));
 vi.mock('../src/present/act/blood', () => ({ blood: { spray: vi.fn() } }));
 
@@ -58,9 +60,9 @@ it('同一故事路线独立出征与乘胜追击采用不同标尺，连续进�
 });
 
 // Use the real hit path, including the region hook that wraps hitFoe. Omit the renderer and cutscenes.
-function setup(kind: 'nr4_boss' | 'hj_boss' | 'cx_boss') {
+function setup(kind: EKind, elite = false) {
   const from = new Vector3(0, 0, 5);
-  const boss = spawnFoe(kind, new Vector3(), from);
+  const boss = spawnFoe(kind, new Vector3(), from, elite);
   boss.st = 'move';
   dispose.push(() => { dropTeles(boss); boss.a.dispose(); });
   const tally = vi.fn(), killFoe = vi.fn(), perks = newPerks();
@@ -90,7 +92,108 @@ it('地区喊话换词后仍能区分杂兵闲话和首领提示', () => {
   expect(speak).toHaveBeenNthCalledWith(2, head, '提示', false);
 });
 
+it('单章和首次追击保留原强度，跨章回血与连战增伤平滑过渡', () => {
+  for (const depth of [0, 1]) {
+    expect(streakDamageBonus(2, depth)).toBe(2);
+    expect(ultimateBudget(4, 192, false, false, 1.28, depth)).toBe(160);
+  }
+  expect([1, 2, 3, 4].map(n => pursuitHealPct(n, 'chapter'))).toEqual([30, 25, 20, 20]);
+  expect([1, 2, 3, 4].map(n => pursuitHealPct(n, 'gauntlet'))).toEqual([25, 20, 15, 15]);
+  expect([1, 2, 3, 4].map(n => streakDamageBonus(2, n))).toEqual([2, 1.75, 1.5, 1.5]);
+  expect(streakDamageBonus(1, 4)).toBe(1);
+});
+
+describe.each([
+  ['south', 4, 'cx_boss'], ['north', 3, 'nr4_boss'],
+] as const)('%s 末章连战满刀身、归元和破势构筑', (route, region, kind) => {
+  function equipped(id: EKind, elite = false) {
+    const old = TUNE.enemyHp;
+    let ctx: ReturnType<typeof setup>;
+    try {
+      TUNE.enemyHp = regionScale(region, 'gauntlet').hp;
+      ctx = setup(id, elite);
+    } finally { TUNE.enemyHp = old; }
+    const { show, perks } = ctx;
+    Object.assign(show, { region, route, chaseDepth: region, impactScreen: vi.fn(), camPunch: vi.fn(), platform: { vibrate: vi.fn() } });
+    Object.assign(show.hero, { weaponId: 'blunt', weaponLv: 3, gainQi: vi.fn() });
+    show['mods'].dmgMul = 1.15 * 1.15;
+    for (const name of ['sunder', 'exploit', 'heavyEdge', 'ironStance', 'momentum']) applyBoon(perks, name, 2);
+    return ctx;
+  }
+
+  it('满血普通波吃下同一记满锻无锋绝技，重兵仍需补刀', () => {
+    const wave = wavesFor('fight', 5, () => .5, region, route)[0];
+    expect(wave).toHaveLength(4);
+    const remaining = wave.map(id => {
+      const { show, boss: f } = equipped(id as EKind);
+      const dmg = ultimateBudget(region, f.maxHp, false, false, 1.28, region);
+      show['hitFoe'](f, dmg, show.hero.pos, { kind: 'ult', knock: 2, heavy: true, poiseMul: 2.8 });
+      return Math.max(0, f.hp) / f.maxHp;
+    });
+    expect(remaining.filter(hp => hp > .08)).toHaveLength(route === 'south' ? 2 : 4);
+    expect(remaining.filter(hp => hp === 0)).toHaveLength(route === 'south' ? 2 : 0);
+    expect(Math.max(...remaining)).toBeLessThan(.35);
+  });
+
+  it('满锻无锋绝技重创精英，留出反打余量', () => {
+    const { show, boss: f } = equipped(route === 'south' ? 'cx_sword' : 'nr_chess_w', true);
+    const dmg = ultimateBudget(region, f.maxHp, false, true, 1.28, region);
+    show['hitFoe'](f, dmg, show.hero.pos, { kind: 'ult', knock: 2, heavy: true, poiseMul: 2.8 });
+    expect(f.hp / f.maxHp).toBeGreaterThan(.35);
+    expect(f.hp / f.maxHp).toBeLessThan(.55);
+  });
+
+  it('寒山破势后蓄满一刀保留爆发，防止多层增伤滚雪球', () => {
+    const { show, boss } = equipped(kind);
+    show.hero.weaponId = 'hanshan';
+    const random = vi.spyOn(Math, 'random').mockReturnValue(.5);
+    dispose.push(() => random.mockRestore());
+    boss.brokenT = 1.5;
+    Object.assign(show, { comboHits: 20, comboKinds: ['basic', 'dash', 'dart'] });
+    const hit = show['hitFoe'](boss, TUNE.relDmg * 2, show.hero.pos, { kind: 'rel', knock: 0, heavy: true });
+    expect(hit).toBeGreaterThan(210);
+    expect(hit).toBeLessThan(270);
+  });
+
+  it('惊雷绝技前两击与收招共享预算，不重复乘藏锋、破势与重锋', () => {
+    const { show, boss } = equipped(kind);
+    const random = vi.spyOn(Math, 'random').mockReturnValue(.5);
+    dispose.push(() => random.mockRestore());
+    show.hero.weaponId = 'thunder';
+    boss.brokenT = 1.5;
+    Object.assign(show, { comboHits: 20, comboKinds: ['basic', 'dash', 'dart'] });
+    const total = ultimateBudget(region, boss.maxHp, true, false, 1.15, region);
+    const hit = (last: boolean) => show['hitFoe'](boss, Math.round(total * (last ? .54 : .22)), show.hero.pos,
+      { kind: last ? 'ult' : 'rel', ultPart: !last, knock: 0, heavy: true, silentPop: !last });
+    const dealt = hit(false) + hit(false) + hit(true);
+    expect(dealt).toBe(route === 'south' ? 327 : 280);
+    expect(dealt / total).toBeGreaterThan(1.1);
+    expect(dealt / total).toBeLessThan(1.18);
+    expect(boss.mem.heavyEdgeAt).toBeUndefined();
+  });
+});
+
 describe('首领战斗结算', () => {
+  it('惊雷前两击保留原来的重击削势和转阶段杀意返还', () => {
+    const { show, boss } = setup('hj_boss');
+    show.hero.weaponId = 'thunder';
+    const budget = ultimateBudget(0, boss.maxHp, true, false, 1.15);
+    expect(budget).toBe(84);
+    const part = Math.round(budget * .22);
+    Object.assign(show, { intent: 0, intentVal: 0, ultDamage: { landed: 0, blocked: 0 } });
+    boss.hp = bossGateFloor(boss) + part;
+    const before = boss.poise;
+    const hit = () => show['hitFoe'](boss, part, show.hero.pos,
+      { kind: 'rel', ultPart: true, knock: 0, heavy: true, poiseMul: 3.2, silentPop: true });
+    expect(hit()).toBe(18);
+    expect(Math.abs(boss.poise - before)).toBe(58);
+    expect(hit()).toBe(0);
+    const fin = Math.round(budget * .54);
+    show['hitFoe'](boss, fin, show.hero.pos, { kind: 'ult', knock: 0, heavy: true, popAdd: part });
+    show['settleUltDamage']();
+    expect(show['intentVal']).toBeCloseTo(3 * (part + fin) / (2 * part + fin));
+  });
+
   it.each([
     ['寒山', [5, 5, 5, 5, 5, 5, 5, 5, 33]],
     ['惊雷', [18, 18, 45]],

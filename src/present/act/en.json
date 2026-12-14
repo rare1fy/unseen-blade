@@ -4956,7 +4956,7 @@
   "拼刀按住：{0}": "Hold Clash: {0}",
   "拼刀时按住攻击或跳跃键即可稳步发力": "Hold Attack or Jump during Blade Clash to push steadily.",
   "拼刀时连点攻击或跳跃键角力": "Tap Attack or Jump during Blade Clash to overpower foes.",
-  "携全套秘传刀谱直奔下一章 · 回血三成 · 秘传上限 {0}": "Keep full build | Heal 30% | Boon cap {0}",
+  "携全套秘传刀谱直奔下一章 · 回血 {0}% · 秘传上限 {1}": "Keep full build | Heal {0}% | Boon cap {1}",
   "攻击流血敌人时伤害与暴击大增": "Attacks on bleeding foes deal higher damage and crit chance.",
   "敌方发力 · 按住不放!": "Enemy Surging - Hold Steady!",
   "敌迟缓 {v} · 持续 {v2} 秒": "Slow foes {v} | {v2}s duration",
