@@ -402,10 +402,17 @@ const PRO_ROOM = { locale: 'hj_village', waves: [['hj_mob', 'hj_blade', 'hj_arch
   // act-169: deterministic canonical village architecture (axis street + village elder tree, mirror: false, fixed seed 107) — zero random building/gate shifts!
   spec: { layout: 'axis', mirror: false, landmark: 'huaishu', season: 'winter', weather: 'snow', time: 'night', seed: 107, noFarHorizon: true } as Partial<Spec> };
 // 序章前两次过门选择下一间的奖励，沿途战斗、机关和剧情共用。单门旧档保留通用池。
-const PRO_BRIDGE_WAVES: EKind[][] = [['hj_mob', 'hj_blade*', 'hj_archer']];
+const PRO_BRIDGE_WAVES: EKind[][] = [
+  ['hj_mob', 'hj_blade*', 'hj_archer'], // 南岸接敌，北岸精英与弓手守住断口
+  ['hj_blade', 'hj_mob', 'hj_blade'],   // 追兵就近切入刘白所在岸，不再折返追弓手
+];
 const PRO_BRIDGE_SPEC: Partial<Spec> = { layout: 'axis', mirror: false, landmark: null, season: 'winter', weather: 'snow', time: 'night', seed: 199, noFarHorizon: true };
 const PRO_BRIDGE: RoomPlan = { type: 'fight', locale: 'hj_village', reward: { k: 'boon' }, waves: PRO_BRIDGE_WAVES };
-const PRO_OUTER_WAVES: EKind[][] = [['cx_guard', 'hj_mob', 'hj_archer']];
+const PRO_OUTER_WAVES: EKind[][] = [
+  ['cx_club', 'hj_archer', 'cx_club'], // 外圈先拆夹击
+  ['cx_sword', 'cx_club'],             // 单独认清剑客的格挡与反击
+  ['cx_guard', 'cx_sword'],            // 刀卫压阵，延续一人主攻的序章节拍
+];
 const PRO_OUTER_SPEC: Partial<Spec> = { layout: 'axis', mirror: false, landmark: null, season: 'winter', weather: 'snow', time: 'night', seed: 205, noFarHorizon: true };
 const PRO_OUTER: RoomPlan = { type: 'fight', locale: 'cx_court', reward: { k: 'manual' }, waves: PRO_OUTER_WAVES };
 // Prologue Room 4 (崔府雪庭 · 崔玄): reached through Door #3 with 2 Boons + 1 3D Dojo Manual already in hand!
@@ -10789,21 +10796,14 @@ export class ActShow {
     if (!g?.sp.fixed?.brokenBridge || !pieces || !h || !h.alive || this.phase !== 'fight' || this.ultOn) return;
     const heroZone = pieces.zoneAt(h.pos.x, h.pos.z);
     if (heroZone < 0) return;
-    const midZ = (PLAY.z0 + PLAY.z1) * 0.5;
+    // 断口偏南，两段桥面都可能在场地中线以南。按相对的两条断边起落，避免反复跳回原岸。
+    let [north, south] = g.sp.bridges;
+    if (north && south && north.z0 > south.z0) [north, south] = [south, north];
+    const midZ = north && south ? (north.z1 + south.z0) * 0.5 : (PLAY.z0 + PLAY.z1) * 0.5;
     const heroNorth = h.pos.z < midZ;
-    // Find actual bridge pier centers on the north and south sides of the broken water gap
-    const bridges = g.sp.bridges;
-    let northPierZ = midZ - 2.6, southPierZ = midZ + 2.6, pierX = 0;
-    if (bridges.length) {
-      let bestN = -1e9, bestS = 1e9;
-      for (const b of bridges) {
-        const cz = (b.z0 + b.z1) * 0.5, cx = (b.x0 + b.x1) * 0.5;
-        if (cz < midZ && cz > bestN) { bestN = cz; pierX = cx; }
-        if (cz >= midZ && cz < bestS) { bestS = cz; pierX = cx; }
-      }
-      if (bestN > -1e8) northPierZ = bestN;
-      if (bestS < 1e8) southPierZ = bestS;
-    }
+    const northPierZ = north ? north.z1 - 0.72 : midZ - 2.6;
+    const southPierZ = south ? south.z0 + 0.72 : midZ + 2.6;
+    const pierX = north && south ? (Math.max(north.x0, south.x0) + Math.min(north.x1, south.x1)) * 0.5 : 0;
     const waitGoal = this.prologue === 2 ? 3.8 : 1.8;
     for (const f of this.foes) {
       if (f.st !== 'move' || isRangedFoe(f) || isBoss(f) || f.kind === 'dummy' || f.airV != null) continue;
