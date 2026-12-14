@@ -3,6 +3,9 @@ import { DirectionalLight, Group, Vector3 } from 'three';
 import { ActShow } from '../src/present/act/show';
 import { GiantHandSequence, insideLens, sealPosition, type GiantHandHost } from '../src/present/act/giantHand';
 import { BattleActor } from '../src/present/bestiary/battle';
+import { FINE_HAT } from '../src/present/act/heroineFine';
+import { bladeSpan } from '../src/present/act/ninjaAct';
+import { cueLog } from '../src/audio/cues';
 import { PLAY } from '../src/present/scenes/props';
 import { HEARD } from '../src/present/look/heardWorld';
 import * as fx from '../src/present/fx/fx';
@@ -28,7 +31,7 @@ describe('序章崔玄 · 落子到失势', () => {
     expect(begin).toHaveBeenCalledTimes(1);
   });
 
-  it('四角与边线的末子不压人，起手镜头与角色留足距离', () => {
+  it('四角与边线保留巨手进场空间，起手镜头与角色留足距离', () => {
     const clamp = (p: Vector3, r: number) => {
       p.x = Math.max(PLAY.x0 + r, Math.min(p.x, PLAY.x1 - r));
       p.z = Math.max(PLAY.z0 + r, Math.min(p.z, PLAY.z1 - r));
@@ -44,6 +47,50 @@ describe('序章崔玄 · 落子到失势', () => {
         clamp(safe, .5);
         expect(safe.distanceTo(lens)).toBeCloseTo(0);
       }
+    }
+  });
+
+  it.each([24, 30, 60])('%i 帧下末子金边贴住实际刀身，压低格挡后才断声，前四子闪过不受伤', fps => {
+    const root = new Group(), lights = new Group(), caller = new BattleActor('cx_boss'), listener = new BattleActor(FINE_HAT);
+    const hp = new Vector3(1, 0, -1);
+    listener.place(hp, 1.8); caller.place(new Vector3(-2, 0, 3), 0);
+    const hit = vi.fn();
+    const smoke = vi.spyOn(fx, 'fxSmoke').mockImplementation(() => {});
+    const sparks = vi.spyOn(fx, 'fxSparks').mockImplementation(() => {});
+    cueLog.length = 0;
+    const seq = new GiantHandSequence({
+      root, lights, caller, listener, heroPos: () => hp, heroDodge: () => true,
+      clamp: () => {}, hurtHeroNonLethal: hit,
+      blocks: { debris: { burst() {} }, scar() {} } as unknown as GiantHandHost['blocks'],
+    });
+    const heights: number[] = [];
+    try {
+      while (seq.active && seq.t < 11) {
+        listener.update(1 / fps); caller.update(1 / fps);
+        seq.update(1 / fps);
+        if (seq['impactAt'] < 0 || seq.t - seq['impactAt'] > .22) continue;
+        const rig = seq['rig'];
+        const { root: hilt, tip } = bladeSpan(listener);
+        const guard = hilt.lerp(tip, .25);
+        heights.push(guard.y);
+        const local = rig.stoneSlot.worldToLocal(guard);
+        const edge = rig.stoneGeo.boundingBox!.min;
+        expect(rig.root.visible).toBe(true);
+        expect(local.z).toBeCloseTo(edge.z, 3);
+        expect(local.y - edge.y).toBeCloseTo(.21, 3);
+        expect(Math.abs(local.x)).toBeLessThan(.45);
+      }
+      expect(heights.length).toBeGreaterThanOrEqual(5);
+      expect(heights[0] - Math.min(...heights)).toBeGreaterThan(.19);
+      expect(hit).not.toHaveBeenCalled();
+      const calls = cueLog.map(c => c.name);
+      expect(calls.filter(n => n === 'parry')).toHaveLength(1);
+      expect(calls.indexOf('stoneCarve')).toBeGreaterThan(calls.indexOf('breath'));
+      expect(calls.indexOf('bladeChorus')).toBeGreaterThan(calls.indexOf('stoneCarve'));
+      expect(calls.indexOf('swingHeavy')).toBeGreaterThan(calls.indexOf('bladeChorus'));
+      expect(calls.indexOf('parry')).toBeGreaterThan(calls.indexOf('swingHeavy'));
+    } finally {
+      seq.dispose(); caller.dispose(); listener.dispose(); smoke.mockRestore(); sparks.mockRestore();
     }
   });
 

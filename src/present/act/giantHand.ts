@@ -21,6 +21,7 @@ import { recordCells, cellsGeometry, type VCell } from './voxCut';
 import type { Blocks } from './blocks';
 import type { BattleActor } from '../bestiary/battle';
 import { poseStoneCaller, poseStoneBrace } from './stoneActing';
+import { bladeSpan } from './ninjaAct';
 
 const PREF = 'ub.giantHand';
 /** Switch (kept on this device): true = new Giant Hand setpiece before prologueFall (default), false = legacy disarm fall only */
@@ -493,6 +494,26 @@ export class GiantHandRig {
     this.armPivot.rotation.set(0.04 + pitch, -0.32, roll);
   }
 
+  /** Plant the near gold rim against the cross-guard, then follow it as her
+   * arms yield. Work in the stone's own voxel frame, including the offset
+   * inside the pinch, so the hand and its stone never part on contact. */
+  pressGuard(a: BattleActor, u: number) {
+    const span = bladeSpan(a);
+    const guard = span.root.lerp(span.tip, .25);
+    const pivot = this.armPivot;
+    if (!this.stoneGeo.boundingBox) this.stoneGeo.computeBoundingBox();
+    const min = this.stoneGeo.boundingBox!.min;
+    const rim = V3(0, min.y + 1.5 * HAND_VOX, min.z).add(this.stoneSlot.position);
+    const approach = ease(u, .36, .61);
+    this.root.rotation.y = a.yaw + .32;
+    pivot.rotation.x *= 1 - approach;
+    pivot.rotation.z *= 1 - approach;
+    rim.applyQuaternion(pivot.quaternion).applyQuaternion(this.root.quaternion);
+    const lift = this.root.position.y;
+    this.root.position.lerp(guard.clone().sub(rim).setY(guard.y - rim.y + lift), approach);
+    return guard;
+  }
+
   setHasStone(has: boolean) {
     this.pinchMesh.visible = has;
   }
@@ -881,7 +902,7 @@ interface DropSpec {
 }
 
 // The same hand gesture passes from the real courtyard to the heard one.
-// The first four stones are attacks. The last cuts off sound ahead of Liu Bai.
+// Four dodgeable attacks, then a caught stone. Only the subsequent exchange fells her.
 const CALL = 1.02, PLAYABLE_VIEW = 2.82, SEAL = 7.48, LAST = 2.06;
 const DROPS: DropSpec[] = [
   { t0: CALL, dur: 2.08, snuffR: 3.5, outerR: 10.2, hitR: 1.80, final: false, reveal: true, fixedOffset: [0.6, -2.8] },
@@ -893,7 +914,7 @@ const DROPS: DropSpec[] = [
 const TOTAL_DUR = SEAL + LAST;
 const ease = THREE.MathUtils.smoothstep;
 
-// Keep the closing stone on clear floor in front of her, even with a wall at her back.
+// Choose a clear approach axis for the descending hand. The rim stops on her guard, not on this floor mark.
 export function sealPosition(hp: THREE.Vector3, toward: THREE.Vector3, clamp: GiantHandHost['clamp']) {
   const a = Math.atan2(toward.x - hp.x, toward.z - hp.z);
   let best = hp.clone(), score = -Infinity;
@@ -1019,7 +1040,11 @@ export class GiantHandSequence {
     host.root.add(this.burstFx.mesh);
 
     this.grid.mesh.visible = false;
-    cue('snowWind', .44);
+    if (host.caller) {
+      audio.setSetpieceMusicGain(.56, .24);
+      cue('breath', .78);
+    }
+    cue('snowWind', .62);
   }
 
   private applyDarkLevel(k: number) {
@@ -1077,12 +1102,12 @@ export class GiantHandSequence {
       }
       wantFov = 45;
     } else {
-      // Both silhouettes in profile: leave daylight between the stone and her arms.
+      // Read the near rim, the guard and her yielding knees in profile.
       const angle = this.sealAngle;
-      const mid = heroPos.clone().lerp(this.dropTarget, .43);
+      const mid = heroPos.clone().lerp(this.dropTarget, .31);
       const k = ease(t - SEAL, .43, 1.56);
       wantBase = V3(mid.x + Math.sin(angle) * 8.45, 4.6 - 2.05 * k, mid.z + Math.cos(angle) * 8.45);
-      wantLook = V3(mid.x, 2.38 - 1.26 * k, mid.z);
+      wantLook = V3(mid.x, 2.38 - 1.02 * k, mid.z);
       wantFov = 47 - 12 * k;
     }
 
@@ -1114,7 +1139,7 @@ export class GiantHandSequence {
       if (!this.locksInput) {
         this.locksInput = true;
         this.host.onSeal?.();
-        cue('heardBreath', .58);
+        cue('breath', .92);
       }
       // Keep the player's actual dash/landing. No tracking stone during the last step.
       this.settleTime += dt;
@@ -1126,7 +1151,7 @@ export class GiantHandSequence {
         const angle = Math.atan2(this.dropTarget.x - hp.x, this.dropTarget.z - hp.z);
         this.sealAngle = insideLens(hp.clone().lerp(this.dropTarget, .43), angle - (this.dropTarget.x < hp.x ? -1 : 1) * 1.85, 8.45);
         heardPing(hp.x, hp.z, { max: 3.32, speed: 8, line: .32, late: 1, ripple: true, isEcho: true });
-        cue('heardStep', .72);
+        cue('land', .58);
       }
     }
     const t = this.t;
@@ -1145,8 +1170,8 @@ export class GiantHandSequence {
         this.pebble.position.z += Math.cos(a.yaw) * .052 * lift;
         this.pebble.rotation.set(.52 * lift, a.yaw, 0, 'YXZ');
       }
-      if (prev < .47 && t >= .47) audio.any('ub_sw_stab_', { gain: .20, rate: .72, pan: -.18 });
-      if (prev < .81 && t >= .81) { cue('stoneCarve', .42); audio.tone(89, .42, { to: 45, gain: .33 }); }
+      if (prev < .47 && t >= .47) cue('whoosh', .58);
+      if (prev < .81 && t >= .81) { cue('stoneCarve', .94); audio.tone(89, .42, { to: 45, gain: .33 }); }
     }
     if (!this.bossHid && (t >= CALL || !this.host.caller)) {
       this.bossHid = true;
@@ -1158,6 +1183,10 @@ export class GiantHandSequence {
       heardSnuffOutside(this.rcx, this.rcz, 11.4);
       const source = this.host.caller?.home ?? hp;
       heardPing(source.x, source.z, { max: 13, speed: 17, line: .46, late: 1, mute: true });
+      if (this.host.caller) {
+        cue('bladeChorus', .89);
+        audio.setSetpieceMusicGain(1, .85);
+      }
       audio.tone(54, .94, { to: 28, gain: .50 });
     }
     if (prev < CALL + .68) this.applyDarkLevel((t - .76) / .85);
@@ -1216,6 +1245,7 @@ export class GiantHandSequence {
       }
 
       const u = Math.max(0, Math.min(1, (t - spec.t0) / spec.dur));
+      if (spec.final && prev < spec.t0 + .52 * spec.dur && u >= .52) cue('swingHeavy', .86);
       const tx = this.dropTarget.x, tz = this.dropTarget.z;
       const hoverY = spec.reveal ? 2.05 : 3.55;
       const liftY = hoverY + 1.00;
@@ -1254,16 +1284,8 @@ export class GiantHandSequence {
         handY = 0;
         const k = (u - 0.61) / 0.14;
         pitch = 0.07 * (1 - k);
-        if (!this.dropSlammed) {
-          this.dropSlammed = true;
-          this.onSlam(spec, tx, tz);
-        }
       } else {
-        // 5. Slow deliberate retract (慢慢收回去) — fingers open to release the stone
-        if (!this.dropSlammed) {
-          this.dropSlammed = true;
-          this.onSlam(spec, tx, tz);
-        }
+        // 5. Withdraw. The final stone remains pinched as the tableau fades.
         const k = (u - 0.75) / 0.25;
         const e = k * k;
         open = Math.min(1, k * 2.2);
@@ -1277,7 +1299,12 @@ export class GiantHandSequence {
         const slope = spec.final ? 0 : ease(hp.z, PLAY.z1 - 7, PLAY.z1 - 2);
         this.rig.root.position.set(tx, handY, tz - .62 * handY * slope);
         this.rig.setPitch(pitch - .55 * slope, roll);
-        this.rig.setOpen(open);
+        this.rig.setOpen(spec.final ? 0 : open);
+        const contact = spec.final && this.host.listener ? this.rig.pressGuard(this.host.listener, u) : undefined;
+        if (!this.dropSlammed && u >= .61) {
+          this.dropSlammed = true;
+          this.onSlam(spec, tx, tz, contact);
+        }
       }
     } else if (t > 0.85 && !this.blackedOut) {
       this.warn.hide();
@@ -1287,7 +1314,7 @@ export class GiantHandSequence {
       const age = t - this.impactAt;
       // The last island collapses inwards. Leave the guard visible for a beat.
       const radius = 7 * (1 - ease(age, .05, .54));
-      if (age >= .21) this.rig.root.visible = false;
+      if (age >= .47) this.rig.root.visible = false;
       heardSnuffOutside(hp.x, hp.z, radius);
       if (age >= .55) {
         this.blackedOut = true;
@@ -1311,19 +1338,17 @@ export class GiantHandSequence {
     }
   }
 
-  private onSlam(spec: DropSpec, tx: number, tz: number) {
+  private onSlam(spec: DropSpec, tx: number, tz: number, contact?: THREE.Vector3) {
     this.warn.hide();
 
     if (spec.final) {
       this.impactAt = this.t;
-      this.rig.setHasStone(false);
-      const seal = this.rig.spawnLandedStone(tx, tz);
-      this.host.root.add(seal);
-      this.landed.push({ mesh: seal, at: this.t });
-      this.burstFx.burst(tx, tz, 26, .42);
-      heardPing(tx, tz, { max: 4.3, speed: 18, line: .62, late: 0, mute: true });
-      shake(.32);
-      cue('wallSlam', .92);
+      const p = contact ?? V3(tx, .3, tz);
+      fxSparks(p, 0xffe6ac, 16, 3.4);
+      heardPing(p.x, p.z, { max: 4.3, speed: 18, line: .62, late: 0, mute: true });
+      shake(.28);
+      cue('parry', .96);
+      cue('wallSlam', .82);
       audio.tone(52, .55, { to: 19, gain: .64 });
       return;
     }
@@ -1375,6 +1400,7 @@ export class GiantHandSequence {
     this.disposed = true;
     this.active = false;
     this.locksInput = false;
+    if (this.host.caller && !this.bossHid) audio.setSetpieceMusicGain(1, .15);
     this.rig.dispose();
     this.grid.dispose();
     this.warn.dispose();
