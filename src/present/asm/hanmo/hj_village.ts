@@ -11,7 +11,7 @@ import { ground } from '../../scenes/dress';
 import { LEAF_BY } from '../season';
 import type { ArenaPlan } from '../arena';
 import type { Group, Landmark, Layout, Locale, Place, Rect, SeasonId } from '../types';
-import { HV, frame, faceOf, orient, house, yardWall, yardWallZ, roof, earth, jar, strawStack, disc, smoke, stain } from './hj_village_kit';
+import { HV, frame, faceOf, orient, house, yardWall, yardWallZ, roof, earth, zhiling, jar, strawStack, disc, smoke, stain } from './hj_village_kit';
 import { mill, well, oxCart, cartJar, granary, shrine, stove, emberHeap, banner, bannerDown, jiRack, headbands, woodpile, trough, roller, grainHeap, winnow, fork, rack, rows, sweep, gate, wattle } from './hj_village_props';
 import { villageInfill, hallTileRoof, PL } from './hj_infill';
 import { cropOf, wheatBed } from './hj_field_kit';
@@ -351,6 +351,51 @@ function floor(c: Ctx, f: { layout: Layout; p: Place; arena?: ArenaPlan }) {
     fill(snap(x - h), snap(z - h * 0.8), snap(x + h), snap(z + h * 0.8), HV.ash);
   }
 }
+
+/** 序章固定院落。槐树和旧门留在中轴，两侧屋脊转向院里，后排错开半间。 */
+function snowVillageStreet(c: Ctx) {
+  const north = PLAY.z0;
+  // 锚点取米，半面宽、半进深、檐高取格。窗只在靠院的两户透暖色，随地形一起听声显现。
+  for (const [x, z, turn, hw, hd, h, litBay] of [
+    [-9.4, north - 4.2, 0, 27, 16, 56, 1],
+    [-10.8, north - 8.1, 0, 25, 15, 73, 0],
+    [8.95, north - 5, 0, 26, 16, 64, -1],
+    [11.1, north - 8.4, 0, 28, 14, 70, 0],
+    [PLAY.x0 - 4, north + 6, 1, 23, 15, 62, 0],
+    [PLAY.x1 + 3.6, north + 4, 3, 26, 16, 51, 0],
+  ] as const) {
+    const B = frame(c.w, x, z, turn);
+    // 双层空心墙接地，石脚、楼枋和檐枋绕到两侧山墙。屋内留空以控制手机装配量。
+    const shell = (lo: number, hi: number, col: number, out = 0) => {
+      const a = hw + out, b = hd + out;
+      B(-a, lo, -b, a, hi, -b + 1, col);
+      B(-a, lo, b - 1, a, hi, b, col);
+      B(-a, lo, -b + 2, -a + 1, hi, b - 2, col);
+      B(a - 1, lo, -b + 2, a, hi, b - 2, col);
+    };
+    shell(0, 4, PL.stoneD, 1);
+    shell(5, 29, PL.wallD);
+    shell(30, 32, HV.woodD, 1);
+    shell(33, h - 3, litBay ? PL.wall : PL.wallS);
+    shell(h - 2, h, HV.woodD, 1);
+    for (const px of [-hw, 0, hw]) {
+      B(px - 1, 5, hd - 1, px + 1, h, hd + 1, HV.post);
+      B(px - 1, 5, -hd - 1, px + 1, h, -hd + 1, HV.post);
+      B(px - 2, h - 2, hd + 2, px + 2, h, hd + 4, HV.wood);
+    }
+    const bay = Math.round(hw / 2);
+    B(-bay - 6, 5, hd, -bay + 6, 27, hd + 1, HV.woodD);
+    B(-bay, 5, hd + 1, -bay, 27, hd + 1, HV.post);
+    for (const side of [-1, 1]) {
+      const warm = side === litBay;
+      zhiling(B, side * bay, h - 16, h - 7, hd, 2, warm ? HV.glow : HV.dark, warm ? 1 : 0);
+    }
+    // 檐下留暗，瓦面和脊顶统一由装配的 snowPass 覆雪。
+    if (litBay) hallTileRoof(B, -hw - 4, hw + 4, -hd - 4, hd + 4, h + 1, 3, 3);
+    else roof(B, -hw - 3, hw + 3, -hd - 4, hd + 4, h + 1, 'tile', { tiers: 3, th: 2 });
+  }
+}
+
 // ------------------------------------------------------------------ the far ring: expansive golden wheat sea, towering village locust trees & loess terraces (no repetitive miniature cottages!)
 function far(c: Ctx, f: { layout: Layout; p: Place; arena?: ArenaPlan }) {
   const w = c.w, r = f.p.rnd, se = f.p.season;
@@ -370,10 +415,9 @@ function far(c: Ctx, f: { layout: Layout; p: Place; arena?: ArenaPlan }) {
     return true;
   };
 
-  // --- Opening Prologue & Procedural Village Streetfront (!f.layout.drawn, e.g. PRO_ROOM snowy village & dawn rescue) ---
-  // Hugs strictly OUTSIDE PLAY so the courtyard is framed by real 2-storey white-plaster & charcoal-tile village halls,
-  // warm lantern-lit eaves & winter village silhouettes instead of a bare empty mud rectangle!
-  if (!f.layout.drawn) {
+  if (f.arena?.villageGate) {
+    snowVillageStreet(c);
+  } else if (!f.layout.drawn) {
     const lit = f.p.time === 'night' || f.p.time === 'dusk';
     let streetLights = 0;
     const MAX_STREET_LIGHTS = 2;

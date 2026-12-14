@@ -8,7 +8,7 @@
 // Where she used to stop and listen: a beat of nothing, then one heartbeat, one man — red figures hanging in the dark where
 // the walls have not been heard yet (she hears the men before the walls). Then one great ring from her feet: the ground runs
 // out square by square, the houses go up near to far, the walls rise in front of the red figures and cover them, the lamps
-// come on one after another, the moon and its shadows arrive — and the whole village stands there. Then they come over.
+// come on one after another, the moon and its shadows arrive — and the whole village stands there. Then the doors open.
 // show.ts owns the flow (startPrologue); this file is the walk's own state.
 import * as THREE from 'three';
 import type { BattleActor } from '../bestiary/battle';
@@ -73,12 +73,15 @@ export interface HeardOpts {
 // At first the empty space is above her, an echo of the last frame of the forge.
 // As her steps lengthen, let the two sides of the lane enter at the edges.
 // The camera follows distance, never the ripples themselves.
-export function heardWalkCamera(ho: Pick<HeardOpening, 'follow' | 'wide'>) {
+export function heardWalkCamera(ho: Pick<HeardOpening, 'follow' | 'wide'> & { t?: number }) {
   const { follow: p, wide } = ho, k = wide * wide * (3 - 2 * wide);
+  // A single dolly as the gate answers. It comes to rest even if the player never moves.
+  const breath = THREE.MathUtils.smoothstep(ho.t ?? 0, .45, 4.2) * (1 - k);
+  const side = THREE.MathUtils.smoothstep(Math.abs(p.x), 2.5, 8);
   return {
-    base: new THREE.Vector3(p.x + 0.48 * (1 - k), 2.65 + 2.95 * k, p.z + 5.85 + 4.55 * k),
-    look: new THREE.Vector3(p.x, 1.08 + 0.52 * k, p.z - 1.8 - 4.2 * k),
-    fov: 39 + 15 * k,
+    base: new THREE.Vector3(p.x * (1 - side * .18) + (2.52 + .76 * breath - .58 * k) * (1 - side * .65), 3.24 + .97 * k, p.z + 6.32 + 2.36 * k - .18 * breath),
+    look: new THREE.Vector3(p.x * (1 - side * .19) + .6 - .38 * k, 1.61 - .18 * k, p.z - 2.32 - 2.78 * k),
+    fov: 42 + 5 * k + 7 * side,
   };
 }
 
@@ -86,9 +89,9 @@ export function heardWalkCamera(ho: Pick<HeardOpening, 'follow' | 'wide'>) {
 // land, drop just enough to put them on the skyline without losing the floor.
 export function heardRevealCamera(cx: number, cz: number, z1: number, k: number): CamKey {
   return {
-    pos: [cx, 7.35 - 1.65 * k, z1 + 11.6 - 4.35 * k],
-    look: [cx, 1.65 - 0.24 * k, cz - 7.8 + 1.05 * k],
-    fov: 47 - 1.5 * k,
+    pos: [cx + 2.6 - 1.3 * k, 6.7 - 2.1 * k, z1 + 6.25 - 5.55 * k],
+    look: [cx, 1.60 - 0.52 * k, cz - 7.8 + 2.95 * k],
+    fov: 45 - 3.5 * k,
   };
 }
 
@@ -187,10 +190,27 @@ export class HeardOpening {
     this.wide += (Math.min(1, this.walked / 6.5) - this.wide) * (1 - Math.exp(-dt * 1.6));
     HEARDU.uHeardHero.value.set(p.x, p.z, 1.0);
     if (this.walking) this.walk(dt, p);
+    if (this.knockAt >= 0) {
+      const age = this.t - this.knockAt;
+      for (const k of this.lamps) if (k.l.userData.heardGate && !k.on) {
+        // Never undo the first lamp on a second knock.
+        const reach = 21 * THREE.MathUtils.smoothstep(age, .44, 1.12);
+        k.l.distance = Math.max(k.l.distance, reach);
+        if (age >= 1.02) for (const m of k.fire) m.visible = true;
+      }
+    }
     if (this.figT >= 0) this.beat(dt);
     if (this.closeT >= 0 && this.closing(dt)) return;
     heardUpdate(dt);
     this.blocks.update(dt);
+  }
+  private knockAt = -1;
+  /** Held input never competes with the scripted response to the far knock. */
+  get listenTilt() {
+    if (this.knockAt < 0 || !this.walking) return 0;
+    const t = this.t - this.knockAt;
+    return THREE.MathUtils.smoothstep(this.still, .16, .4) * THREE.MathUtils.smoothstep(t, .07, .48)
+      * (1 - THREE.MathUtils.smoothstep(t, 1.06, 1.94));
   }
   private walk(dt: number, p: THREE.Vector3) {
     const d = Math.hypot(p.x - this.last.x, p.z - this.last.z); this.last.copy(p);
@@ -229,13 +249,23 @@ export class HeardOpening {
     for (const l of this.o.lures) {
       l.t -= dt; if (l.t > 0) continue;
       l.t = l.every;
-      heardPing(l.x, l.z, { max: l.r, speed: RING_SPEED * 3.2, line: .38, late: 1, ripple: true, tint: l.sound === 'fire' ? 'warm' : 'cold' });
+      heardPing(l.x, l.z, { max: l.r, nz: 3.45, speed: RING_SPEED * 3.2, line: .38, late: 1, ripple: true, tint: l.sound === 'fire' ? 'warm' : 'cold' });
       const far = Math.hypot(l.x - p.x, l.z - p.z), k = Math.max(0, 1 - far / 30), pan = Math.max(-1, Math.min(1, (l.x - p.x) / 10));
       if (l.sound === 'knock') {
         audio.any('ub_cut_light_', { gain: .10 + .28 * k * k, rate: .54, pan });
+        // In the listening world the first lamp catches the grain of the leaves;
+        // its partner and the light in the yard wait for the big sweep.
+        if (this.knockAt < 0) {
+          // Echoes meet in the ruts, the shoulders of the lane light up a beat
+          // apart. The two eaves and most of the yard still wait for her feet.
+          heardPing(l.x - 1.65, l.z + 2.8, { max: 4.2, nz: 2.52, speed: 5.2, line: .16, late: 2, isEcho: true });
+          heardPing(l.x + 2.2, l.z + 6.8, { max: 2.7, speed: 3.8, line: .18, late: 1, isEcho: true });
+          heardPing(p.x - .84, p.z - .85, { max: 2.52, speed: 3.8, line: .24, late: 2, isEcho: true });
+        }
+        this.knockAt = this.t;
         // A knock returns down the snowy threshold. Keep the flanks in
         // darkness until the listener has located all three sentries.
-        heardPing(l.x, l.z, { max: 7.7, nz: 1.6, wx: 1.72, speed: 9, line: .22, isEcho: true, late: 1 });
+        heardPing(l.x, l.z, { max: Math.max(10, p.z - l.z + .84), nz: 1.6, wx: 1.72, speed: 13, line: .22, isEcho: true, late: 1 });
       } else audio.any('ub_fire_', { gain: 0.05 + 0.3 * k * k, jitter: 0.06, pan });
     }
   }
@@ -257,7 +287,7 @@ export class HeardOpening {
       if (age < 0 || f.gone) continue;
       if (!f.shown) {
         f.shown = true; this.heardFig = i;
-        const pan = THREE.MathUtils.clamp((f.x - p.x) / 13, -.86, .86);
+        const pan = THREE.MathUtils.clamp((f.x - p.x) / 3.5, -.86, .86);
         audio.any(i === 1 ? 'ub_skid_' : 'ub_land2_', { gain: .23, rate: .81 + i * .055, pan, pri: 2 });
         audio.tone(61, .16, { to: 42, gain: .34 });
         audio.tone(52, .12, { to: 38, gain: .19, delay: .18 });

@@ -116,6 +116,23 @@ export const HEARD_GLSL_MAIN = `
         }
       } else hvis = step(hp.y, uHeardFar);
     }
+    if (uHeardWalk > .5 && !hPool && hvis > .5 && hz < .999995) {
+      // Only the listening passage. Let the snow die away between the
+      // foreground pool and the light under the eaves, instead of a flat strip.
+      float dusk = 1. - uHeardSky;
+      if (hp.y < .1) {
+        vec2 nearFoot = hp.xz - uHeardHero.xy;
+        float nearLight = 1. - smoothstep(.2, 8., dot(nearFoot, nearFoot));
+        float gateLight = 1. - smoothstep(0., 8., abs(hp.z - uMoonRimZ));
+        float softEdge = 1. - smoothstep(1., 5.6, abs(hp.x));
+        col *= mix(1., .27 + .43 * softEdge + .46 * nearLight + .55 * gateLight, dusk);
+        col += vec3(.012, .021, .034) * nearLight * dusk;
+      } else if (hp.z < uMoonRimZ && hp.y > 3.) {
+        // Slate and snow catch the cold sky above the amber lantern.
+        float roof = smoothstep(3.1, 5.5, hp.y);
+        col += vec3(.026, .049, .085) * roof * dusk;
+      }
+    }
     mhvis = hvis;
     // Heard-exempt actors / giant hand / glowing warnings write alpha ~0.91 (>= 0.88 so occlusion pass ignores them)
     if (c0.a > 0.885 && c0.a < 0.985) { hvis = 1.0; hadd = vec3(0.0); }

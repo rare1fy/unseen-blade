@@ -103,6 +103,21 @@ describe('寒山坞父女', () => {
     expect(root.children).toHaveLength(0);
   });
 
+  it.each([16 / 9, 844 / 390, 4 / 3])('停步时斗笠与门槛分开，机位缓移后停稳，宽高比 %f', aspect => {
+    const follow = new THREE.Vector3(0, 0, 10);
+    const camera = new THREE.PerspectiveCamera(42, aspect, .1, 200);
+    for (const t of [0, 2, 5]) {
+      const key = heardWalkCamera({ follow, wide: 0, t });
+      camera.position.copy(key.base); camera.lookAt(key.look); camera.updateMatrixWorld();
+      const gate = new THREE.Vector3(0, 0, -12.74).project(camera);
+      const hat = new THREE.Vector3(0, 2, follow.z).project(camera);
+      expect(gate.x - hat.x).toBeGreaterThan(.32);
+      expect(Math.abs(gate.y)).toBeLessThan(.85);
+      expect(Math.abs(follow.clone().project(camera).y)).toBeLessThan(.99);
+    }
+    expect(heardWalkCamera({ follow, wide: 0, t: 5 })).toEqual(heardWalkCamera({ follow, wide: 0, t: 20 }));
+  });
+
   it('声纹镜头留出向前的路，最后对准北门', () => {
     const follow = new THREE.Vector3(0, 0, 7);
     const entry = heardWalkCamera({ follow, wide: 0 });
@@ -110,7 +125,7 @@ describe('寒山坞父女', () => {
     expect(entry.base.z).toBeGreaterThan(follow.z);
     expect(entry.look.z).toBeLessThan(follow.z);
     expect(last.base.y).toBeGreaterThan(entry.base.y);
-    expect(last.base.x).toBe(follow.x);
+    expect(last.base.x).toBeGreaterThan(follow.x);
     const establish = heardRevealCamera(0, 0, 12, 0), land = heardRevealCamera(0, 0, 12, 1);
     expect(land.look[2]).toBeLessThan(0);
     expect(land.pos[2]).toBeLessThan(establish.pos[2]);

@@ -18,9 +18,13 @@ export function heardFigure(actor: BattleActor, x: number, z: number, yaw: numbe
     vertexShader: `
       #include <common>
       #include <skinning_pars_vertex>
-      varying float vHeight;
+      varying float vHeight, vFace;
       void main() {
         #include <skinbase_vertex>
+        #include <beginnormal_vertex>
+        #include <skinnormal_vertex>
+        vec3 n = normalize(normalMatrix * objectNormal);
+        vFace = .62 + .52 * max(0., dot(n, vec3(-.64, .64, .42))) + .24 * (1. - abs(n.z));
         #include <begin_vertex>
         #include <skinning_vertex>
         vec4 world = modelMatrix * vec4(transformed, 1.0);
@@ -29,13 +33,13 @@ export function heardFigure(actor: BattleActor, x: number, z: number, yaw: numbe
       }`,
     fragmentShader: `
       uniform vec3 uVoice;
-      varying float vHeight;
+      varying float vHeight, vFace;
       void main() {
         if (vHeight > uVoice.x || vHeight < uVoice.y) discard;
         // Warmth gathers in the chest, leaving the hem and boots in dried red.
         float heat = 1.0 - smoothstep(.08, .94, abs(vHeight - 1.44));
         vec3 dye = mix(vec3(.20, .025, .016), vec3(.66, .115, .052), heat);
-        gl_FragColor = vec4(dye * uVoice.z, .92);
+        gl_FragColor = vec4(dye * uVoice.z * vFace, .92);
       }`,
   });
   const parts = actor.meshes.map(source => {
