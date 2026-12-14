@@ -5,7 +5,9 @@ import { clock } from '../src/present/engine/clock';
 import { TUNE } from '../src/present/act/tune';
 import { NORTH_REGIONS, REGIONS } from '../src/present/act/regions';
 import { BOSS_POOL_IDS, resolveBossRoomWaves } from '../src/present/act/bossPool';
-import { GroundBlow } from '../src/present/act/foes/r45_ai';
+import { cueLog, setpieceAudioLog } from '../src/audio/cues';
+import { audio } from '../src/audio/audio';
+import { GroundBlow, r45Clear } from '../src/present/act/foes/r45_ai';
 import { stepGuardianArena } from '../src/present/act/guardianArena';
 import { mapStage, MAP_BY_ID } from '../src/present/asm/roomMaps';
 import { setStage, stageNow } from '../src/present/scenes/props';
@@ -143,6 +145,60 @@ describe('乌林和藏刀阁的追击与反制', () => {
     expect(boss.a.root.visible).toBe(true);
     expect(boss.mem.hidden).toBe(false);
     expect(ai.taken!(boss)).toBe(1);
+  });
+});
+
+describe('序章雪庭 · 崔玄举刀', () => {
+  it.each([24, 60])('%i 帧时刀出、挥动和回响分别跟随手势，绝技压低战斗声也走独立通道', fps => {
+    const { boss, tick, onBossPhase2 } = setup('cx_boss');
+    Object.assign(boss.mem, { noHide: true, prologueBoss: true });
+    boss.maxHp = 380; boss.hp = 251;
+    const start = setpieceAudioLog.length;
+    const samples = () => setpieceAudioLog.slice(start).filter(e => e.kind === 'oneshot').map(e => e.sample);
+    const dip = vi.spyOn(audio, 'duckMusic');
+    dispose.push(() => { dip.mockRestore(); r45Clear(); });
+    const dt = 1 / fps;
+    tick(dt);
+    expect(boss.phase).toBe(1);
+    expect(samples()).toEqual([]);
+    boss.hp--;
+    for (let i = 1; i <= 1.6 * fps; i++) {
+      tick(dt);
+      boss.a.update(dt);
+      expect(samples()).toHaveLength(i / fps < .59 ? 1 : i / fps < .72 ? 2 : 4);
+    }
+    expect(samples()).toEqual(['ub_draw_1', 'ub_sw_stab_1', 'ub_blade_ring_3', 'ub_blade_chorus_1']);
+    expect(dip).toHaveBeenCalledOnce();
+    expect(onBossPhase2).not.toHaveBeenCalled();
+    expect(boss.phase).toBe(2);
+    expect(boss.inv).toBe(0);
+    expect(boss.st).toBe('move');
+  });
+
+  it('单帧跨过两拍时各响一次，取消举刀后不留下迟到的刀鸣', () => {
+    for (const cancel of [true, false]) {
+      const { boss, phase } = setup('cx_boss');
+      Object.assign(boss.mem, { noHide: true, prologueBoss: true });
+      const start = cueLog.length;
+      phase(.65);
+      boss.a.update(.54);
+      if (cancel) boss.a.roar();
+      boss.a.update(.27);
+      boss.a.update(.51);
+      const heard = cueLog.slice(start).map(e => e.name).filter(n => n.startsWith('court'));
+      expect(heard).toEqual(cancel ? ['courtDraw'] : ['courtDraw', 'courtSweep', 'courtRing']);
+    }
+    r45Clear();
+  });
+
+  it('主线藏刀阁仍先转入棋阵，不提前响起雪庭拔刀声', () => {
+    const { boss, phase, onBossPhase2 } = setup('cx_boss');
+    const start = cueLog.length;
+    phase(.65);
+    boss.a.update(1.2);
+    expect(onBossPhase2).toHaveBeenCalledOnce();
+    expect(boss.mem.barrier).toBe(1);
+    expect(cueLog.slice(start).some(e => e.name.startsWith('court'))).toBe(false);
   });
 });
 

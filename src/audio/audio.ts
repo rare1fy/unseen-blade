@@ -1181,6 +1181,7 @@ function foeVoice(kind: 'pain' | 'death' | 'cry', who: number, k: number) {
 /** 11-18: the same sound twice within this (s) is played once (default 0.05) */
 const COOLDOWN: Partial<Record<Cue, number>> = {
   flurry: 0.03, count: 0, coin: 0.03, tick: 0, swingLight: 0.04, hitLight: 0.04, hitStab: 0.03, bodyFall: 0.08, dartHit: 0.04, foeSwing: 0.08, foeHeavy: 0.1, arrow: 0.06, dangerOff: 0.48, bloodBurst: 0.08, guardBreak: 0.12,
+  courtDraw: 0, courtSweep: 0, courtRing: 0,
   spThunderFar: 0, spThunderMid: 0, spThunderNear: 0, spArcZap: 0, spRockTear: 0, spRumbleLoop: 0, spRoofCrash: 0, spBeamSweep: 0, spWindRise: 0, spCloudIn: 0, spCloudOut: 0, spBrake: 0, spFireseaLoop: 0, spHighWindLoop: 0, spBoltSplit: 0, spSlashGiant: 0, spQteCue: 0, spRockDescend: 0, spBellShatter: 0,
 };
 const lastCue: Partial<Record<Cue, number>> = {};
@@ -1350,6 +1351,17 @@ const H: Partial<Record<Cue, (k: number, x?: number) => void>> = {
   emptyQuiver: k => { wood(0.38 * k, 1.38); audio.tone(310, 0.06, { to: 210, gain: 0.14 * k }); audio.noise(0.05, { from: 2600, to: 1100, gain: 0.07 * k, type: 'bandpass', q: 1.5 }); },
   heardBreath: k => { audio.noise(0.52, { from: 420, to: 180, gain: 0.06 * k, type: 'bandpass', q: 1.8 }); },
   heardStep: k => { audio.tone(76, 0.09, { to: 44, gain: 0.09 * k }); audio.noise(0.06, { from: 250, to: 110, gain: 0.04 * k, type: 'lowpass' }); },
+  // Main-package draw and swing cover a cold WeChat start. Keep the ring
+  // on the same SFX-controlled bus even when an ultimate has hushed the room.
+  courtDraw: k => {
+    audio.duckMusic(.52, 1.02, .48);
+    audio.playSetpiece('ub_draw_1', { gain: .91 * k, rate: .92 });
+  },
+  courtSweep: k => { audio.playSetpiece('ub_sw_stab_1', { gain: .56 * k, rate: .94 }); },
+  courtRing: k => {
+    audio.playSetpiece('ub_blade_ring_3', { gain: .75 * k, rate: 1.05 });
+    audio.playSetpiece('ub_blade_chorus_1', { gain: .34 * k });
+  },
   // Temple setpiece 18 dedicated cues (bypass combat polyphony cap & cooldown via audio.playSetpiece)
   spThunderFar: (k, x) => { audio.playSetpiece('ub_sp_thunder_far_', { gain: 0.85 * k, pickIdx: x, jitter: 0.02 }); },
   spThunderMid: (k, x) => { audio.playSetpiece('ub_sp_thunder_mid_', { gain: 0.90 * k, pickIdx: x, jitter: 0.02 }); },

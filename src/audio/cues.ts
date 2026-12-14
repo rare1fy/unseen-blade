@@ -30,6 +30,8 @@ export type Cue =
   | 'drySheathe' | 'emptyQuiver'
   // 听声源轻音效（墙后呼吸与闷脚步，纯合成无新增音频文件）
   | 'heardBreath' | 'heardStep'
+  // 雪庭独战的三个动作点。走演出音效通道，避开绝技余音的压低和战斗并发上限。
+  | 'courtDraw' | 'courtSweep' | 'courtRing'
   // setpiece audio (破庙高光桥段 18 种长音 / 循环声，走独立 setpiece 通道，不进战斗 0.05s / 12 声道限流)
   | 'spThunderFar' | 'spThunderMid' | 'spThunderNear' | 'spArcZap'
   | 'spRockTear' | 'spRumbleLoop' | 'spRoofCrash' | 'spBeamSweep'

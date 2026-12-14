@@ -841,9 +841,36 @@ FOE_AI.cx_boss = {
 };
 /** he holds the fan / the drawn 文家刀 */
 function drawn(f: Foe, on: boolean) { const b = f.a.bones; if (b.fan) b.fan.visible = !on; if (b.blade) b.blade.visible = on; }
+// The forecourt borrows the cast pose, but its three sounds belong to this
+// gesture alone. Action.step follows the actual arm through hit-stop and slow
+// motion. Cancellation cannot fire a late ring over the next cut.
+class CourtDraw extends Action {
+  constructor(private foe: Foe, private listener: THREE.Vector3) {
+    super('cast', 1.2, .6);
+    cue('courtDraw');
+  }
+  override step(dt: number) {
+    const prev = this.t, live = super.step(dt);
+    const peak = this.dur * this.at;
+    if (prev < peak - .13 && this.t >= peak - .13) cue('courtSweep');
+    if (prev < peak && this.t >= peak) {
+      fxFlare(this.foe.a.weapon(), 0xffffff, 1.2, .35);
+      soundRing(this.listener, 0xffd27a, 1.25, .5, .85);
+      cue('courtRing');
+    }
+    return live;
+  }
+}
+
 function phaseTo(f: Foe, w: FoeWorld, n: 2 | 3) {
   dropTeles(f); f.attacking = false; f.phase = n; f.inv = 1.4; f.poise = f.d.poise; setFoeState(f, 'roar', 1.5);
   w.say?.(f, n === 2 ? PHASE_LINES.cx_boss2 : PHASE_LINES.cx_boss3);
+  if (n === 2 && f.mem.prologueBoss) {
+    drawn(f, true);
+    f.a.play(new CourtDraw(f, w.heroPos));
+    shake(.3 * TUNE.shake);
+    return;
+  }
   if (n === 2) { cue('draw', 1); cue('bladeChorus', 0.85); } else { cue('snowWind', 1); cue('boom', 0.5); }
   shake(0.3 * TUNE.shake);
   if (n === 2) { drawn(f, true); f.a.play(new Action('cast', 1.2, 0.6)); fxFlare(f.a.weapon(), 0xffffff, 1.2, 0.35); bladeRing(w); }
