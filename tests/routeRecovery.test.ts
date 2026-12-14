@@ -3,6 +3,8 @@ import { audio } from '../src/audio/audio';
 import * as cues from '../src/audio/cues';
 import * as time from '../src/present/engine/clock';
 import { ActShow, PRO_ROOM_IN, PRO_BRIDGE_IN, PRO_OUTER_IN, PRO_BOSS_IN, roomDefinition } from '../src/present/act/show';
+import { Group, Vector3 } from 'three';
+import { Gates, villageLanes } from '../src/present/act/gates';
 import { chapterRoom } from '../src/present/act/campaign';
 import { firstClearBonus } from '../src/present/act/chapters';
 import { drawBoons, newPerks } from '../src/present/act/boons';
@@ -55,15 +57,37 @@ function combat(entry?: RunSave) {
 }
 
 describe('序章的两次分路', () => {
-  it('残村与断桥实开左右两门，遭遇相同，外廊合流赴雪庭', () => {
+  it('残村同门分路、断桥双门，遭遇相同，外廊合流赴雪庭', () => {
     const route = [PRO_ROOM_IN, PRO_BRIDGE_IN, PRO_OUTER_IN, PRO_BOSS_IN];
     expect(route.map(input => input.nextRooms.length)).toEqual([2, 2, 1, 0]);
     for (const input of route.slice(0, 2)) {
       const { spec, arena } = roomDefinition(input);
-      expect(spec.exits).toEqual(['left', 'right']);
-      expect(arena!.gates.filter(g => g.open).map(g => g.id).sort()).toEqual(['left', 'right']);
+      const exits = input === PRO_ROOM_IN ? ['back'] : ['left', 'right'];
+      expect(spec.exits).toEqual(exits);
+      expect(arena!.gates.filter(g => g.open).map(g => g.id).sort()).toEqual(exits);
       expect(input.nextRooms[0].waves).toEqual(input.nextRooms[1].waves);
     }
+  });
+
+  it.each([0, 1])('残村门槛第 %i 路只在清场后生效，原地与中线不误选', i => {
+    const { arena } = roomDefinition(PRO_ROOM_IN);
+    expect(arena!.gates).toHaveLength(1);
+    const [g] = arena!.gates, lanes = villageLanes(g);
+    const gates = new Gates(new Group(), arena!);
+    try {
+      const p = new Vector3(lanes[i].walk[0][0], 0, g.z + 1.5);
+      const selected = () => lanes.filter(ex => gates.onGlow(p, ex.id)).map(ex => ex.id);
+      gates.swingVillageGate(2);
+      expect(selected()).toEqual([]);
+      gates.open(p); gates.update(1);
+      expect(selected()).toEqual([]);
+      p.x = g.x;
+      expect(selected()).toEqual([]);
+      p.x = lanes[i].walk[0][0];
+      expect(selected()).toEqual([i ? 'right' : 'left']);
+      expect(gates.targets()[i].x).toBeCloseTo(p.x);
+      expect(lanes[i].dir).toEqual([0, -1]);
+    } finally { gates.dispose(); }
   });
 
   it.each([0, 1])('从第 %i 扇门进入后，直接清场与读档清场得到同一方向的奖励', async door => {

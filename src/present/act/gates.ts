@@ -9,7 +9,8 @@ import { V3 } from '../engine/world';
 import { fxSmoke } from '../fx/fx';
 import { shake } from '../engine/clock';
 import { cue } from '../../audio/cues';
-import type { ArenaPlan, Gate } from '../asm/arena';
+import { wallHOf, type ArenaPlan, type Gate } from '../asm/arena';
+import type { ExitInfo } from '../asm/exits';
 import {
   createIndoorDoorState,
   triggerIndoorDoorOpen,
@@ -92,12 +93,12 @@ export class GateGlow {
 }
 
 /** 室内非出口双扇竖木板门单扇体素件（深色木竖板 + 门框 + 两道横带 + 铁合页 + 一只铁门环；合页在 x = 0，面向屋里 +z） */
-function* indoorDoorLeafSteps(halfVox: number, side: 'left' | 'right') {
+function* indoorDoorLeafSteps(halfVox: number, side: 'left' | 'right', height = 35) {
   const vw = new VoxWorld(CELL);
   const wood = 0x5c422c, woodD = 0x453120, post = 0x332317, iron = 0x3b3d42, ironL = 0x5c6068;
   const x0 = side === 'left' ? -1 : -halfVox;
   const x1 = side === 'left' ? halfVox - 1 : 0;
-  const y0 = 1, y1 = 35; // 门槛 y=0 上方起至门楣 y=36 下沿
+  const y0 = 1, y1 = height;
   // 竖木板主面（厚 2 格 z = -1..0）
   vw.box(x0, y0, -1, x1, y1, 0, wood);
   // 竖木板拼缝（每 5 格一道深缝）
@@ -127,6 +128,12 @@ function* indoorDoorLeafSteps(halfVox: number, side: 'left' | 'right') {
   vw.box(rx - 1, 15, 1, rx + 1, 15, 1, iron);  // 环底
   vw.box(rx - 1, 16, 1, rx - 1, 17, 1, iron);  // 环左
   vw.box(rx + 1, 16, 1, rx + 1, 17, 1, iron);  // 环右
+  if (height > 35) {
+    // 残村大门的压梁、包铁和铆钉在微光下投出横向短影。
+    vw.box(x0, height - 11, -1, x1, height - 8, 1, post);
+    for (const y of [9, 26, height - 10]) for (let x = x0 + 3; x < x1 - 1; x += 8)
+      vw.box(x, y, 2, x + 1, y + 1, 2, 0x988163);
+  }
   const g = new THREE.Group();
   for (const m of yield* vw.buildSteps({ rim: 0.25, edge: 0.16, ground: false })) {
     if (m.name === 'shadowTile') { m.geometry.dispose(); continue; }
@@ -146,7 +153,30 @@ interface ClosedDoor {
   centre: THREE.Vector3;
   inward: THREE.Vector3;
 }
+/** 伏兵过整座门。清场才在门槛两侧各铺一段光，门正中留空，直走不会误选。 */
+export function villageLanes(g: Gate): ExitInfo[] {
+  return (['left', 'right'] as const).map((id, i) => {
+    const s = i ? 1 : -1, x = g.x + s * g.w / 4;
+    const half = g.w / 4 - .28;
+    return { id, lane: { x0: x - half, x1: x + half, z0: g.z - 5, z1: g.z },
+      dir: [0, -1], walk: [[x, g.z + 1.6], [x, g.z - .8], [x, g.z - 3.4]],
+      sign: { x: g.x + s * (g.w / 2 + .95), z: g.z + 1.45, yaw: 0 } };
+  });
+}
+
 export class Gates {
+  private villageLeaves: THREE.Group[] = [];
+  private startedOnGlow: THREE.Vector3 | null = null;
+  private villageLights: Array<{ ex: ExitInfo; glow: GateGlow }> = [];
+  /** 由过场绝对时间驱动，跳过或读档直接落在贴墙的终态。 */
+  swingVillageGate(t: number) {
+    this.villageLeaves.forEach((leaf, i) => {
+      const u = THREE.MathUtils.clamp((t - i * .035) / 1.22, 0, 1);
+      // 撞开、卸力、铰链轻回。半秒时两扇都已让出跑道。
+      const ang = (1 - (1 - u) ** 2) * Math.PI + .055 * Math.sin(u * Math.PI * 3) * u;
+      leaf.rotation.y = (i ? 1 : -1) * ang;
+    });
+  }
   root = new THREE.Group(); items: Item[] = []; closedDoors: ClosedDoor[] = []; private t = 0; private opened = false; private openT = 0;
   constructor(parent: THREE.Object3D, plan?: ArenaPlan) {
     parent.add(this.root);
@@ -156,6 +186,25 @@ export class Gates {
     const midOff = plan.wall.gap + plan.wall.thick / 2;
     const sideOf = (g: Gate) => (g.out[1] < 0 ? 'back' : g.out[0] < 0 ? 'left' : g.out[0] > 0 ? 'right' : '');
     for (const g of plan.gates) {
+      if (plan.villageGate && g.open) {
+        const half = Math.round(g.w / CELL / 2);
+        const height = Math.round((plan.wallH ?? wallHOf(plan.style)) / CELL) + 4;
+        for (const side of ['left', 'right'] as const) {
+          const pivot = new THREE.Group();
+          pivot.position.set(g.x + (side === 'left' ? -1 : 1) * half * CELL, 0, g.z + .035);
+          pivot.add(yield* indoorDoorLeafSteps(half, side, height));
+          this.root.add(pivot);
+          this.villageLeaves.push(pivot);
+        }
+        for (const ex of villageLanes(g)) {
+          const glow = new GateGlow(this.root, V3(ex.walk[0][0], 0, g.z), ex.lane.x1 - ex.lane.x0,
+            V3(0, 0, 1), { radius: 1.4, spillLen: 2.65, height: 1.9,
+              color: ex.id === 'left' ? 0xffad76 : 0xffdf93 });
+          glow.update(0, 0);
+          this.villageLights.push({ ex, glow });
+        }
+        continue;
+      }
       if (!g.open) {
         // B2: 室内图不通往下一间的门洞改用向屋里对开的两扇竖木板门（平时关、有人进撞开、进完自动合上、清场不亮金幕）
         if (!plan.shape?.fixed?.indoor) continue;
@@ -213,8 +262,11 @@ export class Gates {
     }
   }
   /** the room is clear: standing barricades fall outward, the light and the ripples come up (skip barricades already knocked inward) */
-  open() {
+  open(at?: THREE.Vector3) {
     if (this.opened) return; this.opened = true; this.openT = 0;
+    this.swingVillageGate(2);
+    // 最后一击可能落在路牌脚下。光从脚下升起不等于玩家已选了路。
+    if (at && this.villageLights.some(({ ex }) => this.insideLane(at, ex))) this.startedOnGlow = at.clone();
     this.items.forEach((it, i) => { if (it.fallT < 0) it.fallT = -0.12 * i; });
   }
   /** First rushing enemy knocks a standing exit barricade inward into the room (dust + softer wood thud); open() skips it later. */
@@ -245,6 +297,7 @@ export class Gates {
   }
   update(dt: number, hasPendingEntrant?: (g: Gate) => boolean) {
     this.t += dt; if (this.opened) this.openT += dt;
+    for (const { glow } of this.villageLights) glow.update(dt, THREE.MathUtils.smoothstep(this.openT, .1, .65));
     for (const cd of this.closedDoors) {
       const pending = hasPendingEntrant ? hasPendingEntrant(cd.g) : false;
       const res = stepIndoorDoor(cd.state, dt, pending);
@@ -278,17 +331,35 @@ export class Gates {
       it.curtain.visible = it.ripple.visible = it.spill.visible = k > 0.001;
     }
   }
+  private insideLane(p: THREE.Vector3, { lane }: ExitInfo) {
+    return p.x >= lane.x0 && p.x <= lane.x1 && p.z >= lane.z0 && p.z <= lane.z1 + 2.55;
+  }
   /** act-34 (用户：「应该踩到选路的特效上就开始转场了才对，现在非要走到底才行」): is p on this gate's gold — the light spilled on the
    *  floor from the opening (2.6 m into the room, widening) or the opening itself — once it has come up? */
   onGlow(p: THREE.Vector3, id: string) {
     if (!this.opened || this.openT < 0.7) return false;
+    if (this.villageLights.length) {
+      if (this.startedOnGlow) {
+        if (Math.hypot(p.x - this.startedOnGlow.x, p.z - this.startedOnGlow.z) < .24) return false;
+        this.startedOnGlow = null;
+      }
+      return this.villageLights.some(({ ex }) => ex.id === id && this.insideLane(p, ex));
+    }
     const it = this.items.find(q => q.g.id === id); if (!it) return false;
     const rx = p.x - it.centre.x, rz = p.z - it.centre.z, din = rx * it.inward.x + rz * it.inward.z, lat = Math.abs(rx * it.inward.z - rz * it.inward.x);
     return din > -2 && din < 2.6 && lat < it.g.w / 2 + 0.3 + Math.max(0, din) * 0.3;
   }
   /** where the gate's way out starts (for the guiding wind) */
-  targets() { return this.items.map(it => it.centre.clone().addScaledVector(V3(it.g.out[0], 0, it.g.out[1]), 1.2)); }
+  targets() {
+    if (this.villageLights.length) return this.villageLights.map(({ ex }) => V3(ex.walk[1][0], 0, ex.walk[1][1]));
+    return this.items.map(it => it.centre.clone().addScaledVector(V3(it.g.out[0], 0, it.g.out[1]), 1.2));
+  }
   dispose() {
+    for (const { glow } of this.villageLights) glow.dispose();
+    for (const leaf of this.villageLeaves) leaf.traverse(o => {
+      if (o instanceof THREE.Mesh) o.geometry.dispose();
+    });
+    this.villageLeaves.length = this.villageLights.length = 0;
     for (const it of this.items) {
       for (const m of [it.curtain, it.ripple, it.spill]) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); }
       it.pivot.traverse(o => {

@@ -1,143 +1,122 @@
-import { Vector3 } from 'three';
+import { QuadraticBezierCurve3, Vector3 } from 'three';
 import type { BattleActor } from '../bestiary/battle';
 import type { VaultPhase } from './prologue';
 import type { Foe } from './enemy';
 import { articulateArms, plantStance } from './foes/stageRig';
 import { PLAY } from '../scenes/props';
-import { wallHOf } from '../asm/arena';
-import { collectRealEntryCandidates, computeVaultTiming, evalVaultStep, queryRealGroundY, type RealEntryCtx, type RealEntryWay, type VaultTiming } from './entryPaths';
+import { queryRealGroundY, type RealEntryCtx } from './entryPaths';
 import { wrapAngle } from './templeShiftMotion';
 
 export const AMBUSH_WIDE = 2.35, AMBUSH_CLOSE = 1.55;
-const SPRINT = 5.4, BRAKE = .22, DRIVE = .14;
-const RUN_RAMP = (DRIVE + BRAKE) / 2;
+const DRIVE = .24, BRAKE = .38, RUN_RAMP = (DRIVE + BRAKE) / 2;
 const smooth = (u: number) => u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u);
 
-export interface SentryPath extends RealEntryWay {
+export interface SentryPath {
+  from: Vector3;
+  gate: Vector3;
+  to: Vector3;
+  bend: QuadraticBezierCurve3;
+  distance: number;
   t0: number;
-  timing: VaultTiming;
+  delay: number;
   runTime: number;
 }
 
-// The two exits replace the old flank vaults. The short walls between the gate
-// roofs and north corners fall between the general 1.6 m samples. Jump past
-// the corner braziers so the actors can turn inwards on clear snow.
-function cornerVaults(ctx: RealEntryCtx, ways: RealEntryWay[]) {
-  const height = ctx.stage?.entryWallHeightAt;
-  if (!height || !ctx.arena?.openFront || ctx.grid) return;
-  const wallH = ctx.arena.wallH ?? wallHOf(ctx.arena.style);
-  for (const side of ['left', 'right'] as const) {
-    const ref = ways.find(w => w.side === side);
-    const gate = ctx.arena.gates.find(g => g.id === side && g.open);
-    const z = PLAY.z0 + .75;
-    if (!ref || !gate || z >= gate.z - gate.w / 2 - .55) continue;
-    const x = ref.crest.x, outer = ref.from.x;
-    const wallTopY = height(x + (outer - x) * .25, z);
-    const fromGroundY = queryRealGroundY(ctx, outer, z);
-    const lx = x + (side === 'left' ? 3 : -3);
-    const ly = queryRealGroundY(ctx, lx, z);
-    if (fromGroundY == null || ly == null || height(outer, z) > .4 ||
-        wallTopY > wallH + .42 || wallTopY < Math.max(ly, fromGroundY) + 1.2 ||
-        !ctx.solids.free(lx, z, .74)) continue;
-    const from = new Vector3(outer, fromGroundY, z), land = new Vector3(lx, ly, z);
-    ways.push({ ...ref, from, wallBase: from.clone(), crest: new Vector3(x, wallTopY, z),
-      land, to: land.clone(), wallTopY, fromGroundY, wall: wallTopY - fromGroundY });
-  }
-}
+// The runners are visible behind the doors from the first frame. Stagger their
+// strides, not their appearance. The archer hangs back behind the other two.
+const formation = [
+  { lane: -1, x: -2.25, z: -2.82, depth: 3.20, delay: 0, arrive: 3.18 },
+  { lane:  1, x:  2.65, z: -2.92, depth: 3.42, delay: .21, arrive: 3.58 },
+  { lane:  0, x:  -.54, z: -5.42, depth: 4.25, delay: .33, arrive: 3.66 },
+];
 
-/** Left, right, then beside the north gate. The third sentry keeps his distance.
- *  Test the whole lane, including the short step the second sentry takes in the dialogue.
- *  If the player listened at the very edge of the yard, stop short on clear snow. */
+/** Stay straight through the entire sweep of both inward-opening doors.
+ *  Only then fan out, leaving the second sentry room to step into his line. */
 export function sentryPaths(ctx: RealEntryCtx, hero: Vector3, ahead: number): SentryPath[] {
-  const ways = collectRealEntryCandidates(ctx, hero, -1, 0).filter(w => !w.rush);
-  cornerVaults(ctx, ways);
-  const paths: SentryPath[] = [];
-  const vault = (w: RealEntryWay) => computeVaultTiming(w.wall, w.fromGroundY, w.wallTopY, w.land.y,
-    Math.hypot(w.land.x - w.crest.x, w.land.z - w.crest.z));
-  for (const [i, side] of (['left', 'right', 'back'] as const).entries()) {
-    const t0 = .02 + .16 * i;
-    const cost = (w: RealEntryWay) => (w.side === side ? 0 : 50) + (w.crest.z > hero.z - ahead ? 6 : 0) +
-      (side === 'back' ? Math.abs(w.crest.x + 3.9) : Math.abs(w.crest.z - (hero.z - ahead - .9)));
-    ways.sort((a, b) => cost(a) - cost(b));
-    let best: SentryPath | undefined, score = Infinity;
-    for (const w of ways) {
-      if (cost(w) >= score || paths.some(p => p.land.distanceTo(w.land) < 1.6)) continue;
-      // A landing clear of the brazier at boot height can still cross it on descent.
-      if (ctx.solids.sweep(w.crest.x, w.crest.z, w.land.x, w.land.z, .54, 1.1)) continue;
-      const timing = vault(w);
-      const budget = AMBUSH_WIDE + AMBUSH_CLOSE - t0 - timing.totalBeforeRun - .08;
-      // Only the longer run from a corner needs a faster approach to the same mark.
-      const speedLimit = w.side !== 'back' && w.crest.z < hero.z - ahead ? 7.6 : SPRINT;
-      const reach = (budget - RUN_RAMP) * speedLimit;
-      const d = side === 'back' ? 5.45 : side === 'left' ? 3.6 : 3.95;
-      const angle = side === 'back' ? -.1 : side === 'left' ? -.67 : .74;
-      for (const turn of [0, .22, -.22, .44, -.44, .68, -.68, 1, -1]) {
-        const to = new Vector3(hero.x + Math.sin(angle + turn) * d, 0, hero.z - Math.cos(angle + turn) * d);
-        const length = to.distanceTo(w.land);
-        if (length < 1.1) continue;
-        const short = Math.max(0, length - reach);
-        const penalty = cost(w) + short * 2 + Math.abs(turn) * 4;
-        if (penalty >= score) continue;
-        if (short) to.lerp(w.land, short / length);
-        if (to.x < PLAY.x0 + .8 || to.x > PLAY.x1 - .8 || to.z < PLAY.z0 + .8 || to.z > PLAY.z1 - .8 ||
-            to.distanceTo(hero) < 2.7 || paths.some(p => p.to.distanceTo(to) < 1.75)) continue;
-        if (!ctx.solids.free(to.x, to.z, .82) || ctx.solids.sweep(w.land.x, w.land.z, to.x, to.z, .56)) continue;
-        if (side === 'right' && ctx.solids.sweep(to.x, to.z, hero.x, hero.z, .45)) continue;
-        const runTime = Math.min(budget, to.distanceTo(w.land) / SPRINT + RUN_RAMP);
-        best = { ...w, to, t0, timing, runTime };
-        score = penalty;
+  const north = ctx.arena?.gates.find(g => g.open && g.id === 'back' && g.along === 'x');
+  if (!north) return [];
+  const lanes = formation.map(mark => {
+    const x = north.x + mark.lane * north.w * .25;
+    const from = new Vector3(x, 0, north.z - mark.depth);
+    const gate = new Vector3(x, 0, north.z);
+    const mouth = new Vector3(x, 0, north.z + north.w / 2 + .48);
+    return { mark, from, gate, mouth };
+  });
+  // The road is clear; sides of the yard can hold hay, baskets and braziers.
+  // Prefer a formation around the actual stop. Move the group towards the road
+  // together if the player wandered to the edge, preserving lane order.
+  const reach = Math.min(hero.z, north.z + ahead * 2);
+  const clear = (a: Vector3, b: Vector3) => !ctx.solids.sweep(a.x, a.z, b.x, b.z, .56);
+  for (let offset = 0; offset <= 8; offset++) {
+    const center = hero.x + (north.x - hero.x) * offset / 8;
+    for (const [spread, dz] of [[1, 0], [.85, 0], [.72, -.25], [.72, -.9], [.72, -1.8]]) {
+      const paths: SentryPath[] = [];
+      for (const { mark, from, gate, mouth } of lanes) {
+        // The archer keeps a view down the road when the player stops by a wall.
+        const to = new Vector3((mark.lane ? center : center * .15) + mark.x * spread, 0, reach + mark.z + dz);
+        // Leave the blade within reach of his next step and Liu Bai's draw.
+        if (offset < 8 && mark.lane === 1 && to.distanceTo(hero) > 4.5) {
+          to.sub(hero).setLength(4.5).add(hero);
+        }
+        if (to.x < PLAY.x0 + .8 || to.x > PLAY.x1 - .8 || to.z <= mouth.z + .6 || to.z > PLAY.z1 - .8 ||
+            to.distanceTo(hero) < 2.7 || !ctx.solids.free(to.x, to.z, .8)) break;
+        if (mark.lane === 1 && !clear(to, to.clone().lerp(hero, .95 / to.distanceTo(hero)))) break;
+        const control = mouth.clone();
+        // Hold the lane past the stacked goods before turning onto the cross street.
+        control.z += (to.z - mouth.z) * .92;
+        const bend = new QuadraticBezierCurve3(mouth, control, to);
+        bend.arcLengthDivisions = 32;
+        const distance = from.distanceTo(mouth) + bend.getLength();
+        const runTime = mark.arrive - mark.delay;
+        if (distance > (runTime - RUN_RAMP) * 6.95 || !clear(from, mouth)) break;
+        let last = mouth;
+        for (let i = 1; i <= 16; i++) {
+          const point = bend.getPoint(i / 16);
+          if (!clear(last, point) || queryRealGroundY(ctx, point.x, point.z) == null) break;
+          last = point;
+        }
+        if (!last.equals(to)) break;
+        paths.push({ from, gate, to, bend, distance, t0: 0, delay: mark.delay, runTime });
       }
+      if (paths.length === lanes.length) return paths;
     }
-    if (!best) {
-      const way = ways.find(w => paths.every(p => p.land.distanceTo(w.land) >= 1.6) && w.land.distanceTo(hero) > 2.7 &&
-        !ctx.solids.sweep(w.crest.x, w.crest.z, w.land.x, w.land.z, .54, 1.1));
-      if (!way) continue;
-      const timing = vault(way);
-      best = { ...way, t0, timing, runTime: 0 };
-    }
-    paths.push(best);
   }
-  return paths;
+  return [];
 }
 
-// Both angles share the same clock. Vertical travel belongs to home.y because
-// the actor's own pose resets its local offsets on every animation update.
+/** Both camera angles use the same distance clock. The real enemy gait tracks
+ *  distance, banks through the turn and settles the feet as the sprint ends. */
 export function advanceSentry(f: Foe, p: SentryPath, hero: Vector3, t: number, dt: number) {
-  f.a.root.visible = true;
-  const ev = evalVaultStep(p.timing, p.from, p.wallBase, p.crest, p.land, hero, t);
-  const run = t - p.timing.totalBeforeRun, left = p.runTime - run;
-  const heading = Math.atan2(p.to.x - p.land.x, p.to.z - p.land.z);
-  let speed = 0;
-  if (ev.phase === 'climb') {
-    ev.y += .10 * smooth((ev.phaseU - .77) / .23);
-  } else if (ev.phase === 'perch') {
-    ev.y += .10 * (1 - smooth(ev.phaseU));
-  } else if (ev.phase === 'leap') {
-    // Turn in flight. The feet must already face the run when the snow takes the impact.
-    const facing = p.runTime ? heading : Math.atan2(hero.x - p.land.x, hero.z - p.land.z);
-    ev.yaw += wrapAngle(facing - ev.yaw) * smooth((ev.phaseU - .18) / .76);
-  } else if (ev.phase === 'land') {
-    if (p.runTime) ev.yaw = heading;
-  } else if (run >= 0) {
-    const distance = p.land.distanceTo(p.to);
-    const sprint = p.runTime > RUN_RAMP ? distance / (p.runTime - RUN_RAMP) : 0;
-    const moved = left <= 0 ? distance
-      : run < DRIVE ? sprint * run * run / (2 * DRIVE)
-      : left < BRAKE ? distance - sprint * left * left / (2 * BRAKE)
-      : sprint * (run - DRIVE / 2);
-    speed = sprint * Math.max(0, Math.min(1, run / DRIVE, left / BRAKE));
-    const u = distance ? moved / distance : 1;
-    ev.x = p.land.x + u * (p.to.x - p.land.x);
-    ev.z = p.land.z + u * (p.to.z - p.land.z);
-    const target = Math.atan2(hero.x - p.to.x, hero.z - p.to.z);
-    ev.yaw = heading + wrapAngle(target - heading) * smooth(1 - left / BRAKE);
+  const run = Math.max(0, t - p.delay), left = p.runTime - run;
+  const sprint = p.distance / (p.runTime - RUN_RAMP);
+  const moved = left <= 0 ? p.distance
+    : run < DRIVE ? sprint * run * run / (2 * DRIVE)
+    : left < BRAKE ? p.distance - sprint * left * left / (2 * BRAKE)
+    : sprint * (run - DRIVE / 2);
+  const speed = sprint * Math.max(0, Math.min(1, run / DRIVE, left / BRAKE));
+  const straight = p.bend.v0.z - p.from.z;
+  let yaw = 0;
+  if (moved <= straight) {
+    f.pos.copy(p.from);
+    f.pos.z += moved;
+  } else {
+    const u = p.bend.getUtoTmapping((moved - straight) / (p.distance - straight), 0);
+    p.bend.getPoint(u, f.pos);
+    const { v0, v1, v2 } = p.bend;
+    yaw = Math.atan2(u * (v2.x - v1.x), (1 - u) * (v1.z - v0.z) + u * (v2.z - v1.z));
   }
-  f.pos.set(ev.x, ev.y, ev.z);
-  f.a.yaw = f.yaw = ev.yaw;
-  f.a.setRunning(speed > .05, speed, ev.yaw);
+  const facing = Math.atan2(hero.x - p.to.x, hero.z - p.to.z);
+  yaw += wrapAngle(facing - yaw) * smooth(1 - left / .55);
+  f.a.root.visible = true;
+  f.a.yaw = f.yaw = yaw;
+  f.a.setRunning(speed > .05, speed, yaw);
   f.a.update(dt);
-  if (ev.phase) poseSentryVault(f.a, ev.phase, ev.phaseU);
-  return ev;
+  // The chest catches up a beat after the planted step. Leave the running legs,
+  // grip and secondary headcloth motion to the same rig that takes over in combat.
+  const brace = smooth(1 - left / BRAKE) - smooth((.04 - left) / .28);
+  f.a.bones.chest.rotation.x += brace * .12;
+  f.a.bones.head.rotation.x -= brace * .08;
+  return { speed, throughGate: f.pos.z >= p.gate.z, braking: left <= BRAKE };
 }
 
 /** The unladen hand leads, eyes on the yard before the feet leave the parapet.

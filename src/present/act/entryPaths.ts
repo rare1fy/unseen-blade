@@ -722,12 +722,15 @@ export function collectRealEntryCandidates(
     for (const gt of arena.gates) {
       if (!gt.open) continue;
       const side = sideOfDir(gt.out[0], gt.out[1]);
-      const lat = ((i % 3) - 1) * 0.55;
+      const lat = ((i % 3) - 1) * (arena.villageGate ? gt.w / 4 : 0.55);
       const gx = gt.along === 'x' ? gt.x + lat : gt.x;
       const gz = gt.along === 'z' ? gt.z + lat : gt.z;
       pushGroundOpening(gx, gz, gt.out[0], gt.out[1], side, 'door', `door:${side}`, gt.id);
     }
   }
+
+  // 残村清场前的大门已被伏兵推开。增援沿同一门洞三路错开，不再抽取墙头。
+  if (arena?.villageGate) return candidates;
 
   // 3b) South entrance gate cut by shapeBuild.ts (the opening Liu Bai walked in through!)
   if (sp && southGateX != null) {

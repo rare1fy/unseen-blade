@@ -62,6 +62,19 @@ describe('序章过门与冷启动继续', () => {
     expect(resources(resumed)).toEqual(resources(direct));
   });
 
+  it('保留听声停步位置，过门后清除，旧档不要求有坐标', () => {
+    const show = game();
+    show['proAt0'] = { x: -3.1, z: 1.65 };
+    for (const stage of ['revealed', 'landed', 'ambushed'] as const) {
+      show['savePrologueStep'](stage);
+      resetProfileCache();
+      expect(profile().proListen).toEqual(show['proAt0']);
+    }
+    show['leave'](0);
+    resetProfileCache();
+    expect(profile().proListen).toBeUndefined();
+  });
+
   it('旧档缺少真气和杀意时沿用开场值，未选分路时仍走通用奖励池', async () => {
     profile().proStage = 'bridge';
     profile().proKit = { hp: 61, coins: 20, perks: newPerks() };

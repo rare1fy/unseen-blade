@@ -51,6 +51,8 @@ export interface ArenaPlan { style: WallStyle; gates: Gate[]; covers: Cover[]; p
   shape?: ShapePlan;
   /** act-189: leave the camera-side (+z) wall open (used only by low eye-level title screens) */
   openFront?: boolean;
+  /** 残村：两条奖励路线共用一座北门，伏兵也走这里。 */
+  villageGate?: boolean;
   /** optional wall height override (m) for scenic non-combat scenes like the low-angle Title Screen */
   wallH?: number;
   /** whether Yellow Turban gate banners may hang on warm earth/wattle gates (false for non-HJ regions like nr1) */
@@ -153,7 +155,7 @@ function wallAnchors(grid: FloorGrid | null, box: Rect): WallAnchor[] {
 
 /** the plan for one room: gates from the layout's roads and this room's exits, cover and props from the seed; with a shape (11-18 屋子形态)
  *  the walls follow the shape's floor, cover and props stand only on its floor (never in the water, on a bridge or in a walled-off part) */
-export function arenaPlan(layout: Layout, exits: ExitId[], seed: number, locale: string, kind: 'fight' | 'boss' | 'calm', shape?: ShapePlan): ArenaPlan {
+export function arenaPlan(layout: Layout, exits: ExitId[], seed: number, locale: string, kind: 'fight' | 'boss' | 'calm', shape?: ShapePlan, villageGate = false): ArenaPlan {
   if (shape?.fixed) return drawnPlan(layout, exits, seed, locale, kind, shape);
   const r = (k: number) => hash(seed * 7 + 11, k, 4513), style = styleOf(locale), gates: Gate[] = [], look = ARENA_LOOK[locale];
   const grid = shape ? new FloorGrid(shape, 2) : null;
@@ -164,11 +166,14 @@ export function arenaPlan(layout: Layout, exits: ExitId[], seed: number, locale:
     const cx = (p.x0 + p.x1) / 2, w = Math.min(3.0, Math.max(2.6, p.x1 - p.x0 + 0.4));
     if (gates.some(g => g.along === 'x' && Math.abs(g.x - cx) < w)) continue;
     const open = !!back && Math.abs((back.lane.x0 + back.lane.x1) / 2 - cx) < 0.5;
-    gates.push({ id: open ? 'back' : 'path', x: cx, z: PLAY.z0, along: 'x', w, open, out: [0, -1] });
+    gates.push({ id: open ? 'back' : 'path', x: cx, z: PLAY.z0, along: 'x', w: villageGate && open ? 5.6 : w, open, out: [0, -1] });
   }
   // the floor kept clear: the hero's way in, generous gate funnels, main paved paths, boss mark, calm stations, bridges
   const ent = shape?.enter ?? [0, PLAY.z1 - 2.5];
   const clear: Rect[] = [{ x0: ent[0] - 2.8, x1: ent[0] + 2.8, z0: ent[1] - 4.2, z1: PLAY.z1 + 1 }];
+  // The three runners spread across this strip before the draw. It is also
+  // the sightline from either edge of the listening area to the gate.
+  if (villageGate) clear.push({ x0: PLAY.x0, x1: PLAY.x1, z0: -2.6, z1: .4 });
   for (const g of gates) clear.push(g.along === 'x'
     ? { x0: g.x - g.w / 2 - 1.4, x1: g.x + g.w / 2 + 1.4, z0: g.z, z1: g.z + 5.0 }
     : { x0: g.out[0] < 0 ? g.x : g.x - 5.0, x1: g.out[0] < 0 ? g.x + 5.0 : g.x, z0: g.z - g.w / 2 - 1.4, z1: g.z + g.w / 2 + 1.4 });
@@ -192,7 +197,7 @@ export function arenaPlan(layout: Layout, exits: ExitId[], seed: number, locale:
   // props: structured clusters beside cover and snapped flush along walls (never floating in lanes or blocking doors)
   const props: ArenaPlan['props'] = [], R0 = PROP_R0;
   const free = (x: number, z: number, rr: number) => inFloor(x, z, rr + 0.3) && !inClear(x, z, rr + 0.25) && covers.every(c => Math.abs(c.x - x) > c.hx + rr + 0.35 || Math.abs(c.z - z) > c.hz + rr + 0.35) && props.every(p => Math.hypot(p.x - x, p.z - z) > R0[p.kind] + rr + 0.25);
-  const put = (k: PropKind, x: number, z: number, rot?: 0 | 1) => { if (!free(x, z, R0[k])) return false; props.push({ kind: k, x: +x.toFixed(2), z: +z.toFixed(2), ...(rot != null ? { rot } : {}) }); return true; };
+  const put = (k: PropKind, x: number, z: number, rot?: 0 | 1) => { if ((villageGate && k === 'pillar' && Math.abs(x) < 5) || !free(x, z, R0[k])) return false; props.push({ kind: k, x: +x.toFixed(2), z: +z.toFixed(2), ...(rot != null ? { rot } : {}) }); return true; };
   const smalls: PropKind[] = look?.smalls ?? ARENA_STYLES[style]?.smalls ?? (style === 'wattle' ? ['hay', 'pot', 'sack', 'hay', 'basket'] : style === 'brick' ? ['pot', 'pot', 'crate', 'basket'] : ['hay', 'crate', 'pot', 'sack', 'basket']);
   let salt = 100;
   const cluster = (ax: number, az: number, n: number) => { const k = smalls[Math.floor(r(salt++) * smalls.length)]; for (let i = 0, t = 0; i < n && t < 12; t++) { const a = r(salt++) * Math.PI * 2, d = 0.5 + r(salt++) * 0.8; if (put(i === 0 ? k : smalls[Math.floor(r(salt++) * smalls.length)], ax + Math.cos(a) * d, az + Math.sin(a) * d)) i++; } };
@@ -384,8 +389,42 @@ export function buildArena(c: Ctx, plan: ArenaPlan, seed: number) {
     run('x', xl0, xr1, zf0, zf1, [[g0, g1]], 100, Hfront);
     southGateFrame(box, plan.style, gx, zf0, zf1, gw);
   }
-  for (const g of plan.gates) gateFrame(box, plan.style, g, T, G, plan.banners !== false, plan.wallH);
+  for (const g of plan.gates) {
+    gateFrame(box, plan.style, g, T, G, !plan.villageGate && plan.banners !== false, plan.wallH);
+    if (plan.villageGate) villagePortal(box, g, zb0 + Math.floor((T - 1) / 2), H + 8);
+  }
   void r;   // act-20: the cover pieces are breakable now — built by act/breakables.ts from coverVox()
+}
+
+// 残村门楼。前后两排柱脚承纵梁，门外一进穿堂。雪压瓦脊与深檐可从斜后方读出厚度。
+function villagePortal(box: B, gate: Gate, z: number, h: number) {
+  const c = M(gate.x), half = M(gate.w / 2);
+  const post = 0x58372a, beam = 0x342524, timber = 0x865639;
+  for (const s of [-1, 1]) {
+    const x = c + s * (half + 4);
+    box(x - 3, 0, z - 25, x + 3, 5, z - 19, PAL.stoneD);
+    box(x - 2, 6, z - 24, x + 2, h, z - 20, post);
+    for (const y of [6, h - 7, h - 3]) box(x - 3, y, z - 25, x + 3, y + 1, z - 19, beam);
+    box(x - 3, h - 4, z - 31, x + 3, h - 2, z + 8, beam);
+    box(x - 2, h - 1, z - 33, x + 2, h, z + 10, timber);
+    for (const dz of [-22, 0]) {
+      box(x - 6, h, z + dz - 3, x + 6, h + 2, z + dz + 3, post);
+      box(x - 8, h + 3, z + dz - 4, x + 8, h + 4, z + dz + 4, timber);
+    }
+    // 灯臂从两侧墩柱向内院伸出，门扇贴墙时从下方经过。
+    const mount = c + s * (half + 12);
+    box(mount - 2, 0, z - 1, mount + 2, h + 2, z + 3, post);
+    box(mount - 1, h - 3, z, mount + 1, h - 2, z + 17, timber);
+  }
+  box(c - half - 6, h - 2, z - 24, c + half + 6, h + 1, z - 20, beam);
+  const e = half + 17;
+  for (let i = 0; i < 6; i++) {
+    const y = h + 4 + i * 2, a = z - 34 + 4 * i, b = z + 12 - 4 * i;
+    box(c - e, y, a, c + e, y + 1, b, i === 0 ? beam : 0x394252);
+    box(c - e, y + 2, a, c + e, y + 2, b, 0xb5c7d8);
+  }
+  box(c - e - 1, h + 17, z - 13, c + e + 1, h + 19, z - 9, 0x364355);
+  box(c - e, h + 20, z - 13, c + e, h + 20, z - 9, 0xd8e3ef);
 }
 
 // 门楼统一沿局部 X 跨门，Y=0 落地。外门以一格为心，过院门以两格之间的铰线为心。

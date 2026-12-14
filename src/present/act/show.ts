@@ -49,7 +49,7 @@ import { Solids, SLAM, slamSpeed, type Push } from './solids';
 import { Breakables } from './breakables';
 import { Blocks } from './blocks';
 import { blocksDemo } from './blocksDemo';
-import { Gates, GateGlow } from './gates';
+import { Gates, GateGlow, villageLanes } from './gates';
 import { UI_LOOK } from '../look/uiLook';
 import { sayMerchant, setHurtBreath, warmLines, warmVoicePacks, warmVoiceFile } from '../../audio/voice';
 import { ALL_MOVES, drawManuals, manualCard, manualsForWeapon, SCROLL_GLYPH } from './manuals';
@@ -524,6 +524,8 @@ export function roomDefinition(o: RoomIn) {
     Object.assign(spec, { ...mb, mirror: false, time: dm.time ?? atmo.time, weather: dm.weather ?? atmo.weather, seed: dm.seed });
     if (o.forceSpec) Object.assign(spec, o.forceSpec);
   }
+  const villageGate = o.pack === 'pro-village';
+  if (villageGate) spec.exits = ['back'];
   const loc = LOCALES[spec.locale], bigP = !isYard && bigStage(spec.locale);
   // act-169: lock architectural layout, mirror: false & deterministic building seed for non-drawn rooms so buildings & doorways
   // NEVER randomly jump/flip across runs — ONLY breakable props (propSeed passed to arenaPlan) randomize per run!
@@ -544,7 +546,8 @@ export function roomDefinition(o: RoomIn) {
   const pits = loc?.pits ?? ['water'], pitK = pits[Math.floor(((spec.seed * 2654435761) >>> 0) / 4294967296 * pits.length) % pits.length];
   const shape = drawn ?? (big && !o.noArena && shapeId !== 'square' ? makeShape(shapeId, spec.seed, { layout, pit: pitK }) : undefined);
   const propSeed = dm ? spec.seed : seed;
-  const arena = big && !o.noArena ? arenaPlan(layout, (spec.exits ?? []) as ExitId[], propSeed, spec.locale, calm || isEvent ? 'calm' : ptype === 'boss' ? 'boss' : 'fight', shape) : null;
+  const arena = big && !o.noArena ? arenaPlan(layout, (spec.exits ?? []) as ExitId[], propSeed, spec.locale, calm || isEvent ? 'calm' : ptype === 'boss' ? 'boss' : 'fight', shape, villageGate) : null;
+  if (arena && villageGate) arena.villageGate = true;
   if (arena && o.openFront) arena.openFront = true;
   spec.arena = arena ?? undefined;
   if (o.pack?.startsWith('pro-') || o.viewSpec?.locale === 'hs_forge') spec.noFarHorizon = true;
@@ -1208,7 +1211,7 @@ export class ActShow {
     // (11-19 用户：「前面短促的悲伤音乐加字幕，突然就进入战斗了……需要一个timeline来放刘白走到战场中的过程，和敌人跳出来把她包围了的过程，
     //  辅以对话和文字」): the place and the year over the village from high; she walks in alone up the snowy lane (a long walk, the
     //  steps planted — heroWalk.ts), stops in the middle, turns her head to listen; sounds round her (rings in the snow); the first
-    //  wave's sentries jump out from behind the houses and the walls on every side and close round her; the words; she sets her hand
+    //  wave's sentries push the north doors open and fan out to surround her; the words; she sets her hand
     //  on the hilt — and the fight is on, the sentries already where they stood
     // (where she stops: 6.5 m up the lane, or short of it if a pot / crate / post stands there — her hands and the sabre clear of it)
     // (12-05 A1: with the black walk — heardOpening.ts, the default — the walk is the player's own and a little longer)
@@ -1216,12 +1219,18 @@ export class ActShow {
     const h = this.hero, p0 = h.pos.clone(); let WALK = heardMode ? HEARD_WALK_DIST : 6.5;
     while (WALK > 3 && !(this.solids.free(p0.x, p0.z - WALK, 1.0, 0.3) && (!this.grid || this.grid.clear(p0.x, p0.z - WALK, 1.0)))) WALK -= 0.25;
     let stopZ = p0.z - WALK;   // (the black walk: where she actually stops, set when she gets there)
+    const mark = resume !== 'village' && !previewProfile ? profile().proListen : null;
+    if (mark && Number.isFinite(mark.x) && Number.isFinite(mark.z) &&
+        mark.x > PLAY.x0 && mark.x < PLAY.x1 && Math.abs(mark.z - stopZ) <= .8 &&
+        this.solids.free(mark.x, mark.z, .35, .3)) {
+      p0.x = mark.x; stopZ = mark.z;
+    }
     this.proSpec0 = this.spec ?? null; this.proAt0 = { x: p0.x, z: stopZ };
-    const jumpers: Array<SentryPath & { f: Foe; perched: boolean; landed: boolean }> = [];
+    const jumpers: Array<SentryPath & { f: Foe; crossed: boolean; landed: boolean }> = [];
     const snowRing = (x: number, z: number, r = 1.4) => fxRing(V3(x, 0.05, z), 0xdfe8ff, r, { life: 0.9 } as never);
     const stand = () => { h.pos.z = stopZ; motionOf(h.a).run = 0; };
     const cam = (dx: number, y: number, dz: number, lz: number, fov: number) => (): CamKey => ({ pos: [p0.x + dx, y, stopZ + dz] as V, look: [p0.x, 0.9, stopZ + lz] as V, fov });
-    const ambushSound = () => { cue('roar', 0.35); this.musicHold = null; void audio.playMusic(this.musicName(), 2.5); };
+    const ambushSound = () => { cue('gateOpen', .72); cue('roar', 0.30); this.musicHold = null; void audio.playMusic(this.musicName(), 2.5); };
     const spawnAmbushers = (quiet = false) => {
       if (jumpers.length) return;
       const stop = V3(p0.x, 0, stopZ);
@@ -1232,7 +1241,7 @@ export class ActShow {
         const ko = kindOr(k), f = spawnFoe(ko.kind, path.from, stop, ko.elite);
         f.st = 'enter'; f.cd = 2.5; f.a.root.visible = false;
         this.foes.push(f);
-        jumpers.push({ ...path, f, perched: false, landed: false });
+        jumpers.push({ ...path, f, crossed: false, landed: false });
       }
       if (!quiet) ambushSound();
     };
@@ -1286,18 +1295,19 @@ export class ActShow {
     // One continuous movement through both shots. Only skipping / resuming may
     // place a sentry straight at his final mark.
     const advanceAmbush = (t: number, dt: number) => {
+      this.gates?.swingVillageGate(t);
       stand(); h.a.update(dt);
       for (const j of jumpers) {
         const f = j.f, el = t - j.t0;
         if (el < 0) { f.a.root.visible = false; continue; }
         const ev = advanceSentry(f, j, h.pos, el, dt);
-        if (!j.perched && ev.perchedNow) {
-          j.perched = true;
-          fxSmoke(j.crest, 0xdce4f0, 4, { r: .3, spd: .7, up: .25, s: .23, life: .4, alpha: .5 });
+        if (!j.crossed && ev.throughGate) {
+          j.crossed = true; cue('land', .24);
+          fxSmoke(f.pos.clone().setY(.06), 0xdce4f0, 4, { r: .24, spd: .56, up: .2, s: .17, life: .28, alpha: .45 });
         }
-        if (!j.landed && ev.landedNow) {
-          j.landed = true; cue('land', .42);
-          fxSmoke(j.land.clone().setY(.08), 0xe8eef8, 8, { r: .6, spd: 1.1, up: .48, s: .38, life: .55, alpha: .63 });
+        if (!j.landed && ev.braking) {
+          j.landed = true; cue('land', .34);
+          fxSmoke(f.pos.clone().setY(.06), 0xe8eef8, 6, { r: .4, spd: .82, up: .27, s: .23, life: .46, alpha: .56 });
         }
       }
     };
@@ -1308,6 +1318,7 @@ export class ActShow {
         tick: (t, dt) => advanceAmbush(AMBUSH_WIDE + t, dt) },
     ];
     const landed = () => {
+      this.gates?.swingVillageGate(2);
       GRADE.memory = 0; dropPov();
       // act-114 skip-safety: even if player skipped shot 0/1/2, hero is at stopZ and wave-0 ambushers are landed & music is live
       h.pos.set(p0.x, 0, stopZ); h.a.home.copy(h.pos); h.a.root.position.copy(h.pos); h.a.yaw = Math.PI; motionOf(h.a).run = 0;
@@ -1585,7 +1596,7 @@ export class ActShow {
     if (this.botOn || this.storySkip) { m.x = 0; m.y = 1; }
     const len = Math.hypot(m.x, m.y), cap = HEARD_WALK_SPEED / TUNE.heroSpeed;
     if (len > cap) { m.x *= cap / len; m.y *= cap / len; }
-    if (h.pos.z <= this.heardGoalZ + 0.05 || ho.walked > 24) this.heardArrive?.();
+    if (h.pos.z <= this.heardGoalZ + (ho.walked > 24 ? .65 : .05)) this.heardArrive?.();
   }
   /** Pick the candidate camera position with the fewest tall solids (lantern posts, wells, pillars) crossing its sightlines to targets. */
   private pickClearCam(candidates: V[], targets: THREE.Vector3[]): V {
@@ -2133,6 +2144,8 @@ export class ActShow {
     if (previewProfile || this.viewSpec || !this.prologue) return;
     const p = profile();
     if (p.proStage === stage) return;
+    if (this.proAt0 && (stage === 'revealed' || stage === 'landed' || stage === 'ambushed')) p.proListen = { ...this.proAt0 };
+    else delete p.proListen;
     if (door != null) p.proKit = { coins: this.earnedCoins, hp: this.hero.hp,
       qi: this.hero.qi, intentVal: this.intentVal,
       door: stage !== 'boss' && (door === 0 || door === 1) ? door : undefined,
@@ -15932,19 +15945,20 @@ export class ActShow {
     }
     this.settleDoors();
     const ds = this.nextRooms, ids = (this.spec?.exits ?? []) as ExitId[];
+    const fork = this.arena?.villageGate ? villageLanes(this.arena.gates[0]) : null;
     this.doors = ds.map((d, i) => {
-      const ex = exitInfo(this.layout!, ids[i] ?? 'back');
+      const ex = fork?.[i] ?? exitInfo(this.layout!, ids[i] ?? 'back');
       const { g } = this.boardFor(d); g.position.set(ex.sign.x, -2.4, ex.sign.z); g.scale.setScalar(1.25);
       // act-19 / act-132: place the route board on verified open walkable floor beside the gate (never buried in # stalls/walls)
       const gt = this.arena?.gates.find(q => q.open && q.id === (ids[i] ?? 'back'));
-      if (gt) { const [sx, sz] = this.placeDoorSign(gt); g.position.set(sx, -2.4, sz); }
+      if (gt && !fork) { const [sx, sz] = this.placeDoorSign(gt); g.position.set(sx, -2.4, sz); }
       g.rotation.y = Math.atan2(-g.position.x * 0.35, 13); this.stage?.root.add(g);
       return { ex, g, lift: 0, scrollUp: this.isScrollUp(d) };
     });
     this.phase = 'doors';
     this.saveRunCheckpoint(true);
     if (!this.ahead.length) this.queueAhead(false);
-    cue(this.gates ? 'gateOpen' : 'reveal', 0.8); if (this.gates) after(0.6, () => cue('exitChime', 0.7)); this.gates?.open(); this.gustT = 0.9;
+    cue(this.gates && !fork ? 'gateOpen' : 'reveal', 0.8); if (this.gates) after(0.6, () => cue('exitChime', 0.7)); this.gates?.open(this.hero.pos); this.gustT = 0.9;
     if (!quiet) this.banner.show('去路', ds.length > 1 ? '走进一条路口' : '往前走', 1.2);
   }
   private get campScenePending() {
@@ -19640,7 +19654,7 @@ export class ActShow {
         }
         if (this.phase !== 'doors') return;
         const p = h.pos, l = d.ex.lane, bk = d.ex.dir[1] < 0, out = bk ? p.z < PLAY.z0 - 1.2 : d.ex.dir[0] < 0 ? p.x < PLAY.x0 - 1.2 : p.x > PLAY.x1 + 1.2;
-        if (this.gates?.onGlow(p, d.ex.id) || (out && p.x > l.x0 - 0.4 && p.x < l.x1 + 0.4 && p.z > l.z0 - (bk ? 6 : 0.4) && p.z < l.z1 + 0.4)) this.leave(i);
+        if (this.gates?.onGlow(p, d.ex.id) || (!this.arena?.villageGate && out && p.x > l.x0 - 0.4 && p.x < l.x1 + 0.4 && p.z > l.z0 - (bk ? 6 : 0.4) && p.z < l.z1 + 0.4)) this.leave(i);
       });
       if (doorTags.length) {
         doorTags.sort((a, b) => a.x - b.x);
